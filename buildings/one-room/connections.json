@@ -1,0 +1,172 @@
+{
+  "connections": [
+    {
+      "id": "outdoor-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "outdoor-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 250,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 150 l/s"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "supply-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "supply-air"
+      },
+      "to": {
+        "id": "room-1",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 250,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 150 l/s"
+        },
+        "length": {
+          "value": 6,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "extract-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "room-1",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "extract-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 250,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 150 l/s"
+        },
+        "length": {
+          "value": 6,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "exhaust-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "exhaust-air"
+      },
+      "to": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 250,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 150 l/s"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "heating-supply-pipe-1",
+      "medium": "water",
+      "from": {
+        "id": "heat-source-1",
+        "port": "supply"
+      },
+      "to": {
+        "id": "shut-off-valve-1",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 4 kW and 65/40 °C"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "heating-supply-pipe-2",
+      "medium": "water",
+      "from": {
+        "id": "shut-off-valve-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 4 kW and 65/40 °C"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "heating-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "ahu-1",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "heat-source-1",
+        "port": "return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 4 kW and 65/40 °C"
+        },
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    }
+  ]
+}

@@ -21,3 +21,25 @@ fn help_describes_the_program() {
     assert!(help.contains(env!("CARGO_PKG_DESCRIPTION")), "{help}");
     assert!(help.contains("Usage: bsim-core"), "{help}");
 }
+
+#[test]
+fn check_prints_ok_for_a_valid_building() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../buildings/one-room");
+    let output = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+        .args(["check", folder])
+        .output()
+        .expect("bsim-core should start");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout.trim_ascii(), b"ok");
+}
+
+#[test]
+fn check_fails_for_a_folder_without_a_building() {
+    let output = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+        .args(["check", env!("CARGO_MANIFEST_DIR")])
+        .output()
+        .expect("bsim-core should start");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.starts_with("building.json: "), "{text}");
+}

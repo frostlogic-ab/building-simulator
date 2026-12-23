@@ -12,6 +12,7 @@ Folders that do not exist yet are added when they are first needed.
 | `bms/` | The BMS |
 | `app/` | Desktop app and 3D |
 | `templates/office/`, `templates/supermarket/` | The two templates. Your own buildings are saved outside the program |
+| `buildings/` | Small test buildings, and the JSON Schemas of the building files in `buildings/schema/` |
 | `equipment/` | Equipment descriptions |
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
@@ -37,6 +38,8 @@ Run these from the root of the repository.
 | Check the format | `cargo fmt --all -- --check` |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
+| Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
+| Write the JSON Schemas again after a change to the building model | `cargo run -p bsim-core --example write_schemas` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 

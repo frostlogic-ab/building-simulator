@@ -1,0 +1,120 @@
+//! Ducts, pipes, cables and other links between ports.
+
+use std::fmt;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::Id;
+use super::values::{ValueSpec, Values};
+
+/// What flows through a connection.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Medium {
+    Air,
+    Water,
+    Refrigerant,
+    Electricity,
+    Heat,
+    Network,
+}
+
+impl Medium {
+    /// The sizes a connection with this medium has.
+    pub fn size_specs(self) -> Vec<ValueSpec> {
+        let length = ValueSpec::number("length", "m", 0.01, 10000.0);
+        match self {
+            Self::Air => vec![length, ValueSpec::number("diameter", "mm", 50.0, 3000.0)],
+            Self::Water | Self::Refrigerant => {
+                vec![length, ValueSpec::number("diameter", "mm", 2.0, 1000.0)]
+            }
+            Self::Electricity => {
+                vec![
+                    length,
+                    ValueSpec::number("cross-section", "mm²", 0.5, 1000.0),
+                ]
+            }
+            Self::Heat | Self::Network => vec![],
+        }
+    }
+}
+
+impl fmt::Display for Medium {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Air => "air",
+            Self::Water => "water",
+            Self::Refrigerant => "refrigerant",
+            Self::Electricity => "electricity",
+            Self::Heat => "heat",
+            Self::Network => "network",
+        })
+    }
+}
+
+/// A place on equipment, a room or the outdoors where a connection can end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Port {
+    pub id: Id,
+    pub medium: Medium,
+    pub direction: Direction,
+    /// Whether the building is wrong when nothing is connected here.
+    pub required: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Direction {
+    In,
+    Out,
+    Both,
+}
+
+impl Port {
+    /// A port that must be connected.
+    ///
+    /// # Panics
+    /// If `id` is not a valid id.
+    pub fn new(id: &str, medium: Medium, direction: Direction) -> Self {
+        Self {
+            id: Id::try_from(id.to_owned()).expect("a valid id"),
+            medium,
+            direction,
+            required: true,
+        }
+    }
+
+    /// The same port, but it may be left open.
+    #[must_use]
+    pub fn optional(self) -> Self {
+        Self {
+            required: false,
+            ..self
+        }
+    }
+}
+
+/// A duct, pipe, cable or other link. Several can meet in one port, which is how
+/// a duct or pipe branches.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Connection {
+    pub id: Id,
+    pub medium: Medium,
+    /// Where the medium normally comes from.
+    pub from: End,
+    /// Where the medium normally goes.
+    pub to: End,
+    #[serde(default, skip_serializing_if = "Values::is_empty")]
+    pub sizes: Values,
+}
+
+/// One end of a connection.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct End {
+    /// The id of a piece of equipment or a room, or `outdoor`.
+    pub id: Id,
+    /// The port there. A room and the outdoors have `air` and `heat`.
+    pub port: Id,
+}

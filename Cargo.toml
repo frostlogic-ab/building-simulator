@@ -10,3 +10,11 @@ publish = false
 
 [workspace.dependencies]
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }
+garde = { version = "0.23", default-features = false, features = ["derive"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a number must stay the same when a building is saved and loaded again.
+# preserve_order: files and schemas keep the order of the fields in the Rust types.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+serde_path_to_error = "0.1"
+tempfile = "3"
