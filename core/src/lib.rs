@@ -9,4 +9,6 @@ pub mod model;
 pub mod physics;
 pub mod points;
 pub mod protocols;
+pub mod random;
 pub mod recorder;
+pub mod simulation;

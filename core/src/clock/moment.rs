@@ -1,0 +1,56 @@
+use std::time::Duration;
+
+use chrono::{Datelike, NaiveDateTime, TimeDelta, Weekday};
+
+/// The simulated time that passes in one step.
+pub const STEP: Duration = Duration::from_millis(500);
+
+/// The number of whole steps in `time`.
+pub fn steps_in(time: Duration) -> u64 {
+    u64::try_from(time.as_nanos() / STEP.as_nanos()).unwrap_or(u64::MAX)
+}
+
+/// A point in simulated time, between two steps.
+///
+/// It counts steps, so no rounding can build up in a long run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Moment {
+    start: NaiveDateTime,
+    step: u64,
+}
+
+impl Moment {
+    pub(super) fn first(start: NaiveDateTime) -> Self {
+        Self { start, step: 0 }
+    }
+
+    pub(super) fn next(self) -> Self {
+        Self {
+            step: self.step + 1,
+            ..self
+        }
+    }
+
+    /// The number of steps taken since the start.
+    pub fn step(self) -> u64 {
+        self.step
+    }
+
+    /// The simulated seconds since the start.
+    pub fn seconds(self) -> f64 {
+        self.step as f64 * STEP.as_secs_f64()
+    }
+
+    /// The simulated date and time. Every day has 24 hours: there is no summer time.
+    ///
+    /// # Panics
+    /// If the run has lasted for more than 200,000 years.
+    pub fn date_time(self) -> NaiveDateTime {
+        let step = STEP.as_millis() as i64;
+        self.start + TimeDelta::milliseconds(self.step as i64 * step)
+    }
+
+    pub fn weekday(self) -> Weekday {
+        self.date_time().weekday()
+    }
+}

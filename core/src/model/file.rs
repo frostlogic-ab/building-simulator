@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::Path;
 
+use chrono::{Datelike, NaiveDateTime, Timelike};
 use garde::Validate;
 use schemars::{JsonSchema, schema_for};
 use serde::de::DeserializeOwned;
@@ -38,7 +39,23 @@ struct BuildingFile {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    /// The simulated date and time at which a run starts, for example
+    /// `2026-01-12T00:00:00`. Local standard time, without summer time.
+    #[garde(custom(check_start))]
+    start: NaiveDateTime,
+    /// Where the random numbers of a run start. The same seed gives the same run.
+    random_seed: u32,
     settings: Values,
+}
+
+fn check_start(start: &NaiveDateTime, _: &()) -> garde::Result {
+    if !(1900..=2200).contains(&start.year()) {
+        Err(garde::Error::new("the year must be from 1900 to 2200"))
+    } else if start.nanosecond() != 0 {
+        Err(garde::Error::new("must be a whole second"))
+    } else {
+        Ok(())
+    }
 }
 
 /// What walls, floors, ceilings and windows are made of.
@@ -98,6 +115,8 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
     let building = Building {
         name: building.name,
         description: building.description,
+        start: building.start,
+        random_seed: building.random_seed,
         settings: building.settings,
         constructions: constructions.constructions,
         window_types: constructions.window_types,
@@ -131,6 +150,8 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
             format_version: FORMAT_VERSION,
             name: building.name,
             description: building.description,
+            start: building.start,
+            random_seed: building.random_seed,
             settings: building.settings,
         },
     )?;
