@@ -53,8 +53,8 @@ fn assert_near(value: f64, expected: f64, tolerance: f64) {
 }
 
 /// Wheel, coil, valves and heating water, between outdoor air and a room that
-/// always has the same temperature. The pressures are those of the Modelica
-/// reference, `validation/modelica/BuildingSimulatorReference/HeatingCoil.mo`.
+/// always has the same temperature. The pressures are those of the reference
+/// curves, listed in `validation/README.md`.
 #[derive(Clone)]
 struct Unit {
     // What a test sets.
