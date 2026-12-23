@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # A new push to a pull request replaces the run of the previous one. Every commit on main is tested.
+  # A new push to a pull request replaces the run of the previous one. Each push to main has its own
+  # group, because GitHub keeps only one waiting run per group and cancels the others.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The steps of each job are in scripts/check.mjs, so that they are the same here and on your computer.
