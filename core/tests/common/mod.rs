@@ -12,6 +12,16 @@ use bsim_core::physics::balance::{Balance, Balanced, TOLERANCE};
 /// If they do not, with the name of each part that is wrong.
 #[track_caller]
 pub fn assert_balance<S: Simulated + Balanced>(clock: &mut Clock<S>, time: Duration) {
+    assert_balance_within(clock, time, TOLERANCE);
+}
+
+/// The same with a tolerance of its own, as a share of the heat that passed.
+#[track_caller]
+pub fn assert_balance_within<S: Simulated + Balanced>(
+    clock: &mut Clock<S>,
+    time: Duration,
+    tolerance: f64,
+) {
     let control = clock.control();
     control.set_mode(Mode::Batch);
 
@@ -25,7 +35,7 @@ pub fn assert_balance<S: Simulated + Balanced>(clock: &mut Clock<S>, time: Durat
     }
     assert_eq!(control.status().now.step(), end, "the clock was stopped");
 
-    if let Err(wrong) = balance.check(TOLERANCE) {
+    if let Err(wrong) = balance.check(tolerance) {
         let lines: Vec<_> = wrong.iter().map(|it| format!("\n  {it}")).collect();
         panic!("the heat does not add up:{}", lines.concat());
     }

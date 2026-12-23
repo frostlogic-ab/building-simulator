@@ -86,7 +86,7 @@ All of the library models that were tried run in OpenModelica, so no replacement
 | Valves | `Fluid.Actuators.Valves.TwoWayEqualPercentage` and `TwoWayLinear` |
 | Supply air temperature control | `Controls.Continuous.LimPID` |
 
-`MixedAir` calculates the heat through every wall layer. It is more detailed than the VDI 6007 method of our engine (`ThermalZones.ReducedOrder` in the library), so the curves also test what that method leaves out.
+`MixedAir` calculates the heat through every wall layer and the radiation between all surfaces. It is more detailed than our engine, which follows VDI 6007 (`ThermalZones.ReducedOrder` in the library) with more stores in each wall, so the curves also test what the engine leaves out.
 
 ### What the building files do not say
 
