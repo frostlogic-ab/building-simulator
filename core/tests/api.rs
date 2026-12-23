@@ -1,0 +1,597 @@
+//! The local API: who may connect, what a client is told, and what it can do.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{Ipv4Addr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use bsim_core::api::{Key, SUBPROTOCOL, Server, typescript};
+use bsim_core::clock::{Control, Mode, Speed};
+use bsim_core::equipment::library;
+use bsim_core::model::values::{Value as PointValue, ValueSpec};
+use bsim_core::model::{Building, Id, file};
+use bsim_core::points::{Access, Actuator, Kind, PointSpec, Points, SafePosition, Sensor};
+use bsim_core::simulation::{Request, Simulation};
+use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode};
+use tokio_tungstenite::tungstenite::{Error, HandshakeError, Message, WebSocket, client};
+
+const KEY: &str = "a-key-for-tests-with-40-characters-in-it";
+const VALVE: &str = "ahu-1/heating-valve";
+const SETPOINT: &str = "ahu-1/supply-air-setpoint";
+const SUPPLY_AIR: &str = "ahu-1/supply-air";
+
+/// Longer than anything here takes, also on a busy computer.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+fn one_room() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/one-room")
+}
+
+fn building() -> Building {
+    file::load(&one_room(), &library()).expect("one-room should be valid")
+}
+
+/// A unit with a slow valve, a setpoint and a sensor.
+fn unit() -> Points {
+    let mut points = Points::default();
+    let device = Id::try_from("ahu-1".to_owned()).expect("a valid id");
+    let mut add = |value: ValueSpec, kind: Kind, first: f64| {
+        points.add(
+            device.clone(),
+            PointSpec::new(value, kind),
+            PointValue::Number(first),
+        );
+    };
+    let valve = Actuator {
+        travel_time: Duration::from_secs(120),
+        safe_position: SafePosition::Stay,
+        position_sensor: None,
+        access: Access::ReadWrite,
+    };
+    add(
+        ValueSpec::number("heating-valve", "%", 0.0, 100.0),
+        Kind::Actuator(valve),
+        0.0,
+    );
+    add(
+        ValueSpec::number("supply-air-setpoint", "°C", 10.0, 40.0),
+        Kind::Setpoint,
+        18.0,
+    );
+    add(
+        ValueSpec::number("supply-air", "°C", -40.0, 100.0),
+        Kind::Sensor(Sensor::default()),
+        17.0,
+    );
+    points
+}
+
+/// A running simulation with the API. It ends when this is dropped.
+struct Core {
+    control: Control<Request>,
+    port: u16,
+    clock: Option<JoinHandle<()>>,
+}
+
+impl Core {
+    fn start(points: Points, mode: Mode) -> Self {
+        let mut clock = Simulation::start_with(building(), points);
+        let control = clock.control();
+        control.set_mode(mode);
+        let key = Key::new(KEY).expect("a good key");
+        let server = Server::start(control.clone(), key).expect("the server should start");
+        let port = server.port();
+        let clock = thread::spawn(move || {
+            clock.run();
+            drop(server);
+        });
+        Self {
+            control,
+            port,
+            clock: Some(clock),
+        }
+    }
+
+    fn client(&self) -> Client {
+        Client::connect(self.port)
+    }
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        self.control.stop();
+        if let Some(clock) = self.clock.take() {
+            let ended = clock.join();
+            assert!(ended.is_ok() || thread::panicking(), "the clock panicked");
+        }
+    }
+}
+
+struct Client {
+    socket: WebSocket<TcpStream>,
+    requests: u32,
+}
+
+impl Client {
+    fn connect(port: u16) -> Self {
+        let offers = format!("{SUBPROTOCOL}, {KEY}");
+        let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("a connection");
+        Self::connect_over(stream, &[("Sec-WebSocket-Protocol", &offers)])
+            .unwrap_or_else(|status| panic!("refused with {status}"))
+    }
+
+    /// Fails with the status when the server refuses.
+    fn connect_over(
+        stream: TcpStream,
+        headers: &[(&'static str, &str)],
+    ) -> Result<Self, StatusCode> {
+        stream.set_read_timeout(Some(PATIENCE)).expect("a time");
+        let port = stream.peer_addr().expect("an address").port();
+        let address = format!("ws://127.0.0.1:{port}");
+        let mut request = address.into_client_request().expect("a request");
+        for (name, value) in headers {
+            let value = HeaderValue::from_str(value).expect("a header");
+            request.headers_mut().insert(*name, value);
+        }
+        match client(request, stream) {
+            Ok((socket, _)) => Ok(Self {
+                socket,
+                requests: 0,
+            }),
+            Err(HandshakeError::Failure(Error::Http(response))) => Err(response.status()),
+            Err(error) => panic!("no answer to the handshake: {error}"),
+        }
+    }
+
+    fn next(&mut self) -> Value {
+        match self.socket.read().expect("a message") {
+            Message::Text(text) => serde_json::from_str(&text).expect("JSON"),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    fn next_of(&mut self, kinds: &[&str]) -> Value {
+        loop {
+            let message = self.next();
+            if kinds.iter().any(|kind| message["type"] == *kind) {
+                return message;
+            }
+        }
+    }
+
+    fn state(&mut self) -> Value {
+        self.next_of(&["state"])
+    }
+
+    /// The first state for which `is_it` holds.
+    fn state_where(&mut self, is_it: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let state = self.state();
+            if is_it(&state) {
+                return state;
+            }
+        }
+    }
+
+    fn send(&mut self, text: String) {
+        self.socket.send(Message::text(text)).expect("a connection");
+    }
+
+    /// Sends a command, and returns why it was refused, if it was.
+    fn command(&mut self, command: Value) -> Result<(), String> {
+        self.requests += 1;
+        let id = self.requests;
+        self.send(json!({ "id": id, "command": command }).to_string());
+        let answer = self.next_of(&["accepted", "refused"]);
+        assert_eq!(answer["id"], id, "{answer}");
+        match answer["reason"].as_str() {
+            None => Ok(()),
+            Some(reason) => Err(reason.to_owned()),
+        }
+    }
+
+    #[track_caller]
+    fn assert_refused(&mut self, command: Value, reason: &str) {
+        let refused = self.command(command).expect_err("should be refused");
+        assert!(refused.contains(reason), "{refused}");
+    }
+}
+
+fn write(point: &str, value: impl Into<Value>) -> Value {
+    json!({ "type": "write", "point": point, "value": value.into() })
+}
+
+// Who may connect.
+
+fn try_connect(core: &Core, headers: &[(&'static str, &str)]) -> Option<StatusCode> {
+    let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, core.port)).expect("a connection");
+    Client::connect_over(stream, headers).err()
+}
+
+#[test]
+fn a_client_without_the_right_key_is_refused() {
+    let core = Core::start(unit(), Mode::Paused);
+    let with = |offers: &str| try_connect(&core, &[("Sec-WebSocket-Protocol", offers)]);
+
+    assert_eq!(try_connect(&core, &[]), Some(StatusCode::UNAUTHORIZED));
+    assert_eq!(with(SUBPROTOCOL), Some(StatusCode::UNAUTHORIZED));
+    let mut wrong = KEY.to_owned();
+    wrong.replace_range(KEY.len() - 1.., "x");
+    for wrong in [&*wrong, &KEY[1..], &format!("{KEY}x")] {
+        let offers = format!("{SUBPROTOCOL}, {wrong}");
+        assert_eq!(with(&offers), Some(StatusCode::UNAUTHORIZED), "{wrong}");
+    }
+    assert_eq!(with(&format!("{SUBPROTOCOL}, {KEY}")), None);
+}
+
+#[test]
+fn a_web_page_is_refused_even_with_the_right_key() {
+    let core = Core::start(unit(), Mode::Paused);
+    let offers = format!("{SUBPROTOCOL}, {KEY}");
+    let port = core.port;
+    // A page in a sandbox says "null", and a server on this computer is a web page too.
+    let local = format!("http://127.0.0.1:{port}");
+    for origin in ["https://example.com", "null", "file://", &*local] {
+        let headers = [("Sec-WebSocket-Protocol", &*offers), ("Origin", origin)];
+        let refused = try_connect(&core, &headers);
+        assert_eq!(refused, Some(StatusCode::FORBIDDEN), "{origin}");
+    }
+}
+
+#[test]
+fn a_key_must_be_hard_to_guess_and_fit_in_a_header() {
+    assert!(Key::new(KEY).is_ok());
+    for bad in [
+        "",
+        "too-short",
+        &KEY.replace('-', " "),
+        &KEY.replace('-', ","),
+    ] {
+        assert!(Key::new(bad).is_err(), "{bad}");
+    }
+}
+
+// What a client is told.
+
+#[test]
+fn a_client_gets_the_model_once_and_then_only_what_changes() {
+    let core = Core::start(unit(), Mode::Paused);
+    let mut client = core.client();
+
+    let model = client.next();
+    assert_eq!(model["type"], "model");
+    assert_eq!(model["name"], building().name());
+    assert_eq!(model["equipment"][0]["id"], "ahu-1");
+    let points = model["points"].as_array().expect("a list");
+    let valve = points.iter().find(|it| it["id"] == VALVE);
+    let expected = json!({
+        "id": VALVE,
+        "kind": "actuator",
+        "writable": true,
+        "range": { "unit": "%", "min": 0.0, "max": 100.0 },
+    });
+    assert_eq!(valve, Some(&expected));
+
+    let first = client.next();
+    assert_eq!(first["type"], "state");
+    assert_eq!(first["mode"], json!({ "type": "paused" }));
+    assert_eq!(first["true_speed"], 0.0);
+    assert_eq!(
+        first["points"][VALVE],
+        json!({ "commanded": 0.0, "true_value": 0.0, "decider": "auto" })
+    );
+    assert_eq!(first["points"][SETPOINT], json!({ "commanded": 18.0 }));
+    assert_eq!(
+        first["points"][SUPPLY_AIR],
+        json!({ "true_value": 17.0, "measured": 17.0 })
+    );
+
+    let second = client.next();
+    assert_eq!(second["type"], "state");
+    assert_eq!(second["points"], json!({}));
+
+    assert_eq!(client.command(write(SETPOINT, 21.5)), Ok(()));
+    let changed = client.state_where(|state| state["points"] != json!({}));
+    assert_eq!(
+        changed["points"],
+        json!({ SETPOINT: { "commanded": 21.5 } }),
+        "only the point that changed"
+    );
+    assert_eq!(client.state()["points"], json!({}));
+}
+
+#[test]
+fn a_client_gets_18_to_22_states_a_second_at_1x() {
+    let core = Core::start(unit(), Mode::Live);
+    let mut client = core.client();
+    client.state();
+
+    #[expect(clippy::disallowed_methods, reason = "it measures real time")]
+    let now = std::time::Instant::now;
+    let (seconds, begun) = (5, now());
+    let mut states = Vec::new();
+    while begun.elapsed() < Duration::from_secs(seconds) {
+        states.push(client.state());
+    }
+    let rate = states.len() as f64 / begun.elapsed().as_secs_f64();
+    assert!((18.0..=22.0).contains(&rate), "{rate} states a second");
+
+    let last = &states[states.len() - 1];
+    let speed = last["true_speed"].as_f64().expect("a speed");
+    assert!((speed - 1.0).abs() < 0.1, "{speed}");
+    let time = |state: &Value| state["seconds"].as_f64().expect("a time");
+    let simulated = time(last) - time(&states[0]);
+    assert!((simulated - seconds as f64).abs() <= 1.0, "{simulated} s");
+}
+
+// What a client can do.
+
+#[test]
+fn a_client_steers_the_clock() {
+    let core = Core::start(unit(), Mode::Paused);
+    let mut client = core.client();
+    let start = client.state();
+    assert_eq!(start["seconds"], 0.0);
+    let set_mode = |mode: Value| json!({ "type": "set-mode", "mode": mode });
+
+    assert_eq!(client.command(set_mode(json!({ "type": "step" }))), Ok(()));
+    let after = client.state_where(|state| state["mode"]["type"] == "paused");
+    assert_eq!(after["seconds"], 0.5);
+
+    let fast = json!({ "type": "fast", "speed": 60.0 });
+    assert_eq!(client.command(set_mode(fast.clone())), Ok(()));
+    client.state_where(|state| state["mode"] == fast && state["seconds"].as_f64() > Some(30.0));
+
+    let too_fast = json!({ "type": "fast", "speed": 601 });
+    client.assert_refused(set_mode(too_fast), "from 1 to 600");
+    assert_eq!(client.state()["mode"], fast);
+}
+
+#[test]
+fn hand_and_auto_and_the_activity_list() {
+    let core = Core::start(unit(), Mode::Paused);
+    let mut client = core.client();
+    let hand = json!({ "type": "set-hand", "point": VALVE, "value": 30 });
+    let auto = json!({ "type": "set-auto", "point": VALVE });
+    let valve = |state: &Value| state["points"][VALVE].clone();
+    let is_told = |state: &Value| !valve(state).is_null();
+    client.state();
+
+    assert_eq!(client.command(hand), Ok(()));
+    let state = client.state_where(is_told);
+    let expected = json!({ "commanded": 30.0, "true_value": 0.0, "decider": "hand" });
+    assert_eq!(valve(&state), expected);
+    assert_eq!(state["activity"][0]["change"], "hand");
+
+    // The valve remembers this for later, so nothing changes now.
+    assert_eq!(client.command(write(VALVE, 80)), Ok(()));
+    let state = client.state_where(|state| state["activity"] != json!([]));
+    assert_eq!(state["points"], json!({}));
+    let entry = json!({
+        "time": "2026-01-12T00:00:00",
+        "who": "You",
+        "point": VALVE,
+        "change": "write",
+        "old": 0.0,
+        "new": 80.0,
+    });
+    assert_eq!(state["activity"], json!([entry]));
+
+    assert_eq!(client.command(auto), Ok(()));
+    let state = client.state_where(is_told);
+    let expected = json!({ "commanded": 80.0, "true_value": 0.0, "decider": "auto" });
+    assert_eq!(valve(&state), expected);
+
+    // Who connects later gets the whole list.
+    let activity = core.client().state()["activity"].clone();
+    let changes = activity.as_array().expect("a list").iter();
+    let changes: Vec<_> = changes.map(|it| it["change"].clone()).collect();
+    assert_eq!(changes, ["hand", "write", "auto"]);
+}
+
+#[test]
+fn a_refused_command_says_why_and_changes_nothing() {
+    let core = Core::start(unit(), Mode::Paused);
+    let mut client = core.client();
+    client.state();
+
+    client.assert_refused(write("ahu-1/no-such", 1), "there is no such point");
+    client.assert_refused(write("no-slash", 1), "write device/point");
+    client.assert_refused(
+        write(SETPOINT, 99),
+        "99 °C is outside the range 10 to 40 °C",
+    );
+    client.assert_refused(write(SETPOINT, true), "must be a number");
+    client.assert_refused(write(SETPOINT, "warm"), "expected a number, true or false");
+    client.assert_refused(write(SUPPLY_AIR, 20), "can only be read");
+    let hand = json!({ "type": "set-hand", "point": SETPOINT, "value": 20 });
+    client.assert_refused(hand, "is not an actuator");
+    client.assert_refused(json!({ "type": "explode" }), "unknown variant `explode`");
+    client.assert_refused(
+        json!({ "type": "write", "point": SETPOINT }),
+        "missing field",
+    );
+    let mut extra = write(SETPOINT, 20);
+    extra["priority"] = 1.into();
+    client.assert_refused(extra, "unknown field `priority`");
+
+    let state = client.state();
+    assert_eq!(
+        (&state["points"], &state["activity"]),
+        (&json!({}), &json!([]))
+    );
+}
+
+#[test]
+fn a_message_that_cannot_be_answered_ends_the_connection() {
+    let core = Core::start(unit(), Mode::Paused);
+    for text in ["hello", "{}", r#"{ "id": -1, "command": {} }"#] {
+        let mut client = core.client();
+        client.send(text.to_owned());
+        let reason = loop {
+            match client.socket.read().expect("a message") {
+                Message::Close(frame) => break frame.expect("a reason").reason,
+                _ => continue,
+            }
+        };
+        assert!(reason.contains("an id and a command"), "{reason}");
+    }
+}
+
+// Slow clients.
+
+/// The unit with so many noisy sensors that states soon fill every buffer on the way.
+fn many_points() -> Points {
+    let mut points = unit();
+    let device = Id::try_from("sensors".to_owned()).expect("a valid id");
+    for number in 0..2_000 {
+        let value = ValueSpec::number(&format!("sensor-{number}"), "°C", -40.0, 100.0);
+        let noisy = Sensor {
+            noise: 1.0,
+            ..Sensor::default()
+        };
+        let spec = PointSpec::new(value, Kind::Sensor(noisy));
+        points.add(device.clone(), spec, PointValue::Number(20.0));
+    }
+    points
+}
+
+#[test]
+fn a_slow_client_misses_pictures_but_no_events_and_slows_nothing() {
+    const SPEED: f64 = 20.0;
+    let core = Core::start(
+        many_points(),
+        Mode::Fast(Speed::new(SPEED).expect("a speed")),
+    );
+    let mut slow = core.client();
+    slow.state();
+    let mut quick = core.client();
+
+    // The slow client reads nothing while the quick one works for six seconds.
+    let mut pictures = 0;
+    let mut writes = Vec::new();
+    let mut speeds = Vec::new();
+    while pictures < 120 {
+        let state = quick.state();
+        pictures += 1;
+        if pictures > 60 {
+            speeds.push(state["true_speed"].as_f64().expect("a speed"));
+        }
+        if pictures % 4 == 0 {
+            let value = 10.0 + f64::from(pictures) / 8.0;
+            assert_eq!(quick.command(write(SETPOINT, value)), Ok(()));
+            writes.push(value);
+        }
+    }
+    let average = speeds.iter().sum::<f64>() / speeds.len() as f64;
+    assert!((average / SPEED - 1.0).abs() < 0.1, "{average}x");
+
+    // Now it reads everything, up to the last write.
+    let mut read = 0;
+    let mut told = Vec::new();
+    let mut values = BTreeMap::new();
+    while told.len() < writes.len() {
+        let state = slow.state();
+        read += 1;
+        let activity = state["activity"].as_array().expect("a list").iter();
+        told.extend(activity.map(|it| it["new"].as_f64().expect("a number")));
+        values.extend(state["points"].as_object().expect("points").clone());
+    }
+    assert_eq!(told, writes, "every event, once and in order");
+    assert!(
+        read < pictures / 2,
+        "{read} of {pictures} pictures were kept"
+    );
+    let last = writes.last().expect("a write");
+    assert_eq!(values[SETPOINT]["commanded"], *last);
+}
+
+// The program.
+
+struct Serve(Child);
+
+impl Serve {
+    fn start(key: &str) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+            .arg("serve")
+            .arg(one_room())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("bsim-core should start");
+        let stdin = child.stdin.as_mut().expect("standard input");
+        writeln!(stdin, "{key}").expect("the key should be taken");
+        Self(child)
+    }
+
+    fn port(&mut self) -> u16 {
+        let mut line = String::new();
+        let stdout = self.0.stdout.as_mut().expect("standard output");
+        let read = BufReader::new(stdout).read_line(&mut line);
+        read.expect("a line");
+        line.trim_end().parse().expect("a port")
+    }
+
+    /// Whether it ends well. It must do so soon.
+    fn ends_well(&mut self) -> bool {
+        for _ in 0..PATIENCE.as_millis() / 20 {
+            if let Some(status) = self.0.try_wait().expect("a status") {
+                return status.success();
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        panic!("bsim-core did not end");
+    }
+}
+
+impl Drop for Serve {
+    fn drop(&mut self) {
+        // It has usually ended already.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn serve_runs_the_building_until_the_app_is_gone() {
+    let mut serve = Serve::start(KEY);
+    let mut client = Client::connect(serve.port());
+    assert_eq!(client.next()["name"], building().name());
+    let state = client.state_where(|state| state["seconds"].as_f64() >= Some(1.0));
+    assert_eq!(state["mode"], json!({ "type": "live" }));
+
+    // The computer closes this when the app is gone, however it ended.
+    drop(serve.0.stdin.take());
+    assert!(serve.ends_well());
+}
+
+#[test]
+fn serve_refuses_a_bad_key() {
+    let mut serve = Serve::start("too-short");
+    assert!(!serve.ends_well());
+    let mut message = String::new();
+    let stderr = serve.0.stderr.as_mut().expect("standard error");
+    BufReader::new(stderr)
+        .read_line(&mut message)
+        .expect("text");
+    assert!(message.contains("at least 32 characters"), "{message}");
+}
+
+// The types of the app.
+
+#[test]
+fn the_types_of_the_app_are_up_to_date() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src/shared/api.ts");
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    assert!(
+        text == typescript(),
+        "app/src/shared/api.ts is out of date. Write it again with \
+         `cargo run -p bsim-core --example write_api_types`"
+    );
+}

@@ -9,13 +9,17 @@ publish.workspace = true
 [dependencies]
 chrono.workspace = true
 clap.workspace = true
+futures-util.workspace = true
 garde.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+tokio-tungstenite.workspace = true
