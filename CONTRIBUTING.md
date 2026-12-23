@@ -12,6 +12,7 @@ Folders that do not exist yet are added when they are first needed.
 | `bms/` | The BMS |
 | `app/` | Desktop app and 3D |
 | `templates/office/`, `templates/supermarket/` | The two templates. Your own buildings are saved outside the program |
+| `buildings/` | Small test buildings, and the JSON Schemas of the building files in `buildings/schema/` |
 | `equipment/` | Equipment descriptions |
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
@@ -37,10 +38,23 @@ Run these from the root of the repository.
 | Check the format | `cargo fmt --all -- --check` |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
+| Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
+| Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
+| Write the JSON Schemas again after a change to the building model | `cargo run -p bsim-core --example write_schemas` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
 The format check, the linter and the tests must pass before a change is merged. Commit `Cargo.lock` when it changes.
+
+### The same run twice
+
+The same building and the same commands must always give the same run. In everything that is simulated:
+
+- Take the time from `clock::Moment`, never from the computer.
+- Take random numbers from the `Random` that the clock hands to each step. Its seed is in `building.json`.
+- Use `BTreeMap` and `BTreeSet`. The order of a `HashMap` differs between runs.
+
+The linter refuses the computer's time and unordered collections in `core/`. Code outside the simulation may use them with an `#[expect]` that says why.
 
 ### The BMS never depends on the core
 

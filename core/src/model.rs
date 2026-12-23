@@ -1,1 +1,97 @@
 //! Rooms, equipment and connections. The only place where the building is changed.
+//!
+//! A [`Building`] is always valid: it can only be made by [`file::load`], which
+//! refuses a building with problems, and its parts can be read but not changed
+//! from outside this module.
+
+mod check;
+pub mod connection;
+pub mod construction;
+pub mod equipment;
+pub mod file;
+mod id;
+mod problem;
+pub mod room;
+pub mod values;
+
+pub use id::Id;
+pub use problem::Problem;
+
+use chrono::NaiveDateTime;
+use connection::Connection;
+use construction::{Construction, WindowType};
+use equipment::Equipment;
+use room::Room;
+use values::{ValueSpec, Values};
+
+/// The id that stands for the air outside the building in a connection.
+pub const OUTDOOR: &str = "outdoor";
+
+/// A complete building.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Building {
+    name: String,
+    description: Option<String>,
+    start: NaiveDateTime,
+    random_seed: u32,
+    settings: Values,
+    constructions: Vec<Construction>,
+    window_types: Vec<WindowType>,
+    rooms: Vec<Room>,
+    equipment: Vec<Equipment>,
+    connections: Vec<Connection>,
+}
+
+impl Building {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
+
+    /// The simulated date and time at which a run starts. It is local standard
+    /// time: there is no summer time in the simulation.
+    pub fn start(&self) -> NaiveDateTime {
+        self.start
+    }
+
+    /// Where the random numbers of a run start. The same seed gives the same run.
+    pub fn random_seed(&self) -> u32 {
+        self.random_seed
+    }
+
+    /// Settings for the whole building, such as the outdoor temperature.
+    pub fn settings(&self) -> &Values {
+        &self.settings
+    }
+
+    pub fn constructions(&self) -> &[Construction] {
+        &self.constructions
+    }
+
+    pub fn window_types(&self) -> &[WindowType] {
+        &self.window_types
+    }
+
+    pub fn rooms(&self) -> &[Room] {
+        &self.rooms
+    }
+
+    pub fn equipment(&self) -> &[Equipment] {
+        &self.equipment
+    }
+
+    pub fn connections(&self) -> &[Connection] {
+        &self.connections
+    }
+
+    /// The settings every building has.
+    pub fn setting_specs() -> Vec<ValueSpec> {
+        vec![
+            ValueSpec::number("outdoor-temperature", "°C", -50.0, 50.0),
+            ValueSpec::number("winter-design-temperature", "°C", -50.0, 20.0),
+        ]
+    }
+}
