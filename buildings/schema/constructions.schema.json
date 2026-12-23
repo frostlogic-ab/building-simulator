@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConstructionsFile",
+  "description": "What walls, floors, ceilings and windows are made of.",
+  "type": "object",
+  "properties": {
+    "constructions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Construction"
+      }
+    },
+    "window_types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WindowType"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "constructions",
+    "window_types"
+  ],
+  "$defs": {
+    "Construction": {
+      "description": "The layers of a wall, floor or ceiling.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "layers": {
+          "description": "From the room outwards, all the way to the other side.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Layer"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "layers"
+      ]
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Layer": {
+      "type": "object",
+      "properties": {
+        "material": {
+          "type": "string",
+          "minLength": 1
+        },
+        "thickness_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.0005,
+          "maximum": 2
+        },
+        "conductivity_w_mk": {
+          "description": "Thermal conductivity in W/(m·K).",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.005,
+          "maximum": 500
+        },
+        "density_kg_m3": {
+          "description": "Density in kg/m³.",
+          "type": "number",
+          "format": "double",
+          "minimum": 1,
+          "maximum": 12000
+        },
+        "heat_capacity_j_kgk": {
+          "description": "Specific heat capacity in J/(kg·K).",
+          "type": "number",
+          "format": "double",
+          "minimum": 100,
+          "maximum": 5000
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "material",
+        "thickness_m",
+        "conductivity_w_mk",
+        "density_kg_m3",
+        "heat_capacity_j_kgk"
+      ]
+    },
+    "WindowType": {
+      "description": "A kind of window: panes of glass with a gas gap between each pair, in a frame.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "panes": {
+          "description": "From the outside to the room.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pane"
+          },
+          "minItems": 1
+        },
+        "gaps": {
+          "description": "From the outside to the room, one fewer than the panes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Gap"
+          }
+        },
+        "frame": {
+          "$ref": "#/$defs/Frame"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "panes",
+        "gaps",
+        "frame"
+      ]
+    },
+    "Pane": {
+      "description": "A pane of glass.",
+      "type": "object",
+      "properties": {
+        "thickness_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.001,
+          "maximum": 0.1
+        },
+        "conductivity_w_mk": {
+          "description": "Thermal conductivity in W/(m·K).",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 5
+        },
+        "emissivity_outside": {
+          "description": "Share of heat radiation given off by the surface that faces outwards.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.01,
+          "maximum": 1
+        },
+        "emissivity_inside": {
+          "description": "Share of heat radiation given off by the surface that faces the room.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.01,
+          "maximum": 1
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "thickness_m",
+        "conductivity_w_mk",
+        "emissivity_outside",
+        "emissivity_inside"
+      ]
+    },
+    "Gap": {
+      "description": "The gas between two panes.",
+      "type": "object",
+      "properties": {
+        "thickness_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.002,
+          "maximum": 0.3
+        },
+        "gas": {
+          "$ref": "#/$defs/Gas"
+        },
+        "gas_share": {
+          "description": "Share of the gap filled with the gas. The rest is air.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "thickness_m",
+        "gas",
+        "gas_share"
+      ]
+    },
+    "Gas": {
+      "type": "string",
+      "enum": [
+        "air",
+        "argon",
+        "krypton"
+      ]
+    },
+    "Frame": {
+      "description": "The frame around the glass.",
+      "type": "object",
+      "properties": {
+        "area_share": {
+          "description": "Share of the window area that is frame.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 0.9
+        },
+        "u_value_w_m2k": {
+          "description": "Heat transfer from room air to outdoor air in W/(m²·K).",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 10
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "area_share",
+        "u_value_w_m2k"
+      ]
+    }
+  }
+}

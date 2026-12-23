@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RoomsFile",
+  "description": "The rooms of the building.",
+  "type": "object",
+  "properties": {
+    "rooms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Room"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "rooms"
+  ],
+  "$defs": {
+    "Room": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "description": "The corner furthest to the west, south and down.",
+          "$ref": "#/$defs/Position"
+        },
+        "size": {
+          "description": "Inside measurements.",
+          "$ref": "#/$defs/Size"
+        },
+        "sides": {
+          "$ref": "#/$defs/Sides"
+        },
+        "settings": {
+          "description": "Design values, such as the outdoor air the room needs. A room can leave\nout those that do not apply to it.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "position",
+        "size",
+        "sides"
+      ]
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Position": {
+      "description": "A point in the building.",
+      "type": "object",
+      "properties": {
+        "x_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "y_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "z_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x_m",
+        "y_m",
+        "z_m"
+      ]
+    },
+    "Size": {
+      "type": "object",
+      "properties": {
+        "width_m": {
+          "description": "From west to east.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.5,
+          "maximum": 500
+        },
+        "depth_m": {
+          "description": "From south to north.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.5,
+          "maximum": 500
+        },
+        "height_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.5,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width_m",
+        "depth_m",
+        "height_m"
+      ]
+    },
+    "Sides": {
+      "description": "The six sides that close the room.",
+      "type": "object",
+      "properties": {
+        "floor": {
+          "$ref": "#/$defs/Side"
+        },
+        "ceiling": {
+          "$ref": "#/$defs/Side"
+        },
+        "north": {
+          "$ref": "#/$defs/Side"
+        },
+        "east": {
+          "$ref": "#/$defs/Side"
+        },
+        "south": {
+          "$ref": "#/$defs/Side"
+        },
+        "west": {
+          "$ref": "#/$defs/Side"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "floor",
+        "ceiling",
+        "north",
+        "east",
+        "south",
+        "west"
+      ]
+    },
+    "Side": {
+      "description": "A wall, floor or ceiling as seen from its room.",
+      "type": "object",
+      "properties": {
+        "construction": {
+          "description": "The id of a construction.",
+          "$ref": "#/$defs/Id"
+        },
+        "faces": {
+          "description": "What is on the other side.",
+          "$ref": "#/$defs/Faces"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Window"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "construction",
+        "faces"
+      ]
+    },
+    "Faces": {
+      "description": "What is on the other side of a wall, floor or ceiling.",
+      "oneOf": [
+        {
+          "description": "The air outside the building.",
+          "type": "string",
+          "const": "outdoor"
+        },
+        {
+          "description": "A space outside the model that always has the same temperature as this room.",
+          "type": "string",
+          "const": "same-temperature"
+        },
+        {
+          "description": "Another room, by id.",
+          "type": "object",
+          "properties": {
+            "room": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "room"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Window": {
+      "description": "A window in a side.\n\nIn a wall, `offset_m` runs from its west or south end and `sill_m` is the\nheight above the floor. In a floor or ceiling, `offset_m` runs from the west\nand `sill_m` from the south.",
+      "type": "object",
+      "properties": {
+        "window_type": {
+          "description": "The id of a window type.",
+          "$ref": "#/$defs/Id"
+        },
+        "offset_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "sill_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "width_m": {
+          "description": "Outer measure of the frame.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 100
+        },
+        "height_m": {
+          "description": "Outer measure of the frame.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "window_type",
+        "offset_m",
+        "sill_m",
+        "width_m",
+        "height_m"
+      ]
+    },
+    "Quantity": {
+      "description": "One size or setting.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "unit": {
+          "description": "The unit of a number, for example `l/s`. A switch has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where the value comes from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    }
+  }
+}

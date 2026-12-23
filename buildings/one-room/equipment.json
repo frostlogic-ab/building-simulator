@@ -1,0 +1,124 @@
+{
+  "equipment": [
+    {
+      "id": "ahu-1",
+      "name": "Air handling unit",
+      "type": "ahu",
+      "position": {
+        "x_m": 4,
+        "y_m": 10,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 150,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for 100 m². Above the 70 l/s that the Swedish Work Environment Authority asks for with 5 people"
+        },
+        "coil-air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "Assumption: air after a wheel that recovers less than normal"
+        },
+        "coil-metal-mass": {
+          "value": 4,
+          "unit": "kg",
+          "source": "Assumption: to be checked against a manufacturer's coil"
+        },
+        "coil-power": {
+          "value": 4,
+          "unit": "kW",
+          "source": "Assumption: about twice the 1.7 kW in the hand calculation of the first-slice spec (section 12), as a margin for colder days"
+        },
+        "coil-water-in": {
+          "value": 65,
+          "unit": "°C",
+          "source": "The supply temperature of heat-source-1"
+        },
+        "coil-water-out": {
+          "value": 40,
+          "unit": "°C",
+          "source": "Assumption: to be checked against a manufacturer's coil"
+        },
+        "coil-water-volume": {
+          "value": 1,
+          "unit": "l",
+          "source": "Assumption: to be checked against a manufacturer's coil"
+        },
+        "heat-recovery": {
+          "value": 80,
+          "unit": "%",
+          "source": "Hand calculation in the first-slice spec (section 12)"
+        }
+      },
+      "settings": {
+        "supply-air-setpoint": {
+          "value": 24,
+          "unit": "°C",
+          "source": "Hand calculation in the first-slice spec (section 12): holds the room at 21 °C"
+        }
+      }
+    },
+    {
+      "id": "room-unit-1",
+      "name": "Room unit",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 6.25,
+        "y_m": 7.95,
+        "z_m": 1.5
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "heat-source-1",
+      "name": "Heating water",
+      "type": "heat-source",
+      "position": {
+        "x_m": 9,
+        "y_m": 10,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "supply-temperature": {
+          "value": 65,
+          "unit": "°C",
+          "source": "Svensk Fjärrvärme, district heating substation handbook: the lowest supply temperature, 65–100 °C over the year. Read only as a search extract"
+        }
+      }
+    },
+    {
+      "id": "shut-off-valve-1",
+      "name": "Heating shut-off valve",
+      "type": "shut-off-valve",
+      "position": {
+        "x_m": 7,
+        "y_m": 10,
+        "z_m": 1
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: the same as the heating pipes"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    }
+  ]
+}

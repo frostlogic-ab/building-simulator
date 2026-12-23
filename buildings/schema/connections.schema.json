@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConnectionsFile",
+  "description": "The ducts, pipes, cables and other links in the building.",
+  "type": "object",
+  "properties": {
+    "connections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Connection"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "connections"
+  ],
+  "$defs": {
+    "Connection": {
+      "description": "A duct, pipe, cable or other link. Several can meet in one port, which is how\na duct or pipe branches.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "medium": {
+          "$ref": "#/$defs/Medium"
+        },
+        "from": {
+          "description": "Where the medium normally comes from.",
+          "$ref": "#/$defs/End"
+        },
+        "to": {
+          "description": "Where the medium normally goes.",
+          "$ref": "#/$defs/End"
+        },
+        "sizes": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "medium",
+        "from",
+        "to"
+      ]
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Medium": {
+      "description": "What flows through a connection.",
+      "type": "string",
+      "enum": [
+        "air",
+        "water",
+        "refrigerant",
+        "electricity",
+        "heat",
+        "network"
+      ]
+    },
+    "End": {
+      "description": "One end of a connection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The id of a piece of equipment or a room, or `outdoor`.",
+          "$ref": "#/$defs/Id"
+        },
+        "port": {
+          "description": "The port there. A room and the outdoors have `air` and `heat`.",
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "port"
+      ]
+    },
+    "Quantity": {
+      "description": "One size or setting.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "unit": {
+          "description": "The unit of a number, for example `l/s`. A switch has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where the value comes from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    }
+  }
+}

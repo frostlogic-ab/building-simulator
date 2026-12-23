@@ -1,0 +1,378 @@
+//! The rules that involve more than one value: ids, ports, connections and sizes.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::connection::{Connection, Direction, End, Port};
+use super::equipment::Library;
+use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
+use super::room::{self, Faces, Room, Window};
+use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
+use super::{Building, Id, OUTDOOR, Problem};
+
+/// Rounding in sums of decimal numbers, in metres.
+const TOLERANCE_M: f64 = 1e-9;
+
+pub(super) fn check(building: &Building, library: &Library) -> Vec<Problem> {
+    let mut problems = Vec::new();
+    let settings = Building::setting_specs();
+    check_values(
+        BUILDING,
+        "settings",
+        &building.settings,
+        &settings,
+        Missing::Refused,
+        &mut problems,
+    );
+    check_ids(building, &mut problems);
+    check_window_types(building, &mut problems);
+    check_rooms(building, &mut problems);
+    check_equipment(building, library, &mut problems);
+    check_connections(building, library, &mut problems);
+    problems
+}
+
+/// Rooms and equipment share their ids, because a connection can end at either.
+fn check_ids(building: &Building, problems: &mut Vec<Problem>) {
+    let mut report_repeated =
+        |file, list, ids: &mut dyn Iterator<Item = &Id>, seen: &mut BTreeSet<Id>| {
+            for (index, id) in ids.enumerate() {
+                if id.as_str() == OUTDOOR {
+                    let message =
+                        format!("\"{OUTDOOR}\" is reserved for the air outside the building");
+                    problems.push(Problem::new(file, format!("{list}[{index}].id"), message));
+                } else if !seen.insert(id.clone()) {
+                    let message = format!("the id \"{id}\" is already used");
+                    problems.push(Problem::new(file, format!("{list}[{index}].id"), message));
+                }
+            }
+        };
+
+    let mut places = BTreeSet::new();
+    let mut rooms = building.rooms.iter().map(|room| &room.id);
+    report_repeated(ROOMS, "rooms", &mut rooms, &mut places);
+    let mut equipment = building.equipment.iter().map(|equipment| &equipment.id);
+    report_repeated(EQUIPMENT, "equipment", &mut equipment, &mut places);
+
+    let mut connections = building.connections.iter().map(|connection| &connection.id);
+    report_repeated(
+        CONNECTIONS,
+        "connections",
+        &mut connections,
+        &mut BTreeSet::new(),
+    );
+    let mut constructions = building.constructions.iter().map(|it| &it.id);
+    report_repeated(
+        CONSTRUCTIONS,
+        "constructions",
+        &mut constructions,
+        &mut BTreeSet::new(),
+    );
+    let mut window_types = building.window_types.iter().map(|it| &it.id);
+    report_repeated(
+        CONSTRUCTIONS,
+        "window_types",
+        &mut window_types,
+        &mut BTreeSet::new(),
+    );
+}
+
+fn check_window_types(building: &Building, problems: &mut Vec<Problem>) {
+    for (index, window) in building.window_types.iter().enumerate() {
+        let (panes, gaps) = (window.panes.len(), window.gaps.len());
+        if panes != gaps + 1 {
+            problems.push(Problem::new(
+                CONSTRUCTIONS,
+                format!("window_types[{index}].gaps"),
+                format!("there must be one gap between each pair of panes, but there are {panes} panes and {gaps} gaps"),
+            ));
+        }
+    }
+}
+
+fn check_rooms(building: &Building, problems: &mut Vec<Problem>) {
+    let settings = Room::setting_specs();
+    for (index, room) in building.rooms.iter().enumerate() {
+        let path = format!("rooms[{index}]");
+        check_values(
+            ROOMS,
+            &format!("{path}.settings"),
+            &room.settings,
+            &settings,
+            Missing::Allowed,
+            problems,
+        );
+        for (name, side, length, height) in room.sides.with_measures(room.size) {
+            let path = format!("{path}.sides.{name}");
+            let id = &side.construction;
+            if !building.constructions.iter().any(|it| it.id == *id) {
+                problems.push(Problem::new(
+                    ROOMS,
+                    format!("{path}.construction"),
+                    format!("there is no construction with the id \"{id}\""),
+                ));
+            }
+            if let Faces::Room(id) = &side.faces {
+                let message = if *id == room.id {
+                    Some("a room cannot face itself".to_owned())
+                } else if !building.rooms.iter().any(|it| it.id == *id) {
+                    Some(no_room(id))
+                } else {
+                    None
+                };
+                problems.extend(
+                    message.map(|text| Problem::new(ROOMS, format!("{path}.faces.room"), text)),
+                );
+            }
+            check_windows(building, &path, &side.windows, (length, height), problems);
+        }
+    }
+}
+
+fn check_windows(
+    building: &Building,
+    side: &str,
+    windows: &[Window],
+    (length, height): (f64, f64),
+    problems: &mut Vec<Problem>,
+) {
+    for (index, window) in windows.iter().enumerate() {
+        let path = format!("{side}.windows[{index}]");
+        let id = &window.window_type;
+        if !building.window_types.iter().any(|it| it.id == *id) {
+            problems.push(Problem::new(
+                ROOMS,
+                format!("{path}.window_type"),
+                format!("there is no window type with the id \"{id}\""),
+            ));
+        }
+        for (field, start, extent, available) in [
+            ("width_m", window.offset_m, window.width_m, length),
+            ("height_m", window.sill_m, window.height_m, height),
+        ] {
+            if start + extent > available + TOLERANCE_M {
+                problems.push(Problem::new(
+                    ROOMS,
+                    format!("{path}.{field}"),
+                    format!("the window does not fit: it starts at {start} m and is {extent} m, but the side is {available} m"),
+                ));
+            }
+        }
+        if let Some(other) = windows[..index].iter().position(|it| overlap(it, window)) {
+            problems.push(Problem::new(
+                ROOMS,
+                path,
+                format!("the window overlaps windows[{other}]"),
+            ));
+        }
+    }
+}
+
+fn overlap(a: &Window, b: &Window) -> bool {
+    let meet = |a_start: f64, a_extent: f64, b_start: f64, b_extent: f64| {
+        a_start + a_extent > b_start + TOLERANCE_M && b_start + b_extent > a_start + TOLERANCE_M
+    };
+    meet(a.offset_m, a.width_m, b.offset_m, b.width_m)
+        && meet(a.sill_m, a.height_m, b.sill_m, b.height_m)
+}
+
+fn check_equipment(building: &Building, library: &Library, problems: &mut Vec<Problem>) {
+    for (index, equipment) in building.equipment.iter().enumerate() {
+        let path = format!("equipment[{index}]");
+        if let Some(room) = &equipment.room
+            && !building.rooms.iter().any(|it| it.id == *room)
+        {
+            problems.push(Problem::new(
+                EQUIPMENT,
+                format!("{path}.room"),
+                no_room(room),
+            ));
+        }
+        let type_id = &equipment.type_id;
+        let Some(equipment_type) = library.get(type_id) else {
+            problems.push(Problem::new(
+                EQUIPMENT,
+                format!("{path}.type"),
+                format!("there is no equipment type with the id \"{type_id}\""),
+            ));
+            continue;
+        };
+        if equipment_type.needs_room && equipment.room.is_none() {
+            problems.push(Problem::new(
+                EQUIPMENT,
+                format!("{path}.room"),
+                format!("equipment of the type \"{type_id}\" must stand in a room"),
+            ));
+        }
+        for (field, values, specs) in [
+            ("sizes", &equipment.sizes, &equipment_type.sizes),
+            ("settings", &equipment.settings, &equipment_type.settings),
+        ] {
+            let path = format!("{path}.{field}");
+            check_values(EQUIPMENT, &path, values, specs, Missing::Refused, problems);
+        }
+    }
+}
+
+fn check_connections(building: &Building, library: &Library, problems: &mut Vec<Problem>) {
+    // The ports at each place, or `None` when they are unknown because the
+    // equipment type is. That is already reported.
+    let mut places: BTreeMap<&str, Option<Vec<Port>>> = BTreeMap::new();
+    places.insert(OUTDOOR, Some(room::air_space_ports()));
+    for room in &building.rooms {
+        places.insert(room.id.as_str(), Some(room::air_space_ports()));
+    }
+    for equipment in &building.equipment {
+        let ports = library.get(&equipment.type_id).map(|it| it.ports.clone());
+        // When an id is used twice, connections mean the first owner.
+        places.entry(equipment.id.as_str()).or_insert(ports);
+    }
+
+    let mut connected = BTreeSet::new();
+    for (index, connection) in building.connections.iter().enumerate() {
+        let path = format!("connections[{index}]");
+        for (field, end, refused) in [
+            ("from", &connection.from, Direction::In),
+            ("to", &connection.to, Direction::Out),
+        ] {
+            connected.insert((end.id.as_str(), end.port.as_str()));
+            problems.extend(
+                check_end(connection, end, refused, &places).map(|(part, text)| {
+                    Problem::new(CONNECTIONS, format!("{path}.{field}{part}"), text)
+                }),
+            );
+        }
+        if connection.from == connection.to {
+            let message = "the connection ends where it starts";
+            problems.push(Problem::new(CONNECTIONS, format!("{path}.to"), message));
+        }
+        check_values(
+            CONNECTIONS,
+            &format!("{path}.sizes"),
+            &connection.sizes,
+            &connection.medium.size_specs(),
+            Missing::Refused,
+            problems,
+        );
+    }
+
+    for (place, ports) in &places {
+        for port in ports.iter().flatten().filter(|port| port.required) {
+            if !connected.contains(&(*place, port.id.as_str())) {
+                problems.push(Problem::new(
+                    CONNECTIONS,
+                    "connections",
+                    format!(
+                        "nothing is connected to the port \"{}\" of \"{place}\"",
+                        port.id
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+/// What is wrong with one end of a connection, and in which part of it.
+fn check_end(
+    connection: &Connection,
+    end: &End,
+    refused: Direction,
+    places: &BTreeMap<&str, Option<Vec<Port>>>,
+) -> Option<(&'static str, String)> {
+    let End { id, port } = end;
+    let Some(ports) = places.get(id.as_str()) else {
+        return Some((
+            ".id",
+            format!("there is no room or equipment with the id \"{id}\""),
+        ));
+    };
+    let ports = ports.as_ref()?;
+    let Some(found) = ports.iter().find(|it| it.id == *port) else {
+        return Some((".port", format!("\"{id}\" has no port \"{port}\"")));
+    };
+    if found.medium != connection.medium {
+        return Some((
+            ".port",
+            format!(
+                "the port \"{port}\" of \"{id}\" is for {}, but the connection is for {}",
+                found.medium, connection.medium
+            ),
+        ));
+    }
+    if found.direction == refused {
+        let message = match refused {
+            Direction::In => {
+                format!("the port \"{port}\" of \"{id}\" is an inlet, so nothing can come from it")
+            }
+            _ => format!("the port \"{port}\" of \"{id}\" is an outlet, so nothing can go to it"),
+        };
+        return Some((".port", message));
+    }
+    None
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Missing {
+    Allowed,
+    Refused,
+}
+
+fn check_values(
+    file: &str,
+    path: &str,
+    values: &Values,
+    specs: &[ValueSpec],
+    missing: Missing,
+    problems: &mut Vec<Problem>,
+) {
+    for (id, quantity) in values {
+        let problem = match specs.iter().find(|spec| spec.id == *id) {
+            Some(spec) => check_quantity(quantity, &spec.kind),
+            None => {
+                let known: Vec<_> = specs.iter().map(|spec| spec.id.as_str()).collect();
+                let known = if known.is_empty() {
+                    "none".to_owned()
+                } else {
+                    known.join(", ")
+                };
+                Some(("", format!("not known here. Known: {known}")))
+            }
+        };
+        problems.extend(
+            problem.map(|(part, text)| Problem::new(file, format!("{path}.{id}{part}"), text)),
+        );
+    }
+    if missing == Missing::Refused {
+        for spec in specs.iter().filter(|spec| !values.contains_key(&spec.id)) {
+            problems.push(Problem::new(file, format!("{path}.{}", spec.id), "missing"));
+        }
+    }
+}
+
+/// What is wrong with a value, and in which part of it.
+fn check_quantity(quantity: &Quantity, kind: &ValueKind) -> Option<(&'static str, String)> {
+    let Quantity { value, unit, .. } = quantity;
+    match (kind, value) {
+        (ValueKind::Number { unit: expected, .. }, Value::Number(_))
+            if unit.as_ref() != Some(expected) =>
+        {
+            Some((".unit", format!("the unit must be \"{expected}\"")))
+        }
+        (ValueKind::Number { unit, min, max }, Value::Number(number)) => {
+            let message = format!("{number} {unit} is outside the range {min} to {max} {unit}");
+            (!(*min..=*max).contains(number)).then_some((".value", message))
+        }
+        (ValueKind::Switch, Value::Switch(_)) => unit
+            .is_some()
+            .then(|| (".unit", "a switch has no unit".to_owned())),
+        (ValueKind::Number { .. }, Value::Switch(_)) => {
+            Some((".value", format!("must be a number, not {value}")))
+        }
+        (ValueKind::Switch, Value::Number(_)) => {
+            Some((".value", format!("must be true or false, not {value}")))
+        }
+    }
+}
+
+fn no_room(id: &Id) -> String {
+    format!("there is no room with the id \"{id}\"")
+}
