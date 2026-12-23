@@ -4,5 +4,5 @@
     "lib": ["ES2024"],
     "types": ["node"]
   },
-  "include": ["*.config.ts", "src/*.ts", "src/main", "src/preload", "tests", "e2e"]
+  "include": ["*.config.ts", "src/*.ts", "src/main", "src/preload", "src/shared", "tests", "e2e"]
 }

@@ -1,5 +1,9 @@
+use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
+
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::{Deserialize, Serialize, Serializer};
 
 use super::actuator::Actuator;
 use super::sensor::Sensor;
@@ -7,7 +11,8 @@ use crate::model::Id;
 use crate::model::values::ValueSpec;
 
 /// Which point of which device. It reads `ahu-1/heating-valve`.
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[serde(try_from = "String")]
 pub struct PointId {
     pub device: Id,
     pub point: Id,
@@ -37,6 +42,33 @@ impl FromStr for PointId {
         };
         let id = |text: &str| Id::try_from(text.to_owned());
         Ok(Self::new(id(device)?, id(point)?))
+    }
+}
+
+impl TryFrom<String> for PointId {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        text.parse()
+    }
+}
+
+impl Serialize for PointId {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl JsonSchema for PointId {
+    fn schema_name() -> Cow<'static, str> {
+        "PointId".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "Which point of which device, for example \"ahu-1/heating-valve\".",
+            "type": "string"
+        })
     }
 }
 
