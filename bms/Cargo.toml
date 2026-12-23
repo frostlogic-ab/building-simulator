@@ -1,0 +1,15 @@
+[package]
+name = "bsim-bms"
+description = "Building Simulator BMS: runs the building over the network protocols only"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Never add bsim-core here. The BMS reaches the equipment only over the
+# protocols; tests/independence.rs checks this.
+[dependencies]
+clap.workspace = true
+
+[dev-dependencies]
+toml = "1"

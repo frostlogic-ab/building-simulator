@@ -1,0 +1,10 @@
+[package]
+name = "bsim-core"
+description = "Building Simulator core: building model, physics, equipment and protocol servers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
