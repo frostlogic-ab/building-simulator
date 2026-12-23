@@ -23,3 +23,7 @@ chrono.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio-tungstenite.workspace = true
+
+[[bench]]
+name = "air_network"
+harness = false
