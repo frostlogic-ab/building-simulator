@@ -357,19 +357,10 @@ fn check_quantity(quantity: &Quantity, kind: &ValueKind) -> Option<(&'static str
         {
             Some((".unit", format!("the unit must be \"{expected}\"")))
         }
-        (ValueKind::Number { unit, min, max }, Value::Number(number)) => {
-            let message = format!("{number} {unit} is outside the range {min} to {max} {unit}");
-            (!(*min..=*max).contains(number)).then_some((".value", message))
+        (ValueKind::Switch, Value::Switch(_)) if unit.is_some() => {
+            Some((".unit", "a switch has no unit".to_owned()))
         }
-        (ValueKind::Switch, Value::Switch(_)) => unit
-            .is_some()
-            .then(|| (".unit", "a switch has no unit".to_owned())),
-        (ValueKind::Number { .. }, Value::Switch(_)) => {
-            Some((".value", format!("must be a number, not {value}")))
-        }
-        (ValueKind::Switch, Value::Number(_)) => {
-            Some((".value", format!("must be true or false, not {value}")))
-        }
+        _ => kind.problem_with(*value).map(|text| (".value", text)),
     }
 }
 

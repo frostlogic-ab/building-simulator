@@ -1,0 +1,73 @@
+use std::fmt;
+
+use super::actuator::Actuator;
+use super::sensor::Sensor;
+use crate::model::Id;
+use crate::model::values::ValueSpec;
+
+/// Which point of which device. It reads `ahu-1/heating-valve`.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct PointId {
+    pub device: Id,
+    pub point: Id,
+}
+
+impl PointId {
+    pub fn new(device: Id, point: Id) -> Self {
+        Self { device, point }
+    }
+}
+
+impl fmt::Display for PointId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.device, self.point)
+    }
+}
+
+/// What a point is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PointSpec {
+    /// Its id within the device, its unit and its range.
+    pub value: ValueSpec,
+    pub kind: Kind,
+}
+
+/// Where the values of a point come from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    /// Feels a true value and measures it, for example an air temperature.
+    Sensor(Sensor),
+    /// Follows a command, for example a valve or a fan.
+    Actuator(Actuator),
+    /// Asked for from outside and read by the controller, for example a
+    /// temperature to hold, or Off and Auto for a whole unit.
+    Setpoint,
+    /// Reported by the device itself, for example an alarm.
+    Status,
+    /// A part that only a hand in the building can change, for example a hand
+    /// valve. It has a true value only, and is not on the network.
+    Physical,
+}
+
+/// What the network may do with a point.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Access {
+    Read,
+    ReadWrite,
+}
+
+impl PointSpec {
+    pub fn new(value: ValueSpec, kind: Kind) -> Self {
+        Self { value, kind }
+    }
+
+    /// `None` when the point is not on the network.
+    pub fn access(&self) -> Option<Access> {
+        match &self.kind {
+            Kind::Sensor(_) | Kind::Status => Some(Access::Read),
+            Kind::Actuator(actuator) => Some(actuator.access),
+            Kind::Setpoint => Some(Access::ReadWrite),
+            Kind::Physical => None,
+        }
+    }
+}
