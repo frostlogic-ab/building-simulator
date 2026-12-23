@@ -1,6 +1,9 @@
 use std::fmt;
 use std::net::SocketAddr;
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use super::spec::PointId;
 use crate::clock::Moment;
 use crate::model::values::Value;
@@ -43,7 +46,8 @@ impl fmt::Display for Sender {
 }
 
 /// What kind of change it was.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Change {
     /// A write. An actuator in Hand or under protection does not follow it yet.
     Write,

@@ -31,6 +31,10 @@ impl Speed {
     pub fn new(speed: f64) -> Option<Self> {
         (1.0..=Self::MAX.0).contains(&speed).then_some(Self(speed))
     }
+
+    pub fn get(self) -> f64 {
+        self.0
+    }
 }
 
 impl Mode {

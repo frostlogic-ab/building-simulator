@@ -2,3 +2,4 @@ out/
 test-results/
 playwright-report/
 package-lock.json
+src/shared/api.ts

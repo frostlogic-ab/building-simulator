@@ -2,9 +2,12 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::thread;
 use std::time::{Duration, Instant};
 
+use bsim_core::api::{Key, Server};
 use bsim_core::clock::{Clock, Mode, steps_in};
+use bsim_core::model::Building;
 use bsim_core::points::{PointId, Points};
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
@@ -44,6 +47,13 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         out: PathBuf,
     },
+    /// Run a building in real time for an app that connects to it
+    ///
+    /// The first line on standard input is the key that the app connects with: at
+    /// least 32 letters, digits, "-" and "_", made anew for each start. The first
+    /// line on standard output is the port to connect to on 127.0.0.1. The run
+    /// ends when standard input is closed, which also happens when the app is gone.
+    Serve { folder: PathBuf },
 }
 
 fn main() -> ExitCode {
@@ -57,6 +67,7 @@ fn main() -> ExitCode {
             out,
             ..
         } => run(&folder, days, record, interval, &out),
+        Command::Serve { folder } => serve(&folder),
     }
 }
 
@@ -82,14 +93,8 @@ fn check(folder: &Path) -> ExitCode {
 }
 
 fn run(folder: &Path, days: u32, chosen: Vec<Channel>, interval: Interval, out: &Path) -> ExitCode {
-    let building = match model::file::load(folder, &equipment::library()) {
-        Ok(building) => building,
-        Err(problems) => {
-            for problem in problems {
-                eprintln!("{problem}");
-            }
-            return ExitCode::FAILURE;
-        }
+    let Some(building) = load(folder) else {
+        return ExitCode::FAILURE;
     };
     let mut clock = Simulation::start(building);
     let points = clock.simulated().points();
@@ -152,4 +157,57 @@ fn write_run(
 
     recorder.write_csv(&mut file)?;
     file.flush()
+}
+
+fn serve(folder: &Path) -> ExitCode {
+    let Some(building) = load(folder) else {
+        return ExitCode::FAILURE;
+    };
+    let key = match read_key() {
+        Ok(key) => key,
+        Err(error) => {
+            eprintln!("no key on standard input: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut clock = Simulation::start(building);
+    let control = clock.control();
+    let server = match Server::start(control.clone(), key) {
+        Ok(server) => server,
+        Err(error) => {
+            eprintln!("cannot start the local API: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("{}", server.port());
+
+    control.set_mode(Mode::Live);
+    thread::spawn(move || {
+        // It ends when the app closes its side, on purpose or because it is gone.
+        // An error means the same.
+        let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
+        control.stop();
+    });
+    clock.run();
+    ExitCode::SUCCESS
+}
+
+fn read_key() -> Result<Key, String> {
+    let mut line = String::new();
+    let read = io::stdin().read_line(&mut line);
+    read.map_err(|error| error.to_string())?;
+    Key::new(line.trim_end())
+}
+
+/// Reads a building, or prints its problems.
+fn load(folder: &Path) -> Option<Building> {
+    match model::file::load(folder, &equipment::library()) {
+        Ok(building) => Some(building),
+        Err(problems) => {
+            for problem in problems {
+                eprintln!("{problem}");
+            }
+            None
+        }
+    }
 }
