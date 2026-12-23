@@ -6,8 +6,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bsim_core::api::{Key, Server};
-use bsim_core::clock::{Mode, steps_in};
+use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::model::Building;
+use bsim_core::points::{PointId, Points};
+use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
 use bsim_core::{equipment, model};
 use clap::{Parser, Subcommand, value_parser};
@@ -32,7 +34,16 @@ enum Command {
         /// How many simulated days to run
         #[arg(long, value_name = "N", value_parser = value_parser!(u32).range(1..=36_500))]
         days: u32,
-        /// The CSV file to write, with one row for each simulated hour
+        /// What to record, separated by commas, for example
+        /// "ahu-1/supply-air,ahu-1/heating-valve:commanded". After the colon:
+        /// commanded, true or measured. Without it, the true value if there is
+        /// one. Every point when this option is left out
+        #[arg(long, value_name = "POINTS", value_delimiter = ',')]
+        record: Vec<Channel>,
+        /// Simulated seconds from one row to the next, in steps of 0.5
+        #[arg(long, value_name = "SECONDS", default_value = "3600", value_parser = interval)]
+        interval: Interval,
+        /// The CSV file to write
         #[arg(long, value_name = "FILE")]
         out: PathBuf,
     },
@@ -49,10 +60,21 @@ fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Check { folder } => check(&folder),
         Command::Run {
-            folder, days, out, ..
-        } => run(&folder, days, &out),
+            folder,
+            days,
+            record,
+            interval,
+            out,
+            ..
+        } => run(&folder, days, record, interval, &out),
         Command::Serve { folder } => serve(&folder),
     }
+}
+
+fn interval(seconds: &str) -> Result<Interval, String> {
+    let seconds = seconds.parse().ok();
+    let interval = seconds.and_then(Interval::from_seconds);
+    interval.ok_or_else(|| "must be a multiple of 0.5 seconds, and more than 0".to_owned())
 }
 
 fn check(folder: &Path) -> ExitCode {
@@ -70,13 +92,31 @@ fn check(folder: &Path) -> ExitCode {
     }
 }
 
-fn run(folder: &Path, days: u32, out: &Path) -> ExitCode {
+fn run(folder: &Path, days: u32, chosen: Vec<Channel>, interval: Interval, out: &Path) -> ExitCode {
     let Some(building) = load(folder) else {
         return ExitCode::FAILURE;
     };
+    let mut clock = Simulation::start(building);
+    let points = clock.simulated().points();
+    let channels = if chosen.is_empty() {
+        every_point(points).map(Channel::from).collect()
+    } else {
+        chosen
+    };
+    let mut recorder = match Recorder::new(points, channels, interval) {
+        Ok(recorder) => recorder,
+        Err(problem) => {
+            eprintln!("cannot record: {problem}. The building has these points:");
+            for point in every_point(points) {
+                eprintln!("  {point}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+
     #[expect(clippy::disallowed_methods, reason = "it only measures the run")]
     let begun = Instant::now();
-    if let Err(error) = write_run(building, days, out) {
+    if let Err(error) = write_run(&mut clock, &mut recorder, days, out) {
         eprintln!("cannot write {}: {error}", out.display());
         return ExitCode::FAILURE;
     }
@@ -86,30 +126,36 @@ fn run(folder: &Path, days: u32, out: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The file depends only on the building and the number of days, so that two
-/// runs can be compared.
-fn write_run(building: Building, days: u32, out: &Path) -> io::Result<()> {
-    const HOUR: Duration = Duration::from_secs(3600);
+fn every_point(points: &Points) -> impl Iterator<Item = PointId> {
+    let points = points.iter();
+    points.map(|(device, spec, _)| PointId::new(device.clone(), spec.value.id.clone()))
+}
 
+/// The file depends only on the building and the options, so that two runs can be
+/// compared.
+fn write_run(
+    clock: &mut Clock<Simulation>,
+    recorder: &mut Recorder,
+    days: u32,
+    out: &Path,
+) -> io::Result<()> {
+    const DAY: Duration = Duration::from_secs(24 * 3600);
+
+    // Before the run, so that a wrong path does not cost a long wait.
     let mut file = BufWriter::new(File::create(out)?);
-    writeln!(file, "time,weekday,step,outdoor-temperature [°C]")?;
 
-    let mut clock = Simulation::start(building);
     let control = clock.control();
     control.set_mode(Mode::Batch);
-    for hour in 0..=u64::from(days) * 24 {
-        clock.run_until(hour * steps_in(HOUR));
-        let now = control.status().now;
-        let settings = clock.simulated().building().settings();
-        writeln!(
-            file,
-            "{},{},{},{}",
-            now.date_time().format("%Y-%m-%dT%H:%M:%S"),
-            now.weekday(),
-            now.step(),
-            settings["outdoor-temperature"].value,
-        )?;
+    let end = u64::from(days) * steps_in(DAY);
+    let mut next = 0;
+    while next <= end {
+        clock.run_until(next);
+        recorder.record(control.status().now, clock.simulated().points());
+        next += recorder.interval().steps();
     }
+    clock.run_until(end);
+
+    recorder.write_csv(&mut file)?;
     file.flush()
 }
 

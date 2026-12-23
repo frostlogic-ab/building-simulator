@@ -39,8 +39,11 @@ Run these from the root of the repository.
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
+| Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Write the JSON Schemas again after a change to the building model | `cargo run -p bsim-core --example write_schemas` |
+| Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
+| Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
@@ -55,6 +58,19 @@ The same building and the same commands must always give the same run. In everyt
 - Use `BTreeMap` and `BTreeSet`. The order of a `HashMap` differs between runs.
 
 The linter refuses the computer's time and unordered collections in `core/`. Code outside the simulation may use them with an `#[expect]` that says why.
+
+### Heat must add up
+
+Heat in, heat out and heat stored must agree within 0.5% in every test of the physics:
+
+- Each part that holds or moves heat returns a `HeatReport` for every step, in `Simulation::heat_reports`.
+- Tests run the building with `assert_balance` from `core/tests/common/mod.rs`. It names the part that loses heat.
+
+### The local API
+
+The app reaches the core over a WebSocket on 127.0.0.1. `core/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/api.ts` is made from it.
+
+A client offers two subprotocols: `building-simulator` and the key that the core got on standard input. The core refuses every connection with an `Origin` header, because a browser adds one for each web page.
 
 ### The BMS never depends on the core
 

@@ -401,7 +401,7 @@ fn a_refused_command_says_why_and_changes_nothing() {
     client.state();
 
     client.assert_refused(write("ahu-1/no-such", 1), "there is no such point");
-    client.assert_refused(write("no-slash", 1), "write device/point");
+    client.assert_refused(write("no-slash", 1), "write the device and the point");
     client.assert_refused(
         write(SETPOINT, 99),
         "99 °C is outside the range 10 to 40 °C",

@@ -318,3 +318,30 @@ impl TryFrom<ClockMode> for Mode {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::equipment::library;
+    use crate::model::file;
+
+    #[test]
+    fn only_the_parts_of_the_model_that_changed_are_sent() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/one-room");
+        let building = file::load(&folder, &library()).expect("one-room should be valid");
+        let old = Model::new(&building, Vec::new());
+        assert_eq!(old.changes_since(&old), ModelChanges::default());
+
+        let mut new = old.clone();
+        new.equipment[0].name = "Another name".to_owned();
+        new.connections.pop();
+        let expected = ModelChanges {
+            equipment: Some(new.equipment.clone()),
+            connections: Some(new.connections.clone()),
+            ..ModelChanges::default()
+        };
+        assert_eq!(new.changes_since(&old), expected);
+    }
+}

@@ -33,14 +33,15 @@ impl fmt::Display for PointId {
 impl FromStr for PointId {
     type Err = String;
 
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let (device, point) = text
-            .split_once('/')
-            .ok_or_else(|| format!("\"{text}\" is not a point: write device/point"))?;
-        Ok(Self::new(
-            Id::try_from(device.to_owned())?,
-            Id::try_from(point.to_owned())?,
-        ))
+    fn from_str(text: &str) -> Result<Self, String> {
+        let Some((device, point)) = text.split_once('/') else {
+            return Err(format!(
+                "\"{text}\" is not a point: write the device and the point, \
+                 for example ahu-1/supply-air"
+            ));
+        };
+        let id = |text: &str| Id::try_from(text.to_owned());
+        Ok(Self::new(id(device)?, id(point)?))
     }
 }
 
