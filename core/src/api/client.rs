@@ -41,6 +41,9 @@ pub async fn serve(
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         select! {
+            // In this order, so that the model comes before any answer. The first
+            // tick is at once.
+            biased;
             _ = ticks.tick() => {
                 let Some(news) = follower.news().await else {
                     return Ok(());

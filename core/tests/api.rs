@@ -306,6 +306,18 @@ fn a_client_gets_the_model_once_and_then_only_what_changes() {
 }
 
 #[test]
+fn the_model_comes_before_the_answer_to_an_early_command() {
+    let core = Core::start(unit(), Mode::Paused);
+    // Several times, since the order could be right by chance.
+    for id in 0..20 {
+        let mut client = core.client();
+        client.send(json!({ "id": id, "command": write(SETPOINT, 20) }).to_string());
+        assert_eq!(client.next()["type"], "model");
+        assert_eq!(client.next_of(&["accepted"])["id"], id);
+    }
+}
+
+#[test]
 fn a_client_gets_18_to_22_states_a_second_at_1x() {
     let core = Core::start(unit(), Mode::Live);
     let mut client = core.client();
