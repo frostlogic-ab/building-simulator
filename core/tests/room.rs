@@ -10,8 +10,8 @@ use bsim_core::equipment::library;
 use bsim_core::model::Building;
 use bsim_core::model::file::load;
 use bsim_core::physics::balance::{Balanced, HeatReport, Side};
-use bsim_core::physics::media::AIR_HEAT_CAPACITY;
-use bsim_core::physics::room::{Gains, Inputs, Material, Outdoor, Room, SupplyAir};
+use bsim_core::physics::media::Air;
+use bsim_core::physics::room::{Gains, Inputs, Material, Outdoor, Room};
 use bsim_core::random::Random;
 use common::{assert_balance, assert_balance_within};
 
@@ -25,7 +25,7 @@ const HOUR: Duration = Duration::from_secs(3600);
 /// −10 °C outside, and nothing that heats or blows.
 const COLD_AND_STILL: Inputs = Inputs {
     outdoor: Outdoor { temperature: -10.0 },
-    supply: SupplyAir {
+    supply: Air {
         flow: 0.0,
         temperature: 0.0,
     },
@@ -39,7 +39,7 @@ const COLD_AND_STILL: Inputs = Inputs {
 
 /// An office day: 150 l/s at 18 °C, 5 people, lights, computers and a heater.
 const IN_USE: Inputs = Inputs {
-    supply: SupplyAir {
+    supply: Air {
         flow: 0.18,
         temperature: 18.0,
     },
@@ -87,9 +87,12 @@ impl Simulated for Rig {
 impl Balanced for Rig {
     fn heat_reports(&self) -> Vec<HeatReport> {
         // Stands in for the air handling unit and the heater. It stores nothing.
-        let SupplyAir { flow, temperature } = self.inputs.supply;
-        let supply = flow * AIR_HEAT_CAPACITY * temperature;
-        let extract = flow * AIR_HEAT_CAPACITY * self.room.air_temperature();
+        let supply = self.inputs.supply.heat();
+        let extract = Air {
+            temperature: self.room.air_temperature(),
+            ..self.inputs.supply
+        };
+        let extract = extract.heat();
         let heaters = self.inputs.gains.heaters;
         let equipment = HeatReport::new("equipment", 0.0)
             .heat_in(Side::Outside, supply - extract + heaters)
@@ -188,7 +191,7 @@ fn assert_it_settles_as_by_hand(inputs: Inputs) {
 #[test]
 fn heated_by_air_it_settles_where_the_hand_calculation_says() {
     // 24 °C from the unit, as in the hand calculation of the spec.
-    let supply = SupplyAir {
+    let supply = Air {
         flow: 0.18,
         temperature: 24.0,
     };

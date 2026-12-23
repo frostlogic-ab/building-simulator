@@ -45,7 +45,7 @@ use crate::model::Building;
 use crate::model::room::{self, Faces};
 
 use super::balance::{HeatReport, Side};
-use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY};
+use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY, Air};
 use surface::{Links, Surface};
 use wall::Wall;
 use window::Windows;
@@ -60,23 +60,15 @@ const OUTDOOR_RESISTANCE: f64 = 0.04;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {
     pub outdoor: Outdoor,
-    pub supply: SupplyAir,
+    /// The air that is blown into the room. The same amount of room air leaves.
+    /// Humidity has its place in [`Air`], once it is simulated.
+    pub supply: Air,
     pub gains: Gains,
 }
 
 /// The weather outside the room. Sun has its place here, once it is simulated.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Outdoor {
-    /// In °C.
-    pub temperature: f64,
-}
-
-/// The air that is blown into the room. The same amount of room air leaves.
-/// Humidity has its place here, once it is simulated.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct SupplyAir {
-    /// In kg/s, not below zero.
-    pub flow: f64,
     /// In °C.
     pub temperature: f64,
 }
@@ -208,7 +200,7 @@ impl Room {
             gains,
         } = inputs;
         debug_assert!(supply.flow >= 0.0, "supply air cannot leave the room");
-        let supply_capacity = supply.flow * AIR_HEAT_CAPACITY;
+        let supply_capacity = supply.capacity_flow();
         let radiant_heat = gains.radiant();
 
         // Two equations, for the air and for the radiation:
@@ -216,9 +208,7 @@ impl Room {
         //   air_radiant * air + radiant_radiant * radiant = radiant_heat
         let air_store = self.air_capacity / STEP.as_secs_f64();
         let mut air_air = air_store + supply_capacity;
-        let mut air_heat = air_store * self.air
-            + supply_capacity * supply.temperature
-            + (gains.total() - radiant_heat);
+        let mut air_heat = air_store * self.air + supply.heat() + (gains.total() - radiant_heat);
         let mut air_radiant = 0.0;
         let mut radiant_radiant = 0.0;
         let mut radiant_heat = radiant_heat;
@@ -246,7 +236,7 @@ impl Room {
             from_outdoors += surface.heat_from_outdoors(outdoor.temperature);
         }
         self.flows = Flows {
-            supply_air: supply_capacity * supply.temperature,
+            supply_air: supply.heat(),
             extract_air: supply_capacity * self.air,
             heaters: gains.heaters,
             other_gains: gains.total() - gains.heaters,
