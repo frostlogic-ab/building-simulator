@@ -53,6 +53,24 @@ pub enum ValueKind {
     Switch,
 }
 
+impl ValueKind {
+    /// Why this cannot be `value`. `None` when it can.
+    pub fn problem_with(&self, value: Value) -> Option<String> {
+        match (self, value) {
+            (Self::Number { unit, min, max }, Value::Number(number)) => {
+                let fits = (*min..=*max).contains(&number);
+                (!fits)
+                    .then(|| format!("{number} {unit} is outside the range {min} to {max} {unit}"))
+            }
+            (Self::Switch, Value::Switch(_)) => None,
+            (Self::Number { .. }, Value::Switch(_)) => {
+                Some(format!("must be a number, not {value}"))
+            }
+            (Self::Switch, Value::Number(_)) => Some(format!("must be true or false, not {value}")),
+        }
+    }
+}
+
 impl ValueSpec {
     /// # Panics
     /// If `id` is not a valid id.
