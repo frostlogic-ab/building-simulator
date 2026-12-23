@@ -1,0 +1,221 @@
+use std::mem;
+
+use super::activity::{Change, Changed};
+use super::actuator::{Orders, SafePosition};
+use super::sensor::Sensing;
+use super::spec::{Access, Kind, PointSpec};
+use super::{Refused, Values};
+use crate::model::values::{Value, ValueKind};
+use crate::random::Random;
+
+/// A point with its values.
+#[derive(Clone, Debug)]
+pub struct Point {
+    spec: PointSpec,
+    /// Only a setpoint and an actuator have orders.
+    orders: Option<Orders>,
+    true_value: Option<Value>,
+    sensing: Option<Sensing>,
+    measured: Option<Value>,
+    /// Whether an actuator has what it needs to follow its command.
+    driven: bool,
+}
+
+/// What a change did. `None` when everything was like that already.
+type Outcome = Result<Option<Changed>, Refused>;
+
+impl Point {
+    /// Fails when `first` or the safe position is not a value it can have.
+    pub fn new(spec: PointSpec, first: Value) -> Result<Self, Refused> {
+        let mut point = Self {
+            orders: None,
+            true_value: None,
+            sensing: None,
+            measured: None,
+            driven: true,
+            spec,
+        };
+        let sensor = match &point.spec.kind {
+            Kind::Sensor(sensor) => {
+                point.check_felt(first)?;
+                point.true_value = Some(first);
+                Some(*sensor)
+            }
+            Kind::Actuator(actuator) => {
+                point.check(first)?;
+                if let SafePosition::At(position) = actuator.safe_position {
+                    point.check(position)?;
+                }
+                point.orders = Some(Orders::new(first));
+                point.true_value = Some(first);
+                actuator.position_sensor
+            }
+            Kind::Setpoint => {
+                point.check(first)?;
+                point.orders = Some(Orders::new(first));
+                None
+            }
+            Kind::Status => {
+                point.check(first)?;
+                point.measured = Some(first);
+                None
+            }
+            Kind::Physical => {
+                point.check(first)?;
+                point.true_value = Some(first);
+                None
+            }
+        };
+        if let Some(sensor) = sensor {
+            let sensing = Sensing::new(sensor, first);
+            point.measured = Some(sensing.shown(&point.spec.value.kind, 0.0));
+            point.sensing = Some(sensing);
+        }
+        Ok(point)
+    }
+
+    pub fn spec(&self) -> &PointSpec {
+        &self.spec
+    }
+
+    pub fn values(&self) -> Values {
+        let orders = self.orders.as_ref();
+        let is_actuator = matches!(self.spec.kind, Kind::Actuator(_));
+        Values {
+            commanded: orders.map(Orders::in_force),
+            true_value: self.true_value,
+            measured: self.measured,
+            decider: orders.filter(|_| is_actuator).map(Orders::decider),
+        }
+    }
+
+    /// A write by anyone, to follow in Auto.
+    pub fn write(&mut self, value: Value) -> Outcome {
+        if self.spec.access() != Some(Access::ReadWrite) {
+            return Err(Refused::ReadOnly);
+        }
+        self.check(value)?;
+        let orders = self.orders.as_mut().ok_or(Refused::ReadOnly)?;
+        let old = mem::replace(&mut orders.auto, value);
+        Ok(changed(Change::Write, old, value))
+    }
+
+    /// What the controller asks for in Auto.
+    pub fn command(&mut self, value: Value) -> Result<(), Refused> {
+        self.check(value)?;
+        self.actuator_orders()?.auto = value;
+        Ok(())
+    }
+
+    pub fn set_hand(&mut self, value: Value) -> Outcome {
+        self.check(value)?;
+        let orders = self.actuator_orders()?;
+        let old = orders.without_protection();
+        if orders.hand.replace(value) == Some(value) {
+            return Ok(None);
+        }
+        Ok(Some(Changed::new(Change::Hand, old, value)))
+    }
+
+    pub fn set_auto(&mut self) -> Outcome {
+        let orders = self.actuator_orders()?;
+        let hand = orders.hand.take();
+        Ok(hand.map(|old| Changed::new(Change::Auto, old, orders.auto)))
+    }
+
+    pub fn protect(&mut self, value: Value) -> Outcome {
+        self.check(value)?;
+        let orders = self.actuator_orders()?;
+        let old = orders.in_force();
+        if orders.protection.replace(value) == Some(value) {
+            return Ok(None);
+        }
+        Ok(Some(Changed::new(Change::Protection, old, value)))
+    }
+
+    pub fn end_protection(&mut self) -> Outcome {
+        let orders = self.actuator_orders()?;
+        let protection = orders.protection.take();
+        Ok(protection.map(|old| Changed::new(Change::ProtectionEnded, old, orders.in_force())))
+    }
+
+    pub fn change_physically(&mut self, value: Value) -> Outcome {
+        if !matches!(self.spec.kind, Kind::Physical) {
+            return Err(Refused::NotPhysical);
+        }
+        self.check(value)?;
+        let old = self.true_value.replace(value);
+        Ok(old.and_then(|old| changed(Change::Physical, old, value)))
+    }
+
+    pub fn report(&mut self, value: Value) -> Result<(), Refused> {
+        if !matches!(self.spec.kind, Kind::Status) {
+            return Err(Refused::NotAStatus);
+        }
+        self.check(value)?;
+        self.measured = Some(value);
+        Ok(())
+    }
+
+    pub fn set_driven(&mut self, driven: bool) -> Result<(), Refused> {
+        self.actuator_orders()?;
+        self.driven = driven;
+        Ok(())
+    }
+
+    pub fn set_true(&mut self, value: Value) -> Result<(), Refused> {
+        if !matches!(self.spec.kind, Kind::Sensor(_)) {
+            return Err(Refused::NotASensor);
+        }
+        self.check_felt(value)?;
+        self.true_value = Some(value);
+        Ok(())
+    }
+
+    /// Moves an actuator for one step. Other points do not move.
+    pub fn move_actuator(&mut self) {
+        let Kind::Actuator(actuator) = &self.spec.kind else {
+            return;
+        };
+        let (Some(orders), Some(position)) = (&self.orders, self.true_value) else {
+            return;
+        };
+        let target = match actuator.safe_position {
+            _ if self.driven => orders.in_force(),
+            SafePosition::At(safe) => safe,
+            SafePosition::Stay => return,
+        };
+        self.true_value = Some(actuator.moved(position, target, &self.spec.value.kind));
+    }
+
+    /// Measures for one step, if there is a sensor.
+    pub fn measure(&mut self, random: &mut Random) {
+        if let (Some(sensing), Some(true_value)) = (&mut self.sensing, self.true_value) {
+            self.measured = Some(sensing.measure(true_value, &self.spec.value.kind, random));
+        }
+    }
+
+    fn actuator_orders(&mut self) -> Result<&mut Orders, Refused> {
+        match (&self.spec.kind, &mut self.orders) {
+            (Kind::Actuator(_), Some(orders)) => Ok(orders),
+            _ => Err(Refused::NotAnActuator),
+        }
+    }
+
+    fn check(&self, value: Value) -> Result<(), Refused> {
+        let problem = self.spec.value.kind.problem_with(value);
+        problem.map_or(Ok(()), |text| Err(Refused::BadValue(text)))
+    }
+
+    /// The physics may go beyond what a sensor can show, but not to infinity.
+    fn check_felt(&self, value: Value) -> Result<(), Refused> {
+        match (&self.spec.value.kind, value) {
+            (ValueKind::Number { .. }, Value::Number(number)) if number.is_finite() => Ok(()),
+            _ => self.check(value),
+        }
+    }
+}
+
+fn changed(change: Change, old: Value, new: Value) -> Option<Changed> {
+    (old != new).then(|| Changed::new(change, old, new))
+}

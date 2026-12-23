@@ -30,4 +30,12 @@ impl Random {
         const STEPS: f64 = (1_u64 << 53) as f64;
         (self.next_u64() >> 11) as f64 / STEPS
     }
+    /// A number around 0 with a standard deviation of 1, normally distributed
+    /// and never beyond 6.
+    ///
+    /// It adds twelve even numbers, which comes close to a normal distribution.
+    /// Unlike a logarithm, a sum is the same on every computer.
+    pub fn next_normal(&mut self) -> f64 {
+        (0..12).map(|_| self.next_f64()).sum::<f64>() - 6.0
+    }
 }
