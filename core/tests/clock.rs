@@ -461,9 +461,9 @@ fn two_batch_runs_give_the_same_file() {
 
     let lines: Vec<_> = first.lines().collect();
     assert_eq!(lines.len(), 1 + 48 + 1);
-    assert_eq!(lines[0], "time,weekday,step,outdoor-temperature [°C]");
-    assert_eq!(lines[1], "2026-01-12T00:00:00,Mon,0,-10");
-    assert_eq!(lines[49], "2026-01-14T00:00:00,Wed,345600,-10");
+    assert_eq!(lines[0], "time,outdoor/temperature [°C]");
+    assert_eq!(lines[1], "2026-01-12T00:00:00,-10");
+    assert_eq!(lines[49], "2026-01-14T00:00:00,-10");
 }
 
 #[test]

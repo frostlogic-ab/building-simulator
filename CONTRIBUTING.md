@@ -39,6 +39,7 @@ Run these from the root of the repository.
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
+| Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Write the JSON Schemas again after a change to the building model | `cargo run -p bsim-core --example write_schemas` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
@@ -55,6 +56,13 @@ The same building and the same commands must always give the same run. In everyt
 - Use `BTreeMap` and `BTreeSet`. The order of a `HashMap` differs between runs.
 
 The linter refuses the computer's time and unordered collections in `core/`. Code outside the simulation may use them with an `#[expect]` that says why.
+
+### Heat must add up
+
+Heat in, heat out and heat stored must agree within 0.5% in every test of the physics:
+
+- Each part that holds or moves heat returns a `HeatReport` for every step, in `Simulation::heat_reports`.
+- Tests run the building with `assert_balance` from `core/tests/common/mod.rs`. It names the part that loses heat.
 
 ### The BMS never depends on the core
 
