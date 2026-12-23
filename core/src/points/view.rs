@@ -1,0 +1,148 @@
+//! What controllers and protocol servers get. Nothing in this file may tell a
+//! true value, or how a sensor differs from the truth.
+
+use std::collections::BTreeMap;
+
+use super::activity::{Activity, Changed, Sender};
+use super::actuator::Decider;
+use super::point::Point;
+use super::spec::{Access, PointId};
+use super::{Refused, Values};
+use crate::clock::Moment;
+use crate::model::Id;
+use crate::model::values::{Value, ValueSpec};
+
+/// What can be read of one point without looking behind its sensor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading<'a> {
+    /// Its id within the device, its unit and its range.
+    pub spec: &'a ValueSpec,
+    /// Whether the network may write to it.
+    pub access: Access,
+    /// What is asked for. Only setpoints and actuators have this.
+    pub commanded: Option<Value>,
+    /// What the sensor or the device reports.
+    pub measured: Option<Value>,
+    /// Who decides what is commanded. Only actuators have this.
+    pub decider: Option<Decider>,
+}
+
+impl<'a> Reading<'a> {
+    /// `None` when the point is not on the network.
+    fn of(point: &'a Point) -> Option<Self> {
+        let access = point.spec().access()?;
+        let Values {
+            commanded,
+            measured,
+            decider,
+            true_value: _,
+        } = point.values();
+        Some(Self {
+            spec: &point.spec().value,
+            access,
+            commanded,
+            measured,
+            decider,
+        })
+    }
+}
+
+/// Every point on the network, for the protocol servers.
+#[derive(Clone, Copy)]
+pub struct Readings<'a> {
+    devices: &'a BTreeMap<Id, BTreeMap<Id, Point>>,
+}
+
+impl<'a> Readings<'a> {
+    pub(super) fn new(devices: &'a BTreeMap<Id, BTreeMap<Id, Point>>) -> Self {
+        Self { devices }
+    }
+
+    /// `None` when there is no such point on the network.
+    pub fn get(&self, id: &PointId) -> Option<Reading<'a>> {
+        Reading::of(self.devices.get(&id.device)?.get(&id.point)?)
+    }
+
+    /// Every point with the id of its device, always in the same order.
+    pub fn iter(&self) -> impl Iterator<Item = (&'a Id, Reading<'a>)> + use<'a> {
+        self.devices.iter().flat_map(|(device, points)| {
+            let readings = points.values().filter_map(Reading::of);
+            readings.map(move |reading| (device, reading))
+        })
+    }
+}
+
+/// The points of one device, for its controller.
+pub struct DevicePoints<'a> {
+    now: Moment,
+    device: &'a Id,
+    points: &'a mut BTreeMap<Id, Point>,
+    activity: &'a mut Vec<Activity>,
+}
+
+impl<'a> DevicePoints<'a> {
+    pub(super) fn new(
+        now: Moment,
+        device: &'a Id,
+        points: &'a mut BTreeMap<Id, Point>,
+        activity: &'a mut Vec<Activity>,
+    ) -> Self {
+        Self {
+            now,
+            device,
+            points,
+            activity,
+        }
+    }
+
+    /// `None` when the device has no such point, or when it is a physical part
+    /// that the controller cannot know about.
+    pub fn get(&self, point: &str) -> Option<Reading<'_>> {
+        Reading::of(self.points.get(point)?)
+    }
+
+    /// Asks an actuator for `value`. It follows in Auto, without protection.
+    pub fn command(&mut self, point: &str, value: Value) -> Result<(), Refused> {
+        self.point(point)?.command(value)
+    }
+
+    /// Takes over an actuator to protect the equipment. This wins over Hand and
+    /// over the network, until [`Self::end_protection`].
+    pub fn protect(&mut self, point: &str, value: Value) -> Result<(), Refused> {
+        self.change(point, |it| it.protect(value))
+    }
+
+    /// Lets go of an actuator. It is then back in Hand or Auto, as it was set.
+    pub fn end_protection(&mut self, point: &str) -> Result<(), Refused> {
+        self.change(point, Point::end_protection)
+    }
+
+    /// Reports a status, for example an alarm.
+    pub fn report(&mut self, point: &str, value: Value) -> Result<(), Refused> {
+        self.point(point)?.report(value)
+    }
+
+    /// Changes a setpoint as the device itself, for example to take back an
+    /// acknowledge that it has seen.
+    pub fn write(&mut self, point: &str, value: Value) -> Result<(), Refused> {
+        self.change(point, |it| it.write(value))
+    }
+
+    fn change(
+        &mut self,
+        point: &str,
+        change: impl FnOnce(&mut Point) -> Result<Option<Changed>, Refused>,
+    ) -> Result<(), Refused> {
+        let it = self.points.get_mut(point).ok_or(Refused::UnknownPoint)?;
+        if let Some(changed) = change(it)? {
+            let id = PointId::new(self.device.clone(), it.spec().value.id.clone());
+            let activity = Activity::new(self.now, Sender::Device, id, changed);
+            self.activity.push(activity);
+        }
+        Ok(())
+    }
+
+    fn point(&mut self, point: &str) -> Result<&mut Point, Refused> {
+        self.points.get_mut(point).ok_or(Refused::UnknownPoint)
+    }
+}
