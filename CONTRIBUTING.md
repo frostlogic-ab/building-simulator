@@ -16,6 +16,28 @@ Folders that do not exist yet are added when they are first needed.
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials, with source and licence for each |
+| `scripts/` | Scripts for working on the code |
+
+## Check a change
+
+Set up [Rust](#core-and-bms-rust) and [Node.js](#app-electron) first. Then run this from the root of the repository before you push:
+
+```
+node scripts/check.mjs
+```
+
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `rust` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+
+| Part | Checks |
+|---|---|
+| `rust` | Format, linter, tests |
+| `app` | `npm ci`, linter and format, types, unit tests, build, end-to-end tests |
+
+GitHub runs the same script on Windows and on macOS (Apple Silicon), for every pull request and every push to `main`. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
+
+The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the computers at GitHub have no graphics card. The 3D view must then use WebGL instead of WebGPU.
+
+When an end-to-end test fails on GitHub, the run has an artifact `playwright-traces-<system>` with a trace and a screenshot for each failed test. Unzip it and open a trace from `app/` with `npx playwright show-trace <path to trace.zip>`. On your own computer they are in `app/test-results/`.
 
 ## Core and BMS (Rust)
 
@@ -66,6 +88,7 @@ Run these in `app/`.
 | Check the types | `npm run typecheck` |
 | Unit tests | `npm test` |
 | Build and run the end-to-end tests | `npm run e2e` |
+| Run the end-to-end tests on the last build | `npx playwright test` |
 | Run one end-to-end test on the last build | `npx playwright test e2e/start.spec.ts` |
 
 The linter, the type check and all tests must pass before a change is merged. Commit `package-lock.json` when it changes.
