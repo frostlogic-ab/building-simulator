@@ -1,4 +1,5 @@
 use std::fmt;
+use std::str::FromStr;
 
 use super::actuator::Actuator;
 use super::sensor::Sensor;
@@ -21,6 +22,21 @@ impl PointId {
 impl fmt::Display for PointId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}/{}", self.device, self.point)
+    }
+}
+
+impl FromStr for PointId {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let Some((device, point)) = text.split_once('/') else {
+            return Err(format!(
+                "\"{text}\" is not a point: write the device and the point, \
+                 for example ahu-1/supply-air"
+            ));
+        };
+        let id = |text: &str| Id::try_from(text.to_owned());
+        Ok(Self::new(id(device)?, id(point)?))
     }
 }
 
