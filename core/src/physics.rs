@@ -6,5 +6,6 @@ pub mod coil;
 mod counterflow;
 pub mod heat_source;
 pub mod media;
+pub mod room;
 pub mod valve;
 pub mod wheel;
