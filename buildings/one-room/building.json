@@ -2,6 +2,8 @@
   "format_version": 1,
   "name": "One room",
   "description": "A 100 m² open office with one outside wall, an air handling unit, a room unit and heating water at a fixed temperature. A small building for tests and for comparison with the reference model.",
+  "start": "2026-01-12T00:00:00",
+  "random_seed": 1,
   "settings": {
     "outdoor-temperature": {
       "value": -10,

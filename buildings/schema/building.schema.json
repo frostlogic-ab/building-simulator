@@ -20,6 +20,17 @@
         "null"
       ]
     },
+    "start": {
+      "description": "The simulated date and time at which a run starts, for example\n`2026-01-12T00:00:00`. Local standard time, without summer time.",
+      "type": "string",
+      "format": "partial-date-time"
+    },
+    "random_seed": {
+      "description": "Where the random numbers of a run start. The same seed gives the same run.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
     "settings": {
       "type": "object",
       "additionalProperties": false,
@@ -34,6 +45,8 @@
   "required": [
     "format_version",
     "name",
+    "start",
+    "random_seed",
     "settings"
   ],
   "$defs": {
