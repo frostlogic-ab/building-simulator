@@ -17,6 +17,7 @@ pub mod values;
 pub use id::Id;
 pub use problem::Problem;
 
+use chrono::NaiveDateTime;
 use connection::Connection;
 use construction::{Construction, WindowType};
 use equipment::Equipment;
@@ -31,6 +32,8 @@ pub const OUTDOOR: &str = "outdoor";
 pub struct Building {
     name: String,
     description: Option<String>,
+    start: NaiveDateTime,
+    random_seed: u32,
     settings: Values,
     constructions: Vec<Construction>,
     window_types: Vec<WindowType>,
@@ -46,6 +49,17 @@ impl Building {
 
     pub fn description(&self) -> Option<&str> {
         self.description.as_deref()
+    }
+
+    /// The simulated date and time at which a run starts. It is local standard
+    /// time: there is no summer time in the simulation.
+    pub fn start(&self) -> NaiveDateTime {
+        self.start
+    }
+
+    /// Where the random numbers of a run start. The same seed gives the same run.
+    pub fn random_seed(&self) -> u32 {
+        self.random_seed
     }
 
     /// Settings for the whole building, such as the outdoor temperature.

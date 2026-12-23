@@ -1,0 +1,10 @@
+# The same building and the same commands must always give the same run.
+# Code that is not part of the simulation may use these, with an #[expect] that says why.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "its order differs between runs; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "its order differs between runs; use BTreeSet" },
+]
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "the simulation has its own time, clock::Moment" },
+    { path = "std::time::SystemTime::now", reason = "the simulation has its own time, clock::Moment" },
+]

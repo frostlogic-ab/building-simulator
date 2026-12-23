@@ -338,6 +338,36 @@ fn unknown_setting() {
 }
 
 #[test]
+fn start_that_is_not_a_date() {
+    assert_problem(
+        "building.json",
+        |json| json["start"] = json!("2026-02-30T00:00:00"),
+        "start",
+        "out of range",
+    );
+}
+
+#[test]
+fn start_in_a_far_year() {
+    assert_problem(
+        "building.json",
+        |json| json["start"] = json!("9999-01-01T00:00:00"),
+        "start",
+        "from 1900 to 2200",
+    );
+}
+
+#[test]
+fn start_within_a_second() {
+    assert_problem(
+        "building.json",
+        |json| json["start"] = json!("2026-01-12T00:00:00.3"),
+        "start",
+        "whole second",
+    );
+}
+
+#[test]
 fn text_where_a_number_should_be() {
     assert_problem(
         "equipment.json",
