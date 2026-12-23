@@ -19,3 +19,7 @@ serde_path_to_error.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+
+[[bench]]
+name = "air_network"
+harness = false

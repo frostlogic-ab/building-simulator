@@ -110,7 +110,7 @@ pub struct Connection {
 }
 
 /// One end of a connection.
-#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct End {
     /// The id of a piece of equipment or a room, or `outdoor`.
