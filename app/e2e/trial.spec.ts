@@ -6,13 +6,15 @@ import type { BenchmarkResult, TrialApi } from '../trial/api'
 
 const appFolder = join(import.meta.dirname, '..')
 
-// Time to build the trial, and to draw the room on a computer without a graphics card.
+// Drawing the room takes a while on a computer without a graphics card.
 test.describe.configure({ timeout: 120_000 })
 
 let app: ElectronApplication
 let page: Page
 
 test.beforeAll(async () => {
+  // The time limit above is for the tests only. Building on a slow computer needs its own.
+  test.setTimeout(120_000)
   // The trial is built apart from the app, so `npm run build` leaves it out.
   const electronVite = join(appFolder, 'node_modules/electron-vite/bin/electron-vite.js')
   execFileSync(
