@@ -1,0 +1,2 @@
+# Prettier checks for LF, also in a Windows checkout.
+* text=auto eol=lf
