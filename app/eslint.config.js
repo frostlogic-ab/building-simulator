@@ -13,5 +13,12 @@ export default defineConfig(
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
   },
+  {
+    files: ['trial/page/**/*.ts'],
+    rules: {
+      // The types of Three.js call its shader nodes classes, but its functions give back other objects.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
+    },
+  },
   prettier,
 )
