@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "setup": "npm ci --prefix app && cargo fetch --locked"
+}
