@@ -1,5 +1,6 @@
 import { PerspectiveCamera, WebGPURenderer } from 'three/webgpu'
 import { type CameraView, focusDistance } from './camera-path'
+import { graphicsCardName } from './graphics-card'
 import { createPicture, type Picture, type Quality } from './picture'
 import { createPlantRoom, type PlantRoom } from './scene/plant-room'
 
@@ -31,6 +32,21 @@ export class Stage {
 
   get rendererName(): 'WebGPU' | 'WebGL 2' {
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
+  }
+
+  /** The graphics card that draws, as the renderer itself reports it. */
+  get graphicsCard(): string {
+    const { device, gl } = this.renderer.backend as {
+      device?: GPUDevice
+      gl?: WebGL2RenderingContext
+    }
+    if (device) {
+      const { description, vendor, architecture } = device.adapterInfo
+      return description || `${vendor} ${architecture}`.trim() || 'Unknown'
+    }
+    const names = gl?.getExtension('WEBGL_debug_renderer_info')
+    if (!gl || !names) return 'Unknown'
+    return graphicsCardName(String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)))
   }
 
   get resolution(): string {

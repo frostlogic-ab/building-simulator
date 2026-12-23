@@ -1,5 +1,5 @@
 /**
- * The name of the graphics card in what Chromium reports, for example
+ * The name of the graphics card in what WebGL reports, for example
  * "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)"
  * or "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Version 15.1)".
  */

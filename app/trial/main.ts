@@ -4,8 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { keepOnAppPage } from '../src/main/navigation'
-import type { BenchmarkResult, Computer } from './api'
-import { graphicsCardName } from './graphics-card'
+import type { BenchmarkResult } from './api'
 
 const page = pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 const resultsFolder = join(import.meta.dirname, '../../../trial/results')
@@ -15,15 +14,15 @@ const resultsFolder = join(import.meta.dirname, '../../../trial/results')
 app.commandLine.appendSwitch('disable-frame-rate-limit')
 app.commandLine.appendSwitch('disable-gpu-vsync')
 
-async function describeComputer(): Promise<Computer> {
-  const gpu = (await app.getGPUInfo('complete')) as { auxAttributes?: { glRenderer?: string } }
-  return {
-    processor: cpus()[0]?.model.trim() ?? 'unknown',
-    memoryGB: Math.round(totalmem() / 2 ** 30),
-    system: `${version()} (${process.platform} ${process.arch})`,
-    graphicsCard: graphicsCardName(gpu.auxAttributes?.glRenderer ?? 'unknown'),
-  }
-}
+// Lets the page read the name of the graphics card that WebGPU draws with.
+app.commandLine.appendSwitch('enable-webgpu-developer-features')
+
+/** What the computer is, for the results. Holds nothing that names the person using it. */
+const describeComputer = () => ({
+  processor: cpus()[0]?.model.trim() ?? 'unknown',
+  memoryGB: Math.round(totalmem() / 2 ** 30),
+  system: `${version()} (${process.platform} ${process.arch})`,
+})
 
 async function save(name: string, extension: string, content: string | Uint8Array) {
   const moment = new Date().toISOString().slice(0, 19).replaceAll(':', '-')
@@ -33,13 +32,11 @@ async function save(name: string, extension: string, content: string | Uint8Arra
   return file
 }
 
-ipcMain.handle('trial:computer', describeComputer)
-ipcMain.handle('trial:save-benchmark', async (_event, result: BenchmarkResult) => {
-  const { processor, memoryGB, system } = await describeComputer()
+ipcMain.handle('trial:save-benchmark', (_event, result: BenchmarkResult) => {
   const report = {
     ...result,
     date: new Date().toISOString(),
-    computer: { processor, memoryGB, system },
+    computer: describeComputer(),
     electron: process.versions.electron,
   }
   return save('benchmark', 'json', `${JSON.stringify(report, null, 2)}\n`)
@@ -70,7 +67,9 @@ app
         backgroundThrottling: false,
       },
     })
-    await window.loadURL(page)
+    // Computers without a graphics card, such as those that run the tests, cannot use WebGPU.
+    const forceWebGL = process.env['BSIM_FORCE_WEBGL'] === '1'
+    await window.loadURL(forceWebGL ? `${page}?renderer=webgl` : page)
   })
   .catch((error: unknown) => {
     console.error('Could not open the 3D trial:', error)

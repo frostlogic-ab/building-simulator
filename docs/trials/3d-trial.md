@@ -18,7 +18,7 @@ Average and slowest 1% come from the benchmark. The slowest 1% is the frame rate
 |---|---|---|---|---|---|---|---|
 | M-series Mac: *model* | | | 1920 x 1080 | | | 60 | *Reviewer fills in* |
 | Ordinary Windows laptop: *model* | | | 1920 x 1080 | | | 30 | *Reviewer fills in* |
-| Build computer | NVIDIA GeForce RTX 5070 Ti | WebGPU | 1920 x 1080 | 384 fps | 105 fps | – | For information |
+| Build computer | NVIDIA GeForce RTX 5070 Ti | WebGPU | 1920 x 1080 | 572 fps | 149 fps | – | For information |
 | Build computer | Intel UHD Graphics 770 | WebGPU | 1920 x 1080 | 18.1 fps | 16 fps | – | For information |
 
 The **build computer** is the one this trial was made on, measured on 2026-12-24: a desktop with an Intel Core i9-14900KS, 64 GB of memory, a Gigabyte Z790 AORUS ELITE X WIFI7 board and Windows 11 Enterprise. It has two graphics chips, and both were measured. Quality was Live, with Electron 45.8.2 and Three.js 0.188.0.
@@ -27,7 +27,7 @@ How to read these numbers:
 
 - **They do not decide the trial.** The build computer is neither an M-series Mac nor a laptop.
 - **The Intel chip misses 30 fps.** It is the small graphics part of a desktop processor. Laptops have other graphics chips, so only a run on the laptop itself can tell whether it reaches 30.
-- **The NVIDIA number varies between runs.** An earlier run of the same version gave 357 fps. Other programs were using 25 to 60% of the processor at the time. The Intel number was the same twice, within 0.1 fps.
+- **The NVIDIA number varies between runs.** Two earlier runs of the same scene gave 357 and 384 fps, with 105 to 107 fps for the slowest 1%. Other programs were using 25 to 60% of the processor during the run that gave 384 fps, so close them before you measure. The Intel number was the same twice, within 0.1 fps.
 
 ### The video
 
@@ -64,7 +64,7 @@ A window opens with the plant room. Drag to look around, and scroll to move clos
 
 It always draws 1920 x 1080 along the same camera path for 60 seconds, whatever the size of the window, so computers can be compared. The limit of the screen is switched off, so the number can be higher than the screen can show. This has not been tested on a Mac. If the average there stops just under the rate of the screen, such as 59.9 on a 60 Hz screen, the screen is the limit and not the graphics; note that in the table.
 
-A computer with two graphics chips uses the one the system chooses. The JSON file says which. To measure the other one:
+A computer with two graphics chips uses the one the system chooses. The panel and the JSON file name the one that really draws, as WebGPU or WebGL reports it. To measure the other one:
 
 ```
 npm run trial -- -- --force_low_power_gpu
@@ -101,4 +101,5 @@ Press **Export 4K video**. Every frame is drawn at a fixed time, so a slow compu
 | Three.js 0.188.0 | MIT |
 | Mediabunny 1.66.8, writes the MP4 file | MPL-2.0 |
 | Video encoder | None is added. The video is made by the encoder in the operating system or graphics driver, or by the one in Chromium |
+| Familjen Grotesk, the font of the panel | OFL-1.1 |
 | Concrete and brick textures | CC0, see `app/trial/page/textures/CREDITS.md` |

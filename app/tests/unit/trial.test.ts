@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { graphicsCardName } from '../../trial/graphics-card'
 import { BENCHMARK_PATH, FILM_PATH, viewAt } from '../../trial/page/camera-path'
 import { frameRates } from '../../trial/page/frame-rate'
+import { graphicsCardName } from '../../trial/page/graphics-card'
 import { distance, lengthOf, resample, roundCorners, slice } from '../../trial/page/polyline'
 import { bendRadius, PIPES, ROOM } from '../../trial/page/scene/pipes'
 

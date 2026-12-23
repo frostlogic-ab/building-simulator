@@ -5,6 +5,7 @@ import { exportFilm, FILM_FRAMES, FILM_SIZE } from './film-export'
 import type { Quality } from './picture'
 import { PIPES, ROOM } from './scene/pipes'
 import { Stage } from './stage'
+import '@fontsource-variable/familjen-grotesk'
 import './style.css'
 
 function find<T extends Element>(selector: string, type: new () => T): T {
@@ -54,6 +55,7 @@ function startLiveView(stage: Stage): { pause: () => void; resume: () => void } 
   const highest = new Vector3(ROOM.right - 0.3, ROOM.height - 0.4, ROOM.front - 0.3)
 
   let paused = false
+  const viewpoint = new Vector3()
   let last = performance.now()
   let seconds = 0
   let counted = { frames: 0, since: last }
@@ -77,10 +79,13 @@ function startLiveView(stage: Stage): { pause: () => void; resume: () => void } 
   return {
     pause: () => {
       paused = true
+      viewpoint.copy(stage.camera.position)
       controls.enabled = false
     },
     resume: () => {
       paused = false
+      // The benchmark and the export move the camera along their own paths.
+      stage.camera.position.copy(viewpoint)
       controls.enabled = true
       last = performance.now()
       counted = { frames: 0, since: last }
@@ -92,9 +97,7 @@ function startLiveView(stage: Stage): { pause: () => void; resume: () => void } 
 async function start(): Promise<void> {
   const parameters = new URLSearchParams(location.search)
   const stage = await Stage.create(canvas, parameters.get('renderer') === 'webgl')
-  const computer = await window.trial?.computer()
-  const graphicsCard = computer?.graphicsCard ?? 'Unknown'
-  const renderer = stage.rendererName
+  const { graphicsCard, rendererName: renderer } = stage
   const rendererLabel = find('#renderer', HTMLElement)
   rendererLabel.dataset['renderer'] = renderer
   rendererLabel.textContent = `Drawing with ${renderer}`
