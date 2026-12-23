@@ -15,7 +15,7 @@ use serde::de::IgnoredAny;
 use tokio::net::TcpStream;
 use tokio::select;
 use tokio::sync::oneshot;
-use tokio::time::{MissedTickBehavior, interval};
+use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -36,21 +36,22 @@ pub async fn serve(
     control: Control<Request>,
 ) -> Result<(), Error> {
     let mut follower = Follower::new(control.clone());
-    let mut ticks = interval(STATE_INTERVAL);
+    // Before the loop, so that the model comes before the answer to any command.
+    let Some(news) = follower.news().await else {
+        return Ok(());
+    };
+    send_all(&mut socket, &news).await?;
+
+    let mut ticks = interval_at(Instant::now() + STATE_INTERVAL, STATE_INTERVAL);
     // A late state is not made up for, and the ones after it keep their times.
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         select! {
-            // In this order, so that the model comes before any answer. The first
-            // tick is at once.
-            biased;
             _ = ticks.tick() => {
                 let Some(news) = follower.news().await else {
                     return Ok(());
                 };
-                for message in &news {
-                    send(&mut socket, message).await?;
-                }
+                send_all(&mut socket, &news).await?;
             }
             message = socket.next() => {
                 let Some(message) = message.transpose()? else {
@@ -77,6 +78,16 @@ pub async fn serve(
             }
         }
     }
+}
+
+async fn send_all(
+    socket: &mut WebSocketStream<TcpStream>,
+    messages: &[ServerMessage],
+) -> Result<(), Error> {
+    for message in messages {
+        send(socket, message).await?;
+    }
+    Ok(())
 }
 
 async fn send(
