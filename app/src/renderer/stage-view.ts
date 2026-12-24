@@ -1,6 +1,8 @@
 import { type Box3, Vector3 } from 'three/webgpu'
 import { BuildingView, type Walls } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
+import { FlowsView } from './flows/flows-view'
+import { RoomColours } from './flows/room-colours'
 import { loadMaterials } from './scene/materials'
 import type { Place } from './placing/place'
 import { PlacingView } from './placing/placing-view'
@@ -71,6 +73,8 @@ async function fill(
   ])
   const rooms = new BuildingView(stage, materials)
   const equipment = new EquipmentView(stage, materials, store)
+  const flows = new FlowsView(stage, equipment, store)
+  const roomColours = new RoomColours(stage)
 
   const lookAt = (selection: Selection | null) => {
     if (!selection) rooms.lookAtAll()
@@ -114,8 +118,9 @@ async function fill(
       view.selected = selection
     },
   })
-  canvas.after(picker.element, labels.element, placing.element, equipment.description)
-  canvas.setAttribute('aria-describedby', equipment.description.id)
+  const descriptions = [equipment.description, flows.description]
+  canvas.after(picker.element, labels.element, placing.element, ...descriptions)
+  canvas.setAttribute('aria-describedby', descriptions.map(({ id }) => id).join(' '))
   side.append(panel)
 
   const keepRoomForPanels = () => {
@@ -133,7 +138,20 @@ async function fill(
 
   let followed = view.selected
   let isPlacing = false
+  const highlight = () => {
+    const { selected, system } = view
+    const unit = selected?.kind === 'equipment' ? selected.id : null
+    rooms.setSystem(system)
+    equipment.setSystem(system)
+    flows.show(system, unit)
+    roomColours.show(system === 'temp' && unit === null)
+    // One system, and what stands in no room, is always seen through the walls.
+    const isOutside = equipment.targets.some((it) => it.id === unit && it.room === undefined)
+    walls.disabled = isOutside || ['air', 'heat', 'temp'].includes(system)
+  }
+  highlight()
   view.subscribe(() => {
+    highlight()
     const { selected } = view
     const wasPlacing = isPlacing
     isPlacing = view.placing !== null
@@ -146,8 +164,6 @@ async function fill(
     rooms.setOpen(isInRoom || isPlacing ? 'room' : (selected?.kind ?? null))
     rooms.setCleared(isInRoom)
     equipment.select(selected?.kind === 'equipment' ? selected.id : null)
-    // All walls are glass now, whatever the user has chosen.
-    walls.disabled = selected?.kind === 'equipment' && !isInRoom
     if (isNew) lookAt(selected)
   })
   addEventListener('keydown', (event) => {
@@ -157,6 +173,8 @@ async function fill(
   const show = (building: Building) => {
     rooms.update(building)
     equipment.update(building)
+    flows.update(building)
+    roomColours.update(building)
     list.update(targets())
     // What was selected may have been taken away.
     if (!targets().some((target) => isSame(target, view.selected))) view.selected = null

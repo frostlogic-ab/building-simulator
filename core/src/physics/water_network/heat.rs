@@ -141,6 +141,18 @@ impl Heat {
         }
     }
 
+    /// The flow through a branch in the last step, in kg/s. It is exactly zero where
+    /// nothing flows.
+    pub fn flow(&self, branch: usize) -> f64 {
+        self.ways[branch].flow
+    }
+
+    /// Lets a branch keep the flow of the last step, until the next one has found it
+    /// anew. The heat does not depend on it.
+    pub fn keep_flow(&mut self, branch: usize, flow: f64) {
+        self.ways[branch].flow = flow;
+    }
+
     /// In °C.
     pub fn temperature(&self, junction: usize) -> f64 {
         self.junctions[junction].temperature

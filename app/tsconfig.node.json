@@ -18,6 +18,7 @@
   "exclude": [
     "tests/unit/ahu-model.test.ts",
     "tests/unit/building.test.ts",
+    "tests/unit/flows.test.ts",
     "tests/unit/labels.test.ts",
     "tests/unit/pick.test.ts",
     "tests/unit/placing.test.ts",

@@ -2,6 +2,7 @@ import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
 import type { SensorPlace } from '../equipment/model'
 import { TYPES } from '../equipment/type'
+import { cssColour } from '../flows/scales'
 import { type Spot, spotOf } from '../scene/camera'
 import type { Building } from '../state/building'
 import { html, setText, svg } from './dom'
@@ -238,6 +239,8 @@ interface TagElement {
   readonly button: HTMLButtonElement
   readonly name: HTMLElement
   readonly value: HTMLElement
+  /** Has the colour of the temperature of a room. */
+  readonly colour: HTMLElement | null
   /** Measured again when the text changes. */
   width: number
 }
@@ -383,7 +386,13 @@ export class Labels {
     const places = new Map(labelled.tagged().map((it) => [keyOf(it), it.at]))
     const shown = this.tags.flatMap((tag) => {
       const [element, at] = [this.tagElement(tag), places.get(keyOf(tag))]
-      if (isNew || isTextDue) write(element, tag)
+      if (isNew || isTextDue) {
+        write(element, tag)
+        const celsius = element.colour ? roomTemperature(building, tag.id) : undefined
+        if (element.colour && celsius !== undefined) {
+          element.colour.style.background = cssColour('room', celsius)
+        }
+      }
       return at ? [{ element, kind: tag.kind, at, width: element.width }] : []
     })
     placeTags(shown, this.camera, size, taken).forEach((box, i) => {
@@ -399,11 +408,13 @@ export class Labels {
     if (known) return known
     const [name, value] = [html('span'), html('b')]
     // Not reached with Tab, because the list beside the picture has the same choices.
-    const button = html('button', { type: 'button', tabindex: '-1' }, name, ' ', value)
+    const colour = tag.kind === 'room' ? html('i', { 'aria-hidden': 'true' }) : null
+    const inside = [...(colour ? [colour] : []), name, ' ', value]
+    const button = html('button', { type: 'button', tabindex: '-1' }, ...inside)
     button.addEventListener('click', () => {
       this.labelled.choose({ kind: tag.kind, id: tag.id })
     })
-    const element = { button, name, value, width: 0 }
+    const element = { button, name, value, colour, width: 0 }
     this.tagElements.set(keyOf(tag), element)
     const group = tag.kind === 'room' ? this.rooms : this.equipment
     group.append(button)

@@ -19,6 +19,7 @@ import {
   float,
   fract,
   luminance,
+  max,
   metalness,
   mix,
   mrt,
@@ -32,6 +33,7 @@ import {
   screenCoordinate,
   screenUV,
   sin,
+  sRGBTransferOETF,
   step,
   textureSize,
   uniform,
@@ -49,19 +51,30 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
 import { fadeFrame } from './fade'
 
+export interface Picture {
+  /** Draws one frame. */
+  draw: (exposure: number) => void
+  /** The depth of the solid things in the frame, for what is drawn over it. */
+  depth: Node<'float'>
+}
+
 /** Rougher surfaces than this get their reflections from the indirect light only. */
 const ROUGHEST_MIRROR = 0.45
 
 /**
  * How a frame is made, as chosen in docs/trials/3d-trial.md: shapes and movement first, then
  * indirect light with ambient occlusion and reflections traced in the previous frame, then the lit
- * scene, and last smoothing, glow and colour. Gives a function that draws one frame.
+ * scene, and last smoothing, glow and colour.
+ *
+ * What is in `overlay` is drawn over that with exactly the colours that its materials have, so that
+ * a legend can say what they mean. The light of the day and the exposure do not change them.
  */
 export function createPicture(
   renderer: WebGPURenderer,
   scene: Scene,
+  overlay: Scene,
   camera: PerspectiveCamera,
-): (exposure: number) => void {
+): Picture {
   renderer.toneMapping = AgXToneMapping
 
   const shapes = pass(scene, camera)
@@ -131,17 +144,25 @@ export function createPicture(
   ) as unknown as Node<'vec4'>
   const glowing = smooth.add(bloom(smooth, 0.34, 0.65, 1.15))
 
+  // The smoothing moves the camera a little in each frame. What is not smoothed needs one of its own.
+  const steady = camera.clone()
+  const over = pass(overlay, steady, { samples: 4 }).getTextureNode('output')
+
   const frame = uniform(0)
   const pipeline = new RenderPipeline(renderer)
   pipeline.outputColorTransform = false
-  pipeline.outputNode = grade(renderOutput(glowing, AgXToneMapping, SRGBColorSpace).rgb, frame)
+  const graded = grade(renderOutput(glowing, AgXToneMapping, SRGBColorSpace).rgb, frame)
+  const colour = vec3(sRGBTransferOETF(over.rgb.div(max(over.a, 1e-4))) as unknown as Node<'vec3'>)
+  pipeline.outputNode = vec4(mix(graded, colour, over.a), 1)
 
-  return (exposure) => {
+  const draw = (exposure: number) => {
+    steady.copy(camera, false)
     renderer.toneMappingExposure = exposure
     frame.value = (frame.value + 1) % 600
     fadeFrame.value = frame.value % 64
     pipeline.render()
   }
+  return { draw, depth: depth.sample(screenUV).r }
 }
 
 const readOne = (picture: TextureNode): Node<'vec4'> => picture.sample(screenUV)
@@ -165,5 +186,5 @@ function grade(colour: Node<'vec3'>, frame: Node<'float'>) {
   )
     .sub(0.5)
     .mul(0.012)
-  return vec4(saturated.mul(darkerEdge).add(grain), 1)
+  return saturated.mul(darkerEdge).add(grain)
 }

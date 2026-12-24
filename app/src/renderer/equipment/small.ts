@@ -2,7 +2,7 @@ import { Matrix4, Vector3 } from 'three/webgpu'
 import type { Equipment } from '../../shared/api'
 import { box, cylinder, Parts, roundedBox } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
-import { type EquipmentModel, type PlacedPart, type Port, standInPlace } from './model'
+import { type EquipmentModel, type PlacedPart, type Port, standInPlace, type Way } from './model'
 import { partNamed } from './parts'
 import { type EquipmentType, sizesOf } from './type'
 
@@ -59,7 +59,23 @@ export function createShutOffValve(
     [inlet]: { at: [side * half, up, 0], towards: [side, 0, 0] },
     [outlet]: { at: [-side * half, up, 0], towards: [-side, 0, 0] },
   }
-  return standInPlace(equipment, type, group, parts, ports)
+  const diameterInMetres = (sizes['diameter'] ?? 16) / 1000
+  const ways = Object.fromEntries(
+    Object.keys(body.paths).map((path): [string, Way] => [
+      `${body.id}/${path}`,
+      {
+        medium: 'water',
+        route: [
+          [side * half, up, 0],
+          [-side * half, up, 0],
+        ],
+        radius: diameterInMetres / 2,
+        bend: 0,
+        isOpen: false,
+      },
+    ]),
+  )
+  return standInPlace(equipment, type, group, parts, ports, ways)
 }
 
 /** What is thinner than this hangs on a wall, and has no frame to stand on. */

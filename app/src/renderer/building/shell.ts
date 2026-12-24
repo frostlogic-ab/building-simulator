@@ -20,6 +20,8 @@ export interface Shell {
   shell: Group
   /** The snow that lies on the roof. */
   roofSnow: Group
+  /** The walls and the roof of the plant space. */
+  plant: Group
   /** The lamps in the plant space, which are always on. */
   plantLamps: Group
 }
@@ -32,6 +34,7 @@ export function createShell(plan: Plan, materials: Materials): Shell {
   const front = new Parts()
   const shell = new Parts()
   const roofSnow = new Parts()
+  const plant = new Parts()
   const plantLamps = new Parts()
   for (const room of plan.rooms) {
     addSlabs(shell, room)
@@ -41,12 +44,13 @@ export function createShell(plan: Plan, materials: Materials): Shell {
     }
     addCuts(shell, room)
   }
-  if (plan.plant) addPlantSpace({ front, shell, roofSnow, plantLamps }, plan.plant)
+  if (plan.plant) addPlantSpace({ front, shell: plant, roofSnow, plantLamps }, plan.plant)
   for (const room of plan.rooms) addRoofSnow(roofSnow, room, plan)
   return {
     front: front.build(materials),
     shell: shell.build(materials),
     roofSnow: roofSnow.build(materials),
+    plant: plant.build(materials),
     plantLamps: plantLamps.build(materials),
   }
 }
@@ -207,7 +211,7 @@ export function barWidth(width: number, height: number, panes: number, share: nu
 
 /** A light house of wood and glass, as the fan room in the 3D design. */
 function addPlantSpace(
-  { front, shell, roofSnow, plantLamps }: Record<keyof Shell, Parts>,
+  { front, shell, roofSnow, plantLamps }: Record<Exclude<keyof Shell, 'plant'>, Parts>,
   { from, to }: Block,
 ): void {
   const [x0, x1, z0, z1] = [from[0], to[0], from[2], to[2]]

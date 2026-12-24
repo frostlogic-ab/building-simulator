@@ -67,6 +67,14 @@
   color: #c6d3de;
 }
 
+/* The colour of the temperature, as in the legend */
+#labels button i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
 #labels b {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
