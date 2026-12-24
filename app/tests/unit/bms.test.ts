@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BmsProcess, BmsProject } from '../../src/main/bms-process'
 import { LocalProgram } from '../../src/main/core-process'
+import { placeInWords, visibleLine, waterRange } from '../../src/renderer/ui/bms/curve'
 import { BmsFeed } from '../../src/renderer/ui/bms/feed'
 import { requestInWords } from '../../src/renderer/ui/bms/requests'
 import {
@@ -30,6 +31,8 @@ import type {
   Alarm,
   AlarmState,
   ClientMessage,
+  Control,
+  HeatingCurve,
   Point,
   Project,
   Request,
@@ -328,6 +331,85 @@ describe('the overview and the devices', () => {
     expect(formatValue(true)).toBe('On')
     expect(formatValue(149.6, { unit: 'l/s', min: 0, max: 10_000, step: 1 })).toBe('150 l/s')
     expect(formatMoment(START, 'utc')).toBe('Mon 12 Jan, 08:41')
+  })
+})
+
+describe('the heating curve and the rooms', () => {
+  const curve: HeatingCurve = {
+    outdoor_temperature: 'weather-station-1/outdoor-temperature',
+    supply_setpoint: 'substation-1/supply-setpoint',
+    shift_k: 0,
+    line: [
+      { outdoor_c: -30, supply_c: 60 },
+      { outdoor_c: 0, supply_c: 45 },
+      { outdoor_c: 15, supply_c: 30 },
+    ],
+    now: { outdoor_c: -6.2, supply_c: 48.1 },
+  }
+  const control: Control = {
+    schedule: week,
+    period: 'closed',
+    unit_on: 'ahu-1/auto',
+    unit_running: 'ahu-1/running',
+    supply_air_setpoint: 'ahu-1/supply-air-setpoint',
+    heating_curve: curve,
+    rooms: {
+      mode: 'night',
+      shift_k: 0,
+      night_setback_k: 2,
+      warm_up_h: 3,
+      rooms: [
+        {
+          name: 'Library',
+          temperature: 'room-unit-1/room-temperature',
+          setpoint: 'room-unit-1/setpoint',
+          occupied: true,
+        },
+      ],
+    },
+  }
+
+  it('draws the curve from the mildest to the coldest weather, also beyond its corners', () => {
+    expect(visibleLine(curve)).toEqual([
+      { outdoor_c: 20, supply_c: 30 },
+      { outdoor_c: 15, supply_c: 30 },
+      { outdoor_c: 0, supply_c: 45 },
+      { outdoor_c: -20, supply_c: 55 },
+    ])
+    const [point] = curve.line
+    if (!point) throw new Error('There is a point')
+    expect(visibleLine({ ...curve, line: [point] }).map((it) => it.supply_c)).toEqual([60, 60])
+  })
+
+  it('makes room for water that is hotter than usual', () => {
+    expect(waterRange(curve)).toEqual({ from: 20, to: 70 })
+    const hot = { ...curve, line: [{ outdoor_c: -20, supply_c: 80 }] }
+    expect(waterRange(hot)).toEqual({ from: 20, to: 80 })
+  })
+
+  it('says where on the curve the BMS is', () => {
+    expect(placeInWords(curve)).toBe('48 °C water at −6 °C')
+    const { now, ...unknown } = curve
+    expect(placeInWords(unknown)).toBe('')
+  })
+
+  it('leaves the rooms with a tile out of the main values', () => {
+    const { feed } = runningFeed(state({ control }))
+    const names = overviewRows(knownBy(feed), feed.status).map(({ name }) => name)
+    expect(names).toEqual(['AHU-1 supply air', 'AHU-1 outdoor air', 'AHU-1 running'])
+  })
+
+  it('says that the radiators warm the rooms, and the unit only ventilates', () => {
+    const hours = { unit_start: '07:00', start: '07:00', end: '19:00' }
+    const heating =
+      'At night the rooms may cool by the amount you set. ' +
+      'The radiators start to warm them 3 h before people come.'
+    expect(leadInWords({ monday: hours }, control.rooms)).toBe(
+      `Ventilation runs in working hours. ${heating}`,
+    )
+    expect(leadInWords(week, control.rooms)).toBe(
+      `Ventilation starts 3 h before people come, and 4 h before on Monday. ${heating}`,
+    )
   })
 })
 

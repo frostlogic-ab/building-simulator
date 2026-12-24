@@ -19,9 +19,10 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::files::{Files, save_moment};
 use super::protocol::{
-    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Model, ModelChanges,
-    PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
+    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Known, Model,
+    ModelChanges, PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
+use super::recordings::{Asked, Recordings};
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
@@ -39,6 +40,8 @@ const STATE_INTERVAL: Duration = Duration::from_millis(50);
 enum Answer {
     Done,
     File(String),
+    /// What a command about recordings asked for.
+    Recorded(Asked),
 }
 
 /// Serves a client until it leaves or the clock ends.
@@ -47,8 +50,9 @@ pub async fn serve(
     control: Control<Request>,
     network: AddressBook,
     files: Arc<Files>,
+    recordings: Arc<Recordings>,
 ) -> Result<(), Error> {
-    let mut follower = Follower::new(control.clone(), network.clone());
+    let mut follower = Follower::new(control.clone(), network.clone(), Arc::clone(&recordings));
     // Before the loop, so that the model comes before the answer to any command.
     let Some(news) = follower.news().await else {
         return Ok(());
@@ -81,13 +85,15 @@ pub async fn serve(
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
                     Ok(message) => {
-                        carry_out(message.command, &control, &network.now(), &files).await
+                        let network = network.now();
+                        carry_out(message.command, &control, &network, &files, &recordings).await
                     }
                     Err(error) => Err(error.to_string()),
                 };
                 let answer = match done {
                     Ok(Answer::Done) => ServerMessage::Accepted { id },
                     Ok(Answer::File(text)) => ServerMessage::AddressFile { id, text },
+                    Ok(Answer::Recorded(asked)) => asked.into_message(id),
                     Err(reason) => ServerMessage::Refused { id, reason },
                 };
                 send(&mut socket, &answer).await?;
@@ -109,6 +115,7 @@ async fn carry_out(
     control: &Control<Request>,
     network: &[AddressList],
     files: &Files,
+    recordings: &Arc<Recordings>,
 ) -> Result<Answer, String> {
     let command = match command {
         Command::SetMode { mode } => {
@@ -187,8 +194,25 @@ async fn carry_out(
             save_moment(&file, control).await?;
             return Ok(Answer::Done);
         }
+        Command::WaitForProgram { equipment } => {
+            order(equipment, ProgramOrder::WaitForYours, control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::SetProgramTiming { equipment, timing } => {
+            order(equipment, ProgramOrder::Time(timing), control).await?;
+            return Ok(Answer::Done);
+        }
         Command::ExportAddresses { device, format } => {
             return address_file(network, device.as_ref(), format).map(Answer::File);
+        }
+        command @ (Command::StartRecording { .. }
+        | Command::StopRecording
+        | Command::NameBms { .. }
+        | Command::ListRecordings
+        | Command::OpenRecording { .. }
+        | Command::ReadRecording { .. }) => {
+            let asked = recordings.carry_out(command).await?;
+            return Ok(asked.map_or(Answer::Done, Answer::Recorded));
         }
     };
     let (answer, answered) = oneshot::channel();
@@ -225,7 +249,7 @@ fn address_file(
     String::from_utf8(file).map_err(|error| error.to_string())
 }
 
-/// Waits until the program has been started or stopped.
+/// Waits until the order has been carried out.
 async fn order(
     equipment: Id,
     order: ProgramOrder,
@@ -244,6 +268,7 @@ async fn order(
 struct Follower {
     control: Control<Request>,
     network: AddressBook,
+    recordings: Arc<Recordings>,
     told: Option<Told>,
 }
 
@@ -253,43 +278,47 @@ struct Told {
     model: Model,
     /// In the order of the points in the model.
     values: Vec<Values>,
+    room_temperatures: BTreeMap<Id, f64>,
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// How much of the activity list.
     activity: usize,
-    /// How many lines of the output of each program.
-    output: BTreeMap<Id, u64>,
+    /// How much each program has said.
+    programs: BTreeMap<Id, Known>,
 }
 
 /// What is copied from the simulation between two steps. The rest of the work is
 /// done outside the thread of the clock.
-struct Picture {
-    now: Moment,
-    building: Arc<Building>,
+pub(crate) struct Picture {
+    pub now: Moment,
+    pub building: Arc<Building>,
     /// `None` when the building is the one that the client knows.
-    points: Option<Vec<PointInfo>>,
+    pub points: Option<Vec<PointInfo>>,
     /// In the order of the points.
-    values: Vec<Values>,
-    weather: WeatherNow,
-    flows: Vec<(BranchId, Flow)>,
-    refrigerant_circuits: Vec<RefrigerantCircuit>,
-    programs: Vec<(Id, link::Status)>,
-    equipment_problems: Vec<EquipmentProblem>,
-    can_undo: bool,
-    has_unsaved_changes: bool,
+    pub values: Vec<Values>,
+    pub weather: WeatherNow,
+    pub room_temperatures: BTreeMap<Id, f64>,
+    pub flows: Vec<(BranchId, Flow)>,
+    pub refrigerant_circuits: Vec<RefrigerantCircuit>,
+    pub programs: Vec<(Id, link::Status)>,
+    pub equipment_problems: Vec<EquipmentProblem>,
+    pub can_undo: bool,
+    pub has_unsaved_changes: bool,
     /// What did not match the saved moment that the run started from, if it did.
-    differences: Option<Arc<[Difference]>>,
-    /// The devices that do not answer.
-    silent: Vec<Id>,
+    pub differences: Option<Arc<[Difference]>>,
+    /// The devices with a controller that does not work. [`Self::silent_devices`] says which
+    /// do not answer.
+    pub silent: Vec<Id>,
     /// What is new in the list.
-    activity: Vec<Activity>,
+    pub activity: Vec<Activity>,
 }
 
 impl Follower {
-    fn new(control: Control<Request>, network: AddressBook) -> Self {
+    fn new(control: Control<Request>, network: AddressBook, recordings: Arc<Recordings>) -> Self {
         Self {
             control,
             network,
+            recordings,
             told: None,
         }
     }
@@ -300,6 +329,7 @@ impl Follower {
         let picture = self.look().await?;
         let status = self.control.status();
         let network = self.network.now();
+        let silent = picture.silent_devices(&self.network, &network);
         let mut messages = Vec::new();
         let mut changes = None;
 
@@ -319,10 +349,11 @@ impl Follower {
                         network: Arc::clone(&network),
                         model,
                         values: Vec::new(),
+                        room_temperatures: BTreeMap::new(),
                         flows: Vec::new(),
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
-                        output: BTreeMap::new(),
+                        programs: BTreeMap::new(),
                     });
                 }
                 Some(told) => {
@@ -351,6 +382,12 @@ impl Follower {
             .map(|(_, (point, &values))| (point.id.clone(), values.into()))
             .collect();
         told.values = picture.values;
+        let temperatures = picture.room_temperatures.iter();
+        let temperatures: BTreeMap<_, _> = temperatures
+            .filter(|&(id, it)| told.room_temperatures.get(id) != Some(it))
+            .map(|(id, &it)| (id.clone(), it))
+            .collect();
+        told.room_temperatures = picture.room_temperatures;
         let flows = picture.flows.iter().enumerate();
         let flows: BTreeMap<_, _> = flows
             .filter(|&(i, it)| told.flows.get(i) != Some(it))
@@ -364,10 +401,8 @@ impl Follower {
         });
         told.activity += picture.activity.len();
         let programs = picture.programs.into_iter().map(|(equipment, status)| {
-            let count = told.output.entry(equipment.clone()).or_default();
-            let new_output;
-            (new_output, *count) = status.output.since(*count);
-            Program::new(equipment, status, new_output)
+            let known = told.programs.entry(equipment.clone()).or_default();
+            Program::new(equipment, status, known)
         });
         let programs = programs.collect();
 
@@ -382,12 +417,14 @@ impl Follower {
             weather: picture.weather,
             programs,
             equipment_problems: picture.equipment_problems,
-            silent: picture.silent,
+            silent,
             model: changes,
             points,
+            room_temperatures: (!temperatures.is_empty()).then_some(temperatures),
             flows: (!flows.is_empty()).then_some(flows),
             refrigerant_circuits: circuits,
             activity: picture.activity.into_iter().map(Into::into).collect(),
+            recording: self.recordings.now(),
         })));
         Some(messages)
     }
@@ -409,8 +446,22 @@ impl Follower {
 }
 
 impl Picture {
+    /// The devices that do not answer on the network, in the order of the building.
+    /// `lists` is what `network` says now.
+    pub fn silent_devices(&self, network: &AddressBook, lists: &[AddressList]) -> Vec<Id> {
+        // The program of a device with a server of its own answers, or does not, whatever it
+        // says over the equipment link.
+        let own_server = |id: &Id| lists.iter().any(|it| it.own_server && it.device == *id);
+        let silent = self.building.equipment().iter().map(|it| &it.id);
+        let silent = silent.filter(|&id| match own_server(id) {
+            true => !network.answers(id),
+            false => self.silent.contains(id),
+        });
+        silent.cloned().collect()
+    }
+
     /// For a client that knows this `building` and this much of the `activity`.
-    fn take(
+    pub fn take(
         now: Moment,
         simulation: &Simulation,
         building: Option<&Arc<Building>>,
@@ -440,6 +491,11 @@ impl Picture {
             points: (!is_known).then(|| infos().collect()),
             values: points.iter().map(|(_, _, values)| values).collect(),
             weather: WeatherNow::new(simulation.building(), simulation.outdoors()),
+            // Smaller changes cannot be seen.
+            room_temperatures: simulation
+                .rooms()
+                .map(|it| (it.id.clone(), (it.temperature * 100.0).round() / 100.0))
+                .collect(),
             flows: air.chain(water).collect(),
             refrigerant_circuits: simulation
                 .refrigerant_circuits()

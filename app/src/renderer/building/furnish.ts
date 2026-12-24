@@ -1,0 +1,149 @@
+import type { Group } from 'three/webgpu'
+import { Pieces } from '../scene/geometry'
+import type { Materials } from '../scene/materials'
+import { Furnishing, lamp, numbers } from './furniture'
+import { person, type Seat } from './people'
+import type { Block, RoomPlan } from './plan'
+import { FURNITURE_SETS } from './rooms'
+import { besideOf, type Space } from './rooms/set'
+
+/** What stands and hangs in the rooms of one floor. */
+export interface Furnished {
+  furniture: Group
+  /** The lamps and the screens: everything that gives light while the rooms are in use. */
+  lights: Group
+  /** The same in rooms where the light never goes out. */
+  lightsAlwaysOn: Group
+  people: Group
+}
+
+/** What is free along a wall, to stand something against it. */
+type Wall = 'left' | 'right'
+
+/** From furniture to a door or to equipment. */
+const GAP = 0.15
+const STEP = 0.25
+
+/**
+ * Furnishes the rooms by their use. All of them are drawn together, so that many desks cost little.
+ * Nothing stands in `stairs`, and what goes against a wall keeps clear of `equipment`. A room with a
+ * use that has no set gets only lamps.
+ */
+export function furnish(
+  rooms: readonly RoomPlan[],
+  stairs: readonly Block[],
+  equipment: readonly Block[],
+  materials: Materials,
+): Furnished {
+  const furnishing = new Furnishing()
+  const people = new Pieces()
+  for (const room of rooms) {
+    const set = FURNITURE_SETS[room.use]
+    hangLamps(furnishing, room, stairs, set?.isAlwaysLit ?? false)
+    if (!set) continue
+    const seats = set.furnish(spaceIn(room, furnishing, stairs, equipment))
+    if (set.hasPeople) seatPeople(people, seats, room.people)
+  }
+  return { ...furnishing.build(materials), people: people.build(materials) }
+}
+
+function spaceIn(
+  room: RoomPlan,
+  furnishing: Furnishing,
+  stairs: readonly Block[],
+  equipment: readonly Block[],
+): Space {
+  const { from, to } = besideOf(room.inside, stairs)
+  const [floor, ceiling] = [from[1], to[1]]
+  const taken: Record<Wall, [number, number][]> = {
+    left: takenAt(room, 'left', equipment),
+    right: takenAt(room, 'right', equipment),
+  }
+  const put: Space['put'] = (piece, x, z, turn = 0, size = 1) => {
+    furnishing.put(piece, { at: [from[0] + x, floor, from[2] + z], turn, size })
+  }
+  return {
+    from,
+    to,
+    width: to[0] - from[0],
+    depth: to[2] - from[2],
+    floor,
+    ceiling,
+    random: numbers(7),
+    furnishing,
+    put,
+    hang: (piece, x, z) => {
+      furnishing.put(piece, { at: [from[0] + x, ceiling, from[2] + z] })
+    },
+    putAtWall: (piece, wall, width, depth) => {
+      const start = freePlace(taken[wall], from[2] + 0.4, to[2] - 0.4, width)
+      if (start === undefined) return
+      taken[wall].push([start, start + width])
+      const isLeft = wall === 'left'
+      const x = isLeft ? depth / 2 + 0.02 : to[0] - from[0] - depth / 2 - 0.02
+      put(piece, x, start + width / 2 - from[2], isLeft ? Math.PI / 2 : -Math.PI / 2)
+    },
+    seat: (x, z, turn, pose): Seat => ({ at: [from[0] + x, floor, from[2] + z], turn, pose }),
+  }
+}
+
+/** The parts of a wall that have a door or equipment close to them, along z. */
+function takenAt(
+  { inside, doors }: RoomPlan,
+  wall: Wall,
+  equipment: readonly Block[],
+): [number, number][] {
+  const at = wall === 'left' ? inside.from[0] : inside.to[0]
+  const door = doors[wall]
+  return [
+    ...(door ? [[door.from, door.to] as [number, number]] : []),
+    ...equipment
+      .filter(({ from, to }) => from[1] < inside.to[1] && to[1] > inside.from[1])
+      .filter(({ from, to }) => to[2] > inside.from[2] && from[2] < inside.to[2])
+      .filter(({ from, to }) => from[0] < at + 0.9 && to[0] > at - 0.9)
+      .map(({ from, to }): [number, number] => [from[2], to[2]]),
+  ]
+}
+
+/** Where so much is free, as far to the back as it can be. */
+function freePlace(
+  taken: readonly [number, number][],
+  from: number,
+  to: number,
+  width: number,
+): number | undefined {
+  for (let start = from; start + width <= to; start += STEP) {
+    if (taken.every(([a, b]) => start + width + GAP <= a || start >= b + GAP)) return start
+  }
+  return undefined
+}
+
+/** A few people in different places, always the same ones. */
+function seatPeople(people: Pieces, seats: readonly Seat[], count: number): void {
+  const mixed = seats
+    .map((seat, i) => ({ seat, order: Math.sin((i + 1) * 99.1) }))
+    .sort((a, b) => a.order - b.order)
+  mixed.slice(0, count).forEach(({ seat: { at, turn, pose } }, i) => {
+    people.add(person(pose, i), at, turn)
+  })
+}
+
+/** Rows of long lamps from left to right, about three metres apart. */
+function hangLamps(
+  furnishing: Furnishing,
+  { inside }: RoomPlan,
+  stairs: readonly Block[],
+  isAlwaysOn: boolean,
+): void {
+  const { from, to } = besideOf(inside, stairs)
+  const [width, depth] = [to[0] - from[0], to[2] - from[2]]
+  const inRow = Math.max(1, Math.round(width / 4))
+  const rows = Math.max(1, Math.round(depth / 3))
+  for (let row = 0; row < rows; row++) {
+    const z = from[2] + ((row + 0.5) * depth) / rows
+    for (let i = 0; i < inRow; i++) {
+      const x = from[0] + ((i + 0.5) * width) / inRow
+      furnishing.put(lamp((width / inRow) * 0.72), { at: [x, to[1], z] }, isAlwaysOn)
+    }
+  }
+}

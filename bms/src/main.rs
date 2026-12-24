@@ -26,8 +26,10 @@ enum Command {
     /// Run the building until the program is stopped
     ///
     /// It runs the unit after the schedule in control.json, and adjusts its supply
-    /// air to hold the room at its setpoint. A change of that file counts from the
-    /// next reading. Without the file, it only reads.
+    /// air to hold the room at its setpoint. If the file has a heating curve and
+    /// rooms, it also sets the heating water by the outdoor temperature, and lowers
+    /// the rooms at night. A change of that file counts from the next reading.
+    /// Without the file, it only reads.
     ///
     /// It prints a line when the building opens or closes, when a device goes silent
     /// or comes back, when an alarm changes, and when a value is no longer what the

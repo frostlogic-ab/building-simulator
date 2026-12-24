@@ -11,25 +11,74 @@ export type Status =
   | 'stopped'
   /** The core could not start. */
   | 'failed'
+  /** A recording is played. `building` is a moment of it, and nothing can change it. */
+  | 'replay'
 
-/** What the page knows of the building. Everything that it shows comes from here. */
+/** A message that tells of the building itself. */
+export type BuildingMessage = Extract<ServerMessage, { type: 'model' | 'state' }>
+
+/** The building as one teller has told it: the core, or a recording. */
+class Told {
+  model: Model | undefined
+  building: Building | undefined
+  smoothing = new Smoothing()
+  /** The addresses that the BMS has written from. */
+  bms: ReadonlySet<string>
+
+  constructor(bms: ReadonlySet<string> = new Set()) {
+    this.bms = bms
+  }
+
+  take(message: BuildingMessage, now: number, longestMove?: number): void {
+    if (message.type === 'model') {
+      // Whatever was told before does not count any more.
+      const { type, ...model } = message
+      this.model = model
+      this.building = undefined
+      this.smoothing = new Smoothing()
+      return
+    }
+    if (this.building) this.building = nextMoment(this.building, message)
+    else if (this.model) this.building = firstMoment(this.model, message)
+    else throw new Error('A state came before the model')
+    this.building = { ...this.building, activity: withBms(this.building.activity, this.bms) }
+    this.smoothing.update(this.building, now, longestMove)
+  }
+}
+
+/**
+ * What the page knows of the building. Everything that it shows comes from here, whether the building
+ * runs or a recording is played.
+ */
 export class Store {
   readonly commands = new Commands()
-  #smoothing = new Smoothing()
-  #model: Model | undefined
-  #building: Building | undefined
-  /** The addresses that the BMS has written from. */
-  #bms: ReadonlySet<string> = new Set()
-  #status: Status = 'starting'
+  readonly #live = new Told()
+  #replay: Told | undefined
+  #status: Exclude<Status, 'replay'> = 'starting'
+  #past = 0
+  #pasts = 0
   readonly #listeners = new Set<() => void>()
 
   get status(): Status {
-    return this.#status
+    return this.#replay ? 'replay' : this.#status
   }
 
   /** The newest values, for panels. `undefined` until the core has sent the first ones. */
   get building(): Building | undefined {
-    return this.#building
+    return this.#shown.building
+  }
+
+  /** The building that runs, also while a recording is shown. */
+  get live(): Building | undefined {
+    return this.#live.building
+  }
+
+  /**
+   * Another number when what was shown before is not the past of what is shown now: after a jump in a
+   * recording. It is 0 for the building that runs.
+   */
+  get past(): number {
+    return this.#past
   }
 
   /**
@@ -37,7 +86,7 @@ export class Store {
    * two messages, so it is up to one message behind `building`.
    */
   smoothed(point: PointId, now: number): number | undefined {
-    return this.#smoothing.at(point, now)
+    return this.#shown.smoothing.at(point, now)
   }
 
   /** Calls `listener` after each change, about 20 times a second. Gives back how to stop that. */
@@ -46,9 +95,10 @@ export class Store {
     return () => this.#listeners.delete(listener)
   }
 
-  setStatus(status: Exclude<Status, 'running'>): void {
+  /** Without a building, there is nobody to read a recording either. */
+  setStatus(status: Exclude<Status, 'running' | 'replay'>): void {
     this.#status = status
-    this.#tell()
+    this.#showLive()
   }
 
   /**
@@ -56,37 +106,26 @@ export class Store {
    * so it also counts for what is in the activity list already.
    */
   knowBms(addresses: ReadonlySet<string>): void {
-    if (addresses.size === this.#bms.size) return
-    this.#bms = new Set(addresses)
-    if (!this.#building) return
-    const activity = withBms(this.#building.activity, this.#bms)
-    if (activity === this.#building.activity) return
-    this.#building = { ...this.#building, activity }
-    this.#tell()
+    const live = this.#live
+    if (addresses.size === live.bms.size) return
+    live.bms = new Set(addresses)
+    if (!live.building) return
+    const activity = withBms(live.building.activity, live.bms)
+    if (activity === live.building.activity) return
+    live.building = { ...live.building, activity }
+    if (!this.#replay) this.#tell()
   }
 
   /** Takes in a message of the core that came at the time `now`. */
   receive(message: ServerMessage, now: number): void {
     switch (message.type) {
-      case 'model': {
-        // A core that has just started. Nothing of the one before it counts any more.
-        const { type, ...model } = message
-        this.#model = model
-        this.#building = undefined
-        this.#smoothing = new Smoothing()
+      case 'model':
+        this.#live.take(message, now)
         return
-      }
       case 'state':
-        if (this.#building) this.#building = nextMoment(this.#building, message)
-        else if (this.#model) this.#building = firstMoment(this.#model, message)
-        else throw new Error('The core sent a state before the model')
-        this.#building = {
-          ...this.#building,
-          activity: withBms(this.#building.activity, this.#bms),
-        }
-        this.#smoothing.update(this.#building, now)
+        this.#live.take(message, now)
         this.#status = 'running'
-        this.#tell()
+        if (!this.#replay) this.#tell()
         return
       case 'accepted':
         this.commands.answered(message.id, { accepted: true })
@@ -96,7 +135,48 @@ export class Store {
         return
       case 'address-file':
         this.commands.answered(message.id, { accepted: true, text: message.text })
+        return
+      case 'recordings':
+      case 'recording':
+      case 'recording-part':
+        this.commands.answered(message.id, { accepted: true, about: message })
     }
+  }
+
+  /**
+   * Shows a recording from now on, in place of the building that runs. `bms` has the addresses that
+   * the BMS wrote from in it. The first two messages must follow at once: a model and a state.
+   */
+  startReplay(bms: ReadonlySet<string>): void {
+    this.#replay = new Told(bms)
+    this.commands.isReadOnly = true
+  }
+
+  /**
+   * Takes in a message from a recording. A model begins anew, as after a jump. `longestMove` is how
+   * long the 3D view may take to the new values, in milliseconds.
+   */
+  replay(message: BuildingMessage, now: number, longestMove?: number): void {
+    if (!this.#replay) return
+    this.#replay.take(message, now, longestMove)
+    if (message.type === 'model') this.#past = ++this.#pasts
+    else this.#tell()
+  }
+
+  /** Shows the building that runs again. */
+  endReplay(): void {
+    if (this.#replay) this.#showLive()
+  }
+
+  get #shown(): Told {
+    return this.#replay ?? this.#live
+  }
+
+  #showLive(): void {
+    this.#replay = undefined
+    this.#past = 0
+    this.commands.isReadOnly = false
+    this.#tell()
   }
 
   #tell(): void {

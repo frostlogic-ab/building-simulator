@@ -23,6 +23,9 @@ export class View {
   #screen: 'building' | 'bms' = 'building'
   #selected: Selection | null = null
   #placing: Placing | null = null
+  #topFloor: number | null = null
+  #isFrontClosed = false
+  #wantsProgram = false
   readonly #listeners = new Set<() => void>()
 
   /** The system that is highlighted in the building. */
@@ -65,6 +68,21 @@ export class View {
     this.#tell()
   }
 
+  /** Selects a piece of equipment to look at the program that runs it. */
+  showProgram(equipment: string): void {
+    this.#wantsProgram = true
+    const before = this.#selected
+    this.selected = { kind: 'equipment', id: equipment }
+    if (isSame(before, this.#selected)) this.#tell()
+  }
+
+  /** Whether the program of what is selected was asked for. It says so once. */
+  takeProgramWish(): boolean {
+    const wants = this.#wantsProgram
+    this.#wantsProgram = false
+    return wants
+  }
+
   /** What follows the pointer until the user has chosen its place. `null` most of the time. */
   get placing(): Placing | null {
     return this.#placing
@@ -79,6 +97,28 @@ export class View {
       this.#screen = 'building'
       this.#selected = null
     }
+    this.#tell()
+  }
+
+  /** The highest floor in the picture, where 0 is the lowest one. `null` is all with the roof. */
+  get topFloor(): number | null {
+    return this.#topFloor
+  }
+
+  set topFloor(floor: number | null) {
+    if (floor === this.#topFloor) return
+    this.#topFloor = floor
+    this.#tell()
+  }
+
+  /** Whether the side of the building towards the user has its wall. */
+  get isFrontClosed(): boolean {
+    return this.#isFrontClosed
+  }
+
+  set isFrontClosed(isClosed: boolean) {
+    if (isClosed === this.#isFrontClosed) return
+    this.#isFrontClosed = isClosed
     this.#tell()
   }
 

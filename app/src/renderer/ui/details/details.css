@@ -410,6 +410,104 @@
   background: rgba(255, 255, 255, 0.15);
 }
 
+/* The program of the user that runs it */
+
+#right .program {
+  display: grid;
+  gap: 8px;
+}
+
+#right .program-file {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#right .program-file code {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+#right .state-mark.idle {
+  background: var(--idle);
+}
+
+#right .program-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+#right .program-buttons button {
+  padding: 7px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+
+#right .program-buttons button:last-child {
+  grid-column: 1 / 3;
+}
+
+#right .program-buttons button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+#right .program .choice button {
+  flex: 1;
+  justify-content: center;
+}
+
+#right .messages h3 {
+  display: flex;
+  justify-content: space-between;
+}
+
+#right .messages h3 span {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* As high as it gets, so that what is below it stays where it is. */
+#right .messages ol {
+  height: 232px;
+  margin-top: 5px;
+  overflow: hidden auto;
+  padding: 0;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+#right .messages ol:empty {
+  display: none;
+}
+
+#right .messages li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  padding: 2px 0;
+}
+
+#right .messages li span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#right .messages .sent code {
+  color: var(--text);
+}
+
+#right .messages .answer code {
+  color: var(--accent);
+}
+
+#right .output {
+  display: grid;
+  gap: 6px;
+}
+
 /* Activity */
 
 #right .activity {
@@ -460,6 +558,21 @@
 #right .controls {
   padding-top: 11px;
   border-top: 1px solid var(--line);
+}
+
+#right .controls fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+#right .controls fieldset:disabled {
+  opacity: 0.55;
+}
+
+/* All of it is dimmed already. */
+#right .controls fieldset:disabled button {
+  opacity: 1;
 }
 
 #right .controls h3 {

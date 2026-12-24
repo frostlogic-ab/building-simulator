@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bsim_core::api::{Key, Server};
+use bsim_core::api::{Folders, Key, Server};
 use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::{Library, OwnEquipment};
@@ -22,7 +22,7 @@ use bsim_core::protocols::{
 };
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
-use bsim_core::{equipment, model};
+use bsim_core::{equipment, model, recorder};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
 use serde::Deserialize;
@@ -158,6 +158,17 @@ enum Command {
         #[arg(long = "in", value_name = "FOLDER")]
         parent: Option<PathBuf>,
     },
+    /// Copy a type of equipment, such as an example, into your own folder
+    ///
+    /// Every building and the app then find it, and you can change it there. The app does
+    /// the same when you choose an example.
+    CopyEquipment {
+        /// The folder with its equipment.json
+        folder: PathBuf,
+        /// Where to copy the folder to. Without this, it is your own folder
+        #[arg(long = "in", value_name = "FOLDER")]
+        parent: Option<PathBuf>,
+    },
 }
 
 /// What the app writes to the standard input of "serve" while the building runs.
@@ -176,8 +187,14 @@ enum Format {
 
 fn main() -> ExitCode {
     let Cli { command, equipment } = Cli::parse();
-    if let Command::NewEquipment { name, parent } = &command {
-        return new_equipment(name, parent.clone());
+    match &command {
+        Command::NewEquipment { name, parent } => {
+            return new_equipment(parent.clone(), |parent| equipment::create(parent, name));
+        }
+        Command::CopyEquipment { folder, parent } => {
+            return new_equipment(parent.clone(), |parent| equipment::copy(parent, folder));
+        }
+        _ => {}
     }
     let own = OwnEquipment {
         types: equipment,
@@ -235,7 +252,9 @@ fn main() -> ExitCode {
             Some(building) => allow(&building, yes),
             None => ExitCode::FAILURE,
         },
-        Command::NewEquipment { .. } => unreachable!("it needs no equipment, and is done"),
+        Command::NewEquipment { .. } | Command::CopyEquipment { .. } => {
+            unreachable!("it needs no equipment, and is done")
+        }
     }
 }
 
@@ -259,13 +278,16 @@ fn library_with(own: &OwnEquipment) -> Result<Library, Vec<Problem>> {
 }
 
 /// Makes a folder for a new type of equipment, and says how to go on.
-fn new_equipment(name: &str, parent: Option<PathBuf>) -> ExitCode {
+fn new_equipment(
+    parent: Option<PathBuf>,
+    make: impl FnOnce(&Path) -> Result<PathBuf, String>,
+) -> ExitCode {
     let is_found = parent.is_none();
     let Some(parent) = parent.or_else(equipment::folder_of_user) else {
         eprintln!("you have no folder of your own. Use --in to say where to make it");
         return ExitCode::FAILURE;
     };
-    let folder = match equipment::create(&parent, name) {
+    let folder = match make(&parent) {
         Ok(folder) => folder,
         Err(problem) => {
             eprintln!("{problem}");
@@ -534,9 +556,11 @@ fn serve(
             return ExitCode::FAILURE;
         }
     };
-    let folder = std::path::absolute(folder).ok();
-    let network = devices.address_book();
-    let server = match Server::start_in(folder, control.clone(), key, network) {
+    let folders = Folders {
+        building: std::path::absolute(folder).ok(),
+        recordings: recorder::folder_of_user(),
+    };
+    let server = match Server::start_in(folders, control.clone(), key, devices.address_book()) {
         Ok(server) => server,
         Err(error) => {
             eprintln!("cannot start the local API: {error}");

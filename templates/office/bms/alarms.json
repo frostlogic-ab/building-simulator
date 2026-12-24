@@ -86,7 +86,8 @@
       "text": "The heating water to the building is too cold",
       "priority": "high",
       "point": "substation-1/building-supply",
-      "below": 32,
+      "compared_to": "substation-1/supply-setpoint",
+      "below": -8,
       "delay_s": 600
     },
     {

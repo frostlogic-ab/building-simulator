@@ -16,18 +16,23 @@ export function createDifferences(store: Store): HTMLElement {
     html('p', {}, 'Everything else goes on from the moment.'),
     close,
   )
+  let isClosed = false
   close.addEventListener('click', () => {
+    isClosed = true
     note.hidden = true
   })
 
   /** The list is the same one for as long as the core runs. */
   let shown: readonly string[] | null | undefined
   store.subscribe(() => {
-    const differences = store.building?.model.differences
-    if (differences === shown) return
-    shown = differences
-    list.replaceChildren(...(differences ?? []).map((it) => html('li', {}, it)))
-    note.hidden = !differences?.length
+    // A recording that is played says nothing of it, and must not bring it back.
+    const differences = store.live?.model.differences
+    if (differences !== shown) {
+      shown = differences
+      isClosed = false
+      list.replaceChildren(...(differences ?? []).map((it) => html('li', {}, it)))
+    }
+    note.hidden = isClosed || !differences?.length || store.status === 'replay'
   })
   return note
 }

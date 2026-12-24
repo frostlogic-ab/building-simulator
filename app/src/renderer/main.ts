@@ -20,6 +20,8 @@ const {
   bmsDevices,
   addToBms,
   removeFromBms,
+  examples,
+  copyExample,
 } = window.buildingSimulator
 
 const store = new Store()
@@ -39,6 +41,7 @@ const { elements, stage, side, place } = createFrame(
   feed,
   (on) => (on ? connectBms(feed, startBms) : stopBms()),
   { devices: bmsDevices, add: addToBms, remove: removeFromBms },
+  { all: examples, copy: copyExample },
 )
 root.replaceChildren(...elements)
 

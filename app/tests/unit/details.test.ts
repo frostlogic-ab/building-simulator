@@ -100,7 +100,10 @@ describe('the status', () => {
       port: 1,
       state: 'gone' as const,
       timing: 'in-step' as const,
+      is_yours: false,
+      message_count: 0,
       output: [],
+      messages: [],
     }
     const now = { ...building(RUNNING), programs: [program] }
     expect(statusOf(now, 'ahu-1')).toEqual({ light: 'bad', text: 'Program stopped' })
@@ -404,6 +407,7 @@ describe('the network', () => {
       protocolName: 'Modbus TCP',
       address: `127.0.0.1:${String(address?.port)}`,
       answers: true,
+      own: false,
     })
     expect(rows).toHaveLength(address?.points.length ?? 0)
     const row = (name: string) => {
@@ -414,6 +418,23 @@ describe('the network', () => {
     expect(row('Heating valve')).toEqual(['30009', 'read', '22.5 %'])
     expect(row('Supply air setpoint')).toEqual(['40002', 'write', '24.0 °C'])
     expect(row('Auto')).toEqual(['40001', 'write', 'On'])
+  })
+
+  it('knows which device answers with its own program, and no values of that', () => {
+    const network = model.network.map((it) =>
+      it.device === 'ahu-1' ? { ...it, own_server: true } : it,
+    )
+    const own: Building = { ...building(values), model: { ...model, network } }
+    const unit = networkInWords(own, 'ahu-1', true)
+    expect(unit?.own).toBe(true)
+    const supplyAir = unit?.rows.find((it) => it.name === 'Supply air')
+    expect(supplyAir).toEqual({
+      id: 'ahu-1/supply-air',
+      register: '30003',
+      name: 'Supply air',
+      access: 'read',
+    })
+    expect(networkInWords(own, 'room-unit-1', true)?.own).toBe(false)
   })
 
   it('has nothing to say of equipment without points on the network', () => {

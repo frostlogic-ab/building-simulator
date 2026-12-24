@@ -107,7 +107,7 @@ test('switches between the views, each with its own legend and streams', async (
     await expect(scale).toHaveCSS('background-image', /^linear-gradient\(90deg, rgb/)
     colours.add(await styleOf('.legend .scale', 'background-image'))
     // One system is always seen through the walls.
-    await expect(page.getByRole('radio', { name: 'Solid' })).toBeDisabled()
+    await expect(page.getByRole('switch', { name: 'Front wall' })).toBeDisabled()
     for (const other of ['air', 'water']) {
       const text = expect(streams())
       if (other === medium) await text.toContainText(`: ${other} at`)
@@ -121,7 +121,7 @@ test('switches between the views, each with its own legend and streams', async (
   await expect(legend()).toBeEmpty()
   await expect(streams()).toBeEmpty()
   await choose('Everything')
-  await expect(page.getByRole('radio', { name: 'Solid' })).toBeEnabled()
+  await expect(page.getByRole('switch', { name: 'Front wall' })).toBeEnabled()
 })
 
 test('says that nothing moves while time stands still', async () => {

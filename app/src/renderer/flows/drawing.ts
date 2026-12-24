@@ -41,6 +41,7 @@ import {
   vec3,
 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { belowCut } from '../scene/fade'
 import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
 import type { Stream } from './streams'
 
@@ -260,6 +261,7 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
     .add(smoothstep(0.6, 1, bands(moved.mul(5), 9)).mul(0.4))
 
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
+  material.maskNode = belowCut
   // From far away a thin pipe would be less than a pixel wide.
   const away = cameraPosition.sub(positionGeometry).length()
   const wider = max(0, away.mul(0.0011).sub(streaks.z.div(0.7))).mul(isWater)
@@ -324,6 +326,7 @@ function createStreak(
     side: DoubleSide,
     fog: false,
   })
+  material.maskNode = belowCut
   material.positionNode = centre
     .add(direction.mul(positionGeometry.x).mul(length))
     .add(sideways.mul(positionGeometry.y).mul(width))

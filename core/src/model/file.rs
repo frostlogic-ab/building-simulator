@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::connection::Connection;
 use super::construction::{Construction, WindowType};
 use super::equipment::Equipment;
-use super::room::Room;
+use super::room::{Room, Stairs};
 use super::values::Values;
 use super::weather::RealWeather;
 use super::{Building, Id, Location, Problem, check};
@@ -81,12 +81,15 @@ struct ConstructionsFile {
     window_types: Vec<WindowType>,
 }
 
-/// The rooms of the building.
+/// The rooms of the building, and its stairs.
 #[derive(Deserialize, JsonSchema, Serialize, Validate)]
 #[serde(deny_unknown_fields)]
 struct RoomsFile {
     #[garde(dive)]
     rooms: Vec<Room>,
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stairs: Vec<Stairs>,
 }
 
 /// The equipment in the building.
@@ -139,6 +142,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         constructions: constructions.constructions,
         window_types: constructions.window_types,
         rooms: rooms.rooms,
+        stairs: rooms.stairs,
         equipment: equipment.equipment,
         connections: connections.connections,
         types: library.clone(),
@@ -190,6 +194,7 @@ fn texts(building: &Building) -> [(&'static str, String); 5] {
     };
     let rooms = RoomsFile {
         rooms: building.rooms,
+        stairs: building.stairs,
     };
     let equipment = EquipmentFile {
         equipment: building.equipment,

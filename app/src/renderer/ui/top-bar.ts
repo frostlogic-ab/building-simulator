@@ -92,6 +92,10 @@ export function createTopBar(
     unsaved.hidden = !store.building?.has_unsaved_changes
     undo.disabled = store.status !== 'running' || !store.building?.can_undo
     add.disabled = store.status !== 'running'
+    // A recording has the building, but not what the BMS knew.
+    const isReplay = store.status === 'replay'
+    bms.disabled = isReplay
+    bms.title = isReplay ? 'A recording does not have the screens of the BMS' : ''
   })
   const showScreen = () => {
     setPressed(building, view.screen === 'building')

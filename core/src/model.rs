@@ -29,7 +29,7 @@ use chrono::NaiveDateTime;
 use connection::Connection;
 use construction::{Construction, WindowType};
 use equipment::Equipment;
-use room::Room;
+use room::{Room, Stairs};
 use values::{ValueSpec, Values};
 use weather::RealWeather;
 
@@ -53,6 +53,7 @@ pub struct Building {
     constructions: Vec<Construction>,
     window_types: Vec<WindowType>,
     rooms: Vec<Room>,
+    stairs: Vec<Stairs>,
     equipment: Vec<Equipment>,
     connections: Vec<Connection>,
     /// The types that its equipment can have, as they were when it was loaded.
@@ -110,6 +111,10 @@ impl Building {
 
     pub fn rooms(&self) -> &[Room] {
         &self.rooms
+    }
+
+    pub fn stairs(&self) -> &[Stairs] {
+        &self.stairs
     }
 
     pub fn equipment(&self) -> &[Equipment] {

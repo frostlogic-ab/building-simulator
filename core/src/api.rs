@@ -6,9 +6,10 @@
 //! `bsim-local-api` decides who may connect. The BMS has an API of its own, with
 //! the same rules.
 
-mod client;
+pub(crate) mod client;
 mod files;
 pub mod protocol;
+mod recordings;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -27,6 +28,7 @@ use crate::protocols::AddressBook;
 use crate::simulation::Request;
 use files::Files;
 use protocol::{ClientMessage, ServerMessage};
+use recordings::Recordings;
 
 /// The subprotocol that the server speaks.
 pub const SUBPROTOCOL: &str = "building-simulator";
@@ -55,6 +57,15 @@ pub struct Server {
     _runtime: Runtime,
 }
 
+/// Where clients can store something. Without a folder, commands that need it are refused.
+#[derive(Clone, Debug, Default)]
+pub struct Folders {
+    /// The building that runs is stored here, and is saved here again.
+    pub building: Option<PathBuf>,
+    /// For recordings of the run. It is made when it is first needed.
+    pub recordings: Option<PathBuf>,
+}
+
 impl Server {
     /// Listens on a free port of 127.0.0.1, for clients that know `key`. `network` says
     /// where each device is served.
@@ -66,16 +77,15 @@ impl Server {
         key: Key,
         network: impl Into<AddressBook>,
     ) -> io::Result<Self> {
-        Self::start_in(None, control, key, network)
+        Self::start_in(Folders::default(), control, key, network)
     }
 
-    /// As [`Self::start`], for a building that is stored in `folder`. Clients can save it
-    /// there.
+    /// As [`Self::start`], for clients that can also store what is kept in `folders`.
     ///
     /// # Errors
     /// If the computer has no port or thread to give.
     pub fn start_in(
-        folder: Option<PathBuf>,
+        folders: Folders,
         control: Control<Request>,
         key: Key,
         network: impl Into<AddressBook>,
@@ -91,9 +101,18 @@ impl Server {
         let listener = runtime.block_on(TcpListener::bind(address))?;
         let port = listener.local_addr()?.port();
         let network = network.into();
-        let files = Arc::new(Files::new(folder));
+        let files = Arc::new(Files::new(folders.building));
+        // All clients see the same recording.
+        let recordings = Recordings::new(control.clone(), network.clone(), folders.recordings);
+        let recordings = Arc::new(recordings);
         let serve = move |socket| {
-            client::serve(socket, control.clone(), network.clone(), Arc::clone(&files))
+            client::serve(
+                socket,
+                control.clone(),
+                network.clone(),
+                Arc::clone(&files),
+                Arc::clone(&recordings),
+            )
         };
         runtime.spawn(accept(listener, key, SUBPROTOCOL, serve));
         Ok(Self {

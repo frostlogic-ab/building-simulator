@@ -3,6 +3,7 @@
     {
       "id": "district-heating-room",
       "name": "District heating room",
+      "use": "plant-room",
       "position": {
         "x_m": 0,
         "y_m": 0,
@@ -55,6 +56,7 @@
     {
       "id": "open-office-2",
       "name": "Open office 2",
+      "use": "office",
       "position": {
         "x_m": 0,
         "y_m": 0,
@@ -314,6 +316,7 @@
     {
       "id": "meeting-room",
       "name": "Meeting room",
+      "use": "meeting-room",
       "position": {
         "x_m": 14.1,
         "y_m": 0,
@@ -477,6 +480,7 @@
     {
       "id": "quiet-room",
       "name": "Quiet room",
+      "use": "quiet-room",
       "position": {
         "x_m": 20.2,
         "y_m": 0,
@@ -631,6 +635,7 @@
     {
       "id": "server-room",
       "name": "Server room",
+      "use": "server-room",
       "position": {
         "x_m": 25.3,
         "y_m": 0,
@@ -738,6 +743,20 @@
           "start": "00:00",
           "end": "24:00"
         }
+      }
+    }
+  ],
+  "stairs": [
+    {
+      "position": {
+        "x_m": 16.6,
+        "y_m": 10.3,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 3.4,
+        "depth_m": 1.7,
+        "height_m": 6.9
       }
     }
   ]

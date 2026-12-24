@@ -51,11 +51,17 @@ function obstacleOf({ connections, needs_room: needsRoom }: Described): string {
   return needsRoom ? '' : 'Stands outside the rooms, where nothing can be placed yet'
 }
 
-export const LIBRARY: readonly LibraryItem[] = placeableIn(
-  Object.fromEntries(
-    Object.entries(files).map(([path, type]) => [path.split('/').at(-2) ?? path, type]),
-  ),
+const BUILT_IN: Readonly<Partial<Record<string, Described>>> = Object.fromEntries(
+  Object.entries(files).map(([path, type]) => [path.split('/').at(-2) ?? path, type]),
 )
+
+export const LIBRARY: readonly LibraryItem[] = placeableIn(BUILT_IN)
+
+/** What is known of a type, also when the 3D view cannot show it yet. */
+export const describedIn = (
+  model: Pick<Model, 'own_equipment_types'>,
+  type: string,
+): Described | undefined => BUILT_IN[type] ?? ownTypesIn(model)[type]
 
 /** What the user has made, and can place in this building. */
 export const ownLibrary = (model: Pick<Model, 'own_equipment_types'>): LibraryItem[] =>

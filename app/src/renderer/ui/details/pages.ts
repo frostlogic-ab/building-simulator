@@ -31,6 +31,8 @@ export interface Page {
   readonly elements: readonly HTMLElement[]
   /** The part that scrolls. */
   readonly body: HTMLElement
+  /** Shows the program that runs it, if the page can. */
+  showProgram?(): void
   /** Shows the newest values. Gives nothing when the thing is not in the building any more. */
   update(building: Building): Heading | undefined
 }
@@ -162,12 +164,16 @@ export function createRoomPage(id: string, trends: Trends, select: Select, chang
   }
 }
 
-/** `network` is the tab that says how to reach it over the network. `place` moves and removes it. */
+/**
+ * `program` is the tab for a program of your own that runs it, and `network` the one that says how to
+ * reach it over the network. `place` moves and removes it.
+ */
 export function createEquipmentPage(
   id: string,
   trends: Trends,
   select: Select,
   changer: Changes,
+  program: Tab,
   network: Tab,
   place: Tab,
 ): Page {
@@ -182,6 +188,7 @@ export function createEquipmentPage(
   const tabs = [
     { name: 'Live', content: live },
     { name: 'How it works', content: how },
+    { name: 'Program', content: program },
     { name: 'Network', content: network },
   ].map(({ name, content }) => ({
     content,
@@ -205,13 +212,15 @@ export function createEquipmentPage(
     { class: 'tabs', role: 'tablist', 'aria-label': 'Details' },
     ...tabs.map(({ button }) => button),
   )
-  tabs.forEach((tab, index) => {
+  tabs.forEach((tab) => {
     tab.button.addEventListener('click', () => {
       choose(tab)
     })
     tab.button.addEventListener('keydown', ({ key }) => {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[key]
-      const next = step && tabs[(index + step + tabs.length) % tabs.length]
+      if (!step) return
+      const there = tabs.filter((it) => !it.button.hidden)
+      const next = there[(there.indexOf(tab) + step + there.length) % there.length]
       if (!next) return
       choose(next)
       next.button.focus()
@@ -222,12 +231,18 @@ export function createEquipmentPage(
   return {
     elements: [status, bar, body],
     body,
+    showProgram: () => {
+      const tab = tabs.find(({ content }) => content === program)
+      if (tab && !tab.button.hidden) choose(tab)
+    },
     update: (building) => {
       newest = building
       const words = equipmentInWords(building, id)
       if (!words) return undefined
       light.className = words.status.light
       setText(statusText, words.status.text)
+      for (const { button, content } of tabs) button.hidden = content.isOf?.(building) === false
+      if (chosen?.button.hidden && tabs[0]) choose(tabs[0])
       chosen?.content.update(building)
       return { code: words.code, title: words.name, place: words.place, name: words.name }
     },

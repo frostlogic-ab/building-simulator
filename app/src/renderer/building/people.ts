@@ -1,7 +1,7 @@
 import { CapsuleGeometry } from 'three/webgpu'
-import { cylinder, type Parts, roundedBox, sphere } from '../scene/geometry'
+import { cylinder, type Piece, roundedBox, sphere } from '../scene/geometry'
 import type { MaterialName } from '../scene/materials'
-import { on, type Spot } from './furniture'
+import { type Add, pieceOf, type Spot } from './furniture'
 
 export type Pose = 'desk' | 'sofa' | 'standing'
 
@@ -22,12 +22,18 @@ const capsule = (radius: number, length: number) => new CapsuleGeometry(radius, 
 const HIPS: Record<Pose, number> = { desk: 0.52, sofa: 0.44, standing: 0.88 }
 
 /** One person, from the 3D design. `index` chooses the clothes. */
-export function addPerson(parts: Parts, seat: Seat, index: number): void {
-  const add = on(parts, seat)
-  const { top, legs, hair } = LOOKS[index % LOOKS.length] ??
+export function person(pose: Pose, index: number): Piece {
+  const look = index % LOOKS.length
+  return pieceOf(`${pose} ${String(look)}`, (add) => {
+    addPerson(add, pose, look)
+  })
+}
+
+function addPerson(add: Add, pose: Pose, look: number): void {
+  const { top, legs, hair } = LOOKS[look] ??
     LOOKS[0] ?? { top: 'navy', legs: 'dark', hair: 'brownHair' }
-  const hips = HIPS[seat.pose]
-  const isSitting = seat.pose !== 'standing'
+  const hips = HIPS[pose]
+  const isSitting = pose !== 'standing'
   add(
     top,
     capsule(0.145, 0.32).scale(1.22, 1, 0.82),

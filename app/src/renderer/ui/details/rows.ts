@@ -3,6 +3,8 @@ import type { Building } from '../../state/building'
 /** What one tab of the panel shows. */
 export interface Tab {
   readonly elements: readonly HTMLElement[]
+  /** Whether there is anything for it to show. A tab without this always has. */
+  readonly isOf?: (building: Building) => boolean
   update(building: Building): void
 }
 

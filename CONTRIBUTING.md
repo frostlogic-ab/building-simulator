@@ -102,6 +102,7 @@ Run these from the root of the repository.
 | Run it from a saved moment | `cargo run -p bsim-core -- serve BUILDING --moment FILE` |
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Make a folder for a new type of equipment of your own, which every building and the app then find | `cargo run -p bsim-core -- new-equipment "Smart heater"` |
+| Copy an example to your own equipment, as the app does when you choose one | `cargo run -p bsim-core -- copy-equipment examples/python/smart_heater/smart-heater-python` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
 | Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane`, or `carbon-dioxide` |
@@ -217,6 +218,17 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 - **Every change can be taken back with `undo`,** one step for each command. `set-hand-all` and `set-auto-all` therefore change several actuators in one step, or none of them. `can_undo` in the state says whether there is anything to take back.
 - **Only changes over this API can be undone,** and not those of the BMS or of other programs.
 
+### Recordings
+
+A recording is one `.bsimrun` file with a run of the building. `core/src/recorder/run_file.rs` has the format, and is the only code that reads or writes it. The recordings are in `recordings` in the user's own folder: `%APPDATA%/Building Simulator`, or `BSIM_USER_FOLDER`.
+
+- **A file has the model, samples at a chosen interval, the changes of the model and the activity list.** The samples have what the 3D view and the panels show. When you add something to `State` that they show, add it to `Sample` as well.
+- **It can be read from any time.** The samples are in parts of 60. The first sample of a part has every value, and so has the first one after a change of the model. The others have only what changed. To jump, read the part that has the time.
+- **A file that was cut off opens up to its last full sample.** Each sample is written out at once with a checksum.
+- **When you change the format, raise `FORMAT_VERSION`.** An app that is too old then says so.
+- **A day of the office takes about 8 MB** with a sample every 10 seconds. A test in `core/tests/run_file.rs` measures it, and allows 200 MB.
+- **A page never gets a path.** It asks the core for the name of a file in the list, and the core reads only those.
+
 ### The network protocols
 
 `bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work.
@@ -224,6 +236,7 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 - **The servers follow the building.** A device that is added gets the next free port, and keeps it for the rest of the run. One that is removed stays silent there, because a closed port would slow down the BMS, and so the building. `AddressBook` in `core/src/protocols.rs` says where each device is now.
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
+- **A program can answer in place of the simulator,** with `network` in its `equipment.json`. The device then has an `own_server`, and no port is opened for it. For a new protocol, add its server to `OwnServer` in `core/src/equipment/description.rs`. The compiler then says what is missing: its rules in `check.rs`, its address list, and how `core/src/protocols/own.rs` asks whether it answers. When such a program has stopped, its port is closed, which slows down the BMS on Windows. Keep `timeout_s` of the BMS short.
 - **[docs/connect.md](docs/connect.md) is for those who connect a program.** `e2e/network.spec.ts` runs its example, so it needs Python 3 but no packages.
 - **Listen on 127.0.0.1 only.** These protocols take commands from anyone who reaches them.
 
@@ -243,7 +256,7 @@ Equipment can have a program of your own as its controller. [docs/equipment-link
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
 
-A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule and how the supply air is adjusted. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
@@ -257,6 +270,17 @@ A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` say
 - **It starts at 04:00, and at 03:00 on Mondays.** In simulated runs the room was back at 20.5 °C within an hour, also after a night and a day and a half without heating at −13.3 °C. The rest is a margin, because the walls take longer than the air. A day after a longer closing, or a building that loses more, can need an earlier start.
 - **Schedules follow the clock on the wall.** `Clock::on_the_wall` gives it. The simulated time is like that already, and the clock of the computer is not.
 - **`bms/tests/with_core.rs` starts both programs.** It reads the true temperature from the local API of the core, never through the BMS.
+
+### How the BMS holds a building with radiators
+
+With `heating_curve` and `rooms` in `control.json`, as in `templates/office/bms/`, the radiators heat the rooms, and the unit only gives them fresh air in working hours.
+
+- **The heating curve** is in `bms/src/control/heating_curve.rs`. It sets the water of the substation from the outdoor temperature that the weather station measures. When the station is silent, the last value counts, and the silent device is an alarm.
+- **The setpoints of the rooms** are in `bms/src/control/rooms.rs`. At night they are `night_setback_k` lower, and `warm_up_h` before people come they are back. A room with `"occupied": false` keeps its setpoint at night.
+- **The BMS writes these setpoints to the room units,** so the ones in `equipment.json` only count until its first reading. `bms/tests/office.rs` checks that they are the same.
+- **The supply air follows the room that is most too warm.** It is therefore cooler than the rooms when the sun shines, but it cannot replace a cooling machine: the office gets too warm on sunny days until it has one.
+- **An alarm limit can be `compared_to` another point.** The water of the substation has no fixed lowest temperature when its setpoint moves with the weather.
+- **`every_occupied_room_of_the_office` in `bms/tests/with_core.rs`** runs the office through two cloudy winter workdays. It takes about three minutes, and is ignored unless you ask for it.
 
 ### Alarms, trends and the feed for the app
 
@@ -339,6 +363,15 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 - **The app starts with another building** when `BSIM_BUILDING` has its folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
+- **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.
+
+### How a recording is played
+
+`src/renderer/state/replay.ts` turns the samples into the same messages as the core sends, and gives them to the store. The panels and the 3D view therefore need to know nothing of it. `store.status` is `replay` in the meantime.
+
+- **The building that runs stands still,** and goes on as before when the recording is closed. `store.live` still has it.
+- **Nothing can be changed.** `store.commands` refuses every command but those that read recordings. Also turn the control itself off: `changes.areOff` says when.
+- **After a jump, the past is another one.** `store.past` then has another number. Whoever collects values over time must begin anew.
 
 ### Opening and saving
 
@@ -356,8 +389,9 @@ The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it
 `src/main/bms-process.ts` starts `bsim-bms run --follow --api` for the core that runs, and stops it with that core. The page can also stop it and start it again. It gets a port and a key of its own, and connects in `src/renderer/ui/bms/connection.ts`.
 
 - **The screens show what the BMS knows, never the truth.** They read `BmsFeed` in `src/renderer/ui/bms/feed.ts` and nothing else. The linter refuses an import of the state of the core in that folder, and `tests/unit/bms.test.ts` follows the imports of the imports.
+- **The screens are built from the project of the BMS.** The heating curve and the tiles of the rooms come from `control`, and are not there when the building has none. Never name a room or a device in the code.
 - **`known` stays when the BMS stops,** and so do the trends that were read, in `feed.trend`. Mark them as old wherever they are shown: `status` is then not `running`.
-- **A change of the schedule is written to `control.json`** in `buildings/one-room/bms`, also under `npm run dev`. Do not commit it by accident.
+- **A change of the schedule, the heating curve or the setpoints of the rooms is written to `control.json`** in `buildings/one-room/bms`, or in the folder that `BSIM_BUILDING` names, also under `npm run dev`. Do not commit it by accident.
 - **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
 - **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. Under `npm run dev` that is `buildings/one-room/bms/devices` too. Do not commit it by accident.
@@ -368,16 +402,16 @@ The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it
 `createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
 
 - **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
-- **`View` has what the user looks at:** the chosen system and screen, and the selected room or equipment. The 3D view and the panels both follow it.
+- **`View` has what the user looks at:** the chosen system and screen, the selected room or equipment, and how the building is cut open. The 3D view and the panels both follow it.
 - **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
 - **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
 - **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
 
 ### How to put something on the 3D stage
 
-- **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
+- **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. Use `Pieces` for what repeats. The materials are in `materials.ts`.
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
-- **Fade a group with `stage.fades.fade(group, 'glass')`,** or everything but some of it with `fadeAllBut`. Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
+- **Fade a group with `stage.fades.fade(group, 'glass')`,** or to nothing with `'gone'`, or everything but some of it with `fadeAllBut`. Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
 
 ### Selecting and labels
@@ -385,8 +419,8 @@ The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it
 A click in the picture, on a tag or in the list on the left only sets `selected` in `View`. `stage-view.ts` follows it: it moves the camera, opens the equipment and fades the rest.
 
 - **`scene/pick.ts` decides what is under the pointer** from boxes, not from the shapes. Around open equipment only other equipment can be hit, so a click beside it goes back to the whole building.
-- **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown.
-- **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state.
+- **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown, and one that is wider than its room leaves out the name.
+- **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state. The core sends it in `room_temperatures`, also for a room that nothing measures.
 - **The sensors come from `equipment.json`.** `equipment/sensors.ts` finds where each one is from what it measures, so a new type of equipment needs no code for its labels.
 - **What a mouse can choose must be in the list too,** for those who use the keyboard. The tags cannot be reached with Tab.
 
@@ -417,7 +451,13 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 `src/renderer/building/` draws any building from the model that the core sends. Nothing in it may know `buildings/one-room` by name.
 
-- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, floors and the plant space. The side opposite the most glass is cut open. `building-view.ts` builds everything again only when the plan has changed.
+- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, doors, floors, stairs and the plant space. The side from which most rooms can be seen is open, and of those the one opposite the most glass. `building-view.ts` builds everything again only when the plan has changed.
+- **The floors come from the heights of the rooms.** The ground is at 0. `floorsOf` names them, and skips the number of a floor that the file does not describe. Under a room above the ground with nothing below it, an empty storey is drawn.
+- **The file does not say where doors are.** `addDoors` puts one in each wall between two rooms, where no equipment hangs. Equipment that is moved to a door later does not move the door, because the whole building would have to be built again.
+- **The furniture follows the `use` of the room,** with one set for each use in `rooms/`. To add one, write a `FurnitureSet` and add it to `rooms/index.ts`. A room with a use that has no set gets only lamps.
+- **What repeats is drawn in one go.** `Pieces` in `scene/geometry.ts` draws all pieces of the same `kind` together, for a whole floor. So give two pieces the same `kind` only when they look the same.
+- **The cut is one height,** which `Fades.cutAbove` gives to all materials. It moves down smoothly, and what is above it is then taken out of the picture. The shadows and the light inside stay as they are. `keepUncut` is for what the cut must not reach, such as trees.
+- **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
 - **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.

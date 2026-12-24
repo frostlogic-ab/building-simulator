@@ -7,6 +7,7 @@ import type { BmsAddress, CoreAddress } from '../preload/api'
 import { BmsProcess, BmsProject } from './bms-process'
 import { checkBuilding } from './core-link'
 import { builtProgram, CoreProcess, packedProgram } from './core-process'
+import { copyExample, examplesIn } from './examples'
 import { fileMenu } from './file-menu'
 import { Files } from './files'
 import { appMenu } from './menu'
@@ -25,12 +26,14 @@ const files = app.isPackaged
       bms: packedProgram(process.resourcesPath, 'bsim-bms'),
       // The user's own, because the packed one is never changed.
       building: join(userFolder, 'buildings/one-room'),
+      examples: join(process.resourcesPath, 'examples'),
       licences: join(process.resourcesPath, 'licences'),
     }
   : {
       core: builtProgram(root, 'bsim-core'),
       bms: builtProgram(root, 'bsim-bms'),
       building: join(root, 'buildings/one-room'),
+      examples: join(root, 'examples'),
       licences: join(root, 'app/out/licences'),
     }
 
@@ -276,6 +279,19 @@ ipcMain.handle('bms:remove-device', (_, device: unknown) =>
     it.remove(String(device))
   }, 'The device could not be taken out of the BMS'),
 )
+ipcMain.handle('examples:all', () => examplesIn(files.examples))
+ipcMain.handle('examples:copy', async (_, id: unknown) => {
+  try {
+    await copyExample(files.core, files.examples, String(id))
+    return true
+  } catch (error) {
+    showProblem(
+      'The example could not be copied',
+      error instanceof Error ? error.message : String(error),
+    )
+    return false
+  }
+})
 ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) => {
   if (typeof equipment !== 'string' || typeof fingerprint !== 'string') return
   core.allowProgram(equipment, fingerprint)

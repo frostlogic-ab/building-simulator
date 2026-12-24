@@ -4,7 +4,7 @@
 //! |---|---|
 //! | `project.json` | The name, and how often devices are read |
 //! | `devices/*.json` | The address list of each device, as `bsim-core addresses --out` writes it |
-//! | `control.json` | The schedule, and how the supply air is adjusted. Without it, the BMS only reads |
+//! | `control.json` | The schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. Without it, the BMS only reads |
 //! | `alarms.json` | Which points raise an alarm, and when. Without it, only a silent device does |
 //! | `trends.json` | Which points are stored, and how often. Without it, none are |
 //! | `data/` | What the BMS stores while it runs. It makes this folder itself |
@@ -24,6 +24,8 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::control::heating_curve::{Curve, CurvePoint};
+use crate::control::rooms::{Mode, Room, RoomsSettings};
 use crate::schedule::Schedule;
 
 /// The version of the project format that this program reads.
@@ -151,21 +153,48 @@ pub enum Kind {
 pub struct ControlSettings {
     pub schedule: Schedule,
     pub supply_air: SupplyAirSettings,
+    /// `None` when nobody sets the heating water by the outdoor temperature.
+    pub heating_curve: Option<HeatingCurveSettings>,
+    /// `None` when the BMS leaves the setpoints of the rooms as they are.
+    pub rooms: Option<RoomsSettings>,
 }
 
-/// Which points hold a room at its temperature, and how.
+/// Which points the supply air follows, and how.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SupplyAirSettings {
-    pub room_temperature: PointId,
-    /// What the room should be. The room unit has it, so it can be changed there by
-    /// anyone who may.
-    pub room_setpoint: PointId,
+    /// At least one. With `rooms` in `control.json`, these are the ones where people
+    /// work.
+    pub rooms: Vec<RoomPoints>,
+    /// How much warmer than its setpoint a room may get before the supply air cools it,
+    /// in K. Without this, the supply air and the radiators would work against each
+    /// other.
+    pub warmer_by: f64,
     /// Lets the unit run.
     pub unit_on: PointId,
     /// Says that it does.
     pub unit_running: PointId,
     pub supply_air_setpoint: PointId,
     pub limits: Limits,
+}
+
+/// Where to read how warm a room is and should be.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomPoints {
+    pub temperature: PointId,
+    /// The room unit has it, so it can be changed there by anyone who may.
+    pub setpoint: PointId,
+}
+
+/// Which points set the heating water by the outdoor temperature, and how.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeatingCurveSettings {
+    /// Of the weather station.
+    pub outdoor_temperature: PointId,
+    /// Of the substation, or whatever else warms the water.
+    pub supply_setpoint: PointId,
+    pub curve: Curve,
+    /// From one adjustment to the next.
+    pub interval: Duration,
 }
 
 /// How the supply air may be adjusted.
@@ -215,6 +244,9 @@ pub enum Condition {
     /// A number stays out of its limits.
     Limits {
         point: PointId,
+        /// The limits are then for how much more it is than this one, for example its
+        /// setpoint.
+        compared_to: Option<PointId>,
         below: f64,
         above: f64,
         /// How long it must be outside before there is an alarm, and inside before
@@ -256,6 +288,7 @@ struct LimitsInFile {
     text: String,
     priority: Priority,
     point: PointId,
+    compared_to: Option<PointId>,
     below: Option<f64>,
     above: Option<f64>,
     delay_s: f64,
@@ -286,13 +319,18 @@ struct ControlInFile {
     format_version: u32,
     schedule: Schedule,
     supply_air: SupplyAirInFile,
+    heating_curve: Option<HeatingCurveInFile>,
+    rooms: Option<RoomsInFile>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SupplyAirInFile {
-    room_temperature: PointId,
-    room_setpoint: PointId,
+    /// The one room that the unit has. It is left out when there are `rooms`.
+    room_temperature: Option<PointId>,
+    room_setpoint: Option<PointId>,
+    #[serde(default)]
+    warmer_by_k: f64,
     unit_on: PointId,
     unit_running: PointId,
     supply_air_setpoint: PointId,
@@ -301,6 +339,58 @@ struct SupplyAirInFile {
     gain: f64,
     integral_time_s: f64,
     interval_s: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeatingCurveInFile {
+    outdoor_temperature: PointId,
+    supply_setpoint: PointId,
+    points: Vec<CurvePoint>,
+    #[serde(default)]
+    shift_k: f64,
+    min_c: f64,
+    max_c: f64,
+    interval_s: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoomsInFile {
+    #[serde(default)]
+    shift_k: f64,
+    #[serde(default)]
+    night_setback_k: f64,
+    #[serde(default)]
+    warm_up_h: f64,
+    rooms: Vec<RoomInFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoomInFile {
+    name: String,
+    temperature: PointId,
+    setpoint: PointId,
+    setpoint_c: f64,
+    #[serde(default = "yes")]
+    occupied: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Something in `control.json` that a person can change at the BMS.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    Schedule(Box<Schedule>),
+    /// In K, for the whole heating curve.
+    CurveShift(f64),
+    /// In K, for every room.
+    RoomsShift(f64),
+    /// In K.
+    NightSetback(f64),
 }
 
 /// Reads `control.json` again whenever it has changed.
@@ -409,6 +499,18 @@ impl Project {
     }
 }
 
+impl ControlSettings {
+    /// If the BMS decides what this point is, so that nobody else at the BMS can.
+    pub fn adjusts(&self, point: &PointId) -> bool {
+        let curve = self.heating_curve.iter().map(|it| &it.supply_setpoint);
+        let rooms = self.rooms.iter().flat_map(|it| &it.rooms);
+        let mut own = curve
+            .chain(rooms.map(|it| &it.setpoint))
+            .chain([&self.supply_air.supply_air_setpoint]);
+        own.any(|it| it == point)
+    }
+}
+
 impl ControlFile {
     /// The file in the project `folder`. Nothing is read yet.
     pub fn new(folder: &Path) -> Self {
@@ -443,22 +545,53 @@ impl ControlFile {
         }))
     }
 
-    /// Writes another schedule to the file, and leaves the rest of it as it is.
+    /// Writes `change` to the file, and leaves the rest of it as it is.
     /// [`Self::changed`] then finds it.
     ///
     /// # Errors
     /// Why it could not be done. Then the file is as it was.
-    pub fn set_schedule(&self, schedule: &Schedule) -> Result<(), String> {
-        let mut control: serde_json::Value = parse(&read_text(&self.file)?)?;
-        let old = control.get_mut("schedule");
-        let old = old.ok_or("the file has no schedule")?;
-        *old = serde_json::to_value(schedule).map_err(|it| it.to_string())?;
+    pub fn change(&self, change: &Change, project: &Project) -> Result<(), String> {
+        let old = read_text(&self.file)?;
+        let mut control: serde_json::Value = parse(&old)?;
+        change.write_to(&mut control)?;
         let mut text = serde_json::to_string_pretty(&control).map_err(|it| it.to_string())?;
         text.push('\n');
+
+        let check = |text: &str| check_control(parse(text)?, &project.devices);
+        if let Err(problem) = check(&text) {
+            // Someone may have made a mistake in the rest of the file.
+            return Err(match check(&old) {
+                Ok(_) => problem,
+                Err(problem) => format!(
+                    "there is a mistake in another place, so the last settings still count: {problem}"
+                ),
+            });
+        }
         // Nobody may ever see half a file, also when the computer stops now.
         let new = self.file.with_extension("json.new");
         let written = fs::write(&new, text).and_then(|()| fs::rename(&new, &self.file));
         written.map_err(|it| format!("cannot write it: {it}"))
+    }
+}
+
+impl Change {
+    fn write_to(&self, control: &mut serde_json::Value) -> Result<(), String> {
+        let number = |it: f64| Ok(serde_json::Value::from(it));
+        let (part, name, value) = match self {
+            Self::Schedule(it) => (None, "schedule", serde_json::to_value(it)),
+            Self::CurveShift(it) => (Some("heating_curve"), "shift_k", number(*it)),
+            Self::RoomsShift(it) => (Some("rooms"), "shift_k", number(*it)),
+            Self::NightSetback(it) => (Some("rooms"), "night_setback_k", number(*it)),
+        };
+        let value = value.map_err(|it| it.to_string())?;
+        let place = match part {
+            None => Some(control),
+            Some(part) => control.get_mut(part),
+        };
+        let place = place.and_then(serde_json::Value::as_object_mut);
+        let place = place.ok_or_else(|| format!("it has no {}", part.unwrap_or("settings")))?;
+        place.insert(name.to_owned(), value);
+        Ok(())
     }
 }
 
@@ -611,7 +744,12 @@ fn check_alarms(alarms: AlarmsInFile, devices: &[Device]) -> Result<Vec<AlarmSet
     let mut checked: Vec<AlarmSettings> = Vec::new();
     for it in alarms.limits {
         let wrong = |problem: String| format!("limits: {}: {problem}", it.id);
-        find(devices, &it.point, Kind::Number, Access::Read).map_err(wrong)?;
+        for point in [Some(&it.point), it.compared_to.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            find(devices, point, Kind::Number, Access::Read).map_err(wrong)?;
+        }
         if it.below.is_none() && it.above.is_none() {
             return Err(wrong("it needs below, above or both".to_owned()));
         }
@@ -628,6 +766,7 @@ fn check_alarms(alarms: AlarmsInFile, devices: &[Device]) -> Result<Vec<AlarmSet
             priority: it.priority,
             condition: Condition::Limits {
                 point: it.point,
+                compared_to: it.compared_to,
                 below,
                 above,
                 delay,
@@ -696,45 +835,70 @@ fn check_trends(trends: TrendsInFile, devices: &[Device]) -> Result<TrendSetting
 /// Checks all that could go wrong later, when nobody looks at the file any more.
 fn check_control(control: ControlInFile, devices: &[Device]) -> Result<ControlSettings, String> {
     check_format(control.format_version)?;
-    let it = control.supply_air;
+    let rooms = control.rooms.map(|it| check_rooms(it, devices));
+    let rooms = rooms.transpose()?;
+    let heating_curve = control.heating_curve.map(|it| check_curve(it, devices));
+    Ok(ControlSettings {
+        schedule: control.schedule,
+        supply_air: check_supply_air(control.supply_air, rooms.as_ref(), devices)?,
+        heating_curve: heating_curve.transpose()?,
+        rooms,
+    })
+}
+
+fn check_supply_air(
+    it: SupplyAirInFile,
+    rooms: Option<&RoomsSettings>,
+    devices: &[Device],
+) -> Result<SupplyAirSettings, String> {
     let point = |name: &str, id: &PointId, kind: Kind, access: Access| {
         let point = find(devices, id, kind, access);
         point.map_err(|problem| format!("supply_air.{name}: {problem}"))
     };
-    point(
-        "room_temperature",
-        &it.room_temperature,
-        Kind::Number,
-        Access::Read,
-    )?;
-    point(
-        "room_setpoint",
-        &it.room_setpoint,
-        Kind::Number,
-        Access::Read,
-    )?;
+    let followed = match (rooms, it.room_temperature, it.room_setpoint) {
+        (None, Some(temperature), Some(setpoint)) => {
+            point("room_temperature", &temperature, Kind::Number, Access::Read)?;
+            point("room_setpoint", &setpoint, Kind::Number, Access::Read)?;
+            vec![RoomPoints {
+                temperature,
+                setpoint,
+            }]
+        }
+        (None, ..) => {
+            return Err(
+                "supply_air: it needs room_temperature and room_setpoint, or there must be rooms"
+                    .to_owned(),
+            );
+        }
+        (Some(rooms), None, None) => {
+            let occupied = rooms.rooms.iter().filter(|it| it.is_occupied);
+            let points = occupied.map(|it| RoomPoints {
+                temperature: it.temperature.clone(),
+                setpoint: it.setpoint.clone(),
+            });
+            points.collect()
+        }
+        (Some(_), ..) => {
+            return Err(
+                "supply_air: it follows the rooms, so leave out room_temperature and room_setpoint"
+                    .to_owned(),
+            );
+        }
+    };
+    if it.warmer_by_k < 0.0 {
+        return Err("supply_air.warmer_by_k: must not be less than 0".to_owned());
+    }
     point("unit_on", &it.unit_on, Kind::Switch, Access::ReadWrite)?;
     point("unit_running", &it.unit_running, Kind::Switch, Access::Read)?;
-    let setpoint = &it.supply_air_setpoint;
     let setpoint = point(
         "supply_air_setpoint",
-        setpoint,
+        &it.supply_air_setpoint,
         Kind::Number,
         Access::ReadWrite,
     )?;
 
     let (min, max) = (it.min_c, it.max_c);
-    if min > max {
-        return Err("supply_air.min_c: is more than max_c".to_owned());
-    }
-    for (name, limit) in [("min_c", min), ("max_c", max)] {
-        if !(setpoint.min..=setpoint.max).contains(&limit) {
-            let Point { min, max, .. } = setpoint;
-            return Err(format!(
-                "supply_air.{name}: the unit takes {min} to {max}, not {limit}"
-            ));
-        }
-    }
+    check_limits("supply_air", min, max, setpoint)?;
     // JSON has no infinite numbers.
     if it.gain <= 0.0 {
         return Err("supply_air.gain: must be more than 0".to_owned());
@@ -746,15 +910,104 @@ fn check_control(control: ControlInFile, devices: &[Device]) -> Result<ControlSe
         integral_time: time("supply_air.integral_time_s", it.integral_time_s)?,
         interval: time("supply_air.interval_s", it.interval_s)?,
     };
-    Ok(ControlSettings {
-        schedule: control.schedule,
-        supply_air: SupplyAirSettings {
-            room_temperature: it.room_temperature,
-            room_setpoint: it.room_setpoint,
-            unit_on: it.unit_on,
-            unit_running: it.unit_running,
-            supply_air_setpoint: it.supply_air_setpoint,
-            limits,
-        },
+    Ok(SupplyAirSettings {
+        rooms: followed,
+        warmer_by: it.warmer_by_k,
+        unit_on: it.unit_on,
+        unit_running: it.unit_running,
+        supply_air_setpoint: it.supply_air_setpoint,
+        limits,
     })
+}
+
+/// Checks that `setpoint` can have every value from `min` to `max`.
+fn check_limits(part: &str, min: f64, max: f64, setpoint: &Point) -> Result<(), String> {
+    if min > max {
+        return Err(format!("{part}.min_c: is more than max_c"));
+    }
+    for (name, limit) in [("min_c", min), ("max_c", max)] {
+        if !(setpoint.min..=setpoint.max).contains(&limit) {
+            let Point { min, max, .. } = setpoint;
+            return Err(format!(
+                "{part}.{name}: the unit takes {min} to {max}, not {limit}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_curve(it: HeatingCurveInFile, devices: &[Device]) -> Result<HeatingCurveSettings, String> {
+    let point = |name: &str, id: &PointId, access: Access| {
+        let point = find(devices, id, Kind::Number, access);
+        point.map_err(|problem| format!("heating_curve.{name}: {problem}"))
+    };
+    point("outdoor_temperature", &it.outdoor_temperature, Access::Read)?;
+    let setpoint = point("supply_setpoint", &it.supply_setpoint, Access::ReadWrite)?;
+    check_limits("heating_curve", it.min_c, it.max_c, setpoint)?;
+    if it.points.is_empty() {
+        return Err("heating_curve.points: there must be at least one".to_owned());
+    }
+    if !it
+        .points
+        .is_sorted_by(|a, b| a.outdoor_c < b.outdoor_c && a.supply_c >= b.supply_c)
+    {
+        return Err(
+            "heating_curve.points: each must be milder outdoors than the one before it, \
+             and the water not warmer"
+                .to_owned(),
+        );
+    }
+    Ok(HeatingCurveSettings {
+        outdoor_temperature: it.outdoor_temperature,
+        supply_setpoint: it.supply_setpoint,
+        curve: Curve {
+            points: it.points,
+            shift: it.shift_k,
+            min: it.min_c,
+            max: it.max_c,
+        },
+        interval: time("heating_curve.interval_s", it.interval_s)?,
+    })
+}
+
+fn check_rooms(it: RoomsInFile, devices: &[Device]) -> Result<RoomsSettings, String> {
+    if it.night_setback_k < 0.0 {
+        return Err("rooms.night_setback_k: must not be less than 0".to_owned());
+    }
+    let warm_up = Duration::try_from_secs_f64(it.warm_up_h * 3600.0);
+    let warm_up = warm_up.map_err(|_| "rooms.warm_up_h: must not be less than 0".to_owned())?;
+    let rooms = it.rooms.into_iter().map(|it| Room {
+        name: it.name,
+        temperature: it.temperature,
+        setpoint: it.setpoint,
+        warm: it.setpoint_c,
+        is_occupied: it.occupied,
+    });
+    let settings = RoomsSettings {
+        rooms: rooms.collect(),
+        shift: it.shift_k,
+        night_setback: it.night_setback_k,
+        warm_up,
+    };
+    if !settings.rooms.iter().any(|it| it.is_occupied) {
+        return Err("rooms.rooms: there must be one that is occupied".to_owned());
+    }
+    let mut setpoints = BTreeSet::new();
+    for room in &settings.rooms {
+        let wrong = |problem: String| format!("rooms: {}: {problem}", room.name);
+        find(devices, &room.temperature, Kind::Number, Access::Read).map_err(wrong)?;
+        let id = &room.setpoint;
+        let Point { min, max, .. } =
+            find(devices, id, Kind::Number, Access::ReadWrite).map_err(wrong)?;
+        if !setpoints.insert(id) {
+            return Err(wrong(format!("another room has {id} too")));
+        }
+        for mode in [Mode::Day, Mode::Night] {
+            let setpoint = settings.setpoint(room, mode);
+            if !(*min..=*max).contains(&setpoint) {
+                return Err(wrong(format!("{id} takes {min} to {max}, not {setpoint}")));
+            }
+        }
+    }
+    Ok(settings)
 }

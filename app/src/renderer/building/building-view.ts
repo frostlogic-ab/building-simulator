@@ -1,6 +1,7 @@
-import { Box3, Group, type Object3D, Vector3 } from 'three/webgpu'
+import { Box3, Group, Vector3 } from 'three/webgpu'
 import type { Flight } from '../scene/camera'
-import { type Look, setDim, setFaint } from '../scene/fade'
+import type { Room as LitRoom } from '../scene/daylight'
+import { keepUncut, type Look, setDim, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import { type Materials, setLight, snowCover } from '../scene/materials'
 import type { Target } from '../scene/pick'
@@ -11,23 +12,27 @@ import type { Building } from '../state/building'
 import type { SystemId } from '../ui/systems'
 import type { Selection } from '../ui/view'
 import { isInUse, outdoorTemperature, snowInAir, snowOnGround } from './conditions'
-import { createOffice, type Office } from './office'
+import { type Furnished, furnish } from './furnish'
 import {
   type Block,
   blockOnStage,
+  footprintsOf,
+  GROUND,
+  levelAt,
   type Plan,
   PLANT_WALL,
   planOf,
+  type SpacePlan,
   toStage,
   VIEW_SIDES,
 } from './plan'
-import { createShell, type Shell } from './shell'
+import { createShell, type Shell, type Storey } from './shell'
+import { FURNITURE_SETS } from './rooms'
 import { createSurroundings } from './surroundings'
 
-/** How the walls look: those on the open side, and all others with the roof. */
-export interface Walls {
-  front: Look
-  shell: Look
+/** A storey with what is in its rooms. One that the building file does not describe is empty. */
+export interface FurnishedStorey extends Storey {
+  furnished: Furnished | null
 }
 
 /** Everything that is drawn of one building. */
@@ -36,14 +41,22 @@ export interface BuildingModel {
   object: Group
   /** What was built from the plan, turned the way the building stands. It is in `object`. */
   turned: Group
-  shell: Shell
-  offices: Office[]
+  /** From the lowest one to the highest one. */
+  storeys: FurnishedStorey[]
+  plant: Omit<Shell, 'storeys'>
   /** The ground and the trees. */
   surroundings: Group
 }
 
 /** From where the building is seen first: a little from the left and from above. */
 const HOME: Point = [-0.3, 0.11, 1]
+/** The same for a building with more floors, whose roof does not hide them. */
+const HOME_WITH_FLOORS: Point = [-0.3, 0.27, 1]
+/** From where it is seen when a floor is cut open: high above, to look into it. */
+const INTO_FLOOR: Point = [-0.25, 0.74, 1]
+
+/** How fast the cut moves: this share of the way is left after a second. */
+const CUT_SPEED = 6
 
 /** How much darker everything around the building is while one of its systems is looked at. */
 const DIMMED = 0.8
@@ -62,11 +75,25 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 /** A room, and where the tag with its name is: at its lower left corner in the picture. */
 export interface RoomTarget extends Target {
   readonly corner: Vector3
+  /** The lower right corner. */
+  readonly end: Vector3
+  /** Its floor, where 0 is the lowest one. */
+  readonly level: number
+  /** Whether another room hides it from the front. */
+  readonly isBehind: boolean
 }
 
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
 
-const groupsOf = (parts: Shell | Office): Group[] => Object.values(parts) as Group[]
+const insideStorey = ({ furnished }: FurnishedStorey): Group[] =>
+  furnished
+    ? [furnished.furniture, furnished.lights, furnished.lightsAlwaysOn, furnished.people]
+    : []
+
+const groupsOf = (storey: FurnishedStorey): Group[] => {
+  const { front, shell, lid, roofSnow } = storey
+  return [front, shell, lid, roofSnow, ...insideStorey(storey)]
+}
 
 /** Where the building stands, with a plant space beside it. */
 function siteOf({ outline, plant }: Plan): Block {
@@ -75,25 +102,66 @@ function siteOf({ outline, plant }: Plan): Block {
   return { from: site.min.toArray(), to: site.max.toArray() }
 }
 
-/** Builds the whole picture of a building from its plan. */
-export function createBuildingModel(plan: Plan, materials: Materials): BuildingModel {
-  const shell = createShell(plan, materials)
-  const offices = plan.rooms.map((room) => createOffice(room, materials))
-  const floor = Math.min(...plan.rooms.map(({ inside }) => inside.from[1]))
+/** The outside of a room below the ground. */
+function pitOf({ inside: { from, to }, walls, floor }: SpacePlan): Block {
+  return {
+    from: [
+      from[0] - (walls.left?.thickness ?? 0),
+      from[1] - floor.thickness,
+      from[2] - (walls.back?.thickness ?? 0),
+    ],
+    to: [to[0] + (walls.right?.thickness ?? 0), to[1], to[2]],
+  }
+}
+
+/**
+ * Builds the whole picture of a building from its plan. Furniture keeps clear of `equipment`, which
+ * is what stands in the rooms.
+ */
+export function createBuildingModel(
+  plan: Plan,
+  materials: Materials,
+  equipment: readonly Block[] = [],
+): BuildingModel {
+  const { storeys: empty, ...plant } = createShell(plan, materials)
+  const storeys = empty.map((storey): FurnishedStorey => {
+    const rooms = plan.rooms.filter(({ inside }) => inside.from[1] === storey.base)
+    return {
+      ...storey,
+      furnished: rooms.length > 0 ? furnish(rooms, plan.stairs, equipment, materials) : null,
+    }
+  })
   const turned = new Group()
   turned.rotation.y = (plan.turns * Math.PI) / 2
-  const surroundings = createSurroundings(siteOf(plan), floor, materials)
-  turned.add(...groupsOf(shell), surroundings)
-  for (const office of offices) turned.add(...groupsOf(office))
-  return { object: new Group().add(turned), turned, shell, offices, surroundings }
+  const pits = plan.rooms.filter(({ inside }) => inside.from[1] < GROUND - 0.5).map(pitOf)
+  const surroundings = createSurroundings(siteOf(plan), GROUND, pits, materials)
+  keepUncut(surroundings)
+  turned.add(...storeys.flatMap(groupsOf), ...Object.values<Group>(plant), surroundings)
+  return { object: new Group().add(turned), turned, storeys, plant, surroundings }
 }
+
+/**
+ * What must be built again when it changes. A door stays where it is when equipment is put on its
+ * wall: only a building that is drawn anew, for another reason, looks for a better place for it.
+ */
+const shapeOf = (plan: Plan): string =>
+  JSON.stringify(plan, (name, value: unknown) =>
+    name === 'door' || name === 'doors' ? undefined : value,
+  )
 
 /** Keeps the building on the stage as it is in the newest state of the core. */
 export class BuildingView {
   /** The rooms that can be chosen in the picture. */
   rooms: readonly RoomTarget[] = []
   private shown: { key: string; model: BuildingModel; snowfall: Snowfall } | null = null
-  private walls: Walls = { front: 'glass', shell: 'solid' }
+  /** The names of the floors, from the lowest one to the highest one. */
+  floors: readonly string[] = []
+  private plan: Plan | null = null
+  /** The highest floor in the picture. `null` is all of the building with its roof. */
+  private topFloor: number | null = null
+  private isFrontClosed = false
+  /** Where it is cut now, on its way to where it is to be. `null` when it is whole. */
+  private cut: number | null = null
   private open: Selection['kind'] | null = null
   private isCleared = false
   private system: SystemId = 'all'
@@ -124,16 +192,38 @@ export class BuildingView {
     this.outdoors = outdoorTemperature(building) ?? this.outdoors
 
     const plan = planOf(building.model)
-    const key = JSON.stringify(plan)
+    const key = shapeOf(plan)
     const isNew = key !== this.shown?.key
-    if (isNew) this.build(plan, key)
+    if (isNew) this.build(plan, key, footprintsOf(building.model, plan.turns))
     const inUse = isInUse(time)
     if (isNew || inUse !== this.inUse) this.setInUse(inUse, isNew)
   }
 
-  setWalls(walls: Walls): void {
-    this.walls = walls
-    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  /** Closes the open side of the building with its real walls, or opens it. */
+  setFrontClosed(isClosed: boolean): void {
+    if (isClosed === this.isFrontClosed) return
+    this.isFrontClosed = isClosed
+    this.fade()
+  }
+
+  /** Cuts the building open above a floor. With `null` it gets its roof back. */
+  setTopFloor(floor: number | null): void {
+    if (floor === this.topFloor) return
+    // From the top of the building, or the cut would first come down through the air.
+    this.cut ??= this.whole.max.y
+    this.topFloor = floor
+    // What comes back into the picture must be there before the cut has passed it.
+    this.hideAbove(Math.max(this.cut, this.wantedCut() ?? Infinity))
+  }
+
+  /** On which floor something at this height is. What stands on the roof is one above the last. */
+  levelAt(height: number): number {
+    return this.plan ? levelAt(this.plan.floors, height) : 0
+  }
+
+  /** Whether something on this floor is in the picture. */
+  isShown(level: number): boolean {
+    return this.topFloor === null || level <= this.topFloor
   }
 
   /**
@@ -142,14 +232,14 @@ export class BuildingView {
    */
   setOpen(open: Selection['kind'] | null): void {
     this.open = open
-    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+    this.fade()
   }
 
   /** Turns what stands in the rooms to glass, so that it hides no equipment there. */
   setCleared(isCleared: boolean): void {
     if (isCleared === this.isCleared) return
     this.isCleared = isCleared
-    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+    this.fade()
   }
 
   /** Which way equipment looks to face the user, in degrees as in the building file. */
@@ -161,38 +251,49 @@ export class BuildingView {
   setSystem(system: SystemId): void {
     if (system === this.system) return
     this.system = system
-    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+    this.fade()
   }
 
   /** Flies to where the whole building is in the picture. */
   lookAtAll(flight?: Flight): void {
-    this.stage.rig.flyTo(this.whole, toStage(HOME, this.turns), flight)
+    const { plan, topFloor, whole } = this
+    const floor = topFloor === null ? undefined : plan?.floors[topFloor]
+    if (floor) {
+      const box = whole.clone()
+      box.max.y = floor.top
+      this.stage.rig.flyTo(box, toStage(INTO_FLOOR, this.turns), flight)
+      return
+    }
+    const from = this.floors.length > 1 ? HOME_WITH_FLOORS : HOME
+    this.stage.rig.flyTo(whole, toStage(from, this.turns), flight)
   }
 
   /** Flies to a room, and looks into it. */
   lookInto(id: string): void {
     const room = this.rooms.find((it) => it.id === id)
-    if (room) this.stage.rig.flyTo(room.box, toStage(INTO_ROOM, this.turns))
+    if (!room) return
+    // Only from above can one see into a room behind another one.
+    const from = room.isBehind && this.topFloor === room.level ? INTO_FLOOR : INTO_ROOM
+    this.stage.rig.flyTo(room.box, toStage(from, this.turns))
   }
 
-  private build(plan: Plan, key: string): void {
+  private build(plan: Plan, key: string, equipment: readonly Block[]): void {
     const { stage } = this
     const isFirst = this.shown === null
     this.shown?.snowfall.dispose()
-    const model = createBuildingModel(plan, this.materials)
+    const model = createBuildingModel(plan, this.materials, equipment)
     const bounds = boxOf(plan.outline)
-    const dry = plan.rooms.map(({ inside }) => boxOf(inside).expandByScalar(0.4))
+    const spaces = [...plan.rooms, ...plan.hollows]
+    const dry = spaces.map(({ inside }) => boxOf(inside).expandByScalar(0.4))
     if (plan.plant) {
       const plant = boxOf(plan.plant).expandByScalar(0.4)
       dry.push(plant)
       bounds.union(plant)
     }
-    const middle = bounds.getCenter(new Vector3()).setY(plan.outline.from[1])
+    const middle = bounds.getCenter(new Vector3()).setY(GROUND)
     // Nothing falls below the ground in front of where it is cut.
     const below = new Vector3(1000, 1000, 1000)
-    dry.push(
-      new Box3(middle.clone().sub(below), middle.clone().add(below).setY(plan.outline.from[1])),
-    )
+    dry.push(new Box3(middle.clone().sub(below), middle.clone().add(below).setY(GROUND)))
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const snowfall = new Snowfall(middle, dry, () => motion.matches)
     model.turned.add(snowfall.object)
@@ -202,66 +303,128 @@ export class BuildingView {
     this.setSnow()
     const onStage = (block: Block) => boxOf(blockOnStage(block, plan.turns))
     const seen = onStage({ from: bounds.min.toArray(), to: bounds.max.toArray() })
-    // The light inside is that of one room, so the largest one gets it.
-    const size = ({ inside: { from, to } }: Plan['rooms'][number]) =>
-      (to[0] - from[0]) * (to[2] - from[2])
-    const main = plan.rooms.toSorted((a, b) => size(b) - size(a))[0]
     stage.show({
       object: model.object,
       bounds: seen,
       ...(plan.plant && { workspace: onStage(plan.plant) }),
       front: toStage([0, 0, 1], plan.turns),
-      ...(main && { room: { inside: onStage(main.inside), windows: windowsOf(main, plan.turns) } }),
+      rooms: litRoomsOf(plan),
     })
-    this.fade(stage.fades.set.bind(stage.fades))
+    this.plan = plan
+    this.floors = plan.floors.map(({ name }) => name)
+    this.fade()
+    stage.fades.finish(model.object)
+    this.cut = this.wantedCut()
+    stage.fades.cutAbove(this.cut)
+    this.hideAbove(this.cut ?? Infinity)
     this.setDim(this.dim)
     this.turns = plan.turns
     this.whole = seen.clone().expandByScalar(0.5)
-    this.rooms = plan.rooms.map(({ id, name, inside, walls }) => {
+    this.rooms = plan.rooms.map(({ id, name, inside, walls, level, isBehind }) => {
       const corner: Point = [
         inside.from[0] + 0.15,
         inside.from[1] + 0.1,
         inside.to[2] + (walls.front?.thickness ?? 0),
       ]
+      const end: Point = [inside.to[0], corner[1], corner[2]]
       return {
         kind: 'room',
         id,
         name,
         box: onStage(inside),
+        level,
+        isBehind,
         corner: new Vector3(...toStage(corner, plan.turns)),
+        end: new Vector3(...toStage(end, plan.turns)),
       }
     })
     if (isFirst) this.lookAtAll({ seconds: 0 })
   }
 
-  private fade(how: (group: Object3D, look: Look) => void): void {
+  private fade(): void {
     if (!this.shown) return
-    const { open, system, walls, isThrough } = this
-    const { shell, offices } = this.shown.model
-    const { front, plant, plantLamps, ...rooms } = shell
+    const { open, system, isThrough } = this
+    const { fades } = this.stage
+    const { storeys, plant } = this.shown.model
     // For the temperature of the rooms, the rooms themselves stay.
     const isOne = isThrough || system === 'temp'
-    how(front, isOne || open ? 'glass' : walls.front)
-    for (const group of [plant, plantLamps]) how(group, isOne ? 'glass' : walls.shell)
-    for (const group of Object.values<Group>(rooms)) {
-      how(group, isThrough ? 'glass' : isOne ? 'solid' : walls.shell)
+    const glass: Look = 'glass'
+    const front: Look = !this.isFrontClosed || open === 'room' ? 'gone' : isOne ? glass : 'solid'
+    const inside: Look = isThrough || this.isCleared ? glass : 'solid'
+    for (const storey of storeys) {
+      fades.fade(storey.front, front)
+      for (const group of [storey.shell, storey.lid, storey.roofSnow]) {
+        fades.fade(group, isThrough ? glass : 'solid')
+      }
+      for (const group of insideStorey(storey)) {
+        fades.fade(group, inside)
+        setFaint(group, FURNITURE_FAINT)
+      }
     }
-    for (const group of offices.flatMap(groupsOf)) {
-      how(group, isThrough || this.isCleared ? 'glass' : 'solid')
-      setFaint(group, FURNITURE_FAINT)
+    fades.fade(plant.plantFront, front)
+    fades.fade(plant.plantSnow, isThrough ? glass : 'solid')
+    for (const group of [plant.plant, plant.plantLamps]) fades.fade(group, isOne ? glass : 'solid')
+  }
+
+  /** The height above which nothing is to be in the picture. */
+  private wantedCut(): number | null {
+    const floor = this.topFloor === null ? undefined : this.plan?.floors[this.topFloor]
+    if (!floor) return null
+    const storeys = this.shown?.model.storeys ?? []
+    return Math.max(...storeys.filter(({ base }) => base < floor.top).map(({ cut }) => cut))
+  }
+
+  /** What lies above the cut costs no time. A ceiling right at the cut is in the way, too. */
+  private hideAbove(height: number): void {
+    if (!this.shown) return
+    const { fades } = this.stage
+    const { storeys, plant } = this.shown.model
+    for (const storey of storeys) {
+      const isAbove = storey.base > height
+      for (const group of [storey.front, storey.shell, ...insideStorey(storey)]) {
+        fades.setHidden(group, isAbove)
+      }
+      const isOpen = storey.floorCut >= height
+      for (const group of [storey.lid, storey.roofSnow]) fades.setHidden(group, isOpen)
     }
+    // It can stand on the roof, or on the ground beside the building.
+    const isPlantAbove = this.plantBase >= height
+    for (const group of Object.values<Group>(plant)) fades.setHidden(group, isPlantAbove)
+  }
+
+  private moveCut(seconds: number): void {
+    const wanted = this.wantedCut()
+    if (this.cut === wanted) return
+    const end = wanted ?? this.whole.max.y
+    const isAtOnce = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const share = isAtOnce ? 1 : 1 - Math.exp(-seconds * CUT_SPEED)
+    const next = (this.cut ?? end) + (end - (this.cut ?? end)) * share
+    const isThere = Math.abs(end - next) < 0.004
+    this.cut = isThere ? wanted : next
+    this.stage.fades.cutAbove(this.cut)
+    if (isThere) this.hideAbove(wanted ?? Infinity)
+  }
+
+  /** The height on which the plant space and the masts stand. */
+  private get plantBase(): number {
+    const { plant, masts } = this.plan ?? { plant: null, masts: [] }
+    return Math.min(plant?.from[1] ?? Infinity, ...masts.map(({ from }) => from[1]))
+  }
+
+  private get furnished(): Furnished[] {
+    return (this.shown?.model.storeys ?? []).flatMap(({ furnished }) => furnished ?? [])
   }
 
   private setInUse(inUse: boolean, atOnce: boolean): void {
     this.inUse = inUse
-    for (const { people } of this.shown?.model.offices ?? []) people.visible = inUse
+    for (const { people } of this.furnished) people.visible = inUse
     if (atOnce) this.setLamps(inUse ? 1 : 0)
     this.stage.refreshLight()
   }
 
   private setLamps(level: number): void {
     this.lamps = level
-    for (const { lights } of this.shown?.model.offices ?? []) setLight(lights, level)
+    for (const { lights } of this.furnished) setLight(lights, level)
     this.stage.setLamps(LAMPS_OFF + (1 - LAMPS_OFF) * level)
   }
 
@@ -279,12 +442,16 @@ export class BuildingView {
   private setSnow(): void {
     if (!this.shown) return
     snowCover.value = this.snow
-    const { shell } = this.shown.model
-    shell.roofSnow.visible = this.snow > 0.5
+    const { storeys, plant } = this.shown.model
+    for (const snow of [...storeys.map(({ roofSnow }) => roofSnow), plant.plantSnow]) {
+      snow.visible = this.snow > 0.5
+    }
   }
 
   private tick(seconds: number): void {
     if (!this.shown) return
+    // The shaders are made in a frame without time, with all of the building in it.
+    if (seconds > 0) this.moveCut(seconds)
     const lamps = this.inUse ? 1 : 0
     if (this.lamps !== lamps) {
       const next = this.lamps + (lamps - this.lamps) * (1 - Math.exp(-seconds * 9))
@@ -309,14 +476,30 @@ export class BuildingView {
   }
 }
 
-/** How the window area of a room is shared between the south, east, north and west side. */
-function windowsOf(
-  { walls }: Plan['rooms'][number],
-  turns: number,
-): [number, number, number, number] {
+/** What the daylight must know of each room, and of the storeys that nobody has described. */
+export function litRoomsOf({ rooms, hollows, turns }: Plan): LitRoom[] {
+  const litRoom = (space: SpacePlan): LitRoom => ({
+    inside: boxOf(blockOnStage(space.inside, turns)),
+    windows: windowsOf(space, turns),
+  })
+  return [
+    ...rooms.map((room): LitRoom => {
+      const isAlwaysLit = FURNITURE_SETS[room.use]?.isAlwaysLit
+      return { ...litRoom(room), ...(isAlwaysLit && { lamps: 'always-on' }) }
+    }),
+    ...hollows.map((hollow): LitRoom => ({ ...litRoom(hollow), lamps: 'dim' })),
+  ]
+}
+
+/**
+ * How the window area of a room is shared between the south, east, north and west side. The glass
+ * between two rooms is no window, because no daylight comes in there.
+ */
+function windowsOf({ walls }: SpacePlan, turns: number): [number, number, number, number] {
   const shares: [number, number, number, number] = [0, 0, 0, 0]
   VIEW_SIDES.forEach((side, i) => {
-    const area = (walls[side]?.openings ?? []).reduce(
+    const wall = walls[side]
+    const area = (wall?.isOuter ? wall.openings : []).reduce(
       (sum, { from, to, sill, head }) => sum + (to - from) * (head - sill),
       0,
     )

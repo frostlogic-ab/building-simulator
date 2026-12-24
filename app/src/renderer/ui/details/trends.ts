@@ -56,13 +56,20 @@ function trendOfPoint(point: Point, points: readonly Point[]): Trend {
  * then has its past from the moment it is opened.
  */
 export class Trends {
-  readonly #histories = new Map<string, History>()
-  readonly #newest = new Map<string, Sample>()
+  #histories = new Map<string, History>()
+  #newest = new Map<string, Sample>()
+  /** The past of the building that runs, while a recording is shown. */
+  #live: { histories: Map<string, History>; newest: Map<string, Sample> } | undefined
+  #past = 0
   #lines: readonly Line[] = []
   #model: Model | undefined
 
-  /** Takes in the newest values. */
-  add(building: Building): void {
+  /**
+   * Takes in the newest values. `past` is another number when what came before is not their past, as
+   * `past` of the store says.
+   */
+  add(building: Building, past = 0): void {
+    if (past !== this.#past) this.#leave(past)
     if (building.model !== this.#model) this.#follow(building)
     for (const line of this.#lines) {
       const value = building.points.get(line.point)?.[line.version]
@@ -81,6 +88,14 @@ export class Trends {
     const newest = this.#newest.get(keyOf(line))
     const isNewer = newest && newest.seconds > (samples.at(-1)?.seconds ?? -Infinity)
     return isNewer ? [...samples, newest] : samples
+  }
+
+  #leave(past: number): void {
+    if (this.#past === 0) this.#live = { histories: this.#histories, newest: this.#newest }
+    const known = past === 0 ? this.#live : undefined
+    this.#histories = known?.histories ?? new Map<string, History>()
+    this.#newest = known?.newest ?? new Map<string, Sample>()
+    this.#past = past
   }
 
   #follow(building: Building): void {

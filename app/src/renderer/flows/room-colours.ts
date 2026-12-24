@@ -46,6 +46,7 @@ export class RoomColours {
   private built: Building['model']['rooms'] | undefined
   private readonly amount = uniform(0)
   private isShown = false
+  private isInPicture: (room: string) => boolean = () => true
   private readonly wanted = new Color()
 
   constructor(private readonly stage: Stage) {
@@ -55,12 +56,16 @@ export class RoomColours {
       if (seconds === 0) return
       const share = 1 - Math.exp(-seconds * 6)
       this.amount.value += ((this.isShown ? 1 : 0) - this.amount.value) * share
-      for (const { mesh } of this.rooms) mesh.visible = this.amount.value > 0.002
+      for (const { id, mesh } of this.rooms) {
+        mesh.visible = this.amount.value > 0.002 && this.isInPicture(id)
+      }
     })
   }
 
-  show(isShown: boolean): void {
+  /** `isInPicture` tells which rooms are not on a floor that is cut away. */
+  show(isShown: boolean, isInPicture: (room: string) => boolean): void {
     this.isShown = isShown
+    this.isInPicture = isInPicture
   }
 
   update(building: Building): void {

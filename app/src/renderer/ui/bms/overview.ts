@@ -1,16 +1,51 @@
-import type { PointId } from '../../../shared/bms-api'
-import { cssColour } from '../../flows/scales'
 import { html, setText } from '../dom'
-import { createMark, createSlider, type Slider } from './controls'
+import { createMark, createSlider } from './controls'
 import type { Known } from './feed'
+import { createHeatingCurve } from './heating-curve'
+import { createRooms } from './rooms'
 import type { Context, Screen } from './screen'
-import { findPoint, formatValue, nameOf, overviewRows, wanted } from './words'
+import { findPoint, formatValue, overviewRows, wanted } from './words'
 
 /** The steps in which a person sets a room, in °C. A device can often tell a smaller difference. */
 const STEP = 0.5
 
-/** The main values of the building, and the setpoint of the room. */
-export function createOverview({ feed, send }: Context, first: Known): Screen {
+/** The main values of the building, its heating curve and its rooms. */
+export function createOverview(context: Context): Screen {
+  const element = html('div')
+  let parts: Screen[] = []
+  let made: string | undefined
+
+  return {
+    element,
+    update: (known) => {
+      // The BMS only tells how it runs the building after its first reading, and a person can add
+      // to that while it runs.
+      const shape = shapeOf(known)
+      if (made !== shape) {
+        made = shape
+        const { control } = known
+        const table = createTable(context, known)
+        const curve = control?.heating_curve && createHeatingCurve(context, control.heating_curve)
+        const rooms = createRooms(context, known)
+        const setpoint = createSetpoint(context, known)
+        parts = [table, curve, rooms, setpoint].filter((it) => it !== undefined)
+        const top = [table, curve].flatMap((it) => (it ? [it.element] : []))
+        const others = [rooms, setpoint].flatMap((it) => (it ? [it.element] : []))
+        const columns = html('div', { class: curve ? 'columns' : '' }, ...top)
+        element.replaceChildren(columns, ...others)
+      }
+      for (const part of parts) part.update(known)
+    },
+  }
+}
+
+/** What the screen is built from. The values in it can change without a new one. */
+function shapeOf({ control }: Known): string {
+  const curve = control?.heating_curve?.supply_setpoint
+  return JSON.stringify([curve, control?.rooms?.rooms, control?.room_setpoint])
+}
+
+function createTable({ feed }: Context, first: Known): Screen {
   const rows = overviewRows(first, feed.status).map(({ name }) => {
     const reads = html('td')
     const asksFor = html('span')
@@ -32,42 +67,8 @@ export function createOverview({ feed, send }: Context, first: Known): Screen {
     html('thead', {}, headings('Device', 'Reads', 'Asks for', 'Contact')),
     html('tbody', {}, ...rows.map(({ row }) => row)),
   )
-
-  const rooms = first.project.devices.flatMap(({ id: device, points }) => {
-    const point = points.find(({ id }) => id === `${device}/room-temperature`)
-    if (!point) return []
-    const colour = html('i', { class: 'room-colour', 'aria-hidden': 'true' })
-    const value = html('span')
-    const tile = html('li', {}, html('span', {}, nameOf(device)), html('b', {}, colour, value))
-    return [{ point, colour, value, tile }]
-  })
-
-  // The BMS only tells which point it is after its first reading.
-  const place = html('div')
-  let setpoint: { id: PointId; slider: Slider } | undefined
-  function findSetpoint({ project, control }: Known): typeof setpoint {
-    const point = control && findPoint(project, control.room_setpoint)
-    if (!point?.range) return undefined
-    const { id, range } = point
-    const slider = createSlider(
-      'Room setpoint',
-      { ...range, step: Math.max(range.step, STEP) },
-      (value) => formatValue(value, range),
-      (value) => send({ type: 'set-setpoint', point: id, value }, 'The room setpoint'),
-    )
-    place.replaceChildren(slider.element)
-    return { id, slider }
-  }
-
-  const element = html('div', {}, html('h3', {}, 'Building'), table)
-  if (rooms.length > 0) {
-    const tiles = html('ul', { class: 'room-tiles' }, ...rooms.map(({ tile }) => tile))
-    element.append(html('h3', {}, 'Rooms'), tiles)
-  }
-  element.append(place)
-
   return {
-    element,
+    element: html('div', {}, html('h3', {}, 'Building'), table),
     update: (known) => {
       overviewRows(known, feed.status).forEach(({ reads, asksFor, note, mark }, index) => {
         const row = rows[index]
@@ -77,16 +78,26 @@ export function createOverview({ feed, send }: Context, first: Known): Screen {
         setText(row.note, note)
         row.mark.show(mark)
       })
-      for (const { point, colour, value } of rooms) {
-        const now = known.points[point.id]?.value
-        setText(value, formatValue(now, point.range))
-        colour.hidden = typeof now !== 'number'
-        if (typeof now === 'number') colour.style.background = cssColour('room', now)
-      }
-      setpoint ??= findSetpoint(known)
-      if (!setpoint) return
-      const now = wanted(known.points[setpoint.id])
-      setpoint.slider.show(typeof now === 'number' ? now : undefined, feed.status === 'running')
+    },
+  }
+}
+
+/** The setpoint of the one room that the unit has. */
+function createSetpoint({ feed, send }: Context, { project, control }: Known): Screen | undefined {
+  const point = control?.room_setpoint && findPoint(project, control.room_setpoint)
+  if (!point || !point.range) return undefined
+  const { id, range } = point
+  const slider = createSlider(
+    'Room setpoint',
+    { ...range, step: Math.max(range.step, STEP) },
+    (value) => formatValue(value, range),
+    (value) => send({ type: 'set-setpoint', point: id, value }, 'The room setpoint'),
+  )
+  return {
+    element: slider.element,
+    update: ({ points }) => {
+      const now = wanted(points[id])
+      slider.show(typeof now === 'number' ? now : undefined, feed.status === 'running')
     },
   }
 }
