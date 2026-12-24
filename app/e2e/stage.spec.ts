@@ -78,8 +78,8 @@ async function brightness(left: number, top: number, right: number, bottom: numb
 }
 
 /** The snow beside the building, and the inside of the room. */
-const SNOW = [0.01, 0.6, 0.1, 0.8] as const
-const ROOM = [0.3, 0.5, 0.6, 0.7] as const
+const SNOW = [0.02, 0.8, 0.14, 0.92] as const
+const ROOM = [0.32, 0.66, 0.6, 0.8] as const
 
 test('draws with WebGL when it is asked to', async () => {
   await expect(page.locator('#stage')).toHaveAttribute('data-renderer', 'WebGL 2')

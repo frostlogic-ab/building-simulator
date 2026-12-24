@@ -1,0 +1,91 @@
+{
+  "format_version": 1,
+  "name": "Radiator",
+  "description": "Warms a room with heating water. Its valve has a motor that follows the room unit in the same room.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    { "id": "power", "kind": { "number": { "unit": "kW", "min": 0.1, "max": 5 } } },
+    { "id": "valve-kvs", "kind": { "number": { "unit": "m³/h", "min": 0.02, "max": 4 } } }
+  ],
+  "settings": [],
+  "defaults": {
+    "sizes": {
+      "power": { "value": 1.5, "unit": "kW", "source": "The radiator in the library of the linked design" },
+      "valve-kvs": {
+        "value": 0.63,
+        "unit": "m³/h",
+        "source": "Assumption: the common size nearest to 5 kPa at 1.5 kW and 55/45 °C"
+      }
+    }
+  },
+  "connections": [
+    { "id": "heating-supply", "medium": "water", "direction": "in" },
+    { "id": "heating-return", "medium": "water", "direction": "out" }
+  ],
+  "body": [
+    {
+      "id": "valve",
+      "type": "control-valve",
+      "paths": { "water": { "from": "heating-supply", "to": "after-valve" } },
+      "sizes": { "kvs": { "size": "valve-kvs" } }
+    },
+    {
+      "id": "radiator",
+      "type": "radiator",
+      "paths": { "water": { "from": "after-valve", "to": "heating-return" } },
+      "sizes": {
+        "power": { "size": "power" },
+        "water-in": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption 7 in the spec: radiators run at 55/45 °C at the design temperature. All radiators take it from here"
+        },
+        "water-out": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption 7 in the spec, as for the water in"
+        },
+        "room": { "value": 20, "unit": "°C", "source": "EN 442, the standard for the heat of radiators" },
+        "water-pressure-drop": {
+          "value": 0.5,
+          "unit": "kPa",
+          "source": "Assumption: little beside the valve, as in most panel radiators"
+        },
+        "exponent": { "value": 1.3, "unit": "1", "source": "Assumption: common for panel radiators" },
+        "radiation": {
+          "value": 30,
+          "unit": "%",
+          "source": "Assumption: a little less than the 35% that the Modelica Buildings Library has for a panel without fins, because fins warm the air"
+        },
+        "water-content": {
+          "value": 3.5,
+          "unit": "l/kW",
+          "source": "Assumption: a steel panel radiator with two panels and fins, about 6 l for 1.7 kW at 75/65 °C. To be checked against a manufacturer's"
+        },
+        "metal-content": {
+          "value": 20,
+          "unit": "kg/kW",
+          "source": "Assumption: the same radiator, about 34 kg for 1.7 kW at 75/65 °C. To be checked against a manufacturer's"
+        }
+      }
+    }
+  ],
+  "sensors": [],
+  "actuators": [
+    {
+      "id": "heating-valve",
+      "moves": ["valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 180,
+          "safe_position": { "at": 0 },
+          "follows_room": "radiator-valve",
+          "source": "Assumption: a thermal motor, which takes about 3 minutes, shuts without power and does not tell where it is"
+        }
+      }
+    }
+  ],
+  "points": [],
+  "look": { "size": { "width_m": 1.6, "depth_m": 0.1, "height_m": 0.6 }, "shapes": [] }
+}

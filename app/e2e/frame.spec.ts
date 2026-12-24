@@ -113,7 +113,7 @@ test('has every control within reach of the Tab key, with a name', async () => {
   await page.getByRole('button', { name: 'Everything' }).focus()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
-  const names = await namesFromHere(15)
+  const names = await namesFromHere(17)
   expect(names).toEqual([
     'Building',
     'BMS',
@@ -125,6 +125,8 @@ test('has every control within reach of the Tab key, with a name', async () => {
     'Building only',
     'The building in 3D. Drag to look around, and scroll to move closer or away.',
     'Open front',
+    'Whole building',
+    'Air handling unit',
     'Pause',
     '1×',
     '60×',
