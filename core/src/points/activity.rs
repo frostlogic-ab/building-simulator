@@ -6,9 +6,10 @@ use serde::Serialize;
 
 use super::spec::PointId;
 use crate::clock::Moment;
+use crate::model::commands::BuildingChange;
 use crate::model::values::Value;
 
-/// One accepted change of a point.
+/// One accepted change of a point or of the building.
 ///
 /// A controller that steers its own actuators in Auto is not listed: it does so
 /// all the time.
@@ -16,10 +17,22 @@ use crate::model::values::Value;
 pub struct Activity {
     pub at: Moment,
     pub who: Sender,
-    pub point: PointId,
-    pub change: Change,
-    pub old: Value,
-    pub new: Value,
+    pub what: What,
+    /// Whether it took back an earlier change.
+    pub is_undo: bool,
+}
+
+/// What was changed.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum What {
+    Point {
+        point: PointId,
+        change: Change,
+        old: Value,
+        new: Value,
+    },
+    Building(BuildingChange),
 }
 
 /// Who made a change.
@@ -83,10 +96,13 @@ impl Activity {
         Self {
             at,
             who,
-            point,
-            change,
-            old,
-            new,
+            what: What::Point {
+                point,
+                change,
+                old,
+                new,
+            },
+            is_undo: false,
         }
     }
 }

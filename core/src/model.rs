@@ -1,10 +1,12 @@
 //! Rooms, equipment and connections. The only place where the building is changed.
 //!
 //! A [`Building`] is always valid: it can only be made by [`file::load`], which
-//! refuses a building with problems, and its parts can be read but not changed
-//! from outside this module.
+//! refuses a building with problems, or from another one with a
+//! [`commands::Edit`], which is refused for the same problems. Its parts can be read
+//! but not changed from outside this module.
 
 mod check;
+pub mod commands;
 pub mod connection;
 pub mod construction;
 pub mod equipment;
@@ -43,7 +45,7 @@ pub struct Building {
     rooms: Vec<Room>,
     equipment: Vec<Equipment>,
     connections: Vec<Connection>,
-    /// Those of `equipment`, as they were when the building was checked.
+    /// The types that its equipment can have, as they were when it was loaded.
     types: Library,
 }
 

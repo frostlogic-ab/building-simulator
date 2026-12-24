@@ -27,7 +27,8 @@ mod view;
 use std::collections::BTreeMap;
 use std::fmt;
 
-pub use activity::{Activity, Change, Sender};
+pub use activity::{Activity, Change, Sender, What};
+pub(crate) use actuator::Orders;
 pub use actuator::{Actuator, Decider, SafePosition};
 pub use sensor::Sensor;
 pub use spec::{Access, Kind, PointId, PointSpec};
@@ -35,6 +36,7 @@ pub use view::{DevicePoints, Reading, Readings};
 
 use crate::clock::Moment;
 use crate::model::Id;
+use crate::model::commands::BuildingChange;
 use crate::model::values::Value;
 use crate::random::Random;
 use activity::Changed;
@@ -75,6 +77,9 @@ pub enum Refused {
     NotPhysical,
     /// The value is out of range or of the wrong kind. The text says how.
     BadValue(String),
+    /// The building cannot be changed like that. The text says why.
+    BadBuilding(String),
+    NothingToUndo,
 }
 
 impl fmt::Display for Refused {
@@ -86,7 +91,8 @@ impl fmt::Display for Refused {
             Self::NotAStatus => "the point is not a status",
             Self::NotASensor => "the point is not a sensor",
             Self::NotPhysical => "the point is not a physical part",
-            Self::BadValue(text) => text,
+            Self::BadValue(text) | Self::BadBuilding(text) => text,
+            Self::NothingToUndo => "there is nothing to undo",
         })
     }
 }
@@ -193,6 +199,72 @@ impl Points {
         value: Value,
     ) -> Result<(), Refused> {
         self.change(now, Sender::You, id, |point| point.change_physically(value))
+    }
+
+    // Changes of the building.
+
+    /// Continues from `old`, the points before a change of the building. Those that
+    /// were there keep their values, and the activity list goes on.
+    pub(crate) fn continue_from(&mut self, mut old: Self) {
+        for (device, points) in &mut self.devices {
+            let Some(old) = old.devices.get_mut(device) else {
+                continue;
+            };
+            for (id, point) in points {
+                if let Some(old) = old.remove(id) {
+                    debug_assert_eq!(point.spec(), old.spec());
+                    *point = old;
+                }
+            }
+        }
+        self.activity = old.activity;
+    }
+
+    /// Gives a setpoint or a physical part the value that the building has for it
+    /// now, and returns the one it had. It is listed as a change of the building.
+    pub(crate) fn follow_building(&mut self, id: &PointId, value: Value) -> Result<Value, Refused> {
+        self.point_mut(id)?.follow_building(value)
+    }
+
+    /// What is asked of each point of `device`: its setpoints, and its actuators in
+    /// Hand and Auto.
+    pub(crate) fn orders_of(&self, device: &Id) -> Vec<(PointId, Orders)> {
+        let points = self.devices.get(device).into_iter().flatten();
+        let orders = points.filter_map(|(id, point)| {
+            let id = PointId::new(device.clone(), id.clone());
+            Some((id, point.orders()?))
+        });
+        orders.collect()
+    }
+
+    /// Asks the same of points as before their device was removed.
+    pub(crate) fn restore_orders(&mut self, orders: Vec<(PointId, Orders)>) {
+        for (id, orders) in orders {
+            let point = self.point_mut(&id);
+            point.expect("the device is back").set_orders(orders);
+        }
+    }
+
+    /// The value that a person has set an actuator to in Hand. `None` in Auto.
+    pub(crate) fn hand(&self, id: &PointId) -> Option<Value> {
+        self.point(id).ok()?.hand()
+    }
+
+    /// Lists a change that you made to the building.
+    pub(crate) fn list(&mut self, at: Moment, change: BuildingChange) {
+        self.activity.push(Activity {
+            at,
+            who: Sender::You,
+            what: What::Building(change),
+            is_undo: false,
+        });
+    }
+
+    /// Says that all but the `first` entries of the list took back earlier changes.
+    pub(crate) fn mark_as_undo(&mut self, first: usize) {
+        for activity in &mut self.activity[first..] {
+            activity.is_undo = true;
+        }
     }
 
     // What happens in a step, in this order.

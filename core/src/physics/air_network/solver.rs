@@ -87,6 +87,15 @@ impl Solver {
         }
     }
 
+    /// Starts from the last solution of `old`, if that has the same shape. The
+    /// flows of another shape would not conserve mass here.
+    pub fn start_from(&mut self, old: &Self) {
+        if self.ends == old.ends && self.rows == old.rows {
+            self.pressures.clone_from(&old.pressures);
+            self.flows.clone_from(&old.flows);
+        }
+    }
+
     /// The pressure in each junction, in Pa.
     pub fn pressures(&self) -> &[f64] {
         &self.pressures

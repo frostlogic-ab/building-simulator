@@ -8,7 +8,7 @@ use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::{Library, library, load};
 use bsim_core::model::file;
 use bsim_core::model::values::Value;
-use bsim_core::points::{Change, Decider, PointId, Sender, Values};
+use bsim_core::points::{Change, Decider, PointId, Sender, Values, What};
 use bsim_core::simulation::{Command, Request, Simulation};
 use serde_json::{Value as Json, json};
 
@@ -342,8 +342,13 @@ fn frost_protection_stops_the_unit_before_the_water_freezes() {
     }
     // Each is listed once, as a change by the device.
     let activity = run.clock.simulated().points().activity();
-    let taken = activity.iter().filter(|it| it.change == Change::Protection);
-    let taken: Vec<_> = taken.map(|it| (it.who, it.point.point.as_str())).collect();
+    let taken = activity.iter().filter_map(|it| match &it.what {
+        What::Point { point, change, .. } if *change == Change::Protection => {
+            Some((it.who, point.point.as_str()))
+        }
+        _ => None,
+    });
+    let taken: Vec<_> = taken.collect();
     let by_device = |motor| (Sender::Device, motor);
     let motors = ["heating-valve", "dampers", "supply-fan", "extract-fan"];
     assert_eq!(taken, motors.map(by_device));

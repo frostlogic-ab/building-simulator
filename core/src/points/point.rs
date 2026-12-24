@@ -153,6 +153,38 @@ impl Point {
         Ok(old.and_then(|old| changed(Change::Physical, old, value)))
     }
 
+    /// Gives a setpoint or a physical part the value that the building has for it
+    /// now, and returns the one it had.
+    pub fn follow_building(&mut self, value: Value) -> Result<Value, Refused> {
+        self.check(value)?;
+        let own = match (&self.spec.kind, &mut self.orders) {
+            (Kind::Setpoint, Some(orders)) => &mut orders.auto,
+            (Kind::Physical, _) => self.true_value.as_mut().ok_or(Refused::NotPhysical)?,
+            _ => return Err(Refused::ReadOnly),
+        };
+        Ok(mem::replace(own, value))
+    }
+
+    /// What is asked of it, by everyone but its own protection. The protection
+    /// belongs to the controller, which decides anew.
+    pub fn orders(&self) -> Option<Orders> {
+        let orders = self.orders.clone()?;
+        Some(Orders {
+            protection: None,
+            ..orders
+        })
+    }
+
+    /// Asks the same of it as was asked of an earlier point with this id.
+    pub fn set_orders(&mut self, orders: Orders) {
+        self.orders = Some(orders);
+    }
+
+    /// The value that a person has set it to in Hand.
+    pub fn hand(&self) -> Option<Value> {
+        self.orders.as_ref()?.hand
+    }
+
     pub fn report(&mut self, value: Value) -> Result<(), Refused> {
         if !matches!(self.spec.kind, Kind::Status) {
             return Err(Refused::NotAStatus);

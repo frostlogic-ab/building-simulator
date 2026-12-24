@@ -4,17 +4,57 @@
 /** The client offers this subprotocol, and the key as a second one. */
 export const SUBPROTOCOL = 'building-simulator'
 
-/** One accepted change of a point. */
+/** One accepted change of a point or of the building. */
 export type ActivityEntry = {
   /** The simulated date and time. */
   time: string
   /** `You`, `BMS`, `The device itself`, or a network address. */
   who: string
+  /** Whether it took back an earlier change. It is left out when it did not. */
+  undo?: boolean
+} & ({
   point: PointId
   change: Change
   old: Value
   new: Value
-}
+} | BuildingChange)
+
+/** What a change of the building did, for the activity list. */
+export type BuildingChange =
+  /** Equipment got another size. */
+  | {
+    change: 'size'
+    equipment: Id
+    size: Id
+    old: Value
+    new: Value
+  }
+  /** Equipment got another setting. A hand valve was opened or closed, for example. */
+  | {
+    change: 'setting'
+    equipment: Id
+    setting: Id
+    old: Value
+    new: Value
+  }
+  /** Equipment was added, with its connections. */
+  | {
+    change: 'added'
+    equipment: Id
+  }
+  /** Equipment was removed, with its connections. */
+  | {
+    change: 'removed'
+    equipment: Id
+  }
+  | {
+    change: 'connected'
+    connection: Id
+  }
+  | {
+    change: 'disconnected'
+    connection: Id
+  }
 
 /** What kind of change it was. */
 export type Change =

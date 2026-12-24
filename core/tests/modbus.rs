@@ -13,7 +13,7 @@ use bsim_core::clock::{Clock, Control, Mode, Speed, steps_in};
 use bsim_core::equipment::{Library, library};
 use bsim_core::model::file;
 use bsim_core::model::values::Value;
-use bsim_core::points::{Activity, Change, PointId, Points, Sender, Values};
+use bsim_core::points::{Activity, Change, PointId, Points, Sender, Values, What};
 use bsim_core::protocols::modbus::Modbus;
 use bsim_core::protocols::{Servers, Table};
 use bsim_core::simulation::{Request, Simulation};
@@ -241,10 +241,13 @@ fn a_write_is_in_the_activity_list_with_the_address_of_the_client() {
     let last = activity.last().expect("a change");
     let client = stream.local_addr().expect("an address");
     assert_eq!(last.who, Sender::Address(client));
-    assert_eq!(last.point, point("ahu-1", "supply-air-setpoint"));
-    assert_eq!(last.change, Change::Write);
-    assert_eq!(last.old, Value::Number(24.0));
-    assert_eq!(last.new, Value::Number(18.0));
+    let expected = What::Point {
+        point: point("ahu-1", "supply-air-setpoint"),
+        change: Change::Write,
+        old: Value::Number(24.0),
+        new: Value::Number(18.0),
+    };
+    assert_eq!(last.what, expected);
 }
 
 #[test]

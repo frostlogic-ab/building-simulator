@@ -18,7 +18,7 @@ use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
 use crate::model::room::Room;
 use crate::model::values::{Value, ValueKind, Values as Settings};
-use crate::points::{Access, Activity, Change, Decider, Kind, PointId, PointSpec, Values};
+use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
 
 /// What a client sends: one command.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
@@ -190,17 +190,23 @@ pub struct PointValues {
     pub decider: Option<Decider>,
 }
 
-/// One accepted change of a point.
+/// One accepted change of a point or of the building.
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct ActivityEntry {
     /// The simulated date and time.
     pub time: NaiveDateTime,
     /// `You`, `BMS`, `The device itself`, or a network address.
     pub who: String,
-    pub point: PointId,
-    pub change: Change,
-    pub old: Value,
-    pub new: Value,
+    #[serde(flatten)]
+    pub what: What,
+    /// Whether it took back an earlier change. It is left out when it did not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub undo: bool,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for it")]
+fn is_false(it: &bool) -> bool {
+    !it
 }
 
 impl Model {
@@ -282,10 +288,8 @@ impl From<Activity> for ActivityEntry {
         Self {
             time: activity.at.date_time(),
             who: activity.who.to_string(),
-            point: activity.point,
-            change: activity.change,
-            old: activity.old,
-            new: activity.new,
+            what: activity.what,
+            undo: activity.is_undo,
         }
     }
 }
