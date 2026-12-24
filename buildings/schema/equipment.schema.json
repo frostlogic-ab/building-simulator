@@ -73,6 +73,17 @@
               "$ref": "#/$defs/Quantity"
             }
           }
+        },
+        "protocols": {
+          "description": "The protocols that it speaks on the network. Without this, they are the usual ones of its\ntype. It is not on the network when there are none.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ProtocolName"
+          }
         }
       },
       "additionalProperties": false,
@@ -154,6 +165,14 @@
           "type": "number",
           "format": "double"
         }
+      ]
+    },
+    "ProtocolName": {
+      "description": "A protocol that equipment can speak on the network.",
+      "type": "string",
+      "enum": [
+        "modbus-tcp",
+        "bacnet-ip"
       ]
     }
   }
