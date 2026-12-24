@@ -236,6 +236,12 @@ impl<P> Network<P> {
         self.find(id).map(|index| self.solver.flows()[index])
     }
 
+    /// Where a branch starts and ends.
+    pub fn ends(&self, id: &BranchId) -> Option<(End, End)> {
+        let branch = &self.branches[self.find(id)?];
+        Some((branch.from.clone(), branch.to.clone()))
+    }
+
     /// The pressure that is lost from the start of a branch to its end, in Pa.
     pub fn pressure_drop(&self, id: &BranchId) -> Option<f64> {
         let (from, to) = self.solver.ends()[self.find(id)?];

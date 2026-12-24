@@ -455,6 +455,16 @@
           "description": "Holds the refrigerant that the rest of its circuit does not need now, and gives\nit on as liquid. Every circuit has one, which also says its `refrigerant`. Path:\n`refrigerant`. Sizes: `volume` in l and `charge` in kg, what the circuit is\nfilled with.",
           "type": "string",
           "const": "receiver"
+        },
+        {
+          "description": "Holds water that is mixed, so that all of it has one temperature. Paths: `water`,\nand `second` if another circuit passes the same water, for example to take out the\nheat that the first one brings. Sizes: `volume` in l; `heat-loss` in W/K through the\ninsulation, to the room that the equipment stands in or else to 20 °C; and\n`water-pressure-drop` in kPa at `water-flow` in l/s, the same for each path.",
+          "type": "string",
+          "const": "tank"
+        },
+        {
+          "description": "Physics of your own, which the program in the controller calculates: see\n`docs/new-equipment.md`. Paths: `air`, `water`, both or none. With `needs_room` it\ncan also give heat to the room. Sizes: `power` in kW, the most electricity that it can\nuse; `heat` in kW, the most heat that it can give to each of air, water and room, or\ntake from them; `coldest` and `warmest` in °C, the limits for the air and the water that\nleave it; `storage` in kWh, the most heat that it can hold, and `stored` in kWh, what it\nholds when it is new. With the path `air` also `air-flow` in l/s, the most that the\nprogram can ask for, and `air-pressure` in Pa, which the part can give for that. While\nthe program asks for no flow, the air loses that pressure at that flow. With the path\n`water` the same in `water-flow` in l/s and `water-pressure` in kPa.",
+          "type": "string",
+          "const": "custom"
         }
       ]
     },
@@ -673,6 +683,11 @@
           "description": "Of the air in the room that the equipment stands in, in °C.",
           "type": "string",
           "const": "room-temperature"
+        },
+        {
+          "description": "Of the air in the room that the equipment stands in, in ppm.",
+          "type": "string",
+          "const": "room-co2"
         },
         {
           "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
@@ -1304,8 +1319,7 @@
       "type": "object",
       "properties": {
         "shape": {
-          "description": "The name of a shape in the app, for example `fan`.",
-          "$ref": "#/$defs/Id"
+          "$ref": "#/$defs/ShapeName"
         },
         "part": {
           "description": "The part of the body that it shows. The shape moves as this part does.",
@@ -1327,6 +1341,43 @@
       "required": [
         "shape",
         "position"
+      ]
+    },
+    "ShapeName": {
+      "description": "The 3D parts that the app has. They are in `app/src/renderer/equipment/parts/`.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "damper",
+            "filter",
+            "wheel",
+            "fan",
+            "coil",
+            "valve",
+            "gauge",
+            "pump",
+            "controller-box",
+            "plate-heat-exchanger",
+            "expansion-vessel",
+            "heat-meter"
+          ]
+        },
+        {
+          "description": "A box with doors around an air handling unit.",
+          "type": "string",
+          "const": "casing"
+        },
+        {
+          "description": "A round tank that stands.",
+          "type": "string",
+          "const": "tank"
+        },
+        {
+          "description": "The app cannot draw this one yet, nor those below. It leaves them out.",
+          "type": "string",
+          "const": "frame"
+        }
       ]
     },
     "Position": {

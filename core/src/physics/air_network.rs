@@ -11,6 +11,7 @@
 
 mod parts;
 
+pub use super::network::losses::Drive;
 pub use super::network::{BranchId, Outcome};
 pub use parts::{AirTerminal, Damper, Duct, Fan, FanSize, Filter, Part, Resistance};
 
@@ -99,6 +100,11 @@ impl AirNetwork {
     /// The flow in one branch, in kg/s.
     pub fn flow(&self, id: &BranchId) -> Option<f64> {
         self.network.flow(id)
+    }
+
+    /// Where a branch starts and ends.
+    pub fn ends(&self, id: &BranchId) -> Option<(End, End)> {
+        self.network.ends(id)
     }
 
     /// The pressure in a junction, in Pa above the outdoors. Without a way to the

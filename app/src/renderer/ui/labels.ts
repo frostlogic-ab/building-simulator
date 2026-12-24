@@ -1,10 +1,11 @@
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
 import type { SensorPlace } from '../equipment/model'
-import { TYPES } from '../equipment/type'
+import { typeOf } from '../equipment/type'
 import { cssColour } from '../flows/scales'
 import { type Spot, spotOf } from '../scene/camera'
 import type { Building } from '../state/building'
+import { words } from './details/words'
 import { html, setText, svg } from './dom'
 import { formatNumber, formatTemperature } from './format'
 import { equipmentIn, type SystemId } from './systems'
@@ -45,11 +46,6 @@ const EDGE = 14
 /** How often the values change, in seconds, so that they can be read. */
 const READABLE = 0.18
 
-const words = (id: string): string => {
-  const text = id.replaceAll('-', ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 export interface SensorLabel {
   /** Its id in equipment.json. */
   readonly id: string
@@ -59,8 +55,7 @@ export interface SensorLabel {
 
 /** What the sensors of a piece of equipment report. That is not always what is true. */
 export function sensorLabels({ model, points }: Building, equipment: string): SensorLabel[] {
-  const type = model.equipment.find(({ id }) => id === equipment)?.type
-  return (TYPES[type ?? '']?.sensors ?? []).map(({ id, accuracy: { rounding } }) => {
+  return (typeOf(model, equipment)?.sensors ?? []).map(({ id, accuracy: { rounding } }) => {
     const point = `${equipment}/${id}`
     const unit = model.points.find((it) => it.id === point)?.range?.unit ?? ''
     const measured = points.get(point)?.measured

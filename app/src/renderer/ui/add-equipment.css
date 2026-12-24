@@ -5,7 +5,9 @@
   right: calc(var(--right-width) + 8px);
   z-index: 6;
   width: 330px;
+  max-height: calc(100vh - var(--top-height) - var(--bottom-height) - 16px);
   padding-bottom: 10px;
+  overflow-y: auto;
   border: 1px solid var(--strong-line);
   border-radius: 10px;
   background: #111c29;
@@ -38,6 +40,17 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius);
+}
+
+#add h3 {
+  padding: 12px 20px 0;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+#add h3 + .items {
+  padding-top: 4px;
 }
 
 #add .items {

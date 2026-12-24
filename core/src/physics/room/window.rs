@@ -7,6 +7,7 @@ use crate::model::room::Window;
 
 use super::OUTDOOR_RESISTANCE;
 use super::surface::{EMISSIVITY, Material, RADIATION, Surface};
+use super::wall::{Store, Wall};
 
 /// Surface resistance indoors in m²·K/W (ISO 6946). It is part of the U-value of
 /// a frame.
@@ -15,6 +16,9 @@ const INDOOR_RESISTANCE: f64 = 0.13;
 const GAP_TEMPERATURE: f64 = 283.0;
 /// Temperature difference over all gaps together in K (EN 673).
 const GAPS_DIFFERENCE: f64 = 15.0;
+
+/// Of glass, in J/(m³·K) (EN 572: 2500 kg/m³ and 720 J/(kg·K)).
+const GLASS_CAPACITY: f64 = 2500.0 * 720.0;
 
 /// All windows in one side of a room, added up.
 #[derive(Default)]
@@ -31,33 +35,71 @@ struct Pane {
     emitting: f64,
     /// From the surface in the room to the outdoor air, in W/K.
     to_outdoors: f64,
+    /// From the surface in the room to the one in the next room, in W/K.
+    to_next_room: f64,
+    /// Heat stored in the panes, in J/K. Only windows between rooms count it.
+    capacity: f64,
+}
+
+/// What is on the other side of a window.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Behind {
+    Outdoors,
+    SameTemperature,
+    NextRoom,
 }
 
 impl Pane {
-    fn add(&mut self, area: f64, emissivity: f64, resistance: f64) {
+    /// `outwards` and `across` are the resistances to the outdoor air and to the
+    /// surface in the next room, in m²·K/W, and `capacity` is in J/(m²·K).
+    fn add(&mut self, area: f64, emissivity: f64, outwards: f64, across: f64, capacity: f64) {
         self.area += area;
         self.emitting += area * emissivity;
-        self.to_outdoors += area / resistance;
+        self.to_outdoors += area / outwards;
+        self.to_next_room += area / across;
+        self.capacity += area * capacity;
     }
 
     fn surface(
         &self,
         side: &'static str,
         material: Material,
-        outdoors: bool,
+        behind: Behind,
         temperature: f64,
     ) -> Option<Surface> {
-        let to_outdoors = if outdoors { self.to_outdoors } else { 0.0 };
+        let to_outdoors = match behind {
+            Behind::Outdoors => self.to_outdoors,
+            Behind::SameTemperature | Behind::NextRoom => 0.0,
+        };
         (self.area > 0.0).then(|| {
+            let emissivity = self.emitting / self.area;
+            if behind == Behind::NextRoom {
+                let half = self.half();
+                return Surface::of_part(side, material, self.area, emissivity, &half, temperature);
+            }
             Surface::without_store(
                 side,
                 material,
                 self.area,
-                self.emitting / self.area,
+                emissivity,
                 to_outdoors,
                 temperature,
             )
         })
+    }
+
+    /// The half of a window between two rooms that belongs to one of them, with its
+    /// heat stored in the middle.
+    fn half(&self) -> Wall {
+        let quarter = self.area / self.to_next_room / 4.0;
+        Wall {
+            stores: vec![Store {
+                resistance: quarter,
+                capacity: self.capacity / self.area / 2.0,
+            }],
+            to_outdoors: None,
+            to_next_part: Some(quarter),
+        }
     }
 }
 
@@ -74,15 +116,26 @@ impl Windows {
             let area = window.width_m * window.height_m;
             let frame_area = area * kind.frame.area_share;
             let inside = kind.panes.last().expect("a window has a pane");
+            let glass = glass_resistance(kind);
+            let panes: f64 = kind.panes.iter().map(|it| it.thickness_m).sum();
+            let capacity = panes * GLASS_CAPACITY;
             sum.glass.add(
                 area - frame_area,
                 inside.emissivity_inside,
-                glass_resistance(kind) + OUTDOOR_RESISTANCE,
+                glass + OUTDOOR_RESISTANCE,
+                glass,
+                capacity,
             );
-            // A frame is never better than the still air outside it.
+            // A frame is never better than the still air outside it. Assumption: it
+            // stores as much heat as the glass.
             let frame = 1.0 / kind.frame.u_value_w_m2k - INDOOR_RESISTANCE;
-            sum.frame
-                .add(frame_area, EMISSIVITY, frame.max(OUTDOOR_RESISTANCE));
+            sum.frame.add(
+                frame_area,
+                EMISSIVITY,
+                frame.max(OUTDOOR_RESISTANCE),
+                (frame - OUTDOOR_RESISTANCE).max(OUTDOOR_RESISTANCE),
+                capacity,
+            );
         }
         sum
     }
@@ -92,15 +145,15 @@ impl Windows {
         self.glass.area + self.frame.area
     }
 
-    /// The surfaces in the room. No heat passes through them if the windows do
-    /// not face the outdoors, because it is as warm on the other side.
+    /// The surfaces in the room. No heat passes through them if it is as warm on the
+    /// other side.
     pub fn surfaces(
         &self,
         side: &'static str,
-        outdoors: bool,
+        behind: Behind,
         temperature: f64,
     ) -> impl Iterator<Item = Surface> {
-        let surface = |pane: &Pane, material| pane.surface(side, material, outdoors, temperature);
+        let surface = |pane: &Pane, material| pane.surface(side, material, behind, temperature);
         [
             surface(&self.glass, Material::Glass),
             surface(&self.frame, Material::Frame),

@@ -51,6 +51,11 @@ pub struct Surface {
     nodes: Vec<Node>,
     /// From the last node, or from the surface, to the outdoor air in W/K.
     to_outdoors: f64,
+    /// From the last node to the part of the wall that belongs to the next room, in
+    /// W/K. 0 if there is none.
+    to_next_part: f64,
+    /// Heat that enters the last node from there in the step that is taken, in W.
+    from_next_part: f64,
     /// In the step that is taken.
     links: Links,
 }
@@ -112,15 +117,21 @@ pub struct Links {
 
 impl Surface {
     pub fn of_wall(side: &'static str, area: f64, wall: &Wall, temperature: f64) -> Self {
+        Self::of_part(side, Material::Wall, area, EMISSIVITY, wall, temperature)
+    }
+
+    /// Of anything that stores heat as a wall does.
+    pub fn of_part(
+        side: &'static str,
+        material: Material,
+        area: f64,
+        emissivity: f64,
+        wall: &Wall,
+        temperature: f64,
+    ) -> Self {
         let to_outdoors = wall.to_outdoors.map_or(0.0, |it| area / it);
-        let mut surface = Self::without_store(
-            side,
-            Material::Wall,
-            area,
-            EMISSIVITY,
-            to_outdoors,
-            temperature,
-        );
+        let mut surface =
+            Self::without_store(side, material, area, emissivity, to_outdoors, temperature);
         let nodes = wall.stores.iter().map(|store| Node {
             conductance: area / store.resistance,
             capacity: area * store.capacity,
@@ -128,6 +139,7 @@ impl Surface {
             own: Behind::default(),
         });
         surface.nodes = nodes.collect();
+        surface.to_next_part = wall.to_next_part.map_or(0.0, |it| area / it);
         surface
     }
 
@@ -150,6 +162,8 @@ impl Surface {
             emissivity,
             nodes: Vec::new(),
             to_outdoors,
+            to_next_part: 0.0,
+            from_next_part: 0.0,
             links: Links::default(),
         }
     }
@@ -177,7 +191,7 @@ impl Surface {
     pub fn links(&mut self, air: f64, radiant: f64, outdoor: f64) -> Links {
         let mut behind = Behind {
             conductance: self.to_outdoors,
-            heat: self.to_outdoors * outdoor,
+            heat: self.to_outdoors * outdoor + self.from_next_part,
         };
         for node in self.nodes.iter_mut().rev() {
             let store = node.capacity / STEP.as_secs_f64();
@@ -222,6 +236,28 @@ impl Surface {
         let last = self.nodes.last();
         let last = last.map_or(self.state.temperature, |it| it.temperature);
         self.to_outdoors * (outdoor - last)
+    }
+
+    /// Heat that enters from the part of the next room, in W.
+    pub fn heat_from_next_part(&self) -> f64 {
+        self.from_next_part
+    }
+
+    /// Lets heat pass between the two parts of one wall during the next step.
+    ///
+    /// What leaves one part enters the other, to the last digit. It follows from the
+    /// temperatures of the two nearest stores before the step. As if these two stood
+    /// alone, it can bring them to the same temperature in one step and no further, so
+    /// a thin sheet of metal cannot make them swing.
+    pub fn exchange(&mut self, other: &mut Self) {
+        let (Some(here), Some(there)) = (self.nodes.last(), other.nodes.last()) else {
+            return;
+        };
+        let resistance = 1.0 / self.to_next_part + 1.0 / other.to_next_part;
+        let limit = STEP.as_secs_f64() * (1.0 / here.capacity + 1.0 / there.capacity);
+        let heat = (there.temperature - here.temperature) / (resistance + limit);
+        self.from_next_part = heat;
+        other.from_next_part = -heat;
     }
 
     /// Heat stored, in J, counted from 0 °C.

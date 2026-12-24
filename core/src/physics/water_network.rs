@@ -21,6 +21,7 @@ mod heat;
 mod parts;
 mod pipe;
 
+pub use super::network::losses::Drive;
 pub use super::network::{BranchId, Outcome};
 pub use parts::{
     Exchanger, ExpansionVessel, ImpossibleVessel, Part, Pump, PumpSize, Valve, ValveKind,

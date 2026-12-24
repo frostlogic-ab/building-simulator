@@ -25,6 +25,10 @@
 //! API can tell that a question is open. It cannot answer it, so that none of its
 //! clients can start a program that nobody was asked about. Without a command, the
 //! building waits until you have started the program, for example from a debugger.
+//!
+//! The links follow the building: equipment that is added while it runs gets its program
+//! too. When a type of equipment changes so that its program would have to be told
+//! something else, the program is started anew.
 
 mod connection;
 mod found;
@@ -36,25 +40,29 @@ mod session;
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io;
+use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
-use std::sync::mpsc::{SendError, Sender};
+use std::sync::mpsc::{RecvTimeoutError, SendError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::Serialize;
+use tokio::sync::{oneshot, watch};
+use tokio::{runtime, select};
 
 pub use found::Found;
 pub use message::{VERSION, Wrong};
 pub use output::Output;
+pub(crate) use permissions::user_folder;
 pub use permissions::{FOLDER_VARIABLE, Permissions};
 
 use crate::clock::Control;
 use crate::equipment::description::Timing;
 use crate::model::{Building, Id};
 use crate::simulation::{Request, Simulation};
-use session::Session;
+use session::{Session, Terms};
 
 /// The port of the first program that you start yourself, unless you choose
 /// another. The others follow.
@@ -154,6 +162,8 @@ enum Order {
     /// A person allows the program with this fingerprint. Only [`Allower`] sends
     /// this.
     Allow(String),
+    /// The program must leave, because another talk takes the place of this one.
+    End,
 }
 
 impl Orders {
@@ -172,26 +182,35 @@ impl Orders {
 /// Takes in the permissions that a person gives while the building runs. Whoever has
 /// this decides what may start, so the local API must never get it.
 #[derive(Clone)]
-pub struct Allower(BTreeMap<Id, Orders>);
+pub struct Allower(OrdersByEquipment);
 
 impl Allower {
     /// Lets the program of `equipment` start, if it still has this fingerprint, and
     /// remembers it. Otherwise people are asked about the one that is there now.
     pub fn allow(&self, equipment: &Id, fingerprint: &str) {
-        if let Some(Orders(orders)) = self.0.get(equipment) {
+        if let Some(Orders(orders)) = locked(&self.0).get(equipment) {
             // Nothing is left to start when the building is being closed.
             let _ = orders.send(Order::Allow(fingerprint.to_owned()));
         }
     }
 }
 
+/// Where each piece of equipment with a program takes orders. Clones share it.
+type OrdersByEquipment = Arc<Mutex<BTreeMap<Id, Orders>>>;
+
+fn locked(orders: &OrdersByEquipment) -> MutexGuard<'_, BTreeMap<Id, Orders>> {
+    orders.lock().expect("nothing panics with the lock")
+}
+
 /// The connections to all programs. When this is dropped, the run ends and every
 /// program is told to stop.
 pub struct Links {
     control: Control<Request>,
-    sessions: Vec<JoinHandle<()>>,
     awaited: Vec<(Id, u16)>,
-    orders: BTreeMap<Id, Orders>,
+    orders: OrdersByEquipment,
+    /// Ends the thread that follows the building when it is dropped.
+    stop: Option<oneshot::Sender<()>>,
+    follower: Option<JoinHandle<()>>,
 }
 
 impl Links {
@@ -202,7 +221,8 @@ impl Links {
     /// `first_port` on, in the order of the building. With 0, each gets any port
     /// that is free.
     ///
-    /// Equipment that is added while the building runs gets no program.
+    /// Equipment that is added later gets its program in the same way. When that cannot
+    /// run, the building goes on without it.
     ///
     /// # Errors
     /// If one program is not there or cannot be waited for. Then the run has ended.
@@ -212,77 +232,228 @@ impl Links {
         first_port: u16,
         permissions: &Permissions,
     ) -> Result<Self, CannotLink> {
-        let mut links = Self {
+        let mut linker = Linker {
             control: control.clone(),
-            sessions: Vec::new(),
-            awaited: Vec::new(),
-            orders: BTreeMap::new(),
+            permissions: permissions.clone(),
+            next_port: Some(first_port),
+            orders: OrdersByEquipment::default(),
+            sessions: BTreeMap::new(),
         };
-        let building = simulation.building();
-        let mut next_port = Some(first_port);
-        for equipment in building.equipment() {
-            let equipment_type = building.type_of(equipment);
-            let Some(program) = equipment_type.program() else {
-                continue;
-            };
-            let fails = |error| CannotLink::new(&equipment.id, error);
-
+        let mut awaited = Vec::new();
+        for (equipment, terms) in terms_in(simulation.building()) {
+            let program = &terms.program;
             let name = program.command.as_ref().and_then(|it| it.first());
             if let Some(name) = name {
-                found::locate(name, program.folder.as_deref())
-                    .map_err(|error| fails(Failure::Program(name.clone(), error)))?;
+                found::locate(name, program.folder.as_deref()).map_err(|error| {
+                    CannotLink::new(&equipment, Failure::Program(name.clone(), error))
+                })?;
             }
-            let port = match name {
-                Some(_) => 0,
-                None => next_port.ok_or_else(|| {
-                    fails(Failure::Port(
-                        u16::MAX,
-                        io::ErrorKind::AddrNotAvailable.into(),
-                    ))
-                })?,
-            };
-            let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-            let listener = TcpListener::bind(address)
-                .and_then(|it| it.set_nonblocking(true).map(|()| it))
-                .map_err(|error| fails(Failure::Port(port, error)))?;
-            let bound = listener.local_addr();
-            let port = bound
-                .map_err(|error| fails(Failure::Port(port, error)))?
-                .port();
-            if name.is_none() {
-                links.awaited.push((equipment.id.clone(), port));
-                if first_port != 0 {
-                    next_port = port.checked_add(1);
-                }
+            let is_awaited = name.is_none();
+            let port = linker.open(&equipment, terms)?;
+            if is_awaited {
+                awaited.push((equipment, port));
             }
-
-            let session = Session::new(
-                equipment,
-                equipment_type,
-                program,
-                permissions.clone(),
-                control.clone(),
-                (listener, port),
-            );
-            links.orders.insert(equipment.id.clone(), session.orders());
-            let thread = thread::Builder::new().name("equipment-link".to_owned());
-            let thread = thread.spawn(move || session.run());
-            links
-                .sessions
-                .push(thread.map_err(|error| fails(Failure::Thread(error)))?);
         }
-        Ok(links)
+        let orders = Arc::clone(&linker.orders);
+        let replaced = simulation.when_replaced();
+        let (stop, stopped) = oneshot::channel();
+        let thread = thread::Builder::new().name("equipment-links".to_owned());
+        let follower = thread.spawn(move || linker.follow(replaced, stopped));
+        // The linker is gone then, and with it the run.
+        let follower = follower.map_err(CannotLink::follow)?;
+        Ok(Self {
+            control,
+            awaited,
+            orders,
+            stop: Some(stop),
+            follower: Some(follower),
+        })
     }
 
     /// The equipment whose program you start yourself, with the port on 127.0.0.1
-    /// where it must connect.
+    /// where it must connect. Only what was there at the start is here. The status of each
+    /// program has its port too.
     pub fn awaited(&self) -> &[(Id, u16)] {
         &self.awaited
     }
 
     /// For whoever asks people about programs.
     pub fn allower(&self) -> Allower {
-        Allower(self.orders.clone())
+        Allower(Arc::clone(&self.orders))
+    }
+}
+
+impl Drop for Links {
+    fn drop(&mut self) {
+        self.control.stop();
+        self.stop = None;
+        if let Some(follower) = self.follower.take() {
+            let _ = follower.join();
+        }
+    }
+}
+
+/// Every piece of equipment with a program, in the order of the building.
+fn terms_in(building: &Building) -> Vec<(Id, Terms)> {
+    let equipment = building.equipment().iter();
+    let terms = equipment.filter_map(|it| {
+        let terms = Terms::of(it, building.type_of(it))?;
+        Some((it.id.clone(), terms))
+    });
+    terms.collect()
+}
+
+/// Opens and closes the talks with the programs. When it is dropped, the run ends, and
+/// it waits until every program is gone.
+struct Linker {
+    control: Control<Request>,
+    permissions: Permissions,
+    /// For the next program that a person starts. `None` when there are no more, and 0 for
+    /// any that is free.
+    next_port: Option<u16>,
+    orders: OrdersByEquipment,
+    /// Also of equipment that was removed. It can come back.
+    sessions: BTreeMap<Id, Open>,
+}
+
+/// A talk on a thread of its own.
+struct Open {
+    terms: Terms,
+    port: u16,
+    thread: JoinHandle<()>,
+}
+
+impl Linker {
+    /// Starts to talk to the program of `equipment`, and returns the port where it must
+    /// connect.
+    fn open(&mut self, equipment: &Id, terms: Terms) -> Result<u16, CannotLink> {
+        let fails = |error| CannotLink::new(equipment, error);
+        let is_awaited = terms.program.command.is_none();
+        let port = if is_awaited {
+            let none_left = || Failure::Port(u16::MAX, io::ErrorKind::AddrNotAvailable.into());
+            self.next_port.ok_or_else(|| fails(none_left()))?
+        } else {
+            0
+        };
+        let port = self.open_at(equipment, terms, port)?;
+        if is_awaited && self.next_port != Some(0) {
+            self.next_port = port.checked_add(1);
+        }
+        Ok(port)
+    }
+
+    /// The same on this port, or any that is free if it is 0.
+    fn open_at(&mut self, equipment: &Id, terms: Terms, port: u16) -> Result<u16, CannotLink> {
+        let fails = |error| CannotLink::new(equipment, error);
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let listener = TcpListener::bind(address)
+            .and_then(|it| it.set_nonblocking(true).map(|()| it))
+            .map_err(|error| fails(Failure::Port(port, error)))?;
+        let bound = listener.local_addr();
+        let port = bound
+            .map_err(|error| fails(Failure::Port(port, error)))?
+            .port();
+        let session = Session::new(
+            terms.clone(),
+            self.permissions.clone(),
+            self.control.clone(),
+            (listener, port),
+        );
+        let orders = session.orders();
+        let thread = thread::Builder::new().name("equipment-link".to_owned());
+        let thread = thread.spawn(move || session.run());
+        let thread = thread.map_err(|error| fails(Failure::Thread(error)))?;
+        locked(&self.orders).insert(equipment.clone(), orders);
+        let open = Open {
+            terms,
+            port,
+            thread,
+        };
+        self.sessions.insert(equipment.clone(), open);
+        Ok(port)
+    }
+
+    /// Opens a talk for all equipment that comes, until it is `stopped`.
+    fn follow(mut self, mut replaced: watch::Receiver<()>, mut stopped: oneshot::Receiver<()>) {
+        let Ok(runtime) = runtime::Builder::new_current_thread().build() else {
+            // The programs that are there go on without it.
+            let _ = stopped.blocking_recv();
+            return;
+        };
+        let mut is_replaced = || {
+            runtime.block_on(async {
+                select! {
+                    changed = replaced.changed() => changed.is_ok(),
+                    _ = &mut stopped => false,
+                }
+            })
+        };
+        while is_replaced() {
+            let Some(wanted) = self.look() else { return };
+            for (equipment, terms) in wanted {
+                if let Err(error) = self.follow_one(&equipment, terms) {
+                    // Nobody may be left to read it.
+                    let _ = writeln!(io::stderr(), "{error}");
+                }
+            }
+        }
+    }
+
+    fn follow_one(&mut self, equipment: &Id, terms: Terms) -> Result<(), CannotLink> {
+        let Some(open) = self.sessions.get(equipment) else {
+            return self.open(equipment, terms).map(drop);
+        };
+        if open.terms == terms {
+            return Ok(());
+        }
+        // The last report of the old talk must come before the first of the new one.
+        let was_awaited = open.terms.program.command.is_none();
+        let port = open.port;
+        self.close(equipment);
+        if was_awaited && terms.program.command.is_none() {
+            // People know that port.
+            self.open_at(equipment, terms, port).map(drop)
+        } else {
+            self.open(equipment, terms).map(drop)
+        }
+    }
+
+    /// Lets the program of `equipment` finish, and waits until it is gone.
+    fn close(&mut self, equipment: &Id) {
+        if let Some(Orders(orders)) = locked(&self.orders).remove(equipment) {
+            let _ = orders.send(Order::End);
+        }
+        if let Some(open) = self.sessions.remove(equipment) {
+            // One that panicked has let go of the clock and of its program.
+            let _ = open.thread.join();
+        }
+    }
+
+    /// The equipment with programs that is in the building now. `None` when the run has
+    /// ended.
+    fn look(&self) -> Option<Vec<(Id, Terms)>> {
+        let (show, shown) = channel();
+        let look = move |_, simulation: &Simulation| {
+            let _ = show.send(terms_in(simulation.building()));
+        };
+        self.control.send(Request::Look(Box::new(look)));
+        loop {
+            match shown.recv_timeout(Duration::from_millis(20)) {
+                Ok(terms) => return Some(terms),
+                Err(RecvTimeoutError::Timeout) if !self.control.has_ended() => {}
+                Err(_) => return None,
+            }
+        }
+    }
+}
+
+impl Drop for Linker {
+    fn drop(&mut self) {
+        self.control.stop();
+        for (_, open) in std::mem::take(&mut self.sessions) {
+            // One that panicked has let go of the clock and of its program.
+            let _ = open.thread.join();
+        }
     }
 }
 
@@ -311,20 +482,11 @@ pub fn not_allowed(
     Ok(not_allowed)
 }
 
-impl Drop for Links {
-    fn drop(&mut self) {
-        self.control.stop();
-        for session in self.sessions.drain(..) {
-            // One that panicked has let go of the clock and of its program.
-            let _ = session.join();
-        }
-    }
-}
-
 /// Why the program of a piece of equipment cannot run.
 #[derive(Debug)]
 pub struct CannotLink {
-    equipment: Id,
+    /// `None` when it is about all of them.
+    equipment: Option<Id>,
     failure: Failure,
 }
 
@@ -340,15 +502,23 @@ enum Failure {
 impl CannotLink {
     fn new(equipment: &Id, failure: Failure) -> Self {
         Self {
-            equipment: equipment.clone(),
+            equipment: Some(equipment.clone()),
             failure,
+        }
+    }
+
+    fn follow(error: io::Error) -> Self {
+        Self {
+            equipment: None,
+            failure: Failure::Thread(error),
         }
     }
 }
 
 impl fmt::Display for CannotLink {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let equipment = &self.equipment;
+        let equipment = self.equipment.as_ref();
+        let equipment = equipment.map_or("any equipment", Id::as_str);
         match &self.failure {
             Failure::Program(name, error) => {
                 write!(

@@ -59,7 +59,7 @@ export function nameOf(device: string): string {
 /** For example "AHU-1 supply air". */
 export function pointName(id: PointId): string {
   const [device = '', point = ''] = id.split('/')
-  return `${nameOf(device)} ${point.replaceAll('-', ' ')}`
+  return `${nameOf(device)} ${point.replaceAll('-', ' ').replace(/\bco2\b/, 'CO₂')}`
 }
 
 export function findPoint(project: Project, id: PointId): Point | undefined {

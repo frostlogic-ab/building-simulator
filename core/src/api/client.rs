@@ -19,8 +19,8 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::files::{Files, save_moment};
 use super::protocol::{
-    ClientMessage, ClockMode, Command, FileFormat, Flow, Model, ModelChanges, PointInfo, Program,
-    RefrigerantCircuit, ServerMessage, State, WeatherNow,
+    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Model, ModelChanges,
+    PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
@@ -274,6 +274,7 @@ struct Picture {
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<(Id, link::Status)>,
+    equipment_problems: Vec<EquipmentProblem>,
     can_undo: bool,
     has_unsaved_changes: bool,
     /// What did not match the saved moment that the run started from, if it did.
@@ -380,6 +381,7 @@ impl Follower {
             has_unsaved_changes: picture.has_unsaved_changes,
             weather: picture.weather,
             programs,
+            equipment_problems: picture.equipment_problems,
             silent: picture.silent,
             model: changes,
             points,
@@ -445,6 +447,12 @@ impl Picture {
                 .map(RefrigerantCircuit::new)
                 .collect(),
             programs: programs.collect(),
+            equipment_problems: simulation
+                .equipment_problems()
+                .iter()
+                .cloned()
+                .map(EquipmentProblem::from)
+                .collect(),
             can_undo: simulation.can_undo(),
             has_unsaved_changes: simulation.has_unsaved_changes(),
             differences: simulation.differences().cloned(),

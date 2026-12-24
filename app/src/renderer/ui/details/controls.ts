@@ -1,5 +1,5 @@
 import type { Command, Equipment, PointId, Range, Value, WeatherYear } from '../../../shared/api'
-import { TYPES } from '../../equipment/type'
+import { type EquipmentType, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
 import {
@@ -13,6 +13,7 @@ import {
   heatingHint,
   type Hint,
   outdoorHint,
+  peopleHint,
   setpointHint,
   ventilationHint,
   weatherHint,
@@ -81,6 +82,9 @@ const HEAT_SOURCES = ['heat-source', 'district-heating']
 const OUTDOORS = { min: -25, max: 30 }
 const OUTDOOR: PointId = 'outdoor/temperature'
 
+/** The m² for each person in a full meeting room. */
+const AREA_PER_SEAT = 2
+
 /** How much larger or smaller a part can be made, in percent. */
 const SIZES: Record<string, { min: number; max: number; hint: (isLarger: boolean) => Hint }> = {
   'Fan size': { min: 50, max: 180, hint: fanSizeHint },
@@ -99,14 +103,14 @@ export function equipmentControls(building: Building, id: string): Control[] {
       .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
     ...fanControls(building, id),
     ...setpointsOf(points),
-    ...powerControls(equipment),
+    ...powerControls(equipment, typeOf(building.model, equipment.id)),
     ...sizeControls(building, equipment),
     ...wheels(building, id),
     ...handValves(building, equipment),
   ]
 }
 
-/** What can be changed in a room: the temperature that its devices are asked to hold. */
+/** What can be changed in a room: the temperature that its devices are asked to hold, and people. */
 export function roomControls(building: Building, room: string): Control[] {
   const devices = building.model.equipment.filter((it) => it.room === room)
   const all = devices.flatMap(({ id, name: device }) => {
@@ -115,25 +119,54 @@ export function roomControls(building: Building, room: string): Control[] {
     return setpointsOf(own).map((control) => ({ device, control }))
   })
   // A heater has a thermostat of its own beside the room unit.
-  return all.length > 1
-    ? all.map(({ device, control }) => ({ ...control, name: `${control.name}, ${device}` }))
-    : all.map(({ control }) => control)
+  const setpoints =
+    all.length > 1
+      ? all.map(({ device, control }) => ({ ...control, name: `${control.name}, ${device}` }))
+      : all.map(({ control }) => control)
+  return [...setpoints, ...people(building, room)]
+}
+
+/** How many people work in a room. The core allows more than there are desks for. */
+function people(building: Building, id: string): Slider[] {
+  const room = building.model.rooms.find((it) => it.id === id)
+  const point = pointsOf(building, id).find(({ name }) => name === 'people')
+  const value = point?.values.true_value
+  if (!room || !point?.range || typeof value !== 'number') return []
+  const { range } = point
+  const seats = Math.ceil((room.size.width_m * room.size.depth_m) / AREA_PER_SEAT)
+  return [
+    {
+      kind: 'slider',
+      id: point.id,
+      name: 'People',
+      value,
+      min: range.min,
+      max: Math.min(range.max, Math.max(seats, Math.ceil(value))),
+      step: 1,
+      format: (it) => formatValue(it, range),
+      command: (it) => ({ type: 'change-physically', point: point.id, value: it }),
+      hint: (it) => peopleHint(it > value, room.in_use != null),
+      points: [point.id],
+    },
+  ]
 }
 
 /** What can be switched off in the whole building. */
 export function buildingSwitches(building: Building): Switch[] {
   const { equipment } = building.model
-  const heating = equipment.filter(isHeatSource).flatMap((source) => {
-    const valves = handValves(building, source)
-    const warm = source.settings?.['supply-temperature']
-    const open = warm ? `${formatValue(warm.value, celsius)} coming in` : 'Valve open'
-    return valves.map((valve) => ({
-      ...valve,
-      id: `${source.id} ${valve.id}`,
-      name: valves.length > 1 ? `${source.name}, ${valve.name}` : source.name,
-      note: valve.isOn ? open : 'Valve shut',
-    }))
-  })
+  const heating = equipment
+    .filter((it) => isHeatSource(building, it))
+    .flatMap((source) => {
+      const valves = handValves(building, source)
+      const warm = source.settings?.['supply-temperature']
+      const open = warm ? `${formatValue(warm.value, celsius)} coming in` : 'Valve open'
+      return valves.map((valve) => ({
+        ...valve,
+        id: `${source.id} ${valve.id}`,
+        name: valves.length > 1 ? `${source.name}, ${valve.name}` : source.name,
+        note: valve.isOn ? open : 'Valve shut',
+      }))
+    })
   const units = equipment.flatMap(({ id, name }) => {
     const points = pointsOf(building, id)
     const flow = points.find((it) => it.name === 'air-flow')
@@ -221,9 +254,9 @@ const tenths = (value: number): number => Math.round(value * 10) / 10
 
 const celsius: Range = { unit: '°C', min: -50, max: 50 }
 
-const isHeatSource = ({ type }: Equipment): boolean =>
+const isHeatSource = ({ model }: Building, { id, type }: Equipment): boolean =>
   HEAT_SOURCES.includes(type) ||
-  (TYPES[type]?.body.some((part) => HEAT_SOURCES.includes(part.type)) ?? false)
+  (typeOf(model, id)?.body.some((part) => HEAT_SOURCES.includes(part.type)) ?? false)
 
 const hasRunning = (points: readonly Point[]) => points.some(({ name }) => name === 'running')
 
@@ -377,8 +410,7 @@ function sizeControls(building: Building, { id, sizes = {} }: Equipment): Slider
  * The power of an electric heater. It is what is written on it, so this is in kW and not in percent
  * of what it was.
  */
-function powerControls({ id, type: typeId, sizes = {} }: Equipment): Slider[] {
-  const type = TYPES[typeId]
+function powerControls({ id, sizes = {} }: Equipment, type: EquipmentType | undefined): Slider[] {
   const heaters = type?.body.filter((part) => part.type === 'electric-heater') ?? []
   return heaters.flatMap((part): Slider[] => {
     const size = part.sizes['power']?.size ?? ''
@@ -436,7 +468,9 @@ function handValves(building: Building, equipment: Equipment): Switch[] {
   const joined = (id: string) =>
     pipes.flatMap(({ from, to }) => (from.id === id ? to.id : to.id === id ? from.id : []))
   const feedsHeat = (valve: Equipment) =>
-    [valve, ...model.equipment.filter(({ id }) => joined(valve.id).includes(id))].some(isHeatSource)
+    [valve, ...model.equipment.filter(({ id }) => joined(valve.id).includes(id))].some((it) =>
+      isHeatSource(building, it),
+    )
   const neighbours = joined(equipment.id)
   return model.equipment
     .filter(({ id }) => id === equipment.id || neighbours.includes(id))

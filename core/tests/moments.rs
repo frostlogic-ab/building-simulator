@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, steps_in};
-use bsim_core::equipment::{Library, library, load};
+use bsim_core::equipment::{Library, OwnEquipment, library, load};
 use bsim_core::model::commands::Edit;
 use bsim_core::model::moment::{Difference, FORMAT_VERSION, SavedMoment, What, Why};
 use bsim_core::model::values::Value;
@@ -65,6 +65,15 @@ impl Files {
         let mut json = serde_json::from_str(&text).expect("JSON");
         change(&mut json);
         fs::write(path, json.to_string()).expect("a file");
+    }
+
+    fn add_equipment(&mut self, equipment: Json) {
+        self.change("equipment.json", |json| {
+            json["equipment"]
+                .as_array_mut()
+                .expect("a list")
+                .push(equipment);
+        });
     }
 }
 
@@ -238,6 +247,13 @@ fn set_outdoors(temperature: f64) -> Command {
     }
 }
 
+fn set_people(room: &str, people: f64) -> Command {
+    Command::ChangePhysically {
+        point: format!("{room}/people").parse().expect("a point"),
+        value: Value::Number(people),
+    }
+}
+
 struct Written(Value);
 
 impl From<f64> for Written {
@@ -342,6 +358,65 @@ fn cooling(hour: u64) -> Vec<Command> {
         3 => vec![write("outside-1/speed", 40.0)],
         _ => vec![],
     }
+}
+
+/// Four rooms on a Monday morning, when the people come and the sun rises. Heat goes through
+/// the walls between them, and their air mixes on its way out.
+#[test]
+fn several_rooms_go_on_from_a_saved_moment() {
+    let building = changed("four-rooms", &library(), |files| {
+        files.change("building.json", |json| {
+            json["start"] = json!("2026-01-12T06:00:00");
+        });
+    });
+    let whole = assert_goes_on(&building, 6, |hour| match hour {
+        2 => vec![set_people("meeting-room", 6.0)],
+        4 => vec![set_people("meeting-room", 1.0)],
+        _ => vec![],
+    });
+    let rooms: Vec<_> = whole.clock.simulated().rooms().collect();
+    assert!(rooms.iter().any(|it| it.heat_from_sun > 0.0), "no sun");
+    assert!(rooms.iter().all(|it| it.co2 > 430.0), "nobody was there");
+}
+
+/// The bench has a tank with two circuits, which one-room has not.
+#[test]
+fn a_tank_goes_on_from_a_saved_moment() {
+    let building = changed("one-room", &types_with(&["heat-bench"]), |files| {
+        files.add_equipment(json!({
+            "id": "bench-1", "name": "Bench", "type": "heat-bench", "room": "room-1",
+            "position": { "x_m": 1, "y_m": 1, "z_m": 1 },
+        }));
+        files.change("connections.json", |json| {
+            let connections = json["connections"].as_array_mut().expect("a list");
+            connections.extend([
+                connection(
+                    "bench-in",
+                    "air",
+                    "room-1/air",
+                    "bench-1/air-in",
+                    2.0,
+                    200.0,
+                ),
+                connection(
+                    "bench-out",
+                    "air",
+                    "bench-1/air-out",
+                    "room-1/air",
+                    2.0,
+                    200.0,
+                ),
+            ]);
+        });
+    });
+    let motors = ["fan", "charge-pump", "load-pump", "valve"];
+    let whole = assert_goes_on(&building, 2, |hour| match hour {
+        0 => motors
+            .map(|it| set_hand(&format!("bench-1/{it}"), 100.0))
+            .into(),
+        _ => vec![set_hand("bench-1/charge-pump", 0.0)],
+    });
+    assert!(whole.value("bench-1/tank-temperature") > 25.0);
 }
 
 /// `one-room` with the real weather from this day on.
@@ -588,14 +663,7 @@ fn parts_that_do_not_fit_start_from_normal_values() {
 #[test]
 fn a_program_of_your_own_is_listed_because_it_starts_anew() {
     let building = changed("one-room", &types_with(&["own-heater"]), |files| {
-        files.change("equipment.json", |json| {
-            let equipment = json["equipment"].as_array_mut().expect("a list");
-            equipment.push(json!({
-                "id": "heater-1", "name": "Heater", "type": "own-heater", "room": "room-1",
-                "position": { "x_m": 1, "y_m": 1, "z_m": 1 },
-                "sizes": { "power": { "value": 2, "unit": "kW" } },
-            }));
-        });
+        files.add_equipment(own_heater());
     });
     let run = Run::new(building.clone());
     let again = Run::from(building, &run.save());
@@ -605,6 +673,97 @@ fn a_program_of_your_own_is_listed_because_it_starts_anew() {
         why: Why::Program,
     };
     assert_eq!(again.differences(), [expected]);
+}
+
+fn own_heater() -> Json {
+    json!({
+        "id": "heater-1", "name": "Heater", "type": "own-heater", "room": "room-1",
+        "position": { "x_m": 1, "y_m": 1, "z_m": 1 },
+        "sizes": { "power": { "value": 2, "unit": "kW" } },
+    })
+}
+
+/// A folder with the type of the own heater, after a change to its file.
+fn own_type(change: impl FnOnce(&mut Json)) -> Files {
+    let mut files = Files {
+        folder: TempDir::new().expect("a temporary folder"),
+    };
+    let folder = files.folder.path().join("own-heater");
+    fs::create_dir(&folder).expect("a folder");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/own-heater");
+    let file = "equipment.json";
+    fs::copy(fixture.join(file), folder.join(file)).expect("a copy");
+    files.change("own-heater/equipment.json", change);
+    files
+}
+
+/// `one-room` with an own heater whose program calculates it, and that can hold so many kWh.
+fn heat_store(storage: f64) -> Building {
+    let files = own_type(|json| {
+        json["body"] = json!([{
+            "id": "core", "type": "custom", "paths": {},
+            "sizes": {
+                "power": { "size": "power" },
+                "heat": { "value": 5, "unit": "kW" },
+                "coldest": { "value": 0, "unit": "°C" },
+                "warmest": { "value": 60, "unit": "°C" },
+                "storage": { "value": storage, "unit": "kWh" },
+                "stored": { "value": 0, "unit": "kWh" },
+            },
+        }]);
+        json["sensors"][0]["measures"]["power"]["part"] = json!("core");
+        json["actuators"] = json!([]);
+        json["points"] = json!([{ "sensor": { "id": "power" } }]);
+    });
+    let own = load(&files.folder.path().join("own-heater"));
+    let (type_id, own) = own.unwrap_or_else(|wrong| panic!("{wrong:#?}"));
+    let mut types = library();
+    types.insert(type_id, own);
+    changed("one-room", &types, |files| {
+        files.add_equipment(own_heater())
+    })
+}
+
+/// The program starts anew, but the simulator keeps count of the heat. A smaller store holds
+/// what it can.
+#[test]
+fn a_part_that_a_program_calculates_keeps_the_heat_that_it_holds() {
+    let stored_in = |text: &str| {
+        let json: Json = serde_json::from_str(text).expect("JSON");
+        json["equipment"]["heater-1"]["state"]["core"]["stored"].as_f64()
+    };
+    let run = Run::new(heat_store(1.0));
+    let mut moment: Json = serde_json::from_str(&run.save()).expect("JSON");
+    moment["equipment"]["heater-1"]["state"]["core"]["stored"] = json!(1.8e6);
+    let moment = moment.to_string();
+
+    let again = Run::from(heat_store(1.0), &moment);
+    assert_eq!(stored_in(&again.save()), Some(1.8e6));
+    let mut smaller = Run::from(heat_store(0.25), &moment);
+    assert_eq!(stored_in(&smaller.save()), Some(0.9e6));
+    assert_balance(&mut smaller.clock, MINUTE);
+}
+
+/// The files of the building do not say what the type is like.
+#[test]
+fn another_version_of_your_own_equipment_is_no_change_of_the_building() {
+    let building = changed("one-room", &types_with(&["own-heater"]), |files| {
+        files.add_equipment(own_heater());
+    });
+    let mut run = Run::new(building);
+    let before = run.clock.simulated().building().clone();
+    let files = own_type(|json| json["name"] = json!("Better heater"));
+    let own = OwnEquipment {
+        types: vec![files.folder.path().join("own-heater")],
+        all: None,
+    };
+    let control = run.clock.control();
+    control.send(Request::UseEquipment(own.read()));
+    run.clock.run_until(1);
+    let simulation = run.clock.simulated();
+    assert_eq!(simulation.equipment_problems(), []);
+    assert_ne!(*simulation.building(), before, "the type is another one");
+    assert!(!simulation.has_unsaved_changes());
 }
 
 /// Longer pipes hold more. Someone has opened the circuit, and filled it again.

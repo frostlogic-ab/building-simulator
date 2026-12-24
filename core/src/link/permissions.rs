@@ -126,7 +126,7 @@ fn read(file: &Path) -> Vec<Allowed> {
 }
 
 /// Where programs keep the settings of a user on this system.
-fn user_folder() -> Option<PathBuf> {
+pub(crate) fn user_folder() -> Option<PathBuf> {
     let variable = |name| env::var_os(name).filter(|it: &OsString| !it.is_empty());
     if let Some(folder) = variable(FOLDER_VARIABLE) {
         return Some(folder.into());

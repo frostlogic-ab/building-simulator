@@ -232,15 +232,17 @@ impl Points {
     // Changes of the building.
 
     /// Continues from `old`, the points before a change of the building. Those that
-    /// were there keep their values, and the activity list goes on.
+    /// were there keep their values, and the activity list goes on. A point that is another
+    /// one now, because its type of equipment has changed, starts anew.
     pub(crate) fn continue_from(&mut self, mut old: Self) {
         for (device, points) in &mut self.devices {
             let Some(old) = old.devices.get_mut(device) else {
                 continue;
             };
             for (id, point) in points {
-                if let Some(old) = old.remove(id) {
-                    debug_assert_eq!(point.spec(), old.spec());
+                if let Some(old) = old.remove(id)
+                    && point.spec() == old.spec()
+                {
                     *point = old;
                 }
             }
@@ -268,8 +270,10 @@ impl Points {
     /// Asks the same of points as before their device was removed.
     pub(crate) fn restore_orders(&mut self, orders: Vec<(PointId, Orders)>) {
         for (id, orders) in orders {
-            let point = self.point_mut(&id);
-            point.expect("the device is back").set_orders(orders);
+            // Its type may have changed since, so that nothing asks the same of it.
+            if let Ok(point) = self.point_mut(&id) {
+                point.set_orders(orders);
+            }
         }
     }
 

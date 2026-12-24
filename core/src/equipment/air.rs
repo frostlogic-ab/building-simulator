@@ -1,8 +1,10 @@
-//! The temperature of the air on its way through the air network.
+//! The temperature of the air on its way through the air network, and the moisture and
+//! CO₂ that it carries.
 //!
 //! In each step the air is followed from the rooms and the outdoors, in the
 //! direction that it flows. Where flows meet, they mix. Fans, wheels, coils,
 //! evaporators and condensers change its temperature, and everything else leaves it as it is.
+//! Nothing but the mixing changes its moisture and CO₂.
 //!
 //! Air that stands still in a duct takes the temperature of the room or the
 //! outdoors at its end. Inside the equipment it keeps the temperature it had.
@@ -10,12 +12,15 @@
 //! Air that flows backwards through a wheel or a coil is treated as if it flowed
 //! forwards. Its heat adds up, but the efficiency is that of the normal direction.
 
+use super::custom::CustomAtWork;
 use super::parts::PartId;
 use super::refrigeration::Refrigeration;
 use crate::model::connection::End;
 use crate::model::moment::{Owner, Restoring, SavedMoment};
+use crate::physics::air_content::Content;
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
+use crate::physics::custom;
 use crate::physics::media::{Air, Water};
 use crate::physics::network::Passing;
 use crate::physics::refrigerant::Stream;
@@ -55,15 +60,16 @@ struct Junction {
     place: End,
     /// In °C.
     temperature: f64,
-    /// A room or the outdoors. Its temperature does not follow from the air that
-    /// arrives in the same step.
+    content: Content,
+    /// A room or the outdoors. Its temperature and content do not follow from the air
+    /// that arrives in the same step.
     is_space: bool,
 
     // The present step.
     is_known: bool,
     /// How many branches have yet to bring their air here.
     waiting: usize,
-    arrived: Vec<Air>,
+    arrived: Vec<(Air, Content)>,
     /// kg/s.
     left: f64,
 }
@@ -91,13 +97,17 @@ pub enum Passes {
     Coil(usize),
     /// An evaporator or a condenser, by its place in the [`Refrigeration`].
     Refrigerant(usize),
+    /// A part whose physics a program calculates.
+    Custom(usize),
 }
 
 impl AirHeat {
-    /// Follows the air in `network`, where everything has `temperature` at first.
+    /// Follows the air in `network`, where everything has `temperature` and `content`
+    /// at first.
     pub fn new(
         network: &AirNetwork,
         temperature: f64,
+        content: Content,
         is_space: impl Fn(&End) -> bool,
         passes: impl Fn(&BranchId) -> Passes,
     ) -> Self {
@@ -118,6 +128,7 @@ impl AirHeat {
         let junctions = places.into_iter().map(|place| Junction {
             place: place.clone(),
             temperature,
+            content,
             is_space: is_space(place),
             is_known: false,
             waiting: 0,
@@ -131,12 +142,13 @@ impl AirHeat {
     }
 
     /// Continues from `old`, the air before a change of the building. The air in
-    /// each place that was there keeps its temperature.
+    /// each place that was there keeps its temperature and content.
     pub fn continue_from(&mut self, old: &Self) {
         for junction in &mut self.junctions {
             if let Some(index) = old.find(&junction.place) {
                 let old = &old.junctions[index];
                 junction.temperature = old.temperature;
+                junction.content = old.content;
                 junction.arrived.clone_from(&old.arrived);
                 junction.left = old.left;
             }
@@ -151,8 +163,9 @@ impl AirHeat {
 
     pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
         for junction in &self.junctions {
-            let name = name_of(&junction.place);
-            moment.put_value(Owner::from(&junction.place), name, &junction.temperature);
+            let (owner, place) = (Owner::from(&junction.place), &junction.place);
+            moment.put_value(owner, name_of(place), &junction.temperature);
+            moment.put_value(owner, name_of_content(place), &junction.content);
         }
     }
 
@@ -161,6 +174,9 @@ impl AirHeat {
             let place = &junction.place;
             if let Some(temperature) = saved.read(Owner::from(place), &name_of(place)) {
                 junction.temperature = temperature;
+            }
+            if let Some(content) = saved.read(Owner::from(place), &name_of_content(place)) {
+                junction.content = content;
             }
         }
     }
@@ -183,7 +199,13 @@ impl AirHeat {
         self.junctions[space].temperature = temperature;
     }
 
-    /// Gives still air in the ducts the temperature of the space at their end.
+    /// Sets what the air of a room or the outdoors carries in the next step.
+    pub fn set_content(&mut self, space: usize, content: Content) {
+        self.junctions[space].content = content;
+    }
+
+    /// Gives still air in the ducts the temperature and content of the space at their
+    /// end.
     pub fn settle_ducts(&mut self) {
         for route in &self.routes {
             let is_duct = matches!(route.id, BranchId::Connection(_));
@@ -193,6 +215,7 @@ impl AirHeat {
             for (space, end) in [(route.from, route.to), (route.to, route.from)] {
                 if self.junctions[space].is_space && !self.junctions[end].is_space {
                     self.junctions[end].temperature = self.junctions[space].temperature;
+                    self.junctions[end].content = self.junctions[space].content;
                 }
             }
         }
@@ -205,6 +228,12 @@ impl AirHeat {
             flow: 0.0,
             temperature: junction.temperature,
         })
+    }
+
+    /// What the air carried that arrived in the last step, mixed.
+    pub fn content_arrived(&self, junction: usize) -> Content {
+        let junction = &self.junctions[junction];
+        mixed_content(&junction.arrived).unwrap_or(junction.content)
     }
 
     /// All air that left in the last step.
@@ -241,6 +270,7 @@ impl AirHeat {
         wheels: &mut [WheelAtWork],
         coils: &mut [CoilAtWork],
         refrigeration: &mut Refrigeration,
+        custom: &mut [CustomAtWork],
     ) {
         for (route, (_, flow)) in self.routes.iter_mut().zip(network.flows()) {
             route.flow = flow;
@@ -263,7 +293,7 @@ impl AirHeat {
             let mut is_stuck = true;
             for index in waits..self.routes.len() {
                 if !self.routes[index].is_done {
-                    is_stuck &= !self.pass(index, network, wheels, coils, refrigeration);
+                    is_stuck &= !self.pass(index, network, wheels, coils, refrigeration, custom);
                 }
             }
             if is_stuck {
@@ -290,6 +320,7 @@ impl AirHeat {
         wheels: &mut [WheelAtWork],
         coils: &mut [CoilAtWork],
         refrigeration: &mut Refrigeration,
+        custom: &mut [CustomAtWork],
     ) -> bool {
         let Some(air) = self.entering(index) else {
             return false;
@@ -324,6 +355,16 @@ impl AirHeat {
                 };
                 Air {
                     temperature: refrigeration.pass(exchanger, stream),
+                    ..air
+                }
+            }
+            Passes::Custom(index) => {
+                let stream = custom::Stream {
+                    capacity_flow: air.capacity_flow(),
+                    temperature: air.temperature,
+                };
+                Air {
+                    temperature: custom[index].part.pass_air(stream),
                     ..air
                 }
             }
@@ -369,12 +410,16 @@ impl AirHeat {
     fn arrive(&mut self, route: usize, air: Air) {
         let route = &mut self.routes[route];
         route.is_done = true;
+        let content = self.junctions[route.inlet()].content;
         let junction = &mut self.junctions[route.outlet()];
-        junction.arrived.push(air);
+        junction.arrived.push((air, content));
         junction.waiting -= 1;
         if junction.waiting == 0 && !junction.is_space {
             if let Some(air) = mixed(&junction.arrived) {
                 junction.temperature = air.temperature;
+            }
+            if let Some(content) = mixed_content(&junction.arrived) {
+                junction.content = content;
             }
             junction.is_known = true;
         }
@@ -396,12 +441,22 @@ fn name_of(place: &End) -> String {
     format!("air at {}", place.port)
 }
 
+/// The same for what that air carries.
+fn name_of_content(place: &End) -> String {
+    format!("content at {}", place.port)
+}
+
 /// `None` when nothing flows.
-fn mixed(streams: &[Air]) -> Option<Air> {
-    let flow: f64 = streams.iter().map(|it| it.flow).sum();
-    let heat: f64 = streams.iter().map(|it| it.flow * it.temperature).sum();
+fn mixed(streams: &[(Air, Content)]) -> Option<Air> {
+    let flow: f64 = streams.iter().map(|(it, _)| it.flow).sum();
+    let heat: f64 = streams.iter().map(|(it, _)| it.flow * it.temperature).sum();
     (flow > 0.0).then(|| Air {
         flow,
         temperature: heat / flow,
     })
+}
+
+/// The same for what the air carries.
+fn mixed_content(streams: &[(Air, Content)]) -> Option<Content> {
+    Content::mixed(streams.iter().map(|(air, content)| (air.flow, *content)))
 }

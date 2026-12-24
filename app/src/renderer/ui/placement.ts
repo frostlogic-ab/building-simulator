@@ -48,8 +48,8 @@ export class Placement {
       return
     }
     const { building } = this.#changes
-    const item = inLibrary(type)
-    if (!building || !item) return
+    const item = building && inLibrary(building.model, type)
+    if (!item) return
     const { id, number } = nextId(type, building.model.equipment)
     const name = number === 1 ? item.name : `${item.name} ${String(number)}`
     const outcome = await this.#changes.make({

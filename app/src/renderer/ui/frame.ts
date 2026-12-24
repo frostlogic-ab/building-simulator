@@ -8,6 +8,7 @@ import { Changes, type Say } from './changes'
 import { createDetails } from './details/panel'
 import { createDifferences } from './differences'
 import { html } from './dom'
+import { createEquipmentProblems } from './equipment-problems'
 import { createPermission } from './permission'
 import { Placement } from './placement'
 import { createProblem } from './problem'
@@ -97,7 +98,7 @@ export function createFrame(
   side.append(systems)
 
   const addButton = createAddButton()
-  const library = createAddEquipment(view, addButton)
+  const library = createAddEquipment(store, view, addButton)
   addButton.addEventListener('click', library.toggle)
 
   const elements = [
@@ -120,6 +121,7 @@ export function createFrame(
       say(`The speed was not changed: ${reason}.`)
     }),
     createDifferences(store),
+    createEquipmentProblems(store),
     createProblem(store, restart),
     createPermission(store, allowProgram),
     message,

@@ -4,6 +4,8 @@ To build, test and find your way around the code, see [CONTRIBUTING.md](CONTRIBU
 
 To connect a program of your own to the devices, see [docs/connect.md](docs/connect.md).
 
+To describe new hardware and run it with your own software, see [docs/new-equipment.md](docs/new-equipment.md).
+
 ## License
 
 The source code is available for noncommercial use only, under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use needs the author's permission.

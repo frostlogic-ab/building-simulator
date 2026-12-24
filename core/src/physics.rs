@@ -1,9 +1,11 @@
 //! One solver per domain, joined at the equipment.
 
+pub mod air_content;
 pub mod air_network;
 pub mod balance;
 pub mod coil;
 mod counterflow;
+pub mod custom;
 pub mod electric_network;
 pub mod heat_source;
 pub mod heater;
@@ -13,6 +15,8 @@ pub mod plate_exchanger;
 pub mod radiator;
 pub mod refrigerant;
 pub mod room;
+pub mod sun;
+pub mod tank;
 pub mod valve;
 pub mod water_network;
 pub mod weather;

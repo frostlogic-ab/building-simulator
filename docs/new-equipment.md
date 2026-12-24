@@ -1,0 +1,284 @@
+# New equipment
+
+You can describe hardware that does not exist yet, run it with your own software, and place it in a building. It takes three steps:
+
+1. [Describe the body](#1-describe-the-body): choose parts, and say how they connect.
+2. [Connect your software](#2-connect-your-software), if it has any.
+3. [Place it in the building](#3-place-it-in-the-building).
+
+Your own equipment has the same format as the built-in equipment, and is loaded by the same code. Every folder in [`equipment/`](../equipment/) is therefore an example.
+
+## Begin with a folder that works
+
+```
+bsim-core new-equipment "Smart heater"
+```
+
+This makes the folder `smart-heater` with an `equipment.json`: a small electric heater with a thermostat. It works as it is. Start the app, choose **Add equipment**, and it is there under **Your own**.
+
+The first line that the command prints is the path of the folder. It is in `equipment` in your own folder: `%APPDATA%\Building Simulator` on Windows, `~/Library/Application Support/Building Simulator` on macOS and `~/.config/Building Simulator` on Linux. Every type there can be used in every building. `--in FOLDER` makes it somewhere else. Use `--equipment` to give such a folder to a building.
+
+**Change the file while the building runs.** It is read again each time that you save it:
+
+- Equipment of that type that is in the building changes at once. What you have not changed keeps its temperatures.
+- With a mistake in the file, the app shows which file and which field it is in, and what can be there. The building goes on with the last version that worked. The message goes away when you save the corrected file.
+- When the controller, its sensors or its actuators have changed, the controller starts anew.
+
+The name of the folder is the id of the type, so it cannot be that of a built-in type. An editor that knows JSON Schema can help while you write: the schema is [`equipment/schema/equipment.schema.json`](../equipment/schema/equipment.schema.json).
+
+## 1. Describe the body
+
+### Parts
+
+The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what passes through it, and `sizes`.
+
+| Part | Types |
+|---|---|
+| Fan, damper, filter | `fan`, `damper`, `filter` |
+| Pump | `pump` |
+| Coil and other heat exchangers | `heating-coil`, `plate-heat-exchanger`, `heat-recovery-wheel`, `radiator` |
+| Valve | `control-valve`, `shut-off-valve`, `balancing-valve` |
+| Heater | `electric-heater` |
+| Tank | `tank`, and `expansion-vessel` |
+| Source of heat | `heat-source`, `district-heating` |
+| Refrigeration | `compressor`, `expansion-valve`, `receiver`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
+| Physics of your own | `custom`: see [below](#physics-of-your-own) |
+
+The schema says which paths and sizes each type has, and in which units.
+
+A size is a fixed value, such as `{ "value": 2, "unit": "kW" }`, or it comes from the equipment, such as `{ "size": "power" }`. Then people can change it for each piece of equipment in the building.
+
+### How parts connect
+
+A path goes from one place to another. A place is a connection of the equipment, or any name that you choose. **Parts that share a place are joined there.** This pump sends water through a tank:
+
+```json
+"body": [
+  {
+    "id": "pump",
+    "type": "pump",
+    "paths": { "water": { "from": "return", "to": "after-pump" } },
+    "sizes": {
+      "water-flow": { "value": 0.1, "unit": "l/s" },
+      "pressure": { "value": 20, "unit": "kPa" },
+      "efficiency": { "value": 30, "unit": "%" }
+    }
+  },
+  {
+    "id": "tank",
+    "type": "tank",
+    "paths": { "water": { "from": "after-pump", "to": "supply" } },
+    "sizes": {
+      "volume": { "value": 200, "unit": "l" },
+      "heat-loss": { "value": 2, "unit": "W/K" },
+      "water-flow": { "value": 0.1, "unit": "l/s" },
+      "water-pressure-drop": { "value": 1, "unit": "kPa" }
+    }
+  }
+]
+```
+
+Here, `return` and `supply` are in `connections`, where the pipes of the building join.
+
+### Sensors and actuators
+
+`sensors` measure a temperature at a place, a flow through a part, the power of a part, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see.
+
+### The look
+
+`look.size` is the box around the equipment. It can only be placed where this fits. `look.shapes` puts it together from the 3D parts of the app:
+
+```json
+"look": {
+  "size": { "width_m": 0.6, "depth_m": 0.4, "height_m": 0.8 },
+  "shapes": [
+    { "shape": "tank", "position": { "x_m": 0, "y_m": 0, "z_m": 0.4 } },
+    { "shape": "pump", "part": "pump", "position": { "x_m": 0.2, "y_m": -0.1, "z_m": 0.2 } }
+  ]
+}
+```
+
+- `position` is the middle of the shape, counted from the middle of the underside of the box: `x_m` to the right, `y_m` to the back and `z_m` up.
+- A shape is as large as it can be without leaving the box.
+- With `part`, it moves as that part does: a fan turns, and a damper opens.
+- The shapes are `casing`, `coil`, `controller-box`, `damper`, `fan`, `filter`, `gauge`, `pump`, `tank`, `valve` and `wheel`.
+- Without any shapes, it is a plain box of that size.
+
+## 2. Connect your software
+
+The heater that you began with has a built-in thermostat. To run it with your own program, put a `program` in the place of `functions`:
+
+```json
+"controller": {
+  "interval_s": 1,
+  "program": { "command": ["python", "controller.py"] }
+}
+```
+
+Put `controller.py` in the folder. A program hears nothing of setpoints, so remove the two `setpoint` points too. [The equipment link](equipment-link.md) says what the program and the simulator say to each other, and has a complete program for a heater.
+
+### Physics of your own
+
+When no part does what your hardware does, use a `custom` part. Your program then calculates its heat, its flow and its power, in every round.
+
+| Size | Meaning |
+|---|---|
+| `power` | The most electricity that it can use, in kW |
+| `heat` | The most heat that it can give to each of air, water and room, or take from them, in kW |
+| `coldest`, `warmest` | Air and water leave it no colder and no warmer than this, in °C |
+| `storage` | The most heat that it can hold, in kWh. 0 for none |
+| `stored` | What it holds when it is new, in kWh |
+| `air-flow`, `air-pressure` | Only with the path `air`: the most air that the program can ask for in l/s, and the pressure that the part can give for that in Pa |
+| `water-flow`, `water-pressure` | Only with the path `water`: the same in l/s and kPa |
+
+In each `step`, the program is told what truly reaches the part, and answers what the part does:
+
+```json
+{"type":"step","time_ms":1768176001000,"sensors":{},"positions":{},"parts":{"store":{"room-temperature":20.4,"stored":2.0}}}
+```
+
+```json
+{"type":"commands","parts":{"store":{"power":1.5,"room-heat":0.8}}}
+```
+
+| The program is told | The program answers | When |
+|---|---|---|
+| | `power` in kW | Always |
+| `stored` in kWh | | `storage` is more than 0 |
+| `room-temperature` in °C | `room-heat` in kW | `needs_room` is true |
+| `air-temperature` in °C, `air-flow` in l/s | `air-heat` in kW, `air-flow` in l/s | It has the path `air` |
+| `water-temperature` in °C, `water-flow` in l/s | `water-heat` in kW, `water-flow` in l/s | It has the path `water` |
+
+- Heat below zero is taken instead of given.
+- What the program leaves out stays as it was.
+- As long as the program has asked for no flow, air and water pass as others move them. After that, the part holds the flow that was asked for, as far as its pressure is enough.
+- Air and water that stand still take no heat.
+- Without a program that works, the part does nothing.
+
+**The energy must add up.** The electricity that the part uses, and the heat that it takes, must be given as heat again or be stored. The simulator keeps count of what is stored. If the part gives heat that it never had, or takes in more than it can hold, the program gets an `error` and the app shows it. An answer beyond a limit is refused in the same way, and nothing of it is used.
+
+## 3. Place it in the building
+
+In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. Equipment that needs ducts or pipes cannot be placed in the app yet. Write it into the files of the building instead.
+
+If it has a program, the app asks before it starts that. When the program or any other file in the folder changes, the app asks again. See [Permission](equipment-link.md#permission).
+
+## An example
+
+A heat battery uses electricity at night, holds it as heat, and warms the room by day. No built-in part does that, so its program calculates it. Make a folder `heat-battery` in your equipment folder, with two files.
+
+`equipment.json`:
+
+```json
+{
+  "format_version": 1,
+  "name": "Heat battery",
+  "description": "Stores heat at night, when electricity is cheap, and warms the room with it.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    { "id": "power", "kind": { "number": { "unit": "kW", "min": 0.5, "max": 5 } } },
+    { "id": "storage", "kind": { "number": { "unit": "kWh", "min": 2, "max": 50 } } }
+  ],
+  "settings": [],
+  "defaults": {
+    "sizes": {
+      "power": { "value": 2, "unit": "kW" },
+      "storage": { "value": 12, "unit": "kWh" }
+    }
+  },
+  "connections": [
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [
+    {
+      "id": "store",
+      "type": "custom",
+      "paths": {},
+      "sizes": {
+        "power": { "size": "power" },
+        "heat": { "value": 3, "unit": "kW" },
+        "coldest": { "value": 0, "unit": "°C" },
+        "warmest": { "value": 80, "unit": "°C" },
+        "storage": { "size": "storage" },
+        "stored": { "value": 2, "unit": "kWh" }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "power",
+      "measures": { "power": { "part": "store" } },
+      "range": { "unit": "kW", "min": 0, "max": 10 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0.01 }
+    },
+    {
+      "id": "room-temperature",
+      "measures": "room-temperature",
+      "range": { "unit": "°C", "min": 0, "max": 50 },
+      "accuracy": { "delay_s": 60, "noise": 0.05, "offset": 0, "rounding": 0.1 }
+    }
+  ],
+  "actuators": [],
+  "controller": {
+    "interval_s": 1,
+    "program": { "command": ["python", "battery.py"] }
+  },
+  "points": [{ "sensor": { "id": "power" } }, { "sensor": { "id": "room-temperature" } }],
+  "look": {
+    "size": { "width_m": 0.7, "depth_m": 0.75, "height_m": 1.4 },
+    "shapes": [
+      { "shape": "tank", "position": { "x_m": 0, "y_m": 0.05, "z_m": 0.7 } },
+      { "shape": "controller-box", "position": { "x_m": 0, "y_m": -0.32, "z_m": 0.7 } }
+    ]
+  }
+}
+```
+
+`battery.py`, which needs Python 3 and no other packages. On macOS, write `python3` in the command:
+
+```python
+import json
+import os
+import socket
+
+SETPOINT = 21.0
+POWER = 2.0
+FULL = 12.0
+
+port = int(os.environ.get("BSIM_LINK_PORT", "7021"))
+connection = socket.create_connection(("127.0.0.1", port))
+connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
+def battery(time_ms, room, stored):
+    """What the battery does until the next step."""
+    hour = time_ms / 3_600_000 % 24
+    is_night = hour >= 22 or hour < 6
+    power = POWER if is_night and stored < FULL - 0.01 else 0.0
+    # The nearly empty battery gives no more than it gets.
+    most = 3.0 if stored > 0.01 else power
+    heat = min(max((SETPOINT - room) * 2.0, 0.0), most)
+    return {"power": power, "room-heat": heat}
+
+
+for line in connection.makefile("r", encoding="utf-8"):
+    message = json.loads(line)
+    if message["type"] == "hello":
+        answer = {"type": "ready", "version": 1}
+    elif message["type"] == "step":
+        store = message["parts"]["store"]
+        does = battery(message["time_ms"], store["room-temperature"], store["stored"])
+        answer = {"type": "commands", "parts": {"store": does}}
+    elif message["type"] == "error":
+        print(message, flush=True)
+        continue
+    else:
+        answer = {"type": "done"}
+    connection.sendall((json.dumps(answer) + "\n").encode())
+    if message["type"] == "stop":
+        break
+```
+
+Try a mistake: let `battery` return twice as much heat as it does. As soon as the battery is empty, the app says that the energy does not add up.

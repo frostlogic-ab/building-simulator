@@ -1,7 +1,7 @@
 import { type PerspectiveCamera, Raycaster, Vector2 } from 'three/webgpu'
 import type { Equipment } from '../../shared/api'
 import { createEquipment } from '../equipment/installation'
-import { inLibrary } from '../equipment/library'
+import { inLibrary, type LibraryItem } from '../equipment/library'
 import { Guide } from '../scene/guide'
 import type { Materials } from '../scene/materials'
 import type { Stage } from '../scene/stage'
@@ -101,7 +101,7 @@ export class PlacingView {
     this.canvas.classList.toggle('placing', placing !== null)
     this.guide.clear()
     this.guide.object.visible = false
-    const item = placing && inLibrary(placing.type)
+    const item = this.itemOf(placing)
     const rooms = this.choices.building()?.model.rooms
     if (!placing || !item || !rooms) return
     const example = this.exampleOf(placing)
@@ -117,6 +117,11 @@ export class PlacingView {
     )
     // The arrow keys then move it.
     this.canvas.focus({ preventScroll: true })
+  }
+
+  private itemOf(placing: Placing | null): LibraryItem | undefined {
+    const model = this.choices.building()?.model
+    return placing && model ? inLibrary(model, placing.type) : undefined
   }
 
   /** What it looks like: as the one that is moved, or as a new one. */
@@ -136,7 +141,7 @@ export class PlacingView {
   private pointAt(x: number, y: number): void {
     const { shown } = this
     const rooms = this.choices.building()?.model.rooms
-    const item = shown && inLibrary(shown.type)
+    const item = this.itemOf(shown)
     if (!rooms || !item) return
     const { clientWidth, clientHeight } = this.canvas
     const pointer = new Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2)
@@ -168,7 +173,7 @@ export class PlacingView {
 
   private moveBy(right: number, front: number): void {
     const rooms = this.choices.building()?.model.rooms ?? []
-    const item = this.shown && inLibrary(this.shown.type)
+    const item = this.itemOf(this.shown)
     if (!item) return
     const turned = this.choices.front()
     const place = this.found && 'place' in this.found ? this.found.place : null

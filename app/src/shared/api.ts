@@ -382,13 +382,29 @@ export type Equipment = {
   settings?: Record<string, Quantity>
 }
 
+/** A mistake in a type of equipment of your own. */
+export type EquipmentProblem = {
+  /** With its folder, for example `smart-heater/equipment.json`. */
+  file: string
+  /**
+   * The path to the field, for example `body[0].sizes.power`. It is empty when the
+   * problem is the file itself.
+   */
+  field: string
+  /** What is wrong, and what can be there instead. */
+  message: string
+}
+
 /** What is on the other side of a wall, floor or ceiling. */
 export type Faces =
   /** The air outside the building. */
   | 'outdoor'
   /** A space outside the model that always has the same temperature as this room. */
   | 'same-temperature'
-  /** Another room, by id. */
+  /**
+   * Another room, by id. The opposite side of that room faces this one. It has the
+   * same size and windows, and the same layers in the other order.
+   */
   | {
     room: Id
   }
@@ -430,6 +446,14 @@ export type Gap = {
 }
 
 export type Gas = 'air' | 'argon' | 'krypton'
+
+/** The hours of one day. */
+export type Hours = {
+  /** When people come, for example `07:00`. */
+  start: TimeOfDay
+  /** When they leave. */
+  end: TimeOfDay
+}
 
 /** A stable name in lowercase words joined by hyphens, for example "room-1". It never changes once it is given. */
 export type Id = string
@@ -483,6 +507,11 @@ export type Model = {
   window_types: WindowType[]
   rooms: Room[]
   equipment: Equipment[]
+  /**
+   * Your own types of equipment, by id: the text of the `equipment.json` of each. It has
+   * no mistakes. The app has the built-in ones itself. It is left out when there are none.
+   */
+  own_equipment_types?: Record<string, string>
   connections: Connection[]
   points: PointInfo[]
   /**
@@ -502,6 +531,8 @@ export type ModelChanges = {
   window_types?: WindowType[]
   rooms?: Room[]
   equipment?: Equipment[]
+  /** All of them, also when only one has changed. */
+  own_equipment_types?: Record<string, string>
   connections?: Connection[]
   points?: PointInfo[]
   network?: AddressList[]
@@ -754,6 +785,11 @@ export type Room = {
    * out those that do not apply to it.
    */
   settings: Record<string, Quantity>
+  /**
+   * When people are in the room, and its lighting and equipment run. A room without
+   * this is empty.
+   */
+  in_use?: Week
 }
 
 /** What the core sends. */
@@ -783,6 +819,19 @@ export type ServerMessage =
     id: number
     text: string
   }
+
+/** What keeps the sun out of a window. */
+export type Shading = {
+  /**
+   * How far a roof or a ledge stands out from the wall, right above a window in a
+   * wall. It is much wider than the window.
+   */
+  overhang_m: number
+  /** The share of the sun's heat that a blind, a curtain or a film lets through. */
+  lets_through: number
+  /** Where the values come from. */
+  source?: string
+}
 
 /** A wall, floor or ceiling as seen from its room. */
 export type Side = {
@@ -842,6 +891,11 @@ export type State = {
    */
   programs: Program[]
   /**
+   * What is wrong with your own types of equipment now. The building goes on with the
+   * last version of each that worked. It is left out when nothing is wrong.
+   */
+  equipment_problems?: EquipmentProblem[]
+  /**
    * The devices that do not answer on the network now, because the program that is
    * their controller does not work.
    */
@@ -879,6 +933,9 @@ export type Table =
   | 'input'
   /** Holding registers, which can be read and written. */
   | 'holding'
+
+/** What a clock on the wall shows, from `00:00` to `24:00`. */
+export type TimeOfDay = string
 
 /** How a program and the building go together in time. */
 export type Timing =
@@ -939,6 +996,17 @@ export type WeatherYear = {
   credit: string
 }
 
+/** The hours at which a room is in use. A day that is left out is closed. */
+export type Week = {
+  monday?: Hours
+  tuesday?: Hours
+  wednesday?: Hours
+  thursday?: Hours
+  friday?: Hours
+  saturday?: Hours
+  sunday?: Hours
+}
+
 /**
  * A window in a side.
  *
@@ -955,6 +1023,8 @@ export type Window = {
   width_m: number
   /** Outer measure of the frame. */
   height_m: number
+  /** What keeps the sun out. */
+  shading?: Shading
 }
 
 /** A kind of window: panes of glass with a gas gap between each pair, in a frame. */
@@ -966,6 +1036,11 @@ export type WindowType = {
   /** From the outside to the room, one fewer than the panes. */
   gaps: Gap[]
   frame: Frame
+  /**
+   * The share of the sun's heat that gets into the room through the glass, when the
+   * sun shines straight at it (EN 410). A building with a location must have this.
+   */
+  g_value?: number
 }
 
 /** What is wrong with something that a program said. */

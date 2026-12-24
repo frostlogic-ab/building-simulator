@@ -136,7 +136,7 @@ test('chooses equipment from the list with the keyboard', async () => {
   await page.keyboard.press('Tab')
   await page.keyboard.press('Space')
   await expect(choice('Room unit')).toHaveAttribute('aria-pressed', 'true')
-  await expect(sensorLabels()).toHaveText([/^Room temperature \d+\.\d °C$/])
+  await expect(sensorLabels()).toHaveText([/^Room temperature \d+\.\d °C$/, /^CO₂ \d+ ppm$/])
   await page.keyboard.press('Escape')
   await expectWholeBuilding()
 })

@@ -12,7 +12,9 @@ pub mod construction;
 pub mod equipment;
 pub mod file;
 mod id;
+mod location;
 pub mod moment;
+pub mod occupancy;
 mod problem;
 pub mod room;
 pub mod values;
@@ -20,6 +22,7 @@ pub mod weather;
 
 pub(crate) use check::check_quantity;
 pub use id::Id;
+pub use location::Location;
 pub use problem::Problem;
 
 use chrono::NaiveDateTime;
@@ -44,6 +47,7 @@ pub struct Building {
     description: Option<String>,
     start: NaiveDateTime,
     random_seed: u32,
+    location: Option<Location>,
     settings: Values,
     weather: Option<RealWeather>,
     constructions: Vec<Construction>,
@@ -79,6 +83,11 @@ impl Building {
     /// Where the random numbers of a run start. The same seed gives the same run.
     pub fn random_seed(&self) -> u32 {
         self.random_seed
+    }
+
+    /// Where it stands. Without a location, the sun never shines on it.
+    pub fn location(&self) -> Option<&Location> {
+        self.location.as_ref()
     }
 
     /// Settings for the whole building, such as the outdoor temperature.
@@ -117,6 +126,21 @@ impl Building {
     /// If the equipment is not in this building.
     pub fn type_of(&self, equipment: &Equipment) -> &EquipmentType {
         &self.types[&equipment.type_id]
+    }
+
+    /// Every type of equipment that it can have, by id.
+    pub fn types(&self) -> &Library {
+        &self.types
+    }
+
+    /// Whether both give the same files. The types of equipment are not in them, and your own
+    /// can change while the building stays as it is.
+    pub(crate) fn is_same_in_files(&self, other: &Self) -> bool {
+        let with_same_types = Self {
+            types: other.types.clone(),
+            ..self.clone()
+        };
+        with_same_types == *other
     }
 
     /// The settings every building has.
