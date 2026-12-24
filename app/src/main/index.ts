@@ -26,6 +26,7 @@ const files = app.isPackaged
       bms: packedProgram(process.resourcesPath, 'bsim-bms'),
       // The user's own, because the packed one is never changed.
       building: join(userFolder, 'buildings/one-room'),
+      templates: join(process.resourcesPath, 'templates'),
       examples: join(process.resourcesPath, 'examples'),
       licences: join(process.resourcesPath, 'licences'),
     }
@@ -33,6 +34,7 @@ const files = app.isPackaged
       core: builtProgram(root, 'bsim-core'),
       bms: builtProgram(root, 'bsim-bms'),
       building: join(root, 'buildings/one-room'),
+      templates: join(root, 'templates'),
       examples: join(root, 'examples'),
       licences: join(root, 'app/out/licences'),
     }
@@ -69,6 +71,8 @@ function serveOptions(folder: string, moment?: string): string[] {
   const bacnetPort = process.env['BSIM_BACNET_PORT']
   return [
     ...coreOptions(folder, moment),
+    '--templates',
+    files.templates,
     ...(modbusPort ? ['--modbus-port', modbusPort] : []),
     ...(bacnetPort ? ['--bacnet-port', bacnetPort] : []),
   ]

@@ -43,7 +43,7 @@ pub use view::{DevicePoints, Reading, Readings};
 use crate::clock::Moment;
 use crate::model::Id;
 use crate::model::commands::BuildingChange;
-use crate::model::moment::{Owner, Restoring, SavedMoment};
+use crate::model::moment::{Owner, Restoring, SavedMoment, point_state};
 use crate::model::values::Value;
 use crate::random::Random;
 use activity::Changed;
@@ -386,7 +386,7 @@ impl Points {
     pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
         for (device, points) in &self.devices {
             for (id, point) in points {
-                moment.put(Owner::Place(device), format!("point {id}"), point);
+                moment.put(Owner::Place(device), point_state(id), point);
             }
         }
     }
@@ -394,7 +394,7 @@ impl Points {
     pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
         for (device, points) in &mut self.devices {
             for (id, point) in points {
-                saved.restore(Owner::Place(device), &format!("point {id}"), point);
+                saved.restore(Owner::Place(device), &point_state(id), point);
             }
         }
     }

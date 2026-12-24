@@ -13,6 +13,7 @@ use bsim_core::equipment::description::ProtocolName;
 use bsim_core::equipment::{Library, OwnEquipment};
 use bsim_core::link::{self, Allower, Found, Links, Permissions};
 use bsim_core::model::moment::SavedMoment;
+use bsim_core::model::template::{self, Template};
 use bsim_core::model::weather::RealWeather;
 use bsim_core::model::{Building, Id, Problem};
 use bsim_core::physics::weather;
@@ -29,6 +30,8 @@ use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
 use serde::Deserialize;
 use tokio::runtime;
+
+const DAY: Duration = Duration::from_secs(24 * 3600);
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -146,6 +149,21 @@ enum Command {
         /// follow. With 0, each gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
         link_port: u16,
+        /// A folder with templates that the app can copy, besides those in the folder
+        /// "templates" of your own folder
+        #[arg(long, value_name = "FOLDER")]
+        templates: Option<PathBuf>,
+    },
+    /// Make the saved moments of a template again, after a change to it
+    ///
+    /// Each is the building after some days, so that a copy is at normal temperatures from
+    /// the start. templates/README.md says more.
+    MakeMoments {
+        /// The folder of the template
+        folder: PathBuf,
+        /// How many simulated days the building runs before each moment
+        #[arg(long, value_name = "N", default_value_t = 7, value_parser = value_parser!(u32).range(1..=365))]
+        days: u32,
     },
     /// Allow the programs of the equipment in a building to start on this computer
     ///
@@ -261,10 +279,17 @@ fn main() -> ExitCode {
             modbus_port,
             bacnet_port,
             link_port,
+            templates,
         } => match load(&folder, &library).map(|it| start(it, moment.as_deref())) {
             Some(Ok(clock)) => {
                 let protocols = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
-                serve(clock, &folder, own, followers, protocols, link_port)
+                let folders = Folders {
+                    building: std::path::absolute(folder).ok(),
+                    recordings: recorder::folder_of_user(),
+                    templates: templates.and_then(|it| std::path::absolute(it).ok()),
+                    own_templates: template::folder_of_user(),
+                };
+                serve(clock, folders, own, followers, protocols, link_port)
             }
             Some(Err(problem)) => {
                 eprintln!("{problem}");
@@ -272,6 +297,7 @@ fn main() -> ExitCode {
             }
             None => ExitCode::FAILURE,
         },
+        Command::MakeMoments { folder, days } => make_moments(&folder, days, &library),
         Command::Allow { folder, yes } => match load(&folder, &library) {
             Some(building) => allow(&building, yes),
             None => ExitCode::FAILURE,
@@ -447,6 +473,32 @@ fn run(
     ExitCode::SUCCESS
 }
 
+/// Makes the saved moments of a template, and prints their files.
+fn make_moments(folder: &Path, days: u32, library: &Library) -> ExitCode {
+    let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.to_owned());
+    let template = match Template::load(&folder) {
+        Ok(template) => template,
+        Err(problems) => {
+            for problem in problems {
+                eprintln!("{problem}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+    match template.make_moments(days * DAY, library) {
+        Ok(files) => {
+            for file in files {
+                println!("{}", file.display());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// Asks about each program that nobody has allowed yet.
 fn allow(building: &Building, yes: bool) -> ExitCode {
     let permissions = Permissions::of_user();
@@ -511,8 +563,6 @@ fn write_run(
     days: u32,
     out: &Path,
 ) -> io::Result<()> {
-    const DAY: Duration = Duration::from_secs(24 * 3600);
-
     // Before the run, so that a wrong path does not cost a long wait.
     let mut file = BufWriter::new(File::create(out)?);
 
@@ -570,7 +620,7 @@ fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
 
 fn serve(
     mut clock: Clock<Simulation>,
-    folder: &Path,
+    folders: Folders,
     own: OwnEquipment,
     followers: bool,
     (modbus, bacnet): (Modbus, Bacnet),
@@ -594,10 +644,6 @@ fn serve(
             eprintln!("{problem}. Use {option}");
             return ExitCode::FAILURE;
         }
-    };
-    let folders = Folders {
-        building: std::path::absolute(folder).ok(),
-        recordings: recorder::folder_of_user(),
     };
     let server = match Server::start_in(folders, control.clone(), key, devices.address_book()) {
         Ok(server) => server,

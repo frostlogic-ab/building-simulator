@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TemplateFile",
+  "description": "What a template is, and what can be chosen for a copy of it.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "description": "The version of the format of this file.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "name": {
+      "description": "What people see in the list of templates.",
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "description": "The version of the template. Raise it with every change that people should know of.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "picture": {
+      "description": "A picture of the building, as a file in the folder of the template.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "moment": {
+      "description": "The saved moment that a copy starts from, as a file in the folder of the template.\nA choice of an option can have another one. Without any, a copy begins at its start.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "options": {
+      "description": "What can be chosen for a copy, in the order in which people are asked.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TemplateOption"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "name",
+    "version",
+    "options"
+  ],
+  "$defs": {
+    "TemplateOption": {
+      "description": "Something that people can choose for a copy. Left at its default, it changes nothing: the\nfiles of the template have the defaults already.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "description": "What people see.",
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/OptionKind"
+        },
+        "also": {
+          "description": "Fields that get a value of their own when something else than the default is chosen.\nIt is for a `source` that would no longer be true, for example.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Set"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ]
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "OptionKind": {
+      "description": "What can be chosen, the default, and the fields that follow it.",
+      "oneOf": [
+        {
+          "description": "Any text of up to 100 letters.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "string"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Field"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "default",
+                "changes"
+              ]
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "One of several.",
+          "type": "object",
+          "properties": {
+            "choice": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "$ref": "#/$defs/Id"
+                },
+                "choices": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Choice"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "default",
+                "choices"
+              ]
+            }
+          },
+          "required": [
+            "choice"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "From when to when, for the days that are open in the template.",
+          "type": "object",
+          "properties": {
+            "hours": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "$ref": "#/$defs/Hours"
+                },
+                "within": {
+                  "description": "The earliest start and the latest end.",
+                  "$ref": "#/$defs/Hours"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PartOfHours"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "default",
+                "within",
+                "changes"
+              ]
+            }
+          },
+          "required": [
+            "hours"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "How many people work in the building at most. They are shared between the rooms as in\nthe template, with at least one in each. The fields are the `area-per-person` of\nthose rooms.",
+          "type": "object",
+          "properties": {
+            "people": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                },
+                "min": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                },
+                "max": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Field"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "default",
+                "min",
+                "max",
+                "changes"
+              ]
+            }
+          },
+          "required": [
+            "people"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The place and the year of the weather. There is a choice for each year that comes\nwith the program.",
+          "type": "object",
+          "properties": {
+            "weather": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "$ref": "#/$defs/Id"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PartOfWeather"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "default",
+                "changes"
+              ]
+            }
+          },
+          "required": [
+            "weather"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Field": {
+      "description": "One or more fields of a file.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "A file of the building or of its BMS, for example `rooms.json` or `bms/control.json`.",
+          "type": "string"
+        },
+        "field": {
+          "description": "The path to the field, for example `rooms[open-office].in_use.*.start`. In brackets\nis the id of something in a list, its number from 0, or a star for all of them.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "field"
+      ]
+    },
+    "Choice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "description": "What people see.",
+          "type": "string"
+        },
+        "moment": {
+          "description": "The saved moment that a copy with this choice starts from, as a file in the folder of\nthe template. Only one option can have them, and then each choice needs one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Set"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "changes"
+      ]
+    },
+    "Set": {
+      "description": "Fields and the value that they get.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "As in the other changes.",
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "value": true
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "field",
+        "value"
+      ]
+    },
+    "Hours": {
+      "description": "The hours of one day.",
+      "type": "object",
+      "properties": {
+        "start": {
+          "description": "When people come, for example `07:00`.",
+          "$ref": "#/$defs/TimeOfDay"
+        },
+        "end": {
+          "description": "When they leave.",
+          "$ref": "#/$defs/TimeOfDay"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ]
+    },
+    "TimeOfDay": {
+      "description": "What a clock on the wall shows, from `00:00` to `24:00`.",
+      "type": "string"
+    },
+    "PartOfHours": {
+      "description": "Fields that get the start or the end of the hours.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "As in the other changes.",
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "part": {
+          "$ref": "#/$defs/HoursPart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "field",
+        "part"
+      ]
+    },
+    "HoursPart": {
+      "type": "string",
+      "enum": [
+        "start",
+        "end"
+      ]
+    },
+    "PartOfWeather": {
+      "description": "Fields that get something about the weather.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "As in the other changes.",
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "part": {
+          "$ref": "#/$defs/WeatherPart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "field",
+        "part"
+      ]
+    },
+    "WeatherPart": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "latitude",
+            "longitude"
+          ]
+        },
+        {
+          "description": "The id of the year, for example `stockholm-2019`.",
+          "type": "string",
+          "const": "year"
+        },
+        {
+          "description": "The day that is in the field, but in that year.",
+          "type": "string",
+          "const": "day"
+        },
+        {
+          "description": "The name of the place.",
+          "type": "string",
+          "const": "place"
+        }
+      ]
+    }
+  }
+}

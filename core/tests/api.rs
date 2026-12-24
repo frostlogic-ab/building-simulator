@@ -241,7 +241,7 @@ fn a_client_can_save_the_building_and_is_told_when_it_must() {
     let clock = Simulation::start(building());
     let folders = Folders {
         building: Some(home.clone()),
-        recordings: None,
+        ..Folders::default()
     };
     let core = Core::serve_in(folders, clock, Mode::Paused);
     let mut client = core.client();
@@ -319,6 +319,81 @@ fn a_client_can_save_a_moment_and_is_told_what_does_not_match_later() {
     let state = client.state();
     assert_eq!(state["points"][ROOM_SETPOINT]["commanded"], 23.5);
     assert_eq!(state["has_unsaved_changes"], json!(false));
+}
+
+#[test]
+fn a_client_copies_a_template_and_saves_the_building_as_one() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let own = folder.path().join("templates");
+    let folders = Folders {
+        building: Some(one_room()),
+        templates: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates")),
+        own_templates: Some(own.clone()),
+        ..Folders::default()
+    };
+    let core = Core::serve_in(folders, Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let list = json!({ "type": "list-templates" });
+    let answer = client.ask(list.clone());
+    assert_eq!(answer["problems"], json!([]));
+    let templates = answer["templates"].as_array().expect("a list");
+    let mut offices = templates.iter().filter(|it| it["id"] == "office");
+    let office = offices.next().expect("the office");
+    assert_eq!(office["is_own"], false);
+    let options = office["options"].as_array().expect("a list");
+    let kind = |id: &str| {
+        let mut options = options.iter();
+        &options.find(|it| it["id"] == id).expect("an option")["kind"]
+    };
+    let hours = json!({ "start": "07:00", "end": "19:00" });
+    assert_eq!(kind("opening-hours")["default"], hours);
+    let years = json!([{ "id": "stockholm-2019", "name": "Stockholm, 2019" }]);
+    assert_eq!(kind("weather")["choices"], years);
+    assert_eq!(kind("season")["type"], "choice");
+
+    let copy = |template: &str, to: &Path, options: Value| json!({ "type": "copy-template", "template": template, "folder": to, "options": options });
+    let to = folder.path().join("office");
+    let options = json!({ "season": "summer", "people": 30 });
+    let copied = client.ask(copy("office", &to, options.clone()));
+    assert_eq!(copied["type"], "template-copied", "{copied}");
+    assert_eq!(copied["folder"], json!(to));
+    let moment = PathBuf::from(copied["moment"].as_str().expect("a file"));
+    let made = file::load(&to, &library()).expect("a building");
+    let moment = SavedMoment::load(&moment).expect("a moment");
+    assert!(Simulation::start_from(made, &moment).is_ok());
+
+    client.assert_refused(copy("office", &to, options), "Choose a new folder");
+    let new = folder.path().join("new");
+    client.assert_refused(copy("office", Path::new("new"), json!({})), "complete path");
+    client.assert_refused(copy("../office", &new, json!({})), "is not an id");
+    client.assert_refused(
+        copy("ship", &new, json!({})),
+        "there is no template \"ship\"",
+    );
+
+    // With the state that it has now.
+    assert_eq!(client.command(write(ROOM_SETPOINT, 23.5)), Ok(()));
+    let save = |name: &str| json!({ "type": "save-as-template", "name": name });
+    assert_eq!(client.command(save("One warm room")), Ok(()));
+    client.assert_refused(save("One warm room"), "already a template");
+    client.assert_refused(save("Office"), "already a template");
+    let answer = client.ask(list);
+    let last = answer["templates"].as_array().expect("a list").last();
+    let last = last.expect("a template");
+    assert_eq!(
+        (&last["id"], &last["is_own"]),
+        (&json!("one-warm-room"), &json!(true))
+    );
+    assert!(own.join("one-warm-room/bms/control.json").is_file());
+    let copied = client.ask(copy("one-warm-room", &new, json!({})));
+    let moment = PathBuf::from(copied["moment"].as_str().expect("a file"));
+    let moment = SavedMoment::load(&moment).expect("a moment");
+    let made = file::load(&new, &library()).expect("a building");
+    let clock = Simulation::start_from(made, &moment).expect("its moment");
+    let points = clock.simulated().points();
+    let setpoint = points.values(&ROOM_SETPOINT.parse().expect("a point"));
+    let setpoint = setpoint.and_then(|it| it.commanded);
+    assert_eq!(setpoint, Some(PointValue::Number(23.5)));
 }
 
 // Who may connect.
@@ -1257,7 +1332,9 @@ impl Client {
         self.requests += 1;
         let id = self.requests;
         self.send(json!({ "id": id, "command": command }).to_string());
-        let answer = self.next_of(&["recordings", "recording", "recording-part", "refused"]);
+        let recorded = ["recordings", "recording", "recording-part"];
+        let kinds = ["templates", "template-copied", "refused"];
+        let answer = self.next_of(&[&recorded[..], &kinds].concat());
         assert_eq!(answer["id"], id, "{answer}");
         answer
     }
@@ -1265,8 +1342,8 @@ impl Client {
 
 fn recordings_in(folder: &Path) -> Folders {
     Folders {
-        building: None,
         recordings: Some(folder.to_path_buf()),
+        ..Folders::default()
     }
 }
 
