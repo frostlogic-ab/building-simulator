@@ -184,6 +184,8 @@ for (const [width, height] of [
       if (!(await tab('How it works').isVisible())) continue
       await tab('How it works').click()
       expect(await page.evaluate(UNREADABLE)).toEqual([])
+      await tab('Network').click()
+      expect(await page.evaluate(UNREADABLE)).toEqual([])
     }
   })
 }

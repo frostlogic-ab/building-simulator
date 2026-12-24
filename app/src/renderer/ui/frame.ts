@@ -57,7 +57,7 @@ export function createFrame(
     createTopBar(store, view, feed),
     side,
     stage,
-    createDetails(store, view),
+    createDetails(store, view, say),
     programs.card,
     createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {

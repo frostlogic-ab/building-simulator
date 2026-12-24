@@ -73,6 +73,9 @@ export class Store {
         return
       case 'refused':
         this.commands.answered(message.id, { accepted: false, reason: message.reason })
+        return
+      case 'address-file':
+        this.commands.answered(message.id, { accepted: true, text: message.text })
     }
   }
 

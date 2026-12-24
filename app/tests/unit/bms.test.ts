@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BmsProcess, BmsProject } from '../../src/main/bms-process'
 import { LocalProgram } from '../../src/main/core-process'
 import { BmsFeed } from '../../src/renderer/ui/bms/feed'
+import { requestInWords } from '../../src/renderer/ui/bms/requests'
 import {
   leadInWords,
   limitsOf,
@@ -30,13 +31,23 @@ import type {
   ClientMessage,
   Point,
   Project,
+  Request,
   Schedule,
   ServerMessage,
   State,
 } from '../../src/shared/bms-api'
 
 const celsius = { unit: '°C', min: 5, max: 35, step: 0.1 }
-const number = (id: string, writable = false): Point => ({ id, writable, range: celsius })
+const number = (id: string, address: number, writable = false): Point => ({
+  ...point(id, address, writable),
+  range: celsius,
+})
+const point = (id: string, address: number, writable = false): Point => ({
+  id,
+  writable,
+  table: writable ? 'holding' : 'input',
+  address,
+})
 
 const project: Project = {
   name: 'One room',
@@ -49,11 +60,11 @@ const project: Project = {
       protocol: 'modbus-tcp',
       address: '127.0.0.1:5021',
       points: [
-        number('ahu-1/outdoor-air'),
-        number('ahu-1/supply-air'),
-        { id: 'ahu-1/running', writable: false },
-        { id: 'ahu-1/auto', writable: true },
-        number('ahu-1/supply-air-setpoint', true),
+        number('ahu-1/outdoor-air', 0),
+        number('ahu-1/supply-air', 1),
+        point('ahu-1/running', 2),
+        point('ahu-1/auto', 0, true),
+        number('ahu-1/supply-air-setpoint', 1, true),
       ],
     },
     {
@@ -61,7 +72,7 @@ const project: Project = {
       name: 'Room unit',
       protocol: 'modbus-tcp',
       address: '127.0.0.1:5022',
-      points: [number('room-unit-1/room-temperature'), number('room-unit-1/setpoint', true)],
+      points: [number('room-unit-1/room-temperature', 0), number('room-unit-1/setpoint', 0, true)],
     },
   ],
 }
@@ -294,6 +305,67 @@ describe('the overview and the devices', () => {
   })
 })
 
+describe('the traffic', () => {
+  const request = (changes: Partial<Request> = {}): Request => ({
+    number: 1,
+    time_ms: START + 5000,
+    device: 'ahu-1',
+    action: 'read',
+    table: 'input',
+    address: 0,
+    count: 1,
+    registers: [65403],
+    answered: true,
+    ...changes,
+  })
+  const inWords = (changes: Partial<Request>) => {
+    const { request: asked, answer } = requestInWords(request(changes), project)
+    return `${asked} ${answer}`
+  }
+
+  it('says what was asked, and what the registers mean', () => {
+    expect(requestInWords(request(), project)).toEqual({
+      time: '08:41:05',
+      device: 'AHU-1',
+      request: 'FC04 read 30001',
+      answer: '→ −13.3 °C',
+      hasFailed: false,
+    })
+    expect(inWords({ table: 'holding', count: 2, registers: [1, 241] })).toBe(
+      'FC03 read 40001 to 40002 → On, 24.1 °C',
+    )
+    // Nothing is known of the last two.
+    expect(inWords({ count: 5, registers: [0, 241, 1, 7, 8] })).toBe(
+      'FC04 read 30001 to 30005 → 0.0 °C, 24.1 °C, On and 2 more',
+    )
+    expect(inWords({ action: 'write', table: 'holding', address: 1, registers: [225] })).toBe(
+      'FC06 write 40002 = 22.5 °C → accepted',
+    )
+  })
+
+  it('tells a device that does not answer from one that refuses', () => {
+    const { registers, ...failed } = request({ answered: false, problem: 'no contact' })
+    expect(requestInWords(failed, project)).toMatchObject({
+      answer: 'no answer: no contact',
+      hasFailed: true,
+    })
+    const late = { ...failed, problem: 'no answer within 1 s' }
+    expect(requestInWords(late, project).answer).toBe('no answer within 1 s')
+    expect(requestInWords({ ...failed, answered: true }, project).answer).toBe(
+      'refused: no contact',
+    )
+  })
+
+  it('keeps the last 40 requests, also when the BMS stops', () => {
+    const requests = Array.from({ length: 50 }, (_, index) => request({ number: index + 1 }))
+    const { feed } = runningFeed(state({ requests: requests.slice(0, 45) }))
+    feed.receive(state({ requests: requests.slice(45) }))
+    feed.ended('stopped')
+    const numbers = knownBy(feed).requests.map((it) => it.number)
+    expect([numbers.length, numbers[0], numbers.at(-1)]).toEqual([40, 11, 50])
+  })
+})
+
 describe('the schedule', () => {
   it('shows the hours that most days have', () => {
     expect(usualHours(week)).toEqual({ unitStart: 4, start: 7, end: 19 })
@@ -380,6 +452,12 @@ describe('BmsProject', () => {
   })
   const portIn = (copy: string) =>
     (JSON.parse(readFileSync(join(copy, 'devices/ahu-1.json'), 'utf8')) as typeof list).port
+
+  it('knows how long the BMS needs to read the devices once more', () => {
+    const poll = { interval_s: 5, timeout_s: 1, tries: 3 }
+    writeFileSync(join(folder, 'project.json'), JSON.stringify({ poll }))
+    expect(project.timeToRead()).toBe(8000)
+  })
 
   it('is the folder itself when the devices have their usual ports', () => {
     expect(project.devices()).toEqual(['ahu-1'])

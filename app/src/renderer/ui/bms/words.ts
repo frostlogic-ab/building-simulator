@@ -143,3 +143,7 @@ export function formatMoment(time: number, zone: TimeZone): string {
   const [weekday = '', day = '', month = '', , clock = ''] = text.split(/,? /)
   return `${weekday} ${String(Number(day))} ${month}, ${clock.slice(0, 5)}`
 }
+
+/** For example "08:41:05". */
+export const formatClock = (time: number, zone: TimeZone): string =>
+  new Date(onTheWall(time, zone) * 1000).toISOString().slice(11, 19)

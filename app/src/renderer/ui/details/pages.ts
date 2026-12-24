@@ -5,6 +5,7 @@ import type { Selection } from '../view'
 import { buildingInWords, lastChanges, roomInWords } from './building'
 import { equipmentInWords, type Fact, type Row } from './equipment'
 import { howItWorks, type Step } from './how'
+import { type Line, Rows, type Tab } from './rows'
 import { roomTrend, type Trend, trendOf, type Trends } from './trends'
 
 export interface Heading {
@@ -112,7 +113,13 @@ export function createRoomPage(id: string, trends: Trends, select: Select): Page
   }
 }
 
-export function createEquipmentPage(id: string, trends: Trends, select: Select): Page {
+/** `network` is the tab that says how to reach it over the network. */
+export function createEquipmentPage(
+  id: string,
+  trends: Trends,
+  select: Select,
+  network: Tab,
+): Page {
   const light = html('i', { 'aria-hidden': 'true' })
   const statusText = html('span')
   const status = html('p', { class: 'status' }, light, statusText)
@@ -124,6 +131,7 @@ export function createEquipmentPage(id: string, trends: Trends, select: Select):
   const tabs = [
     { name: 'Live', content: live },
     { name: 'How it works', content: how },
+    { name: 'Network', content: network },
   ].map(({ name, content }) => ({
     content,
     button: html('button', { type: 'button', role: 'tab', 'aria-controls': body.id }, name),
@@ -173,11 +181,6 @@ export function createEquipmentPage(id: string, trends: Trends, select: Select):
       return { code: words.code, title: words.name, place: words.place, name: words.name }
     },
   }
-}
-
-interface Tab {
-  readonly elements: readonly HTMLElement[]
-  update(building: Building): void
 }
 
 function createLiveTab(id: string, trends: Trends, select: Select): Tab {
@@ -236,40 +239,6 @@ function createHowTab(id: string): Tab {
         step.update(it)
       })
     },
-  }
-}
-
-/** A line of a list on the page, which stays there while its values change. */
-interface Line {
-  readonly element: HTMLElement
-}
-
-/** Keeps one line in `parent` for each item, and makes them again only when the items differ. */
-class Rows<Made extends Line> {
-  #lines: Made[] = []
-  #shown = ''
-  readonly #parent: HTMLElement
-  readonly #create: (id: string) => Made
-
-  constructor(parent: HTMLElement, create: (id: string) => Made) {
-    this.#parent = parent
-    this.#create = create
-  }
-
-  update<Item extends { readonly id: string }>(
-    items: readonly Item[],
-    show: (line: Made, item: Item) => void,
-  ): void {
-    const key = JSON.stringify(items.map(({ id }) => id))
-    if (key !== this.#shown) {
-      this.#shown = key
-      this.#lines = items.map(({ id }) => this.#create(id))
-      this.#parent.replaceChildren(...this.#lines.map(({ element }) => element))
-    }
-    items.forEach((item, index) => {
-      const line = this.#lines[index]
-      if (line) show(line, item)
-    })
   }
 }
 

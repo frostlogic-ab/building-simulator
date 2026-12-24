@@ -11,6 +11,7 @@ pub mod protocol;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
 
 use bsim_local_api::accept;
 use schemars::generate::SchemaSettings;
@@ -20,6 +21,7 @@ use tokio::runtime::{self, Runtime};
 pub use bsim_local_api::Key;
 
 use crate::clock::Control;
+use crate::protocols::AddressList;
 use crate::simulation::Request;
 use protocol::{ClientMessage, ServerMessage};
 
@@ -51,11 +53,16 @@ pub struct Server {
 }
 
 impl Server {
-    /// Listens on a free port of 127.0.0.1, for clients that know `key`.
+    /// Listens on a free port of 127.0.0.1, for clients that know `key`. `network` says
+    /// where each device is served.
     ///
     /// # Errors
     /// If the computer has no port or thread to give.
-    pub fn start(control: Control<Request>, key: Key) -> io::Result<Self> {
+    pub fn start(
+        control: Control<Request>,
+        key: Key,
+        network: Vec<AddressList>,
+    ) -> io::Result<Self> {
         // One thread is plenty: it only passes on messages, and is not the one
         // that simulates.
         let runtime = runtime::Builder::new_multi_thread()
@@ -66,7 +73,8 @@ impl Server {
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
         let listener = runtime.block_on(TcpListener::bind(address))?;
         let port = listener.local_addr()?.port();
-        let serve = move |socket| client::serve(socket, control.clone());
+        let network: Arc<[AddressList]> = network.into();
+        let serve = move |socket| client::serve(socket, control.clone(), Arc::clone(&network));
         runtime.spawn(accept(listener, key, SUBPROTOCOL, serve));
         Ok(Self {
             port,

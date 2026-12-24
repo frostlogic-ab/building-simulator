@@ -27,6 +27,9 @@ export class BmsProcess extends LocalProgram {
   }
 }
 
+/** More than the BMS needs to tell the page what it has read, in milliseconds. */
+const TIME_TO_TELL = 1000
+
 /** The address list of a device, as far as the app needs it. */
 interface AddressList {
   device: string
@@ -49,6 +52,15 @@ export class BmsProject {
   /** The ids of the devices that the BMS knows. */
   devices(): string[] {
     return this.#lists().map(({ list }) => list.device)
+  }
+
+  /** How long the BMS needs at most until it has read the devices once more, in milliseconds. */
+  timeToRead(): number {
+    const { poll } = JSON.parse(readFileSync(join(this.#folder, 'project.json'), 'utf8')) as {
+      poll: { interval_s: number; timeout_s: number }
+    }
+    // It waits for an answer, and once more after it has connected again.
+    return (poll.interval_s + 2 * poll.timeout_s) * 1000 + TIME_TO_TELL
   }
 
   /** The folder to run the BMS in when the devices are at `addresses`, by their ids. */

@@ -23,7 +23,7 @@ use std::net::SocketAddr;
 use tokio::runtime::{self, Runtime};
 use tokio::sync::oneshot;
 
-pub use address_list::{AddressList, PointAddress, Table, write_csv};
+pub use address_list::{AddressList, PointAddress, Table, write_csv, write_json};
 
 use crate::clock::Control;
 use crate::model::Id;

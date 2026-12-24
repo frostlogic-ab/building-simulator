@@ -56,6 +56,8 @@ pub struct Exchange {
     pub request: Asked,
     /// The registers that the device answered with, or why there are none.
     pub answer: Result<Vec<u16>, String>,
+    /// Whether the device answered at all. It also does that to say no.
+    pub answered: bool,
 }
 
 /// What a device was asked.
@@ -121,7 +123,7 @@ impl Poller {
         join_all(polls.map(|(device, client)| client.poll(device, now))).await;
 
         for (device, client) in self.points.devices().iter().zip(&mut self.clients) {
-            for (request, answer) in client.said.drain(..) {
+            for (request, answer, answered) in client.said.drain(..) {
                 self.exchanged += 1;
                 self.exchanges.push_back(Exchange {
                     number: self.exchanged,
@@ -129,6 +131,7 @@ impl Poller {
                     device: device.config().id.clone(),
                     request,
                     answer,
+                    answered,
                 });
             }
         }
@@ -144,8 +147,8 @@ struct Client {
     groups: Vec<Group>,
     /// `None` when it has to connect first.
     connection: Option<Context>,
-    /// Each request of this poll with its answer.
-    said: Vec<(Asked, Result<Vec<u16>, String>)>,
+    /// Each request of this poll with its answer, and whether there was one at all.
+    said: Vec<(Asked, Result<Vec<u16>, String>, bool)>,
 }
 
 /// Neighbouring registers, which are read with one request.
@@ -312,7 +315,8 @@ impl Client {
             Err(Failed::NoAnswer(why) | Failed::Broken(why)) => Err(why.clone()),
             Err(Failed::Refused(code)) => Err(code.to_string()),
         };
-        self.said.push((asked, said));
+        let answered = matches!(answer, Ok(_) | Err(Failed::Refused(_)));
+        self.said.push((asked, said, answered));
         answer
     }
 

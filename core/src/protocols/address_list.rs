@@ -2,6 +2,7 @@ use std::fmt;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::model::Id;
@@ -9,7 +10,7 @@ use crate::model::values::ValueKind;
 use crate::points::Access;
 
 /// What someone needs to connect a program to a device.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct AddressList {
     pub device: Id,
     pub name: String,
@@ -22,7 +23,7 @@ pub struct AddressList {
 
 /// Where a point is, and how to understand what is read there. So far this has
 /// what Modbus needs.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct PointAddress {
     pub point: Id,
     pub access: Access,
@@ -46,7 +47,7 @@ pub struct PointAddress {
 }
 
 /// A table of Modbus registers. Each has addresses of its own.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Table {
     /// Input registers, which can only be read.
@@ -116,6 +117,15 @@ pub fn write_csv<'a>(
         }
     }
     Ok(())
+}
+
+/// Writes one device, or a list of them, so that a person can read it too.
+///
+/// # Errors
+/// If `out` cannot be written to.
+pub fn write_json(addresses: &(impl Serialize + ?Sized), mut out: impl Write) -> io::Result<()> {
+    serde_json::to_writer_pretty(&mut out, addresses)?;
+    writeln!(out)
 }
 
 /// Text that someone chose, in quotes if a CSV file needs them.

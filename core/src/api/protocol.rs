@@ -22,6 +22,7 @@ use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::{Building, Id};
 use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
 use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
+use crate::protocols::AddressList;
 
 /// What a client sends: one command.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
@@ -51,6 +52,22 @@ pub enum Command {
     /// Ends the program of a piece of equipment, or answers the question about it with
     /// no.
     StopProgram { equipment: Id },
+    /// Asks for the address list as a file, the same as `bsim-core addresses` writes.
+    /// The answer is an `address-file`.
+    ExportAddresses {
+        /// Only this device. Without it, all of them.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        device: Option<Id>,
+        format: FileFormat,
+    },
+}
+
+/// What kind of file.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum FileFormat {
+    Csv,
+    Json,
 }
 
 /// How the clock moves.
@@ -84,6 +101,8 @@ pub enum ServerMessage {
     Accepted { id: u32 },
     /// The command with this id was refused, and changed nothing.
     Refused { id: u32, reason: String },
+    /// The file that the command with this id asked for.
+    AddressFile { id: u32, text: String },
 }
 
 /// The building, and the points of its devices.
@@ -101,10 +120,12 @@ pub struct Model {
     pub equipment: Vec<Equipment>,
     pub connections: Vec<Connection>,
     pub points: Vec<PointInfo>,
+    /// Where each device is on the network. It never changes in a run.
+    pub network: Vec<AddressList>,
 }
 
 /// The parts of the model that changed. Each one replaces the same part of the
-/// model that was sent before. Name, description and start never change in a run.
+/// model that was sent before. Name, description, start and network never change in a run.
 #[derive(Clone, Debug, Default, JsonSchema, PartialEq, Serialize)]
 pub struct ModelChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -176,6 +197,9 @@ pub struct State {
     /// Your own programs that are the controllers of equipment, in the order of the
     /// ids of the equipment.
     pub programs: Vec<Program>,
+    /// The devices that do not answer on the network now, because the program that is
+    /// their controller does not work.
+    pub silent: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelChanges>,
     /// The points with a value that changed, each with all its values. The first
@@ -375,7 +399,7 @@ fn is_false(it: &bool) -> bool {
 }
 
 impl Model {
-    pub fn new(building: &Building, points: Vec<PointInfo>) -> Self {
+    pub fn new(building: &Building, points: Vec<PointInfo>, network: Vec<AddressList>) -> Self {
         Self {
             name: building.name().to_owned(),
             description: building.description().map(str::to_owned),
@@ -387,6 +411,7 @@ impl Model {
             equipment: building.equipment().to_vec(),
             connections: building.connections().to_vec(),
             points,
+            network,
         }
     }
 
@@ -552,7 +577,7 @@ mod tests {
     fn only_the_parts_of_the_model_that_changed_are_sent() {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/one-room");
         let building = file::load(&folder, &library()).expect("one-room should be valid");
-        let old = Model::new(&building, Vec::new());
+        let old = Model::new(&building, Vec::new(), Vec::new());
         assert_eq!(old.changes_since(&old), ModelChanges::default());
 
         let mut new = old.clone();
