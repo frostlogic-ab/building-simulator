@@ -307,7 +307,11 @@ impl<'a> Check<'a> {
                 Measures::RoomTemperature if !it.needs_room => {
                     self.report(format!("{field}.measures"), NEEDS_ROOM);
                 }
-                Measures::RoomTemperature => {}
+                Measures::RoomTemperature
+                | Measures::OutdoorTemperature
+                | Measures::OutdoorHumidity
+                | Measures::WindSpeed
+                | Measures::Sun => {}
                 Measures::Power { part } => {
                     let message = match self.part(part).map(|it| it.part_type) {
                         None => no_part(part),

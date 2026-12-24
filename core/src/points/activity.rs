@@ -66,9 +66,11 @@ pub enum Change {
     Write,
     /// A physical part was changed.
     Physical,
-    /// An actuator was put in Hand, or got another value there.
+    /// An actuator was put in Hand, or got another value there. Or the outdoor
+    /// temperature was set by hand, in place of the real weather.
     Hand,
-    /// An actuator was put back in Auto.
+    /// An actuator was put back in Auto. Or the outdoor temperature follows the real
+    /// weather again.
     Auto,
     /// The protection took over an actuator, or gave it another value.
     Protection,
