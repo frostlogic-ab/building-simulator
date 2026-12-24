@@ -16,6 +16,8 @@ use bsim_core::model::commands::Edit;
 use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{Access, Actuator, Kind, PointSpec, Points, SafePosition, Sensor};
+use bsim_core::protocols::modbus::Modbus;
+use bsim_core::protocols::{Device, Protocol};
 use bsim_core::simulation::{self, Request, Simulation};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -90,7 +92,9 @@ impl Core {
         let control = clock.control();
         control.set_mode(mode);
         let key = Key::new(KEY).expect("a good key");
-        let server = Server::start(control.clone(), key).expect("the server should start");
+        // Nothing listens there, but the addresses are those of `bsim-core addresses`.
+        let network = Modbus::default().address_lists(&Device::all(clock.simulated()));
+        let server = Server::start(control.clone(), key, network).expect("the server should start");
         let port = server.port();
         let clock = thread::spawn(move || {
             clock.run();
@@ -309,6 +313,62 @@ fn a_client_gets_the_model_once_and_then_only_what_changes() {
         "only the point that changed"
     );
     assert_eq!(client.state()["points"], json!({}));
+}
+
+#[test]
+fn a_client_is_told_where_each_device_is_on_the_network() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let model = client.next();
+    let network = model["network"].as_array().expect("a list");
+    let devices: Vec<_> = network
+        .iter()
+        .map(|it| (&it["device"], &it["port"]))
+        .collect();
+    let (unit, room_unit) = (json!("ahu-1"), json!("room-unit-1"));
+    assert_eq!(devices, [(&unit, &json!(5021)), (&room_unit, &json!(5022))]);
+    assert_eq!(network[1]["points"][0]["register"], 30001);
+    assert_eq!(client.state()["silent"], json!([]));
+}
+
+/// What `bsim-core addresses` prints.
+fn printed_addresses(format: &str) -> String {
+    let mut program = Command::new(env!("CARGO_BIN_EXE_bsim-core"));
+    program.arg("addresses").arg(one_room());
+    let output = program.args(["--format", format]).output();
+    let output = output.expect("bsim-core should run");
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).expect("UTF-8")
+}
+
+#[test]
+fn the_exported_addresses_are_those_that_the_program_prints() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let mut export = |command: Value| {
+        client.send(json!({ "id": 7, "command": command }).to_string());
+        let answer = client.next_of(&["address-file", "refused"]);
+        assert_eq!(answer["id"], 7);
+        answer["text"].as_str().map(str::to_owned)
+    };
+    for format in ["csv", "json"] {
+        let all = export(json!({ "type": "export-addresses", "format": format }));
+        assert_eq!(all, Some(printed_addresses(format)));
+    }
+
+    let one = |device: &str, format: &str| json!({ "type": "export-addresses", "device": device, "format": format });
+    let csv = export(one("room-unit-1", "csv")).expect("a file");
+    let printed = printed_addresses("csv");
+    let of_device = printed.lines().filter(|it| !it.starts_with("ahu-1,"));
+    assert_eq!(
+        csv.lines().collect::<Vec<_>>(),
+        of_device.collect::<Vec<_>>()
+    );
+    let list = export(one("room-unit-1", "json")).expect("a file");
+    let list: Value = serde_json::from_str(&list).expect("JSON");
+    let printed: Value = serde_json::from_str(&printed_addresses("json")).expect("JSON");
+    assert_eq!(list, printed[1]);
+    assert_eq!(export(one("heating-valve-1", "csv")), None);
 }
 
 /// `one-room` with a closed refrigerant circuit in a box, whose compressor a hand has set

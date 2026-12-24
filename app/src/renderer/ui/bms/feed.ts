@@ -7,6 +7,7 @@ import type {
   PointId,
   PointState,
   Project,
+  Request,
   ServerMessage,
   State,
 } from '../../../shared/bms-api'
@@ -33,6 +34,8 @@ export interface Known {
   readonly control: Control | undefined
   /** The oldest first. */
   readonly alarms: readonly Alarm[]
+  /** The last requests on the network, with their answers, the oldest first. */
+  readonly requests: readonly Request[]
 }
 
 /** Stored values of one point, the oldest first. */
@@ -46,6 +49,9 @@ export type Outcome = { accepted: true; stored?: Stored } | { accepted: false; r
 
 /** How far back the trends go: 24 hours. */
 const TREND_SPAN = 24 * 3600 * 1000
+
+/** How many of the last requests are kept. */
+const KEPT_REQUESTS = 40
 
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the BMS is not running' }
 
@@ -179,13 +185,14 @@ export class BmsFeed {
     }
   }
 
-  #next({ time_ms: time, devices, points, control, alarms }: State): Known {
+  #next({ time_ms: time, devices, points, control, alarms, requests: added }: State): Known {
     const project = this.#project
     if (project) {
       // The first state of a BMS has everything. What another one knew does not count any more.
       this.#project = undefined
       this.#trends.clear()
-      return { project, time, devices, points, control, alarms: alarms ?? [] }
+      const requests = added.slice(-KEPT_REQUESTS)
+      return { project, time, devices, points, control, alarms: alarms ?? [], requests }
     }
     const old = this.#known
     if (!old) throw new Error('The BMS sent a state before its project')
@@ -196,6 +203,7 @@ export class BmsFeed {
       points: { ...old.points, ...points },
       control: control ?? old.control,
       alarms: alarms ?? old.alarms,
+      requests: added.length > 0 ? [...old.requests, ...added].slice(-KEPT_REQUESTS) : old.requests,
     }
   }
 

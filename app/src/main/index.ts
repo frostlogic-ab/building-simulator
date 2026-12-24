@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { BmsAddress, CoreAddress } from '../preload/api'
@@ -35,9 +36,23 @@ function createCore(): CoreProcess {
 async function runBms(bmsProject: BmsProject): Promise<BmsAddress> {
   const { time, devices } = await core.forBms(bmsProject.devices())
   const address = await bms.startWith(bmsProject.at(devices), time)
-  // Without the building it would go on with the clock of the computer, and find every device silent.
-  void core.ended.then(() => bms.stop())
+  void stopAfterReading(core.ended, bms.ended, bmsProject)
   return address
+}
+
+/**
+ * When the building is gone, the BMS may ask the devices once more, so that it can tell that none
+ * answers. After that it would only go on with the clock of the computer. `bmsEnded` is of the BMS
+ * that ran with that building, because another one may run by then.
+ */
+async function stopAfterReading(
+  coreEnded: Promise<void>,
+  bmsEnded: Promise<void>,
+  bmsProject: BmsProject,
+): Promise<void> {
+  await coreEnded
+  await Promise.race([bmsEnded, sleep(bmsProject.timeToRead())])
+  if (bms.ended === bmsEnded) await bms.stop()
 }
 
 /**

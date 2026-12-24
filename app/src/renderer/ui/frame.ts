@@ -73,7 +73,7 @@ export function createFrame(
     }),
     side,
     stage,
-    createDetails(store, view, changes),
+    createDetails(store, view, changes, say),
     programs.card,
     createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {

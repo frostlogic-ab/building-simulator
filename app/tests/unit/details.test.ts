@@ -3,6 +3,7 @@ import { firstMoment, type Building, type StateMessage } from '../../src/rendere
 import { buildingInWords, lastChanges, roomInWords } from '../../src/renderer/ui/details/building'
 import { equipmentInWords, headline } from '../../src/renderer/ui/details/equipment'
 import { howItWorks } from '../../src/renderer/ui/details/how'
+import { networkInWords } from '../../src/renderer/ui/details/network'
 import { statusOf } from '../../src/renderer/ui/details/status'
 import { roomTrend, trendOf, Trends } from '../../src/renderer/ui/details/trends'
 import type { ActivityEntry, Model, PointValues } from '../../src/shared/api'
@@ -380,6 +381,47 @@ describe('a room and the whole building', () => {
   it('has a value for a list', () => {
     expect(headline(building(), 'shut-off-valve-1')).toBe('Open')
     expect(headline(building(), 'heat-source-1')).toBe('')
+  })
+})
+
+describe('the network', () => {
+  const values = {
+    'ahu-1/supply-air': { true_value: 24.2, measured: 24.123 },
+    'ahu-1/supply-air-setpoint': { commanded: 24 },
+    'ahu-1/heating-valve': { commanded: 80, true_value: 22, measured: 22.5 },
+    'ahu-1/auto': { commanded: true },
+  }
+
+  it('says where a device is, and what a program reads in each register', () => {
+    const { rows, ...device } = networkInWords(building(values), 'ahu-1', true) ?? { rows: [] }
+    const address = model.network.find((it) => it.device === 'ahu-1')
+    expect(device).toEqual({
+      protocol: 'modbus-tcp',
+      protocolName: 'Modbus TCP',
+      address: `127.0.0.1:${String(address?.port)}`,
+      answers: true,
+    })
+    expect(rows).toHaveLength(address?.points.length ?? 0)
+    const row = (name: string) => {
+      const found = rows.find((it) => it.name === name)
+      return [found?.register, found?.access, found?.value]
+    }
+    expect(row('Supply air')).toEqual(['30003', 'read', '24.1 °C'])
+    expect(row('Heating valve')).toEqual(['30009', 'read', '22.5 %'])
+    expect(row('Supply air setpoint')).toEqual(['40002', 'write', '24.0 °C'])
+    expect(row('Auto')).toEqual(['40001', 'write', 'On'])
+  })
+
+  it('has nothing to say of equipment without points on the network', () => {
+    expect(networkInWords(building(), 'heat-source-1', true)).toBeUndefined()
+  })
+
+  it('knows when a device does not answer', () => {
+    const silent: Building = { ...building(), silent: ['ahu-1'] }
+    expect(networkInWords(silent, 'ahu-1', true)?.answers).toBe(false)
+    expect(networkInWords(silent, 'room-unit-1', true)?.answers).toBe(true)
+    // The core serves the devices.
+    expect(networkInWords(building(), 'room-unit-1', false)?.answers).toBe(false)
   })
 })
 

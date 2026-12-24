@@ -5,6 +5,7 @@ import type { BmsFeed, Known, Status } from './feed'
 import { createOverview } from './overview'
 import { createSchedule } from './schedule'
 import type { Context, Screen } from './screen'
+import { createTraffic } from './traffic'
 import { createTrends } from './trends'
 import { formatMoment } from './words'
 import './bms.css'
@@ -17,6 +18,7 @@ const TABS: readonly { name: string; create: (context: Context, first: Known) =>
   { name: 'Schedule', create: createSchedule },
   { name: 'Alarms', create: createAlarms },
   { name: 'Trends', create: createTrends },
+  { name: 'Traffic', create: createTraffic },
 ]
 const ALARMS = 'Alarms'
 

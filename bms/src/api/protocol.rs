@@ -115,6 +115,9 @@ pub struct Device {
 pub struct Point {
     pub id: PointId,
     pub writable: bool,
+    pub table: Table,
+    /// Its register, from 0 in each table.
+    pub address: u16,
     /// What a number can be. A switch has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<Range>,
@@ -241,6 +244,8 @@ pub struct Request {
     /// good answer to a read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub registers: Option<Vec<u16>>,
+    /// Whether the device answered at all. It also does that to refuse a request.
+    pub answered: bool,
     /// Why it did not succeed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
@@ -283,6 +288,8 @@ impl Device {
         let points = device.points.iter().map(|point| Point {
             id: id(device, point),
             writable: point.access == Access::ReadWrite,
+            table: point.table,
+            address: point.address,
             range: (point.kind == Kind::Number).then(|| Range {
                 unit: point.unit.clone(),
                 min: point.min,
@@ -409,6 +416,7 @@ impl Request {
             from,
             request,
             answer,
+            answered,
         } = exchange.clone();
         let (registers, problem) = match answer {
             Ok(registers) => (Some(registers), None),
@@ -438,6 +446,7 @@ impl Request {
             address,
             count,
             registers,
+            answered,
             problem,
         }
     }
