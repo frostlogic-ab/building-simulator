@@ -1,6 +1,6 @@
 //! Which real weather a building has.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +32,12 @@ impl RealWeather {
             let message = format!("there is no weather \"{}\". Known: {known}", self.year);
             return Some(("year", message));
         };
+        // The same as for the start of a run.
+        if let Some(since) = self.since
+            && !(1900..=2200).contains(&since.year())
+        {
+            return Some(("since", "the year must be from 1900 to 2200".to_owned()));
+        }
         let (first, last) = (year.first_day(), year.last_day());
         (!(first..=last).contains(&self.from)).then(|| {
             let message = format!("must be from {first} to {last}, not {}", self.from);

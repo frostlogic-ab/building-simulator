@@ -493,9 +493,23 @@ fn the_building_file_can_have_real_weather() {
     file::save(&building, saved.path()).expect("saved");
     assert_eq!(file::load(saved.path(), &library()), Ok(building));
 
-    let folder = with(json!({ "year": STOCKHOLM, "from": "2026-07-22" }));
-    let problems = file::load(folder.path(), &library()).expect_err("no such day");
-    assert_eq!(problems[0].field, "weather.from");
+    for (field, weather) in [
+        (
+            "weather.year",
+            json!({ "year": "atlantis-2019", "from": "2019-07-22" }),
+        ),
+        (
+            "weather.from",
+            json!({ "year": STOCKHOLM, "from": "2026-07-22" }),
+        ),
+        (
+            "weather.since",
+            json!({ "year": STOCKHOLM, "from": "2019-07-22", "since": "9999-01-01" }),
+        ),
+    ] {
+        let problems = file::load(with(weather).path(), &library()).expect_err(field);
+        assert_eq!(problems[0].field, field);
+    }
 }
 
 #[test]
