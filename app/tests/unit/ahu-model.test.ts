@@ -232,6 +232,41 @@ describe('sizes', () => {
   })
 })
 
+describe('sensors', () => {
+  it('are where the air or the water is that they measure', () => {
+    const { unit } = build()
+    const places = new Map(
+      unit.sensors.map(({ id, at }) => [id, unit.object.worldToLocal(at.clone())]),
+    )
+    const at = (id: string) => {
+      const place = places.get(id)
+      if (!place) throw new Error(`There is no sensor "${id}"`)
+      return place
+    }
+    const part = (name: string) => find(unit.object, name).position
+    // The supply air goes from the right to the left, in the lower deck.
+    const order = ['supply-air', 'after-wheel', 'outdoor-air'].map((id) => at(id).x)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(at('supply-air').x).toBeLessThan(part('coil coil').x)
+    expect(at('after-wheel').x).toBeGreaterThan(part('fan supply-fan').x)
+    expect(at('after-wheel').x).toBeLessThan(part('wheel wheel').x)
+    expect(at('after-wheel').y).toBeCloseTo(part('fan supply-fan').y)
+    expect(at('extract-air').y).toBeCloseTo(part('filter extract-filter').y)
+    expect(at('air-flow').distanceTo(part('fan supply-fan'))).toBeCloseTo(0)
+    expect(at('filter-pressure-drop').distanceTo(part('gauge supply-filter'))).toBeCloseTo(0)
+    const pipe = unit.ports['heating-return']?.at ?? [0, 0, 0]
+    expect(
+      unit.object.localToWorld(at('coil-return-water')).distanceTo(new Vector3(...pipe)),
+    ).toBeCloseTo(0)
+  })
+
+  it('are in the middle of equipment that measures the room', () => {
+    const model = build().all.get('room-unit-1')
+    const [sensor] = model?.sensors ?? []
+    expect(sensor?.at).toEqual(model?.bounds.getCenter(new Vector3()))
+  })
+})
+
 describe('connections', () => {
   it('follows the air through the body in equipment.json', () => {
     const type = TYPES['ahu']
@@ -288,6 +323,27 @@ describe('connections', () => {
     expect(valve.describe()).toBe('Heating shut-off valve: valve open')
     valve.update({ number: () => undefined, isOn: () => false }, 0.1)
     expect(Math.abs(lever.rotation.z)).toBeCloseTo(Math.PI / 2)
+  })
+
+  it('knows what is connected to a piece of equipment', () => {
+    const { all } = build()
+    const names = (id: string) =>
+      all
+        .connectedTo(id)
+        .map(({ name }) => name)
+        .sort()
+    expect(names('ahu-1')).toEqual([
+      'ahu-1',
+      'exhaust-air-duct',
+      'extract-air-duct',
+      'heat-source-1',
+      'heating-return-pipe',
+      'heating-supply-pipe-2',
+      'outdoor-air-duct',
+      'shut-off-valve-1',
+      'supply-air-duct',
+    ])
+    expect(names('room-unit-1')).toEqual(['room-unit-1'])
   })
 
   it('knows when the building has changed', () => {

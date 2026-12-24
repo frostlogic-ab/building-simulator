@@ -8,6 +8,9 @@ const [USUAL_WIDTH, BASE, WALL, FLOOR] = [0.8, 0.12, 0.04, 0.03]
 /** A door is at most so wide, for its height. */
 const WIDEST = 1.9
 
+/** The name of the group with the doors, which fade by themselves when the unit is opened. */
+export const DOORS = 'doors'
+
 /** The measures of the inside of a casing, for the space that it fills. Heights are from below. */
 export function insideOf({ height, width }: { height: number; width: number }) {
   const scale = width / USUAL_WIDTH
@@ -106,6 +109,7 @@ export const makeCasing: MakePart = ({ room, doors }, materials) => {
     parts.add('frame', roundedBox(length, bar, bar, 0.006), [0, y, face - 0.001])
   }
 
+  const doorParts = new Parts()
   edges.slice(1).forEach((end, i) => {
     const start = edges[i] ?? end
     const [wide, x] = [end - start - bar - 0.006, (start + end) / 2]
@@ -113,10 +117,14 @@ export const makeCasing: MakePart = ({ room, doors }, materials) => {
     for (const [from, to] of [bars.slice(0, 2), bars.slice(1)]) {
       if (from === undefined || to === undefined) continue
       const [tall, y] = [to - from - bar - 0.006, (from + to) / 2]
-      addDoor(parts, [x, y, front - 0.012], wide, tall, s)
+      addDoor(doorParts, [x, y, front - 0.012], wide, tall, s)
     }
   })
-  return stillPart(parts.build(materials), room)
+  const group = parts.build(materials)
+  const doorGroup = doorParts.build(materials)
+  doorGroup.name = DOORS
+  group.add(doorGroup)
+  return stillPart(group, room)
 }
 
 /** Adds a pane with a thin frame, two hinges and a handle. */
