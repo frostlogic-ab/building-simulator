@@ -1,0 +1,57 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #0c1420;
+  color: #edf2f6;
+  color-scheme: dark;
+  accent-color: #ffc37a;
+  font:
+    13px system-ui,
+    sans-serif;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  width: 240px;
+  padding: 16px;
+  overflow-y: auto;
+  border-left: 1px solid rgb(180 208 232 / 13%);
+  background: rgb(14 22 33 / 93%);
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1rem;
+}
+
+label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  margin-bottom: 16px;
+}
+
+label > :is(input, select) {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+
+output {
+  font-variant-numeric: tabular-nums;
+}
+
+#seen {
+  color: #a9b8c6;
+  line-height: 1.5;
+}
