@@ -460,6 +460,12 @@ fn at_600x_the_bms_polls_at_exactly_its_interval() {
     assert_polls_at_every_interval(FASTEST, steps_in(HOUR) / INTERVAL_STEPS);
 }
 
+/// The clock waits in the same way in every mode, so a whole day can be quick.
+#[test]
+fn as_fast_as_possible_the_bms_polls_at_exactly_its_interval_for_a_day() {
+    assert_polls_at_every_interval(Mode::Batch, steps_in(24 * HOUR) / INTERVAL_STEPS);
+}
+
 #[test]
 #[ignore = "takes two and a half minutes"]
 fn at_600x_the_bms_polls_at_exactly_its_interval_for_a_day() {
