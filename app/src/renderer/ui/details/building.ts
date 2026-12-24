@@ -104,6 +104,13 @@ const HOW: Partial<Record<ActivityEntry['change'], string>> = {
 /** The same for the outdoor temperature, which has no equipment. */
 const HOW_OUTDOORS: typeof HOW = { hand: 'by hand', auto: 'real weather again' }
 
+/** What has come of equipment when a change of it was undone. */
+const TAKEN_BACK: Partial<Record<ActivityEntry['change'], string>> = {
+  added: 'put back',
+  moved: 'moved back',
+  removed: 'taken away again',
+}
+
 /** The last changes, the newest first. */
 export const lastChanges = (building: Building, count: number): Change[] =>
   changesFrom(building, 0, count).map(({ time, who, what, change }) => ({
@@ -130,7 +137,7 @@ export function changesFrom(building: Building, first: number, count = Infinity)
       what,
       change: entry.undo ? `${values}, undo` : values,
       isUndo: entry.undo === true,
-      values,
+      values: (entry.undo && TAKEN_BACK[entry.change]) || values,
     })
   }
   return changes
@@ -144,8 +151,12 @@ export function changesFrom(building: Building, first: number, count = Infinity)
   function inWords(entry: ActivityEntry): Pick<Change, 'what' | 'change'> {
     switch (entry.change) {
       case 'added':
+      case 'moved':
       case 'removed':
-        return { what: codeOf(entry.equipment), change: words(entry.change) }
+        return {
+          what: codeOf(entry.equipment),
+          change: words(entry.change),
+        }
       case 'connected':
       case 'disconnected':
         return { what: words(entry.connection), change: words(entry.change) }

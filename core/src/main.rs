@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -15,13 +16,16 @@ use bsim_core::model::{Building, Id, Problem};
 use bsim_core::physics::weather;
 use bsim_core::points::{PointId, Points};
 use bsim_core::protocols::modbus::{self, Modbus};
-use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv, write_json};
+use bsim_core::protocols::{
+    AddressBook, AddressList, Device, Protocol, Servers, write_csv, write_json,
+};
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
 use bsim_core::{equipment, model};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
 use serde::Deserialize;
+use tokio::runtime;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -95,7 +99,8 @@ enum Command {
     /// Each device also has an address of its own on the network, for any program.
     /// The next lines on standard output say where, one for each device. After them
     /// comes one for each piece of equipment that waits for a program that you start
-    /// yourself, for example from a debugger.
+    /// yourself, for example from a debugger. When a device is added to the building
+    /// while it runs, a line for it follows later.
     ///
     /// The simulator starts no program that nobody has allowed. The local API says
     /// which program is asked about, but it cannot allow one. For that, write a line
@@ -434,7 +439,7 @@ fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) 
             return ExitCode::FAILURE;
         }
     };
-    let server = match Server::start(control.clone(), key, devices.address_lists().to_vec()) {
+    let server = match Server::start(control.clone(), key, devices.address_book()) {
         Ok(server) => server,
         Err(error) => {
             eprintln!("cannot start the local API: {error}");
@@ -462,21 +467,14 @@ fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) 
     if let Some(followers) = &followers {
         println!("{}", followers.port());
     }
-    for list in devices.address_lists() {
-        let AddressList {
-            device,
-            protocol,
-            host,
-            port,
-            ..
-        } = list;
-        // An app that only wanted the first line may not listen any more.
-        let _ = writeln!(io::stdout(), "{device} {protocol} {host}:{port}");
-    }
+    let mut said = BTreeSet::new();
+    say_where(devices.address_lists(), &mut said);
     for (equipment, port) in links.awaited() {
         let _ = writeln!(io::stdout(), "{equipment} equipment-link 127.0.0.1:{port}");
     }
 
+    let book = devices.address_book();
+    thread::spawn(move || say_where_new_ones_are(book, said));
     control.set_mode(Mode::Live);
     let allower = links.allower();
     thread::spawn(move || {
@@ -485,6 +483,35 @@ fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) 
     });
     clock.run();
     ExitCode::SUCCESS
+}
+
+/// Prints a line for each device that is not in `said` yet, or has another address.
+fn say_where(lists: &[AddressList], said: &mut BTreeSet<String>) {
+    for list in lists {
+        let AddressList {
+            device,
+            protocol,
+            host,
+            port,
+            ..
+        } = list;
+        let line = format!("{device} {protocol} {host}:{port}");
+        if !said.contains(&line) {
+            // An app that only wanted the first line may not listen any more.
+            let _ = writeln!(io::stdout(), "{line}");
+            said.insert(line);
+        }
+    }
+}
+
+/// Does that for each device that is added, until the devices are not served any more.
+fn say_where_new_ones_are(mut book: AddressBook, mut said: BTreeSet<String>) {
+    let Ok(runtime) = runtime::Builder::new_current_thread().build() else {
+        return;
+    };
+    while let Some(lists) = runtime.block_on(book.changed()) {
+        say_where(&lists, &mut said);
+    }
 }
 
 /// Returns when the app closes its side, on purpose or because it is gone. An error

@@ -10,6 +10,10 @@
 //! not work. [`Network`] then gives [`NoAnswer::Silent`], and the server ends the
 //! connection without an answer, as if the device had no power.
 //!
+//! The servers follow the building. A device that is added gets an address of its own,
+//! which it keeps for the rest of the run. One that is removed is silent, and has the
+//! same address again when that is undone. [`AddressBook`] says where each device is now.
+//!
 //! The servers listen on 127.0.0.1 only, because these protocols take commands
 //! from anyone who reaches them.
 
@@ -19,9 +23,10 @@ pub mod modbus;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
-use tokio::runtime::{self, Runtime};
-use tokio::sync::oneshot;
+use tokio::runtime::{self, Handle, Runtime};
+use tokio::sync::{oneshot, watch};
 
 pub use address_list::{AddressList, PointAddress, Table, write_csv, write_json};
 
@@ -38,7 +43,6 @@ pub trait Protocol {
     fn address_lists(&self, devices: &[Device]) -> Vec<AddressList>;
 
     /// Listens for clients of these devices on `runtime`, until that is dropped.
-    /// Returns the address lists with the ports that are really used.
     ///
     /// # Errors
     /// If one device cannot be served. Then none is.
@@ -46,8 +50,16 @@ pub trait Protocol {
         &self,
         devices: &[Device],
         network: &Network,
-        runtime: &Runtime,
-    ) -> Result<Vec<AddressList>, CannotServe>;
+        runtime: &Handle,
+    ) -> Result<Box<dyn Serving>, CannotServe>;
+}
+
+/// The devices that are served over one protocol.
+pub trait Serving: Send {
+    /// How clients find these devices, with the ports that are really used. It serves
+    /// those that were not there before too. One that cannot be served is left out, and
+    /// is tried again the next time.
+    fn follow(&mut self, devices: &[Device]) -> Vec<AddressList>;
 }
 
 /// A piece of equipment as the network knows it.
@@ -136,7 +148,10 @@ impl Network {
     ) -> Result<T, NoAnswer> {
         let (show, shown) = oneshot::channel();
         let look = move |_, simulation: &Simulation| {
-            let is_silent = simulation.is_silent(&device);
+            // One that was removed has nobody left to answer.
+            let mut equipment = simulation.building().equipment().iter();
+            let is_there = equipment.any(|it| it.id == device);
+            let is_silent = !is_there || simulation.is_silent(&device);
             let read = (!is_silent).then(|| read(simulation.points().readings()));
             // The client may have left in the meantime.
             drop(show.send(read.ok_or(NoAnswer::Silent)));
@@ -163,11 +178,44 @@ impl Network {
         let outcome = answered.await.map_err(|_| NotWritten::Ended)?;
         outcome.map_err(NotWritten::Refused)
     }
+
+    /// The devices that are in the building now. `None` when the clock has ended.
+    async fn devices(&self) -> Option<Vec<Device>> {
+        let (show, shown) = oneshot::channel();
+        let look = move |_, simulation: &Simulation| drop(show.send(Device::all(simulation)));
+        self.control.send(Request::Look(Box::new(look)));
+        shown.await.ok()
+    }
+}
+
+/// Where each device is on the network now, in the order of the building.
+#[derive(Clone, Debug)]
+pub struct AddressBook(watch::Receiver<Arc<[AddressList]>>);
+
+impl AddressBook {
+    pub fn now(&self) -> Arc<[AddressList]> {
+        Arc::clone(&self.0.borrow())
+    }
+
+    /// Waits until a device has come or gone since the last time, or since this was
+    /// made. `None` when the devices are not served any more.
+    pub async fn changed(&mut self) -> Option<Arc<[AddressList]>> {
+        self.0.changed().await.ok()?;
+        Some(Arc::clone(&self.0.borrow_and_update()))
+    }
+}
+
+/// A book that never changes.
+impl From<Vec<AddressList>> for AddressBook {
+    fn from(lists: Vec<AddressList>) -> Self {
+        Self(watch::channel(lists.into()).1)
+    }
 }
 
 /// The servers of all devices. They stop when this is dropped.
 pub struct Servers {
-    address_lists: Vec<AddressList>,
+    address_lists: Arc<[AddressList]>,
+    book: AddressBook,
     _runtime: Runtime,
 }
 
@@ -190,21 +238,59 @@ impl Servers {
             .enable_all()
             .build()
             .map_err(CannotServe::NoThread)?;
+        let replaced = simulation.when_replaced();
         let devices = Device::all(simulation);
         let network = Network::new(control);
-        let mut address_lists = Vec::new();
+        let mut serving = Vec::new();
         for protocol in protocols {
-            address_lists.extend(protocol.serve(&devices, &network, &runtime)?);
+            serving.push(protocol.serve(&devices, &network, runtime.handle())?);
         }
+        let address_lists = follow_all(&mut serving, &devices);
+        let (write, read) = watch::channel(Arc::clone(&address_lists));
+        runtime.spawn(follow_building(replaced, network, serving, write));
         Ok(Self {
             address_lists,
+            book: AddressBook(read),
             _runtime: runtime,
         })
     }
 
-    /// Where each device is served, and how to find its points there.
+    /// Where each device was served at the start, and how to find its points there.
     pub fn address_lists(&self) -> &[AddressList] {
         &self.address_lists
+    }
+
+    /// The same, for those who need to know it when devices come and go.
+    pub fn address_book(&self) -> AddressBook {
+        self.book.clone()
+    }
+}
+
+fn follow_all(serving: &mut [Box<dyn Serving>], devices: &[Device]) -> Arc<[AddressList]> {
+    let lists = serving.iter_mut().flat_map(|it| it.follow(devices));
+    lists.collect()
+}
+
+/// Serves the devices that come, for as long as the clock runs.
+async fn follow_building(
+    mut replaced: watch::Receiver<()>,
+    network: Network,
+    mut serving: Vec<Box<dyn Serving>>,
+    book: watch::Sender<Arc<[AddressList]>>,
+) {
+    while replaced.changed().await.is_ok() {
+        let Some(devices) = network.devices().await else {
+            return;
+        };
+        let lists = follow_all(&mut serving, &devices);
+        // Most changes of the building, such as another size, move no device.
+        book.send_if_modified(|old| {
+            let is_new = *old != lists;
+            if is_new {
+                *old = lists;
+            }
+            is_new
+        });
     }
 }
 

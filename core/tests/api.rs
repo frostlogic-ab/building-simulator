@@ -17,7 +17,7 @@ use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{Access, Actuator, Kind, PointId, PointSpec, Points, SafePosition, Sensor};
 use bsim_core::protocols::modbus::Modbus;
-use bsim_core::protocols::{Device, Protocol};
+use bsim_core::protocols::{Device, Protocol, Servers};
 use bsim_core::simulation::{self, Request, Simulation};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -334,6 +334,67 @@ fn a_client_is_told_where_each_device_is_on_the_network() {
     assert_eq!(devices, [(&unit, &json!(5021)), (&room_unit, &json!(5022))]);
     assert_eq!(network[1]["points"][0]["register"], 30001);
     assert_eq!(client.state()["silent"], json!([]));
+}
+
+#[test]
+fn a_client_is_told_the_address_of_a_device_that_is_added() {
+    let mut clock = Simulation::start(building());
+    clock.control().set_mode(Mode::Paused);
+    let servers = Servers::start(&[&Modbus::new(0)], clock.simulated(), clock.control());
+    let servers = servers.expect("the devices should be served");
+    let key = Key::new(KEY).expect("a good key");
+    let server = Server::start(clock.control(), key, servers.address_book());
+    let server = server.expect("the server should start");
+    let control = clock.control();
+    let running = thread::spawn(move || clock.run());
+
+    let mut client = Client::connect(server.port());
+    let known = client.next()["network"].clone();
+    assert_eq!(known.as_array().map(Vec::len), Some(2));
+    let network = |state: &Value| state["model"]["network"].clone();
+
+    let heater = json!({
+        "id": "heater-1",
+        "name": "Heater",
+        "type": "electric-heater",
+        "room": "room-1",
+        "position": { "x_m": 6, "y_m": 4, "z_m": 0 },
+    });
+    let add = json!({ "type": "add", "equipment": heater, "connections": [] });
+    assert_eq!(client.command(add), Ok(()));
+    let added = network(&client.state_where(|it| network(it).is_array()));
+    assert_eq!([&added[0], &added[1]], [&known[0], &known[1]]);
+    assert_eq!(added[2]["device"], "heater-1");
+    assert_eq!(added[2]["points"][0]["point"], "power");
+    // Someone who connects now is told everything at once.
+    assert_eq!(Client::connect(server.port()).next()["network"], added);
+    client.send(
+        json!({ "id": 9, "command": { "type": "export-addresses", "device": "heater-1", "format": "json" } })
+            .to_string(),
+    );
+    let file = client.next_of(&["address-file", "refused"]);
+    let file: Value = serde_json::from_str(file["text"].as_str().expect("a file")).expect("JSON");
+    assert_eq!(file, added[2]);
+
+    let moved = json!({
+        "type": "move",
+        "equipment": "heater-1",
+        "room": "room-1",
+        "position": { "x_m": 2, "y_m": 4, "z_m": 0 },
+        "rotation_deg": 90,
+    });
+    assert_eq!(client.command(moved), Ok(()));
+    let model = client.state_where(|it| it["model"].is_object())["model"].clone();
+    assert_eq!(model["equipment"][4]["position"]["x_m"], 2.0);
+    assert_eq!(model["network"], Value::Null, "nothing changed there");
+
+    assert_eq!(client.command(json!({ "type": "undo" })), Ok(()));
+    assert_eq!(client.command(json!({ "type": "undo" })), Ok(()));
+    let removed = network(&client.state_where(|it| network(it).is_array()));
+    assert_eq!(removed, known);
+
+    control.stop();
+    running.join().expect("the clock should end");
 }
 
 /// What `bsim-core addresses` prints.

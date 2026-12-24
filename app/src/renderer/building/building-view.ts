@@ -95,6 +95,7 @@ export class BuildingView {
   private shown: { key: string; model: BuildingModel; snowfall: Snowfall } | null = null
   private walls: Walls = { front: 'glass', shell: 'solid' }
   private open: Selection['kind'] | null = null
+  private isCleared = false
   private system: SystemId = 'all'
   private dim = 0
   private whole = new Box3()
@@ -142,6 +143,18 @@ export class BuildingView {
   setOpen(open: Selection['kind'] | null): void {
     this.open = open
     this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
+  /** Turns what stands in the rooms to glass, so that it hides no equipment there. */
+  setCleared(isCleared: boolean): void {
+    if (isCleared === this.isCleared) return
+    this.isCleared = isCleared
+    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
+  /** Which way equipment looks to face the user, in degrees as in the building file. */
+  get front(): number {
+    return this.turns * 90
   }
 
   /** Lets what does not belong to the system fade like glass, and dims what is outside. */
@@ -234,7 +247,7 @@ export class BuildingView {
       how(group, isThrough ? 'glass' : isOne ? 'solid' : walls.shell)
     }
     for (const group of offices.flatMap(groupsOf)) {
-      how(group, isThrough ? 'glass' : 'solid')
+      how(group, isThrough || this.isCleared ? 'glass' : 'solid')
       setFaint(group, FURNITURE_FAINT)
     }
   }

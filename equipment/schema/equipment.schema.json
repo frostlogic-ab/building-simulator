@@ -1247,7 +1247,7 @@
       ]
     },
     "Look": {
-      "description": "The 3D shape, inside and outside. The simulation does not use it.",
+      "description": "The 3D shape, inside and outside. The simulation does not use it, but equipment can only\nbe placed where its box fits in the room.",
       "type": "object",
       "properties": {
         "size": {

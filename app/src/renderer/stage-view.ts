@@ -4,6 +4,8 @@ import { EquipmentView } from './equipment/equipment-view'
 import { FlowsView } from './flows/flows-view'
 import { RoomColours } from './flows/room-colours'
 import { loadMaterials } from './scene/materials'
+import type { Place } from './placing/place'
+import { PlacingView } from './placing/placing-view'
 import { Picker } from './scene/pick'
 import { Stage } from './scene/stage'
 import type { Building } from './state/building'
@@ -11,7 +13,7 @@ import type { Store } from './state/store'
 import { html } from './ui/dom'
 import { Labels } from './ui/labels'
 import { createLookAt } from './ui/look-at'
-import { isSame, type Selection, type View } from './ui/view'
+import { isSame, type Placing, type Selection, type View } from './ui/view'
 import './stage-view.css'
 
 const WALLS: Record<string, Walls> = {
@@ -24,7 +26,8 @@ const FIRST_WALLS = 'Open front'
 /**
  * Fills `host` with the 3D stage and the building in `store`, and adds a panel to `side` to look
  * through the walls and at one thing. What the user selects there or in the picture is in `view`. The building
- * keeps out of the padding of `host`, where the bars of the app are. The canvas says which renderer
+ * keeps out of the padding of `host`, where the bars of the app are. `place` puts equipment where the
+ * user has chosen. The canvas says which renderer
  * draws in `data-renderer` as soon as the building can be seen. When 3D does not work on this
  * computer, a message says so.
  */
@@ -33,9 +36,10 @@ export async function showStage(
   store: Store,
   view: View,
   side: HTMLElement,
+  place: (placing: Placing, place: Place) => void,
 ): Promise<void> {
   try {
-    await fill(host, store, view, side)
+    await fill(host, store, view, side, place)
   } catch (error) {
     console.error('The 3D view could not start:', error)
     const problem = document.createElement('p')
@@ -46,7 +50,13 @@ export async function showStage(
   }
 }
 
-async function fill(host: HTMLElement, store: Store, view: View, side: HTMLElement): Promise<void> {
+async function fill(
+  host: HTMLElement,
+  store: Store,
+  view: View,
+  side: HTMLElement,
+  place: (placing: Placing, place: Place) => void,
+): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
   canvas.setAttribute('role', 'img')
@@ -86,6 +96,12 @@ async function fill(host: HTMLElement, store: Store, view: View, side: HTMLEleme
     choose: (selection) => {
       view.selected = selection
     },
+    isOff: () => view.placing !== null,
+  })
+  const placing = new PlacingView(stage, materials, canvas, view, {
+    building: () => store.building,
+    front: () => rooms.front,
+    place,
   })
   const labels = new Labels(stage.rig.camera, {
     building: () => store.building,
@@ -103,7 +119,7 @@ async function fill(host: HTMLElement, store: Store, view: View, side: HTMLEleme
     },
   })
   const descriptions = [equipment.description, flows.description]
-  canvas.after(picker.element, labels.element, ...descriptions)
+  canvas.after(picker.element, labels.element, placing.element, ...descriptions)
   canvas.setAttribute('aria-describedby', descriptions.map(({ id }) => id).join(' '))
   side.append(panel)
 
@@ -121,6 +137,7 @@ async function fill(host: HTMLElement, store: Store, view: View, side: HTMLEleme
   new ResizeObserver(keepRoomForPanels).observe(host)
 
   let followed = view.selected
+  let isPlacing = false
   const highlight = () => {
     const { selected, system } = view
     const unit = selected?.kind === 'equipment' ? selected.id : null
@@ -136,13 +153,18 @@ async function fill(host: HTMLElement, store: Store, view: View, side: HTMLEleme
   view.subscribe(() => {
     highlight()
     const { selected } = view
-    if (isSame(selected, followed)) return
+    const wasPlacing = isPlacing
+    isPlacing = view.placing !== null
+    if (isSame(selected, followed) && isPlacing === wasPlacing) return
+    const isNew = !isSame(selected, followed)
     followed = selected
     // Equipment in a room hangs or stands there, so its room stays.
     const isInRoom = equipment.targets.some((it) => isSame(it, selected) && it.room !== undefined)
-    rooms.setOpen(isInRoom ? 'room' : (selected?.kind ?? null))
+    // The floors must be seen to choose a place on one.
+    rooms.setOpen(isInRoom || isPlacing ? 'room' : (selected?.kind ?? null))
+    rooms.setCleared(isInRoom)
     equipment.select(selected?.kind === 'equipment' ? selected.id : null)
-    lookAt(selected)
+    if (isNew) lookAt(selected)
   })
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented) view.selected = null

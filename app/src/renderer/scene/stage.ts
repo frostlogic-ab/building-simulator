@@ -108,6 +108,16 @@ export class Stage {
   }
 
   /**
+   * Adds something that only helps the user, such as the place for new equipment. It throws no
+   * shadow and never fades. Its shaders are made here, and then it is hidden.
+   */
+  addGuide(object: Object3D): void {
+    this.scene.add(object)
+    this.makeShaders()
+    object.visible = false
+  }
+
+  /**
    * Adds something that is drawn over the scene with exactly the colours of its materials, whatever
    * the light. Its shaders are made here too. It hides behind solid things only if its materials
    * look at `depth`.

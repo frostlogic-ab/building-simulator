@@ -45,7 +45,8 @@ const ALL_CHANGES = 200
 const createBody = (role: 'region' | 'tabpanel') =>
   html('div', { class: 'body', role, tabindex: '0' })
 
-export function createBuildingPage(changer: Changes): Page {
+/** `missed` has what the BMS looks for in vain. */
+export function createBuildingPage(changer: Changes, missed: Tab): Page {
   const rooms = html('dd')
   const outdoors = html('dd')
   const changes = html('ol')
@@ -63,6 +64,7 @@ export function createBuildingPage(changer: Changes): Page {
       html('div', {}, html('dt', {}, 'Rooms'), rooms),
       html('div', {}, html('dt', {}, 'Outdoors'), outdoors),
     ),
+    ...missed.elements,
     switches.element,
     weather.element,
     html('section', { class: 'activity' }, html('h3', {}, 'Activity'), changes, none, more),
@@ -102,6 +104,7 @@ export function createBuildingPage(changer: Changes): Page {
       const words = buildingInWords(building)
       setText(rooms, words.rooms)
       setText(outdoors, words.outdoors)
+      missed.update(building)
       switches.update(building, buildingSwitches(building))
       weather.update(building, conditions(building))
       setText(credit, weatherCredit(building))
@@ -159,13 +162,14 @@ export function createRoomPage(id: string, trends: Trends, select: Select, chang
   }
 }
 
-/** `network` is the tab that says how to reach it over the network. */
+/** `network` is the tab that says how to reach it over the network. `place` moves and removes it. */
 export function createEquipmentPage(
   id: string,
   trends: Trends,
   select: Select,
   changer: Changes,
   network: Tab,
+  place: Tab,
 ): Page {
   const light = html('i', { 'aria-hidden': 'true' })
   const statusText = html('span')
@@ -173,7 +177,7 @@ export function createEquipmentPage(
 
   const body = createBody('tabpanel')
   body.id = 'details-body'
-  const live = createLiveTab(id, trends, select, changer)
+  const live = createLiveTab(id, trends, select, changer, place)
   const how = createHowTab(id)
   const tabs = [
     { name: 'Live', content: live },
@@ -230,7 +234,13 @@ export function createEquipmentPage(
   }
 }
 
-function createLiveTab(id: string, trends: Trends, select: Select, changer: Changes): Tab {
+function createLiveTab(
+  id: string,
+  trends: Trends,
+  select: Select,
+  changer: Changes,
+  actions: Tab,
+): Tab {
   const chart = createTrendBox(trends)
   const lines = html('tbody')
   const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
@@ -255,8 +265,17 @@ function createLiveTab(id: string, trends: Trends, select: Select, changer: Chan
   const place = html('div', { class: 'list' }, link.element)
 
   return {
-    elements: [chart.element, controls.element, table, facts.element, nothing, place],
+    elements: [
+      chart.element,
+      controls.element,
+      ...actions.elements,
+      table,
+      facts.element,
+      nothing,
+      place,
+    ],
     update: (building) => {
+      actions.update(building)
       const words = equipmentInWords(building, id)
       if (!words) return
       chart.update(building, trendOf(building, id), words.name)
