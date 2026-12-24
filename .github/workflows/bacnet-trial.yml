@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [macos-latest, macos-15]
     env:
       MINUTES: ${{ inputs.minutes || 60 }}
     steps:
