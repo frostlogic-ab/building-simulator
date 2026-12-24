@@ -20,7 +20,7 @@ use crate::physics::balance::{HeatReport, Side};
 use crate::physics::heat_source::SupplyCurve;
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
-use crate::physics::network::{Branch, BranchId};
+use crate::physics::network::{Branch, BranchId, Passing};
 use crate::physics::plate_exchanger::PlateExchanger;
 use crate::physics::radiator::Radiator;
 use crate::physics::refrigerant;
@@ -704,6 +704,16 @@ impl Plant {
     /// The refrigerant circuits, with the state in every place.
     pub fn refrigerant_circuits(&self) -> &[refrigerant::Circuit] {
         self.refrigeration.circuits()
+    }
+
+    /// What passed through every duct, and every way of air through a part.
+    pub fn air_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
+        self.air_heat.passing()
+    }
+
+    /// What passed through every pipe, and every way of water through a part.
+    pub fn water_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
+        self.water.passing()
     }
 
     /// One report for each part that holds or moves heat, and one for the air that

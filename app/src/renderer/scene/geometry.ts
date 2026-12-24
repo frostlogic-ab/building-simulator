@@ -30,6 +30,8 @@ export const sphere = (radius: number, segments = 24) =>
 export const torus = (radius: number, thickness: number) =>
   new TorusGeometry(radius, thickness, 10, 36)
 
+const NOWHERE: Point = [0, 0, 0]
+
 const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
 
 const between = (a: Point, b: Point, t: number): Point => [
@@ -37,6 +39,27 @@ const between = (a: Point, b: Point, t: number): Point => [
   a[1] + (b[1] - a[1]) * t,
   a[2] + (b[2] - a[2]) * t,
 ]
+
+export const lengthOf = (line: readonly Point[]): number =>
+  line.reduce((sum, point, i) => sum + distance(line[i - 1] ?? point, point), 0)
+
+/** So many points along the line, all as far from each other. */
+export function spacedEvenly(line: readonly Point[], count: number): Point[] {
+  const step = lengthOf(line) / (count - 1)
+  let [next, passed] = [1, 0]
+  return Array.from({ length: count }, (_, i) => {
+    for (;;) {
+      const [from, to] = [line[next - 1], line[next]]
+      if (!from || !to) return line[line.length - 1] ?? NOWHERE
+      const piece = distance(from, to)
+      if (passed + piece >= i * step || next === line.length - 1) {
+        return piece === 0 ? to : between(from, to, Math.min(1, (i * step - passed) / piece))
+      }
+      passed += piece
+      next += 1
+    }
+  })
+}
 
 const STEPS_PER_CORNER = 8
 
@@ -178,8 +201,6 @@ export function duct(
   ]
   return sweep(roundCorners(route, bend), rims)
 }
-
-const NOWHERE: Point = [0, 0, 0]
 
 const placement = (position: Point, rotation: Point): Matrix4 =>
   new Matrix4().compose(

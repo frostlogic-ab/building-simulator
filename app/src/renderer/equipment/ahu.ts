@@ -2,7 +2,7 @@ import { Group } from 'three/webgpu'
 import type { Equipment, Position } from '../../shared/api'
 import { cylinder, Parts, pipe, type Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
-import { type EquipmentModel, type PlacedPart, type Port, standInPlace } from './model'
+import { type EquipmentModel, type PlacedPart, type Port, standInPlace, type Way } from './model'
 import { partNamed } from './parts'
 import { insideOf } from './parts/casing'
 import type { Extent, Part } from './parts/part'
@@ -103,11 +103,11 @@ export function createAhu(
     put({ ...shape, made: make(shape, room, doors) }, isCasing ? [0, at[1], 0] : at)
   }
 
-  const ports = {
-    ...airPorts(placed, streams, length),
-    ...addWaterPipes(object, placed, type, outside.width / 2, materials),
-  }
-  return standInPlace(equipment, type, object, placed, ports)
+  const water = addWaterPipes(object, placed, type, outside.width / 2, materials)
+  const ports = { ...airPorts(placed, streams, length), ...water.ports }
+  const radius = Math.min(inside.deck, inside.width) * 0.4
+  const ways = { ...airWays(placed, streams, type, ports, radius), ...water.ways }
+  return standInPlace(equipment, type, object, placed, ports, ways)
 }
 
 /** Follows the air from each connection through the body. */
@@ -232,6 +232,44 @@ function airPorts(
   return ports
 }
 
+/** The air through each part. Between two parts it goes over from the way of one to the next. */
+function airWays(
+  placed: readonly PlacedPart[],
+  streams: readonly Stream[],
+  { body }: EquipmentType,
+  ports: Readonly<Record<string, Port>>,
+  radius: number,
+): Record<string, Way> {
+  const ways: Record<string, Way> = {}
+  for (const { enters, leaves, parts } of streams) {
+    const [start, end] = [ports[enters]?.at, ports[leaves]?.at]
+    if (!start || !end) continue
+    const middles = parts.map(
+      (id) =>
+        placed.find(({ part, shape }) => part === id && shape !== 'gauge')?.made.object.position
+          .x ?? start[0],
+    )
+    let place = enters
+    let from = start[0]
+    parts.forEach((id, i) => {
+      const [here, next] = [middles[i] ?? from, middles[i + 1]]
+      const to = next === undefined ? end[0] : (here + next) / 2
+      const paths = Object.entries(body.find((it) => it.id === id)?.paths ?? {})
+      const [name, path] = paths.find(([, it]) => it?.from === place) ?? []
+      if (name && path) {
+        const route: Point[] = [
+          [from, start[1], 0],
+          [to, start[1], 0],
+        ]
+        ways[`${id}/${name}`] = { medium: 'air', route, radius, bend: 0, isOpen: true }
+        place = path.to
+      }
+      from = to
+    })
+  }
+  return ways
+}
+
 /** Joins the coil to its valve, and brings the pipes to the front of the unit. */
 function addWaterPipes(
   object: Group,
@@ -239,10 +277,10 @@ function addWaterPipes(
   { connections, body }: EquipmentType,
   front: number,
   materials: Materials,
-): Record<string, Port> {
+): { ports: Record<string, Port>; ways: Record<string, Way> } {
   const [coil, valve] = ['coil', 'valve'].map((name) => placed.find((it) => it.shape === name))
   const [inlet, outlet] = [coil?.made.ports['inlet'], coil?.made.ports['outlet']]
-  if (!coil || !valve || !inlet || !outlet) return {}
+  if (!coil || !valve || !inlet || !outlet) return { ports: {}, ways: {} }
   const from = coil.made.object.position
   const { object: valveObject, extent } = valve.made
   const { z } = valveObject.position
@@ -258,14 +296,15 @@ function addWaterPipes(
       [px, py, z],
       [px, up, z],
     ]
-    pipes.add('copper', pipe(route, PIPE_RADIUS, 0.04, 16))
+    pipes.add('cutCopper', pipe(route, PIPE_RADIUS, 0.04, 16))
     // The ring where it goes through the door
     pipes.add('brass', cylinder(PIPE_RADIUS * 2.1, 0.008, 28), [px, py, front + 0.004], ALONG_Z)
     pipes.add('black', cylinder(PIPE_RADIUS * 2.6, 0.004, 28), [px, py, front + 0.001], ALONG_Z)
-    return [px, up, z] as const
+    return route
   }
-  goOut(inlet, top - extent.height)
-  const back = goOut(outlet, top)
+  const [below, toCoil] = [top - extent.height, goOut(inlet, top - extent.height)]
+  const fromCoil = goOut(outlet, top)
+  const back: Point = fromCoil.at(-1) ?? [from.x + outlet[0], top, z]
   const group = pipes.build(materials)
   group.name = 'pipes'
   object.add(group)
@@ -278,5 +317,29 @@ function addWaterPipes(
   const [supply, back0] = [connected(valve.part, 'from'), connected(coil.part, 'to')]
   if (supply) ports[supply] = { at: [valveObject.position.x, top, z], towards: [0, 1, 0] }
   if (back0) ports[back0] = { at: back, towards: [0, 1, 0] }
-  return ports
+
+  const x = valveObject.position.x
+  const water = { medium: 'water', radius: PIPE_RADIUS, isOpen: false } as const
+  // Through the tubes behind the header: to the back, and lower down to the front again.
+  const deep = from.z - coil.made.extent.width * 0.35
+  const throughFins: Point[] = [
+    [from.x, from.y + inlet[1], deep],
+    [from.x, from.y + outlet[1], deep],
+  ]
+  const ways: Record<string, Way> = {
+    [`${valve.part ?? ''}/water`]: {
+      ...water,
+      route: [
+        [x, top, z],
+        [x, below, z],
+      ],
+      bend: 0,
+    },
+    [`${coil.part ?? ''}/water`]: {
+      ...water,
+      route: [...toCoil.toReversed(), ...throughFins, ...fromCoil],
+      bend: 0.04,
+    },
+  }
+  return { ports, ways }
 }

@@ -16,6 +16,7 @@ use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, OUTDOOR};
 use crate::outdoors::{OUTDOOR_TEMPERATURE, Outdoors};
 use crate::physics::balance::{Balanced, HeatReport};
+use crate::physics::network::{BranchId, Passing};
 use crate::physics::refrigerant::Circuit;
 use crate::physics::weather;
 use crate::points::{Change, Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What};
@@ -200,6 +201,16 @@ impl Simulation {
     /// The refrigerant circuits, with the true state in every place.
     pub fn refrigerant_circuits(&self) -> &[Circuit] {
         self.plant.as_ref().map_or(&[], Plant::refrigerant_circuits)
+    }
+
+    /// The air that truly passed through every duct, and every way through a part.
+    pub fn air_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
+        self.plant.iter().flat_map(Plant::air_passing)
+    }
+
+    /// The water that truly passed through every pipe, and every way through a part.
+    pub fn water_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
+        self.plant.iter().flat_map(Plant::water_passing)
     }
 
     /// The programs of your own that are the controllers of equipment, by its id.

@@ -349,6 +349,19 @@ export type Faces =
 /** What kind of file. */
 export type FileFormat = 'csv' | 'json'
 
+/**
+ * The air or the water that passes a duct, a pipe or a part, for the 3D view. It is
+ * what is true. The network sees only what sensors measure.
+ */
+export type Flow = {
+  /** l/s in the normal direction. Below zero, it goes the other way. */
+  flow: number
+  /** °C where it starts in the normal direction. */
+  start: number
+  /** °C where it ends in the normal direction. */
+  end: number
+}
+
 /** The frame around the glass. */
 export type Frame = {
   /** Share of the window area that is frame. */
@@ -777,6 +790,15 @@ export type State = {
    * state has every point.
    */
   points: Record<string, PointValues>
+  /**
+   * The air and the water in every duct and pipe, and in every way through a part
+   * of the equipment. Only what changed is here, and it is left out when nothing
+   * did. The first state has all of them, and so has one with changes of the model.
+   *
+   * A duct or a pipe has the id of its connection. A way through a part is named
+   * by the equipment, the part and the path, for example `ahu-1/coil/water`.
+   */
+  flows?: Record<string, Flow>
   /**
    * All refrigerant circuits, if anything in them changed. It is left out when
    * nothing did, and when there are none.

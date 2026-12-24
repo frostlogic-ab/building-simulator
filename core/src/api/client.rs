@@ -18,13 +18,14 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
-    ClientMessage, ClockMode, Command, FileFormat, Model, PointInfo, Program, RefrigerantCircuit,
-    ServerMessage, State, WeatherNow,
+    ClientMessage, ClockMode, Command, FileFormat, Flow, Model, PointInfo, Program,
+    RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
 use crate::model::{Building, Id};
+use crate::physics::network::BranchId;
 use crate::points::{Activity, PointId, Sender, Values};
 use crate::protocols::{AddressList, write_csv, write_json};
 use crate::simulation::{self, Request, Simulation};
@@ -222,6 +223,7 @@ struct Told {
     model: Model,
     /// In the order of the points in the model.
     values: Vec<Values>,
+    flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// How much of the activity list.
     activity: usize,
@@ -239,6 +241,7 @@ struct Picture {
     /// In the order of the points.
     values: Vec<Values>,
     weather: WeatherNow,
+    flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<(Id, link::Status)>,
     can_undo: bool,
@@ -274,6 +277,7 @@ impl Follower {
                         building: picture.building,
                         model,
                         values: Vec::new(),
+                        flows: Vec::new(),
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
                         output: BTreeMap::new(),
@@ -285,6 +289,7 @@ impl Follower {
                     told.model = model;
                     // Every point may have moved in the list, so tell them all.
                     told.values.clear();
+                    told.flows.clear();
                 }
             }
         }
@@ -296,6 +301,12 @@ impl Follower {
             .map(|(_, (point, &values))| (point.id.clone(), values.into()))
             .collect();
         told.values = picture.values;
+        let flows = picture.flows.iter().enumerate();
+        let flows: BTreeMap<_, _> = flows
+            .filter(|&(i, it)| told.flows.get(i) != Some(it))
+            .map(|(_, (id, flow))| (id.to_string(), *flow))
+            .collect();
+        told.flows = picture.flows;
         let circuits = picture.refrigerant_circuits;
         let circuits = (circuits != told.refrigerant_circuits).then(|| {
             told.refrigerant_circuits.clone_from(&circuits);
@@ -322,6 +333,7 @@ impl Follower {
             silent: picture.silent,
             model: changes,
             points,
+            flows: (!flows.is_empty()).then_some(flows),
             refrigerant_circuits: circuits,
             activity: picture.activity.into_iter().map(Into::into).collect(),
         })));
@@ -364,6 +376,10 @@ impl Picture {
             let status = program.status.clone()?;
             Some((id.clone(), status))
         });
+        let air = simulation.air_passing();
+        let air = air.map(|(id, passing)| (id.clone(), Flow::of_air(passing)));
+        let water = simulation.water_passing();
+        let water = water.map(|(id, passing)| (id.clone(), Flow::of_water(passing)));
         let devices = simulation.building().equipment().iter().map(|it| &it.id);
         let silent = devices.filter(|id| simulation.is_silent(id));
         Self {
@@ -372,6 +388,7 @@ impl Picture {
             points: (!is_known).then(|| infos().collect()),
             values: points.iter().map(|(_, _, values)| values).collect(),
             weather: WeatherNow::new(simulation.building(), simulation.outdoors()),
+            flows: air.chain(water).collect(),
             refrigerant_circuits: simulation
                 .refrigerant_circuits()
                 .iter()
