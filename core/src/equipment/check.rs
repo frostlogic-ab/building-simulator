@@ -3,19 +3,21 @@
 //! except when its sizes together ask for the impossible.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
 
 use garde::Validate;
 
 use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
-    Actuator, Controller, EquipmentType, Function, Given, Measures, Motor, MovedBy, Part, Point,
-    SafePosition,
+    Actuator, Controller, EquipmentType, Function, Given, Measures, ModbusServer, Motor, MovedBy,
+    OwnServer, Part, Point, SafePosition,
 };
 use super::parts::PartType;
 use crate::clock::STEP;
 use crate::model::connection::Medium;
 use crate::model::values::{Value, ValueKind, ValueSpec};
 use crate::model::{Id, Problem, check_quantity};
+use crate::protocols::Table;
 
 pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
     let mut check = Check {
@@ -31,6 +33,7 @@ pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
     check.sensors();
     check.actuators();
     check.points();
+    check.network();
     check.controller();
     check.look();
     check.problems
@@ -486,6 +489,76 @@ impl<'a> Check<'a> {
             };
             if let Some(message) = message {
                 self.report(point_field(index, point, "id"), message);
+            }
+        }
+    }
+
+    /// Whoever reads the address list must be able to trust it, because the simulator
+    /// cannot see what the server of a program really has.
+    fn network(&mut self) {
+        let it = self.it;
+        let Some(server) = it.network.own() else {
+            return;
+        };
+        if it.program().is_none() {
+            let message = "only a program can answer on the network by itself, so \"controller\" \
+                           must have a \"program\"";
+            self.report("network.own", message);
+        }
+        if !it.points.is_empty() {
+            let message = "must be empty, because the program answers on the network. List what it \
+                           offers in \"network\"";
+            self.report("points", message);
+        }
+        match server {
+            OwnServer::ModbusTcp(server) => self.modbus_server(server),
+        }
+    }
+
+    fn modbus_server(&mut self, server: &'a ModbusServer) {
+        const FIELD: &str = "network.own.modbus-tcp";
+        if *server.address.ip() != Ipv4Addr::LOCALHOST || server.address.port() == 0 {
+            let message = "must be a port on this computer, such as \"127.0.0.1:5101\"";
+            self.report(format!("{FIELD}.address"), message);
+        }
+        let list = format!("{FIELD}.points");
+        if server.points.is_empty() {
+            self.report(&list, "must have at least one point");
+        }
+        self.unique(&list, "id", server.points.iter().map(|it| &it.id));
+        let mut used = BTreeSet::new();
+        for (index, point) in server.points.iter().enumerate() {
+            let field = format!("{list}[{index}]");
+            if !used.insert((point.table == Table::Holding, point.address)) {
+                let message = format!(
+                    "the {} register {} is already used by another point",
+                    point.table, point.address
+                );
+                self.report(format!("{field}.address"), message);
+            }
+            if point.writable && point.table == Table::Input {
+                let message = "an input register can only be read. Use \"holding\" for the table";
+                self.report(format!("{field}.writable"), message);
+            }
+            self.range(format!("{field}.kind.number"), &point.kind);
+            let scale = point.scale;
+            let message = match &point.kind {
+                _ if !(scale.is_finite() && scale > 0.0) => Some("must be more than 0".to_owned()),
+                ValueKind::Switch => {
+                    (scale != 1.0).then(|| "a switch is 0 or 1, so it has no scale".to_owned())
+                }
+                ValueKind::Number { min, max, .. } => {
+                    let fits = |value: &f64| {
+                        let register = (value / scale).round();
+                        (f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&register)
+                    };
+                    (!fits(min) || !fits(max)).then(|| {
+                        format!("{min} to {max} does not fit in 16 bits with a sign at this scale")
+                    })
+                }
+            };
+            if let Some(message) = message {
+                self.report(format!("{field}.scale"), message);
             }
         }
     }

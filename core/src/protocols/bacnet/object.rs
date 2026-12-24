@@ -58,13 +58,12 @@ impl Object {
             _ => "multi-state-value",
         };
         let instance = self.instance;
-        PointAddress::new(
-            &self.point,
-            Place::Object {
-                object_type,
-                instance,
-            },
-        )
+        let place = Place::Object {
+            object_type,
+            instance,
+        };
+        let DevicePoint { id, kind, access } = &self.point;
+        PointAddress::new(&id.point, *access, kind, place)
     }
 }
 

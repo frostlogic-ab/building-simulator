@@ -16,7 +16,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -41,19 +41,43 @@ const languages = {
   },
 }
 const both = Object.keys(languages)
+// The one in Python, which is a Modbus server too.
+const MODBUS = 'Python with Modbus'
+languages[MODBUS] = {
+  folder: 'python/smart_heater_modbus/smart-heater-modbus',
+  command: (folder) => [python, join(folder, 'smart_heater.py')],
+}
+/** Where it listens in this test. A building of the person who runs this may have the usual port. */
+let modbusPort
 
 let work
-before(() => {
+before(async () => {
   assert.ok(existsSync(core), 'Run `cargo build -p bsim-core` first.')
   work = mkdtempSync(join(tmpdir(), 'bsim-examples-'))
   for (const { folder } of Object.values(languages)) {
     cpSync(join(import.meta.dirname, folder), join(work, basename(folder)), { recursive: true })
   }
-  const file = join(work, 'smart-heater-python/equipment.json')
-  writeFileSync(file, readFileSync(file, 'utf8').replace('"python"', JSON.stringify(python)))
+  modbusPort = await freePort()
+  for (const file of [
+    'smart-heater-python/equipment.json',
+    'smart-heater-modbus/equipment.json',
+    'smart-heater-modbus/smart_heater.py',
+  ]) {
+    const path = join(work, file)
+    const text = readFileSync(path, 'utf8').replace('"python"', JSON.stringify(python))
+    writeFileSync(path, text.replace('5101', String(modbusPort)))
+  }
   buildC(join(work, 'smart-heater-c'))
 })
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 10 }))
+
+async function freePort() {
+  const server = createServer()
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  await new Promise((resolve) => server.close(resolve))
+  return port
+}
 
 function buildC(cwd) {
   let command = 'cc -o smart_heater smart_heater.c'
@@ -114,7 +138,10 @@ async function runInBuilding(language) {
   })
 }
 
-/** Plays the simulator: starts the program, sends it `messages`, and gives its answers. */
+/**
+ * Plays the simulator: starts the program, sends it `messages`, and gives its answers. A message can
+ * also be a function, which is called when it is its turn.
+ */
 async function answersOf(language, messages) {
   const server = createServer()
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -137,6 +164,10 @@ async function answersOf(language, messages) {
     const lines = createInterface(socket)[Symbol.asyncIterator]()
     const answers = []
     for (const message of messages) {
+      if (typeof message === 'function') {
+        await message()
+        continue
+      }
       socket.write(`${JSON.stringify(message)}\n`)
       if (message.type === 'error') continue
       const { value, done } = await lines.next()
@@ -163,8 +194,9 @@ function assertSame(commands, others) {
 describe('in a building', { timeout: 120_000 }, () => {
   let runs
   before(async () => {
-    const all = await Promise.all(both.map(runInBuilding))
-    runs = Object.fromEntries(both.map((language, index) => [language, all[index]]))
+    const names = [...both, MODBUS]
+    const all = await Promise.all(names.map(runInBuilding))
+    runs = Object.fromEntries(names.map((language, index) => [language, all[index]]))
   })
 
   for (const language of both) {
@@ -180,9 +212,10 @@ describe('in a building', { timeout: 120_000 }, () => {
     })
   }
 
-  test('both give the same commands all day', () => {
+  test('all give the same commands all day', () => {
     const commands = (language) => runs[language].map((row) => row.heater)
     assertSame(commands('C'), commands('Python'))
+    assertSame(commands(MODBUS), commands('Python'))
   })
 })
 
@@ -223,4 +256,85 @@ test('both give the same commands for the same inputs', { timeout: 30_000 }, asy
   // It has been at both ends and between them, and a reset makes it forget.
   assert.ok(first.includes(0) && first.includes(100) && first.some((it) => it > 1 && it < 99))
   assert.deepEqual(first.slice(steps.length), first.slice(0, again.length))
+})
+
+test('the two in Python have the same helper', () => {
+  const read = (language) =>
+    readFileSync(join(import.meta.dirname, languages[language].folder, 'equipment_link.py'), 'utf8')
+  assert.equal(read(MODBUS), read('Python'))
+})
+
+/** Sends one request to the program with Modbus, and gives the answer. Both are in hex. */
+async function ask(request) {
+  const data = Buffer.from(request.replaceAll(' ', ''), 'hex')
+  const head = Buffer.from([0x12, 0x34, 0, 0, 0, data.length + 1, 9])
+  const socket = connect(modbusPort, '127.0.0.1')
+  // In two parts, as a network may deliver it.
+  socket.write(head)
+  setTimeout(() => socket.write(data), 20)
+  let answer = Buffer.alloc(0)
+  for await (const part of socket) {
+    answer = Buffer.concat([answer, part])
+    if (answer.length >= 6 && answer.length >= 6 + answer.readUInt16BE(4)) break
+  }
+  assert.equal(answer.subarray(0, 5).toString('hex'), '1234000000')
+  assert.equal(answer[6], 9)
+  return answer
+    .subarray(7)
+    .toString('hex')
+    .replace(/..(?=.)/g, '$& ')
+}
+
+test('the Modbus server gives and takes registers', { timeout: 30_000 }, async () => {
+  const step = (room) => ({
+    type: 'step',
+    time_ms: Date.UTC(2026, 0, 12),
+    sensors: { power: 0.41, 'room-temperature': room },
+    positions: {},
+  })
+  const answers = async (expected) => {
+    for (const [request, answer] of expected) {
+      assert.equal(await ask(request), answer, `the answer to ${request}`)
+    }
+  }
+  const messages = [
+    { type: 'hello', version: 1, equipment: 'heater-1', step_s: 1, sensors: [], actuators: [] },
+    step(21),
+    () =>
+      answers([
+        // 21.0 °C, 0.41 kW and 0 %, and the setpoint of 21.0 °C.
+        ['04 0000 0003', '04 06 00 d2 00 29 00 00'],
+        ['03 0000 0001', '03 02 00 d2'],
+        // 25.0 °C, and then 26.0 °C with the function for several registers.
+        ['06 0000 00fa', '06 00 00 00 fa'],
+        ['03 0000 0001', '03 02 00 fa'],
+        ['10 0000 0001 02 0104', '10 00 00 00 01'],
+        ['03 0000 0001', '03 02 01 04'],
+        // Below the range, above it, below zero, and in a register that is not there.
+        ['06 0000 0031', '86 03'],
+        ['06 0000 012d', '86 03'],
+        ['06 0000 ffff', '86 03'],
+        ['06 0001 00d2', '86 02'],
+        ['10 0000 0002 04 00d2 00d2', '90 02'],
+        ['04 0002 0002', '84 02'],
+        // No register, more than there is data for, and a function that it does not have.
+        ['03 0000 0000', '83 03'],
+        ['10 0000 0001 02 01', '90 03'],
+        ['01 0000 0001', '81 01'],
+      ]),
+    step(21),
+    // Nothing of what was refused is there. The heater is at 100 %.
+    () =>
+      answers([
+        ['03 0000 0001', '03 02 01 04'],
+        ['04 0002 0001', '04 02 03 e8'],
+      ]),
+    { type: 'stop' },
+  ]
+  const { answers: said, errors } = await answersOf(MODBUS, messages)
+  assert.deepEqual(
+    said.filter((it) => it.type === 'commands').map((it) => it.actuators.heater),
+    [0, 100],
+  )
+  assert.equal(errors, '')
 })

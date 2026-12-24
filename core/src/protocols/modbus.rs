@@ -23,8 +23,11 @@
 //!
 //! The unit number in a request is not looked at, because there is one device
 //! behind each port.
+//!
+//! A device whose own program is a Modbus server gets no port here, and nobody else gets
+//! the one of that program. Its address list is what its type says.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener as StdListener};
 use std::ops::{Range, RangeInclusive};
@@ -37,7 +40,9 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
+use tokio::task::AbortHandle;
 use tokio::time;
+use tokio_modbus::client::{Client as _, tcp};
 use tokio_modbus::server::Service;
 use tokio_modbus::server::tcp::Server;
 use tokio_modbus::{ExceptionCode, Request, Response};
@@ -46,12 +51,17 @@ use super::{
     AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, Place,
     PointAddress, Protocol, Serving, Table, shown,
 };
+use crate::equipment::description::{ModbusPoint, ModbusServer, OwnServer};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
 use crate::points::{Access, Readings, Refused};
 
 /// The port of the first device. The others follow.
 pub const FIRST_PORT: u16 = 5021;
+
+/// What address lists call the protocol, and the way that a register is read.
+const PROTOCOL: &str = "modbus-tcp";
+const DATA_TYPE: &str = "int16";
 
 /// How many registers one request can read, and how many it can write. The
 /// protocol sets these.
@@ -71,10 +81,49 @@ impl Modbus {
         Self { first_port }
     }
 
-    /// The port of each device, in the order in which they come.
-    fn ports(self) -> impl Iterator<Item = u16> {
+    /// The port of each device that the simulator answers for, in the order in which they
+    /// come. Those in `taken` are left out.
+    fn ports(self, taken: &BTreeSet<u16>) -> impl Iterator<Item = u16> {
         let step = u16::from(self.first_port != 0);
-        (0..=u16::MAX).map(move |i| self.first_port.saturating_add(i * step))
+        let ports = (0..=u16::MAX).map(move |i| self.first_port.saturating_add(i * step));
+        ports.filter(|it| !taken.contains(it))
+    }
+}
+
+/// Where the program of this device listens, if it is a Modbus server.
+fn own_server(device: &Device) -> Option<&ModbusServer> {
+    let OwnServer::ModbusTcp(server) = device.own_server.as_ref()?;
+    Some(server)
+}
+
+/// The ports of all programs that are Modbus servers.
+fn own_ports(devices: &[Device]) -> BTreeSet<u16> {
+    let servers = devices.iter().filter_map(own_server);
+    servers.map(|it| it.address.port()).collect()
+}
+
+fn served(devices: &[Device]) -> impl Iterator<Item = &Device> {
+    devices.iter().filter(|it| it.own_server.is_none())
+}
+
+/// Whether a Modbus server answers at this address. A refusal is an answer too. It is
+/// asked for one of its `points`, so a program that only holds the port does not count.
+pub(super) async fn answers(ModbusServer { address, points }: &ModbusServer) -> bool {
+    let Some(ModbusPoint {
+        table,
+        address: register,
+        ..
+    }) = points.first()
+    else {
+        return false;
+    };
+    let request = match table {
+        Table::Input => Request::ReadInputRegisters(*register, 1),
+        Table::Holding => Request::ReadHoldingRegisters(*register, 1),
+    };
+    match TcpStream::connect(address).await {
+        Ok(stream) => tcp::attach(stream).call(request).await.is_ok(),
+        Err(_) => false,
     }
 }
 
@@ -86,10 +135,15 @@ impl Default for Modbus {
 
 impl Protocol for Modbus {
     fn address_lists(&self, devices: &[Device]) -> Vec<AddressList> {
-        let devices = devices.iter().zip(self.ports());
-        devices
-            .map(|(device, port)| Registers::of(device).address_list(device, port))
-            .collect()
+        let taken = own_ports(devices);
+        let mut ports = self.ports(&taken);
+        let lists = devices.iter().filter_map(|device| {
+            Some(match own_server(device) {
+                Some(server) => own_address_list(device, server),
+                None => Registers::of(device).address_list(device, ports.next()?),
+            })
+        });
+        lists.collect()
     }
 
     fn serve(
@@ -103,10 +157,11 @@ impl Protocol for Modbus {
             network: network.clone(),
             runtime: runtime.clone(),
             served: BTreeMap::new(),
+            taken: own_ports(devices),
         };
         // All ports first, so that no device is served when one cannot be.
         let mut listeners = Vec::new();
-        for (device, port) in devices.iter().zip(self.ports()) {
+        for (device, port) in served(devices).zip(self.ports(&serving.taken)) {
             let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
             let cannot_listen = |error| CannotServe::CannotListen {
                 device: device.id.clone(),
@@ -134,10 +189,14 @@ struct Ports {
     network: Network,
     runtime: Handle,
     served: BTreeMap<Id, Served>,
+    /// Where programs listen themselves.
+    taken: BTreeSet<u16>,
 }
 
 struct Served {
     port: u16,
+    /// Closes the port.
+    listening: AbortHandle,
     /// Shared with the connections to it.
     registers: SharedRegisters,
 }
@@ -165,16 +224,20 @@ impl Ports {
     fn listen(&mut self, device: &Device, Listener { port, server }: Listener) {
         let registers = Arc::new(RwLock::new(Arc::new(Registers::of(device))));
         let connected = Arc::clone(&registers);
-        self.runtime
-            .spawn(run(server, connected, self.network.clone()));
-        let served = Served { port, registers };
+        let running = run(server, connected, self.network.clone());
+        let listening = self.runtime.spawn(running).abort_handle();
+        let served = Served {
+            port,
+            listening,
+            registers,
+        };
         self.served.insert(device.id.clone(), served);
     }
 
     /// A listener at the next port that no device has and no other program uses.
     fn next_free(&self) -> Option<Listener> {
         let is_taken = |port| port != 0 && self.served.values().any(|it| it.port == port);
-        let ports = self.modbus.ports().filter(|&it| !is_taken(it));
+        let ports = self.modbus.ports(&self.taken).filter(|&it| !is_taken(it));
         ports.take(TRIES).find_map(|port| {
             let listener = StdListener::bind((Ipv4Addr::LOCALHOST, port)).ok()?;
             Listener::new(listener, &self.runtime).ok()
@@ -184,8 +247,17 @@ impl Ports {
 
 impl Serving for Ports {
     fn follow(&mut self, devices: &[Device]) -> Vec<AddressList> {
+        self.taken = own_ports(devices);
         let mut address_lists = Vec::new();
         for device in devices {
+            if let Some(server) = own_server(device) {
+                // The type of the device may have been another one until now.
+                if let Some(served) = self.served.remove(&device.id) {
+                    served.listening.abort();
+                }
+                address_lists.push(own_address_list(device, server));
+                continue;
+            }
             if !self.served.contains_key(&device.id) {
                 let Some(listener) = self.next_free() else {
                     continue;
@@ -259,12 +331,54 @@ impl Registers {
         AddressList {
             device: device.id.clone(),
             name: device.name.clone(),
-            protocol: "modbus-tcp",
+            protocol: PROTOCOL,
             host: Ipv4Addr::LOCALHOST,
             port,
             device_number: None,
+            own_server: false,
             points: points.collect(),
         }
+    }
+}
+
+/// What the type of `device` says of the server in its program.
+fn own_address_list(
+    device: &Device,
+    ModbusServer { address, points }: &ModbusServer,
+) -> AddressList {
+    AddressList {
+        device: device.id.clone(),
+        name: device.name.clone(),
+        protocol: PROTOCOL,
+        host: *address.ip(),
+        port: address.port(),
+        device_number: None,
+        own_server: true,
+        points: points.iter().map(own_point_address).collect(),
+    }
+}
+
+fn own_point_address(point: &ModbusPoint) -> PointAddress {
+    let access = if point.writable {
+        Access::ReadWrite
+    } else {
+        Access::Read
+    };
+    let place = Place::Register {
+        table: point.table,
+        register: first_register(point.table) + u32::from(point.address),
+        address: point.address,
+        data_type: DATA_TYPE,
+        scale: point.scale,
+    };
+    PointAddress::new(&point.id, access, &point.kind, place)
+}
+
+/// The number that people use for the address 0 of a table.
+fn first_register(table: Table) -> u32 {
+    match table {
+        Table::Input => 30001,
+        Table::Holding => 40001,
     }
 }
 
@@ -280,18 +394,15 @@ impl Register {
     }
 
     fn point_address(&self, table: Table, address: u16) -> PointAddress {
-        let first = match table {
-            Table::Input => 30001,
-            Table::Holding => 40001,
-        };
         let place = Place::Register {
             table,
-            register: first + u32::from(address),
+            register: first_register(table) + u32::from(address),
             address,
-            data_type: "int16",
+            data_type: DATA_TYPE,
             scale: self.shifted(1.0, -self.decimals),
         };
-        PointAddress::new(&self.point, place)
+        let DevicePoint { id, kind, access } = &self.point;
+        PointAddress::new(&id.point, *access, kind, place)
     }
 
     /// `None` when the device has no such point any more.

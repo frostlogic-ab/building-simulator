@@ -26,13 +26,62 @@ A type of equipment is a folder with an `equipment.json`. Its controller has a `
 - The program runs in the equipment folder.
 - What it prints is shown in the app, in the tab **Program** of its equipment: the last 200 lines. It also goes to the standard error of the simulator.
 - A program that writes files should do that in a folder `data` in the equipment folder. See [Permission](#permission).
-- `points` can list the sensors and actuators. It cannot have setpoints or statuses, because the link does not carry them.
+- `points` can list the sensors and actuators. It cannot have setpoints or statuses, because the link does not carry them. A program that [answers on the network itself](#answer-on-the-network-yourself) can offer whatever it likes.
 
 Every type in your own [equipment folder](new-equipment.md#begin-with-a-folder-that-works) is found by itself. Give any other folder to the simulator with `--equipment`:
 
 ```
 bsim-core serve my-building --equipment my-heater
 ```
+
+## Answer on the network yourself
+
+There are two ways to be on the network, and `network` in `equipment.json` chooses one:
+
+| `network` | Who answers |
+|---|---|
+| `"simulator"`, or left out | The simulator offers the `points` over Modbus TCP. Your program needs to know nothing of networks |
+| `{ "own": … }` | Your program has a server of its own, as the real product will |
+
+With `own`, say which protocol the program speaks, where it listens, and what it offers there:
+
+```json
+"network": {
+  "own": {
+    "modbus-tcp": {
+      "address": "127.0.0.1:5101",
+      "points": [
+        {
+          "id": "setpoint",
+          "table": "holding",
+          "address": 0,
+          "kind": { "number": { "unit": "°C", "min": 5, "max": 30 } },
+          "scale": 0.1,
+          "writable": true
+        }
+      ]
+    }
+  }
+},
+"points": []
+```
+
+| Field of a point | Meaning |
+|---|---|
+| `table`, `address` | `input` or `holding`, and the number that is sent, from 0 in each table |
+| `kind` | A number with its unit and range, or `"switch"` for 0 and 1 |
+| `scale` | The value is the number in the register times this. 1 when it is left out. Each register is 16 bits with a sign |
+| `writable` | Whether a program on the network may write it. Only for `holding`, and false when it is left out |
+
+- **The simulator opens no port for it.** It gives the port to no other device either.
+- **The BMS finds it as it finds every device,** because the points are in the [address list](connect.md#find-the-addresses). The simulator cannot see what your program really has, so keep the two the same.
+- **The simulator asks for the first point once a second,** and shows in the app whether the program answers. Any answer counts, also an exception.
+- **Listen on 127.0.0.1 only.** Modbus has no password.
+- **The program must know its port itself.** A building can therefore have only one piece of equipment for each address. Copy the folder and change the port to have two.
+- **It still uses the link** for its sensors and actuators.
+- **What others write to your program is not in the activity list,** because the simulator does not see it.
+
+So far the protocol is Modbus TCP. [One of the examples](../examples/README.md#answer-on-the-network-yourself) works this way.
 
 ## Permission
 
@@ -198,7 +247,7 @@ Otherwise, nothing in the wrong answer is used, but it counts as your answer. Th
 **A dead controller** is what real hardware has when its software has failed:
 
 - Each actuator goes to its `safe_position` at its normal speed, or stays where it is, as `equipment.json` says. This is so in Hand too, because nothing is left to carry that out.
-- The device is silent on the network. Over Modbus TCP, it closes the connection without an answer. A BMS then marks it as silent.
+- The device is silent on the network. Over Modbus TCP, it closes the connection without an answer. A BMS then marks it as silent. A program that [answers by itself](#answer-on-the-network-yourself) is silent when its own server is gone.
 - Everything else in the building carries on.
 
 You can start the program again in the app. The local API has the commands `start-program`, `stop-program`, `wait-for-program` (you start it yourself) and `set-program-timing` for what the tab **Program** can do. It also shows how each program is in `programs`:

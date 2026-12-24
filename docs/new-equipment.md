@@ -82,7 +82,7 @@ Here, `return` and `supply` are in `connections`, where the pipes of the buildin
 
 ### Sensors and actuators
 
-`sensors` measure a temperature at a place, a flow through a part, the power of a part, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see.
+`sensors` measure a temperature at a place, a flow through a part, the power of a part, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
 
 - **`"protocol": "bacnet-ip"`** lets the equipment speak BACnet/IP too. Without it, it speaks Modbus TCP only.
 - **A `setpoint` or a `status` can be a choice between states:** `"kind": { "number": { "unit": "", "min": 1, "max": 3, "states": ["Off", "Auto", "Boost"] } }`. The value is then 1, 2 or 3.

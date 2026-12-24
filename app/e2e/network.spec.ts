@@ -1,10 +1,19 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { builtProgram } from '../src/main/core-process'
+import { sendToCore } from './core-commands'
 import { launchApp } from './launch'
 import { coreOf } from './programs'
 
@@ -29,6 +38,8 @@ test.beforeAll(async () => {
   app = await launchApp({
     BSIM_MODBUS_PORT: String(PORT),
     BSIM_BACNET_PORT: String(BACNET_PORT),
+    // Its own equipment and permissions are here too.
+    BSIM_USER_FOLDER: folder,
   })
   page = await app.firstWindow()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled()
@@ -134,8 +145,54 @@ test('has an example in Python that changes the setpoint', async () => {
   await expect(register(/^40001 Setpoint write 22\.5 °C$/)).toBeVisible()
 })
 
+test('says who answers for a device: the simulator, or its own program', async () => {
+  test.setTimeout(120_000)
+  const whoAnswers = () => panel().locator('dl', { hasText: 'Who answers' }).getByRole('definition')
+  await openNetwork('Room unit')
+  await expect(whoAnswers()).toHaveText('The simulator')
+
+  // The example, at a port that no other test has.
+  const NAME = 'smart-heater-modbus'
+  const equipment = join(folder, 'equipment', NAME)
+  cpSync(join(root, 'examples/python/smart_heater_modbus', NAME), equipment, { recursive: true })
+  const port = String(PORT + 1000)
+  const python = process.platform === 'win32' ? 'python' : 'python3'
+  for (const name of readdirSync(equipment)) {
+    const file = join(equipment, name)
+    if (statSync(file).isDirectory()) continue
+    const text = readFileSync(file, 'utf8').replace('5101', port).replace('"python"', `"${python}"`)
+    writeFileSync(file, text)
+  }
+  await page.getByRole('button', { name: 'Add equipment' }).click()
+  const library = page.getByRole('region', { name: 'Add equipment' })
+  await library.getByRole('button', { name: /^Smart heater \(Modbus\)/ }).click()
+  await expect(page.locator('#placing')).toBeVisible()
+  await page.keyboard.press('Enter')
+
+  // Nobody answers before its program runs.
+  const question = page.getByRole('dialog', { name: /^Start the program of/ })
+  await expect(question).toBeVisible()
+  await question.getByRole('button', { name: 'Start program' }).click()
+  await openNetwork('Smart heater (Modbus)')
+  await expect(whoAnswers()).toHaveText('Its own program')
+  await expect(panel()).toContainText(`Modbus TCP127.0.0.1:${port}`)
+  const contact = (text: string) => panel().locator('.contact').getByText(text, { exact: true })
+  await expect(contact('Answers')).toBeVisible({ timeout: 15_000 })
+  await expect(register(/^40001 Setpoint write$/)).toBeVisible()
+  await expect(panel()).toContainText('Only the program of the device knows')
+  const list = JSON.parse(await exported('This device, JSON', `${NAME}-1.json`)) as object
+  expect(list).toMatchObject({ device: `${NAME}-1`, port: Number(port), own_server: true })
+
+  await sendToCore(page, { type: 'stop-program', equipment: `${NAME}-1` })
+  await expect(contact('Silent')).toBeVisible({ timeout: 15_000 })
+  await openNetwork('Room unit')
+  await expect(whoAnswers()).toHaveText('The simulator')
+  await expect(contact('Answers')).toBeVisible()
+  await expect(register(/^40001 Setpoint write 22\.5 °C$/)).toBeVisible()
+})
+
 test('shows the traffic of the BMS, and no answer once the devices are gone', async () => {
-  await page.getByRole('button', { name: 'BMS' }).click()
+  await page.getByRole('button', { name: 'BMS', exact: true }).click()
   await bms().getByRole('tab', { name: 'Traffic' }).click()
   const lines = bms().getByRole('listitem')
   const of = (device: string) => lines.filter({ hasText: device })

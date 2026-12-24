@@ -14,13 +14,19 @@
 //! which it keeps for the rest of the run. One that is removed is silent, and has the
 //! same address again when that is undone. [`AddressBook`] says where each device is now.
 //!
+//! A device can also have a program that is a server itself, as the real product will be.
+//! Nothing here listens for it. It is in the address lists as the others are, and
+//! [`AddressBook::answers`] says whether its program is there.
+//!
 //! The servers listen on 127.0.0.1 only, because these protocols take commands
 //! from anyone who reaches them.
 
 mod address_list;
 pub mod bacnet;
 pub mod modbus;
+mod own;
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
@@ -35,7 +41,7 @@ use tokio::task;
 pub use address_list::{AddressList, Place, PointAddress, Table, write_csv, write_json};
 
 use crate::clock::Control;
-use crate::equipment::description::ProtocolName;
+use crate::equipment::description::{OwnServer, ProtocolName};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
 use crate::points::{Access, PointId, Reading, Readings, Refused, Sender};
@@ -44,10 +50,11 @@ use crate::simulation::{Command, Request, Simulation};
 /// A way to offer devices on the network.
 pub trait Protocol {
     /// How clients find each device and its points. A device that does not use
-    /// this protocol is left out.
+    /// this protocol is left out. One with a server of its own is where that says.
     fn address_lists(&self, devices: &[Device]) -> Vec<AddressList>;
 
-    /// Listens for clients of these devices on `runtime`, until that is dropped.
+    /// Listens for clients of these devices on `runtime`, until that is dropped. It opens
+    /// no port for a device with a server of its own.
     ///
     /// # Errors
     /// If one device cannot be served. Then none is.
@@ -77,6 +84,9 @@ pub struct Device {
     pub protocol: ProtocolName,
     /// In the order of the point list of its type.
     pub points: Vec<DevicePoint>,
+    /// The server in its own program, which answers in the place of the simulator. It then
+    /// has no `points` here.
+    pub own_server: Option<OwnServer>,
 }
 
 /// One point that a device offers.
@@ -88,7 +98,8 @@ pub struct DevicePoint {
 }
 
 impl Device {
-    /// Every device with points on the network, in the order of the building.
+    /// Every device with points on the network, in the order of the building. Those with a
+    /// server of their own are here too.
     pub fn all(simulation: &Simulation) -> Vec<Self> {
         let building = simulation.building();
         let readings = simulation.points().readings();
@@ -109,9 +120,11 @@ impl Device {
                 name: equipment.name.clone(),
                 protocol: equipment_type.protocol,
                 points: points.collect(),
+                own_server: equipment_type.network.own().cloned(),
             }
         });
-        devices.filter(|it| !it.points.is_empty()).collect()
+        let is_there = |it: &Self| !it.points.is_empty() || it.own_server.is_some();
+        devices.filter(is_there).collect()
     }
 }
 
@@ -167,9 +180,12 @@ impl Network {
     ) -> Result<T, NoAnswer> {
         let (show, shown) = oneshot::channel();
         let look = move |_, simulation: &Simulation| {
-            // One that was removed has nobody left to answer.
-            let mut equipment = simulation.building().equipment().iter();
-            let is_there = equipment.any(|it| it.id == device);
+            // One that was removed has nobody left to answer. For one with a server of its
+            // own, nobody here may.
+            let building = simulation.building();
+            let mut equipment = building.equipment().iter();
+            let is_there =
+                equipment.any(|it| it.id == device && building.type_of(it).network.own().is_none());
             let is_silent = !is_there || simulation.is_silent(&device);
             let read = (!is_silent).then(|| read(simulation.points().readings()));
             // The client may have left in the meantime.
@@ -242,25 +258,41 @@ impl Network {
 
 /// Where each device is on the network now, in the order of the building.
 #[derive(Clone, Debug)]
-pub struct AddressBook(watch::Receiver<Arc<[AddressList]>>);
+pub struct AddressBook {
+    lists: watch::Receiver<Arc<[AddressList]>>,
+    answering: watch::Receiver<Answering>,
+}
+
+/// Whether the program of each device with a server of its own answers.
+type Answering = BTreeMap<Id, bool>;
 
 impl AddressBook {
     pub fn now(&self) -> Arc<[AddressList]> {
-        Arc::clone(&self.0.borrow())
+        Arc::clone(&self.lists.borrow())
+    }
+
+    /// Whether the program of a device with a server of its own answered when it was last
+    /// asked. That is once a second. Nobody asks the other devices.
+    pub fn answers(&self, device: &Id) -> bool {
+        let answering = self.answering.borrow();
+        answering.get(device).copied().unwrap_or(false)
     }
 
     /// Waits until a device has come or gone since the last time, or since this was
     /// made. `None` when the devices are not served any more.
     pub async fn changed(&mut self) -> Option<Arc<[AddressList]>> {
-        self.0.changed().await.ok()?;
-        Some(Arc::clone(&self.0.borrow_and_update()))
+        self.lists.changed().await.ok()?;
+        Some(Arc::clone(&self.lists.borrow_and_update()))
     }
 }
 
 /// A book that never changes.
 impl From<Vec<AddressList>> for AddressBook {
     fn from(lists: Vec<AddressList>) -> Self {
-        Self(watch::channel(lists.into()).1)
+        Self {
+            lists: watch::channel(lists.into()).1,
+            answering: watch::channel(Answering::new()).1,
+        }
     }
 }
 
@@ -298,11 +330,14 @@ impl Servers {
             serving.push(protocol.serve(&devices, &network, runtime.handle())?);
         }
         let address_lists = follow_all(&mut serving, &devices);
-        let (write, read) = watch::channel(Arc::clone(&address_lists));
-        runtime.spawn(follow_building(replaced, network, serving, write));
+        let (write, lists) = watch::channel(Arc::clone(&address_lists));
+        let (own, own_now) = watch::channel(own::servers(&devices, &address_lists));
+        let (answer, answering) = watch::channel(Answering::new());
+        runtime.spawn(own::ask(own_now, answer));
+        runtime.spawn(follow_building(replaced, network, serving, write, own));
         Ok(Self {
             address_lists,
-            book: AddressBook(read),
+            book: AddressBook { lists, answering },
             _runtime: runtime,
         })
     }
@@ -329,6 +364,7 @@ async fn follow_building(
     network: Network,
     mut serving: Vec<Box<dyn Serving>>,
     book: watch::Sender<Arc<[AddressList]>>,
+    own: watch::Sender<Vec<own::Server>>,
 ) {
     while replaced.changed().await.is_ok() {
         let Some(devices) = network.devices().await else {
@@ -336,6 +372,12 @@ async fn follow_building(
         };
         // A protocol may have to wait until a new device is ready.
         let lists = task::block_in_place(|| follow_all(&mut serving, &devices));
+        let servers = own::servers(&devices, &lists);
+        own.send_if_modified(|old| {
+            let is_new = *old != servers;
+            *old = servers;
+            is_new
+        });
         // Most changes of the building, such as another size, move no device.
         book.send_if_modified(|old| {
             let is_new = *old != lists;

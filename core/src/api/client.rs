@@ -267,7 +267,7 @@ struct Picture {
     programs: Vec<(Id, link::Status)>,
     equipment_problems: Vec<EquipmentProblem>,
     can_undo: bool,
-    /// The devices that do not answer.
+    /// The devices with a controller that does not work.
     silent: Vec<Id>,
     /// What is new in the list.
     activity: Vec<Activity>,
@@ -345,6 +345,19 @@ impl Follower {
             circuits
         });
         told.activity += picture.activity.len();
+        // The program of a device with a server of its own answers, or does not, whatever it
+        // says over the equipment link.
+        let own_server = |id: &Id| {
+            told.network
+                .iter()
+                .any(|it| it.own_server && it.device == *id)
+        };
+        let silent = told.model.equipment.iter().map(|it| &it.id);
+        let silent = silent.filter(|&id| match own_server(id) {
+            true => !self.network.answers(id),
+            false => picture.silent.contains(id),
+        });
+        let silent = silent.cloned().collect();
         let programs = picture.programs.into_iter().map(|(equipment, status)| {
             let known = told.programs.entry(equipment.clone()).or_default();
             Program::new(equipment, status, known)
@@ -361,7 +374,7 @@ impl Follower {
             weather: picture.weather,
             programs,
             equipment_problems: picture.equipment_problems,
-            silent: picture.silent,
+            silent,
             model: changes,
             points,
             flows: (!flows.is_empty()).then_some(flows),

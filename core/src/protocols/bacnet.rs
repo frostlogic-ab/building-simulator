@@ -105,8 +105,9 @@ impl Protocol for Bacnet {
     }
 }
 
+/// The program of a device with a server of its own answers for it, and does not speak BACnet.
 fn speaks_bacnet(device: &Device) -> bool {
-    device.protocol == ProtocolName::BacnetIp
+    device.protocol == ProtocolName::BacnetIp && device.own_server.is_none()
 }
 
 fn address_list(device: &Device, number: u32, port: u16) -> AddressList {
@@ -118,6 +119,7 @@ fn address_list(device: &Device, number: u32, port: u16) -> AddressList {
         host: Ipv4Addr::LOCALHOST,
         port,
         device_number: Some(number),
+        own_server: false,
         points: objects.iter().map(Object::address).collect(),
     }
 }

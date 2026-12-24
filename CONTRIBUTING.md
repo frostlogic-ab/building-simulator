@@ -216,6 +216,7 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 - **`rusty-bacnet` is pinned to one version.** Run [its trial](docs/trials/bacnet-trial.md) again before you take another one.
 - **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` runs one against `templates/office`.
 - **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
+- **A program can answer in place of the simulator,** with `network` in its `equipment.json`. The device then has an `own_server`, and no port is opened for it. For a new protocol, add its server to `OwnServer` in `core/src/equipment/description.rs`. The compiler then says what is missing: its rules in `check.rs`, its address list, and how `core/src/protocols/own.rs` asks whether it answers. When such a program has stopped, its port is closed, which slows down the BMS on Windows. Keep `timeout_s` of the BMS short.
 - **[docs/connect.md](docs/connect.md) is for those who connect a program.** `e2e/network.spec.ts` runs its example, so it needs Python 3 but no packages.
 - **Listen on 127.0.0.1 only.** These protocols take commands from anyone who reaches them.
 

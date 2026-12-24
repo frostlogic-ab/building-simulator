@@ -11,8 +11,8 @@ export interface RegisterRow {
   readonly register: string
   readonly name: string
   readonly access: 'read' | 'write'
-  /** What a program reads there now. */
-  readonly value: string
+  /** What a program reads there now. Nothing is given when only the program of the device knows. */
+  readonly value?: string
 }
 
 /** How a program on this computer reaches a device. */
@@ -24,6 +24,8 @@ export interface NetworkInWords {
   readonly answers: boolean
   /** Where else it answers, for example "BACnet/IP, as device 1002 at 127.0.0.1:47808". */
   readonly also?: string
+  /** Who answers for the device: its own program, or else the simulator. */
+  readonly own: boolean
   readonly rows: readonly RegisterRow[]
 }
 
@@ -35,8 +37,8 @@ const PROTOCOLS: Partial<Record<string, string>> = {
 const nameOf = (protocol: string) => PROTOCOLS[protocol] ?? protocol
 
 /**
- * Gives nothing for equipment without points on the network. The core serves the devices, so none
- * answers when it does not run any more.
+ * Gives nothing for equipment without points on the network. The core serves the devices, or runs
+ * their programs, so none answers when it does not run any more.
  */
 export function networkInWords(
   { model, points, silent }: Building,
@@ -50,18 +52,20 @@ export function networkInWords(
     const device = device_number === undefined ? '' : `, as device ${String(device_number)}`
     return `${nameOf(protocol)}${device} at ${host}:${String(port)}`
   })
+  const own = list.own_server === true
   return {
     protocol: list.protocol,
     protocolName: nameOf(list.protocol),
     address: `${list.host}:${String(list.port)}`,
     answers: isRunning && !silent.includes(equipment),
+    own,
     ...(also.length > 0 && { also: also.join(', and ') }),
     rows: list.points.flatMap((it) => {
       if (!('register' in it)) return []
       const id = `${equipment}/${it.point}`
-      const value = registerValue(it, valueThere(it, points.get(id) ?? {}))
       const access = it.access === 'read' ? 'read' : 'write'
-      return { id, register: String(it.register), name: words(it.point), access, value } as const
+      const row = { id, register: String(it.register), name: words(it.point), access } as const
+      return own ? row : { ...row, value: registerValue(it, valueThere(it, points.get(id) ?? {})) }
     }),
   }
 }

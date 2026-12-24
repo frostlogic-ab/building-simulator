@@ -3,9 +3,8 @@ use std::io::{self, Write};
 use std::net::Ipv4Addr;
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use super::DevicePoint;
 use crate::model::Id;
 use crate::model::values::ValueKind;
 use crate::points::Access;
@@ -23,7 +22,16 @@ pub struct AddressList {
     /// those of the router in front of them. It is left out for other protocols.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_number: Option<u32>,
+    /// Whether the program that is its controller answers there itself. It is left out
+    /// when the simulator answers for the device.
+    #[serde(skip_serializing_if = "is_false")]
+    pub own_server: bool,
     pub points: Vec<PointAddress>,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for it")]
+fn is_false(it: &bool) -> bool {
+    !it
 }
 
 /// Where a point is, and how to understand what is read there.
@@ -72,7 +80,7 @@ pub enum Place {
 }
 
 /// A table of Modbus registers. Each has addresses of its own.
-#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Table {
     /// Input registers, which can only be read.
@@ -91,20 +99,21 @@ impl fmt::Display for Table {
 }
 
 impl PointAddress {
-    pub(super) fn new(point: &DevicePoint, place: Place) -> Self {
-        let (kind, unit, min, max) = match &point.kind {
+    pub(super) fn new(point: &Id, access: Access, kind: &ValueKind, place: Place) -> Self {
+        let states = kind.states().to_vec();
+        let (kind, unit, min, max) = match kind {
             ValueKind::Number { unit, min, max, .. } => ("number", Some(unit.clone()), *min, *max),
             ValueKind::Switch => ("switch", None, 0.0, 1.0),
         };
         Self {
-            point: point.id.point.clone(),
-            access: point.access,
+            point: point.clone(),
+            access,
             place,
             kind,
             unit,
             min,
             max,
-            states: point.kind.states().to_vec(),
+            states,
         }
     }
 }
@@ -132,6 +141,8 @@ pub fn write_csv<'a>(
             port,
             device_number,
             points,
+            // It makes no difference to whoever connects.
+            own_server: _,
         } = list;
         let device_number = device_number.map(|it| it.to_string()).unwrap_or_default();
         let name = cell(name);
