@@ -1,5 +1,6 @@
 import { connect } from './state/connection'
 import { Store, type Status } from './state/store'
+import { showStage } from './stage-view'
 import './style.css'
 
 const PROBLEMS: Partial<Record<Status, string>> = {
@@ -45,3 +46,5 @@ restart.addEventListener('click', () => {
 })
 
 void connect(store, window.buildingSimulator.startCore)
+
+void showStage(document.body)

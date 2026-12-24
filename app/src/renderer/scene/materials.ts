@@ -1,0 +1,243 @@
+import {
+  Color,
+  type ColorRepresentation,
+  MeshBasicNodeMaterial,
+  MeshStandardNodeMaterial,
+  type NodeMaterial,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type Texture,
+  TextureLoader,
+} from 'three/webgpu'
+import {
+  color,
+  float,
+  luminance,
+  min,
+  mix,
+  normalMap,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl'
+import brickColour from '../../../../assets/textures/brick-colour.jpg'
+import brickNormal from '../../../../assets/textures/brick-normal.jpg'
+import concreteColour from '../../../../assets/textures/concrete-colour.jpg'
+import concreteNormal from '../../../../assets/textures/concrete-normal.jpg'
+import oakColour from '../../../../assets/textures/oak-colour.jpg'
+import oakNormal from '../../../../assets/textures/oak-normal.jpg'
+import plankColour from '../../../../assets/textures/plank-colour.jpg'
+import plankNormal from '../../../../assets/textures/plank-normal.jpg'
+import rockColour from '../../../../assets/textures/rock-colour.jpg'
+import rockNormal from '../../../../assets/textures/rock-normal.jpg'
+import snowColour from '../../../../assets/textures/snow-colour.jpg'
+import snowNormal from '../../../../assets/textures/snow-normal.jpg'
+import soilColour from '../../../../assets/textures/soil-colour.jpg'
+import soilNormal from '../../../../assets/textures/soil-normal.jpg'
+import { faded, shadowMask, solidMask } from './fade'
+
+interface Surface {
+  color: ColorRepresentation
+  roughness: number
+  metalness?: number
+}
+
+/** Colours and roughness from the 3D design. */
+const SURFACES = {
+  wall: { color: 0xf6f3ee, roughness: 0.9 },
+  /** Where a wall, floor or roof is cut open. */
+  cut: { color: 0x2b3136, roughness: 0.85 },
+  white: { color: 0xf4f4f2, roughness: 0.45 },
+  dark: { color: 0x23282d, roughness: 0.55 },
+  black: { color: 0x101316, roughness: 0.4 },
+  frame: { color: 0x2a2f34, roughness: 0.4, metalness: 0.7 },
+  steel: { color: 0xc4c9cc, roughness: 0.32, metalness: 0.95 },
+  galvanised: { color: 0xb9c0c4, roughness: 0.38, metalness: 0.9 },
+  aluminium: { color: 0xdfe3e5, roughness: 0.28, metalness: 0.9 },
+  copper: { color: 0xd98a5b, roughness: 0.24, metalness: 1 },
+  brass: { color: 0xd8b25e, roughness: 0.3, metalness: 1 },
+  /** The painted sheet metal around equipment. */
+  casing: { color: 0xe9edee, roughness: 0.38, metalness: 0.15 },
+  insulation: { color: 0xd3d7d8, roughness: 0.35, metalness: 0.6 },
+  foam: { color: 0x1c1f22, roughness: 0.95 },
+  red: { color: 0xb23a2b, roughness: 0.42 },
+  blue: { color: 0x2c5f96, roughness: 0.42 },
+  green: { color: 0x3c6e5b, roughness: 0.5 },
+  rust: { color: 0xa4563a, roughness: 0.92 },
+  felt: { color: 0x878d90, roughness: 0.98 },
+  leaf: { color: 0x55794a, roughness: 0.7 },
+  spruce: { color: 0x25402f, roughness: 0.95 },
+} satisfies Record<string, Surface>
+
+interface TexturedSurface {
+  map: string
+  normal: string
+  /** The size of one tile in metres. */
+  metres: number
+  tint: number
+  brightness: number
+  saturation: number
+  roughness: number
+  bump: number
+}
+
+const TEXTURED = {
+  oak: {
+    map: oakColour,
+    normal: oakNormal,
+    metres: 2.4,
+    tint: 0xfff3e2,
+    brightness: 1.75,
+    saturation: 0.72,
+    roughness: 0.4,
+    bump: 0.3,
+  },
+  concrete: {
+    map: concreteColour,
+    normal: concreteNormal,
+    metres: 3,
+    tint: 0xf2f3f2,
+    brightness: 1.9,
+    saturation: 0.35,
+    roughness: 0.75,
+    bump: 0.4,
+  },
+  /** A smooth concrete floor. */
+  screed: {
+    map: concreteColour,
+    normal: concreteNormal,
+    metres: 4,
+    tint: 0xe9edee,
+    brightness: 1.7,
+    saturation: 0.2,
+    roughness: 0.34,
+    bump: 0.18,
+  },
+  brick: {
+    map: brickColour,
+    normal: brickNormal,
+    metres: 1.9,
+    tint: 0xfff0dc,
+    brightness: 1.1,
+    saturation: 0.62,
+    roughness: 0.9,
+    bump: 1,
+  },
+  plank: {
+    map: plankColour,
+    normal: plankNormal,
+    metres: 2.2,
+    tint: 0xfff0e0,
+    brightness: 1.15,
+    saturation: 0.55,
+    roughness: 0.6,
+    bump: 0.5,
+  },
+  snow: {
+    map: snowColour,
+    normal: snowNormal,
+    metres: 7,
+    tint: 0xffffff,
+    brightness: 1.77,
+    saturation: 0.1,
+    roughness: 0.85,
+    bump: 0.3,
+  },
+  soil: {
+    map: soilColour,
+    normal: soilNormal,
+    metres: 5,
+    tint: 0xc4c6c8,
+    brightness: 0.72,
+    saturation: 0.12,
+    roughness: 1,
+    bump: 1.3,
+  },
+  rock: {
+    map: rockColour,
+    normal: rockNormal,
+    metres: 6,
+    tint: 0xc2cbd6,
+    brightness: 0.85,
+    saturation: 0.06,
+    roughness: 0.95,
+    bump: 1.6,
+  },
+} satisfies Record<string, TexturedSurface>
+
+/** Surfaces that give light. The strength is in the same unit as the lights in the scene. */
+const LIGHTS = {
+  lamp: { color: 0xffd9a8, strength: 9 },
+  screen: { color: 0x8fc4e8, strength: 0.9 },
+}
+
+export type MaterialName =
+  keyof typeof SURFACES | keyof typeof TEXTURED | keyof typeof LIGHTS | 'glass'
+
+export type Materials = Record<MaterialName, NodeMaterial>
+
+/** Metres per texture tile, for materials that need texture coordinates in metres. */
+export const tileSize = (name: MaterialName): number | undefined =>
+  name in TEXTURED ? TEXTURED[name as keyof typeof TEXTURED].metres : undefined
+
+export const isSeeThrough = (name: MaterialName): boolean => name === 'glass'
+
+export const castsShadow = (name: MaterialName): boolean => !isSeeThrough(name) && !(name in LIGHTS)
+
+async function loadTile(url: string): Promise<Texture> {
+  const tile = await new TextureLoader().loadAsync(url)
+  tile.wrapS = tile.wrapT = RepeatWrapping
+  tile.anisotropy = 8
+  return tile
+}
+
+/** Lets a solid material fade. Its shader is then the same for solid and faded things. */
+function canFade<T extends NodeMaterial>(material: T): T {
+  material.maskNode = solidMask
+  material.maskShadowNode = shadowMask
+  return material
+}
+
+async function createTextured(surface: TexturedSurface): Promise<NodeMaterial> {
+  const [map, normal] = await Promise.all([loadTile(surface.map), loadTile(surface.normal)])
+  map.colorSpace = SRGBColorSpace
+  const material = canFade(new MeshStandardNodeMaterial({ roughness: surface.roughness }))
+  // Uniforms keep the shader the same for all of these materials, so that it is made only once.
+  const tint = uniform(new Color(surface.tint).multiplyScalar(surface.brightness))
+  const bump = uniform(surface.bump)
+  const texel = texture(map).rgb
+  const coloured = mix(vec3(luminance(texel)), texel, uniform(surface.saturation)).mul(tint)
+  // More light than what falls on a surface cannot leave it.
+  material.colorNode = min(coloured, vec3(0.95))
+  material.normalNode = normalMap(texture(normal), vec2(bump, bump))
+  return material
+}
+
+/** The material library. Load it once and share it, because each material costs a shader. */
+export async function loadMaterials(): Promise<Materials> {
+  const plain = Object.entries(SURFACES).map(([name, surface]) => [
+    name,
+    canFade(new MeshStandardNodeMaterial(surface)),
+  ])
+
+  const textured = await Promise.all(
+    Object.entries(TEXTURED).map(async ([name, surface]) => [name, await createTextured(surface)]),
+  )
+
+  const lights = Object.entries(LIGHTS).map(([name, light]) => {
+    const material = canFade(new MeshBasicNodeMaterial())
+    material.colorNode = color(light.color).mul(light.strength)
+    return [name, material]
+  })
+
+  const glass = new MeshStandardNodeMaterial({
+    color: 0xcfe0e6,
+    roughness: 0.04,
+    transparent: true,
+    depthWrite: false,
+  })
+  glass.opacityNode = float(0.13).mul(faded.oneMinus())
+
+  return Object.fromEntries([...plain, ...textured, ...lights, ['glass', glass]]) as Materials
+}

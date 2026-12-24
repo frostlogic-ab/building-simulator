@@ -1,0 +1,132 @@
+import type { Look } from './scene/fade'
+import { loadMaterials } from './scene/materials'
+import { Stage } from './scene/stage'
+import { createTestScene, type TestScene } from './scene/test-scene'
+import './stage-view.css'
+
+/** A day in January with little daylight, as in the 3D design. */
+const DAY = '2026-01-20'
+
+const clock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+const WALLS: Record<string, { front: Look; shell: Look }> = {
+  Solid: { front: 'solid', shell: 'solid' },
+  'Open front': { front: 'glass', shell: 'solid' },
+  Glass: { front: 'glass', shell: 'glass' },
+}
+const FIRST_WALLS = 'Open front'
+
+/**
+ * Fills `host` with the 3D stage and its test scene, and adds a panel to try the light and the
+ * walls. The canvas says which renderer draws in `data-renderer` as soon as it can be seen. When 3D
+ * does not work on this computer, a message says so.
+ */
+export async function showStage(host: HTMLElement): Promise<void> {
+  try {
+    await fill(host)
+  } catch (error) {
+    console.error('The 3D view could not start:', error)
+    const problem = document.createElement('p')
+    problem.id = 'stage-problem'
+    problem.setAttribute('role', 'alert')
+    problem.textContent = 'The 3D view could not start. Check that hardware acceleration is on.'
+    host.append(problem)
+  }
+}
+
+async function fill(host: HTMLElement): Promise<void> {
+  const canvas = document.createElement('canvas')
+  canvas.id = 'stage'
+  canvas.setAttribute('role', 'img')
+  canvas.setAttribute(
+    'aria-label',
+    'A room in 3D. Drag to look around, and scroll to move closer or away.',
+  )
+  host.prepend(canvas)
+
+  const { forceWebGL } = window.buildingSimulator
+  const [stage, materials] = await Promise.all([
+    Stage.create(canvas, { forceWebGL }),
+    loadMaterials(),
+  ])
+  const scene = createTestScene(materials)
+  const panel = createPanel(stage, scene)
+  host.append(panel)
+
+  stage.show(scene)
+  const keepRoomForPanel = () => {
+    stage.rig.setInsets({ right: panel.offsetWidth })
+  }
+  keepRoomForPanel()
+  new ResizeObserver(keepRoomForPanel).observe(panel)
+  stage.rig.flyTo(scene.bounds, [-0.32, 0.3, 1], 0)
+  stage.start()
+  await frames(stage, 3)
+  canvas.dataset['renderer'] = stage.rendererName
+}
+
+/** Waits until so many frames are drawn. */
+function frames(stage: Stage, count: number): Promise<void> {
+  return new Promise((resolve) => {
+    let left = count
+    const stop = stage.onFrame(() => {
+      if (left-- > 0) return
+      stop()
+      resolve()
+    })
+  })
+}
+
+function createPanel(stage: Stage, scene: TestScene): HTMLElement {
+  const panel = document.createElement('aside')
+  panel.id = 'stage-panel'
+  panel.setAttribute('aria-label', '3D view')
+
+  const time = document.createElement('input')
+  time.type = 'range'
+  time.id = 'time-of-day'
+  time.min = '0'
+  time.max = String(24 * 60 - 5)
+  time.step = '5'
+  time.value = String(12 * 60)
+  const shownTime = document.createElement('output')
+  const label = document.createElement('label')
+  label.htmlFor = time.id
+  label.textContent = 'Time of day'
+  const timeOfDay = document.createElement('div')
+  timeOfDay.append(label, shownTime, time)
+  const setTime = () => {
+    const text = clock(time.valueAsNumber)
+    shownTime.textContent = text
+    time.setAttribute('aria-valuetext', text)
+    stage.setTime(`${DAY}T${text}:00`)
+  }
+  time.addEventListener('input', setTime)
+  setTime()
+
+  const walls = document.createElement('fieldset')
+  const legend = document.createElement('legend')
+  legend.textContent = 'Walls'
+  walls.append(legend)
+  for (const [name, looks] of Object.entries(WALLS)) {
+    const choice = document.createElement('input')
+    choice.type = 'radio'
+    choice.name = 'walls'
+    choice.addEventListener('change', () => {
+      stage.fades.fade(scene.front, looks.front)
+      stage.fades.fade(scene.shell, looks.shell)
+    })
+    if (name === FIRST_WALLS) {
+      choice.checked = true
+      stage.fades.set(scene.front, looks.front)
+      stage.fades.set(scene.shell, looks.shell)
+    }
+    const choiceLabel = document.createElement('label')
+    choiceLabel.append(choice, name)
+    walls.append(choiceLabel)
+  }
+
+  panel.append(timeOfDay, walls)
+  return panel
+}
