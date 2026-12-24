@@ -20,6 +20,7 @@ Folders that do not exist yet are added when they are first needed.
 | `assets/` | Materials and fonts, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
 | `trials/` | Trials of a risky part before it is built, each a Cargo workspace of its own. Their results are in `docs/trials/` |
+| `trials/` | Programs that try out a library before the product uses it, each with its own Cargo workspace. Results are in `docs/trials/` |
 
 ## Check a change
 
