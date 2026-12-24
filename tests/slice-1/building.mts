@@ -105,15 +105,22 @@ export class Building {
       folder,
       ...['--modbus-port', port, '--bacnet-port', '0'],
     ])
-    const { port: api, key } = await core.start()
-    const socket = new WebSocket(`ws://127.0.0.1:${String(api)}`, [SUBPROTOCOL, key])
-    const it = new Building(core, socket, addresses)
-    await it.until('the first state', () => true)
-    await it.send({ type: 'set-mode', mode: { type: 'paused' } })
-    it.#bms = new Bms(join(folder, 'bms'), (await core.forBms(['ahu-1', 'room-unit-1'])).time)
-    await it.#bms.start()
-    await it.#bms.follows()
-    return it
+    let it: Building | undefined
+    try {
+      const { port: api, key } = await core.start()
+      const socket = new WebSocket(`ws://127.0.0.1:${String(api)}`, [SUBPROTOCOL, key])
+      it = new Building(core, socket, addresses)
+      await it.until('the first state', () => true)
+      await it.send({ type: 'set-mode', mode: { type: 'paused' } })
+      it.#bms = new Bms(join(folder, 'bms'), (await core.forBms(['ahu-1', 'room-unit-1'])).time)
+      await it.#bms.start()
+      await it.#bms.follows()
+      return it
+    } catch (error) {
+      // Nobody else can stop them, and the test would wait for them for ever.
+      await (it ?? core).stop()
+      throw error
+    }
   }
 
   /** Sends commands, one after the other. Fails when the core refuses one. */

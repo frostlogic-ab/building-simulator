@@ -32,7 +32,7 @@ test('6. Frost protection stops the unit, whatever the network says', async (t) 
     const minutes = (Date.parse(building.time) - stopped) / 60_000
 
     // Everything that the network can ask for, over and over, while hours pass.
-    const from = building.time
+    const since = building.time
     const listed = building.activity.length
     let running = 0
     let done = false
@@ -42,8 +42,10 @@ test('6. Frost protection stops the unit, whatever the network says', async (t) 
       return done
     })
     let writes = 0
+    let from = ''
     const order = async (point: string, value: number) => {
-      await client?.write('ahu-1', point, value)
+      const written = await client?.write('ahu-1', point, value)
+      from = written?.from ?? ''
       writes += 1
     }
     for (let round = 0; round < ROUNDS; round++) {
@@ -55,7 +57,7 @@ test('6. Frost protection stops the unit, whatever the network says', async (t) 
       const next = new Date(Date.parse(`${building.time}Z`) + 6 * 60_000).toISOString()
       await building.untilTime(next.slice(0, 19))
     }
-    const hours = (Date.parse(building.time) - Date.parse(from)) / 3_600_000
+    const hours = (Date.parse(building.time) - Date.parse(since)) / 3_600_000
     done = true
     await watch
     assert.equal(running, 0, 'it ran again')
@@ -65,8 +67,9 @@ test('6. Frost protection stops the unit, whatever the network says', async (t) 
       .filter((it) => 'point' in it && FANS.includes(it.point))
     assert.deepEqual(moved, [])
     assert.ok(coldest > 0, `the water in the coil was at ${String(coldest)} °C`)
-    // The core has taken all of these writes.
-    const asked = building.activity.filter(({ who }) => who.startsWith('127.0.0.1:'))
+    // The core has listed the writes of this client. The BMS also writes from this computer, from
+    // another port. The acknowledge changes nothing here, so it is not a change in the list.
+    const asked = building.activity.filter(({ who }) => who === from)
     assert.ok(asked.length >= ROUNDS * 4, `${String(asked.length)} writes`)
 
     // The same client can start it once there is heat again, so it was heard all the time.

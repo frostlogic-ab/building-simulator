@@ -1,22 +1,32 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { launchApp } from '../launch'
 
-// Drawing takes a while on a computer without a graphics card.
-test.describe.configure({ mode: 'serial', timeout: 240_000 })
+/** The computers at GitHub draw without a graphics card, and stand still now and then. */
+const HAS_GRAPHICS_CARD = process.env['BSIM_FORCE_WEBGL'] !== '1'
+
+// Drawing takes a while on a computer without a graphics card. One that stands still for a moment
+// gets a second try, which the results then mention. An app that is slow fails both.
+test.describe.configure({
+  mode: 'serial',
+  timeout: 240_000,
+  retries: HAS_GRAPHICS_CARD ? 0 : 1,
+})
 
 /** What the spec asks, in milliseconds. */
 const LIMIT = 1000
 /** Each click finds the clock at another moment, and the core takes a step only every half second. */
 const CLICKS = 6
 
-/** The computers at GitHub draw without a graphics card, and stand still now and then. */
-const HAS_GRAPHICS_CARD = process.env['BSIM_FORCE_WEBGL'] !== '1'
+/** A computer without a graphics card that needs longer than this for a picture, gets extra time. */
+const SLOW_PICTURE = 50
 /**
- * The pictures that such a computer may take on top of the limit, each as long as the longest since
- * the click. The command and the news of it each wait until one is done, the end of the movement
- * falls in the next, and that must be drawn. With a graphics card the limit is the limit.
+ * The extra time, in pictures. The command and the news of it each wait until one is done, the end
+ * of the movement falls in the next, and that must be drawn. How long a picture takes is measured
+ * before the clicks, so an app that stands still after a click gets nothing for it.
  */
-const PICTURES = HAS_GRAPHICS_CARD ? 0 : 4
+const PICTURES = 4
+/** The extra time is never longer than this. */
+const MOST_EXTRA = 2000
 
 let app: ElectronApplication
 let page: Page
@@ -73,6 +83,9 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
   await settle()
   const picture = await timeOfPicture()
 
+  const isSlow = !HAS_GRAPHICS_CARD && picture > SLOW_PICTURE
+  const limit = LIMIT + (isSlow ? Math.min(PICTURES * picture, MOST_EXTRA) : 0)
+
   // From the click to the picture that shows the valve, both taken in the page.
   await page.evaluate(`(() => {
     const seen = document.querySelector('#equipment-in-3d')
@@ -108,14 +121,15 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
   const each = clicks.map((it) => `${it.took.toFixed(0)} (${it.longest.toFixed(0)})`).join(', ')
   console.log(`Each click, and the longest picture meanwhile, in ms: ${each}`)
   expect(clicks).toHaveLength(CLICKS)
-  for (const { took, longest } of clicks) {
-    expect(took).toBeGreaterThan(0)
-    expect(took).toBeLessThan(LIMIT + PICTURES * longest)
-  }
-
   const took = clicks.map((it) => it.took)
+  expect(Math.min(...took)).toBeGreaterThan(0)
+  expect(Math.max(...took)).toBeLessThan(limit)
+
   const late = took.filter((it) => it >= LIMIT).length
-  const longest = Math.max(...clicks.map((it) => it.longest))
+  const extra = isSlow
+    ? `. Without a graphics card that is too slow for the limit of 1 s, so it is ${limit.toFixed(0)} ms here: ${String(late)} of ${String(CLICKS)} clicks took longer than 1 s`
+    : ''
+  const again = test.info().retry > 0 ? '. This was the second try: the first one failed' : ''
   const perSecond = (1000 / picture).toFixed(0)
   test.info().annotations.push(
     {
@@ -124,7 +138,7 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
     },
     {
       type: 'measured',
-      description: `${perSecond} pictures a second${HAS_GRAPHICS_CARD ? '' : `, the longest took ${longest.toFixed(0)} ms. No graphics card here, so the limit is 1 s and ${String(PICTURES)} times the longest picture since the click: ${String(late)} of ${String(CLICKS)} clicks took longer than 1 s`}`,
+      description: `${perSecond} pictures a second${extra}${again}`,
     },
   )
 })
