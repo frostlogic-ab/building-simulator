@@ -8,13 +8,26 @@ The store is ICA Parkhallen in Örebro, measured from April 2024 to April 2025 a
 
 ## Results
 
-@@RESULTS@@
+The trial **passes** the 10% limit. All 365 days of the measured year, in MWh:
 
-## Decision
+| | Trial | Measured | Difference |
+|---|---|---|---|
+| Electricity, compressors for chilled goods | 177.1 | 175 | +1.2% |
+| Electricity, compressors for frozen goods | 39.3 | 39 | +0.9% |
+| Electricity, both | 216.5 | 214 | +1.2% |
+| Recovered heat | 181.8 | 175 | +3.9% |
+| Heat to the boreholes, an input | 241.3 | 248 | −2.7% |
 
-@@DECISION@@
+| Also asked | Found |
+|---|---|
+| Energy in and out | Equal within 0.001% on every day. Allowed: 0.5% |
+| Table between its points | Within 0.3% of CoolProp, also within 2 °C of the critical point. Allowed: 1% |
+| Outdoor temperature from 10 to 35 °C and back | No jump and no impossible value |
+| Time for each step of 0.5 s | About 0.15 ms, with 10 smaller steps in it |
 
-*Reviewer: confirm the 10% limit and the result, with the date.*
+The high pressure was above the critical one 16% of the time, and 90 bar at most.
+
+**The heat passes because of one assumption:** the store asks for heat only in the heating season. Without it the heat is far too high, see [below](#what-the-assumptions-are-worth). The electricity does not depend on it.
 
 ## How to run it
 
@@ -24,7 +37,7 @@ You need Rust. From the root of the repository:
 cargo run --release --manifest-path trials/co2/Cargo.toml -- year
 ```
 
-It runs all 365 days on half of the processors, prints the comparison, and ends with an error if something is more than 10% off, impossible, or does not add up. @@TIME@@
+It runs all 365 days on half of the processors, prints the comparison, and ends with an error if something is more than 10% off, impossible, or does not add up. It took 16 minutes on 16 threads of an Intel Core i9-14900KS, while other programs were running too.
 
 | Command after `--` | What it does |
 |---|---|
@@ -109,7 +122,7 @@ Each day starts with a plant at rest. It runs for four hours before anything cou
 
 ### The table
 
-The CO₂ table has @@ROWS@@ pressures between 6.5 and 150 bar, and they lie closer and closer around the critical one. The largest differences from CoolProp, halfway between its points and on 17 temperatures within 2 °C of the critical point:
+The CO₂ table has 126 pressures between 6.5 and 150 bar, and they lie closer and closer around the critical one. The largest differences from CoolProp, halfway between its points and on 17 temperatures within 2 °C of the critical point:
 
 | Temperature | Enthalpy | Volume | Entropy |
 |---|---|---|---|
@@ -121,7 +134,16 @@ Temperature is compared in kelvin.
 
 From 10 to 35 °C and back, 2 K an hour, with the heat outlet in use below 15 °C:
 
-@@SWEEP@@
+| Outdoors | High pressure, up | down | Electricity, up | down |
+|---|---|---|---|---|
+| 15 °C | 60.3 bar | 60.3 bar | 24.3 kW | 24.3 kW |
+| 20 °C | 67.6 bar | 67.7 bar | 28.0 kW | 28.1 kW |
+| 22 °C | 72.5 bar | 72.6 bar | 30.3 kW | 30.4 kW |
+| 23 °C | 75.2 bar | 75.2 bar | 31.5 kW | 31.6 kW |
+| 25 °C | 80.6 bar | 80.6 bar | 33.9 kW | 33.9 kW |
+| 30 °C | 94.1 bar | 94.1 bar | 39.6 kW | 39.6 kW |
+
+The critical pressure is 73.8 bar, so the plant crosses it at about 22.5 °C. The largest change in one step of 0.5 s was 0.09 bar in the high pressure, 0.11 K in any temperature that was watched, and 0.03 kW in the electricity. No smaller step had to be taken again.
 
 ### Compared with a calculation by hand
 
@@ -138,11 +160,31 @@ A separate calculation with CoolProp alone, for a plant that is perfectly steady
 
 ### Time
 
-@@SPEED@@
+On one thread of the same computer, for each step of 0.5 s:
+
+| Outdoors | Time | Smaller steps | Taken again in halves |
+|---|---|---|---|
+| −15 °C | 0.15 ms | 10 | 0 |
+| 0 °C | 0.15 ms | 10 | 0 |
+| 12 °C | 0.15 ms | 10 | 0 |
+| 24 °C, close to the critical point | 0.17 ms | 10 | 0 |
+| 28 °C, above it | 0.13 ms | 10 | 0 |
+
+The differences between the rows are no more than between two runs. In the whole year, no step needed more than 12 tries for its smaller steps. At 60 times real time a step may take about 8 ms, so the plant would use about 2% of that. This is the plant alone: 40 cabinets of their own will add to it.
 
 ## What the assumptions are worth
 
-@@SENS@@
+The same year with one assumption changed at a time, from every 14th day. Differences are from the measured store. Such a sample is itself off by up to about 2.5 percentage points: compare these rows with each other, not with the whole year.
+
+| Changed | Electricity | Recovered heat |
+|---|---|---|
+| Nothing | +0.2% | +6.2% |
+| The store asks for heat whenever figure 7 gives a demand, also in summer | +2.3% | **+37.3%** |
+| Heating water comes back at 28 °C, not 33 °C | −2.5% | +6.2% |
+| No cooling by the boreholes | +1.3% | +6.2% |
+
+- **The heating season decides the heat.** Figure 7 with the outdoor temperatures of the whole year gives about 230 MWh, 31% more than was measured. Figure 5 shows the heat only from 24 September on, and calls that the heating season. In that time figure 7 gives 182 MWh. The season was chosen from figure 5 before the plant was run for the first time, but both sums were known by then. The paper does not say in words that the heating was off in summer.
+- **The boreholes save far less here than in the paper:** about 1% of the electricity, where the paper calculates 14%. The likely reason is what they are compared with. Without boreholes, the paper cools the refrigerant no further than to where it condenses, or to 25 °C above the critical point. The outdoor cooler of the trial goes on to 10 °C when the air allows it. The trial does not test which is right.
 
 ## What this does not show
 
@@ -155,9 +197,16 @@ A separate calculation with CoolProp alone, for a plant that is perfectly steady
 
 - The shared parts can carry the plant. The receiver with its gas outlet, and the control of the high pressure, can be taken over as they are.
 - The gas outlet and CO₂ are not yet in the equipment format: `core/src/equipment/refrigeration.rs` needs both.
+- Decide whether the outdoor cooler alone may cool the liquid to 10 °C, before the saving by the boreholes is shown to anyone.
 - The return temperature of the heating water sets the high pressure in winter. Calculate it from the radiators and the ventilation, and do not fix it.
 
 ## Sources
 
 - **[N6]** Steuer, Matos Martins, Strengbohm, Sawalha and Arias, "Supermarket retrofit of a refrigeration system with heat recovery and geothermal integration: A Swedish case study", Gustav Lorentzen Conference 2026: [paper](https://www.kth.se/polopoly_fs/1.1492715.1788335036!/GL26_0071.pdf).
 - **Outdoor temperature:** SMHI, station 95130, [open data](https://www.smhi.se/data), CC BY 4.0. In `trials/co2/data/`; 54 missing hours are filled in with a straight line between their neighbours.
+
+## Decision
+
+**Pass**, on 2026-12-24, with the proposed limit of 10%: electricity +1.2% and recovered heat +3.9%. The plant can be built from the shared parts.
+
+*Reviewer: confirm the limit of 10%, and that the store asks for heat only in the heating season.*
