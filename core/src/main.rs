@@ -21,7 +21,7 @@ use bsim_core::protocols::{
 };
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
-use bsim_core::{equipment, model};
+use bsim_core::{equipment, model, recorder};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
 use serde::Deserialize;
@@ -493,7 +493,13 @@ fn serve(
             return ExitCode::FAILURE;
         }
     };
-    let server = match Server::start(control.clone(), key, devices.address_book()) {
+    let server = Server::start_with_recordings(
+        control.clone(),
+        key,
+        devices.address_book(),
+        recorder::folder_of_user(),
+    );
+    let server = match server {
         Ok(server) => server,
         Err(error) => {
             eprintln!("cannot start the local API: {error}");

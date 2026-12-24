@@ -295,6 +295,45 @@ export type Command =
     device?: Id
     format: FileFormat
   }
+  /**
+   * Records the run in a new file, from now on. It is refused when the run is being
+   * recorded already. `recording` in the state says how it goes.
+   */
+  | {
+    type: 'start-recording'
+    /** The simulated seconds from one sample to the next, in steps of 0.5. */
+    interval: number
+  }
+  /** Ends the recording. Its file is then complete. */
+  | {
+    type: 'stop-recording'
+  }
+  /**
+   * Says from which addresses the BMS writes, so that a recording can name it in its
+   * activity list. The core cannot tell the BMS from other programs, and treats it as
+   * it treats them.
+   */
+  | {
+    type: 'name-bms'
+    addresses: string[]
+  }
+  /** Asks which recordings there are. The answer is `recordings`. */
+  | {
+    type: 'list-recordings'
+  }
+  /** Asks for all of a recording but its samples. The answer is a `recording`. */
+  | {
+    type: 'open-recording'
+    /** The `file` in the list. */
+    file: string
+  }
+  /** Asks for some of the samples of a recording. The answer is a `recording-part`. */
+  | {
+    type: 'read-recording'
+    file: string
+    /** Which part, counted from 0. */
+    part: number
+  }
 
 /**
  * A duct, pipe, cable or other link. Several can meet in one port, which is how
@@ -671,6 +710,76 @@ export type RealWeather = {
   since?: string
 }
 
+/** What was added to the activity list from one sample to the next. */
+export type RecordedActivity = {
+  /** The `seconds` of the first sample after it. */
+  seconds: number
+  entries: ActivityEntry[]
+}
+
+/** A change of the model in a recording. */
+export type RecordedChange = {
+  /** The `seconds` of the first sample after it. */
+  seconds: number
+  model: ModelChanges
+}
+
+/** All of a recording but its samples. */
+export type Recording = {
+  /** The name of its file. */
+  file: string
+  /** The simulated seconds from one sample to the next. */
+  interval: number
+  /** The simulated seconds since the start of the run at the first sample. */
+  first: number
+  /** The same at the last one. */
+  last: number
+  /** The seconds at which each part begins, for `read-recording`. */
+  parts: number[]
+  /** The model at the first sample. */
+  model: Model
+  /** How the model changed after that, the oldest first. */
+  changes: RecordedChange[]
+  /** The activity list, the oldest first. The first ones are from before the recording. */
+  activity: RecordedActivity[]
+  /** The addresses that the BMS wrote from. */
+  bms: string[]
+}
+
+/** A recording in the list. */
+export type RecordingInfo = {
+  /** The name of its file. */
+  file: string
+  /** The name of the building. */
+  building: string
+  /** The simulated date and time of the first sample. */
+  from: string
+  /**
+   * The simulated seconds from the first sample to the last. `null` when the recording
+   * was not ended, for example because the computer was switched off. It can be opened.
+   */
+  length: number | null
+  /** The size of the file. */
+  bytes: number
+  /** When the file was last changed: the milliseconds since 1970 of the computer. */
+  changed_ms: number
+}
+
+/** A recording that is being made. */
+export type RecordingNow = {
+  /** The name of its file. */
+  file: string
+  /** The simulated seconds that are recorded. */
+  seconds: number
+  /** The size of the file. */
+  bytes: number
+  /**
+   * Why it could not go on, for example because the disk is full. What was recorded
+   * before is kept. It stays here until `stop-recording`.
+   */
+  problem?: string
+}
+
 /** Where that is. */
 export type RefrigerantAt =
   /** Where parts meet: a connection of the equipment, or a place between its parts. */
@@ -760,6 +869,25 @@ export type Room = {
   in_use?: Week
 }
 
+/**
+ * The building at one moment of a recording. It has what a `state` has, except for what
+ * only counts while the building runs. Numbers have seven digits.
+ */
+export type Sample = {
+  time: string
+  seconds: number
+  weather: WeatherNow
+  /** Without their commands and what they printed. */
+  programs: Program[]
+  equipment_problems?: EquipmentProblem[]
+  silent: Id[]
+  points: Record<string, PointValues>
+  /** After a change of the model, all of them. */
+  flows?: Record<string, Flow>
+  /** All of them in every sample. It is left out when there are none. */
+  refrigerant_circuits?: RefrigerantCircuit[]
+}
+
 /** What the core sends. */
 export type ServerMessage =
   /** The whole model. It is the first message, and is sent once. */
@@ -786,6 +914,30 @@ export type ServerMessage =
     type: 'address-file'
     id: number
     text: string
+  }
+  /** The recordings that the command with this id asked for, the newest first. */
+  | {
+    type: 'recordings'
+    id: number
+    /** Where they are. */
+    folder: string
+    recordings: RecordingInfo[]
+  }
+  /** The recording that the command with this id asked for. */
+  | {
+    type: 'recording'
+    id: number
+    recording: Recording
+  }
+  /** The samples that the command with this id asked for, the oldest first. */
+  | {
+    type: 'recording-part'
+    id: number
+    /**
+     * The first one has every value, and each other one what changed since the one
+     * before it.
+     */
+    samples: Sample[]
   }
 
 /** What keeps the sun out of a window. */
@@ -888,6 +1040,8 @@ export type State = {
    * the whole list.
    */
   activity: ActivityEntry[]
+  /** How the recording of this run goes. It is left out when nothing is recorded. */
+  recording?: RecordingNow
 }
 
 /** A table of Modbus registers. Each has addresses of its own. */
