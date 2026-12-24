@@ -5,10 +5,12 @@ import {
   Matrix4,
   Path,
   Shape,
+  ShapeUtils,
   TorusGeometry,
   Vector2,
   Vector3,
 } from 'three/webgpu'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Point } from '../../scene/geometry'
 
 export const QUARTER = Math.PI / 2
@@ -29,19 +31,20 @@ export const around = (x: number, radius: number, angle: number): Point => [
   Math.sin(angle) * radius,
 ]
 
-/**
- * A round shape that a lathe makes, around x. The profile is a closed line. As seen with the radius
- * to the right and x upwards, it goes against the clock.
- */
+/** A round shape that a lathe makes, around x. The profile is a closed line, either way round. */
 export function turned(
   profile: readonly (readonly [radius: number, x: number])[],
   segments = 48,
 ): BufferGeometry {
-  const first = profile[0]
-  const line = first ? [...profile, first] : []
+  const points = profile.map(([radius, x]) => new Vector2(radius, x))
+  // The surface only looks outwards when the line goes against the clock.
+  if (ShapeUtils.isClockWise(points)) points.reverse()
   // Each edge is a shape of its own, or the light would go round the corners.
-  const points = line.map(([radius, x]) => new Vector2(radius, x))
-  return new LatheGeometry(points, segments).rotateZ(-QUARTER)
+  const edges = points.map((point, i) => {
+    const next = points[(i + 1) % points.length] ?? point
+    return new LatheGeometry([point, next], segments)
+  })
+  return mergeGeometries(edges).rotateZ(-QUARTER)
 }
 
 /** A tube around x with walls from `inner` to `outer`. */

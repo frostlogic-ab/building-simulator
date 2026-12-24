@@ -1,7 +1,10 @@
+import { EquipmentView } from './equipment/equipment-view'
 import type { Look } from './scene/fade'
 import { loadMaterials } from './scene/materials'
 import { Stage } from './scene/stage'
 import { createTestScene, type TestScene } from './scene/test-scene'
+import type { Building } from './state/building'
+import type { Store } from './state/store'
 import './stage-view.css'
 
 /** A day in January with little daylight, as in the 3D design. */
@@ -15,6 +18,9 @@ const WALLS: Record<string, { front: Look; shell: Look }> = {
   'Open front': { front: 'glass', shell: 'solid' },
   Glass: { front: 'glass', shell: 'glass' },
 }
+/** From where the whole building is looked at. */
+const FROM = [-0.32, 0.3, 1] as const
+
 const FIRST_WALLS = 'Open front'
 
 /**
@@ -22,9 +28,9 @@ const FIRST_WALLS = 'Open front'
  * walls. The scene keeps out of the padding of `host`, where the bars of the app are. The canvas says which renderer draws in `data-renderer` as soon as it can be seen. When 3D
  * does not work on this computer, a message says so.
  */
-export async function showStage(host: HTMLElement): Promise<void> {
+export async function showStage(host: HTMLElement, store: Store): Promise<void> {
   try {
-    await fill(host)
+    await fill(host, store)
   } catch (error) {
     console.error('The 3D view could not start:', error)
     const problem = document.createElement('p')
@@ -35,7 +41,7 @@ export async function showStage(host: HTMLElement): Promise<void> {
   }
 }
 
-async function fill(host: HTMLElement): Promise<void> {
+async function fill(host: HTMLElement, store: Store): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
   canvas.setAttribute('role', 'img')
@@ -51,10 +57,21 @@ async function fill(host: HTMLElement): Promise<void> {
     loadMaterials(),
   ])
   const scene = createTestScene(materials)
+  const equipment = new EquipmentView(stage, materials, store)
+  // Until the app shows the building itself, the equipment stands on the roof of the test scene.
+  equipment.installation.object.rotation.y = Math.PI
+  equipment.installation.object.position.set(6.2, 0.02, -5.5)
+  canvas.setAttribute('aria-describedby', equipment.description.id)
+  canvas.after(equipment.description)
   const panel = createPanel(stage, scene)
   host.append(panel)
 
   stage.show(scene)
+  equipment.update(await firstMoment(store))
+  store.subscribe(() => {
+    if (store.building) equipment.update(store.building)
+  })
+  panel.append(createViews(stage, scene, equipment, store))
   const keepRoomForPanel = () => {
     const { paddingLeft, paddingTop, paddingBottom } = getComputedStyle(host)
     stage.rig.setInsets({
@@ -66,10 +83,25 @@ async function fill(host: HTMLElement): Promise<void> {
   }
   keepRoomForPanel()
   new ResizeObserver(keepRoomForPanel).observe(panel)
-  stage.rig.flyTo(scene.bounds, [-0.32, 0.3, 1], 0)
+  stage.rig.flyTo(scene.bounds.clone().union(equipment.bounds), FROM, 0)
   stage.start()
   await frames(stage, 3)
   canvas.dataset['renderer'] = stage.rendererName
+}
+
+/** Waits until the core has sent the building. */
+function firstMoment(store: Store): Promise<Building> {
+  return new Promise((resolve) => {
+    if (store.building) {
+      resolve(store.building)
+      return
+    }
+    const stop = store.subscribe(() => {
+      if (!store.building) return
+      stop()
+      resolve(store.building)
+    })
+  })
 }
 
 /** Waits until so many frames are drawn. */
@@ -135,4 +167,37 @@ function createPanel(stage: Stage, scene: TestScene): HTMLElement {
 
   panel.append(timeOfDay, walls)
   return panel
+}
+
+/** Buttons that fly to the whole building, and to each air handling unit. */
+function createViews(
+  stage: Stage,
+  scene: TestScene,
+  equipment: EquipmentView,
+  store: Store,
+): HTMLElement {
+  const views = document.createElement('fieldset')
+  const legend = document.createElement('legend')
+  legend.textContent = 'Look at'
+  const button = (name: string, fly: () => void) => {
+    const element = document.createElement('button')
+    element.type = 'button'
+    element.textContent = name
+    element.addEventListener('click', fly)
+    return element
+  }
+  const building = button('Building', () => {
+    stage.rig.flyTo(scene.bounds.clone().union(equipment.bounds), FROM)
+  })
+  const units = (store.building?.model.equipment ?? []).filter(({ type }) => type === 'ahu')
+  views.append(
+    legend,
+    building,
+    ...units.map(({ id, name }) =>
+      button(name, () => {
+        equipment.lookAt(id)
+      }),
+    ),
+  )
+  return views
 }

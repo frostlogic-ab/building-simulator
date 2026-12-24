@@ -75,3 +75,14 @@
   gap: 8px;
   align-items: center;
 }
+
+#stage-panel fieldset button {
+  padding: 6px 10px;
+  border: 1px solid rgb(180 208 232 / 25%);
+  border-radius: 6px;
+  text-align: left;
+}
+
+#stage-panel fieldset button:hover {
+  background: rgb(180 208 232 / 12%);
+}

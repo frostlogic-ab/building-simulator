@@ -74,9 +74,11 @@ export function createAhu(
   const length = right - left
   const middle = (left + right) / 2
 
-  const placeOf = ({ x_m: x, y_m: y, z_m: z }: Position): Point => {
+  const placeOf = ({ x_m: x, y_m: y, z_m: z }: Position, part?: PlacedPart): Point => {
     // Something that stands apart from the air moves along with what is nearest to it.
-    const nearest = places.reduce((a, b) => (Math.abs(b.drawn - x) < Math.abs(a.drawn - x) ? b : a))
+    const nearest =
+      places.find((it) => part && it.part === part) ??
+      places.reduce((a, b) => (Math.abs(b.drawn - x) < Math.abs(a.drawn - x) ? b : a))
     const depth = size.depth_m / 2
     // Something in front of the unit keeps its distance to it.
     const front = Math.abs(y) < depth ? -y * s : -Math.sign(y) * (depth * s + Math.abs(y) - depth)
@@ -92,7 +94,7 @@ export function createAhu(
     placed.push(part)
     return at
   }
-  for (const part of inStreams) put(part, placeOf(part.position))
+  for (const part of inStreams) put(part, placeOf(part.position, part))
   for (const shape of shapes.filter((it) => !isInStream(it))) {
     const isCasing = shape.shape === 'casing'
     const room = { length, ...outside }
@@ -139,6 +141,13 @@ function directionOf(
   return x(stream?.parts.at(-1)) >= x(stream?.parts[0]) ? 1 : -1
 }
 
+/** Where something is drawn along the unit, and how far it has moved from there. */
+interface Place {
+  part?: PlacedPart
+  drawn: number
+  moved: number
+}
+
 /**
  * Finds where the parts stand along the unit. It starts at the part that all streams pass, and
  * goes outwards from there. A part that is larger than usual pushes the next ones away.
@@ -147,35 +156,43 @@ function layOut(
   parts: readonly PlacedPart[],
   streams: readonly Stream[],
   drawnLength: number,
-): { left: number; right: number; places: { drawn: number; moved: number }[] } {
+): { left: number; right: number; places: Place[] } {
   const inAll = (part: PlacedPart) => streams.every((it) => it.parts.includes(part.part ?? ''))
   const start = parts.find(inAll) ?? parts[0]
   if (!start) throw new Error('A unit needs something that the air passes')
   const from = start.position.x_m
-  const places = [{ drawn: from, moved: 0 }]
+  const places: Place[] = [{ part: start, drawn: from, moved: 0 }]
   const ends = [-1, 1].map((side) => {
     const wall = (side * drawnLength) / 2
-    const reached = streams.map((stream) => {
+    const rows = streams.map((stream) => {
       const row = parts
         .filter((it) => it !== start && stream.parts.includes(it.part ?? ''))
         .filter((it) => (it.position.x_m - from) * side > 0)
         .sort((a, b) => (a.position.x_m - b.position.x_m) * side)
-      let before = { drawn: from, at: from, made: start.made }
-      for (const { position, made } of row) {
-        const usual = Math.abs(position.x_m - before.drawn)
-        const longer = Math.max(0, made.longerBy) / 2 + Math.max(0, before.made.longerBy) / 2
-        const needed = (made.extent.length + before.made.extent.length) / 2 + CLEARANCE
-        // What is drawn close together, such as a damper at the end, may stay so.
-        const at = before.at + side * Math.max(usual + longer, Math.min(needed, usual + 1))
-        places.push({ drawn: position.x_m, moved: at - position.x_m })
-        before = { drawn: position.x_m, at, made }
-      }
-      const rest = Math.abs(wall - before.drawn) + Math.max(0, before.made.longerBy) / 2
-      return before.at + side * rest
+      let before = { part: start, drawn: from, at: from }
+      const reached = row.map((part) => {
+        const drawn = part.position.x_m
+        const [made, last] = [part.made, before.part.made]
+        const longer = (Math.max(0, made.longerBy) + Math.max(0, last.longerBy)) / 2
+        const needed = (made.extent.length + last.extent.length) / 2 + CLEARANCE
+        const away = Math.max(Math.abs(drawn - before.drawn) + longer, needed)
+        before = { part, drawn, at: before.at + side * away }
+        return before
+      })
+      const rest = Math.abs(wall - before.drawn) + Math.max(0, before.part.made.longerBy) / 2
+      return { reached, end: before.at + side * rest }
     })
-    const end = side < 0 ? Math.min(...reached) : Math.max(...reached)
-    places.push({ drawn: wall, moved: end - wall })
-    return end
+    const outermost = side * Math.max(...rows.map(({ end }) => end * side))
+    for (const { reached, end } of rows) {
+      for (const [i, { part, drawn, at }] of reached.entries()) {
+        // The last part stays at the wall, where the duct is, when it is drawn there.
+        const isAtWall =
+          i === reached.length - 1 && Math.abs(wall - drawn) < part.made.extent.length * 1.5
+        places.push({ part, drawn, moved: at + (isAtWall ? outermost - end : 0) - drawn })
+      }
+    }
+    places.push({ drawn: wall, moved: outermost - wall })
+    return outermost
   })
   return { left: ends[0] ?? 0, right: ends[1] ?? 0, places }
 }

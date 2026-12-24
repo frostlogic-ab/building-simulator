@@ -35,6 +35,7 @@ export function createShutOffValve(
     materials,
   )
   const { object, extent } = made
+  object.name = shape.shape
   object.applyMatrix4(LYING)
   const up = shape.position.z_m
   object.position.y = up

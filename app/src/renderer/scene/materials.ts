@@ -290,7 +290,7 @@ function createSignal(): NodeMaterial {
   const colour = uniform(new Color()).onObjectUpdate(
     ({ object }) => (object?.userData['signal'] as Color | undefined) ?? DARK,
   )
-  material.colorNode = colour.mul(0.9)
+  material.colorNode = colour.mul(0.6)
   return material
 }
 
