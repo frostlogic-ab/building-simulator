@@ -72,6 +72,9 @@ async function createWindow(appPage: string): Promise<void> {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
+    // The frame of the page fits in this, and not in less.
+    minWidth: 860,
+    minHeight: 480,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,

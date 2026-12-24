@@ -16,7 +16,7 @@ export default defineConfig({
     // Listen on this computer only.
     server: {
       host: '127.0.0.1',
-      // The textures are outside the folder of the app.
+      // The assets are outside the folder of the app.
       fs: { allow: [import.meta.dirname, join(import.meta.dirname, '../assets')] },
     },
     build: {

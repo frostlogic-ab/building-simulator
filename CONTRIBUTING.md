@@ -17,7 +17,7 @@ Folders that do not exist yet are added when they are first needed.
 | `equipment/` | One folder for each built-in type of equipment, and the JSON Schema of its file in `equipment/schema/` |
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
-| `assets/` | Materials, with source and licence for each |
+| `assets/` | Materials and fonts, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
 
 ## Check a change
@@ -84,6 +84,8 @@ Run these from the root of the repository.
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
 | Measure how long the air network takes in each step | `cargo bench -p bsim-core --bench air_network` |
+| Measure how long a water network of 200 branches takes in each step | `cargo bench -p bsim-core --bench water_network` |
+| Measure the same for an electrical network with 200 loads | `cargo bench -p bsim-core --bench electric_network` |
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
@@ -131,6 +133,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
+- **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Equipment
 
@@ -143,7 +146,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 ### Changing the building while it runs
 
 - **To add a command** that changes the building, add it to `Edit` in `core/src/model/commands.rs`. It makes a new building, which is checked as a loaded one is. Undo then works by itself.
-- **After a change, the networks are built again** and everything that was there keeps its state, found by id. A new kind of part that holds heat or anything else from step to step must take it over in `Lists::continue_from` in `core/src/equipment/plant.rs`.
+- **After a change, the networks are built again** and everything that was there keeps its state, found by id. A new kind of part that holds heat or anything else from step to step must take it over in `Lists::continue_from` in `core/src/equipment/plant.rs`, or in `continue_from` of its network.
 
 ### The local API
 
@@ -240,7 +243,9 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
+| `src/renderer/building/` | The building in 3D, drawn from the building file |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
+| `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `trial/` | The 3D trial, built apart from the app |
 | `tests/unit/` | Unit tests (Vitest) |
 | `e2e/` | Tests that start the built app (Playwright) |
@@ -257,12 +262,32 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 
+### The frame
+
+`createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
+
+- **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
+- **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
+- **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
+- **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
+- **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
+
 ### How to put something on the 3D stage
 
 - **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
 - **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
+
+### How the building is drawn
+
+`src/renderer/building/` draws any building from the model that the core sends. Nothing in it may know `buildings/one-room` by name.
+
+- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, floors and the plant space. The side opposite the most glass is cut open. `building-view.ts` builds everything again only when the plan has changed.
+- **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
+- **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
+- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The core has no lamps or people yet, so they follow the clock: weekdays from 07 to 19. Change `isInUse` when the core has them.
+- **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
 
 ### Make a package
 

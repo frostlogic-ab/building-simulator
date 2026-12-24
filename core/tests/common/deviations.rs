@@ -5,6 +5,9 @@
 //! `validation/deviations.md`, which `core/examples/deviations.rs` writes and
 //! `core/tests/validation.rs` checks.
 
+#[path = "hand_calculations.rs"]
+mod hand_calculations;
+
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,6 +26,7 @@ use bsim_core::physics::valve::{ControlValve, FlowCoefficient};
 use bsim_core::physics::wheel::{Wheel, WheelSize};
 use bsim_core::points::{PointId, Sender};
 use bsim_core::simulation::{Command, Request, Simulation};
+use hand_calculations::HandCalculation;
 use serde_json::{Value as Json, json};
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -83,6 +87,7 @@ pub struct SwitchedOff {
 pub struct Results {
     pub deviations: Vec<Deviation>,
     pub switched_off: Vec<SwitchedOff>,
+    pub by_hand: Vec<HandCalculation>,
 }
 
 /// Runs every case. Each has a thread of its own.
@@ -91,6 +96,7 @@ pub fn results() -> Results {
         let parts = [room_alone, wheel, coil].map(|case| scope.spawn(case));
         let units = UNIT_CASES.map(|case| scope.spawn(move || unit(&case)));
         let rows = SWITCHES.map(|row| scope.spawn(move || switched_off(&row)));
+        let by_hand = scope.spawn(hand_calculations::results);
         let deviations = parts.into_iter().chain(units);
         Results {
             deviations: deviations
@@ -100,6 +106,7 @@ pub fn results() -> Results {
                 .into_iter()
                 .map(|it| it.join().expect("the building runs"))
                 .collect(),
+            by_hand: by_hand.join().expect("the network runs"),
         }
     })
 }
@@ -116,6 +123,16 @@ pub fn problems(results: &Results, published: &str) -> Vec<String> {
             )
         })
         .collect();
+    let broken = results.by_hand.iter().filter(|it| !it.passes());
+    problems.extend(broken.map(|it| {
+        format!(
+            "{}, {}: {:.2} % from the hand calculation, and the limit is {} %",
+            it.case,
+            it.value,
+            it.difference(),
+            it.limit
+        )
+    }));
     let expected = text(results);
     if published != expected {
         let mut lines = expected.lines().zip(published.lines());
@@ -176,6 +193,22 @@ pub fn text(results: &Results) -> String {
     for (index, reason) in reasons.iter().enumerate() {
         writeln!(text, "{}. {reason}", index + 1).expect("a text takes everything");
     }
+    text.push_str(BY_HAND);
+    for it in &results.by_hand {
+        writeln!(
+            text,
+            "| {} | {} | {:.2} {unit} | {:.2} {unit} | {:.2} % | {:.1} % | {} |",
+            it.case,
+            it.value,
+            it.engine,
+            it.by_hand,
+            it.difference(),
+            it.limit,
+            if it.passes() { "Pass" } else { "**Fail**" },
+            unit = it.unit,
+        )
+        .expect("a text takes everything");
+    }
     text.push_str(SWITCHED_OFF);
     for it in &results.switched_off {
         let both = |[first, second]: [f64; 2]| format!("{first:.1} °C | {second:.1} °C");
@@ -200,7 +233,7 @@ pub fn text(results: &Results) -> String {
 const INTRODUCTION: &str = "\
 # Deviations from the reference
 
-How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves.
+How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead.
 
 Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
 
@@ -209,8 +242,22 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **Largest** is the largest difference in either direction, and **when** is its time in the curve. **Average** is the mean size of the difference over the time of the case.
 - **The limit** is for the largest difference. It is 0.5 °C, which the spec asks of the room over 48 h with the heating off. A wider one has a number that leads to its reason.
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
-- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, and valves of exactly the assumed pressures instead of the nearest common size.
+- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
+";
+
+const BY_HAND: &str = "
+## Electrical network
+
+Compared with hand calculations, which are in `core/tests/common/hand_calculations.rs` and use none of the code of the engine. The supply has 230 V between each phase and neutral. Copper has 0.0225 Ω·mm²/m and 0.08 mΩ/m, as in IEC 60364-5-52, annex G.
+
+- **Sockets and motor:** with P and Q for one phase, and R and X for the way there and back, the voltage V at the load follows from V⁴ − (230² − 2(RP + XQ))·V² + (R² + X²)(P² + Q²) = 0. A motor has no current in the neutral, so there R and X are for one way.
+- **Uneven load:** the current of each phase is worked out from its power and voltage, and the voltage from the currents in the phase and the neutral. That is repeated until nothing changes.
+- **Breaker:** a strip of metal that warms with the square of the current trips it, after 100 s · ln(I² / (I² − 1.3²)) from cold, with I in times its rating. IEC 60898-1 only gives a band. **The curve itself is an assumption in that band.** The engine trips it at the end of a step, so the limit is one step of 0.5 s.
+- **Meter:** the power of the first case, for one hour.
+
+| Case | Value | Engine | By hand | Difference | Limit | Result |
+|---|---|---|---|---|---|---|
 ";
 
 const SWITCHED_OFF: &str = "
@@ -665,11 +712,17 @@ fn point(id: &str) -> PointId {
     id.parse().expect("a point")
 }
 
+/// In m.
+const SHORTEST_PIPE: f64 = 0.01;
+
 /// By how much the pressures are lower in [`without_fan_heat`].
 const LESS_PRESSURE: f64 = 100.0;
 
 /// `one-room` as the reference has it: without fan heat and frost protection, and
 /// with the metal and the valves of its coil.
+///
+/// Its pipes lose no heat and hold no water, and their pressure is that of the coil
+/// already. The shortest pipe that a building can have comes close to that.
 ///
 /// Every pressure in the air, also that of the fans, is a hundredth of the real
 /// one. The air then flows as before, and the fans give a hundredth of their heat.
@@ -758,6 +811,8 @@ fn without_fan_heat() -> Building {
             // The velocity follows the square of the diameter.
             let wider = LESS_PRESSURE.powf(-0.25);
             less(&mut it["sizes"]["diameter"]["value"], wider);
+        } else if it["medium"] == "water" {
+            it["sizes"]["length"]["value"] = json!(SHORTEST_PIPE);
         }
     }
     write(&folder, "connections.json", &connections);
