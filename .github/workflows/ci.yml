@@ -57,6 +57,11 @@ jobs:
       # The C compiler comes with the runners: Visual Studio on Windows, which examples/test.mjs
       # finds by itself, and Xcode on macOS.
       - run: node scripts/check.mjs examples
+      # Gets bacpypes3, a BACnet client from another author.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: BACnet
+        run: node scripts/check.mjs protocols
+        timeout-minutes: 5
 
   app:
     name: App (${{ matrix.os }})

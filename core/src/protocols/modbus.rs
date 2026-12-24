@@ -48,8 +48,8 @@ use tokio_modbus::server::tcp::Server;
 use tokio_modbus::{ExceptionCode, Request, Response};
 
 use super::{
-    AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, PointAddress,
-    Protocol, Serving, Table,
+    AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, Place,
+    PointAddress, Protocol, Serving, Table, shown,
 };
 use crate::equipment::description::{ModbusPoint, ModbusServer, OwnServer};
 use crate::model::Id;
@@ -334,6 +334,7 @@ impl Registers {
             protocol: PROTOCOL,
             host: Ipv4Addr::LOCALHOST,
             port,
+            device_number: None,
             own_server: false,
             points: points.collect(),
         }
@@ -351,30 +352,26 @@ fn own_address_list(
         protocol: PROTOCOL,
         host: *address.ip(),
         port: address.port(),
+        device_number: None,
         own_server: true,
         points: points.iter().map(own_point_address).collect(),
     }
 }
 
 fn own_point_address(point: &ModbusPoint) -> PointAddress {
-    let (kind, unit, min, max) = PointAddress::describe(&point.kind);
-    PointAddress {
-        point: point.id.clone(),
-        access: if point.writable {
-            Access::ReadWrite
-        } else {
-            Access::Read
-        },
+    let access = if point.writable {
+        Access::ReadWrite
+    } else {
+        Access::Read
+    };
+    let place = Place::Register {
         table: point.table,
         register: first_register(point.table) + u32::from(point.address),
         address: point.address,
         data_type: DATA_TYPE,
-        kind,
         scale: point.scale,
-        unit,
-        min,
-        max,
-    }
+    };
+    PointAddress::new(&point.id, access, &point.kind, place)
 }
 
 /// The number that people use for the address 0 of a table.
@@ -388,6 +385,8 @@ fn first_register(table: Table) -> u32 {
 impl Register {
     fn new(point: DevicePoint) -> Self {
         let decimals = match point.kind {
+            // Its number says which of them it is.
+            ValueKind::Number { ref states, .. } if !states.is_empty() => 0,
             ValueKind::Number { min, max, .. } => decimals(min, max),
             ValueKind::Switch => 0,
         };
@@ -395,32 +394,21 @@ impl Register {
     }
 
     fn point_address(&self, table: Table, address: u16) -> PointAddress {
-        let (kind, unit, min, max) = PointAddress::describe(&self.point.kind);
-        let point: &Id = &self.point.id.point;
-        PointAddress {
-            point: point.clone(),
-            access: self.point.access,
+        let place = Place::Register {
             table,
             register: first_register(table) + u32::from(address),
             address,
             data_type: DATA_TYPE,
-            kind,
             scale: self.shifted(1.0, -self.decimals),
-            unit,
-            min,
-            max,
-        }
+        };
+        let DevicePoint { id, kind, access } = &self.point;
+        PointAddress::new(&id.point, *access, kind, place)
     }
 
     /// `None` when the device has no such point any more.
     fn read(&self, readings: &Readings<'_>) -> Option<u16> {
         let reading = readings.get(&self.point.id)?;
-        let value = match self.point.access {
-            // An actuator without a sensor can only tell what it is asked for.
-            Access::Read => reading.measured.or(reading.commanded),
-            Access::ReadWrite => reading.commanded,
-        };
-        Some(self.encode(value?))
+        Some(self.encode(shown(&reading)?))
     }
 
     fn encode(&self, value: Value) -> u16 {
@@ -676,10 +664,9 @@ mod tests {
     use crate::points::PointId;
 
     fn register(min: f64, max: f64) -> Register {
-        let unit = "l/s".to_owned();
         Register::new(DevicePoint {
             id: "ahu-1/air-flow".parse::<PointId>().expect("a point"),
-            kind: ValueKind::Number { unit, min, max },
+            kind: ValueKind::number("l/s", min, max),
             access: Access::ReadWrite,
         })
     }

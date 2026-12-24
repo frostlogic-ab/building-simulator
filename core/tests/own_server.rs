@@ -284,8 +284,8 @@ fn others_find_it_in_the_address_list_as_they_find_every_device() {
     assert_eq!(
         of_heater,
         [
-            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,room-temperature,read,input,30008,7,int16,number,0.1,°C,0,50",
-            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,setpoint,read-write,holding,40001,0,int16,number,0.5,°C,5,30",
+            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,room-temperature,read,input,30008,7,int16,number,0.1,°C,0,50,,,,",
+            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,setpoint,read-write,holding,40001,0,int16,number,0.5,°C,5,30,,,,",
         ]
     );
 
@@ -293,7 +293,8 @@ fn others_find_it_in_the_address_list_as_they_find_every_device() {
     let lists: Value = serde_json::from_slice(&lists).expect("JSON");
     let lists = lists.as_array().expect("a list");
     let ports: Vec<_> = lists.iter().map(|it| it["port"].clone()).collect();
-    assert_eq!(ports, [5021, 5023, 5022]);
+    // The last is the room unit again, over BACnet.
+    assert_eq!(ports, [5021, 5023, 5022, 47808]);
     let fields = |it: &Value| -> Vec<String> {
         let fields = it.as_object().expect("fields").keys();
         fields.cloned().collect()

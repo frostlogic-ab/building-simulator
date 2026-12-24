@@ -27,6 +27,7 @@ const root = join(import.meta.dirname, '../..')
  * no other test gets it.
  */
 const PORT = 10_000 + Math.floor(Math.random() * 10_000)
+const BACNET_PORT = PORT + 100
 
 let app: ElectronApplication
 let page: Page
@@ -34,8 +35,12 @@ let folder: string
 
 test.beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'bsim-network-'))
-  // Its own equipment and permissions are here too.
-  app = await launchApp({ BSIM_MODBUS_PORT: String(PORT), BSIM_USER_FOLDER: folder })
+  app = await launchApp({
+    BSIM_MODBUS_PORT: String(PORT),
+    BSIM_BACNET_PORT: String(BACNET_PORT),
+    // Its own equipment and permissions are here too.
+    BSIM_USER_FOLDER: folder,
+  })
   page = await app.firstWindow()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled()
   // Saves without the window of the system that asks where. Nobody is there to answer it.
@@ -64,7 +69,12 @@ async function openNetwork(equipment: string): Promise<void> {
 const printedAddresses = (...options: string[]) =>
   execFileSync(
     builtProgram(root, 'bsim-core'),
-    ['addresses', 'buildings/one-room', '--modbus-port', String(PORT), ...options],
+    [
+      'addresses',
+      'buildings/one-room',
+      ...['--modbus-port', String(PORT), '--bacnet-port', String(BACNET_PORT)],
+      ...options,
+    ],
     { cwd: root, encoding: 'utf8' },
   )
 
@@ -92,6 +102,9 @@ test('shows how to reach a device, and what a program reads there', async () => 
 
   await openNetwork('Room unit')
   await expect(panel()).toContainText(`127.0.0.1:${String(PORT + 1)}`)
+  await expect(panel()).toContainText(
+    `Also on BACnet/IP, as device 1002 at 127.0.0.1:${String(BACNET_PORT)}.`,
+  )
 
   await openNetwork('Heating shut-off valve')
   await expect(panel()).toContainText('It has no points on the network.')
