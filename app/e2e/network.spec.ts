@@ -102,10 +102,8 @@ test('shows how to reach a device, and what a program reads there', async () => 
   await expect(register(/^40002 Supply air setpoint write \d+\.\d °C$/)).toBeVisible()
 
   await openNetwork('Room unit')
-  await expect(panel()).toContainText(`127.0.0.1:${String(PORT + 1)}`)
-  await expect(panel()).toContainText(
-    `Also on BACnet/IP, as device 1002 at 127.0.0.1:${String(BACNET_PORT)}.`,
-  )
+  await expect(panel()).toContainText(`Modbus TCP127.0.0.1:${String(PORT + 1)}`)
+  await expect(panel()).toContainText(`BACnet/IPDevice 1002 at 127.0.0.1:${String(BACNET_PORT)}`)
 
   await openNetwork('Heating shut-off valve')
   await expect(panel()).toContainText('It has no points on the network.')
@@ -125,6 +123,16 @@ test('exports the same address lists as bsim-core addresses', async () => {
     const list = await exported(`This device, ${format.toUpperCase()}`, file)
     expect(list).toBe(readFileSync(join(printed, file), 'utf8'))
   }
+
+  const points = panel().getByRole('group', { name: 'Addresses for' })
+  await points.getByRole('button', { name: 'BACnet/IP' }).click()
+  for (const format of ['csv', 'json']) {
+    const button = `This device, ${format.toUpperCase()}`
+    const list = await exported(button, `room-unit-1-bacnet-ip.${format}`)
+    const file = join(printed, 'bacnet-ip', `room-unit-1.${format}`)
+    expect(list).toBe(readFileSync(file, 'utf8'))
+  }
+  await points.getByRole('button', { name: 'Modbus TCP' }).click()
 })
 
 test('has an example in Python that changes the setpoint', async () => {

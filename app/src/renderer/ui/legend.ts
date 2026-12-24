@@ -1,4 +1,5 @@
 import { cssGradient, SCALES, type ScaleName } from '../flows/scales'
+import { PROTOCOLS } from './details/network'
 import { html } from './dom'
 import { formatNumber } from './format'
 import type { SystemId } from './systems'
@@ -24,7 +25,10 @@ export function createLegend(view: View): HTMLElement {
         html('span', {}, `${formatNumber(to)} °C`),
       )
     } else if (view.system === 'net') {
-      legend.replaceChildren(html('span', { class: 'protocol' }, 'Modbus TCP'))
+      const protocols = Object.entries(PROTOCOLS).map(([id, name]) =>
+        html('span', {}, html('i', { class: `protocol-dot ${id}`, 'aria-hidden': 'true' }), name),
+      )
+      legend.replaceChildren(...protocols)
     } else {
       legend.replaceChildren()
     }

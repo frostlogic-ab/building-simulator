@@ -31,6 +31,10 @@
 //! searches for devices therefore registers with the router as a foreign device, which is the
 //! normal way to use BACnet across networks. Only programs on this computer may do that.
 //!
+//! When the devices are open to the local network, a second router stands between that and the
+//! same devices, at the same port of another address. It lets everyone in. The two routers do
+//! not hear each other, so the first one and its clients notice nothing of it.
+//!
 //! A device that is silent or was removed answers nothing at all, also when someone searches for
 //! it.
 //!
@@ -46,17 +50,19 @@ mod units;
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
-use std::panic;
-use std::thread;
 
 use tokio::runtime::Handle;
 
-use super::{AddressList, CannotServe, Device, Network, Protocol, Serving};
+use super::{
+    AddressList, CannotServe, Device, Followed, Network, NotServed, Protocol, Serving, wait_for,
+};
 use crate::equipment::description::ProtocolName;
 use crate::model::Id;
 use device::Server;
 use object::Object;
 use router::Router;
+
+const PROTOCOL: ProtocolName = ProtocolName::BacnetIp;
 
 /// The port of the router. It is the usual one for BACnet.
 pub const PORT: u16 = 47808;
@@ -84,12 +90,16 @@ impl Default for Bacnet {
 }
 
 impl Protocol for Bacnet {
+    fn name(&self) -> ProtocolName {
+        PROTOCOL
+    }
+
     fn address_lists(&self, devices: &[Device]) -> Vec<AddressList> {
         let mut numbers = Numbers::default();
         let numbered = devices.iter().map(|it| (it, numbers.of(&it.id)));
-        let numbered = numbered.filter(|(device, _)| speaks_bacnet(device));
+        let numbered = numbered.filter(|(device, _)| device.speaks(PROTOCOL));
         numbered
-            .map(|(device, number)| address_list(device, number, self.port))
+            .map(|(device, number)| address_list(device, number, self.port, None))
             .collect()
     }
 
@@ -104,29 +114,31 @@ impl Protocol for Bacnet {
             network: network.clone(),
             runtime: runtime.clone(),
             router: None,
+            outside: None,
             numbers: Numbers::default(),
             served: BTreeMap::new(),
         };
         // A building without any needs no port.
-        if devices.iter().any(speaks_bacnet) {
+        if devices.iter().any(|it| it.speaks(PROTOCOL)) {
             serving.router()?;
         }
         Ok(Box::new(serving))
     }
 }
 
-/// The program of a device with a server of its own answers for it, and does not speak BACnet.
-fn speaks_bacnet(device: &Device) -> bool {
-    device.protocol == ProtocolName::BacnetIp && device.own_server.is_none()
-}
-
-fn address_list(device: &Device, number: u32, port: u16) -> AddressList {
+fn address_list(
+    device: &Device,
+    number: u32,
+    port: u16,
+    network_host: Option<Ipv4Addr>,
+) -> AddressList {
     let objects = Object::all(device);
     AddressList {
         device: device.id.clone(),
         name: device.name.clone(),
-        protocol: "bacnet-ip",
+        protocol: PROTOCOL,
         host: Ipv4Addr::LOCALHOST,
+        network_host,
         port,
         device_number: Some(number),
         own_server: false,
@@ -154,6 +166,8 @@ struct Behind {
     network: Network,
     runtime: Handle,
     router: Option<Router>,
+    /// The one for the local network, with its address.
+    outside: Option<(Ipv4Addr, Router)>,
     numbers: Numbers,
     served: BTreeMap<Id, Server>,
 }
@@ -168,18 +182,41 @@ impl Behind {
         Ok(self.router.insert(router))
     }
 
-    /// Makes sure that `device` is served as it is now. `None` when it cannot be.
-    fn serve(&mut self, device: &Device, number: u32) -> Option<AddressList> {
-        let router = self.router().ok()?;
+    /// Lets others reach the devices at this address, or nobody without one.
+    fn open(&mut self, open_on: Option<Ipv4Addr>) -> Result<(), CannotServe> {
+        if self.outside.as_ref().map(|(address, _)| *address) == open_on {
+            return Ok(());
+        }
+        if let Some((_, router)) = self.outside.take() {
+            wait_for(&self.runtime, router.stop());
+        }
+        let Some(address) = open_on else {
+            return Ok(());
+        };
+        let router = self.router()?;
+        let (port, devices) = (router.port, router.devices.clone());
+        let router = wait_for(&self.runtime, Router::start_outside(address, port, devices))?;
+        self.outside = Some((address, router));
+        Ok(())
+    }
+
+    /// Makes sure that `device` is served as it is now. The error says why it cannot be.
+    fn serve(
+        &mut self,
+        device: &Device,
+        number: u32,
+        network_host: Option<Ipv4Addr>,
+    ) -> Result<AddressList, String> {
+        let router = self.router().map_err(|error| error.to_string())?;
         let (port, virtual_network) = (router.port, router.devices.clone());
         // Another device can come under the same id, with other points.
         if self.served.get(&device.id).is_none_or(|it| !it.is(device)) {
             self.stop(&device.id);
             let server = Server::start(device, number, &virtual_network, &self.network);
-            let server = wait_for(&self.runtime, server).ok()?;
+            let server = wait_for(&self.runtime, server).map_err(|error| error.to_string())?;
             self.served.insert(device.id.clone(), server);
         }
-        Some(address_list(device, number, port))
+        Ok(address_list(device, number, port, network_host))
     }
 
     fn stop(&mut self, device: &Id) {
@@ -190,27 +227,32 @@ impl Behind {
 }
 
 impl Serving for Behind {
-    fn follow(&mut self, devices: &[Device]) -> Vec<AddressList> {
-        let mut address_lists = Vec::new();
+    fn follow(&mut self, devices: &[Device], open_on: Option<Ipv4Addr>) -> Followed {
+        let mut followed = Followed::default();
+        // Without any device, there is nothing to open.
+        let open_on = open_on.filter(|_| devices.iter().any(|it| it.speaks(PROTOCOL)));
+        let not_open = self.open(open_on).err().map(|error| error.to_string());
+        let network_host = open_on.filter(|_| not_open.is_none());
         for device in devices {
             let number = self.numbers.of(&device.id);
-            if speaks_bacnet(device) {
-                address_lists.extend(self.serve(device, number));
-            } else {
+            if !device.speaks(PROTOCOL) {
                 self.stop(&device.id);
+                continue;
             }
+            let served = self.serve(device, number, network_host);
+            let not_served = match &served {
+                Ok(_) => not_open.clone().map(|reason| (true, reason)),
+                Err(reason) => Some((false, reason.clone())),
+            };
+            followed.lists.extend(served);
+            let not_served = not_served.map(|(only_from_network, reason)| NotServed {
+                device: device.id.clone(),
+                protocol: PROTOCOL,
+                only_from_network,
+                reason,
+            });
+            followed.not_served.extend(not_served);
         }
-        address_lists
+        followed
     }
-}
-
-/// Does `work` on `runtime` and waits for it. This thread may belong to a runtime itself, where
-/// waiting like this is not allowed, so another one does it.
-fn wait_for<T: Send>(runtime: &Handle, work: impl Future<Output = T> + Send) -> T {
-    thread::scope(|scope| {
-        let waiting = scope.spawn(|| runtime.block_on(work));
-        waiting
-            .join()
-            .unwrap_or_else(|panic| panic::resume_unwind(panic))
-    })
 }

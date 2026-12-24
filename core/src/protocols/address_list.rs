@@ -5,6 +5,7 @@ use std::net::Ipv4Addr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::equipment::description::ProtocolName;
 use crate::model::Id;
 use crate::model::values::ValueKind;
 use crate::points::Access;
@@ -14,9 +15,13 @@ use crate::points::Access;
 pub struct AddressList {
     pub device: Id,
     pub name: String,
-    /// `modbus-tcp` or `bacnet-ip`.
-    pub protocol: &'static str,
+    pub protocol: ProtocolName,
+    /// Where programs on this computer find it.
     pub host: Ipv4Addr,
+    /// Where others on the local network find it, at the same port. It is left out when they
+    /// cannot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network_host: Option<Ipv4Addr>,
     pub port: u16,
     /// The number of a BACnet device. They all have the same host and port, which are
     /// those of the router in front of them. It is left out for other protocols.
@@ -98,6 +103,17 @@ impl fmt::Display for Table {
     }
 }
 
+impl AddressList {
+    /// The list for a program on another computer. `None` when that cannot reach the device.
+    pub fn for_others(&self) -> Option<Self> {
+        Some(Self {
+            host: self.network_host?,
+            network_host: None,
+            ..self.clone()
+        })
+    }
+}
+
 impl PointAddress {
     pub(super) fn new(point: &Id, access: Access, kind: &ValueKind, place: Place) -> Self {
         let states = kind.states().to_vec();
@@ -143,6 +159,8 @@ pub fn write_csv<'a>(
             points,
             // It makes no difference to whoever connects.
             own_server: _,
+            // A list for others has it as its host.
+            network_host: _,
         } = list;
         let device_number = device_number.map(|it| it.to_string()).unwrap_or_default();
         let name = cell(name);

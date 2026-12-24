@@ -101,7 +101,8 @@ impl Served {
 
     pub fn list(&self, device: &str, protocol: &str) -> &AddressList {
         let mut lists = self.lists.iter();
-        let list = lists.find(|it| it.device.as_str() == device && it.protocol == protocol);
+        let list =
+            lists.find(|it| it.device.as_str() == device && it.protocol.to_string() == protocol);
         list.unwrap_or_else(|| panic!("{device} is not on {protocol}"))
     }
 

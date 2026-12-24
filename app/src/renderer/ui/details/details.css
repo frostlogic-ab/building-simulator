@@ -330,6 +330,42 @@
 
 /* Network */
 
+#right .protocols {
+  display: grid;
+  gap: 12px;
+}
+
+#right .protocols .switch {
+  flex: none;
+  min-height: 20px;
+}
+
+#right .protocols .switch:has(:disabled) {
+  opacity: 0.55;
+}
+
+#right .address.off :is(b, .protocol-dot) {
+  opacity: 0.55;
+}
+
+#right .address small {
+  display: block;
+}
+
+#right .address small code {
+  display: inline;
+  color: var(--accent);
+}
+
+#right .problem-here {
+  color: var(--bad);
+}
+
+#right .choice[aria-label='Addresses for'] button {
+  flex: 1;
+  justify-content: center;
+}
+
 #right .address {
   display: flex;
   gap: 10px;
@@ -416,6 +452,10 @@
 
 #right .priorities .in-force em {
   color: var(--accent);
+}
+
+#right .export p {
+  margin-top: 3px;
 }
 
 #right .export > div {

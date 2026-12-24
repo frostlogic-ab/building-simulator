@@ -4,6 +4,7 @@ import type { Building } from '../../state/building'
 import { roomTemperature } from '../systems'
 import { headline } from './equipment'
 import { changeOfGroup, type OneChange } from './groups'
+import { PROTOCOLS } from './network'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
 import { codeOf, dayInWords, formatValue, nameIn, spaced, words } from './words'
 
@@ -163,6 +164,13 @@ export function changesFrom(building: Building, first: number, count = Infinity)
       case 'connected':
       case 'disconnected':
         return { what: words(entry.connection), change: words(entry.change) }
+      case 'protocol': {
+        const show = (isOn: boolean) => (isOn ? 'On' : 'Off')
+        return {
+          what: `${codeOf(entry.equipment)} ${PROTOCOLS[entry.protocol]}`,
+          change: `${show(!entry.on)} → ${show(entry.on)}`,
+        }
+      }
       case 'weather':
         return {
           what: 'Weather',

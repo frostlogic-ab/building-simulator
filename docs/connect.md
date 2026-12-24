@@ -1,12 +1,30 @@
 # Connect a program
 
-Each device in a building has an address of its own on the network, and answers there as a real one does. Any program that speaks its protocol can connect: a script, a BMS or a test tool. Every device speaks Modbus TCP. Room units speak [BACnet/IP](#over-bacnetip) too, as most do in real buildings.
+Each device in a building has an address of its own on the network, and answers there as a real one does. Any program that speaks its protocol can connect: a script, a BMS or a test tool.
 
-The devices listen on this computer only, on `127.0.0.1`. Neither protocol has a password, and anyone who can reach a device can control it.
+| Protocol | Who speaks it at first | Where |
+|---|---|---|
+| [Modbus TCP](#read-and-write-a-register) | Every device | A port for each device, from 5021 |
+| [BACnet/IP](#over-bacnetip) | Room units, as most do in real buildings | One port for all of them, 47808, and a number for each device |
+
+The devices listen on this computer only, on `127.0.0.1`, until you [let other computers in](#from-another-computer).
+
+## Choose what a device speaks
+
+Choose a piece of equipment in the app, open **Network** and use the switches. It works at once, also while the building runs, and nobody who is connected to another device notices anything. The choice is saved with the building, as `protocols` in `equipment.json`:
+
+```json
+"protocols": ["modbus-tcp", "bacnet-ip"]
+```
+
+- **The values are the same** over both protocols.
+- **The addresses stay the same** when you turn a protocol off and on again.
+- **The BMS uses Modbus TCP.** It loses contact with a device that does not speak it.
+- **A device with [a server of its own](equipment-link.md#answer-on-the-network-yourself)** has no switches. Its program decides.
 
 ## Find the addresses
 
-Start the app, choose a piece of equipment and open **Network** in the panel on the right. It shows the address of the device, whether it answers, and each register with its value now. **Export the address list** saves one device or all of them, as CSV or JSON.
+Start the app, choose a piece of equipment and open **Network** in the panel on the right. It shows the address of the device for each protocol, whether it answers, and each register or object with its value now. **Export the address list** saves one device or all of them, as CSV or JSON. The file for one device is for the protocol that the table shows.
 
 You can get the same list without the app, from the root of the repository:
 
@@ -19,6 +37,19 @@ cargo run -p bsim-core -- addresses buildings/one-room
 In `buildings/one-room`, the air handling unit is on port 5021 and the room unit on port 5022.
 
 A device that you add in the app gets the next free port, and keeps it until the building is started again. The app says which one it is.
+
+## From another computer
+
+**Modbus TCP and BACnet/IP have no password.** Whoever reaches the devices can read everything and control it: stop the ventilation, change setpoints and acknowledge alarms. So do this only on a network where you trust everyone. Never do it on a network with the equipment of a real building, because a BMS there could mistake the simulated devices for real ones.
+
+1. In the app, open **Network** for any piece of equipment, or look at the whole building.
+2. Turn on **Allow connections from the local network**, read the warning and choose the network.
+3. Give the other computer the address after **From other computers**, for example `192.168.1.20:5021`. A file that you export now has these addresses too.
+
+- **The app says "Open to the network" at the top** for as long as it lasts. Click it to find the switch.
+- **It ends when you close the building,** or turn the switch off. Everyone who is connected from outside is then cut off. It is never saved.
+- **Your firewall may ask** whether to let `bsim-core` through. The other computer cannot connect until you allow that. If nobody asked, look in the settings of the firewall.
+- **Only the devices are opened.** What the app itself uses stays on this computer, and so does a device with a server of its own.
 
 ## Read and write a register
 
@@ -46,7 +77,7 @@ A device that you add in the app gets the next free port, and keeps it until the
 
 **One address is enough.** A router answers at UDP port 47808, and all BACnet devices are on a network of their own behind it. If another program has that port, start with another one: `--bacnet-port` for `bsim-core serve`, or `BSIM_BACNET_PORT` for the app.
 
-**Register your program as a foreign device,** at `127.0.0.1:47808`. BACnet finds devices with broadcasts, and programs on one computer do not hear each other's. The router passes them on to those that have registered. Most BACnet tools can do this, and often call it "foreign device" or "BBMD".
+**Register your program as a foreign device,** at `127.0.0.1:47808`. On another computer, use the address that the app shows there. BACnet finds devices with broadcasts, and programs on one computer do not hear each other's. The router passes them on to those that have registered. Most BACnet tools can do this, and often call it "foreign device" or "BBMD".
 
 | Column | What it means |
 |---|---|
@@ -96,11 +127,60 @@ Each device keeps a log of each of its points: one record for each simulated min
 - **A log has a gap while the device is silent,** as real hardware without power.
 - **Nobody can change a log.** It is empty when the building starts, also from a saved moment.
 
-`tests/protocols/bacnet_client.py` in the repository is a complete example, with the Python library `bacpypes3`.
+### With YABE
 
-## Example in Python
+[YABE](https://sourceforge.net/projects/yetanotherbacnetexplorer/) is a free BACnet browser for Windows. These steps follow its own guide. We test with `bacpypes3` below, and not with YABE.
 
-This one speaks Modbus TCP.
+1. Choose **Functions**, **Add device**. Under **BACnet/IP over Udp**, set:
+
+   | Field | On this computer | On another computer |
+   |---|---|---|
+   | **Port** | `BAC1`, because the router has `BAC0` | `BAC0` |
+   | **Local endpoint** | `127.0.0.1` | The address of that computer |
+
+2. Press **Start**.
+3. Choose **Functions**, **IP Services**, **Foreign Device Registration**. Enter the address of the router, `127.0.0.1` or the one that the app shows for other computers, and the port 47808. Press **Register**.
+4. Right-click the connection under **Devices** and choose **WhoIs**. The devices appear with their numbers, such as 1002.
+5. Click a device, and then an object such as `analog-value` 1. Change its **Present Value** to write to it.
+
+### With Python
+
+`tests/protocols/bacnet_client.py` in the repository is a complete example, with the library `bacpypes3`. This shorter one reads the room unit of `buildings/one-room`, and asks for 22.5 °C in the room. Start the app first, install the library with `pip install bacpypes3`, save this as `connect_bacnet.py` and run it.
+
+```py
+import asyncio
+
+from bacpypes3.ipv4.app import ForeignApplication
+from bacpypes3.local.device import DeviceObject
+from bacpypes3.pdu import IPv4Address
+from bacpypes3.primitivedata import Real
+
+# On another computer: its own address, and the one that the app shows for others.
+MY_ADDRESS = "127.0.0.1:47809"
+ROUTER = "127.0.0.1:47808"
+ROOM_UNIT = 1002
+
+
+async def main():
+    me = DeviceObject(objectIdentifier=("device", 4194302), objectName="my-program", vendorIdentifier=999)
+    app = ForeignApplication(me, IPv4Address(MY_ADDRESS))
+    app.register(IPv4Address(ROUTER), 60)
+    await asyncio.sleep(1)  # until the router has answered
+
+    [found] = await app.who_is(ROOM_UNIT, ROOM_UNIT)
+    room_unit = found.pduSource
+    temperature = await app.read_property(room_unit, "analog-input,1", "present-value")
+    print(f"Room:     {temperature:.1f} °C")
+    await app.write_property(room_unit, "analog-value,1", "present-value", Real(22.5))
+    setpoint = await app.read_property(room_unit, "analog-value,1", "present-value")
+    print(f"Setpoint: {setpoint:.1f} °C")
+    app.close()
+
+
+asyncio.run(main())
+```
+
+## Example in Python for Modbus TCP
 
 This reads both devices of `buildings/one-room`, and asks for 22.5 °C in the room. It needs Python 3 and nothing else. Start the app first, save this as `connect.py` and run `python connect.py`.
 

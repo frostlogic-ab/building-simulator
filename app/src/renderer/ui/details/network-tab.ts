@@ -1,9 +1,12 @@
-import type { FileFormat } from '../../../shared/api'
+import type { FileFormat, ProtocolName } from '../../../shared/api'
 import type { Building } from '../../state/building'
 import type { Store } from '../../state/store'
-import { html, setText } from '../dom'
+import type { Changes } from '../changes'
+import { html, setPressed, setText } from '../dom'
 import { saveFile } from '../save-file'
-import { networkInWords, type RegisterRow } from './network'
+import { Asked } from './asked'
+import { protocolHint } from './hints'
+import { networkInWords, type PointRow, PROTOCOLS, type ProtocolRow } from './network'
 import { createPrioritiesTable } from './priorities-table'
 import { Rows, type Tab } from './rows'
 
@@ -12,37 +15,52 @@ const FORMATS: readonly { format: FileFormat; type: 'text/csv' | 'application/js
   { format: 'json', type: 'application/json' },
 ]
 
-/** How to reach a device over the network. `say` tells the user something in a sentence. */
-export function createNetworkTab(id: string, store: Store, say: (text: string) => void): Tab {
-  const dot = html('i')
-  const protocol = html('b')
-  const address = html('code')
+/**
+ * How to reach a device over the network, and what it speaks there. `access` lets other computers in.
+ * `say` tells the user something in a sentence.
+ */
+export function createNetworkTab(
+  id: string,
+  store: Store,
+  changes: Changes,
+  access: Tab,
+  say: (text: string) => void,
+): Tab {
   const mark = html('i', { 'aria-hidden': 'true' })
   const answer = html('span')
-  const where = html(
-    'div',
-    { class: 'address' },
-    dot,
-    html('div', {}, protocol, address),
-    html('p', { class: 'contact' }, mark, answer),
-  )
+  const contact = html('p', { class: 'contact' }, mark, answer)
   const who = html('dd')
   const answering = html(
     'dl',
     { class: 'values' },
     html('div', {}, html('dt', {}, 'Who answers'), who),
   )
+  const spoken = html('div', { class: 'protocols', role: 'group', 'aria-label': 'Protocols' })
+  const protocols = new Rows(spoken, (protocol) =>
+    createProtocol(id, protocol as ProtocolName, changes),
+  )
+
+  /** The protocol that the user wants to see the points of. */
+  let chosen: ProtocolName | undefined
+  let shownProtocol: ProtocolName | undefined
+  let newest: Building | undefined
+  const choice = html('div', { class: 'choice', role: 'group', 'aria-label': 'Addresses for' })
+  const choices = new Rows(choice, (protocol) => {
+    const button = html('button', { type: 'button' }, PROTOCOLS[protocol as ProtocolName])
+    button.addEventListener('click', () => {
+      chosen = protocol as ProtocolName
+      if (newest) update(newest)
+    })
+    return { element: button }
+  })
 
   const lines = html('tbody')
+  const placeHead = html('th', { scope: 'col' })
   const valueHead = html('th', { scope: 'col' }, 'Value')
-  const heads = [
-    ...['Register', 'Point'].map((name) => html('th', { scope: 'col' }, name)),
-    valueHead,
-  ]
   const table = html(
     'table',
     { class: 'registers' },
-    html('thead', {}, html('tr', {}, ...heads)),
+    html('thead', {}, html('tr', {}, placeHead, html('th', { scope: 'col' }, 'Point'), valueHead)),
     lines,
   )
   const rows = new Rows(lines, createRow)
@@ -57,70 +75,175 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
       const name = `${whose}, ${format.toUpperCase()}`
       const button = html('button', { type: 'button' }, name)
       button.addEventListener('click', () => {
-        const command = { type: 'export-addresses', format, ...(device && { device }) } as const
+        // The file of one device has the protocol that is shown.
+        const protocol = device && shownProtocol
+        const isForOthers = store.openOn !== undefined
+        const command = {
+          type: 'export-addresses',
+          format,
+          ...(device && { device }),
+          ...(protocol && { protocol }),
+          ...(isForOthers && { for_others: true }),
+        } as const
         void store.commands.send(command).then((outcome) => {
-          if (!outcome.accepted) say(`The address list was not exported: ${outcome.reason}.`)
-          else saveFile(`${device ?? 'addresses'}.${format}`, outcome.text ?? '', type)
+          if (!outcome.accepted) {
+            say(`The address list was not exported: ${outcome.reason}.`)
+            return
+          }
+          // As `bsim-core addresses --out` does, the usual protocol goes without its name.
+          const ending = protocol && protocol !== 'modbus-tcp' ? `-${protocol}` : ''
+          saveFile(`${device ?? 'addresses'}${ending}.${format}`, outcome.text ?? '', type)
         })
       })
-      return button
+      return { button, device }
     }),
   )
+  const about = html('p', { class: 'muted' })
   const files = html(
     'section',
     { class: 'export' },
     html('h3', {}, 'Export the address list'),
-    html('div', {}, ...buttons),
+    about,
+    html('div', {}, ...buttons.map(({ button }) => button)),
   )
   const nothing = html('p', { class: 'muted' }, 'It has no points on the network.')
 
+  function update(building: Building): void {
+    newest = building
+    priorities.update(building)
+    const isRunning = store.status === 'running' || store.status === 'replay'
+    const shown = networkInWords(building, id, isRunning, chosen)
+    shownProtocol = shown?.shown
+    for (const it of [contact, answering, spoken, note, files]) it.hidden = !shown
+    nothing.hidden = shown !== undefined
+    choice.hidden = table.hidden = !shown?.shown
+    access.update(building)
+    if (!shown) return
+
+    // The core has the addresses of the building that runs, and not those of a recording.
+    const isReplay = store.status === 'replay'
+    for (const { button, device } of buttons)
+      button.disabled = isReplay || (device !== undefined && !shown.shown)
+    mark.className = `state-mark ${shown.answers ? 'good' : 'bad'}`
+    setText(answer, shown.answers ? 'Answers' : 'Silent')
+    setText(who, shown.own ? 'Its own program' : 'The simulator')
+    protocols.update(shown.protocols, (row, it) => {
+      row.update(it, shown.canChoose, building)
+    })
+
+    const on = shown.protocols.filter(({ address }) => address !== '')
+    choice.hidden = on.length < 2
+    choices.update(on, ({ element }, it) => {
+      setPressed(element, it.id === shown.shown)
+    })
+    setText(placeHead, shown.placeName)
+    valueHead.hidden = shown.own
+    setText(note, noteFor(on, store.openOn, shown.own))
+    const name = shown.shown && PROTOCOLS[shown.shown]
+    setText(
+      about,
+      [
+        on.length > 1 && name ? `The file for this device is for ${name}, as shown above.` : '',
+        store.openOn === undefined ? '' : 'It has the addresses for other computers.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+    about.hidden = about.textContent === ''
+    rows.update(shown.rows, (row, it) => {
+      row.update(it)
+    })
+  }
+
   return {
-    elements: [where, answering, table, note, priorities.element, files, nothing],
-    update: (building: Building) => {
-      priorities.update(building)
-      const shown = networkInWords(
-        building,
-        id,
-        store.status === 'running' || store.status === 'replay',
-      )
-      for (const it of [where, answering, table, note, files]) it.hidden = !shown
-      nothing.hidden = shown !== undefined
-      // The core has the addresses of the building that runs, and not those of a recording.
-      for (const button of buttons) button.disabled = store.status === 'replay'
-      if (!shown) return
-      dot.className = `protocol-dot ${shown.protocol}`
-      setText(protocol, shown.protocolName)
-      setText(address, shown.address)
-      mark.className = `state-mark ${shown.answers ? 'good' : 'bad'}`
-      setText(answer, shown.answers ? 'Answers' : 'Silent')
-      setText(who, shown.own ? 'Its own program' : 'The simulator')
-      valueHead.hidden = shown.own
-      setText(
-        note,
-        `Listens on this computer only. Any program on it that speaks ${shown.protocolName} can connect.` +
-          (shown.also ? ` Also on ${shown.also}.` : '') +
-          (shown.own ? ' Only the program of the device knows what is in its registers.' : ''),
-      )
-      rows.update(shown.rows, (row, it) => {
-        row.update(it)
+    elements: [
+      contact,
+      spoken,
+      answering,
+      choice,
+      table,
+      note,
+      priorities.element,
+      ...access.elements,
+      files,
+      nothing,
+    ],
+    update,
+  }
+}
+
+/** Who can connect. */
+function noteFor(on: readonly ProtocolRow[], openOn: string | undefined, own: boolean): string {
+  const ofProgram = 'Only the program of the device knows what is in its registers.'
+  if (own) return `Listens on this computer only. ${ofProgram}`
+  if (on.length === 0)
+    return 'It speaks no protocol now, so nothing can reach it, not even the BMS.'
+  const names = on.map(({ name }) => name).join(' or ')
+  return openOn === undefined
+    ? `Listens on this computer only. Any program on it that speaks ${names} can connect.`
+    : `Listens on the local network too. Anyone there with a program that speaks ${names} can connect.`
+}
+
+/** A protocol with its addresses, and a switch for it. */
+function createProtocol(equipment: string, protocol: ProtocolName, changes: Changes) {
+  const name = PROTOCOLS[protocol]
+  const address = html('code')
+  const forOthers = html('code')
+  const others = html('small', {}, 'From other computers: ', forOthers)
+  const problem = html('small', { class: 'problem-here' })
+  const input = html('input', { type: 'checkbox', role: 'switch', 'aria-label': name })
+  const toggle = html('label', { class: 'switch' }, input, html('i', { 'aria-hidden': 'true' }))
+  const asked = new Asked<boolean>()
+  let isOn = false
+  input.addEventListener('change', () => {
+    const on = input.checked
+    const answer = changes.make(
+      { type: 'set-protocol', equipment, protocol, on },
+      protocolHint(protocol, on),
+    )
+    void asked
+      .ask(on, answer, () => changes.building)
+      .then(() => {
+        if (changes.building) input.checked = asked.shown(isOn, changes.building)
       })
+  })
+  const element = html(
+    'div',
+    { class: 'address' },
+    html('i', { class: `protocol-dot ${protocol}`, 'aria-hidden': 'true' }),
+    html('div', {}, html('b', {}, name), address, others, problem),
+    toggle,
+  )
+  return {
+    element,
+    update: (row: ProtocolRow, canChoose: boolean, building: Building) => {
+      isOn = row.isOn
+      input.checked = asked.shown(isOn, building)
+      input.disabled = changes.areOff
+      toggle.hidden = !canChoose
+      element.classList.toggle('off', !row.isOn)
+      setText(address, row.address || (row.isOn ? '' : 'Off'))
+      setText(forOthers, row.addressForOthers)
+      others.hidden = row.addressForOthers === ''
+      setText(problem, row.problem)
+      problem.hidden = row.problem === ''
     },
   }
 }
 
 function createRow() {
-  const [register, name, access, value] = [html('code'), html('span'), html('em'), html('td')]
+  const [place, name, access, value] = [html('code'), html('span'), html('em'), html('td')]
   const element = html(
     'tr',
     {},
-    html('td', {}, register),
+    html('td', {}, place),
     html('th', { scope: 'row' }, name, ' ', access),
     value,
   )
   return {
     element,
-    update: (row: RegisterRow) => {
-      setText(register, row.register)
+    update: (row: PointRow) => {
+      setText(place, row.place)
       setText(name, row.name)
       setText(access, row.access)
       access.className = row.access

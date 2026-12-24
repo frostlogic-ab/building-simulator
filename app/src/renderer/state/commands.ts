@@ -1,4 +1,4 @@
-import type { ClientMessage, Command, ServerMessage } from '../../shared/api'
+import type { ClientMessage, Command, NetworkInterface, ServerMessage } from '../../shared/api'
 
 /** What the core tells about recordings when it is asked. */
 export type AboutRecordings = Extract<
@@ -8,10 +8,17 @@ export type AboutRecordings = Extract<
 
 /**
  * What came of a command. A refused one has changed nothing, and `reason` is for the user. `text` is
- * the file that was asked for, and `about` what was asked about recordings.
+ * the file that was asked for, `about` what was asked about recordings, and `interfaces` the network
+ * cards.
  */
 export type Outcome =
-  { accepted: true; text?: string; about?: AboutRecordings } | { accepted: false; reason: string }
+  | {
+      accepted: true
+      text?: string
+      about?: AboutRecordings
+      interfaces?: readonly NetworkInterface[]
+    }
+  | { accepted: false; reason: string }
 
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the building is not running' }
 const IS_RECORDING: Outcome = {
@@ -19,8 +26,16 @@ const IS_RECORDING: Outcome = {
   reason: 'this is a recording, and what is in it cannot be changed',
 }
 
-/** Those that only read files, so they change nothing in the building. */
-const READING: readonly Command['type'][] = ['list-recordings', 'open-recording', 'read-recording']
+/**
+ * Those that change nothing in the building. Whoever sees that the network is open must be able to
+ * close it at once.
+ */
+const HARMLESS: readonly Command['type'][] = [
+  'list-recordings',
+  'open-recording',
+  'read-recording',
+  'close-network',
+]
 
 /** Sends commands to the core, and tells who sent one what came of it. */
 export class Commands {
@@ -37,7 +52,7 @@ export class Commands {
   send(command: Command): Promise<Outcome> {
     const send = this.#send
     if (!send) return Promise.resolve(NOT_RUNNING)
-    if (this.isReadOnly && !READING.includes(command.type)) return Promise.resolve(IS_RECORDING)
+    if (this.isReadOnly && !HARMLESS.includes(command.type)) return Promise.resolve(IS_RECORDING)
     const id = ++this.#lastId
     return new Promise((resolve) => {
       this.#waiting.set(id, resolve)
