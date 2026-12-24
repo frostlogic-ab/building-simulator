@@ -190,7 +190,7 @@ function addViews(panel: HTMLElement, stage: Stage, equipment: EquipmentView, st
     })
     views.append(button)
   }
-  addView('Building', FIRST_WALLS, () => {
+  addView('Whole building', FIRST_WALLS, () => {
     stage.rig.fly(first)
   })
   for (const { id, name, type } of store.building?.model.equipment ?? []) {
