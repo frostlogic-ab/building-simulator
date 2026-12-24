@@ -254,6 +254,7 @@ Run these in `app/`.
 | Build and run the end-to-end tests | `npm run e2e` |
 | Run the end-to-end tests on the last build | `npx playwright test` |
 | Run one end-to-end test on the last build | `npx playwright test e2e/start.spec.ts` |
+| [Make a package](#make-a-package) for the system you are on | `npm run package` |
 | [Record the messages of the core](#test-without-the-core) for the unit tests again | `node tests/fixtures/record.ts` |
 
 The linter, the type check and all tests must pass before a change is merged. Commit `package-lock.json` when it changes.
@@ -372,6 +373,18 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Parts show true values,** never commanded or measured ones. Fans turn slower than real ones, because the eye could not follow those.
 - **`seen` says in words what a part shows.** Screen readers and the end-to-end tests read it, so take it from the shapes and not from the state that came in.
 - **Look at a part with `npm run parts`.** The page has sliders for its state and its size. The address can hold them too, for example `?part=damper&position=60` or `?part=controller-box&status=frost`. `from=0.5,0.2,1` is where to look from, `zoom=2` comes closer, and `at=-0.9,0,0` moves what is in the middle.
+
+### Make a package
+
+`npm run package` makes an installer on Windows x64 and a disk image on Apple Silicon, in `app/dist/`. It needs [cargo-deny](#licences). [docs/install.md](docs/install.md) is for those who install it.
+
+- **What is packed** is in `app/electron-builder.config.mjs`. `scripts/prepare-package.mjs` first builds the core and the BMS for release, and makes the list of licences.
+- **`src/main/index.ts` knows where things are,** in the source folder and in the package. In the package, everything beside the app itself is in `process.resourcesPath`.
+- **Never write to the packed files.** An update replaces them, and on macOS a change breaks the signature. `src/main/user-building.ts` gives the user a copy of the building, which an update of the app follows until the user changes it.
+- **The list of licences** in the Help menu is made by `scripts/write-licence-list.mjs`, from the packages that `check-npm-licences.mjs` checks and the crates that are built into the programs. It stops when a licence is not accepted. Run it to open the list from the source folder.
+- **`npx playwright test e2e/packaged.spec.ts`** tests the last package, from a copy outside the source folder. Without a package it is skipped. An old package can fail after a change: make it again, or delete `app/dist/`.
+
+The workflow `.github/workflows/package.yml` makes both packages, installs them, tests them and keeps them as downloads. Start it by hand on the Actions page of GitHub, or with a version tag such as `v0.1.0`.
 
 ### Test without the core
 
