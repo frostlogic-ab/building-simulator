@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["core", "bms", "local-api"]
 # Trials are workspaces of their own.
-exclude = ["trials/co2"]
+exclude = ["trials"]
 
 [workspace.package]
 version = "0.1.0"
