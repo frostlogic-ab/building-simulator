@@ -323,6 +323,9 @@ struct Run {
     clock: Clock<Simulation>,
 }
 
+/// Something that a test does to the building.
+type Change = fn(&mut Run);
+
 impl Run {
     /// At −10 °C outdoors, with everything standing still.
     fn new() -> Self {
@@ -434,7 +437,7 @@ fn the_controller_holds_the_supply_temperature_after_a_load_step() {
     let full = run.true_heat();
 
     // Less air, more air, milder and colder weather.
-    let steps: [(&str, fn(&mut Run)); 4] = [
+    let steps: [(&str, Change); 4] = [
         ("60% air", |run| run.write("ahu-1/fan-speed-setpoint", 60.0)),
         ("100% air", |run| {
             run.write("ahu-1/fan-speed-setpoint", 100.0);
@@ -514,7 +517,7 @@ fn the_heat_meter_counts_the_true_heat_within_its_class() {
     let mut run = Run::warm();
     let first = run.measured("energy");
     let (mut true_heat, mut permitted) = (0.0, 0.0);
-    let changes: [fn(&mut Run); 6] = [
+    let changes: [Change; 6] = [
         |_| (),
         |run| run.write("ahu-1/fan-speed-setpoint", 60.0),
         // Not colder, or the frost protection stops the load when the valve is shut.
@@ -646,7 +649,7 @@ fn it_warms_up_again_when_the_valve_opens() {
 fn the_control_valve_shuts_when_the_pump_stops() {
     let mut run = Run::warm();
     // By the network, and by a hand on the pump itself.
-    let stops: [(fn(&mut Run), fn(&mut Run)); 2] = [
+    let stops: [(Change, Change); 2] = [
         (
             |run| run.write("substation-1/pump-speed-setpoint", 0.0),
             |run| run.write("substation-1/pump-speed-setpoint", 100.0),
