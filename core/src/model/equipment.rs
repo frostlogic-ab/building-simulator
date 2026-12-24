@@ -1,5 +1,7 @@
 //! The equipment in a building.
 
+use std::collections::BTreeSet;
+
 use garde::Validate;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::Id;
 use super::room::Position;
 use super::values::Values;
+use crate::equipment::description::ProtocolName;
 
 /// One piece of equipment.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
@@ -36,4 +39,8 @@ pub struct Equipment {
     /// What a person can set on it.
     #[serde(default, skip_serializing_if = "Values::is_empty")]
     pub settings: Values,
+    /// The protocols that it speaks on the network. Without this, they are the usual ones of its
+    /// type. It is not on the network when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocols: Option<BTreeSet<ProtocolName>>,
 }

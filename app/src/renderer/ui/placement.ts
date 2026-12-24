@@ -18,8 +18,12 @@ export function nextId(type: string, equipment: readonly Pick<Equipment, 'id'>[]
   return { id: `${type}-${String(number)}`, number }
 }
 
+/** So far, the BMS speaks only this. */
+const FOR_BMS = 'modbus-tcp'
+
 const addressOf = (building: Building, device: string): string | undefined => {
-  const list = building.model.network.find((it) => it.device === device)
+  const lists = building.model.network
+  const list = lists.find((it) => it.device === device && it.protocol === FOR_BMS)
   return list && `${list.host}:${String(list.port)}`
 }
 
@@ -90,7 +94,7 @@ export class Placement {
   }
 
   /**
-   * `undefined` when nothing has to be told: it has no address, or the building no BMS. The BMS that
+   * `undefined` when nothing has to be told: it has no address that the BMS could use, or the building no BMS. The BMS that
    * runs has nothing to do with a recording.
    */
   isKnownToBms(id: string): boolean | undefined {
@@ -103,6 +107,7 @@ export class Placement {
     const list = await this.#store.commands.send({
       type: 'export-addresses',
       device: id,
+      protocol: FOR_BMS,
       format: 'json',
     })
     if (!list.accepted) {

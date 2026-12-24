@@ -236,17 +236,19 @@ A recording is one `.bsimrun` file with a run of the building. `core/src/recorde
 
 ### The network protocols
 
-`bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work. Those of a type with `"protocol": "bacnet-ip"` also answer over BACnet/IP, behind one router at port 47808. `core/src/protocols/bacnet.rs` says how.
+`bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work. Those of a type with `"protocol": "bacnet-ip"` also answer over BACnet/IP, behind one router at port 47808. A person can choose other protocols for each device, which is `protocols` in the `equipment.json` of the building. `core/src/protocols/bacnet.rs` says how.
 
 - **The servers follow the building.** A device that is added gets the next free port, and keeps it for the rest of the run. One that is removed stays silent there, because a closed port would slow down the BMS, and so the building. `AddressBook` in `core/src/protocols.rs` says where each device is now.
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **Every device has a BACnet number,** from 1001 up, also when it does not speak BACnet. No other number then changes when it begins to.
 - **`rusty-bacnet` is pinned to one version.** Run [its trial](docs/trials/bacnet-trial.md) again before you take another one.
 - **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` runs one against `templates/office`.
-- **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
+- **To add a protocol,** add it to `ProtocolName` in `core/src/equipment/description.rs`, and implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value. Give it to `Servers::start` in `core/src/main.rs`. In the app, the type check then says what is missing in `src/renderer/ui/details/network.ts`, and the switches need nothing more.
+- **`Serving::follow` is called for every change:** of the building, of what a device speaks, and of who may connect. It may not disturb a connection that the change is not about. `core/tests/network_access.rs` checks that with Modbus and BACnet.
 - **A program can answer in place of the simulator,** with `network` in its `equipment.json`. The device then has an `own_server`, and no port is opened for it. For a new protocol, add its server to `OwnServer` in `core/src/equipment/description.rs`. The compiler then says what is missing: its rules in `check.rs`, its address list, and how `core/src/protocols/own.rs` asks whether it answers. When such a program has stopped, its port is closed, which slows down the BMS on Windows. Keep `timeout_s` of the BMS short.
 - **[docs/connect.md](docs/connect.md) is for those who connect a program.** `e2e/network.spec.ts` runs its example, so it needs Python 3 but no packages.
-- **Listen on 127.0.0.1 only.** These protocols take commands from anyone who reaches them.
+- **Listen on 127.0.0.1 only,** because these protocols take commands from anyone who reaches them. The one exception is the `open_on` that `Serving::follow` gets, when a person has let the local network in. Listen at that address too then, and never at 0.0.0.0. `core/src/protocols/access.rs` has the rules. Never store it, and never open the local API or the connection of the clock.
+- **Tests play the local network with 127.0.0.2.** At the address of a real network card, the firewall of Windows would ask the person at the computer.
 
 ### The equipment link
 
