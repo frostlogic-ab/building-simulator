@@ -12,6 +12,7 @@ pub mod construction;
 pub mod equipment;
 pub mod file;
 mod id;
+pub mod moment;
 mod problem;
 pub mod room;
 pub mod values;
@@ -35,6 +36,8 @@ pub const OUTDOOR: &str = "outdoor";
 /// A complete building.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Building {
+    /// `None` when the files do not say one, so that saving does not add it.
+    id: Option<Id>,
     name: String,
     description: Option<String>,
     start: NaiveDateTime,
@@ -50,6 +53,12 @@ pub struct Building {
 }
 
 impl Building {
+    /// Says which building this is, for its saved moments. Without one in its files, it is
+    /// made from the name: `One room` is `one-room`.
+    pub fn id(&self) -> Id {
+        self.id.clone().unwrap_or_else(|| Id::from_name(&self.name))
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }

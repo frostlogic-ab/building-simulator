@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::keep;
 
 /// Open, in %.
 const OPEN: f64 = 100.0;
@@ -31,6 +32,8 @@ impl RoomHeating {
         }
     }
 }
+
+keep!(RoomHeating: integral);
 
 impl Logic for RoomHeating {
     fn run(&mut self, unit: &mut Unit) {

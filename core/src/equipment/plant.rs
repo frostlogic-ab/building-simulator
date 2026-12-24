@@ -12,6 +12,7 @@ use super::refrigeration::{ExchangerAtWork, Impossible, Refrigeration};
 use crate::model::connection::{End, Medium};
 use crate::model::equipment::Equipment;
 use crate::model::file::EQUIPMENT;
+use crate::model::moment::{Owner, Restoring, SavedMoment};
 use crate::model::room as model;
 use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR, Problem};
@@ -34,6 +35,9 @@ const START_TEMPERATURE: f64 = 20.0;
 
 /// The setting of a room that it starts at.
 const HEAT_TO: &str = "heat-to";
+
+/// The name of the state of a room in a saved moment, besides that of its air in the ducts.
+const ROOM: &str = "room";
 
 /// Everything in a building that the physics moves.
 pub struct Plant {
@@ -311,6 +315,53 @@ impl Plant {
     /// building. Speeds and positions follow from the points in every step.
     pub fn rebuilt(&self, building: &Building, outdoor: f64, points: &mut Points) -> Self {
         Self::put_together(building, Some(self), outdoor, points)
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        self.air.save_in(moment);
+        self.air_heat.save_in(moment);
+        self.water.save_in(moment);
+        self.refrigeration.save_in(moment);
+        for it in &self.rooms {
+            moment.put(Owner::Place(&it.id), ROOM.to_owned(), &it.room);
+        }
+        for it in &self.wheels {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.wheel);
+        }
+        for it in &self.coils {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.coil);
+        }
+        for it in &self.plate_exchangers {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.exchanger);
+        }
+        for it in &self.radiators {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.radiator);
+        }
+    }
+
+    /// Gives everything that is in a saved moment its state from there. Speeds and
+    /// positions follow from the points in every step.
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        self.air.restore_from(saved);
+        self.air_heat.restore_from(saved);
+        self.water.restore_from(saved);
+        self.refrigeration.restore_from(saved);
+        for it in &mut self.rooms {
+            saved.restore(Owner::Place(&it.id), ROOM, &mut it.room);
+        }
+        for it in &mut self.wheels {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.wheel);
+        }
+        for it in &mut self.coils {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.coil);
+        }
+        for it in &mut self.plate_exchangers {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.exchanger);
+        }
+        for it in &mut self.radiators {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.radiator);
+        }
+        self.feel_the_rooms();
     }
 
     fn put_together(

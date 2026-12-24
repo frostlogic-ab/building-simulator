@@ -13,6 +13,7 @@
 use super::parts::PartId;
 use super::refrigeration::Refrigeration;
 use crate::model::connection::End;
+use crate::model::moment::{Owner, Restoring, SavedMoment};
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
 use crate::physics::media::{Air, Water};
@@ -137,6 +138,22 @@ impl AirHeat {
                 junction.temperature = old.temperature;
                 junction.arrived.clone_from(&old.arrived);
                 junction.left = old.left;
+            }
+        }
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        for junction in &self.junctions {
+            let name = name_of(&junction.place);
+            moment.put_value(Owner::from(&junction.place), name, &junction.temperature);
+        }
+    }
+
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        for junction in &mut self.junctions {
+            let place = &junction.place;
+            if let Some(temperature) = saved.read(Owner::from(place), &name_of(place)) {
+                junction.temperature = temperature;
             }
         }
     }
@@ -348,6 +365,11 @@ impl Route {
     fn outlet(&self) -> usize {
         if self.flow < 0.0 { self.from } else { self.to }
     }
+}
+
+/// Of the air in a place, in a saved moment.
+fn name_of(place: &End) -> String {
+    format!("air at {}", place.port)
 }
 
 /// `None` when nothing flows.

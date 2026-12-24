@@ -3,6 +3,7 @@
 //! Flows are in kg/s and pressures in Pa. Every size must be above zero.
 
 use crate::clock::STEP;
+use crate::model::moment::keep;
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::media::AIR_HEAT_CAPACITY;
 use crate::physics::network::Loss;
@@ -55,6 +56,9 @@ struct Heat {
     air_out: f64,
     brought: f64,
 }
+
+// Its speed is that of its motor, which is a point.
+keep!(Fan: temperature);
 
 impl Fan {
     /// The weight of a fan with its motor, in kg for each kg/s it is built for.

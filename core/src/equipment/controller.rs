@@ -27,17 +27,18 @@ use std::mem;
 use std::sync::Arc;
 
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::description::{EquipmentType, Function, MovedBy};
 use crate::clock::{Moment, STEP};
 use crate::link;
+use crate::model::moment::{Keep, Owner, Restoring, SavedMoment};
 use crate::model::values::{Value, ValueKind};
 use crate::model::{Building, Id};
 use crate::points::{DevicePoints, PointId, Points, Refused};
 
 /// What kind of logic a function is.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FunctionType {
     /// Starts and stops a unit in the right order: the dampers open before the fans
@@ -294,8 +295,9 @@ impl FunctionType {
     }
 }
 
-/// One function at work.
-trait Logic: Send {
+/// One function at work. What it remembers from round to round is in a saved moment, see
+/// [`Keep`].
+trait Logic: Keep + Send {
     /// Does one round.
     fn run(&mut self, unit: &mut Unit);
 }
@@ -371,7 +373,7 @@ struct Controller {
     equipment: Id,
     /// The number of steps from one round to the next.
     interval: u64,
-    functions: Vec<Box<dyn Logic>>,
+    functions: Vec<(FunctionType, Box<dyn Logic>)>,
 }
 
 /// Your own program, as the simulation knows it.
@@ -440,7 +442,9 @@ impl Controllers {
                 controllers.built_in.push(Controller {
                     equipment: id,
                     interval: controller.interval_steps(),
-                    functions: controller.functions.iter().map(logic).collect(),
+                    functions: (controller.functions.iter())
+                        .map(|it| (it.function_type, logic(it)))
+                        .collect(),
                 });
             }
         }
@@ -477,6 +481,28 @@ impl Controllers {
         controllers
     }
 
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        for controller in &self.built_in {
+            let owner = Owner::Place(&controller.equipment);
+            for (index, (kind, function)) in controller.functions.iter().enumerate() {
+                moment.put(owner, name_of(index, *kind), &**function);
+            }
+        }
+    }
+
+    /// A program of your own is not in a saved moment, because what it remembers is its own.
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        for controller in &mut self.built_in {
+            let owner = Owner::Place(&controller.equipment);
+            for (index, (kind, function)) in controller.functions.iter_mut().enumerate() {
+                saved.restore(owner, &name_of(index, *kind), &mut **function);
+            }
+        }
+        for equipment in self.programs.keys() {
+            saved.has_program(equipment);
+        }
+    }
+
     /// Lets every controller do a round whose time it is, before anything moves in
     /// this step. It sees what the sensors measured at the end of the last one, and
     /// what was written since.
@@ -492,7 +518,7 @@ impl Controllers {
                 points,
                 interval: controller.interval as f64 * STEP.as_secs_f64(),
             };
-            for function in &mut controller.functions {
+            for (_, function) in &mut controller.functions {
                 function.run(&mut unit);
             }
         }
@@ -521,6 +547,12 @@ impl Controllers {
             }
         }
     }
+}
+
+/// Of a function in a saved moment, for example `function 0 start-stop`.
+fn name_of(index: usize, kind: FunctionType) -> String {
+    let kind = serde_json::to_value(kind).expect("a name");
+    format!("function {index} {}", kind.as_str().unwrap_or_default())
 }
 
 /// Joins every motor that follows its room with the first equipment there that has

@@ -9,6 +9,7 @@ use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{Controllers, Plant, Program};
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
+use crate::model::moment::{Difference, Restoring, SavedMoment};
 use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR};
 use crate::physics::balance::{Balanced, HeatReport};
@@ -32,6 +33,16 @@ pub struct Simulation {
     controllers: Controllers,
     /// How to take back each change that you made, the oldest first.
     undo: Vec<Undo>,
+    /// Where the random numbers have come to. The clock owns them, and only shows them in
+    /// a step.
+    random: Random,
+    /// The building as it is in its files.
+    saved: Arc<Building>,
+    /// Whether that is another one than `building`.
+    has_unsaved_changes: bool,
+    /// What did not match when the run started from a saved moment. `None` when it did not
+    /// start from one.
+    differences: Option<Arc<[Difference]>>,
 }
 
 /// How to take back a change.
@@ -97,6 +108,8 @@ pub enum Request {
     /// Shows the simulation as it is. It can change nothing, so a run is the
     /// same however many look at it.
     Look(Look),
+    /// Says that this building is in its files now. Only the local API sends this.
+    Saved(Arc<Building>),
     /// What the program of this equipment asks of its actuators from the next step
     /// on. It takes the place of a built-in controller, so it is no change from
     /// outside. Only the [equipment link](crate::link) sends this.
@@ -132,33 +145,74 @@ pub type Look = Box<dyn FnOnce(Moment, &Simulation) + Send>;
 impl Simulation {
     /// Puts `building` on a clock, which stands still at the building's start time.
     pub fn start(building: Building) -> Clock<Self> {
+        let (start, seed) = (building.start(), building.random_seed());
+        Clock::new(Self::at_work(building), start, seed)
+    }
+
+    /// Puts `building` on a clock, which stands still at a saved moment. Everything that is
+    /// in the moment goes on from there, and the rest starts as in [`Self::start`].
+    /// [`Self::differences`] says what that is.
+    ///
+    /// # Errors
+    /// If the moment belongs to another building.
+    pub fn start_from(building: Building, moment: &SavedMoment) -> Result<Clock<Self>, String> {
+        moment.check_is_of(&building)?;
+        let mut saved = Restoring::new(moment, &building);
+        let mut simulation = Self::at_work(building);
+        simulation.points.restore_from(&mut saved);
+        if let Some(plant) = &mut simulation.plant {
+            plant.restore_from(&mut saved);
+        }
+        simulation.controllers.restore_from(&mut saved);
+        simulation.random = moment.random();
+        simulation.differences = Some(saved.differences().into());
+        Ok(Clock::at(simulation, moment.now(), moment.random()))
+    }
+
+    /// The complete state now, which [`Self::start_from`] goes on from.
+    pub fn save_moment(&self, now: Moment) -> SavedMoment {
+        let mut moment = SavedMoment::new(&self.building, now, &self.random);
+        self.points.save_in(&mut moment);
+        if let Some(plant) = &self.plant {
+            plant.save_in(&mut moment);
+        }
+        self.controllers.save_in(&mut moment);
+        moment
+    }
+
+    fn at_work(building: Building) -> Self {
         let mut points = Points::default();
         add_weather(&building, &mut points);
         let plant = Plant::new(&building, outdoor_temperature(&points), &mut points);
-        Self::on_clock(building, points, Some(plant))
+        Self::with(building, points, Some(plant))
     }
 
     /// As [`Self::start`], with these points instead of the building's own. The
     /// physics knows nothing of them, so there is none. This is for tests of what
     /// reads and writes points.
     pub fn start_with(building: Building, points: Points) -> Clock<Self> {
-        Self::on_clock(building, points, None)
+        let (start, seed) = (building.start(), building.random_seed());
+        Clock::new(Self::with(building, points, None), start, seed)
     }
 
-    fn on_clock(building: Building, points: Points, plant: Option<Plant>) -> Clock<Self> {
-        let (start, seed) = (building.start(), building.random_seed());
+    fn with(building: Building, points: Points, plant: Option<Plant>) -> Self {
         let controllers = match &plant {
             Some(_) => Controllers::new(&building),
             None => Controllers::default(),
         };
-        let simulation = Self {
-            building: Arc::new(building),
+        let random = Random::new(building.random_seed());
+        let building = Arc::new(building);
+        Self {
+            saved: Arc::clone(&building),
+            building,
             points,
             plant,
             controllers,
             undo: Vec::new(),
-        };
-        Clock::new(simulation, start, seed)
+            random,
+            has_unsaved_changes: false,
+            differences: None,
+        }
     }
 
     pub fn building(&self) -> &Arc<Building> {
@@ -172,6 +226,18 @@ impl Simulation {
     /// Whether you have made a change that [`Command::Undo`] can take back.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
+    }
+
+    /// Whether the building is not as it is in its files. What only changes the state, such
+    /// as a setpoint, does not count: a saved moment has that.
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.has_unsaved_changes
+    }
+
+    /// What did not match when the run started from a saved moment. `None` when it did not
+    /// start from one.
+    pub fn differences(&self) -> Option<&Arc<[Difference]>> {
+        self.differences.as_ref()
     }
 
     /// The refrigerant circuits, with the true state in every place.
@@ -400,6 +466,11 @@ impl Simulation {
             self.controllers = mem::take(&mut self.controllers).rebuilt(&building);
         }
         self.building = building;
+        self.compare_with_saved();
+    }
+
+    fn compare_with_saved(&mut self) {
+        self.has_unsaved_changes = *self.building != *self.saved;
     }
 }
 
@@ -438,6 +509,10 @@ impl Simulated for Simulation {
         match request {
             Request::Change(command, answer) => answer(self.change(now, command)),
             Request::Look(look) => look(now, self),
+            Request::Saved(building) => {
+                self.saved = building;
+                self.compare_with_saved();
+            }
             // The equipment may be gone by now.
             Request::Decide {
                 equipment,
@@ -479,6 +554,7 @@ impl Simulated for Simulation {
             plant.step(outdoor_temperature(&self.points), &mut self.points);
         }
         self.points.measure(random);
+        self.random = random.clone();
     }
 }
 

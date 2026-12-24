@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::{keep, stored};
 
 /// Holds the temperature of heating water with a PI controller over one valve.
 ///
@@ -40,6 +41,9 @@ impl SupplyTemperature {
         }
     }
 }
+
+keep!(SupplyTemperature: state);
+stored!(State: output, error);
 
 impl Logic for SupplyTemperature {
     fn run(&mut self, unit: &mut Unit) {

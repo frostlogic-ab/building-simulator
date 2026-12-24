@@ -10,6 +10,17 @@
       "format": "uint32",
       "minimum": 0
     },
+    "id": {
+      "description": "Says which building this is, for its saved moments. Without it, that follows from\nthe name. Give it before you change the name, and saved moments can still be opened.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "name": {
       "type": "string",
       "minLength": 1
@@ -50,6 +61,11 @@
     "settings"
   ],
   "$defs": {
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
     "Quantity": {
       "description": "One size or setting.",
       "type": "object",

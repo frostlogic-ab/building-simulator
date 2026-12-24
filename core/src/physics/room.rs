@@ -40,8 +40,11 @@ mod surface;
 mod wall;
 mod window;
 
+use serde_json::{Map, Value as Json, json};
+
 use crate::clock::STEP;
 use crate::model::Building;
+use crate::model::moment::{Keep, Stored, field};
 use crate::model::room::{self, Faces};
 
 use super::balance::{HeatReport, Side};
@@ -146,6 +149,30 @@ struct Flows {
     cables: f64,
     other_gains: f64,
     from_outdoors: f64,
+}
+
+impl Keep for Room {
+    fn save(&self) -> Json {
+        let surfaces = self.surfaces.iter().map(|it| (it.name(), it.save()));
+        json!({
+            "air": self.air.store(),
+            "radiant": self.radiant.store(),
+            "surfaces": surfaces.collect::<Map<_, _>>(),
+        })
+    }
+
+    /// Each surface that was built differently stays as it is.
+    fn restore(&mut self, saved: &Json) -> Option<()> {
+        let (air, radiant) = (field(saved, "air")?, field(saved, "radiant")?);
+        let surfaces = saved.get("surfaces")?;
+        (self.air, self.radiant) = (air, radiant);
+        let mut fits = true;
+        for surface in &mut self.surfaces {
+            let restored = surfaces.get(surface.name());
+            fits &= restored.and_then(|it| surface.restore(it)).is_some();
+        }
+        fits.then_some(())
+    }
 }
 
 impl Room {

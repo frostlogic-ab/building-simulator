@@ -1,6 +1,9 @@
 //! One surface of a room and what lies behind it.
 
+use serde_json::{Value as Json, json};
+
 use crate::clock::STEP;
+use crate::model::moment::{Keep, Stored, field};
 
 use super::wall::Wall;
 
@@ -65,6 +68,30 @@ struct Node {
     own: Behind,
 }
 
+impl Keep for Surface {
+    fn save(&self) -> Json {
+        let nodes: Vec<_> = self.nodes.iter().map(|it| it.temperature).collect();
+        json!({
+            "temperature": self.state.temperature.store(),
+            "nodes": nodes.store(),
+        })
+    }
+
+    /// `None` when the wall has other layers now, and so other stores.
+    fn restore(&mut self, saved: &Json) -> Option<()> {
+        let temperature = field(saved, "temperature")?;
+        let nodes: Vec<f64> = field(saved, "nodes")?;
+        if nodes.len() != self.nodes.len() {
+            return None;
+        }
+        self.state.temperature = temperature;
+        for (node, temperature) in self.nodes.iter_mut().zip(nodes) {
+            node.temperature = temperature;
+        }
+        Some(())
+    }
+}
+
 /// What lies behind a point, as seen from there: `heat - conductance *
 /// temperature` flows to it, in W, if it has that temperature.
 #[derive(Clone, Copy, Debug, Default)]
@@ -125,6 +152,16 @@ impl Surface {
             to_outdoors,
             links: Links::default(),
         }
+    }
+
+    /// Unique in its room, for example `north wall`.
+    pub fn name(&self) -> String {
+        let material = match self.state.material {
+            Material::Wall => "wall",
+            Material::Glass => "glass",
+            Material::Frame => "frame",
+        };
+        format!("{} {material}", self.state.side)
     }
 
     pub fn area(&self) -> f64 {

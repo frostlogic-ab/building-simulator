@@ -24,6 +24,7 @@ use super::balance::{HeatReport, Side};
 use super::counterflow::{self, Body, Layer, Stream};
 use super::media::{WATER_HEAT_CAPACITY, Water};
 use crate::clock::STEP;
+use crate::model::moment::{keep, stored};
 
 const LAYERS: usize = 40;
 
@@ -101,6 +102,8 @@ struct Stores {
     metal: [f64; LAYERS],
 }
 
+stored!(Stores: water, metal);
+
 impl Stores {
     fn at(temperature: f64) -> Self {
         Self {
@@ -149,6 +152,8 @@ struct Flows {
     /// W on average.
     brought: f64,
 }
+
+keep!(PlateExchanger: stores);
 
 impl PlateExchanger {
     /// One that has `temperature` everywhere, in °C.

@@ -12,7 +12,9 @@ pub use solver::{Loss, Outcome};
 
 use crate::model::Id;
 use crate::model::connection::End;
+use crate::model::moment::{Owner, Restoring, SavedMoment, stored};
 use solver::Solver;
+use std::fmt;
 
 /// A part between two junctions.
 #[derive(Clone, Debug)]
@@ -31,6 +33,27 @@ pub enum BranchId {
     Inside { equipment: Id, part: Id, path: Id },
 }
 
+impl fmt::Display for BranchId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Connection(id) => write!(f, "connection {id}"),
+            Self::Inside {
+                equipment,
+                part,
+                path,
+            } => write!(f, "{equipment}/{part}/{path}"),
+        }
+    }
+}
+
+/// The name of the state that a branch has in a saved moment. It is unique for its owner.
+pub(super) fn state_name(id: &BranchId) -> String {
+    match id {
+        BranchId::Connection(_) => "inside".to_owned(),
+        BranchId::Inside { part, path, .. } => format!("{part}/{path}"),
+    }
+}
+
 /// Branches with the last solution. The solver knows branches and junctions by
 /// their place in the lists.
 #[derive(Clone, Debug)]
@@ -41,6 +64,17 @@ pub(super) struct Network<P> {
     junctions: Vec<End>,
     solver: Solver,
 }
+
+/// The last solution, as it is saved.
+struct Solution {
+    /// What each branch is and what it joins. The junctions follow from that.
+    shape: Vec<String>,
+    pressures: Vec<f64>,
+    flows: Vec<f64>,
+    is_shut: Vec<bool>,
+}
+
+stored!(Solution: shape, pressures, flows, is_shut);
 
 impl<P> Default for Network<P> {
     fn default() -> Self {
@@ -99,6 +133,50 @@ impl<P> Network<P> {
         let ids = |it: &Self| -> Vec<_> { it.branches.iter().map(|it| it.id.clone()).collect() };
         if self.junctions == old.junctions && ids(self) == ids(old) {
             self.solver.start_from(&old.solver);
+        }
+    }
+
+    /// Saves the last solution. The next one starts there, and so depends on it in its last
+    /// digits.
+    pub fn save_in(&self, name: &str, moment: &mut SavedMoment) {
+        moment.put_value(Owner::Networks, name.to_owned(), &self.solution());
+    }
+
+    /// Starts from the saved solution, if that has the same branches. The flows of another
+    /// network would not conserve mass here. The solution is then found from still air or
+    /// water, which gives the same but for the last digits.
+    pub fn restore_from(&mut self, name: &str, saved: &mut Restoring) {
+        let Some(solution) = saved.read::<Solution>(Owner::Networks, name) else {
+            return;
+        };
+        let own = self.solution();
+        if solution.shape == own.shape
+            && solution.pressures.len() == own.pressures.len()
+            && solution.flows.len() == own.flows.len()
+            && solution.is_shut.len() == own.is_shut.len()
+        {
+            let Solution {
+                pressures,
+                flows,
+                is_shut,
+                ..
+            } = solution;
+            self.solver.start_at(pressures, flows, is_shut);
+        }
+    }
+
+    fn solution(&self) -> Solution {
+        let branches = self.branches.iter();
+        let shape = branches.map(|it| {
+            let (from, to) = (&it.from, &it.to);
+            let ends = format!("{}/{} to {}/{}", from.id, from.port, to.id, to.port);
+            format!("{}: {ends}", it.id)
+        });
+        Solution {
+            shape: shape.collect(),
+            pressures: self.solver.pressures().to_vec(),
+            flows: self.solver.flows().to_vec(),
+            is_shut: self.solver.is_shut().to_vec(),
         }
     }
 
