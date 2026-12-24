@@ -6,6 +6,7 @@ import type { Target } from '../scene/pick'
 import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
+import { holdsTime } from '../ui/programs'
 import { equipmentIn, type SystemId } from '../ui/systems'
 import { Installation } from './installation'
 import type { EquipmentModel, Readings } from './model'
@@ -146,9 +147,7 @@ export class EquipmentView {
 }
 
 /** While the time of the building stands still, so does everything in it. */
-function standsStill({ mode, programs }: Building): boolean {
+function standsStill({ mode, programs, held_by: heldBy }: Building): boolean {
   if (mode.type === 'paused' || mode.type === 'step') return true
-  return programs.some(
-    ({ state }) => state === 'waiting-to-connect' || state === 'waiting-for-answer',
-  )
+  return programs.some((program) => holdsTime(program, heldBy))
 }
