@@ -34,8 +34,16 @@
         "reads": { "measured": "room-temperature", "setpoint": "setpoint" },
         "writes": { "valve": "radiator-valve" },
         "values": {
-          "gain": { "value": 25, "unit": "%/K", "source": "TODO" },
-          "integral-time": { "value": 7200, "unit": "s", "source": "TODO" }
+          "gain": {
+            "value": 25,
+            "unit": "%/K",
+            "source": "Tuned in buildings/radiator-room with radiators from 0.75 to 4 kW: the room settles without swinging"
+          },
+          "integral-time": {
+            "value": 3600,
+            "unit": "s",
+            "source": "Tuned together with the gain. It is longer than the 23 minutes that a radiator takes to warm or cool"
+          }
         }
       }
     ]
