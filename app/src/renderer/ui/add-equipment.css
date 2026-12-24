@@ -42,7 +42,19 @@
   border-radius: var(--radius);
 }
 
-#add h3 {
+#add > p {
+  padding: 8px 20px 0;
+}
+
+#add .mistakes {
+  margin: 8px 10px 0;
+}
+
+#add .mistakes h3 {
+  padding: 0;
+}
+
+#add > h3 {
   padding: 12px 20px 0;
   color: var(--muted);
   font-weight: 600;
@@ -51,6 +63,14 @@
 
 #add h3 + .items {
   padding-top: 4px;
+}
+
+#add h3 + .items button {
+  background: rgb(255 195 122 / 10%);
+}
+
+#add h3 + .items button:hover:not(:disabled) {
+  background: rgb(255 195 122 / 20%);
 }
 
 #add .items {

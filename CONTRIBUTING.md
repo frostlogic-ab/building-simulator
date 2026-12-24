@@ -100,6 +100,7 @@ Run these from the root of the repository.
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Make a folder for a new type of equipment of your own, which every building and the app then find | `cargo run -p bsim-core -- new-equipment "Smart heater"` |
+| Copy an example to your own equipment, as the app does when you choose one | `cargo run -p bsim-core -- copy-equipment examples/python/smart_heater/smart-heater-python` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
 | Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane`, or `carbon-dioxide` |
@@ -240,7 +241,7 @@ Equipment can have a program of your own as its controller. [docs/equipment-link
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
 
-A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule and how the supply air is adjusted. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
@@ -254,6 +255,17 @@ A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` say
 - **It starts at 04:00, and at 03:00 on Mondays.** In simulated runs the room was back at 20.5 °C within an hour, also after a night and a day and a half without heating at −13.3 °C. The rest is a margin, because the walls take longer than the air. A day after a longer closing, or a building that loses more, can need an earlier start.
 - **Schedules follow the clock on the wall.** `Clock::on_the_wall` gives it. The simulated time is like that already, and the clock of the computer is not.
 - **`bms/tests/with_core.rs` starts both programs.** It reads the true temperature from the local API of the core, never through the BMS.
+
+### How the BMS holds a building with radiators
+
+With `heating_curve` and `rooms` in `control.json`, as in `templates/office/bms/`, the radiators heat the rooms, and the unit only gives them fresh air in working hours.
+
+- **The heating curve** is in `bms/src/control/heating_curve.rs`. It sets the water of the substation from the outdoor temperature that the weather station measures. When the station is silent, the last value counts, and the silent device is an alarm.
+- **The setpoints of the rooms** are in `bms/src/control/rooms.rs`. At night they are `night_setback_k` lower, and `warm_up_h` before people come they are back. A room with `"occupied": false` keeps its setpoint at night.
+- **The BMS writes these setpoints to the room units,** so the ones in `equipment.json` only count until its first reading. `bms/tests/office.rs` checks that they are the same.
+- **The supply air follows the room that is most too warm.** It is therefore cooler than the rooms when the sun shines, but it cannot replace a cooling machine: the office gets too warm on sunny days until it has one.
+- **An alarm limit can be `compared_to` another point.** The water of the substation has no fixed lowest temperature when its setpoint moves with the weather.
+- **`every_occupied_room_of_the_office` in `bms/tests/with_core.rs`** runs the office through two cloudy winter workdays. It takes about three minutes, and is ignored unless you ask for it.
 
 ### Alarms, trends and the feed for the app
 
@@ -336,6 +348,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 - **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
+- **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.
 
 ### How a recording is played
 
@@ -350,8 +363,9 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 `src/main/bms-process.ts` starts `bsim-bms run --follow --api` for the core that runs, and stops it with that core. The page can also stop it and start it again. It gets a port and a key of its own, and connects in `src/renderer/ui/bms/connection.ts`.
 
 - **The screens show what the BMS knows, never the truth.** They read `BmsFeed` in `src/renderer/ui/bms/feed.ts` and nothing else. The linter refuses an import of the state of the core in that folder, and `tests/unit/bms.test.ts` follows the imports of the imports.
+- **The screens are built from the project of the BMS.** The heating curve and the tiles of the rooms come from `control`, and are not there when the building has none. Never name a room or a device in the code.
 - **`known` stays when the BMS stops,** and so do the trends that were read, in `feed.trend`. Mark them as old wherever they are shown: `status` is then not `running`.
-- **A change of the schedule is written to `control.json`** in `buildings/one-room/bms`, also under `npm run dev`. Do not commit it by accident.
+- **A change of the schedule, the heating curve or the setpoints of the rooms is written to `control.json`** in `buildings/one-room/bms`, or in the folder that `BSIM_BUILDING` names, also under `npm run dev`. Do not commit it by accident.
 - **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
 - **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. Under `npm run dev` that is `buildings/one-room/bms/devices` too. Do not commit it by accident.

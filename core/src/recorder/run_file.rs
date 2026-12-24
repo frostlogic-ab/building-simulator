@@ -299,7 +299,10 @@ impl<W: Write> RunWriter<W> {
             // Nobody who watches a recording can start it, and the path would tell where
             // the files of the user are.
             launch: None,
-            ..Program::new(id, status, Vec::new())
+            folder: None,
+            new_output: Vec::new(),
+            new_messages: Vec::new(),
+            ..Program::new(id, status, &mut Default::default())
         });
         let sample = Sample {
             time: picture.now.date_time(),

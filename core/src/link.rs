@@ -32,6 +32,8 @@
 
 mod connection;
 mod found;
+mod heard;
+mod last;
 mod message;
 mod output;
 mod permissions;
@@ -42,6 +44,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, SendError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
@@ -53,6 +56,7 @@ use tokio::sync::{oneshot, watch};
 use tokio::{runtime, select};
 
 pub use found::Found;
+pub use heard::{LinkMessage, Messages, Speaker};
 pub use message::{VERSION, Wrong};
 pub use output::Output;
 pub(crate) use permissions::user_folder;
@@ -81,9 +85,18 @@ pub const TIME_TO_END: Duration = Duration::from_secs(3);
 pub struct Status {
     /// Where the simulator waits for it on 127.0.0.1.
     pub port: u16,
+    /// How it runs now. A person can have chosen another timing than its description has.
     pub timing: Timing,
     pub state: ProgramState,
-    /// What the simulator starts. `None` when you start the program yourself.
+    /// Whether the simulator waits for a program that you start yourself, for example from
+    /// a debugger, and starts none.
+    pub is_yours: bool,
+    /// The file that you change, as in [`description::Program::file`].
+    pub file: Option<String>,
+    /// The equipment folder.
+    pub folder: Option<PathBuf>,
+    /// What the simulator starts, or started last. `None` when its description has no
+    /// command, and as long as the program has not been found.
     pub launch: Option<Launch>,
     /// Why it does not run or answer, for people. For example "it ended (exit code:
     /// 1)".
@@ -92,6 +105,8 @@ pub struct Status {
     pub problem: Option<Wrong>,
     /// What it prints. Only of a program that the simulator starts.
     pub output: Output,
+    /// What the two have said to each other.
+    pub messages: Messages,
 }
 
 /// The program that the simulator starts, or asks people about.
@@ -138,7 +153,7 @@ impl ProgramState {
     }
 }
 
-/// What anyone can ask for a program that the simulator starts.
+/// What anyone can ask for a program.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProgramOrder {
     /// Starts it. One that still runs is ended first. It is refused when nobody has
@@ -146,6 +161,12 @@ pub enum ProgramOrder {
     Start,
     /// Ends it, or answers the question about it with no.
     Stop,
+    /// Ends it, and waits for one that a person starts, for example from a debugger. That
+    /// lasts until [`Self::Start`].
+    WaitForYours,
+    /// Lets the building wait for it in each round, or not, from now on. The program goes on
+    /// as it is, and its description stays.
+    Time(Timing),
 }
 
 /// Hears whether an order was carried out, or why not.
@@ -157,8 +178,7 @@ pub struct Orders(Sender<Order>);
 
 /// What the talk with a program can be asked for.
 enum Order {
-    Start(Answer),
-    Stop(Answer),
+    Give(ProgramOrder, Answer),
     /// A person allows the program with this fingerprint. Only [`Allower`] sends
     /// this.
     Allow(String),
@@ -169,11 +189,7 @@ enum Order {
 impl Orders {
     /// Never waits for the program.
     pub fn give(&self, order: ProgramOrder, answer: Answer) {
-        let order = match order {
-            ProgramOrder::Start => Order::Start(answer),
-            ProgramOrder::Stop => Order::Stop(answer),
-        };
-        if let Err(SendError(Order::Start(answer) | Order::Stop(answer))) = self.0.send(order) {
+        if let Err(SendError(Order::Give(_, answer))) = self.0.send(Order::Give(order, answer)) {
             answer(Err("the building is being closed".to_owned()));
         }
     }
@@ -200,6 +216,52 @@ type OrdersByEquipment = Arc<Mutex<BTreeMap<Id, Orders>>>;
 
 fn locked(orders: &OrdersByEquipment) -> MutexGuard<'_, BTreeMap<Id, Orders>> {
     orders.lock().expect("nothing panics with the lock")
+}
+
+/// The ports of the programs that a person starts, one after the other. Clones share them.
+#[derive(Clone)]
+struct Ports(Arc<Mutex<Option<u16>>>);
+
+/// How many ports are tried for a program that a person wants to start all of a sudden.
+/// Another building that runs may have the first ones.
+const TRIED_PORTS: usize = 20;
+
+impl Ports {
+    /// With 0, each program gets any port that is free.
+    fn from(first: u16) -> Self {
+        Self(Arc::new(Mutex::new(Some(first))))
+    }
+
+    /// Listens on the next one. The error has its number too.
+    fn listen(&self) -> Result<(TcpListener, u16), (u16, io::Error)> {
+        let mut next = self.0.lock().expect("nothing panics with the lock");
+        let none_left = || (u16::MAX, io::ErrorKind::AddrNotAvailable.into());
+        let first = next.ok_or_else(none_left)?;
+        let (listener, port) = listen_on(first).map_err(|error| (first, error))?;
+        if first != 0 {
+            *next = port.checked_add(1);
+        }
+        Ok((listener, port))
+    }
+
+    /// The same on the first of the next ones that is free. `None` when any port will do, or
+    /// when none of them is free.
+    fn listen_on_free(&self) -> Option<(TcpListener, u16)> {
+        let mut next = self.0.lock().expect("nothing panics with the lock");
+        let first = next.filter(|it| *it != 0)?;
+        let mut free = (first..=u16::MAX).take(TRIED_PORTS);
+        let (listener, port) = free.find_map(|port| listen_on(port).ok())?;
+        *next = port.checked_add(1);
+        Some((listener, port))
+    }
+}
+
+/// Waits for programs on this computer at `port`, or at any that is free if it is 0.
+fn listen_on(port: u16) -> io::Result<(TcpListener, u16)> {
+    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    Ok((listener, port))
 }
 
 /// The connections to all programs. When this is dropped, the run ends and every
@@ -235,7 +297,7 @@ impl Links {
         let mut linker = Linker {
             control: control.clone(),
             permissions: permissions.clone(),
-            next_port: Some(first_port),
+            ports: Ports::from(first_port),
             orders: OrdersByEquipment::default(),
             sessions: BTreeMap::new(),
         };
@@ -249,7 +311,7 @@ impl Links {
                 })?;
             }
             let is_awaited = name.is_none();
-            let port = linker.open(&equipment, terms)?;
+            let port = linker.open(&equipment, terms, None)?;
             if is_awaited {
                 awaited.push((equipment, port));
             }
@@ -308,9 +370,8 @@ fn terms_in(building: &Building) -> Vec<(Id, Terms)> {
 struct Linker {
     control: Control<Request>,
     permissions: Permissions,
-    /// For the next program that a person starts. `None` when there are no more, and 0 for
-    /// any that is free.
-    next_port: Option<u16>,
+    /// For the programs that a person starts.
+    ports: Ports,
     orders: OrdersByEquipment,
     /// Also of equipment that was removed. It can come back.
     sessions: BTreeMap<Id, Open>,
@@ -319,57 +380,56 @@ struct Linker {
 /// A talk on a thread of its own.
 struct Open {
     terms: Terms,
-    port: u16,
-    thread: JoinHandle<()>,
+    /// Gives what the next talk about the same equipment must know.
+    thread: JoinHandle<Chosen>,
+}
+
+/// What people have chosen for a program while the building runs.
+struct Chosen {
+    timing: Timing,
+    /// Where the program connects that they start themselves, if they do. People know that
+    /// port.
+    yours_at: Option<(TcpListener, u16)>,
 }
 
 impl Linker {
     /// Starts to talk to the program of `equipment`, and returns the port where it must
-    /// connect.
-    fn open(&mut self, equipment: &Id, terms: Terms) -> Result<u16, CannotLink> {
-        let fails = |error| CannotLink::new(equipment, error);
-        let is_awaited = terms.program.command.is_none();
-        let port = if is_awaited {
-            let none_left = || Failure::Port(u16::MAX, io::ErrorKind::AddrNotAvailable.into());
-            self.next_port.ok_or_else(|| fails(none_left()))?
-        } else {
-            0
+    /// connect. `chosen` is what people had chosen before, if that still counts.
+    fn open(
+        &mut self,
+        equipment: &Id,
+        terms: Terms,
+        chosen: Option<Chosen>,
+    ) -> Result<u16, CannotLink> {
+        let has_command = terms.program.command.is_some();
+        let Chosen { timing, yours_at } = chosen.unwrap_or(Chosen {
+            timing: terms.program.timing,
+            yours_at: None,
+        });
+        let is_yours = yours_at.is_some() || !has_command;
+        let listening = match yours_at {
+            Some(listening) => Ok(listening),
+            None if has_command => listen_on(0).map_err(|error| (0, error)),
+            None => self.ports.listen(),
         };
-        let port = self.open_at(equipment, terms, port)?;
-        if is_awaited && self.next_port != Some(0) {
-            self.next_port = port.checked_add(1);
-        }
-        Ok(port)
-    }
-
-    /// The same on this port, or any that is free if it is 0.
-    fn open_at(&mut self, equipment: &Id, terms: Terms, port: u16) -> Result<u16, CannotLink> {
-        let fails = |error| CannotLink::new(equipment, error);
-        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let listener = TcpListener::bind(address)
-            .and_then(|it| it.set_nonblocking(true).map(|()| it))
-            .map_err(|error| fails(Failure::Port(port, error)))?;
-        let bound = listener.local_addr();
-        let port = bound
-            .map_err(|error| fails(Failure::Port(port, error)))?
-            .port();
+        let listening = listening
+            .map_err(|(port, error)| CannotLink::new(equipment, Failure::Port(port, error)))?;
+        let port = listening.1;
         let session = Session::new(
             terms.clone(),
+            (timing, is_yours),
             self.permissions.clone(),
             self.control.clone(),
-            (listener, port),
+            listening,
+            self.ports.clone(),
         );
         let orders = session.orders();
         let thread = thread::Builder::new().name("equipment-link".to_owned());
         let thread = thread.spawn(move || session.run());
-        let thread = thread.map_err(|error| fails(Failure::Thread(error)))?;
+        let thread = thread.map_err(|error| CannotLink::new(equipment, Failure::Thread(error)))?;
         locked(&self.orders).insert(equipment.clone(), orders);
-        let open = Open {
-            terms,
-            port,
-            thread,
-        };
-        self.sessions.insert(equipment.clone(), open);
+        self.sessions
+            .insert(equipment.clone(), Open { terms, thread });
         Ok(port)
     }
 
@@ -401,32 +461,33 @@ impl Linker {
 
     fn follow_one(&mut self, equipment: &Id, terms: Terms) -> Result<(), CannotLink> {
         let Some(open) = self.sessions.get(equipment) else {
-            return self.open(equipment, terms).map(drop);
+            return self.open(equipment, terms, None).map(drop);
         };
         if open.terms == terms {
             return Ok(());
         }
+        let (before, now) = (open.terms.program.clone(), &terms.program);
         // The last report of the old talk must come before the first of the new one.
-        let was_awaited = open.terms.program.command.is_none();
-        let port = open.port;
-        self.close(equipment);
-        if was_awaited && terms.program.command.is_none() {
-            // People know that port.
-            self.open_at(equipment, terms, port).map(drop)
-        } else {
-            self.open(equipment, terms).map(drop)
+        let mut chosen = self.close(equipment);
+        if let Some(chosen) = &mut chosen {
+            // Whoever changes this in the description wants it to be so.
+            if before.timing != now.timing {
+                chosen.timing = now.timing;
+            }
+            if before.command.is_none() && now.command.is_some() {
+                chosen.yours_at = None;
+            }
         }
+        self.open(equipment, terms, chosen).map(drop)
     }
 
     /// Lets the program of `equipment` finish, and waits until it is gone.
-    fn close(&mut self, equipment: &Id) {
+    fn close(&mut self, equipment: &Id) -> Option<Chosen> {
         if let Some(Orders(orders)) = locked(&self.orders).remove(equipment) {
             let _ = orders.send(Order::End);
         }
-        if let Some(open) = self.sessions.remove(equipment) {
-            // One that panicked has let go of the clock and of its program.
-            let _ = open.thread.join();
-        }
+        // One that panicked has let go of the clock and of its program.
+        self.sessions.remove(equipment)?.thread.join().ok()
     }
 
     /// The equipment with programs that is in the building now. `None` when the run has
@@ -549,5 +610,23 @@ impl std::error::Error for CannotLink {
                 Some(error)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_port_that_another_program_uses_is_passed_over_only_when_asked_for() {
+        let (_other, taken) = listen_on(0).expect("a free port");
+        let ports = Ports::from(taken);
+        assert_eq!(ports.listen().expect_err("it is taken").0, taken);
+        // The ones after it can be taken too, but not all of them.
+        let (_mine, port) = ports.listen_on_free().expect("a free port");
+        assert!(port > taken);
+        let (_next, next) = ports.listen_on_free().expect("a free port");
+        assert!(next > port);
+        assert!(Ports::from(0).listen_on_free().is_none(), "any will do");
     }
 }

@@ -26,7 +26,7 @@ use std::sync::Arc;
 pub use controller::{Controllers, Decision, FunctionType, Program};
 pub use custom::{Interface, PartValues, interfaces};
 pub use description::EquipmentType;
-pub use new::create;
+pub use new::{copy, create};
 pub(crate) use own::{Change, changes};
 pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub use parts::PartType;

@@ -40,6 +40,16 @@ export interface BuildingSimulatorApi {
   /** Takes a device out of the project of the BMS, in the same way. */
   readonly removeFromBms: (device: string) => Promise<readonly string[] | null>
   /**
+   * The examples of equipment with a program that come with the app: the text of the `equipment.json`
+   * of each, by the id of the type.
+   */
+  readonly examples: () => Promise<Readonly<Record<string, string>>>
+  /**
+   * Copies the example with this id to the user's own equipment, where the core finds it. When it
+   * gives `false`, the app has told the user why.
+   */
+  readonly copyExample: (id: string) => Promise<boolean>
+  /**
    * Lets the program of a piece of equipment start, and remembers that. Call it only when the user
    * has said so. `fingerprint` tells which program they were shown.
    */
