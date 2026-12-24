@@ -25,9 +25,19 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
     html('div', {}, protocol, address),
     html('p', { class: 'contact' }, mark, answer),
   )
+  const who = html('dd')
+  const answering = html(
+    'dl',
+    { class: 'values' },
+    html('div', {}, html('dt', {}, 'Who answers'), who),
+  )
 
   const lines = html('tbody')
-  const heads = ['Register', 'Point', 'Value'].map((name) => html('th', { scope: 'col' }, name))
+  const valueHead = html('th', { scope: 'col' }, 'Value')
+  const heads = [
+    ...['Register', 'Point'].map((name) => html('th', { scope: 'col' }, name)),
+    valueHead,
+  ]
   const table = html(
     'table',
     { class: 'registers' },
@@ -63,14 +73,14 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
   const nothing = html('p', { class: 'muted' }, 'It has no points on the network.')
 
   return {
-    elements: [where, table, note, files, nothing],
+    elements: [where, answering, table, note, files, nothing],
     update: (building: Building) => {
       const shown = networkInWords(
         building,
         id,
         store.status === 'running' || store.status === 'replay',
       )
-      for (const it of [where, table, note, files]) it.hidden = !shown
+      for (const it of [where, answering, table, note, files]) it.hidden = !shown
       nothing.hidden = shown !== undefined
       // The core has the addresses of the building that runs, and not those of a recording.
       for (const button of buttons) button.disabled = store.status === 'replay'
@@ -80,9 +90,12 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
       setText(address, shown.address)
       mark.className = `state-mark ${shown.answers ? 'good' : 'bad'}`
       setText(answer, shown.answers ? 'Answers' : 'Silent')
+      setText(who, shown.own ? 'Its own program' : 'The simulator')
+      valueHead.hidden = shown.own
       setText(
         note,
-        `Listens on this computer only. Any program on it that speaks ${shown.protocolName} can connect.`,
+        `Listens on this computer only. Any program on it that speaks ${shown.protocolName} can connect.` +
+          (shown.own ? ' Only the program of the device knows what is in its registers.' : ''),
       )
       rows.update(shown.rows, (row, it) => {
         row.update(it)
@@ -107,7 +120,8 @@ function createRow() {
       setText(name, row.name)
       setText(access, row.access)
       access.className = row.access
-      setText(value, row.value)
+      value.hidden = row.value === undefined
+      setText(value, row.value ?? '')
     },
   }
 }

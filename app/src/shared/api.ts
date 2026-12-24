@@ -30,6 +30,11 @@ export type AddressList = {
   protocol: string
   host: string
   port: number
+  /**
+   * Whether the program that is its controller answers there itself. It is left out
+   * when the simulator answers for the device.
+   */
+  own_server?: boolean
   points: PointAddress[]
 }
 
@@ -1069,7 +1074,8 @@ export type State = {
   equipment_problems?: EquipmentProblem[]
   /**
    * The devices that do not answer on the network now, because the program that is
-   * their controller does not work.
+   * their controller does not work. A device with a server of its own is here when that
+   * does not answer.
    */
   silent: Id[]
   model?: ModelChanges

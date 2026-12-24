@@ -160,7 +160,7 @@ impl<W: Write> RunWriter<W> {
     ) -> io::Result<()> {
         let Known { building, activity } = self.known();
         let picture = Picture::take(now, simulation, building.as_ref(), activity);
-        self.write(picture, &network.now())
+        self.write(picture, network)
     }
 
     /// The step at which the next sample is due, after one at `step`. All samples but the
@@ -206,11 +206,10 @@ impl<W: Write> RunWriter<W> {
     }
 
     /// `picture` must be taken for what [`Self::known`] says.
-    pub(crate) fn write(
-        &mut self,
-        picture: Picture,
-        network: &Arc<[AddressList]>,
-    ) -> io::Result<()> {
+    pub(crate) fn write(&mut self, picture: Picture, network: &AddressBook) -> io::Result<()> {
+        let lists = network.now();
+        let silent = picture.silent_devices(network, &lists);
+        let network = &lists;
         let step = picture.now.step();
         // All at once, so that hardly ever a part of it is in the file.
         let mut frames = Vec::new();
@@ -310,7 +309,7 @@ impl<W: Write> RunWriter<W> {
             weather: rounded_weather(picture.weather),
             programs: programs.collect(),
             equipment_problems: picture.equipment_problems,
-            silent: picture.silent,
+            silent,
             points,
             flows: (!flows.is_empty()).then_some(flows),
             refrigerant_circuits: (!circuits.is_empty()).then_some(circuits),

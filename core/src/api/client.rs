@@ -284,7 +284,8 @@ pub(crate) struct Picture {
     pub programs: Vec<(Id, link::Status)>,
     pub equipment_problems: Vec<EquipmentProblem>,
     pub can_undo: bool,
-    /// The devices that do not answer.
+    /// The devices with a controller that does not work. [`Self::silent_devices`] says which
+    /// do not answer.
     pub silent: Vec<Id>,
     /// What is new in the list.
     pub activity: Vec<Activity>,
@@ -306,6 +307,7 @@ impl Follower {
         let picture = self.look().await?;
         let status = self.control.status();
         let network = self.network.now();
+        let silent = picture.silent_devices(&self.network, &network);
         let mut messages = Vec::new();
         let mut changes = None;
 
@@ -379,7 +381,7 @@ impl Follower {
             weather: picture.weather,
             programs,
             equipment_problems: picture.equipment_problems,
-            silent: picture.silent,
+            silent,
             model: changes,
             points,
             flows: (!flows.is_empty()).then_some(flows),
@@ -407,6 +409,20 @@ impl Follower {
 }
 
 impl Picture {
+    /// The devices that do not answer on the network, in the order of the building.
+    /// `lists` is what `network` says now.
+    pub fn silent_devices(&self, network: &AddressBook, lists: &[AddressList]) -> Vec<Id> {
+        // The program of a device with a server of its own answers, or does not, whatever it
+        // says over the equipment link.
+        let own_server = |id: &Id| lists.iter().any(|it| it.own_server && it.device == *id);
+        let silent = self.building.equipment().iter().map(|it| &it.id);
+        let silent = silent.filter(|&id| match own_server(id) {
+            true => !network.answers(id),
+            false => self.silent.contains(id),
+        });
+        silent.cloned().collect()
+    }
+
     /// For a client that knows this `building` and this much of the `activity`.
     pub fn take(
         now: Moment,

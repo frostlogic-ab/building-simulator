@@ -1,0 +1,95 @@
+{
+  "format_version": 1,
+  "name": "Smart heater (Modbus)",
+  "description": "An electric heater that a program in Python runs. The program is also its Modbus server, where a BMS can change the setpoint.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [{ "id": "power", "kind": { "number": { "unit": "kW", "min": 0.5, "max": 6 } } }],
+  "settings": [],
+  "defaults": {
+    "sizes": { "power": { "value": 2, "unit": "kW" } }
+  },
+  "connections": [
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [
+    {
+      "id": "element",
+      "type": "electric-heater",
+      "paths": {},
+      "sizes": { "power": { "size": "power" } }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "power",
+      "measures": { "power": { "part": "element" } },
+      "range": { "unit": "kW", "min": 0, "max": 10 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0.01 }
+    },
+    {
+      "id": "room-temperature",
+      "measures": "room-temperature",
+      "range": { "unit": "°C", "min": 0, "max": 50 },
+      "accuracy": { "delay_s": 60, "noise": 0.05, "offset": 0, "rounding": 0.1 }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "heater",
+      "moves": ["element"],
+      "by": { "motor": { "travel_time_s": 0, "safe_position": { "at": 0 } } }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "program": { "command": ["python", "smart_heater.py"] }
+  },
+  "network": {
+    "own": {
+      "modbus-tcp": {
+        "address": "127.0.0.1:5101",
+        "points": [
+          {
+            "id": "room-temperature",
+            "table": "input",
+            "address": 0,
+            "kind": { "number": { "unit": "°C", "min": 0, "max": 50 } },
+            "scale": 0.1
+          },
+          {
+            "id": "power",
+            "table": "input",
+            "address": 1,
+            "kind": { "number": { "unit": "kW", "min": 0, "max": 10 } },
+            "scale": 0.01
+          },
+          {
+            "id": "heater",
+            "table": "input",
+            "address": 2,
+            "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+            "scale": 0.1
+          },
+          {
+            "id": "setpoint",
+            "table": "holding",
+            "address": 0,
+            "kind": { "number": { "unit": "°C", "min": 5, "max": 30 } },
+            "scale": 0.1,
+            "writable": true
+          }
+        ]
+      }
+    }
+  },
+  "points": [],
+  "look": {
+    "size": { "width_m": 0.6, "depth_m": 0.4, "height_m": 0.8 },
+    "shapes": [
+      { "shape": "coil", "part": "element", "position": { "x_m": 0, "y_m": 0.05, "z_m": 0.4 } },
+      { "shape": "controller-box", "position": { "x_m": 0, "y_m": -0.15, "z_m": 0.4 } }
+    ]
+  }
+}

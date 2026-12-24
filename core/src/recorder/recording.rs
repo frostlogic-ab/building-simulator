@@ -154,7 +154,7 @@ fn record(
         }
         writer.name_bms(shared.new_bms.lock().expect(NOT_POISONED).drain(..));
         if let Some(picture) = picture.filter(|it| writer.is_new(it)) {
-            writer.write(picture, &network.now())?;
+            writer.write(picture, network)?;
             shared.tell(&writer);
         }
         if is_last {
