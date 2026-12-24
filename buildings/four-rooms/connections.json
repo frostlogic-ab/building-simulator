@@ -1,0 +1,316 @@
+{
+  "connections": [
+    {
+      "id": "outdoor-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "outdoor-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 315,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 240 l/s"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "supply-air-south-office",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "supply-air"
+      },
+      "to": {
+        "id": "south-office",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 8,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "supply-air-north-office",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "supply-air"
+      },
+      "to": {
+        "id": "north-office",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "supply-air-meeting-room",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "supply-air"
+      },
+      "to": {
+        "id": "meeting-room",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "supply-air-upper-office",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "supply-air"
+      },
+      "to": {
+        "id": "upper-office",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "extract-air-south-office",
+      "medium": "air",
+      "from": {
+        "id": "south-office",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "extract-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 8,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "extract-air-north-office",
+      "medium": "air",
+      "from": {
+        "id": "north-office",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "extract-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "extract-air-meeting-room",
+      "medium": "air",
+      "from": {
+        "id": "meeting-room",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "extract-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "extract-air-upper-office",
+      "medium": "air",
+      "from": {
+        "id": "upper-office",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "extract-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 160,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 60 l/s"
+        },
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "exhaust-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "exhaust-air"
+      },
+      "to": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 315,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 240 l/s"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "heating-supply-pipe-1",
+      "medium": "water",
+      "from": {
+        "id": "heat-source-1",
+        "port": "supply"
+      },
+      "to": {
+        "id": "shut-off-valve-1",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 20,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 6.4 kW and 65/40 °C"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "heating-supply-pipe-2",
+      "medium": "water",
+      "from": {
+        "id": "shut-off-valve-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 20,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 6.4 kW and 65/40 °C"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "heating-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "ahu-1",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "heat-source-1",
+        "port": "return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 20,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 6.4 kW and 65/40 °C"
+        },
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    }
+  ]
+}

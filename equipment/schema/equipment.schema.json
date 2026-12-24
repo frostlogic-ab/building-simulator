@@ -685,6 +685,11 @@
           "const": "room-temperature"
         },
         {
+          "description": "Of the air in the room that the equipment stands in, in ppm.",
+          "type": "string",
+          "const": "room-co2"
+        },
+        {
           "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
           "type": "object",
           "properties": {
@@ -1352,7 +1357,10 @@
             "valve",
             "gauge",
             "pump",
-            "controller-box"
+            "controller-box",
+            "plate-heat-exchanger",
+            "expansion-vessel",
+            "heat-meter"
           ]
         },
         {
@@ -1364,6 +1372,11 @@
           "description": "A round tank that stands.",
           "type": "string",
           "const": "tank"
+        },
+        {
+          "description": "The app cannot draw this one yet, nor those below. It leaves them out.",
+          "type": "string",
+          "const": "frame"
         }
       ]
     },

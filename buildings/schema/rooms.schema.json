@@ -47,6 +47,17 @@
             }
           },
           "default": {}
+        },
+        "in_use": {
+          "description": "When people are in the room, and its lighting and equipment run. A room without\nthis is empty.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Week"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -196,7 +207,7 @@
           "const": "same-temperature"
         },
         {
-          "description": "Another room, by id.",
+          "description": "Another room, by id. The opposite side of that room faces this one. It has the\nsame size and windows, and the same layers in the other order.",
           "type": "object",
           "properties": {
             "room": {
@@ -243,6 +254,17 @@
           "format": "double",
           "minimum": 0.1,
           "maximum": 100
+        },
+        "shading": {
+          "description": "What keeps the sun out.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shading"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -253,6 +275,36 @@
         "width_m",
         "height_m"
       ]
+    },
+    "Shading": {
+      "description": "What keeps the sun out of a window.",
+      "type": "object",
+      "properties": {
+        "overhang_m": {
+          "description": "How far a roof or a ledge stands out from the wall, right above a window in a\nwall. It is much wider than the window.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "lets_through": {
+          "description": "The share of the sun's heat that a blind, a curtain or a film lets through.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "Quantity": {
       "description": "One size or setting.",
@@ -291,6 +343,106 @@
           "format": "double"
         }
       ]
+    },
+    "Week": {
+      "description": "The hours at which a room is in use. A day that is left out is closed.",
+      "type": "object",
+      "properties": {
+        "monday": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tuesday": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wednesday": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thursday": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "friday": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "saturday": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sunday": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Hours": {
+      "description": "The hours of one day.",
+      "type": "object",
+      "properties": {
+        "start": {
+          "description": "When people come, for example `07:00`.",
+          "$ref": "#/$defs/TimeOfDay"
+        },
+        "end": {
+          "description": "When they leave.",
+          "$ref": "#/$defs/TimeOfDay"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ]
+    },
+    "TimeOfDay": {
+      "description": "What a clock on the wall shows, from `00:00` to `24:00`.",
+      "type": "string"
     }
   }
 }

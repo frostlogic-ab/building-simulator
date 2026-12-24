@@ -363,7 +363,10 @@ describe('the charts', () => {
 
 describe('a room and the whole building', () => {
   it('have their temperatures', () => {
-    const now = building({ 'room-unit-1/room-temperature': { true_value: 20.96, measured: 21.2 } })
+    const now = building({
+      'room-unit-1/room-temperature': { true_value: 20.96, measured: 21.2 },
+      'room-unit-1/co2': { true_value: 1070.5, measured: 1090 },
+    })
     expect(roomInWords(now, 'room-1')).toMatchObject({
       name: 'Open office',
       area: '100 m²',
@@ -371,6 +374,7 @@ describe('a room and the whole building', () => {
       values: [
         { name: 'Measured', value: '21.2 °C' },
         { name: 'Setpoint', value: '21.0 °C' },
+        { name: 'CO₂', value: '1090 ppm' },
         { name: 'Ceiling height', value: '3.0 m' },
       ],
       equipment: [{ id: 'room-unit-1', name: 'Room unit', value: '21.2 °C' }],

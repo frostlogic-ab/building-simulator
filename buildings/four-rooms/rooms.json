@@ -1,0 +1,523 @@
+{
+  "rooms": [
+    {
+      "id": "south-office",
+      "name": "South office",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 8,
+        "depth_m": 5,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": {
+            "room": "upper-office"
+          }
+        },
+        "north": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "north-office"
+          }
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "meeting-room"
+          },
+          "windows": [
+            {
+              "window_type": "glass-partition",
+              "offset_m": 1,
+              "sill_m": 0,
+              "width_m": 2,
+              "height_m": 2.1
+            }
+          ]
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.4,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 2.9,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 5.4,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            }
+          ]
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 20,
+          "unit": "m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    },
+    {
+      "id": "north-office",
+      "name": "North office",
+      "position": {
+        "x_m": 0,
+        "y_m": 5.1,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 8,
+        "depth_m": 5,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.4,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 2.9,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 5.4,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            }
+          ]
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        },
+        "south": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "south-office"
+          }
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 20,
+          "unit": "m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    },
+    {
+      "id": "meeting-room",
+      "name": "Meeting room",
+      "position": {
+        "x_m": 8.1,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 4.2,
+        "depth_m": 5,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            }
+          ]
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "south-office"
+          },
+          "windows": [
+            {
+              "window_type": "glass-partition",
+              "offset_m": 1,
+              "sill_m": 0,
+              "width_m": 2,
+              "height_m": 2.1
+            }
+          ]
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 3,
+          "unit": "m²",
+          "source": "Assumption: 7 people in 21 m²"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 2.7,
+          "unit": "l/s per m²",
+          "source": "Swedish Work Environment Authority: 7 l/s per person and 0.35 l/s per m², for 7 people"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    },
+    {
+      "id": "upper-office",
+      "name": "Upper office",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 3.3
+      },
+      "size": {
+        "width_m": 8,
+        "depth_m": 5,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": {
+            "room": "south-office"
+          }
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.4,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6,
+              "shading": {
+                "overhang_m": 1,
+                "lets_through": 1,
+                "source": "Assumption: the roof stands out"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 2.9,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6,
+              "shading": {
+                "overhang_m": 1,
+                "lets_through": 1,
+                "source": "Assumption: the roof stands out"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 5.4,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6,
+              "shading": {
+                "overhang_m": 1,
+                "lets_through": 1,
+                "source": "Assumption: the roof stands out"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 20,
+          "unit": "m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    }
+  ]
+}

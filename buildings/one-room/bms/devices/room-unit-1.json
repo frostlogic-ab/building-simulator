@@ -32,6 +32,19 @@
       "max": 100.0
     },
     {
+      "point": "co2",
+      "access": "read",
+      "table": "input",
+      "register": 30003,
+      "address": 2,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 1.0,
+      "unit": "ppm",
+      "min": 0.0,
+      "max": 5000.0
+    },
+    {
       "point": "setpoint",
       "access": "read-write",
       "table": "holding",

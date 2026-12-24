@@ -1,0 +1,211 @@
+{
+  "equipment": [
+    {
+      "id": "ahu-1",
+      "name": "Air handling unit",
+      "type": "ahu",
+      "position": {
+        "x_m": 3,
+        "y_m": 2.5,
+        "z_m": 6.6
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 240,
+          "unit": "l/s",
+          "source": "Assumption: 60 l/s for each of the four rooms"
+        },
+        "coil-air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "Assumption: air after a wheel that recovers less than normal"
+        },
+        "coil-metal-mass": {
+          "value": 6.4,
+          "unit": "kg",
+          "source": "Assumption: to be checked against a manufacturer's coil"
+        },
+        "coil-power": {
+          "value": 6.4,
+          "unit": "kW",
+          "source": "Assumption: as much for each l/s as in buildings/one-room"
+        },
+        "coil-water-in": {
+          "value": 65,
+          "unit": "°C",
+          "source": "The supply temperature of heat-source-1"
+        },
+        "coil-water-out": {
+          "value": 40,
+          "unit": "°C",
+          "source": "Assumption: to be checked against a manufacturer's coil"
+        },
+        "coil-water-volume": {
+          "value": 1.6,
+          "unit": "l",
+          "source": "Assumption: to be checked against a manufacturer's coil"
+        },
+        "extract-fan-pressure": {
+          "value": 260,
+          "unit": "Pa",
+          "source": "Assumption: what the unit and the ducts take at 240 l/s"
+        },
+        "heat-recovery": {
+          "value": 80,
+          "unit": "%",
+          "source": "Hand calculation in the first-slice spec (section 12)"
+        },
+        "heating-valve-kvs": {
+          "value": 1,
+          "unit": "m³/h",
+          "source": "Assumption: as much for the power as in buildings/one-room"
+        },
+        "supply-fan-pressure": {
+          "value": 300,
+          "unit": "Pa",
+          "source": "Assumption: what the unit and the ducts take at 240 l/s"
+        }
+      },
+      "settings": {
+        "fan-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The fans give about 240 l/s at full speed"
+        },
+        "supply-air-setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: as warm as the rooms"
+        }
+      }
+    },
+    {
+      "id": "room-unit-1",
+      "name": "Room unit, south office",
+      "type": "room-unit",
+      "room": "south-office",
+      "position": {
+        "x_m": 0.05,
+        "y_m": 2.5,
+        "z_m": 1.5
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-2",
+      "name": "Room unit, north office",
+      "type": "room-unit",
+      "room": "north-office",
+      "position": {
+        "x_m": 0.05,
+        "y_m": 7.6,
+        "z_m": 1.5
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-3",
+      "name": "Room unit, meeting room",
+      "type": "room-unit",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 12.25,
+        "y_m": 2.5,
+        "z_m": 1.5
+      },
+      "rotation_deg": 270,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-4",
+      "name": "Room unit, upper office",
+      "type": "room-unit",
+      "room": "upper-office",
+      "position": {
+        "x_m": 0.05,
+        "y_m": 2.5,
+        "z_m": 4.8
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "heat-source-1",
+      "name": "Heating water",
+      "type": "heat-source",
+      "position": {
+        "x_m": 8,
+        "y_m": 2.5,
+        "z_m": 6.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "pressure": {
+          "value": 10.5,
+          "unit": "kPa",
+          "source": "Assumption: as in the reference curves (validation/README.md)"
+        },
+        "supply-temperature": {
+          "value": 65,
+          "unit": "°C",
+          "source": "Svensk Fjärrvärme, district heating substation handbook: the lowest supply temperature, 65–100 °C over the year. Read only as a search extract"
+        }
+      }
+    },
+    {
+      "id": "shut-off-valve-1",
+      "name": "Heating shut-off valve",
+      "type": "shut-off-valve",
+      "position": {
+        "x_m": 6,
+        "y_m": 2.5,
+        "z_m": 7.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 20,
+          "unit": "mm",
+          "source": "Assumption: the same as the heating pipes"
+        },
+        "kvs": {
+          "value": 3.2,
+          "unit": "m³/h",
+          "source": "Assumption: as much for the power as in buildings/one-room"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    }
+  ]
+}

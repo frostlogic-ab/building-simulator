@@ -264,6 +264,8 @@ pub enum Measures {
     PressureDrop { part: Id, path: Id },
     /// Of the air in the room that the equipment stands in, in °C.
     RoomTemperature,
+    /// Of the air in the room that the equipment stands in, in ppm.
+    RoomCo2,
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
     /// The electricity that an electric heater or a compressor uses, in kW.
@@ -282,6 +284,7 @@ impl Measures {
     pub fn unit(&self) -> &'static str {
         match self {
             Self::Temperature { .. } | Self::RoomTemperature | Self::OutdoorTemperature => "°C",
+            Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
