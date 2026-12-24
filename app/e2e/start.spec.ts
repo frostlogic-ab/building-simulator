@@ -1,21 +1,11 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-
-const appFolder = join(import.meta.dirname, '..')
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { launchApp } from './launch'
 
 let app: ElectronApplication
 let page: Page
 
 test.beforeAll(async () => {
-  if (!existsSync(join(appFolder, 'out/main/index.js'))) {
-    throw new Error('The app is not built. Run `npm run build` first, or use `npm run e2e`.')
-  }
-  // Always test the built page as an app, whatever the shell that starts the test has set.
-  const env = { ...process.env } as Record<string, string>
-  delete env['ELECTRON_RENDERER_URL']
-  delete env['ELECTRON_RUN_AS_NODE']
-  app = await _electron.launch({ args: [appFolder], env })
+  app = await launchApp()
   page = await app.firstWindow()
 })
 
@@ -35,9 +25,25 @@ test('keeps require and process away from the page', async () => {
 })
 
 test('gives the page only the preload API', async () => {
-  expect(await page.evaluate('window.buildingSimulator')).toEqual({
+  const api = await page.evaluate(`Object.fromEntries(
+    Object.entries(window.buildingSimulator).map(([name, it]) => [
+      name,
+      typeof it === 'function' ? 'function' : it,
+    ]),
+  )`)
+  expect(api).toEqual({
     platform: process.platform,
     forceWebGL: process.env['BSIM_FORCE_WEBGL'] === '1',
+    startCore: 'function',
+    restartCore: 'function',
+  })
+})
+
+test('tells the page only the port and the key of the core', async () => {
+  const address = await page.evaluate('window.buildingSimulator.startCore()')
+  expect(address).toEqual({
+    port: expect.any(Number),
+    key: expect.stringMatching(/^[\w-]{43}$/),
   })
 })
 

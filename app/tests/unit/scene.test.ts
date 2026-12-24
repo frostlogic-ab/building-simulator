@@ -241,6 +241,14 @@ describe('fading to glass', () => {
     expect(look(group).fade).toBe(1)
   })
 
+  it('can also have its look at once, for the first picture', () => {
+    const group = build()
+    const fades = new Fades(() => false)
+    fades.set(group, 'glass')
+    expect(look(group).fade).toBe(1)
+    expect(look(group).glassShown).toEqual([true, true])
+  })
+
   it('fades only the group that is asked for, and lets go of it', () => {
     const [one, other] = [build(), build()]
     const both = new Group().add(one, other)

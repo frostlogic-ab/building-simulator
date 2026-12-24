@@ -33,10 +33,10 @@ It runs every check below in order and stops at the first one that fails, with a
 | Part | Checks |
 |---|---|
 | `licences` | Licences of the Rust crates, the npm packages and the assets |
-| `rust` | Format, linter, tests |
-| `app` | `npm ci`, linter and format, types, unit tests, build, end-to-end tests |
+| `rust` | Format, linter, tests, deviations from the reference curves |
+| `app` | `npm ci`, linter and format, types, unit tests, build, build of the core, end-to-end tests |
 
-GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request and every push to `main`. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
+GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
 
 The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the computers at GitHub have no graphics card. The 3D view must then use WebGL instead of WebGPU.
 
@@ -88,6 +88,7 @@ Run these from the root of the repository.
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
+| Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
@@ -123,6 +124,13 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - Each part that holds or moves heat returns a `HeatReport` for every step, in `Simulation::heat_reports`.
 - Tests run the building with `assert_balance` from `core/tests/common/mod.rs`. It names the part that loses heat.
+
+### The engine must follow the reference
+
+`core/tests/validation.rs` runs each curve in `validation/reference/` in the engine, and [validation/deviations.md](validation/deviations.md) has the result. The cases and their limits are in `core/tests/common/deviations.rs`.
+
+- **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
+- **A new curve needs a case.** The test fails when a curve is not compared.
 
 ### Equipment
 
@@ -201,6 +209,7 @@ With `bsim-core serve --followers` and `bsim-bms run --follow`, the BMS gets the
 
 1. Install [Node.js](https://nodejs.org) 22.12 or later.
 2. In `app/`, run `npm ci`. It also downloads Electron.
+3. In the root of the repository, run `cargo build`. The app starts the core from `target/debug`. Run it again after a change to the core.
 
 ### Commands
 
@@ -218,6 +227,7 @@ Run these in `app/`.
 | Build and run the end-to-end tests | `npm run e2e` |
 | Run the end-to-end tests on the last build | `npx playwright test` |
 | Run one end-to-end test on the last build | `npx playwright test e2e/start.spec.ts` |
+| [Record the messages of the core](#test-without-the-core) for the unit tests again | `node tests/fixtures/record.ts` |
 
 The linter, the type check and all tests must pass before a change is merged. Commit `package-lock.json` when it changes.
 
@@ -228,8 +238,25 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/main/` | The main process: windows and access to the computer |
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
+| `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `trial/` | The 3D trial, built apart from the app |
 | `tests/unit/` | Unit tests (Vitest) |
 | `e2e/` | Tests that start the built app (Playwright) |
 
 The page runs in a sandbox without Node. To give it something new, add it to `src/preload/api.ts` as one narrow function, never a general one such as "read any file".
+
+### How the app follows the core
+
+`src/main/core-process.ts` starts `bsim-core serve` with a new key and stops it with the app. The page gets the port and the key, and nothing else about the process. It connects by itself, in `src/renderer/state/connection.ts`.
+
+- **Everything that the page shows comes from the one `Store`** in `src/renderer/state/store.ts`. Panels read `building`, which has the newest values. The 3D view reads `smoothed`, which moves evenly between two messages.
+- **`store.commands.send` never fails.** It gives what came of the command. Show the `reason` when it was refused.
+- **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
+- **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
+- **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+
+### Test without the core
+
+`tests/fixtures/one-room.jsonl` is a recording of what the core and the app said to each other in 4 seconds of `buildings/one-room`. `readRecording` in `tests/fixtures/recording.ts` reads it. Give the messages to a `Store` to test a panel or a part of the 3D view.
+
+Record it again after a change to the messages, the building or its equipment: run `cargo build` in the root, and then `node tests/fixtures/record.ts` in `app/`. It needs Node.js 22.18 or later. To have something else happen in it, add a command to `STEPS` in `record.ts`. Values differ a little between recordings, so a test should compare with what is in the recording, not with fixed numbers.

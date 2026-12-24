@@ -18,6 +18,14 @@
   outline-offset: -2px;
 }
 
+#stage-problem {
+  position: fixed;
+  inset: 45% 0 auto;
+  margin: 0;
+  color: #edf2f6;
+  text-align: center;
+}
+
 #stage-panel {
   position: fixed;
   inset: 0 0 0 auto;

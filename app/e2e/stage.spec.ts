@@ -1,8 +1,5 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-
-const appFolder = join(import.meta.dirname, '..')
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { launchApp } from './launch'
 
 /** What draws when a computer, such as one that runs the tests on GitHub, has no graphics card. */
 const NO_CARD = /SwiftShader|Basic Render|llvmpipe|Paravirtual/i
@@ -17,14 +14,8 @@ const problems: string[] = []
 
 test.beforeAll(async () => {
   test.setTimeout(120_000)
-  if (!existsSync(join(appFolder, 'out/main/index.js'))) {
-    throw new Error('The app is not built. Run `npm run build` first, or use `npm run e2e`.')
-  }
   problems.length = 0
-  const env = { ...process.env, BSIM_FORCE_WEBGL: '1' } as Record<string, string>
-  delete env['ELECTRON_RENDERER_URL']
-  delete env['ELECTRON_RUN_AS_NODE']
-  app = await _electron.launch({ args: [appFolder], env })
+  app = await launchApp({ BSIM_FORCE_WEBGL: '1' })
   page = await app.firstWindow()
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text())

@@ -19,9 +19,23 @@ const FIRST_WALLS = 'Open front'
 
 /**
  * Fills `host` with the 3D stage and its test scene, and adds a panel to try the light and the
- * walls. The canvas says which renderer draws in `data-renderer` as soon as it can be seen.
+ * walls. The canvas says which renderer draws in `data-renderer` as soon as it can be seen. When 3D
+ * does not work on this computer, a message says so.
  */
 export async function showStage(host: HTMLElement): Promise<void> {
+  try {
+    await fill(host)
+  } catch (error) {
+    console.error('The 3D view could not start:', error)
+    const problem = document.createElement('p')
+    problem.id = 'stage-problem'
+    problem.setAttribute('role', 'alert')
+    problem.textContent = 'The 3D view could not start. Check that hardware acceleration is on.'
+    host.append(problem)
+  }
+}
+
+async function fill(host: HTMLElement): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
   canvas.setAttribute('role', 'img')
@@ -99,14 +113,14 @@ function createPanel(stage: Stage, scene: TestScene): HTMLElement {
     const choice = document.createElement('input')
     choice.type = 'radio'
     choice.name = 'walls'
-    const setWalls = () => {
+    choice.addEventListener('change', () => {
       stage.fades.fade(scene.front, looks.front)
       stage.fades.fade(scene.shell, looks.shell)
-    }
-    choice.addEventListener('change', setWalls)
+    })
     if (name === FIRST_WALLS) {
       choice.checked = true
-      setWalls()
+      stage.fades.set(scene.front, looks.front)
+      stage.fades.set(scene.shell, looks.shell)
     }
     const choiceLabel = document.createElement('label')
     choiceLabel.append(choice, name)

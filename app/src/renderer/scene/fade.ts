@@ -98,10 +98,15 @@ export class Fades {
 
   /** Starts to fade everything in the group. It can be turned around at any time. */
   fade(group: Object3D, look: Look): void {
-    this.prepare(group)
-    for (const solid of this.solidsIn(group)) {
-      const part = this.parts.get(solid)
-      if (part) part.target = look === 'glass' ? 1 : 0
+    for (const part of this.partsOf(group)) part.target = look === 'glass' ? 1 : 0
+  }
+
+  /** Gives everything in the group its look at once. */
+  set(group: Object3D, look: Look): void {
+    this.fade(group, look)
+    for (const part of this.partsOf(group)) {
+      part.amount = part.target
+      show(part, part.amount)
     }
   }
 
@@ -140,6 +145,11 @@ export class Fades {
       part.edges?.dispose()
       this.parts.delete(solid)
     }
+  }
+
+  private partsOf(group: Object3D): Part[] {
+    this.prepare(group)
+    return this.solidsIn(group).flatMap((solid) => this.parts.get(solid) ?? [])
   }
 
   private solidsIn(group: Object3D): Mesh[] {

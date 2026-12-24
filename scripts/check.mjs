@@ -35,6 +35,11 @@ const groups = {
       cwd: root,
     },
     { name: 'Rust tests', command: 'cargo test --workspace', cwd: root },
+    {
+      name: 'Deviations from the reference',
+      command: 'cargo run -p bsim-core --example deviations -- --check',
+      cwd: root,
+    },
   ],
   app: [
     { name: 'App packages', command: 'npm ci', cwd: app },
@@ -42,6 +47,8 @@ const groups = {
     { name: 'App types', command: 'npm run typecheck', cwd: app },
     { name: 'App unit tests', command: 'npm test', cwd: app },
     { name: 'App build', command: 'npm run build', cwd: app },
+    // The end-to-end tests start it.
+    { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
     {
       name: 'App end-to-end tests',
       command: 'npx playwright test',
