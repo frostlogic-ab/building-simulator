@@ -195,8 +195,7 @@ impl HeatExchanger {
         let efficiency = efficiency(self.outer_conductance * share, capacity_flow);
         // The metal keeps the temperature that it has now for the whole step. A flow far
         // above what it is built for must still not take it past its own temperature.
-        let conductance =
-            (capacity_flow * efficiency).min(self.heat_capacity / STEP.as_secs_f64());
+        let conductance = (capacity_flow * efficiency).min(self.heat_capacity / STEP.as_secs_f64());
         let sections = self.metal.iter().zip(&mut self.from_outside);
         for (metal, heat) in sections.rev() {
             *heat = conductance * (temperature - metal);
@@ -207,7 +206,13 @@ impl HeatExchanger {
 
     /// Between the metal and the refrigerant in `section`, in W/K, `seconds` from now, when
     /// `flow` kg/s of the state `state` pass.
-    pub(super) fn conductance(&self, section: usize, state: &State, flow: f64, seconds: f64) -> f64 {
+    pub(super) fn conductance(
+        &self,
+        section: usize,
+        state: &State,
+        flow: f64,
+        seconds: f64,
+    ) -> f64 {
         let now = self.conductances[section];
         let way = self.steady_conductance(state, flow) - now;
         now + way * -(-seconds / DRYING_TIME).exp_m1()
@@ -229,13 +234,6 @@ impl HeatExchanger {
             _ => liquid,
         };
         self.inner_conductance * share
-    }
-
-    /// Gives the metal what came from outside in `seconds`, and nothing to the refrigerant.
-    pub(super) fn warm(&mut self, seconds: f64) {
-        for (metal, heat) in self.metal.iter_mut().zip(&self.from_outside) {
-            *metal += heat * seconds / self.heat_capacity;
-        }
     }
 
     /// Of one section, in m³.

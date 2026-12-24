@@ -20,7 +20,8 @@
 //! 2. **Heat.** The enthalpies are found together too, with the flows that follow from the
 //!    pressures. Each flow carries the enthalpy of the cell that it leaves.
 //!
-//! If a small step would lead out of the table or empty a cell, it is taken in halves.
+//! If a small step would lead out of the table, empty a cell or fill it badly, it is taken
+//! in halves.
 //!
 //! In each step, set the speed of the compressors and the opening of the valves, let the
 //! air and the water [`pass`](Circuit::pass) the heat exchangers, and then call
@@ -48,8 +49,9 @@ pub use receiver::{Overfilled, Receiver};
 pub use table::{Critical, KELVIN, Phase, Refrigerant, Saturation, State};
 
 use super::balance::{HeatReport, Side};
+use super::network;
+pub use super::network::BranchId;
 use crate::clock::STEP;
-use crate::model::Id;
 use crate::model::connection::End;
 use compressor::Pumped;
 use equations::{Equations, Pair};
@@ -59,6 +61,10 @@ const SMALL_STEPS: u32 = 10;
 
 /// A small step is halved this many times at most.
 const HALVINGS: u32 = 6;
+
+/// A small step is halved if a cell is off by more than this after it, as a share of its
+/// volume, and by more than before.
+const LARGEST_ERROR: f64 = 0.05;
 
 /// The volume where parts meet, besides that of the pipes, in m³. Assumption: that of
 /// the fittings.
@@ -76,22 +82,7 @@ const STIFFEST: f64 = 1e-10;
 const LEAST_ROOM: f64 = 0.1;
 
 /// A part between two places.
-#[derive(Clone, Debug)]
-pub struct Branch {
-    pub id: BranchId,
-    /// Where the refrigerant normally comes from.
-    pub from: End,
-    pub to: End,
-    pub part: Part,
-}
-
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum BranchId {
-    /// The id of a connection.
-    Pipe(Id),
-    /// A part inside a piece of equipment.
-    Inside { equipment: Id, part: Id },
-}
+pub type Branch = network::Branch<Part>;
 
 #[derive(Clone, Debug)]
 pub enum Part {
@@ -211,11 +202,7 @@ impl Circuit {
     ///
     /// # Panics
     /// If two branches have the same id, or if a branch ends where it starts.
-    pub fn new(
-        refrigerant: Arc<Refrigerant>,
-        mut branches: Vec<Branch>,
-        temperature: f64,
-    ) -> Self {
+    pub fn new(refrigerant: Arc<Refrigerant>, mut branches: Vec<Branch>, temperature: f64) -> Self {
         branches.sort_by(|a, b| a.id.cmp(&b.id));
         for pair in branches.windows(2) {
             assert!(pair[0].id != pair[1].id, "{:?} exists twice", pair[0].id);
@@ -461,15 +448,7 @@ impl Circuit {
     /// How far the refrigerant is from filling exactly its volume: the largest share by
     /// which a cell is off. It shows how good the small steps are.
     pub fn error(&self) -> f64 {
-        let errors = self.inside().map(|it| (it.mass * it.state.volume / it.volume - 1.0).abs());
-        errors.fold(0.0, f64::max)
-    }
-
-    pub fn debug(&self) {
-        for (i, c) in self.cells.iter().enumerate() {
-            let m = self.branches.iter().find_map(|b| match (&b.part, &c.place) { (Part::HeatExchanger(e), Place::Inside(id, k)) if *id == b.id => Some(e.metal[*k]), _ => None });
-            println!("{i} {:?} err {:+.4} x {:.4} h {:.2} T {:.3} metal {:?} mass {:.3e}", c.kind, c.mass * c.state.volume / c.volume - 1.0, c.state.gas_share, c.state.enthalpy / 1e3, c.state.temperature, m, c.mass);
-        }
+        self.inside().map(Cell::error).fold(0.0, f64::max)
     }
 
     /// Whether every state is in the table.
@@ -556,52 +535,63 @@ impl Circuit {
             masses[link.from] -= flow.flow * seconds;
             masses[link.to] += flow.flow * seconds;
         }
-        let is_held = |cell: &Cell| cell.kind == CellKind::Held;
-        let mut cells = self.cells.iter().zip(&masses);
-        if cells.any(|(cell, mass)| !is_held(cell) && *mass <= 0.0) {
+        let is_empty = |(cell, mass): (&Cell, &f64)| cell.kind != CellKind::Held && *mass <= 0.0;
+        if self.cells.iter().zip(&masses).any(is_empty) {
             if !must {
                 return false;
             }
-            // The refrigerant stands still then. That is better than a mass that cannot be.
-            for branch in &mut self.branches {
-                if let Part::HeatExchanger(exchanger) = &mut branch.part {
-                    exchanger.warm(seconds);
-                }
-            }
-            return true;
+            masses = self.limit_flows(seconds);
         }
 
         self.find_enthalpies(seconds, &walls, &pressures, &masses);
-        let enthalpies = std::mem::take(&mut self.equations.right);
-        let mut cells = self.cells.iter().zip(&pressures).zip(&enthalpies);
-        let is_good = must
-            || cells.all(|((cell, pressure), enthalpy)| {
-                is_held(cell) || self.refrigerant.contains(*pressure, *enthalpy)
-            });
-        if is_good {
-            self.accept(seconds, &walls, &pressures, &masses, &enthalpies);
+        let mut states = Vec::with_capacity(self.cells.len());
+        for (index, cell) in self.cells.iter().enumerate() {
+            let (pressure, enthalpy) = (pressures[index], self.equations.right[index]);
+            if cell.kind == CellKind::Held {
+                states.push(cell.state);
+                continue;
+            }
+            if !must && !self.refrigerant.contains(pressure, enthalpy) {
+                return false;
+            }
+            let state = self.refrigerant.state(pressure, enthalpy);
+            let error = (masses[index] * state.volume / cell.volume - 1.0).abs();
+            if !must && error > LARGEST_ERROR.max(cell.error()) {
+                return false;
+            }
+            states.push(state);
         }
-        self.equations.right = enthalpies;
-        is_good
+        self.accept(seconds, &walls, &masses, &states);
+        true
     }
 
-    fn accept(
-        &mut self,
-        seconds: f64,
-        walls: &[Wall],
-        pressures: &[f64],
-        masses: &[f64],
-        enthalpies: &[f64],
-    ) {
+    /// Lets no cell lose more than half of what it has in `seconds`, and returns the masses
+    /// that are left.
+    fn limit_flows(&mut self, seconds: f64) -> Vec<f64> {
+        let mut leaving = vec![0.0; self.cells.len()];
+        for link in &self.links {
+            leaving[link.ends().0] += link.now.flow.abs() * seconds;
+        }
+        let mut masses: Vec<_> = self.cells.iter().map(|it| it.mass).collect();
+        for link in &mut self.links {
+            let up = link.ends().0;
+            if self.cells[up].kind != CellKind::Held {
+                link.now.flow *= (0.5 * self.cells[up].mass / leaving[up]).min(1.0);
+            }
+            masses[link.from] -= link.now.flow * seconds;
+            masses[link.to] += link.now.flow * seconds;
+        }
+        masses
+    }
+
+    fn accept(&mut self, seconds: f64, walls: &[Wall], masses: &[f64], states: &[State]) {
         let share = seconds / STEP.as_secs_f64();
         for link in &mut self.links {
-            let Flow {
-                flow, work, ..
-            } = link.now;
+            let Flow { flow, work, .. } = link.now;
             link.flow += flow * share;
             self.last.power += flow * work * share;
             let (up, _) = link.ends();
-            let carried = flow * link.now.carried(enthalpies[up]);
+            let carried = flow * link.now.carried(states[up].enthalpy);
             if self.cells[link.from].kind == CellKind::Held {
                 self.last.held += carried * share;
             }
@@ -613,20 +603,20 @@ impl Circuit {
             if cell.kind == CellKind::Held {
                 continue;
             }
-            let wall = &walls[index];
+            let (wall, state) = (&walls[index], states[index]);
             if let CellKind::Section(branch, section) = cell.kind {
                 let Part::HeatExchanger(exchanger) = &mut self.branches[branch].part else {
                     unreachable!("the cell is a section");
                 };
                 let change = exchanger.from_outside[section]
-                    - wall.heat(cell, pressures[index], enthalpies[index]);
+                    - wall.heat(cell, state.pressure, state.enthalpy);
                 exchanger.metal[section] += change * seconds / exchanger.heat_capacity();
                 exchanger.conductances[section] = wall.full;
             }
             cell.mass = masses[index];
-            cell.heat = masses[index] * enthalpies[index];
-            cell.pressure = pressures[index];
-            cell.state = self.refrigerant.state(cell.pressure, enthalpies[index]);
+            cell.heat = masses[index] * state.enthalpy;
+            cell.pressure = state.pressure;
+            cell.state = state;
         }
     }
 
@@ -694,6 +684,9 @@ impl Circuit {
 
     /// Puts in the equations how much each pressure changes, and solves them.
     fn find_pressures(&mut self, seconds: f64, walls: &[Wall]) {
+        // The error that is left from before. A small step in halves takes away less of it,
+        // or its flows would only get larger.
+        let corrected = seconds * f64::from(SMALL_STEPS) / STEP.as_secs_f64();
         let equations = &mut self.equations;
         equations.clear();
         for (index, (cell, wall)) in self.cells.iter().zip(walls).enumerate() {
@@ -710,7 +703,7 @@ impl Circuit {
                 gives_way.max(STIFFEST * cell.volume)
                     + with_heat * slopes.temperature_with_pressure,
             );
-            equations.right[index] += cell.mass * cell.state.volume - cell.volume
+            equations.right[index] += corrected * (cell.mass * cell.state.volume - cell.volume)
                 + with_heat * (wall.temperature - cell.state.temperature);
         }
         for link in &self.links {
@@ -745,13 +738,7 @@ impl Circuit {
     }
 
     /// Puts in the equations what the enthalpies are after the flows, and solves them.
-    fn find_enthalpies(
-        &mut self,
-        seconds: f64,
-        walls: &[Wall],
-        pressures: &[f64],
-        masses: &[f64],
-    ) {
+    fn find_enthalpies(&mut self, seconds: f64, walls: &[Wall], pressures: &[f64], masses: &[f64]) {
         let equations = &mut self.equations;
         equations.clear();
         for (index, (cell, wall)) in self.cells.iter().zip(walls).enumerate() {
@@ -844,7 +831,11 @@ impl Circuit {
         let near = self.refrigerant.saturation(cell.pressure);
         let volume = cell.volume / mass.max(f64::MIN_POSITIVE);
         let gas = (volume - near.liquid_volume) / (near.gas_volume - near.liquid_volume);
-        let gas = if gas.is_finite() { gas.clamp(0.0, 1.0) } else { 1.0 };
+        let gas = if gas.is_finite() {
+            gas.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         let latent = near.gas_enthalpy - near.liquid_enthalpy;
         let enthalpy = near.liquid_enthalpy + gas * latent;
         cell.fill(self.refrigerant.state(cell.pressure, enthalpy));
@@ -866,6 +857,11 @@ impl Cell {
         self.heat = self.mass * state.enthalpy;
         self.pressure = state.pressure;
         self.state = state;
+    }
+
+    /// The share by which the refrigerant is off from filling the volume.
+    fn error(&self) -> f64 {
+        (self.mass * self.state.volume / self.volume - 1.0).abs()
     }
 
     /// Whether it goes on as `old` did.

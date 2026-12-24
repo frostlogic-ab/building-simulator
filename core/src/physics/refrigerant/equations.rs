@@ -98,7 +98,9 @@ impl Equations {
         for pivot in &mut pivots {
             for row in &pivot.others {
                 let columns = pivot.others.iter();
-                pivot.fills.extend(columns.map(|column| places[&(*row, *column)]));
+                pivot
+                    .fills
+                    .extend(columns.map(|column| places[&(*row, *column)]));
             }
         }
         Self {

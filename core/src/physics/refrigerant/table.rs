@@ -196,9 +196,8 @@ impl Refrigerant {
         let logarithms: Vec<_> = pressures.iter().map(|it| it.ln()).collect();
         let region = |region: RegionInFile, straight: &dyn Fn(usize, Cell) -> Cell| {
             let (rows, columns) = (pressures.len(), region.shares.len());
-            let is_whole = |it: &Vec<Vec<f64>>| {
-                it.len() == rows && it.iter().all(|row| row.len() == columns)
-            };
+            let is_whole =
+                |it: &Vec<Vec<f64>>| it.len() == rows && it.iter().all(|row| row.len() == columns);
             let lists = [&region.temperature, &region.volume, &region.entropy];
             if !rises(&region.shares)
                 || (region.shares[0], region.shares[columns - 1]) != (0.0, 1.0)
@@ -332,14 +331,7 @@ impl Refrigerant {
     }
 
     /// Between the near ends everything is a mixture of the two.
-    fn mixture(
-        &self,
-        row: Row,
-        pressure: f64,
-        enthalpy: f64,
-        liquid: Line,
-        gas: Line,
-    ) -> State {
+    fn mixture(&self, row: Row, pressure: f64, enthalpy: f64, liquid: Line, gas: Line) -> State {
         let latent = gas.value - liquid.value;
         let gas_share = (enthalpy - liquid.value) / latent;
         let share_with_pressure = -(liquid.with_pressure
@@ -551,7 +543,8 @@ impl Region {
             }
         }
         let along = (entropy - at(low)) / (at(high) - at(low));
-        let share = self.shares[low] + along.clamp(0.0, 1.0) * (self.shares[high] - self.shares[low]);
+        let share =
+            self.shares[low] + along.clamp(0.0, 1.0) * (self.shares[high] - self.shares[low]);
         let (near, far) = (row.between(&self.near), row.between(&self.far));
         near + share * (far - near)
     }
