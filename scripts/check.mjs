@@ -1,9 +1,10 @@
 // Runs the checks that a change must pass, and stops at the first one that fails.
 // The CI workflow calls this script too, so a step added here runs in both places.
 //
-//   node scripts/check.mjs         all checks
-//   node scripts/check.mjs rust    only the core and the BMS
-//   node scripts/check.mjs app     only the app
+//   node scripts/check.mjs             all checks
+//   node scripts/check.mjs licences    only the licences of code and assets
+//   node scripts/check.mjs rust        only the core and the BMS
+//   node scripts/check.mjs app         only the app
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -12,6 +13,20 @@ const root = join(import.meta.dirname, '..')
 const app = join(root, 'app')
 
 const groups = {
+  licences: [
+    { name: 'Licences of Rust crates', command: 'cargo deny check licenses', cwd: root },
+    {
+      name: 'Licences of npm packages',
+      command: 'node scripts/check-npm-licences.mjs',
+      cwd: root,
+    },
+    { name: 'Licences of assets', command: 'node scripts/check-assets.mjs', cwd: root },
+    {
+      name: 'Tests of the licence checks',
+      command: 'node --test scripts/tests/licences.test.mjs',
+      cwd: root,
+    },
+  ],
   rust: [
     { name: 'Rust format', command: 'cargo fmt --all -- --check', cwd: root },
     {
@@ -20,6 +35,11 @@ const groups = {
       cwd: root,
     },
     { name: 'Rust tests', command: 'cargo test --workspace', cwd: root },
+    {
+      name: 'Deviations from the reference',
+      command: 'cargo run -p bsim-core --example deviations -- --check',
+      cwd: root,
+    },
   ],
   app: [
     { name: 'App packages', command: 'npm ci', cwd: app },
@@ -27,6 +47,8 @@ const groups = {
     { name: 'App types', command: 'npm run typecheck', cwd: app },
     { name: 'App unit tests', command: 'npm test', cwd: app },
     { name: 'App build', command: 'npm run build', cwd: app },
+    // The end-to-end tests start it.
+    { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
     {
       name: 'App end-to-end tests',
       command: 'npx playwright test',

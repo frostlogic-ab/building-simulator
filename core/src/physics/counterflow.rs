@@ -14,8 +14,6 @@
 //! In each layer a stream follows the efficiency method: it covers a fixed share
 //! of the way from its own temperature to that of the store.
 
-use crate::clock::STEP;
-
 /// The temperatures of the two stores in one layer, in °C.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layer {
@@ -71,18 +69,18 @@ impl Open {
     }
 }
 
-/// Moves the layers one step, and returns the temperatures at which the first
+/// Moves the layers by `seconds`, and returns the temperatures at which the first
 /// and the second stream leave.
 ///
-/// All temperatures are those at the end of the step, solved together. This is
+/// All temperatures are those at the end of that time, solved together. This is
 /// stable for any flow and any mass, and no heat is lost or made.
 pub fn step<const N: usize>(
     layers: &mut [Layer; N],
+    seconds: f64,
     body: Body,
     first: Stream,
     second: Stream,
 ) -> (f64, f64) {
-    let seconds = STEP.as_secs_f64();
     let (keep_1, keep_2) = (
         body.first_capacity / seconds,
         body.second_capacity / seconds,

@@ -1,0 +1,28 @@
+# Which licences the Rust crates in the core and the BMS may have. Checked with:
+#
+#   cargo deny check licenses
+#
+# scripts/check-npm-licences.mjs reads `allow` from this file, so the app follows the same list.
+
+[graph]
+all-features = true
+
+[licenses]
+# SPDX names. Every licence that is not here fails, and so does a crate without a licence.
+# Never add GPL, AGPL or a noncommercial licence: the program may not contain such code.
+allow = [
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+# The list is a rule, not a description of what is used today.
+unused-allowed-license = "allow"
+# Our own crates are PolyForm Noncommercial and have `publish = false`. That makes them private,
+# and private crates are left out.
+private = { ignore = true }
