@@ -18,7 +18,8 @@ export function createControls(
   changes: Changes,
   title?: string,
 ): { element: HTMLElement; update: (building: Building, controls: readonly Control[]) => void } {
-  const list = html('div')
+  // Turns all of them off at once.
+  const list = html('fieldset')
   const element = html('section', { class: 'controls' })
   if (title === undefined) element.setAttribute('aria-label', 'Controls')
   else element.append(html('h3', {}, title))
@@ -29,6 +30,7 @@ export function createControls(
     element,
     update: (building, controls) => {
       element.hidden = controls.length === 0
+      list.disabled = changes.areOff
       const ids = new Set(controls.map(({ id }) => id))
       for (const [id, { element: old }] of shown) {
         if (ids.has(id)) continue

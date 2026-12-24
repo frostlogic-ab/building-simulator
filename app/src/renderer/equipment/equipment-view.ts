@@ -86,7 +86,8 @@ export class EquipmentView {
   /** Whether anything in the building can move now. */
   get isMoving(): boolean {
     const { building, status } = this.store
-    return building !== undefined && status === 'running' && !standsStill(building)
+    const isShown = status === 'running' || status === 'replay'
+    return building !== undefined && isShown && !standsStill(building)
   }
 
   /** Flies to a piece of equipment, and looks at its front. */

@@ -206,6 +206,17 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 - **Every change can be taken back with `undo`,** one step for each command. `set-hand-all` and `set-auto-all` therefore change several actuators in one step, or none of them. `can_undo` in the state says whether there is anything to take back.
 - **Only changes over this API can be undone,** and not those of the BMS or of other programs.
 
+### Recordings
+
+A recording is one `.bsimrun` file with a run of the building. `core/src/recorder/run_file.rs` has the format, and is the only code that reads or writes it. The recordings are in `recordings` in the user's own folder: `%APPDATA%/Building Simulator`, or `BSIM_USER_FOLDER`.
+
+- **A file has the model, samples at a chosen interval, the changes of the model and the activity list.** The samples have what the 3D view and the panels show. When you add something to `State` that they show, add it to `Sample` as well.
+- **It can be read from any time.** The samples are in parts of 60. The first sample of a part has every value, and so has the first one after a change of the model. The others have only what changed. To jump, read the part that has the time.
+- **A file that was cut off opens up to its last full sample.** Each sample is written out at once with a checksum.
+- **When you change the format, raise `FORMAT_VERSION`.** An app that is too old then says so.
+- **A day of the office takes about 8 MB** with a sample every 10 seconds. A test in `core/tests/run_file.rs` measures it, and allows 200 MB.
+- **A page never gets a path.** It asks the core for the name of a file in the list, and the core reads only those.
+
 ### The network protocols
 
 `bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work. Those of a type with `"protocol": "bacnet-ip"` also answer over BACnet/IP, behind one router at port 47808. `core/src/protocols/bacnet.rs` says how.
@@ -344,6 +355,14 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 - **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.
+
+### How a recording is played
+
+`src/renderer/state/replay.ts` turns the samples into the same messages as the core sends, and gives them to the store. The panels and the 3D view therefore need to know nothing of it. `store.status` is `replay` in the meantime.
+
+- **The building that runs stands still,** and goes on as before when the recording is closed. `store.live` still has it.
+- **Nothing can be changed.** `store.commands` refuses every command but those that read recordings. Also turn the control itself off: `changes.areOff` says when.
+- **After a jump, the past is another one.** `store.past` then has another number. Whoever collects values over time must begin anew.
 
 ### How the app follows the BMS
 

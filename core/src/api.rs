@@ -6,11 +6,14 @@
 //! `bsim-local-api` decides who may connect. The BMS has an API of its own, with
 //! the same rules.
 
-mod client;
+pub(crate) mod client;
 pub mod protocol;
+mod recordings;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use bsim_local_api::accept;
 use schemars::generate::SchemaSettings;
@@ -23,6 +26,7 @@ use crate::clock::Control;
 use crate::protocols::AddressBook;
 use crate::simulation::Request;
 use protocol::{ClientMessage, ServerMessage};
+use recordings::Recordings;
 
 /// The subprotocol that the server speaks.
 pub const SUBPROTOCOL: &str = "building-simulator";
@@ -62,6 +66,21 @@ impl Server {
         key: Key,
         network: impl Into<AddressBook>,
     ) -> io::Result<Self> {
+        Self::start_with_recordings(control, key, network, None)
+    }
+
+    /// The same, for clients that can also record the run and play recordings. They are
+    /// kept in `folder`, which is made when it is first needed. Without one, those commands
+    /// are refused.
+    ///
+    /// # Errors
+    /// If the computer has no port or thread to give.
+    pub fn start_with_recordings(
+        control: Control<Request>,
+        key: Key,
+        network: impl Into<AddressBook>,
+        folder: Option<PathBuf>,
+    ) -> io::Result<Self> {
         // One thread is plenty: it only passes on messages, and is not the one
         // that simulates.
         let runtime = runtime::Builder::new_multi_thread()
@@ -73,7 +92,16 @@ impl Server {
         let listener = runtime.block_on(TcpListener::bind(address))?;
         let port = listener.local_addr()?.port();
         let network = network.into();
-        let serve = move |socket| client::serve(socket, control.clone(), network.clone());
+        // All clients see the same recording.
+        let recordings = Arc::new(Recordings::new(control.clone(), network.clone(), folder));
+        let serve = move |socket| {
+            client::serve(
+                socket,
+                control.clone(),
+                network.clone(),
+                Arc::clone(&recordings),
+            )
+        };
         runtime.spawn(accept(listener, key, SUBPROTOCOL, serve));
         Ok(Self {
             port,

@@ -4,7 +4,7 @@
 mod own_heater;
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
@@ -19,6 +19,8 @@ use bsim_core::equipment::OwnEquipment;
 use bsim_core::link::FOLDER_VARIABLE;
 use bsim_core::protocols::modbus::Modbus;
 use bsim_core::protocols::{AddressList, Servers};
+use bsim_core::recorder::Interval;
+use bsim_core::recorder::run_file::{RunFile, RunWriter};
 use serde_json::{Value, json};
 
 use own_heater::{App, Core, Folders, PATIENCE, id, read_json, real_time, wait_for};
@@ -345,6 +347,40 @@ fn it_is_silent_until_its_program_answers_at_the_port() {
     wait_for_silent(&mut app, false);
     drop(server);
     wait_for_silent(&mut app, true);
+}
+
+#[test]
+fn a_recording_says_the_same_about_it() {
+    let port = free_port();
+    let folders = folders_at(port);
+    let clock = folders.start();
+    let servers = Servers::start(&[&Modbus::new(0)], clock.simulated(), clock.control());
+    let servers = servers.expect("the servers should start");
+    let network = servers.address_book();
+    let path = folders.0.path().join("run.bsimrun");
+    let interval = Interval::from_seconds(1.0).expect("a multiple of a step");
+    let mut writer = RunWriter::new(File::create_new(&path).expect("a file"), interval);
+    let mut record = || {
+        let now = clock.control().status().now;
+        let written = writer.record(now, clock.simulated(), &network);
+        written.expect("it should be written");
+    };
+
+    record();
+    // Nothing is said over the equipment link, but its program answers at the port.
+    let _server = TestServer::start(port, ANSWER);
+    wait_for("it answers", || network.answers(&id("heater-1")));
+    record();
+    drop(writer);
+
+    let run = RunFile::open(&path).expect("a recording");
+    let samples = run.read(0).expect("it can be read").expect("a part");
+    let silent = samples.iter().map(|it| {
+        let sample: Value = serde_json::from_str(it.text()).expect("JSON");
+        sample["silent"].clone()
+    });
+    let silent: Vec<_> = silent.collect();
+    assert_eq!(silent, [json!(["heater-1"]), json!([])]);
 }
 
 #[test]

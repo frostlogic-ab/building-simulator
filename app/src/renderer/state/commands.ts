@@ -1,23 +1,43 @@
-import type { ClientMessage, Command } from '../../shared/api'
+import type { ClientMessage, Command, ServerMessage } from '../../shared/api'
+
+/** What the core tells about recordings when it is asked. */
+export type AboutRecordings = Extract<
+  ServerMessage,
+  { type: 'recordings' | 'recording' | 'recording-part' }
+>
 
 /**
  * What came of a command. A refused one has changed nothing, and `reason` is for the user. `text` is
- * the file that was asked for.
+ * the file that was asked for, and `about` what was asked about recordings.
  */
-export type Outcome = { accepted: true; text?: string } | { accepted: false; reason: string }
+export type Outcome =
+  { accepted: true; text?: string; about?: AboutRecordings } | { accepted: false; reason: string }
 
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the building is not running' }
+const IS_RECORDING: Outcome = {
+  accepted: false,
+  reason: 'this is a recording, and what is in it cannot be changed',
+}
+
+/** Those that only read files, so they change nothing in the building. */
+const READING: readonly Command['type'][] = ['list-recordings', 'open-recording', 'read-recording']
 
 /** Sends commands to the core, and tells who sent one what came of it. */
 export class Commands {
   #send: ((message: ClientMessage) => void) | undefined
   #lastId = 0
   readonly #waiting = new Map<number, (outcome: Outcome) => void>()
+  /**
+   * While a recording is shown, nobody may change the building that runs behind it: they would not
+   * see what they do.
+   */
+  isReadOnly = false
 
   /** It never fails: a refusal is an outcome too, also when the core is gone. */
   send(command: Command): Promise<Outcome> {
     const send = this.#send
     if (!send) return Promise.resolve(NOT_RUNNING)
+    if (this.isReadOnly && !READING.includes(command.type)) return Promise.resolve(IS_RECORDING)
     const id = ++this.#lastId
     return new Promise((resolve) => {
       this.#waiting.set(id, resolve)
