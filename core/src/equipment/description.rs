@@ -243,16 +243,27 @@ pub enum Measures {
     RefrigerantPressure { place: Id },
     /// The electricity that an electric heater or a compressor uses, in kW.
     Power { part: Id },
+    /// Of the air outdoors, in °C, wherever the equipment is.
+    OutdoorTemperature,
+    /// The relative humidity of the air outdoors, in %.
+    OutdoorHumidity,
+    /// Outdoors, in m/s.
+    WindSpeed,
+    /// All sun on level ground, straight and from the rest of the sky, in W/m².
+    Sun,
 }
 
 impl Measures {
     pub fn unit(&self) -> &'static str {
         match self {
-            Self::Temperature { .. } | Self::RoomTemperature => "°C",
+            Self::Temperature { .. } | Self::RoomTemperature | Self::OutdoorTemperature => "°C",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } => "kW",
+            Self::OutdoorHumidity => "%",
+            Self::WindSpeed => "m/s",
+            Self::Sun => "W/m²",
         }
     }
 }

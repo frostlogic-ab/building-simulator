@@ -15,6 +15,7 @@ use super::equipment::Equipment;
 use super::file::{CONNECTIONS, EQUIPMENT};
 use super::room::Position;
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
+use super::weather::RealWeather;
 use super::{Building, Id, Problem, check};
 use crate::equipment::description::MovedBy;
 use crate::points::PointId;
@@ -65,6 +66,8 @@ pub enum Edit {
         actuator: Id,
         value: Value,
     },
+    /// Gives the building real weather.
+    UseWeather(RealWeather),
 }
 
 /// What a change of the building did, for the activity list.
@@ -103,6 +106,11 @@ pub enum BuildingChange {
     Disconnected {
         connection: Id,
     },
+    /// The building got other weather. `null` is weather that is set by hand.
+    Weather {
+        old: Option<RealWeather>,
+        new: Option<RealWeather>,
+    },
 }
 
 impl BuildingChange {
@@ -137,6 +145,7 @@ impl BuildingChange {
             Self::Removed { equipment } => Self::Added { equipment },
             Self::Connected { connection } => Self::Disconnected { connection },
             Self::Disconnected { connection } => Self::Connected { connection },
+            Self::Weather { old, new } => Self::Weather { old: new, new: old },
         }
     }
 }
@@ -161,6 +170,14 @@ pub(crate) struct ChangedSetting {
 }
 
 impl Building {
+    /// This building with real weather from its start.
+    ///
+    /// # Errors
+    /// Why there is no such weather.
+    pub fn with_weather(&self, weather: RealWeather) -> Result<Self, String> {
+        Ok(self.edited(Edit::UseWeather(weather))?.building)
+    }
+
     /// This building after `edit`.
     ///
     /// # Errors
@@ -271,6 +288,14 @@ impl Building {
                 let (changes, changed) = building.change_setting(equipment, id, value)?;
                 setting = Some(changed);
                 changes
+            }
+            Edit::UseWeather(weather) => {
+                let new = Some(weather);
+                let old = building.weather.clone();
+                building.weather.clone_from(&new);
+                let is_change = old != new;
+                let change = is_change.then_some(BuildingChange::Weather { old, new });
+                change.into_iter().collect()
             }
         };
         check::check_all(&building, &mut problems);

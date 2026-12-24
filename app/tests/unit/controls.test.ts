@@ -11,6 +11,7 @@ import {
   type Control,
   equipmentControls,
   roomControls,
+  weatherCredit,
 } from '../../src/renderer/ui/details/controls'
 import { View } from '../../src/renderer/ui/view'
 import type {
@@ -19,6 +20,7 @@ import type {
   Command,
   Model,
   PointValues,
+  WeatherNow,
 } from '../../src/shared/api'
 import { readRecording } from '../fixtures/recording'
 
@@ -257,9 +259,9 @@ describe('the controls of a room and the building', () => {
       value: 19,
     })
     expect(names(buildingSwitches(now))).toEqual(['Heating water', 'Air handling unit'])
-    const [outdoor] = conditions(now)
+    const outdoor = control(conditions(now), 'slider', 'Outdoor temperature')
     expect(outdoor).toMatchObject({ value: -10, min: -25, max: 30 })
-    expect(outdoor?.command(-20)).toEqual({
+    expect(outdoor.command(-20)).toEqual({
       type: 'change-physically',
       point: 'outdoor/temperature',
       value: -20,
@@ -267,8 +269,75 @@ describe('the controls of a room and the building', () => {
   })
 
   it('make room for weather that was set elsewhere', () => {
-    const [outdoor] = conditions(building({ 'outdoor/temperature': { true_value: -31.5 } }))
+    const cold = weather({ by_hand: -31.5 }, -31.5)
+    const outdoor = control(conditions(cold), 'slider', 'Outdoor temperature')
     expect(outdoor).toMatchObject({ value: -31.5, min: -32 })
+  })
+})
+
+/** The building with other weather. */
+function weather(changes: Partial<WeatherNow>, temperature: number): Building {
+  const now = building({ 'outdoor/temperature': { true_value: temperature } })
+  return { ...now, weather: { ...now.weather, ...changes } }
+}
+
+describe('the weather', () => {
+  const real = { year: 'stockholm-2019', from: '2019-07-22', since: '2026-01-12' }
+  const time = '2019-07-23T07:30:12'
+  const choice = (now: Building) => control(conditions(now), 'hand', 'Weather')
+
+  it('is set by hand until the user chooses real weather', () => {
+    const now = building()
+    expect(names(conditions(now))).toEqual(['Weather', 'Outdoor temperature'])
+    expect(choice(now)).toMatchObject({ isHand: true, choices: ['Real weather', 'By hand'] })
+    // Without a day, the core takes that of today.
+    expect(choice(now).command(false)).toEqual({ type: 'use-weather', year: 'stockholm-2019' })
+    expect(weatherCredit(now)).toBe('')
+  })
+
+  it('has a start date and says who it is from when it is real', () => {
+    const now = weather({ real, by_hand: null, time }, 17.26)
+    expect(names(conditions(now))).toEqual(['Weather', 'Start date', 'Outdoor temperature'])
+    expect(choice(now).isHand).toBe(false)
+    const day = control(conditions(now), 'day', 'Start date')
+    expect(day).toMatchObject({
+      value: '2019-07-22',
+      first: '2019-01-01',
+      last: '2019-12-31',
+      note: 'Stockholm, now 23 Jul 2019',
+    })
+    const from = '2019-01-21'
+    expect(day.command(from)).toEqual({ type: 'use-weather', year: 'stockholm-2019', from })
+    const credit = /SMHI, CC BY 4\.0.*Changed: .*STRÅNG data used here/
+    expect(weatherCredit(now)).toMatch(credit)
+    // By hand, it stays as warm as it is.
+    const stay = { type: 'change-physically', point: 'outdoor/temperature', value: 17.3 }
+    expect(choice(now).command(true)).toEqual(stay)
+  })
+
+  it('shows what was set by hand while the temperature is on its way there', () => {
+    const now = weather({ real, by_hand: -5, time }, 12.4)
+    expect(control(conditions(now), 'slider', 'Outdoor temperature').value).toBe(-5)
+    expect(choice(now).isHand).toBe(true)
+    expect(choice(now).command(false)).toEqual({ type: 'follow-weather' })
+    const day = control(conditions(now), 'day', 'Start date')
+    expect(day.hint?.('2019-01-21').text).toContain('stays where you set it')
+    expect(weatherCredit(now)).not.toBe('')
+  })
+
+  it('is in the activity list in words', () => {
+    const entry = { time: '2026-01-12T07:30:12', who: 'You' }
+    const point = 'outdoor/temperature'
+    const activity: ActivityEntry[] = [
+      { ...entry, change: 'weather', old: null, new: real },
+      { ...entry, change: 'hand', point, old: 17.26, new: -5 },
+      { ...entry, change: 'auto', point, old: -5, new: 18 },
+    ]
+    expect(lastChanges(building({}, activity), 3).map((it) => `${it.what}: ${it.change}`)).toEqual([
+      'Outdoor temperature: −5.0 °C → 18.0 °C, real weather again',
+      'Outdoor temperature: 17.3 °C → −5.0 °C, by hand',
+      'Weather: By hand → Stockholm from 22 Jul 2019',
+    ])
   })
 })
 

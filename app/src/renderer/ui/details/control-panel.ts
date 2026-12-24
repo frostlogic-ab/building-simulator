@@ -2,9 +2,9 @@ import type { Building } from '../../state/building'
 import type { Changes } from '../changes'
 import { html, setPressed, setText } from '../dom'
 import { Asked } from './asked'
-import type { Action, Control, HandOrAuto, Slider, Switch } from './controls'
+import type { Action, Control, Day, HandOrAuto, Slider, Switch } from './controls'
 
-/** How long a slider waits for more from the keyboard before it sends, in milliseconds. */
+/** How long a slider or a date waits for more from the keyboard before it sends, in milliseconds. */
 const PAUSE = 500
 
 /** A control on the page. It stays there while what it controls changes. */
@@ -59,6 +59,8 @@ function create(control: Control, changes: Changes): Shown<Control> {
       return createSlider(control, changes)
     case 'hand':
       return createHandOrAuto(control, changes)
+    case 'day':
+      return createDay(control, changes)
     case 'action':
       return createAction(control, changes)
   }
@@ -188,7 +190,8 @@ function createHandOrAuto(first: HandOrAuto, changes: Changes): Shown<HandOrAuto
   let control = first
   const asked = new Asked<boolean>()
   const buttons = [false, true].map((isHand) => {
-    const button = html('button', { type: 'button' }, isHand ? 'Hand' : 'Auto')
+    const [auto, hand] = first.choices ?? ['Auto', 'Hand']
+    const button = html('button', { type: 'button' }, isHand ? hand : auto)
     button.addEventListener('click', () => {
       const { building } = changes
       if (!building || asked.shown(control.isHand, building) === isHand) return
@@ -217,6 +220,60 @@ function createHandOrAuto(first: HandOrAuto, changes: Changes): Shown<HandOrAuto
       control = now
       setText(name, now.name)
       group.setAttribute('aria-label', now.name)
+      show(building)
+    },
+  }
+}
+
+function createDay(first: Day, changes: Changes): Shown<Day> {
+  let control = first
+  const asked = new Asked<string>()
+  const [name, note] = [html('span'), html('small')]
+  const input = html('input', { type: 'date' })
+  /** The user has changed it, and it has not been sent yet. */
+  let isChanged = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const show = (building: Building) => {
+    // Setting the value would take away what the user is typing.
+    if (isChanged) return
+    const day = asked.shown(control.value, building)
+    if (input.value !== day) input.value = day
+  }
+  const send = () => {
+    clearTimeout(timer)
+    const { building } = changes
+    if (!isChanged || !building) return
+    isChanged = false
+    const day = input.value
+    // It is empty while a part of it is missing.
+    if (input.validity.valid && day !== '' && day !== asked.shown(control.value, building)) {
+      const answer = changes.make(control.command(day), control.hint?.(day))
+      void asked
+        .ask(day, answer, () => changes.building)
+        .then(() => {
+          if (changes.building) show(changes.building)
+        })
+    }
+    show(building)
+  }
+  input.addEventListener('input', () => {
+    isChanged = true
+    clearTimeout(timer)
+    // A year that is typed is another valid date after each digit, but none within the limits.
+    if (input.validity.valid && input.value !== '') timer = setTimeout(send, PAUSE)
+  })
+  input.addEventListener('blur', send)
+
+  return {
+    element: html('label', { class: 'day' }, html('span', {}, name, note), input),
+    update: (now, building) => {
+      control = now
+      setText(name, now.name)
+      setText(note, now.note)
+      input.setAttribute('aria-label', now.name)
+      if (input.min !== now.first) input.min = now.first
+      if (input.max !== now.last) input.max = now.last
       show(building)
     },
   }

@@ -1,11 +1,11 @@
-import type { ActivityEntry, Range, Value } from '../../../shared/api'
+import type { ActivityEntry, Range, RealWeather, Value } from '../../../shared/api'
 import { outdoorTemperature, roomTemperature as temperatureIn } from '../../building/conditions'
 import type { Building } from '../../state/building'
 import { roomTemperature } from '../systems'
 import { headline } from './equipment'
 import { changeOfGroup, type OneChange } from './groups'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
-import { codeOf, formatValue, nameIn, words } from './words'
+import { codeOf, dayInWords, formatValue, nameIn, words } from './words'
 
 const CELSIUS: Range = { unit: '°C', min: -50, max: 50 }
 
@@ -101,6 +101,9 @@ const HOW: Partial<Record<ActivityEntry['change'], string>> = {
   'protection-ended': 'its protection has ended',
 }
 
+/** The same for the outdoor temperature, which has no equipment. */
+const HOW_OUTDOORS: typeof HOW = { hand: 'by hand', auto: 'real weather again' }
+
 /** What has come of equipment when a change of it was undone. */
 const TAKEN_BACK: Partial<Record<ActivityEntry['change'], string>> = {
   added: 'put back',
@@ -139,6 +142,12 @@ export function changesFrom(building: Building, first: number, count = Infinity)
   }
   return changes
 
+  function weatherInWords(weather: RealWeather | null): string {
+    if (!weather) return 'By hand'
+    const year = model.weather_years.find(({ id }) => id === weather.year)
+    return `${year?.place ?? weather.year} from ${dayInWords(weather.from)}`
+  }
+
   function inWords(entry: ActivityEntry): Pick<Change, 'what' | 'change'> {
     switch (entry.change) {
       case 'added':
@@ -151,6 +160,11 @@ export function changesFrom(building: Building, first: number, count = Infinity)
       case 'connected':
       case 'disconnected':
         return { what: words(entry.connection), change: words(entry.change) }
+      case 'weather':
+        return {
+          what: 'Weather',
+          change: `${weatherInWords(entry.old)} → ${weatherInWords(entry.new)}`,
+        }
       case 'size':
       case 'setting': {
         const id = entry.change === 'size' ? entry.size : entry.setting
@@ -174,7 +188,8 @@ export function changesFrom(building: Building, first: number, count = Infinity)
         const { point, old, new: now } = entry
         const range = model.points.find(({ id }) => id === point)?.range
         const values = `${formatValue(old, range)} → ${formatValue(now, range)}`
-        const change = [values, HOW[entry.change]].filter(Boolean).join(', ')
+        const how = point === 'outdoor/temperature' ? HOW_OUTDOORS : HOW
+        const change = [values, how[entry.change]].filter(Boolean).join(', ')
         return { what: nameOf(point.slice(0, point.indexOf('/')), nameIn(point)), change }
       }
     }

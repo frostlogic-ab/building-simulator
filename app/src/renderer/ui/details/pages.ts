@@ -5,7 +5,13 @@ import type { Selection } from '../view'
 import type { Changes } from '../changes'
 import { buildingInWords, lastChanges, roomInWords } from './building'
 import { createControls } from './control-panel'
-import { buildingSwitches, conditions, equipmentControls, roomControls } from './controls'
+import {
+  buildingSwitches,
+  conditions,
+  equipmentControls,
+  roomControls,
+  weatherCredit,
+} from './controls'
 import { equipmentInWords, type Fact, type Row } from './equipment'
 import { howItWorks, type Step } from './how'
 import { type Line, Rows, type Tab } from './rows'
@@ -48,6 +54,8 @@ export function createBuildingPage(changer: Changes, missed: Tab): Page {
   const more = html('button', { type: 'button', class: 'more', 'aria-expanded': 'false' })
   const switches = createControls(changer, 'Switch things off')
   const weather = createControls(changer, 'Conditions')
+  const credit = html('p', { class: 'credit' })
+  weather.element.append(credit)
   const body = createBody('region')
   body.append(
     html(
@@ -99,6 +107,7 @@ export function createBuildingPage(changer: Changes, missed: Tab): Page {
       missed.update(building)
       switches.update(building, buildingSwitches(building))
       weather.update(building, conditions(building))
+      setText(credit, weatherCredit(building))
       newest = building
       if (building.activity !== shown) {
         shown = building.activity

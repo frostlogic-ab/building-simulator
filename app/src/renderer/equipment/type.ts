@@ -3,6 +3,7 @@ import electricHeater from '../../../../equipment/electric-heater/equipment.json
 import heatSource from '../../../../equipment/heat-source/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
+import weatherStation from '../../../../equipment/weather-station/equipment.json'
 import type { Equipment, Position } from '../../shared/api'
 
 /** Where a size of a part comes from: the equipment, one of its settings, or always the same. */
@@ -32,6 +33,8 @@ export interface Shape {
 export interface EquipmentType {
   /** Whether a person can take it from the library and place it. */
   placeable?: boolean
+  /** Whether it stands in a room. A weather station, for example, does not. */
+  needs_room?: boolean
   sizes: { id: string; kind: { number?: { unit: string; min: number; max: number } } }[]
   connections: { id: string; medium: string; direction: string; required?: boolean }[]
   body: BodyPart[]
@@ -54,6 +57,7 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'heat-source': heatSource,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
+  'weather-station': weatherStation,
 }
 
 /** The sizes of one part of the body in this piece of equipment. Only numbers are given. */

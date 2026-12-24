@@ -36,7 +36,10 @@ export function createPlaceActions(
     elements: [note, place],
     update: ({ model }) => {
       const type = model.equipment.find((it) => it.id === id)?.type
-      place.hidden = !TYPES[type ?? '']?.placeable
+      const { placeable = false, needs_room: needsRoom = false } = TYPES[type ?? ''] ?? {}
+      place.hidden = !placeable
+      // Only the floors of rooms can be chosen, so nothing else can be moved yet.
+      move.hidden = !needsRoom
       note.hidden = placement.isKnownToBms(id) !== false
     },
   }

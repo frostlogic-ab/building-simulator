@@ -39,6 +39,17 @@
           "$ref": "#/$defs/Quantity"
         }
       }
+    },
+    "weather": {
+      "description": "Real weather, in place of the outdoor temperature in the settings.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RealWeather"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -87,6 +98,39 @@
           "format": "double"
         }
       ]
+    },
+    "RealWeather": {
+      "description": "Real weather from a year that comes with the program. The time of day is always that\nof the building.",
+      "type": "object",
+      "properties": {
+        "year": {
+          "description": "The place and the year, for example `stockholm-2019`.",
+          "$ref": "#/$defs/Id"
+        },
+        "from": {
+          "description": "The day of that year that the weather begins with, for example `2019-01-14`.\nAfter the last day of the year comes the first.",
+          "type": "string",
+          "format": "date"
+        },
+        "since": {
+          "description": "The simulated day that gets the weather of `from`. Without it, the day that the\nrun starts.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "year",
+        "from"
+      ]
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
     }
   }
 }

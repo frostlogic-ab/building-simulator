@@ -169,6 +169,7 @@ describe('The library', () => {
     expect(LIBRARY.map(({ id, name, summary }) => [id, name, summary])).toEqual([
       ['electric-heater', 'Electric heater', '2 kW, thermostat'],
       ['radiator', 'Radiator', '1.5 kW'],
+      ['weather-station', 'Weather station', ''],
     ])
   })
 
@@ -176,6 +177,7 @@ describe('The library', () => {
     expect(LIBRARY.map(({ obstacle }) => obstacle)).toEqual([
       '',
       'Needs pipes, which cannot be added here yet',
+      'Stands outside the rooms, where nothing can be placed yet',
     ])
   })
 

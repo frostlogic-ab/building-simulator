@@ -32,6 +32,10 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
         Missing::Refused,
         &mut problems,
     );
+    let problem = building.weather.as_ref().and_then(|it| it.problem());
+    problems.extend(
+        problem.map(|(field, text)| Problem::new(BUILDING, format!("weather.{field}"), text)),
+    );
     check_ids(building, &mut problems);
     check_window_types(building, &mut problems);
     check_rooms(building, &mut problems);

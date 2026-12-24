@@ -49,10 +49,12 @@ function summaryOf({ sizes, settings, defaults }: Described): string {
   return [large, hasThermostat ? 'thermostat' : ''].filter(Boolean).join(', ')
 }
 
-function obstacleOf({ connections }: Described): string {
+function obstacleOf({ connections, needs_room: needsRoom }: Described): string {
   const open = connections.find(({ required = true, medium }) => required && JOINED_BY[medium])
   const joint = open && JOINED_BY[open.medium]
-  return joint ? `Needs ${joint}, which cannot be added here yet` : ''
+  if (joint) return `Needs ${joint}, which cannot be added here yet`
+  // Only the floors of rooms can be chosen.
+  return needsRoom ? '' : 'Stands outside the rooms, where nothing can be placed yet'
 }
 
 export const LIBRARY: readonly LibraryItem[] = placeableIn(

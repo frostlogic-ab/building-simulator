@@ -137,8 +137,11 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
   await expect(library.locator('.items button')).toHaveText([
     /^Electric heater 2 kW, thermostat$/,
     /^Radiator Needs pipes/,
+    /^Weather station Stands outside the rooms/,
   ])
-  await expect(library.getByRole('button', { name: 'Radiator' })).toBeDisabled()
+  for (const name of ['Radiator', 'Weather station']) {
+    await expect(library.getByRole('button', { name })).toBeDisabled()
+  }
   await page.keyboard.press('Escape')
   await expect(library).toBeHidden()
   await expect(add).toBeFocused()
