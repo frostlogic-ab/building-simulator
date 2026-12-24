@@ -21,6 +21,7 @@ use super::protocol::{
     ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Known, Model,
     ModelChanges, PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
+use super::recordings::{Asked, Recordings};
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
@@ -37,6 +38,8 @@ const STATE_INTERVAL: Duration = Duration::from_millis(50);
 enum Answer {
     Done,
     File(String),
+    /// What a command about recordings asked for.
+    Recorded(Asked),
 }
 
 /// Serves a client until it leaves or the clock ends.
@@ -44,8 +47,9 @@ pub async fn serve(
     mut socket: Socket,
     control: Control<Request>,
     network: AddressBook,
+    recordings: Arc<Recordings>,
 ) -> Result<(), Error> {
-    let mut follower = Follower::new(control.clone(), network.clone());
+    let mut follower = Follower::new(control.clone(), network.clone(), Arc::clone(&recordings));
     // Before the loop, so that the model comes before the answer to any command.
     let Some(news) = follower.news().await else {
         return Ok(());
@@ -77,12 +81,15 @@ pub async fn serve(
                     return close(&mut socket, "send JSON with an id and a command").await;
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
-                    Ok(message) => carry_out(message.command, &control, &network.now()).await,
+                    Ok(message) => {
+                        carry_out(message.command, &control, &network.now(), &recordings).await
+                    }
                     Err(error) => Err(error.to_string()),
                 };
                 let answer = match done {
                     Ok(Answer::Done) => ServerMessage::Accepted { id },
                     Ok(Answer::File(text)) => ServerMessage::AddressFile { id, text },
+                    Ok(Answer::Recorded(asked)) => asked.into_message(id),
                     Err(reason) => ServerMessage::Refused { id, reason },
                 };
                 send(&mut socket, &answer).await?;
@@ -103,6 +110,7 @@ async fn carry_out(
     command: Command,
     control: &Control<Request>,
     network: &[AddressList],
+    recordings: &Arc<Recordings>,
 ) -> Result<Answer, String> {
     let command = match command {
         Command::SetMode { mode } => {
@@ -180,6 +188,15 @@ async fn carry_out(
         Command::ExportAddresses { device, format } => {
             return address_file(network, device.as_ref(), format).map(Answer::File);
         }
+        command @ (Command::StartRecording { .. }
+        | Command::StopRecording
+        | Command::NameBms { .. }
+        | Command::ListRecordings
+        | Command::OpenRecording { .. }
+        | Command::ReadRecording { .. }) => {
+            let asked = recordings.carry_out(command).await?;
+            return Ok(asked.map_or(Answer::Done, Answer::Recorded));
+        }
     };
     let (answer, answered) = oneshot::channel();
     // Nobody may be left to hear the answer, and that is fine.
@@ -234,6 +251,7 @@ async fn order(
 struct Follower {
     control: Control<Request>,
     network: AddressBook,
+    recordings: Arc<Recordings>,
     told: Option<Told>,
 }
 
@@ -254,31 +272,33 @@ struct Told {
 
 /// What is copied from the simulation between two steps. The rest of the work is
 /// done outside the thread of the clock.
-struct Picture {
-    now: Moment,
-    building: Arc<Building>,
+pub(crate) struct Picture {
+    pub now: Moment,
+    pub building: Arc<Building>,
     /// `None` when the building is the one that the client knows.
-    points: Option<Vec<PointInfo>>,
+    pub points: Option<Vec<PointInfo>>,
     /// In the order of the points.
-    values: Vec<Values>,
-    weather: WeatherNow,
-    room_temperatures: BTreeMap<Id, f64>,
-    flows: Vec<(BranchId, Flow)>,
-    refrigerant_circuits: Vec<RefrigerantCircuit>,
-    programs: Vec<(Id, link::Status)>,
-    equipment_problems: Vec<EquipmentProblem>,
-    can_undo: bool,
-    /// The devices with a controller that does not work.
-    silent: Vec<Id>,
+    pub values: Vec<Values>,
+    pub weather: WeatherNow,
+    pub room_temperatures: BTreeMap<Id, f64>,
+    pub flows: Vec<(BranchId, Flow)>,
+    pub refrigerant_circuits: Vec<RefrigerantCircuit>,
+    pub programs: Vec<(Id, link::Status)>,
+    pub equipment_problems: Vec<EquipmentProblem>,
+    pub can_undo: bool,
+    /// The devices with a controller that does not work. [`Self::silent_devices`] says which
+    /// do not answer.
+    pub silent: Vec<Id>,
     /// What is new in the list.
-    activity: Vec<Activity>,
+    pub activity: Vec<Activity>,
 }
 
 impl Follower {
-    fn new(control: Control<Request>, network: AddressBook) -> Self {
+    fn new(control: Control<Request>, network: AddressBook, recordings: Arc<Recordings>) -> Self {
         Self {
             control,
             network,
+            recordings,
             told: None,
         }
     }
@@ -289,6 +309,7 @@ impl Follower {
         let picture = self.look().await?;
         let status = self.control.status();
         let network = self.network.now();
+        let silent = picture.silent_devices(&self.network, &network);
         let mut messages = Vec::new();
         let mut changes = None;
 
@@ -353,19 +374,6 @@ impl Follower {
             circuits
         });
         told.activity += picture.activity.len();
-        // The program of a device with a server of its own answers, or does not, whatever it
-        // says over the equipment link.
-        let own_server = |id: &Id| {
-            told.network
-                .iter()
-                .any(|it| it.own_server && it.device == *id)
-        };
-        let silent = told.model.equipment.iter().map(|it| &it.id);
-        let silent = silent.filter(|&id| match own_server(id) {
-            true => !self.network.answers(id),
-            false => picture.silent.contains(id),
-        });
-        let silent = silent.cloned().collect();
         let programs = picture.programs.into_iter().map(|(equipment, status)| {
             let known = told.programs.entry(equipment.clone()).or_default();
             Program::new(equipment, status, known)
@@ -389,6 +397,7 @@ impl Follower {
             flows: (!flows.is_empty()).then_some(flows),
             refrigerant_circuits: circuits,
             activity: picture.activity.into_iter().map(Into::into).collect(),
+            recording: self.recordings.now(),
         })));
         Some(messages)
     }
@@ -410,8 +419,22 @@ impl Follower {
 }
 
 impl Picture {
+    /// The devices that do not answer on the network, in the order of the building.
+    /// `lists` is what `network` says now.
+    pub fn silent_devices(&self, network: &AddressBook, lists: &[AddressList]) -> Vec<Id> {
+        // The program of a device with a server of its own answers, or does not, whatever it
+        // says over the equipment link.
+        let own_server = |id: &Id| lists.iter().any(|it| it.own_server && it.device == *id);
+        let silent = self.building.equipment().iter().map(|it| &it.id);
+        let silent = silent.filter(|&id| match own_server(id) {
+            true => !network.answers(id),
+            false => self.silent.contains(id),
+        });
+        silent.cloned().collect()
+    }
+
     /// For a client that knows this `building` and this much of the `activity`.
-    fn take(
+    pub fn take(
         now: Moment,
         simulation: &Simulation,
         building: Option<&Arc<Building>>,

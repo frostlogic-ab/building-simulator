@@ -87,6 +87,21 @@ export function createProgramTab(id: string, store: Store, say: (text: string) =
     if (isAtEnd) output.scrollTop = output.scrollHeight
   }
 
+  const said = html(
+    'section',
+    { class: 'messages' },
+    html('h3', {}, 'Equipment link ', count),
+    lines,
+    noMessages,
+  )
+  const printed = html(
+    'section',
+    { class: 'output' },
+    html('h3', {}, 'Output'),
+    place,
+    output,
+    noOutput,
+  )
   const elements = [
     html(
       'section',
@@ -110,22 +125,19 @@ export function createProgramTab(id: string, store: Store, say: (text: string) =
       problem,
       mistakes.element,
     ),
-    html(
-      'section',
-      { class: 'messages' },
-      html('h3', {}, 'Equipment link ', count),
-      lines,
-      noMessages,
-    ),
-    html('section', { class: 'output' }, html('h3', {}, 'Output'), place, output, noOutput),
+    said,
+    printed,
   ]
 
   return {
     elements,
     isOf: (building) => building.programs.some(({ equipment }) => equipment === id),
     update: (building: Building) => {
-      const program = programInWords(building, id)
+      const isRecording = store.status === 'replay'
+      const program = programInWords(building, id, isRecording)
       if (!program) return
+      // A recording has neither what it said nor what it printed.
+      said.hidden = printed.hidden = isRecording
       setText(file, program.file)
       mark.className = `state-mark ${program.light}`
       setText(state, program.state)

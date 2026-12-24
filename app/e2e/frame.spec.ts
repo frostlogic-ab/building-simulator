@@ -143,6 +143,8 @@ test('has every control within reach of the Tab key, with a name', async () => {
     '1×',
     '60×',
     '600×',
+    'Record',
+    'Recordings',
     'Room temperature, last 24 hours',
   ])
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()

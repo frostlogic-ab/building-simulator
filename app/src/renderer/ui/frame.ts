@@ -1,4 +1,5 @@
 import type { Place } from '../placing/place'
+import { Replay } from '../state/replay'
 import type { Store } from '../state/store'
 import { createAddEquipment, type Examples } from './add-equipment'
 import type { BmsFeed } from './bms/feed'
@@ -12,6 +13,8 @@ import { createPermission } from './permission'
 import { Placement } from './placement'
 import { createProblem } from './problem'
 import { createProgramsList } from './programs-list'
+import { createRecordings } from './recordings'
+import { createReplayBar } from './replay-bar'
 import { createSystemsList } from './systems-list'
 import { createTimeBar } from './time-bar'
 import { createAddButton, createTopBar } from './top-bar'
@@ -99,6 +102,17 @@ export function createFrame(
   const library = createAddEquipment(store, view, addButton, examples)
   addButton.addEventListener('click', library.toggle)
 
+  const replay = new Replay(store)
+  let wasReplay = false
+  store.subscribe(() => {
+    // What was said was about the other building.
+    const isReplay = store.status === 'replay'
+    if (isReplay !== wasReplay) message.replaceChildren()
+    wasReplay = isReplay
+  })
+  const recordings = createRecordings(store, view, replay, () => feed.addresses, say)
+  const { banner, timeline } = createReplayBar(store, replay)
+
   const elements = [
     createTopBar(
       store,
@@ -114,7 +128,9 @@ export function createFrame(
     stage,
     createDetails(store, view, changes, placement, say),
     createBmsScreen(view, feed, runBms, say),
-    createTimeBar(store, (reason) => {
+    recordings.panel,
+    banner,
+    createTimeBar(store, replay, recordings.control, timeline, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),
     createEquipmentProblems(store),

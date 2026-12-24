@@ -1,4 +1,5 @@
 import { History } from '../state/history'
+import type { Replay } from '../state/replay'
 import type { Store } from '../state/store'
 import { html, icon, setPressed, setText } from './dom'
 import { formatTemperature } from './format'
@@ -24,9 +25,25 @@ const USES_SPACE = [
   'dialog',
 ].join()
 
-/** The simulated time, how fast it goes, and what the rooms did in the last 24 hours of it. */
-export function createTimeBar(store: Store, refused: (reason: string) => void): HTMLElement {
-  const control = new TimeControl((command) => store.commands.send(command), refused)
+/**
+ * The simulated time, how fast it goes, and what the rooms did in the last 24 hours of it. `record`
+ * is what records the run. While a recording is shown, the bar steers `replay`, and `timeline` is
+ * there instead of the rooms.
+ */
+export function createTimeBar(
+  store: Store,
+  replay: Replay,
+  record: HTMLElement,
+  timeline: HTMLElement,
+  refused: (reason: string) => void,
+): HTMLElement {
+  const ofBuilding = new TimeControl((command) => store.commands.send(command), refused)
+  // Each of them remembers its own speed over a pause.
+  const ofReplay = new TimeControl((command) => {
+    if (command.type === 'set-mode') replay.setMode(command.mode)
+    return Promise.resolve({ accepted: true })
+  }, refused)
+  let control = ofBuilding
 
   const minutes = html('span')
   const seconds = html('small')
@@ -56,6 +73,13 @@ export function createTimeBar(store: Store, refused: (reason: string) => void): 
   const trend = createTrend(history, 'Room temperature, last 24 hours', () => startOfDay)
   const temperature = html('span')
 
+  const rooms = html(
+    'div',
+    { class: 'rooms' },
+    html('h2', {}, 'Rooms, last 24 h ', temperature),
+    trend.element,
+  )
+
   addEventListener('keydown', (event) => {
     if (event.key !== ' ' || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return
     if (event.target instanceof Element && event.target.closest(USES_SPACE)) return
@@ -65,8 +89,10 @@ export function createTimeBar(store: Store, refused: (reason: string) => void): 
 
   store.subscribe(() => {
     const { building, status } = store
+    const isReplay = status === 'replay'
+    control = isReplay ? ofReplay : ofBuilding
     for (const button of [pause, ...speeds.map((it) => it.button)]) {
-      button.disabled = status !== 'running'
+      button.disabled = status !== 'running' && !isReplay
     }
     if (!building) return
 
@@ -81,7 +107,12 @@ export function createTimeBar(store: Store, refused: (reason: string) => void): 
     setText(trueSpeed, now.trueSpeed)
     measured.classList.toggle('slower', now.slower)
     setText(pace, now.pace)
-    others.hidden = !now.tooFastForOthers
+    // Nothing is worked out in a recording, so it has no speed of its own.
+    measured.hidden = isReplay
+    others.hidden = isReplay || !now.tooFastForOthers
+    rooms.hidden = isReplay
+    // The history is that of the building that runs.
+    if (isReplay) return
 
     const average = roomTemperature(building)
     if (average === undefined) return
@@ -101,12 +132,9 @@ export function createTimeBar(store: Store, refused: (reason: string) => void): 
       pause,
       ...speeds.map(({ button }) => button),
     ),
+    record,
     html('div', { class: 'pace' }, measured, pace, others),
-    html(
-      'div',
-      { class: 'rooms' },
-      html('h2', {}, 'Rooms, last 24 h ', temperature),
-      trend.element,
-    ),
+    rooms,
+    timeline,
   )
 }

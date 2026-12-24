@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use chrono::{NaiveDate, NaiveDateTime};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 
 use crate::clock::{Mode, Speed};
 use crate::equipment::description::Timing;
@@ -166,6 +167,33 @@ pub enum Command {
         device: Option<Id>,
         format: FileFormat,
     },
+    /// Records the run in a new file, from now on. It is refused when the run is being
+    /// recorded already. `recording` in the state says how it goes.
+    StartRecording {
+        /// The simulated seconds from one sample to the next, in steps of 0.5.
+        interval: f64,
+    },
+    /// Ends the recording. Its file is then complete.
+    StopRecording,
+    /// Says from which addresses the BMS writes, so that a recording can name it in its
+    /// activity list. The core cannot tell the BMS from other programs, and treats it as
+    /// it treats them.
+    NameBms {
+        addresses: Vec<String>,
+    },
+    /// Asks which recordings there are. The answer is `recordings`.
+    ListRecordings,
+    /// Asks for all of a recording but its samples. The answer is a `recording`.
+    OpenRecording {
+        /// The `file` in the list.
+        file: String,
+    },
+    /// Asks for some of the samples of a recording. The answer is a `recording-part`.
+    ReadRecording {
+        file: String,
+        /// Which part, counted from 0.
+        part: usize,
+    },
 }
 
 /// What kind of file.
@@ -209,6 +237,23 @@ pub enum ServerMessage {
     Refused { id: u32, reason: String },
     /// The file that the command with this id asked for.
     AddressFile { id: u32, text: String },
+    /// The recordings that the command with this id asked for, the newest first.
+    Recordings {
+        id: u32,
+        /// Where they are.
+        folder: String,
+        recordings: Vec<RecordingInfo>,
+    },
+    /// The recording that the command with this id asked for.
+    Recording { id: u32, recording: Box<Recording> },
+    /// The samples that the command with this id asked for, the oldest first.
+    RecordingPart {
+        id: u32,
+        /// The first one has every value, and each other one what changed since the one
+        /// before it.
+        #[schemars(with = "Vec<Sample>")]
+        samples: Vec<Json>,
+    },
 }
 
 /// The building, and the points of its devices.
@@ -417,6 +462,133 @@ pub struct State {
     /// What was added to the activity list, the oldest first. The first state has
     /// the whole list.
     pub activity: Vec<ActivityEntry>,
+    /// How the recording of this run goes. It is left out when nothing is recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recording: Option<RecordingNow>,
+}
+
+/// A recording that is being made.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct RecordingNow {
+    /// The name of its file.
+    pub file: String,
+    /// The simulated seconds that are recorded.
+    pub seconds: f64,
+    /// The size of the file.
+    pub bytes: u64,
+    /// Why it could not go on, for example because the disk is full. What was recorded
+    /// before is kept. It stays here until `stop-recording`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+/// A recording in the list.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct RecordingInfo {
+    /// The name of its file.
+    pub file: String,
+    /// The name of the building.
+    pub building: String,
+    /// The simulated date and time of the first sample.
+    pub from: NaiveDateTime,
+    /// The simulated seconds from the first sample to the last. `null` when the recording
+    /// was not ended, for example because the computer was switched off. It can be opened.
+    pub length: Option<f64>,
+    /// The size of the file.
+    pub bytes: u64,
+    /// When the file was last changed: the milliseconds since 1970 of the computer.
+    pub changed_ms: f64,
+}
+
+/// All of a recording but its samples.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Recording {
+    /// The name of its file.
+    pub file: String,
+    /// The simulated seconds from one sample to the next.
+    pub interval: f64,
+    /// The simulated seconds since the start of the run at the first sample.
+    pub first: f64,
+    /// The same at the last one.
+    pub last: f64,
+    /// The seconds at which each part begins, for `read-recording`.
+    pub parts: Vec<f64>,
+    /// The model at the first sample.
+    #[schemars(with = "Model")]
+    pub model: Json,
+    /// How the model changed after that, the oldest first.
+    pub changes: Vec<RecordedChange>,
+    /// The activity list, the oldest first. The first ones are from before the recording.
+    pub activity: Vec<RecordedActivity>,
+    /// The addresses that the BMS wrote from.
+    pub bms: Vec<String>,
+}
+
+/// A change of the model in a recording.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct RecordedChange {
+    /// The `seconds` of the first sample after it.
+    pub seconds: f64,
+    #[schemars(with = "ModelChanges")]
+    pub model: Json,
+}
+
+/// What was added to the activity list from one sample to the next.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct RecordedActivity {
+    /// The `seconds` of the first sample after it.
+    pub seconds: f64,
+    #[schemars(with = "Vec<ActivityEntry>")]
+    pub entries: Json,
+}
+
+/// The building at one moment of a recording. It has what a `state` has, except for what
+/// only counts while the building runs. Numbers have seven digits.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Sample {
+    pub time: NaiveDateTime,
+    pub seconds: f64,
+    pub weather: WeatherNow,
+    /// Without their commands and folders, and what they printed and said.
+    pub programs: Vec<Program>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub equipment_problems: Vec<EquipmentProblem>,
+    pub silent: Vec<Id>,
+    /// After a change of the model, all of them.
+    pub points: BTreeMap<PointId, PointValues>,
+    /// After a change of the model, all of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flows: Option<BTreeMap<String, Flow>>,
+    /// All of them in every sample. It is left out when there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refrigerant_circuits: Option<Vec<RefrigerantCircuit>>,
+    /// The true temperature of the air in each room, in °C. All of them in every sample.
+    /// The first recordings do not have it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub room_temperatures: Option<BTreeMap<Id, f64>>,
+}
+
+/// JSON from a recording. It is passed on as it was written.
+#[derive(Clone, Debug, Serialize)]
+#[serde(transparent)]
+pub struct Json(Box<RawValue>);
+
+impl Json {
+    /// # Errors
+    /// If `text` is not JSON.
+    pub fn new(text: String) -> serde_json::Result<Self> {
+        RawValue::from_string(text).map(Self)
+    }
+
+    pub fn text(&self) -> &str {
+        self.0.get()
+    }
+}
+
+impl PartialEq for Json {
+    fn eq(&self, other: &Self) -> bool {
+        self.text() == other.text()
+    }
 }
 
 /// A mistake in a type of equipment of your own.
