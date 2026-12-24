@@ -1,0 +1,127 @@
+import { Color } from 'three/webgpu'
+import type { EquipmentView } from '../equipment/equipment-view'
+import type { Stage } from '../scene/stage'
+import type { Building } from '../state/building'
+import type { Store } from '../state/store'
+import { formatNumber } from '../ui/format'
+import type { SystemId } from '../ui/systems'
+import { StreamDrawing } from './drawing'
+import { colourStream, lookOf, type Stream, streamsOf } from './streams'
+
+/** The systems that show each medium. */
+const SHOWN_IN: Record<Stream['medium'], readonly SystemId[]> = {
+  air: ['all', 'air'],
+  water: ['all', 'heat'],
+}
+
+/** What is left of the movement when the user wants less of it. From the 3D design. */
+const LESS_MOTION = 0.35
+
+/** A stream with what is shown of it now. It follows the state within a moment. */
+interface Moving {
+  stream: Stream
+  travel: number
+  speed: number
+  strength: number
+  level: number
+  start: Color
+  end: Color
+  isNew: boolean
+}
+
+/** Keeps the streams of air and water on the stage as the core has calculated them. */
+export class FlowsView {
+  /** Says in words what the streams show, for those who cannot see them. */
+  readonly description = document.createElement('p')
+  private readonly drawing: StreamDrawing
+  private readonly motion = matchMedia('(prefers-reduced-motion: reduce)')
+  private moving: Moving[] = []
+  private system: SystemId = 'all'
+  private built: EquipmentView['installation']['connections']
+  private readonly wantedStart = new Color()
+  private readonly wantedEnd = new Color()
+
+  constructor(
+    stage: Stage,
+    private readonly equipment: EquipmentView,
+    private readonly store: Store,
+  ) {
+    this.description.id = 'flows-in-3d'
+    this.description.className = 'visually-hidden'
+    this.drawing = new StreamDrawing(stage.depth)
+    stage.overlay.add(this.drawing.object)
+    stage.onFrame((seconds) => {
+      this.tick(seconds)
+    })
+  }
+
+  /** Lays the streams again when the equipment has been built again. Call it after that. */
+  update({ model }: Building): void {
+    const { installation } = this.equipment
+    const { connections } = installation
+    if (!connections || connections === this.built) return
+    this.built = connections
+    const streams = streamsOf(connections.ways, installation.waysThroughParts, model.rooms)
+    this.drawing.build(streams)
+    this.moving = streams.map((stream) => ({
+      stream,
+      travel: 0,
+      speed: 0,
+      strength: 0,
+      level: 0,
+      start: new Color(),
+      end: new Color(),
+      isNew: true,
+    }))
+    this.tick(0)
+  }
+
+  setSystem(system: SystemId): void {
+    this.system = system
+  }
+
+  private tick(seconds: number): void {
+    const { building } = this.store
+    if (!building) return
+    const { flows } = building
+    const isMoving = this.equipment.isMoving
+    const moved = isMoving ? seconds * (this.motion.matches ? LESS_MOTION : 1) : 0
+    const share = 1 - Math.exp(-seconds * 6)
+    this.moving.forEach((it, row) => {
+      const { stream } = it
+      const flow = flows.get(stream.flow)
+      const { speed, strength } = lookOf(stream, flow?.flow ?? 0)
+      const level = flow && SHOWN_IN[stream.medium].includes(this.system) ? 1 : 0
+      const near = it.isNew ? 1 : share
+      it.speed += (speed - it.speed) * near
+      it.strength += (strength - it.strength) * near
+      it.level += (level - it.level) * near
+      if (flow) {
+        colourStream(stream, flow, flows, this.wantedStart, this.wantedEnd)
+        it.start.lerp(this.wantedStart, near)
+        it.end.lerp(this.wantedEnd, near)
+        it.isNew = false
+      }
+      it.travel += it.speed * moved
+      this.drawing.show(row, it)
+    })
+    this.drawing.update()
+    this.describe(building)
+  }
+
+  private describe({ flows }: Building): void {
+    const ducts = this.moving.filter(
+      ({ stream }) => stream.isFull && SHOWN_IN[stream.medium].includes(this.system),
+    )
+    const text = ducts
+      .filter(({ stream }) => !stream.flow.includes('/'))
+      .map(({ stream: { flow, medium }, start, strength }) => {
+        const celsius = formatNumber(flows.get(flow)?.start ?? 0)
+        const colour = `#${start.getHexString()}`
+        const moves = strength > 0.01 ? 'moving' : 'standing still'
+        return `${flow.replaceAll('-', ' ')}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
+      })
+      .join(' ')
+    if (this.description.textContent !== text) this.description.textContent = text
+  }
+}

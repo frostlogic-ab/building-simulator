@@ -18,6 +18,18 @@ export interface Port {
   towards: Point
 }
 
+/** The middle of the way that air or water takes, from where it normally comes to where it goes. */
+export interface Way {
+  medium: 'air' | 'water'
+  route: readonly Point[]
+  /** Of the duct or the pipe, or how far from the middle the air is. */
+  radius: number
+  /** From the middle to the inside of a bend. */
+  bend: number
+  /** Whether it is inside equipment, where no duct or pipe is around it. */
+  isOpen: boolean
+}
+
 /** One piece of equipment in 3D, where it stands in the building. */
 export interface EquipmentModel {
   readonly id: string
@@ -27,6 +39,8 @@ export interface EquipmentModel {
   readonly bounds: Box3
   /** By the id of the connection in equipment.json. */
   readonly ports: Readonly<Partial<Record<string, Port>>>
+  /** The ways through its parts, by part and path, such as `coil/water`. */
+  readonly ways: Readonly<Record<string, Way>>
   /** Moves it on to the state in `readings`, so many seconds after the last time. */
   update(readings: Readings, seconds: number): void
   /** What can be seen of its state, in words. */
@@ -71,7 +85,7 @@ function statusOf(id: string, readings: Readings): Status {
 
 /**
  * Stands the equipment in its place in the building. `local` has the ports as seen from the middle
- * of its underside, with x to the right, y up and z to the front.
+ * of its underside, with x to the right, y up and z to the front, and so has `ways`.
  */
 export function standInPlace(
   equipment: Equipment,
@@ -79,6 +93,7 @@ export function standInPlace(
   object: Group,
   parts: readonly PlacedPart[],
   local: Readonly<Record<string, Port>>,
+  ways: Readonly<Record<string, Way>> = {},
 ): EquipmentModel {
   const { id, name, position, rotation_deg: turned } = equipment
   object.name = id
@@ -98,12 +113,22 @@ export function standInPlace(
       },
     ]),
   )
+  const waysInPlace = Object.fromEntries(
+    Object.entries(ways).map(([id, way]) => [
+      id,
+      {
+        ...way,
+        route: way.route.map((at) => tidy(new Vector3(...at).applyMatrix4(object.matrixWorld))),
+      },
+    ]),
+  )
   return {
     id,
     name,
     object,
     bounds: new Box3().setFromObject(object),
     ports,
+    ways: waysInPlace,
     update: (readings, seconds) => {
       const status = statusOf(id, readings)
       for (const part of parts) {

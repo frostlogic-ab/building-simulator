@@ -2,7 +2,7 @@ import { Fog, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
 import { CameraRig } from './camera'
 import { Daylight, type Lit } from './daylight'
 import { Fades } from './fade'
-import { createPicture } from './picture'
+import { createPicture, type Picture } from './picture'
 import { Resolution } from './resolution'
 import { sunOverStockholm } from './sun'
 
@@ -22,11 +22,13 @@ const MOST_PIXELS = 2560 * 1440
 /** The 3D view: a canvas with a renderer, a camera, daylight, and the loop that draws them. */
 export class Stage {
   readonly scene = new Scene()
+  /** What is drawn over the scene with its own colours, whatever the light. */
+  readonly overlay = new Scene()
   readonly rig: CameraRig
   readonly fades: Fades
   private readonly daylight: Daylight
   private readonly resolution = new Resolution()
-  private readonly drawPicture: (exposure: number) => void
+  private readonly picture: Picture
   private readonly fog = new Fog(0xffffff, 40, 260)
   private readonly sizes: ResizeObserver
   private readonly listeners = new Set<(seconds: number) => void>()
@@ -46,7 +48,7 @@ export class Stage {
     this.rig = new CameraRig(canvas, lessMotion)
     this.daylight = new Daylight(renderer, this.scene, this.fades)
     this.scene.fog = this.fog
-    this.drawPicture = createPicture(renderer, this.scene, this.rig.camera)
+    this.picture = createPicture(renderer, this.scene, this.overlay, this.rig.camera)
     this.sizes = new ResizeObserver(() => {
       this.resize()
     })
@@ -112,6 +114,16 @@ export class Stage {
     this.scene.remove(object)
   }
 
+  /** The depth of the solid things on the stage, for materials in the overlay. */
+  get depth(): Picture['depth'] {
+    return this.picture.depth
+  }
+
+  /** Dims the sky, from 0, not at all, to 1. The light that it gives stays the same. */
+  setSkyDim(amount: number): void {
+    this.daylight.sky.brightness.value = 1 - amount
+  }
+
   /** Sets the sun for a local standard time without a time zone, as the core sends it. */
   setTime(time: string): void {
     this.sun = sunOverStockholm(time)
@@ -172,7 +184,7 @@ export class Stage {
     for (const listener of this.listeners) listener(seconds)
     this.daylight.update(this.sun, now)
     this.fog.color.copy(this.daylight.sky.horizon.value)
-    this.drawPicture(this.daylight.exposure)
+    this.picture.draw(this.daylight.exposure)
   }
 
   private makeShaders(): void {

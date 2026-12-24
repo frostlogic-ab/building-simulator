@@ -65,6 +65,10 @@
   border: 0;
 }
 
+#stage-panel fieldset:disabled {
+  opacity: 0.45;
+}
+
 #stage-panel legend {
   margin-bottom: 8px;
   padding: 0;

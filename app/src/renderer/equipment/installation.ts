@@ -2,8 +2,8 @@ import { Group, type Mesh } from 'three/webgpu'
 import type { Equipment, Model } from '../../shared/api'
 import type { Materials } from '../scene/materials'
 import { createAhu } from './ahu'
-import { createConnections } from './connections'
-import type { EquipmentModel, Readings } from './model'
+import { type Connections, createConnections } from './connections'
+import type { EquipmentModel, Readings, Way } from './model'
 import { createPlainBox, createShutOffValve } from './small'
 import { TYPES } from './type'
 
@@ -17,6 +17,7 @@ export class Installation {
   readonly object = new Group()
   private models: ReadonlyMap<string, EquipmentModel> = new Map()
   private built: Built | undefined
+  private connected: Connections | undefined
 
   constructor(private readonly materials: Materials) {
     this.object.name = 'installation'
@@ -45,12 +46,27 @@ export class Installation {
       }),
     )
     this.object.add(...[...this.models.values()].map(({ object }) => object))
-    this.object.add(createConnections(model, this.models, this.materials))
+    this.connected = createConnections(model, this.models, this.materials)
+    this.object.add(this.connected.object)
     this.object.updateMatrixWorld(true)
   }
 
   get(id: string): EquipmentModel | undefined {
     return this.models.get(id)
+  }
+
+  /** Its ducts and pipes. `undefined` before anything is built. */
+  get connections(): Connections | undefined {
+    return this.connected
+  }
+
+  /** The ways through the parts of all equipment, by the id that the core gives them. */
+  get waysThroughParts(): ReadonlyMap<string, Way> {
+    return new Map(
+      [...this.models.values()].flatMap(({ id, ways }) =>
+        Object.entries(ways).map(([way, it]): [string, Way] => [`${id}/${way}`, it]),
+      ),
+    )
   }
 
   /** Moves everything on by so many seconds. With 0, nothing turns. */

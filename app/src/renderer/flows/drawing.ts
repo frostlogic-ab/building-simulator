@@ -1,0 +1,332 @@
+import {
+  type Color,
+  DataTexture,
+  DoubleSide,
+  Float32BufferAttribute,
+  FloatType,
+  Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
+  MeshBasicNodeMaterial,
+  type Node,
+  RGBAFormat,
+  type TextureNode,
+} from 'three/webgpu'
+import {
+  attribute,
+  cameraFar,
+  cameraNear,
+  cameraPosition,
+  cos,
+  cross,
+  float,
+  fract,
+  int,
+  ivec2,
+  max,
+  mix,
+  mx_noise_float,
+  normalGeometry,
+  normalize,
+  perspectiveDepthToViewZ,
+  positionGeometry,
+  positionView,
+  sin,
+  smoothstep,
+  texture,
+  uv,
+  varying,
+  vec3,
+} from 'three/tsl'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
+import type { Stream } from './streams'
+
+/** The most streams that can be drawn at once, and points of the line of each. */
+const MOST = 1024
+const POINTS = 96
+/** Numbers of four parts that each stream has: movement, both colours, and its streaks. */
+const VALUES = 4
+
+/** Streaks for each metre, by what the stream is. */
+const STREAKS = { duct: 26, part: 60, room: 14, outdoors: 34, pipe: 70 } as const
+
+/** What the shader needs of a stream at one moment. */
+export interface Shown {
+  /** How far it has moved, in metres. */
+  travel: number
+  /** How strongly it moves, from 0 to 1. */
+  strength: number
+  /** How much of it can be seen in the chosen view, from 0 to 1. */
+  level: number
+  start: Color
+  end: Color
+}
+
+/** A repeatable stand-in for Math.random, so that every film of a building looks the same. */
+function random(seed: number): () => number {
+  let state = seed
+  return () => {
+    state = (state * 1664525 + 1013904223) % 4294967296
+    return state / 4294967296
+  }
+}
+
+function numbers(width: number, height: number): DataTexture {
+  const data = new DataTexture(
+    new Float32Array(width * height * 4),
+    width,
+    height,
+    RGBAFormat,
+    FloatType,
+  )
+  data.needsUpdate = true
+  return data
+}
+
+const dataOf = (map: DataTexture) => map.image.data as Float32Array
+
+/**
+ * Draws all streams with two meshes: a skin of colour in each duct and pipe, and streaks that move
+ * along. What changes from frame to frame is in one small texture, so more streams cost little.
+ */
+export class StreamDrawing {
+  readonly object = new Group()
+  /** Along the line of each stream: the place, and its whole length. */
+  private readonly lines = numbers(POINTS, MOST)
+  private readonly values = numbers(VALUES, MOST)
+  private readonly skin: MeshBasicNodeMaterial
+  private readonly streak: MeshBasicNodeMaterial
+  private lengths: number[] = []
+
+  /** `depth` is that of the scene, to hide what is behind something solid. */
+  constructor(depth: Node<'float'>) {
+    this.object.name = 'streams'
+    const linesNode = texture(this.lines)
+    const valuesNode = texture(this.values)
+    this.skin = createSkin(valuesNode, depth)
+    this.streak = createStreak(linesNode, valuesNode, depth)
+  }
+
+  /** Draws these streams in place of those before. Gives how long each one is, in metres. */
+  build(streams: readonly Stream[]): readonly number[] {
+    for (const child of this.object.children) (child as Mesh).geometry.dispose()
+    this.object.clear()
+    if (streams.length > MOST) console.warn(`Only the first ${String(MOST)} streams are drawn`)
+    const drawn = streams.slice(0, MOST)
+    const rounded = drawn.map(({ route, bend }) => roundCorners(route, bend))
+    this.lengths = rounded.map(lengthOf)
+
+    const lines = dataOf(this.lines)
+    const values = dataOf(this.values).fill(0)
+    rounded.forEach((line, row) => {
+      spacedEvenly(line, POINTS).forEach((at, i) => {
+        lines.set([...at, this.lengths[row] ?? 0], (row * POINTS + i) * 4)
+      })
+      const stream = drawn[row]
+      if (stream) values.set(streaksOf(stream), (row * VALUES + 3) * 4)
+    })
+    this.lines.needsUpdate = true
+
+    const skins = drawn.flatMap((stream, row) => {
+      if (!stream.isFull) return []
+      const { medium, radius } = stream
+      // Air is seen around its duct, and water inside its pipe, which is cut open.
+      const [size, sides] = medium === 'air' ? [radius * 1.04, 40] : [radius * 0.84, 14]
+      const skin = pipe(rounded[row] ?? [], size, 0, sides)
+      const metres = skin.getAttribute('uv')
+      const length = this.lengths[row] ?? 1
+      const along = Array.from({ length: metres.count }, (_, i) => metres.getX(i) / length)
+      return [
+        skin
+          .setAttribute('along', new Float32BufferAttribute(along, 1))
+          .setAttribute('stream', new Float32BufferAttribute(along.fill(row), 1)),
+      ]
+    })
+    if (skins.length > 0) this.add(new Mesh(mergeGeometries(skins), this.skin), 1)
+    this.add(new Mesh(this.streaks(drawn), this.streak), 2)
+    return this.lengths
+  }
+
+  /** Sets how the stream with this number looks now. */
+  show(row: number, { travel, strength, level, start, end }: Shown): void {
+    if (row >= this.lengths.length) return
+    const share = travel / (this.lengths[row] ?? 1)
+    const at = row * VALUES * 4
+    const values = dataOf(this.values)
+    // A pattern that starts anew after so many metres does so once in ten minutes or more.
+    values.set([travel % 1000, share - Math.floor(share), strength, level], at)
+    values.set([start.r, start.g, start.b, 0, end.r, end.g, end.b, 0], at + 4)
+  }
+
+  /** Call this once when all streams have their look. */
+  update(): void {
+    this.values.needsUpdate = true
+  }
+
+  private add(mesh: Mesh, order: number): void {
+    mesh.frustumCulled = false
+    mesh.renderOrder = order
+    this.object.add(mesh)
+  }
+
+  private streaks(streams: readonly Stream[]): InstancedBufferGeometry {
+    const next = random(1)
+    const rows: number[] = []
+    const seeds: number[] = []
+    streams.forEach((stream, row) => {
+      const count = Math.ceil((this.lengths[row] ?? 0) * STREAKS[kindOf(stream)])
+      for (let i = 0; i < count; i++) {
+        rows.push(row)
+        seeds.push(next(), next(), next(), next())
+      }
+    })
+    const geometry = new InstancedBufferGeometry()
+      .setAttribute(
+        'position',
+        new Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3),
+      )
+      .setAttribute('stream', new InstancedBufferAttribute(new Float32Array(rows), 1))
+      .setAttribute('seed', new InstancedBufferAttribute(new Float32Array(seeds), 4))
+      .setIndex([0, 1, 2, 0, 2, 3]) as InstancedBufferGeometry
+    geometry.instanceCount = rows.length
+    return geometry
+  }
+}
+
+function kindOf({ medium, isFull, spreads, endsAs }: Stream): keyof typeof STREAKS {
+  if (medium === 'water') return 'pipe'
+  if (isFull) return 'duct'
+  if (spreads === 'evenly') return 'part'
+  return endsAs === undefined ? 'outdoors' : 'room'
+}
+
+/** The width and the length of the streaks, how far from the middle they are, and how they spread. */
+function streaksOf(stream: Stream): [number, number, number, number] {
+  const { medium, radius, spreads } = stream
+  const spread = { evenly: 0, outwards: 1, inwards: -1 }[spreads]
+  if (medium === 'water') return [radius * 0.35, 0.07, radius * 0.7, spread]
+  return [0.014, kindOf(stream) === 'part' ? 0.16 : 0.32, radius * 0.86, spread]
+}
+
+type Read = (value: number) => Node<'vec4'>
+
+function readerOf(values: TextureNode): Read {
+  const row = int(attribute<'float'>('stream', 'float').add(0.5))
+  return (value) => values.load(ivec2(value, row)) as unknown as Node<'vec4'>
+}
+
+/** 1 where nothing solid is in front, and 0 where something is. `allowed` is in metres. */
+function isInSight(depth: Node<'float'>, allowed: Node<'float'> | number): Node<'float'> {
+  const solid = perspectiveDepthToViewZ(depth, cameraNear, cameraFar)
+  // The scene is drawn a little beside this from frame to frame, which matters more far away.
+  const tolerance = positionView.z.abs().mul(0.0008).add(allowed)
+  return smoothstep(tolerance.negate(), 0, positionView.z.sub(solid).add(tolerance.mul(0.5)))
+}
+
+function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMaterial {
+  const read = readerOf(values)
+  const [motion, start, end, streaks] = [read(0), read(1), read(2), read(3)]
+  const [travel, strength, level] = [varying(motion.x), varying(motion.z), varying(motion.w)]
+  // Only the streaks of water are thinner than this.
+  const isWater = varying(streaks.x.lessThan(0.012).select(1, 0)) as unknown as Node<'float'>
+
+  const metres = uv().x
+  const around = uv().y.mul(Math.PI * 2)
+  const moved = metres.sub(travel)
+  const noise = (along: number, across: number) =>
+    mx_noise_float(vec3(moved.mul(along), cos(around).mul(across), sin(around).mul(across)))
+      .mul(0.5)
+      .add(0.5)
+  const pattern = smoothstep(0.42, 0.72, noise(1.7, 0.9))
+    .mul(0.6)
+    .add(smoothstep(0.5, 0.75, noise(4.2, 1.8)).mul(0.4))
+
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
+  // From far away a thin pipe would be less than a pixel wide.
+  const away = cameraPosition.sub(positionGeometry).length()
+  const wider = max(0, away.mul(0.0011).sub(streaks.z.div(0.7))).mul(isWater)
+  material.positionNode = positionGeometry.add(normalGeometry.mul(wider))
+  const share = varying(attribute<'float'>('along', 'float')) as unknown as Node<'float'>
+  const colour = mix(varying(start.rgb), varying(end.rgb), share) as unknown as Node<'vec3'>
+  // Brighter bands that move along, of the same colour, so that it still tells the temperature.
+  material.colorNode = mix(colour, vec3(1), pattern.mul(strength).mul(isWater).mul(0.3))
+  const air = pattern.mul(0.45).add(0.3).mul(strength)
+  const water = float(0.92)
+  material.opacityNode = mix(air, water, isWater)
+    .mul(level)
+    .mul(isInSight(depth, mix(0.02, 0.002, isWater)))
+  return material
+}
+
+function createStreak(
+  lines: TextureNode,
+  values: TextureNode,
+  depth: Node<'float'>,
+): MeshBasicNodeMaterial {
+  const read = readerOf(values)
+  const [motion, first, last, streaks] = [read(0), read(1), read(2), read(3)]
+  const row = int(attribute<'float'>('stream', 'float').add(0.5))
+  const lineAt = (share: Node<'float'>): Node<'vec4'> => {
+    const point = share.clamp(0, 1).mul(POINTS - 1)
+    const before = int(point.floor().min(POINTS - 2))
+    const load = (index: Node<'int'>) => lines.load(ivec2(index, row)) as unknown as Node<'vec4'>
+    return mix(load(before), load(before.add(1)), point.sub(float(before)))
+  }
+
+  const seed = attribute<'vec4'>('seed', 'vec4')
+  const along = fract(seed.x.add(motion.y))
+  const middle = lineAt(along)
+  const near = float(0.03).div(max(middle.w, 0.05)).add(0.004)
+  const direction = normalize(
+    lineAt(along.add(near))
+      .xyz.sub(lineAt(along.sub(near)).xyz)
+      .add(vec3(1e-5)),
+  )
+  const up = mix(vec3(0, 1, 0), vec3(1, 0, 0), direction.y.abs().greaterThan(0.9).select(1, 0))
+  const right = normalize(cross(direction, up))
+  const angle = seed.y.mul(Math.PI * 2)
+  const opened = smoothstep(0, 0.35, along).mul(1.1).add(0.12)
+  const closing = smoothstep(1, 0.4, along).mul(0.9).add(0.35)
+  const spread = streaks.w
+    .greaterThan(0.5)
+    .select(opened, streaks.w.lessThan(-0.5).select(closing, float(1)))
+  const across = right
+    .mul(cos(angle))
+    .add(cross(direction, right).mul(sin(angle)))
+    .mul(seed.z.sqrt().mul(streaks.z).mul(spread))
+  const centre = middle.xyz.add(across)
+  const eye = cameraPosition.sub(centre)
+  const sideways = normalize(cross(direction, normalize(eye)))
+  const width = streaks.x.mul(seed.y.mul(0.6).add(0.7)).max(eye.length().mul(0.0011))
+  const length = streaks.y.mul(seed.w.mul(0.8).add(0.6))
+
+  const material = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    fog: false,
+  })
+  material.positionNode = centre
+    .add(direction.mul(positionGeometry.x).mul(length))
+    .add(sideways.mul(positionGeometry.y).mul(width))
+  const corner = varying(positionGeometry.xy.mul(2)) as unknown as Node<'vec2'>
+  const isThere = varying(
+    smoothstep(0, 0.06, along)
+      .mul(smoothstep(1, 0.94, along))
+      .mul(motion.z)
+      .mul(motion.w),
+  ) as unknown as Node<'float'>
+  const colour = varying(mix(first.rgb, last.rgb, along)) as unknown as Node<'vec3'>
+  const isWater = varying(streaks.x.lessThan(0.012).select(1, 0)) as unknown as Node<'float'>
+  // On top of water of the same colour only a lighter one can be seen.
+  material.colorNode = mix(colour, vec3(1), isWater.mul(0.55))
+  // A bright head with a tail
+  const tail = smoothstep(-1, 1, corner.x).mul(0.75).add(0.25)
+  const shape = smoothstep(1, 0.1, corner.y.abs())
+    .mul(smoothstep(1, 0.5, corner.x.abs()))
+    .mul(tail)
+  material.opacityNode = shape.mul(isThere).mul(isInSight(depth, 0.004))
+  return material
+}

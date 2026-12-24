@@ -1,6 +1,7 @@
 import { type PerspectiveCamera, Vector3 } from 'three/webgpu'
 import type { Building } from '../state/building'
 import type { Point } from '../scene/geometry'
+import { cssColour } from '../flows/scales'
 import { formatTemperature } from '../ui/format'
 import { roomTemperature } from './conditions'
 import { type Plan, toStage } from './plan'
@@ -10,10 +11,12 @@ interface Label {
   room: string
   element: HTMLElement
   value: HTMLElement
+  /** Has the colour of the temperature. */
+  colour: HTMLElement
   at: Vector3
 }
 
-/** The name and the temperature of each room, at its lower left corner in the picture. */
+/** The name, the temperature and its colour for each room, at its lower left corner in the picture. */
 export class RoomLabels {
   readonly element = document.createElement('div')
   private labels: Label[] = []
@@ -29,23 +32,31 @@ export class RoomLabels {
       const title = document.createElement('span')
       title.textContent = name
       const value = document.createElement('b')
-      element.append(title, value)
+      const colour = document.createElement('i')
+      element.append(colour, title, value)
       const corner: Point = [
         inside.from[0] + 0.15,
         inside.from[1] + 0.1,
         inside.to[2] + (walls.front?.thickness ?? 0),
       ]
-      return { room: id, element, value, at: new Vector3(...toStage(corner, plan.turns)) }
+      return { room: id, element, value, colour, at: new Vector3(...toStage(corner, plan.turns)) }
     })
     this.element.replaceChildren(...this.labels.map(({ element }) => element))
   }
 
   update(building: Building): void {
-    for (const { room, value } of this.labels) {
+    for (const { room, value, colour } of this.labels) {
       const celsius = roomTemperature(building, room)
       const text = celsius === undefined ? '' : formatTemperature(celsius)
-      if (value.textContent !== text) value.textContent = text
+      if (value.textContent === text) continue
+      value.textContent = text
+      colour.style.background = celsius === undefined ? '' : cssColour('room', celsius)
     }
+  }
+
+  /** Makes the labels larger while the temperatures are what the user looks at. */
+  setColoured(isColoured: boolean): void {
+    this.element.classList.toggle('coloured', isColoured)
   }
 
   /** Puts the labels where the camera sees their rooms. */

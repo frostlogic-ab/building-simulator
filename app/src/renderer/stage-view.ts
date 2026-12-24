@@ -1,9 +1,12 @@
 import { BuildingView, type Walls } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
+import { FlowsView } from './flows/flows-view'
+import { RoomColours } from './flows/room-colours'
 import { loadMaterials } from './scene/materials'
 import { Stage } from './scene/stage'
 import type { Building } from './state/building'
 import type { Store } from './state/store'
+import type { View } from './ui/view'
 import './stage-view.css'
 
 const WALLS: Record<string, Walls> = {
@@ -15,13 +18,13 @@ const FIRST_WALLS = 'Open front'
 
 /**
  * Fills `host` with the 3D stage and the building in `store`, and adds a panel to look through the
- * walls. The building keeps out of the padding of `host`, where the bars of the app are. The canvas
+ * walls. What `view` has chosen is highlighted, and the rest fades. The building keeps out of the padding of `host`, where the bars of the app are. The canvas
  * says which renderer draws in `data-renderer` as soon as the building can be seen. When 3D does not
  * work on this computer, a message says so.
  */
-export async function showStage(host: HTMLElement, store: Store): Promise<void> {
+export async function showStage(host: HTMLElement, store: Store, view: View): Promise<void> {
   try {
-    await fill(host, store)
+    await fill(host, store, view)
   } catch (error) {
     console.error('The 3D view could not start:', error)
     const problem = document.createElement('p')
@@ -32,7 +35,7 @@ export async function showStage(host: HTMLElement, store: Store): Promise<void> 
   }
 }
 
-async function fill(host: HTMLElement, store: Store): Promise<void> {
+async function fill(host: HTMLElement, store: Store, chosen: View): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
   canvas.setAttribute('role', 'img')
@@ -49,9 +52,12 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
   ])
   const view = new BuildingView(stage, materials)
   const equipment = new EquipmentView(stage, materials, store)
-  const panel = createPanel(view)
-  canvas.after(view.labels.element, equipment.description)
-  canvas.setAttribute('aria-describedby', equipment.description.id)
+  const flows = new FlowsView(stage, equipment, store)
+  const roomColours = new RoomColours(stage)
+  const { panel, walls } = createPanel(view)
+  const descriptions = [equipment.description, flows.description]
+  canvas.after(view.labels.element, ...descriptions)
+  canvas.setAttribute('aria-describedby', descriptions.map(({ id }) => id).join(' '))
   host.append(panel)
 
   const keepRoomForPanel = () => {
@@ -69,11 +75,21 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
   const show = (building: Building) => {
     view.update(building)
     equipment.update(building)
+    flows.update(building)
+    roomColours.update(building)
   }
   show(await firstMoment(store))
   store.subscribe(() => {
     if (store.building) show(store.building)
   })
+  const showSystem = () => {
+    const { system } = chosen
+    for (const it of [view, equipment, flows, roomColours]) it.setSystem(system)
+    // One system is always seen through the walls.
+    walls.disabled = system === 'air' || system === 'heat' || system === 'temp'
+  }
+  showSystem()
+  chosen.subscribe(showSystem)
   addViews(panel, stage, equipment, store)
   stage.start()
   await frames(stage, 3)
@@ -107,7 +123,7 @@ function frames(stage: Stage, count: number): Promise<void> {
   })
 }
 
-function createPanel(view: BuildingView): HTMLElement {
+function createPanel(view: BuildingView): { panel: HTMLElement; walls: HTMLFieldSetElement } {
   const panel = document.createElement('aside')
   panel.id = 'stage-panel'
   panel.setAttribute('aria-label', '3D view')
@@ -130,7 +146,7 @@ function createPanel(view: BuildingView): HTMLElement {
   }
 
   panel.append(walls)
-  return panel
+  return { panel, walls }
 }
 
 /**
