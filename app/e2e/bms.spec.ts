@@ -79,6 +79,20 @@ test('shows what the BMS reads from both devices', async () => {
   await open('Overview')
 })
 
+test('shows the colour of the temperature beside the value of each room', async () => {
+  const tile = bms().locator('.room-tiles li')
+  await expect(tile).toHaveText(/\d+\.\d °C$/)
+  await expect(tile.locator('i')).toBeVisible()
+  const colour = await page.evaluate<string>(
+    `getComputedStyle(document.querySelector('.room-tiles i')).backgroundColor`,
+  )
+  // Without a colour it would be see-through: rgba(0, 0, 0, 0).
+  const [red = 0, , blue = 0, opacity = 1] = colour.match(/[\d.]+/g)?.map(Number) ?? []
+  expect(opacity).toBe(1)
+  // The room is at about 21 °C, which is yellow.
+  expect(red - blue).toBeGreaterThan(40)
+})
+
 test('changes the setpoint of the room, also in the device', async () => {
   const slider = bms().getByRole('slider', { name: 'Room setpoint' })
   await slider.fill('22.5')

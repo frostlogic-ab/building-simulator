@@ -371,47 +371,6 @@ abbr {
   border-radius: 3px;
 }
 
-/* From −10 to 26 °C */
-.scale-air {
-  background: linear-gradient(
-    90deg,
-    #2b6fff,
-    #2f7dff 5.6%,
-    #48bdff 44.4%,
-    #a9e4ee 69.4%,
-    #ffe2b8 81.9%,
-    #ff9d4d 91.7%,
-    #ff7b3e
-  );
-}
-
-/* From 20 to 95 °C */
-.scale-water {
-  background: linear-gradient(
-    90deg,
-    #a4dce9,
-    #ffe3b0 6.7%,
-    #ffa646 21.3%,
-    #ff6426 40%,
-    #ff3318 66.7%,
-    #ff1a30
-  );
-}
-
-/* From 0 to 26 °C */
-.scale-room {
-  background: linear-gradient(
-    90deg,
-    #2f74ff,
-    #2f9dff 38.5%,
-    #3fd0e0 57.7%,
-    #7be0a8 69.2%,
-    #ffd36a 80.8%,
-    #ff8c3a 90.4%,
-    #ff5e31
-  );
-}
-
 .legend .protocol::before {
   content: '';
   display: inline-block;

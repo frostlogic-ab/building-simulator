@@ -30,7 +30,7 @@ pub use pipe::Pipe;
 
 use super::balance::{HeatReport, Side};
 use super::media::{WATER_DENSITY, Water};
-use super::network::{self, Network, state_name};
+use super::network::{self, Network, Passing, state_name};
 use crate::model::Building;
 use crate::model::connection::{Connection, End, Medium};
 use crate::model::moment::{Owner, Restoring, SavedMoment};
@@ -114,6 +114,11 @@ impl WaterNetwork {
         self.network.start_from(&old.network);
         self.heat
             .continue_from(&self.network, &old.heat, old.network.junctions());
+        for (index, branch) in self.network.branches().iter().enumerate() {
+            if let Some(before) = old.network.find(&branch.id) {
+                self.heat.keep_flow(index, old.heat.flow(before));
+            }
+        }
     }
 
     pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
@@ -181,6 +186,26 @@ impl WaterNetwork {
     /// The flow in one branch, in kg/s.
     pub fn flow(&self, id: &BranchId) -> Option<f64> {
         self.network.flow(id)
+    }
+
+    /// What passed through every branch in the last step, also if the building has
+    /// changed since. The temperatures are those of the water in the branch, also where
+    /// it stands still.
+    pub fn passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
+        let ends = self.network.solver().ends().iter();
+        let branches = self.network.branches().iter().zip(ends).enumerate();
+        branches.map(|(index, (branch, (from, to)))| {
+            let flow = self.heat.flow(index);
+            let is_still = flow == 0.0;
+            let (start, end) = match &branch.part {
+                Part::Pipe(it) => (it.temperature_at(false), it.temperature_at(true)),
+                Part::Exchanger(it) if is_still => (it.leaving, it.leaving),
+                // It holds next to no water, so nothing has reached the other side.
+                Part::Valve(_) if is_still => (self.temperature(*from), self.temperature(*from)),
+                _ => (self.temperature(*from), self.temperature(*to)),
+            };
+            (&branch.id, Passing { flow, start, end })
+        })
     }
 
     /// The pressure in a junction, in Pa above the air outside the pipes. Without an

@@ -10,13 +10,13 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use bsim_core::api::{Key, SUBPROTOCOL, Server, typescript};
-use bsim_core::clock::{Clock, Control, Mode, Speed};
+use bsim_core::clock::{Clock, Control, Mode, Speed, steps_in};
 use bsim_core::equipment::{library, load};
 use bsim_core::model::commands::Edit;
 use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
-use bsim_core::points::{Access, Actuator, Kind, PointSpec, Points, SafePosition, Sensor};
+use bsim_core::points::{Access, Actuator, Kind, PointId, PointSpec, Points, SafePosition, Sensor};
 use bsim_core::protocols::modbus::Modbus;
 use bsim_core::protocols::{Device, Protocol};
 use bsim_core::simulation::{self, Request, Simulation};
@@ -41,6 +41,11 @@ fn one_room() -> PathBuf {
 
 fn building() -> Building {
     file::load(&one_room(), &library()).expect("one-room should be valid")
+}
+
+fn run(clock: &mut Clock<Simulation>, time: Duration) {
+    clock.control().set_mode(Mode::Batch);
+    clock.run_until(clock.control().status().now.step() + steps_in(time));
 }
 
 /// A unit with a slow valve, a setpoint and a sensor.
@@ -576,6 +581,125 @@ fn a_client_gets_the_state_in_every_place_of_a_refrigerant_circuit() {
     let next = client.state_where(|it| it.get("refrigerant_circuits").is_some());
     let flow = &next["refrigerant_circuits"][0]["flows"][0]["flow"];
     assert!(flow.as_f64().expect("a number") > 0.0, "{flow}");
+}
+
+#[test]
+fn a_client_gets_the_air_and_the_water_in_every_duct_pipe_and_part() {
+    let mut clock = Simulation::start(building());
+    run(&mut clock, Duration::from_secs(3600));
+    let core = Core::serve(clock, Mode::Paused);
+    let mut client = core.client();
+    let model = client.next_of(&["model"]);
+    let first = client.state();
+    let flow = |state: &Value, id: &str| {
+        let flow = &state["flows"][id];
+        ["flow", "start", "end"].map(|it| flow[it].as_f64().unwrap_or_else(|| panic!("{id}: {it}")))
+    };
+    let sensor = |id: &str| {
+        let value = &first["points"][id]["true_value"];
+        value.as_f64().expect("a number")
+    };
+    for connection in model["connections"].as_array().expect("a list") {
+        flow(&first, connection["id"].as_str().expect("an id"));
+    }
+
+    // The supply air is as warm in all of its duct as where it leaves the unit.
+    let [litres, start, end] = flow(&first, "supply-air-duct");
+    assert_eq!((start, end), (sensor(SUPPLY_AIR), sensor(SUPPLY_AIR)));
+    let measured = sensor("ahu-1/air-flow");
+    assert!((litres - measured).abs() < 1e-6, "{litres} l/s");
+    let [_, _, end] = flow(&first, "ahu-1/wheel/supply");
+    assert_eq!(end, sensor("ahu-1/after-wheel"));
+    // The coil takes heat from the water, and what leaves it goes back.
+    let [through_coil, start, end] = flow(&first, "ahu-1/coil/water");
+    assert!(through_coil > 0.0 && start > end + 5.0, "{start} to {end}");
+    assert_eq!(end, sensor("ahu-1/coil-return-water"));
+    let [back, ..] = flow(&first, "heating-return-pipe");
+    assert!((back - through_coil).abs() < 1e-6, "{back} l/s");
+
+    // They are sent again only when something in them has changed.
+    assert!(client.state().get("flows").is_none());
+    let step = json!({ "type": "set-mode", "mode": { "type": "step" } });
+    assert_eq!(client.command(step), Ok(()));
+    client.state_where(|it| it.get("flows").is_some());
+}
+
+#[test]
+fn a_change_of_the_building_does_not_change_what_has_passed() {
+    let mut clock = Simulation::start(building());
+    run(&mut clock, Duration::from_secs(3600));
+    let core = Core::serve(clock, Mode::Paused);
+    let mut client = core.client();
+    let before = client.state()["flows"].clone();
+    let through = |id: &str| before[id]["flow"].as_f64().expect("a number");
+    assert!(through("supply-air-duct") > 100.0);
+    assert!(through("heating-return-pipe") > 0.01);
+
+    let connection = |id: &str, medium: &str, diameter: f64, from: Value, to: Value| {
+        let sizes = json!({
+            "length": { "value": 3, "unit": "m", "source": "A test" },
+            "diameter": { "value": diameter, "unit": "mm", "source": "A test" },
+        });
+        let connection =
+            json!({ "id": id, "medium": medium, "from": from, "to": to, "sizes": sizes });
+        json!({ "type": "connect", "connection": connection })
+    };
+    // Time stands still, so nothing can flow in another way yet. The last two also
+    // change the shape of the networks.
+    for command in [
+        json!({ "type": "resize", "equipment": "ahu-1", "sizes": { "air-flow": 180 } }),
+        json!({ "type": "resize", "equipment": "ahu-1", "sizes": { "coil-power": 6 } }),
+        json!({ "type": "change-physically", "point": "shut-off-valve-1/open", "value": false }),
+        json!({ "type": "undo" }),
+        connection(
+            "second-duct",
+            "air",
+            250.0,
+            json!({ "id": "ahu-1", "port": "supply-air" }),
+            json!({ "id": "room-1", "port": "air" }),
+        ),
+        connection(
+            "second-pipe",
+            "water",
+            16.0,
+            json!({ "id": "heat-source-1", "port": "supply" }),
+            json!({ "id": "shut-off-valve-1", "port": "inlet" }),
+        ),
+    ] {
+        assert_eq!(client.command(command.clone()), Ok(()));
+        let state = client.state_where(|it| it.get("model").is_some());
+        for (id, flow) in before.as_object().expect("the flows") {
+            assert_eq!(
+                state["flows"][id]["flow"], flow["flow"],
+                "{id} after {command}"
+            );
+        }
+    }
+}
+
+#[test]
+fn water_behind_a_shut_valve_stands_still_and_is_as_warm_as_the_coil() {
+    let mut clock = Simulation::start(building());
+    run(&mut clock, Duration::from_secs(1800));
+    let valve = PointId::new(
+        Id::try_from("ahu-1".to_owned()).expect("an id"),
+        Id::try_from("heating-valve".to_owned()).expect("an id"),
+    );
+    let hand = simulation::Command::SetHand {
+        point: valve,
+        value: PointValue::Number(0.0),
+    };
+    clock.control().send(Request::Change(
+        hand,
+        Box::new(|it| it.expect("it is accepted")),
+    ));
+    run(&mut clock, Duration::from_secs(1800));
+    let core = Core::serve(clock, Mode::Paused);
+    let state = core.client().state();
+    let water = &state["flows"]["ahu-1/coil/water"];
+    assert_eq!(water["flow"], 0.0);
+    let coil = &state["points"]["ahu-1/coil-return-water"]["true_value"];
+    assert_eq!((&water["start"], &water["end"]), (coil, coil));
 }
 
 #[test]

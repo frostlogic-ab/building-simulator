@@ -10,11 +10,12 @@ mod solver;
 
 pub use solver::{Loss, Outcome};
 
+use std::fmt;
+
 use crate::model::Id;
 use crate::model::connection::End;
 use crate::model::moment::{Owner, Restoring, SavedMoment, stored};
 use solver::Solver;
-use std::fmt;
 
 /// A part between two junctions.
 #[derive(Clone, Debug)]
@@ -33,10 +34,12 @@ pub enum BranchId {
     Inside { equipment: Id, part: Id, path: Id },
 }
 
+/// The id of the connection, or the equipment, its part and the way through that,
+/// as in `ahu-1/coil/water`.
 impl fmt::Display for BranchId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Connection(id) => write!(f, "connection {id}"),
+            Self::Connection(id) => write!(f, "{id}"),
             Self::Inside {
                 equipment,
                 part,
@@ -52,6 +55,17 @@ pub(super) fn state_name(id: &BranchId) -> String {
         BranchId::Connection(_) => "inside".to_owned(),
         BranchId::Inside { part, path, .. } => format!("{part}/{path}"),
     }
+}
+
+/// What passed through a branch in the last step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Passing {
+    /// In kg/s from start to end. Below zero, it goes the other way.
+    pub flow: f64,
+    /// The temperature at the start of the branch, in °C.
+    pub start: f64,
+    /// The temperature at its end, in °C.
+    pub end: f64,
 }
 
 /// Branches with the last solution. The solver knows branches and junctions by

@@ -1,4 +1,5 @@
 import type { PointId } from '../../../shared/bms-api'
+import { cssColour } from '../../flows/scales'
 import { html, setText } from '../dom'
 import { createMark, createSlider, type Slider } from './controls'
 import type { Known } from './feed'
@@ -7,8 +8,6 @@ import { findPoint, formatValue, nameOf, overviewRows, wanted } from './words'
 
 /** The steps in which a person sets a room, in °C. A device can often tell a smaller difference. */
 const STEP = 0.5
-/** The warmest colour of `.scale-room`, in °C. The coldest one is for 0 °C. */
-const WARMEST = 26
 
 /** The main values of the building, and the setpoint of the room. */
 export function createOverview({ feed, send }: Context, first: Known): Screen {
@@ -37,7 +36,7 @@ export function createOverview({ feed, send }: Context, first: Known): Screen {
   const rooms = first.project.devices.flatMap(({ id: device, points }) => {
     const point = points.find(({ id }) => id === `${device}/room-temperature`)
     if (!point) return []
-    const colour = html('i', { class: 'scale-room', 'aria-hidden': 'true' })
+    const colour = html('i', { class: 'room-colour', 'aria-hidden': 'true' })
     const value = html('span')
     const tile = html('li', {}, html('span', {}, nameOf(device)), html('b', {}, colour, value))
     return [{ point, colour, value, tile }]
@@ -82,8 +81,7 @@ export function createOverview({ feed, send }: Context, first: Known): Screen {
         const now = known.points[point.id]?.value
         setText(value, formatValue(now, point.range))
         colour.hidden = typeof now !== 'number'
-        const share = Math.min(Math.max(Number(now) / WARMEST, 0), 1)
-        colour.style.backgroundPosition = `${String(share * 100)}% 0`
+        if (typeof now === 'number') colour.style.background = cssColour('room', now)
       }
       setpoint ??= findSetpoint(known)
       if (!setpoint) return

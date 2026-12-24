@@ -17,6 +17,7 @@ use crate::model::moment::{Owner, Restoring, SavedMoment};
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
 use crate::physics::media::{Air, Water};
+use crate::physics::network::Passing;
 use crate::physics::refrigerant::Stream;
 use crate::physics::wheel::Wheel;
 
@@ -140,6 +141,12 @@ impl AirHeat {
                 junction.left = old.left;
             }
         }
+        // What passed in the last step stays true until the next one.
+        for route in &mut self.routes {
+            if let Some(old) = old.routes.iter().find(|old| old.id == route.id) {
+                route.flow = old.flow;
+            }
+        }
     }
 
     pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
@@ -207,6 +214,23 @@ impl AirHeat {
             flow: junction.left,
             temperature: junction.temperature,
         }
+    }
+
+    /// What passed through every branch in the last step, also if the building has
+    /// changed since.
+    pub fn passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
+        self.routes.iter().map(|route| {
+            let is_still = route.flow.abs() < STILL;
+            let (start, end) = if route.passes == Passes::Nothing && !is_still {
+                // The air of a room is not that in the duct which ends there.
+                let entered = self.temperature(route.inlet());
+                (entered, entered)
+            } else {
+                (self.temperature(route.from), self.temperature(route.to))
+            };
+            let flow = route.flow;
+            (&route.id, Passing { flow, start, end })
+        })
     }
 
     /// Follows the air for one step, after the network has found its flows. Moves
