@@ -101,9 +101,20 @@ export class Fades {
     for (const part of this.partsOf(group)) part.target = look === 'glass' ? 1 : 0
   }
 
+  /** Starts to fade everything in the group to glass, except what is in one of `kept`. */
+  fadeAllBut(kept: Iterable<Object3D>, group: Object3D): void {
+    this.fade(group, 'glass')
+    for (const object of kept) this.fade(object, 'solid')
+  }
+
   /** Gives everything in the group its look at once. */
   set(group: Object3D, look: Look): void {
     this.fade(group, look)
+    this.finish(group)
+  }
+
+  /** Lets everything in the group arrive at once at what it fades to. */
+  finish(group: Object3D): void {
     for (const part of this.partsOf(group)) {
       part.amount = part.target
       show(part, part.amount)
