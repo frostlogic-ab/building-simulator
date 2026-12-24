@@ -66,20 +66,20 @@ export function sensorLabels({ model, points }: Building, equipment: string): Se
   })
 }
 
-/** The point that says most about equipment in a system. Its tag shows what is measured there. */
-const KEY_POINTS: Partial<Record<SystemId, string>> = {
-  air: 'air-flow',
-  heat: 'heating-valve',
-  el: 'power',
+/** The points that say most about equipment in a system. Its tag shows the first one that it has. */
+const KEY_POINTS: Partial<Record<SystemId, readonly string[]>> = {
+  air: ['air-flow'],
+  heat: ['heating-valve', 'building-supply'],
+  el: ['power'],
 }
 
 function keyValue({ model, points }: Building, system: SystemId, equipment: string): string {
-  const key = KEY_POINTS[system]
-  const point = `${equipment}/${key ?? ''}`
-  const measured = key === undefined ? undefined : points.get(point)?.measured
+  const keys = KEY_POINTS[system]?.map((key) => `${equipment}/${key}`) ?? []
+  const point = keys.find((key) => typeof points.get(key)?.measured === 'number')
+  const measured = point === undefined ? undefined : points.get(point)?.measured
   if (typeof measured !== 'number') return ''
   const unit = model.points.find(({ id }) => id === point)?.range?.unit ?? ''
-  return `${formatNumber(measured, unit === 'kW' ? 1 : 0)} ${unit}`
+  return `${formatNumber(measured, unit === 'kW' || unit === '°C' ? 1 : 0)} ${unit}`
 }
 
 /** What the name of a room or of equipment is written on. */

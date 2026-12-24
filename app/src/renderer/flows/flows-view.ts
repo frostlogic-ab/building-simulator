@@ -6,7 +6,7 @@ import type { Store } from '../state/store'
 import { formatNumber } from '../ui/format'
 import type { SystemId } from '../ui/systems'
 import { StreamDrawing } from './drawing'
-import { colourStream, lookOf, type Stream, streamsOf } from './streams'
+import { colourRising, colourStream, lookOf, lookOfRising, type Stream, streamsOf } from './streams'
 
 /** The systems that show each medium. */
 const SHOWN_IN: Record<Stream['medium'], readonly SystemId[]> = {
@@ -30,6 +30,14 @@ interface Moving {
   /** Whether it belongs to what the user looks at. */
   isChosen: boolean
 }
+
+/** A flow in words. A part has the medium at the end of its id, where there is only one. */
+const nameOf = (flow: string, medium: string): string =>
+  flow
+    .split('/')
+    .filter((it) => it !== medium)
+    .join(' ')
+    .replaceAll('-', ' ')
 
 /** Keeps the streams of air and water on the stage as the core has calculated them. */
 export class FlowsView {
@@ -100,7 +108,9 @@ export class FlowsView {
     const joined = selected === null ? [] : installation.connectedTo(selected)
     const names = new Set(joined.map(({ name }) => name))
     for (const it of this.moving) {
-      const { flow, medium } = it.stream
+      const { flow, risesIn } = it.stream
+      // Warm air above a radiator belongs to the heating.
+      const medium = risesIn === undefined ? it.stream.medium : 'water'
       // Either the id of a connection, or it begins with that of the equipment.
       const [owner = ''] = flow.split('/')
       it.isChosen = selected === null ? SHOWN_IN[medium].includes(system) : names.has(owner)
@@ -110,21 +120,25 @@ export class FlowsView {
   private tick(seconds: number): void {
     const { building } = this.store
     if (!building) return
-    const { flows } = building
+    const { flows, roomTemperatures } = building
     const isMoving = this.equipment.isMoving
     const moved = isMoving ? seconds * (this.motion.matches ? LESS_MOTION : 1) : 0
     const share = 1 - Math.exp(-seconds * 6)
     this.moving.forEach((it, row) => {
       const { stream } = it
       const flow = flows.get(stream.flow)
-      const { speed, strength } = lookOf(stream, flow?.flow ?? 0)
+      const room = stream.risesIn === undefined ? undefined : roomTemperatures.get(stream.risesIn)
+      const { speed, strength } =
+        flow && room !== undefined ? lookOfRising(flow, room) : lookOf(stream, flow?.flow ?? 0)
       const level = flow && it.isChosen ? 1 : 0
       const near = it.isNew ? 1 : share
       it.speed += (speed - it.speed) * near
       it.strength += (strength - it.strength) * near
       it.level += (level - it.level) * near
       if (flow) {
-        colourStream(stream, flow, flows, this.wantedStart, this.wantedEnd)
+        const { wantedStart, wantedEnd } = this
+        if (room !== undefined) colourRising(flow, room, wantedStart, wantedEnd)
+        else colourStream(stream, flow, flows, wantedStart, wantedEnd)
         it.start.lerp(this.wantedStart, near)
         it.end.lerp(this.wantedEnd, near)
         it.isNew = false
@@ -138,16 +152,27 @@ export class FlowsView {
 
   /** With `isMoving` false, time stands still, and so does what flows. */
   private describe({ flows }: Building, isMoving: boolean): void {
-    const streams = this.moving
-      .filter(({ stream, isChosen }) => stream.isFull && isChosen)
+    // A flow can have many streams, as in a radiator. The first one starts where the flow does.
+    const told = new Set<string>()
+    const chosen = this.moving.filter(({ isChosen, stream: { flow, risesIn } }) => {
+      const key = risesIn === undefined ? flow : `${flow} air`
+      const isNew = isChosen && !told.has(key)
+      if (isNew) told.add(key)
+      return isNew
+    })
+    const streams = chosen
+      .filter(({ stream }) => stream.isFull)
       .map(({ stream: { flow, medium }, start, strength }) => {
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`
         const moves = isMoving && strength > 0.01 ? 'moving' : 'standing still'
-        // A part has the medium at the end of its name.
-        const name = flow.split('/').slice(0, 2).join(' ').replaceAll('-', ' ')
-        return `${name}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
+        return `${nameOf(flow, medium)}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
       })
+      .concat(
+        chosen
+          .filter(({ stream, strength }) => stream.risesIn !== undefined && strength > 0.01)
+          .map(({ stream: { flow } }) => `Warm air rises from ${nameOf(flow, 'water')}.`),
+      )
       .join(' ')
     const text = streams && !isMoving ? `Time stands still. ${streams}` : streams
     if (this.description.textContent !== text) this.description.textContent = text

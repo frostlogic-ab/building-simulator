@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::connection::{Connection, Direction, End, Port};
 use super::construction::Layer;
 use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
-use super::room::{self, Faces, Room, Side, Window};
+use super::room::{self, Faces, Position, Room, Side, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, OUTDOOR, Problem};
 use crate::equipment::description::{ModbusServer, OwnServer};
@@ -392,6 +392,9 @@ fn check_connections(building: &Building, library: &Library, problems: &mut Vec<
             let message = "the connection ends where it starts";
             problems.push(Problem::new(CONNECTIONS, format!("{path}.to"), message));
         }
+        if let Some(message) = wrong_route(connection) {
+            problems.push(Problem::new(CONNECTIONS, format!("{path}.route"), message));
+        }
         check_values(
             CONNECTIONS,
             &format!("{path}.sizes"),
@@ -415,6 +418,24 @@ fn check_connections(building: &Building, library: &Library, problems: &mut Vec<
                 ));
             }
         }
+    }
+}
+
+/// What is wrong with the way that a connection takes through the building. One without a
+/// route is fine.
+fn wrong_route(connection: &Connection) -> Option<&'static str> {
+    let route = &connection.route;
+    let is_far = |at: &Position| {
+        [at.x_m, at.y_m, at.z_m]
+            .iter()
+            .any(|it| it.abs() > 10_000.0)
+    };
+    if route.len() == 1 {
+        Some("a route needs the place where it starts and the place where it ends")
+    } else if route.iter().any(is_far) {
+        Some("this is further than 10000 m from the middle of the building")
+    } else {
+        None
     }
 }
 

@@ -1,0 +1,196 @@
+{
+  "rooms": [
+    {
+      "id": "office",
+      "name": "Office",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 8,
+        "depth_m": 5,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "corner-office"
+          }
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.2,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 4.6,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            }
+          ]
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 20,
+          "unit": "m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19"
+        }
+      }
+    },
+    {
+      "id": "corner-office",
+      "name": "Corner office",
+      "position": {
+        "x_m": 8.1,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 6,
+        "depth_m": 5,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.4,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            }
+          ]
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.9,
+              "sill_m": 0.9,
+              "width_m": 2.2,
+              "height_m": 1.6
+            }
+          ]
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "office"
+          }
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 20,
+          "unit": "m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19"
+        }
+      }
+    }
+  ]
+}

@@ -262,6 +262,16 @@ fn connection_from_an_inlet() {
 }
 
 #[test]
+fn route_of_one_place() {
+    assert_problem(
+        "connections.json",
+        |json| json["connections"][1]["route"] = json!([{ "x_m": 1, "y_m": 2, "z_m": 3 }]),
+        "connections[1].route",
+        "the place where it starts and the place where it ends",
+    );
+}
+
+#[test]
 fn open_connection() {
     assert_problem(
         "connections.json",

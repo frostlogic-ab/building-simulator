@@ -462,6 +462,12 @@ export type Connection = {
   /** Where the medium normally goes. */
   to: End
   sizes?: Record<string, Quantity>
+  /**
+   * The middle of the duct or pipe from `from` to `to`: the port where it starts, each
+   * bend, and the port where it ends. It is only for the 3D view, and has no effect on
+   * the physics, which uses the `length`. Without it, the 3D view finds a way itself.
+   */
+  route?: Position[]
 }
 
 /** The layers of a wall, floor or ceiling. */

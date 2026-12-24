@@ -41,6 +41,9 @@ const shape = (name: string, x: number, y: number, z: number, part?: string) => 
   ...(part !== undefined && { part }),
 })
 
+/** These need no rack around them. */
+const ALONE = ['casing', 'frame', 'mast', 'radiator', 'wall-unit']
+
 describe('The look of own equipment', () => {
   it('uses only the names that the core lets through', () => {
     const names = (schema.$defs.ShapeName.oneOf as { enum?: string[]; const?: string }[]).flatMap(
@@ -60,8 +63,8 @@ describe('The look of own equipment', () => {
       [z, depth],
     ] as const) {
       expect(is).toBeLessThan(most + 0.005)
-      // The frame shows the whole box. A casing takes the place of that.
-      if (name !== 'casing') expect(is).toBeGreaterThan(most - 0.005)
+      // A rack shows the whole box, unless the part carries the others or hangs on a wall.
+      if (!ALONE.includes(name)) expect(is).toBeGreaterThan(most - 0.005)
     }
   })
 
@@ -74,7 +77,7 @@ describe('The look of own equipment', () => {
   })
 
   it('leaves out what the app cannot draw yet', () => {
-    expect(canAssemble(withLook({ shapes: [shape('heat-meter', 0, 0, 0.3)] }))).toBe(false)
+    expect(canAssemble(withLook({ shapes: [shape('chiller', 0, 0, 0.3)] }))).toBe(false)
   })
 
   it('turns a fan as fast as its actuator says, and tells so', () => {

@@ -30,6 +30,20 @@ export interface Way {
   bend: number
   /** Whether it is inside equipment, where no duct or pipe is around it. */
   isOpen: boolean
+  /** All pieces of it, where it is not one line. They are drawn in place of `route`. */
+  branches?: readonly Branch[]
+  /** The top edge of what the water heats, where the air of the room rises. */
+  warms?: { from: Point; to: Point; towards: Point }
+}
+
+/** One piece of a way that splits up, or that has more than one temperature. */
+export interface Branch {
+  route: readonly Point[]
+  radius: number
+  /** How much of the change in temperature is done where it starts and where it ends: 0 to 1. */
+  done: readonly [number, number]
+  /** How many such pieces lie beside each other and share the flow. */
+  beside: number
 }
 
 /** Where a sensor is in the building. */
@@ -66,6 +80,8 @@ export interface PlacedPart extends Shape {
 
 /** What a gauge shows at the end of its scale, in Pa. */
 const GAUGE_END = 300
+/** The wind in m/s that turns an anemometer at its full speed in the picture. */
+const STRONG_WIND = 10
 
 /** What moves the part that a shape shows. */
 function stateOf(
@@ -75,6 +91,11 @@ function stateOf(
   status: Status,
   readings: Readings,
 ): PartState {
+  if (shape === 'anemometer') {
+    const sensor = type.sensors.find(({ measures }) => measures === 'wind-speed')
+    const wind = sensor ? readings.number(`${id}/${sensor.id}`) : undefined
+    return { position: (wind ?? 0) / STRONG_WIND, status }
+  }
   if (part === undefined) return { position: 0, status }
   if (shape === 'gauge') {
     const sensor = type.sensors.find(
@@ -83,16 +104,25 @@ function stateOf(
     const pressure = sensor ? readings.number(`${id}/${sensor.id}`) : undefined
     return { position: (pressure ?? 0) / GAUGE_END, status }
   }
-  const actuator = type.actuators.find(({ moves }) => moves.includes(part))
+  const actuator = moverOf(type, part)
   if (!actuator) return { position: 0, status }
   const point = `${id}/${actuator.id}`
   const percent = readings.number(point) ?? (readings.isOn(point) ? 100 : 0)
   return { position: percent / 100, status }
 }
 
-function statusOf(id: string, readings: Readings): Status {
+const moverOf = ({ actuators }: EquipmentType, part: string) =>
+  actuators.find(({ moves }) => moves.includes(part))
+
+/** Equipment runs when it says so, or when the pump in it turns. */
+function statusOf(id: string, type: EquipmentType, readings: Readings): Status {
   if (readings.isOn(`${id}/frost-alarm`)) return 'frost'
-  return readings.isOn(`${id}/running`) ? 'running' : 'stopped'
+  const pumps = type.body.filter((part) => part.type === 'pump')
+  const turns = pumps.some(({ id: part }) => {
+    const mover = moverOf(type, part)
+    return mover !== undefined && (readings.number(`${id}/${mover.id}`) ?? 0) > 0
+  })
+  return turns || readings.isOn(`${id}/running`) ? 'running' : 'stopped'
 }
 
 /**
@@ -116,21 +146,27 @@ export function standInPlace(
     const [x, y, z] = vector.toArray().map((value) => Math.round(value * 1e6) / 1e6 + 0)
     return [x ?? 0, y ?? 0, z ?? 0]
   }
+  const place = (at: Point) => tidy(new Vector3(...at).applyMatrix4(object.matrixWorld))
+  const turn = (towards: Point) =>
+    tidy(new Vector3(...towards).transformDirection(object.matrixWorld))
   const ports = Object.fromEntries(
     Object.entries(local).map(([port, { at, towards }]) => [
       port,
-      {
-        at: tidy(new Vector3(...at).applyMatrix4(object.matrixWorld)),
-        towards: tidy(new Vector3(...towards).transformDirection(object.matrixWorld)),
-      },
+      { at: place(at), towards: turn(towards) },
     ]),
   )
   const waysInPlace = Object.fromEntries(
-    Object.entries(ways).map(([id, way]) => [
+    Object.entries(ways).map(([id, { branches, warms, ...way }]): [string, Way] => [
       id,
       {
         ...way,
-        route: way.route.map((at) => tidy(new Vector3(...at).applyMatrix4(object.matrixWorld))),
+        route: way.route.map(place),
+        ...(branches && {
+          branches: branches.map((it) => ({ ...it, route: it.route.map(place) })),
+        }),
+        ...(warms && {
+          warms: { from: place(warms.from), to: place(warms.to), towards: turn(warms.towards) },
+        }),
       },
     ]),
   )
@@ -153,7 +189,7 @@ export function standInPlace(
     }),
     doors: object.getObjectByName(DOORS),
     update: (readings, seconds) => {
-      const status = statusOf(id, readings)
+      const status = statusOf(id, type, readings)
       for (const part of parts) {
         part.made.show(stateOf(part, type, id, status, readings), seconds)
       }
@@ -169,5 +205,6 @@ export function standInPlace(
 
 const labelOf = (shape: string, part: string | undefined): string => {
   if (shape === 'gauge') return 'filter gauge'
+  if (shape === 'anemometer') return 'wind cups'
   return (part ?? '').replaceAll('-', ' ')
 }

@@ -681,11 +681,25 @@ pub enum ShapeName {
     ControllerBox,
     /// A round tank that stands.
     Tank,
-    /// The app cannot draw this one yet, nor those below. It leaves them out.
+    /// A floor plate with an open rack behind it, for equipment without a casing.
     Frame,
     PlateHeatExchanger,
     ExpansionVessel,
     HeatMeter,
+    /// Two steel panels with folded plates between them.
+    Radiator,
+    /// The valve at a radiator, with a small motor on it.
+    RadiatorValve,
+    /// A flat box on a wall, with a screen.
+    WallUnit,
+    /// A pole with a foot, for what measures the weather.
+    Mast,
+    /// The white plates around a thermometer outdoors.
+    WeatherScreen,
+    /// Three cups that the wind turns.
+    Anemometer,
+    /// A glass dome that measures the sun.
+    SunSensor,
 }
 
 /// One 3D shape.
