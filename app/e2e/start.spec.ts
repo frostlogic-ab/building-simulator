@@ -38,6 +38,7 @@ test('gives the page only the preload API', async () => {
     startBms: 'function',
     stopBms: 'function',
     restartCore: 'function',
+    allowProgram: 'function',
   })
 })
 

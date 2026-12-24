@@ -15,7 +15,9 @@
 //! ```
 //!
 //! Boiling and condensing refrigerant takes heat far better than gas or liquid alone.
-//! A section that has run dry therefore hardly cools. Not included: water from the air
+//! A section that has run dry therefore hardly cools. Above the critical pressure nothing
+//! condenses, but near the critical temperature the refrigerant takes almost as much heat
+//! for each degree, and takes it almost as well. Not included: water from the air
 //! that settles on a cold coil, as dew or as frost.
 
 use std::fmt;
@@ -39,6 +41,17 @@ const LIQUID: f64 = 0.3;
 
 /// Slower gas and liquid take less heat: flow to this power. The same outside.
 const FLOW_EXPONENT: f64 = 0.8;
+
+/// Above the critical pressure there is no line between liquid and gas. Each kg takes more
+/// heat for a degree near the critical temperature, and the heat passes better: with the
+/// heat capacity to this power, as in the usual equations for turbulent flow in tubes.
+const CAPACITY_EXPONENT: f64 = 0.4;
+
+/// The heat capacity that [`GAS`] and [`LIQUID`] are for, in J/(kg·K). Assumption.
+const USUAL_CAPACITY: f64 = 2000.0;
+
+/// From this share of the critical pressure on, gas and liquid begin to become alike.
+const ALIKE_FROM: f64 = 0.9;
 
 /// Refrigerant that stands still takes heat too: this share of the flow counts at least.
 const STILL: f64 = 0.02;
@@ -121,6 +134,9 @@ pub struct HeatExchanger {
     inner_conductance: f64,
     /// Of the metal and the water of one section, in J/K.
     heat_capacity: f64,
+    critical_pressure: f64,
+    /// Of the refrigerant at its critical point, in m³/kg.
+    critical_volume: f64,
     /// In °C, in the order of the refrigerant.
     pub(super) metal: [f64; SECTIONS],
     /// Between the metal and the refrigerant in each section now, in W/K.
@@ -162,6 +178,7 @@ impl HeatExchanger {
         if !(section > 0.0 && outer < 1.0) {
             return Err(ImpossibleHeatExchanger);
         }
+        let critical = refrigerant.critical().pressure;
         let near = refrigerant.saturation(pressure);
         let flow = size.power / (near.gas_enthalpy - near.liquid_enthalpy);
         let water = size.water_mass * WATER_HEAT_CAPACITY;
@@ -174,6 +191,8 @@ impl HeatExchanger {
             outer_conductance: -size.capacity_flow * (-outer).ln_1p(),
             inner_conductance: size.capacity_flow * section / inner_share,
             heat_capacity: heat_capacity / SECTIONS as f64,
+            critical_pressure: critical,
+            critical_volume: refrigerant.saturation(critical).gas_volume,
             metal: [temperature; SECTIONS],
             conductances: [0.0; SECTIONS],
             from_outside: [0.0; SECTIONS],
@@ -230,10 +249,30 @@ impl HeatExchanger {
                 liquid + state.gas_share / WET_FROM * (1.0 - liquid)
             }
             Phase::Mixture => 1.0,
-            _ if state.gas_share > 0.5 => gas,
-            _ => liquid,
+            _ => self.of_one_phase(state, gas, liquid),
         };
         self.inner_conductance * share
+    }
+
+    /// For refrigerant that is all gas or all liquid, or above the critical pressure.
+    /// `gas` and `liquid` are the shares far below that pressure.
+    fn of_one_phase(&self, state: &State, gas: f64, liquid: f64) -> f64 {
+        let below = if state.gas_share > 0.5 { gas } else { liquid };
+        let alike = (state.pressure / self.critical_pressure - ALIKE_FROM) / (1.0 - ALIKE_FROM);
+        let alike = alike.clamp(0.0, 1.0);
+        if alike == 0.0 {
+            return below;
+        }
+        // Half way between the two at the critical density.
+        let is_dense = self.critical_volume / (self.critical_volume + state.volume);
+        let blend = gas + is_dense * (liquid - gas);
+        // Never warmer with less heat, and hardly at the critical point itself.
+        let warms = state
+            .slopes
+            .temperature_with_enthalpy
+            .max(f64::MIN_POSITIVE);
+        let better = (warms * USUAL_CAPACITY).powf(-CAPACITY_EXPONENT).max(1.0);
+        below + alike * ((blend * better).min(1.0) - below)
     }
 
     /// Of one section, in m³.

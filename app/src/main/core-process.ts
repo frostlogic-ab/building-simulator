@@ -10,6 +10,12 @@ import type { CoreAddress } from '../preload/api'
 /** How long a program may take to end by itself, in milliseconds. */
 const TIME_TO_END = 3000
 
+/**
+ * The same for the core. It gives each program of the user 3 seconds to stop and 3 more to end, and
+ * must be there to end one that does not.
+ */
+const TIME_FOR_CORE_TO_END = 8000
+
 /** How much of its error messages is kept, in characters. */
 const KEPT_ERRORS = 4000
 
@@ -43,6 +49,7 @@ export abstract class LocalProgram {
   #ended: Promise<void> = Promise.resolve()
   #address: Promise<CoreAddress> | undefined
   #port: number | undefined
+  protected readonly timeToEnd: number = TIME_TO_END
   /** The one that was asked to end. */
   #stopping: ChildProcessWithoutNullStreams | undefined
   readonly #failed: ((reason: string) => void) | undefined
@@ -92,6 +99,11 @@ export abstract class LocalProgram {
     return this.start()
   }
 
+  /** Writes a line to the program that runs now, if there is one. */
+  protected tell(line: string): void {
+    this.#child?.stdin.write(`${line}\n`)
+  }
+
   /** Waits until the program is gone. */
   async stop(): Promise<void> {
     const child = this.#child
@@ -99,7 +111,7 @@ export abstract class LocalProgram {
     this.#stopping = child
     // It ends when its standard input is closed. That also happens when the app crashes.
     child.stdin.end()
-    const timer = setTimeout(() => child.kill('SIGKILL'), TIME_TO_END)
+    const timer = setTimeout(() => child.kill('SIGKILL'), this.timeToEnd)
     await this.#ended
     clearTimeout(timer)
   }
@@ -179,6 +191,7 @@ export interface ForBms {
 export class CoreProcess extends LocalProgram {
   readonly #options: readonly string[]
   #timeKey = ''
+  protected override readonly timeToEnd = TIME_FOR_CORE_TO_END
 
   /** `options` come after `serve`: the folder of the building, and what else it should know. */
   constructor(program: string, options: readonly string[]) {
@@ -192,6 +205,14 @@ export class CoreProcess extends LocalProgram {
       options: ['serve', ...this.#options, '--followers'],
       input: [key, this.#timeKey],
     }
+  }
+
+  /**
+   * Lets the program with this fingerprint run the equipment. The core remembers it. This is not in
+   * the local API, so that nothing else that reaches the core can allow a program.
+   */
+  allowProgram(equipment: string, fingerprint: string): void {
+    this.tell(JSON.stringify({ type: 'allow-program', equipment, fingerprint }))
   }
 
   /** What a BMS that knows `devices` needs. A device that the building does not have is left out. */

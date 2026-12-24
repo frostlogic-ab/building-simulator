@@ -2,7 +2,9 @@ import type { Store } from '../state/store'
 import type { BmsFeed } from './bms/feed'
 import { createBmsScreen } from './bms-screen'
 import { html } from './dom'
+import { createPermission } from './permission'
 import { createProblem } from './problem'
+import { createPrograms } from './programs-panel'
 import { createSystemsList } from './systems-list'
 import { createTimeBar } from './time-bar'
 import { createTopBar } from './top-bar'
@@ -20,6 +22,7 @@ export function createFrame(
   store: Store,
   view: View,
   restart: () => void,
+  allowProgram: (equipment: string, fingerprint: string) => void,
   feed: BmsFeed,
   runBms: (on: boolean) => Promise<void>,
 ): { elements: HTMLElement[]; stage: HTMLElement } {
@@ -40,15 +43,23 @@ export function createFrame(
     if (event.target instanceof Element && event.target.closest('button')) event.preventDefault()
   })
 
+  const systems = createSystemsList(store, view)
+  const programs = createPrograms(store, (reason) => {
+    say(`The program was not started or stopped: ${reason}.`)
+  })
+  systems.append(programs.list)
+
   const elements = [
     createTopBar(store, view, feed),
-    createSystemsList(store, view),
+    systems,
     stage,
+    programs.card,
     createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),
     createProblem(store, restart),
+    createPermission(store, allowProgram),
     message,
   ]
   return { elements, stage }

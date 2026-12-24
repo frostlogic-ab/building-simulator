@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { BmsAddress, CoreAddress } from '../preload/api'
@@ -15,18 +16,23 @@ function appPageUrl(): string {
 }
 
 const root = join(import.meta.dirname, '../../..')
+/** Until the app can open buildings. */
+const buildingFolder = process.env['BSIM_BUILDING'] ?? join(root, 'buildings/one-room')
 
 function createCore(): CoreProcess {
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
+  // The folders are separated as in `PATH`.
+  const equipment = (process.env['BSIM_EQUIPMENT'] ?? '').split(delimiter).filter(Boolean)
   return new CoreProcess(builtProgram(root, 'bsim-core'), [
-    join(root, 'buildings/one-room'),
+    buildingFolder,
+    ...equipment.flatMap((folder) => ['--equipment', folder]),
     ...(modbusPort ? ['--modbus-port', modbusPort] : []),
   ])
 }
 
 /** Starts the BMS with the building that runs now. */
-async function runBms(): Promise<BmsAddress> {
+async function runBms(bmsProject: BmsProject): Promise<BmsAddress> {
   const { time, devices } = await core.forBms(bmsProject.devices())
   const address = await bms.startWith(bmsProject.at(devices), time)
   // Without the building it would go on with the clock of the computer, and find every device silent.
@@ -81,7 +87,9 @@ const bms = new BmsProcess(builtProgram(root, 'bsim-bms'), (reason) => {
   // The page says so when the building is gone.
   if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
 })
-const bmsProject = new BmsProject(join(root, 'buildings/one-room/bms'))
+const bmsFolder = join(buildingFolder, 'bms')
+/** Not every building has a BMS. */
+const bmsProject = existsSync(bmsFolder) ? new BmsProject(bmsFolder) : undefined
 /** The building that the page has asked for last. The BMS waits for it. */
 let building: Promise<CoreAddress | null> = Promise.resolve(null)
 
@@ -96,10 +104,15 @@ ipcMain.handle('core:restart', () => {
   building = addressOrNull(restarted, 'The building could not start')
   return building
 })
-ipcMain.handle('bms:start', async () =>
-  (await building) ? addressOrNull(runBms(), 'The BMS could not start') : null,
-)
+ipcMain.handle('bms:start', async () => {
+  if (!bmsProject) return 'absent'
+  return (await building) ? addressOrNull(runBms(bmsProject), 'The BMS could not start') : null
+})
 ipcMain.handle('bms:stop', () => bms.stop())
+ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) => {
+  if (typeof equipment !== 'string' || typeof fingerprint !== 'string') return
+  core.allowProgram(equipment, fingerprint)
+})
 
 app.on('window-all-closed', () => {
   app.quit()
@@ -114,7 +127,7 @@ app.on('will-quit', (event) => {
 })
 
 app.on('quit', () => {
-  bmsProject.removeCopy()
+  bmsProject?.removeCopy()
 })
 
 app

@@ -23,9 +23,15 @@ export interface BuildingSimulatorApi {
   readonly restartCore: () => Promise<CoreAddress | null>
   /**
    * Starts the BMS for the building that was started last, unless it runs already. Gives `null` when
-   * it could not start, as `startCore` does. It ends with the building.
+   * it could not start, as `startCore` does, and `'absent'` when the building has no BMS. It ends
+   * with the building.
    */
-  readonly startBms: () => Promise<BmsAddress | null>
+  readonly startBms: () => Promise<BmsAddress | 'absent' | null>
   /** Ends the BMS. The building goes on without it. */
   readonly stopBms: () => Promise<void>
+  /**
+   * Lets the program of a piece of equipment start, and remembers that. Call it only when the user
+   * has said so. `fingerprint` tells which program they were shown.
+   */
+  readonly allowProgram: (equipment: string, fingerprint: string) => void
 }

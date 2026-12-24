@@ -5,13 +5,13 @@ import type { BmsFeed } from './feed'
 /** Connects `feed` to the BMS that `start` starts, until that BMS ends. */
 export async function connectBms(
   feed: BmsFeed,
-  start: () => Promise<BmsAddress | null>,
+  start: () => Promise<BmsAddress | 'absent' | null>,
 ): Promise<void> {
   const isNewest = feed.starting()
   const address = await start()
   if (!isNewest()) return
-  if (!address) {
-    feed.ended('failed')
+  if (!address || address === 'absent') {
+    feed.ended(address ?? 'failed')
     return
   }
   const url = `ws://127.0.0.1:${String(address.port)}`

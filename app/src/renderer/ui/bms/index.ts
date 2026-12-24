@@ -25,6 +25,7 @@ const RUNNING: Record<Status, string> = {
   running: 'Running',
   stopped: 'Stopped',
   failed: 'Stopped',
+  absent: 'Not there',
 }
 
 /** How long a BMS may take to give its stored values before it is stopped, in milliseconds. */
@@ -35,6 +36,7 @@ const EXPLANATIONS: Record<Status, string> = {
   running: 'Shows only what the network tells it',
   stopped: 'Stopped. Equipment carries on with its last settings.',
   failed: 'The BMS could not start.',
+  absent: 'This building has no BMS.',
 }
 
 const sleep = (time: number) => new Promise((resolve) => setTimeout(resolve, time))
@@ -130,7 +132,7 @@ export function createBms(
     setText(running, RUNNING[status])
     if (!isChanging) {
       power.checked = status === 'running' || status === 'starting'
-      power.disabled = status === 'starting'
+      power.disabled = status === 'starting' || status === 'absent'
     }
     setText(count, openAlarms > 0 ? String(openAlarms) : '')
     tabs.forEach((tab, index) => {
@@ -146,7 +148,7 @@ export function createBms(
       const { time_zone: zone } = known.project
       setText(lastKnown, `Last known values, from ${formatMoment(known.time, zone)}`)
     }
-    nothing.hidden = known !== undefined
+    nothing.hidden = known !== undefined || status === 'absent'
     if (!known) return
 
     if (!screen || !isSame(project, known.project)) {

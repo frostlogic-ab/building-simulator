@@ -19,6 +19,7 @@ Folders that do not exist yet are added when they are first needed.
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials and fonts, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
+| `trials/` | Trials of a risky part before it is built, each a Cargo workspace of its own. Their results are in `docs/trials/` |
 
 ## Check a change
 
@@ -95,11 +96,12 @@ Run these from the root of the repository.
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
-| Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane` |
+| Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane`, or `carbon-dioxide` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
 | Run the BMS, while the building runs | `cargo run -p bsim-bms -- run buildings/one-room/bms` |
+| Allow the programs of that equipment to start, as the app asks | `cargo run -p bsim-core -- allow BUILDING --equipment FOLDER` |
 | Run the BMS in step with the simulated time. `--help` of both programs says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --follow PORT` |
 | Run the BMS for an app that connects to it. `--help` says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --api` |
 | Write the TypeScript types of the local API of the BMS again after a change to its messages | `cargo run -p bsim-bms --example write_bms_api_types` |
@@ -177,8 +179,11 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 Equipment can have a program of your own as its controller. [docs/equipment-link.md](docs/equipment-link.md) is for those who write one, and `core/src/link/message.rs` has the same messages in code. Change both together, and raise the version when an older program would no longer work.
 
 - **The program is a controller.** It sees only what is measured, and its answer is carried out at the same point of the step as that of a built-in one.
-- **The clock waits without a time limit,** so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
+- **The clock waits without a time limit,** unless the equipment sets one, so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
+- **A program that has ended or is late is a dead controller.** `Program::is_alive` in `core/src/equipment/controller.rs` decides. Then the actuators are not driven, and `Network` in `core/src/protocols.rs` gives `NoAnswer::Silent`. A new protocol must then not answer at all.
 - **Only `--equipment` brings in equipment of your own.** A building cannot start a program by itself.
+- **The core starts no program that a person has not allowed.** `core/src/link/permissions.rs` keeps that. Never add a way to allow one to the local API: any program that knows the key could then do it. The app writes the permission to the standard input of the core.
+- **Set `BSIM_USER_FOLDER`** to another folder in every test that allows a program. The permissions of the person who runs it are then left alone.
 
 ### The BMS never depends on the core
 
@@ -274,6 +279,8 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+- **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has the folders with equipment of your own, separated as in `PATH`.
+- **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 
 ### How the app follows the BMS
 
@@ -282,6 +289,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The screens show what the BMS knows, never the truth.** They read `BmsFeed` in `src/renderer/ui/bms/feed.ts` and nothing else. The linter refuses an import of the state of the core in that folder, and `tests/unit/bms.test.ts` follows the imports of the imports.
 - **`known` stays when the BMS stops,** and so do the trends that were read, in `feed.trend`. Mark them as old wherever they are shown: `status` is then not `running`.
 - **A change of the schedule is written to `control.json`** in `buildings/one-room/bms`, also under `npm run dev`. Do not commit it by accident.
+- **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
 - **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. The end-to-end tests therefore change nothing in the repository.
 
 ### The frame

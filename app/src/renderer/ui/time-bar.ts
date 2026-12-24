@@ -21,6 +21,7 @@ const USES_SPACE = [
   'summary',
   '[contenteditable]',
   '[role="dialog"]',
+  'dialog',
 ].join()
 
 /** The simulated time, how fast it goes, and what the rooms did in the last 24 hours of it. */

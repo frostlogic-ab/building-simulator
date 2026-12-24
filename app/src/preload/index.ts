@@ -6,8 +6,11 @@ const api: BuildingSimulatorApi = {
   forceWebGL: process.env['BSIM_FORCE_WEBGL'] === '1',
   startCore: () => ipcRenderer.invoke('core:start') as Promise<CoreAddress | null>,
   restartCore: () => ipcRenderer.invoke('core:restart') as Promise<CoreAddress | null>,
-  startBms: () => ipcRenderer.invoke('bms:start') as Promise<BmsAddress | null>,
+  startBms: () => ipcRenderer.invoke('bms:start') as Promise<BmsAddress | 'absent' | null>,
   stopBms: () => ipcRenderer.invoke('bms:stop') as Promise<void>,
+  allowProgram: (equipment, fingerprint) => {
+    ipcRenderer.send('core:allow-program', equipment, fingerprint)
+  },
 }
 
 contextBridge.exposeInMainWorld('buildingSimulator', api)

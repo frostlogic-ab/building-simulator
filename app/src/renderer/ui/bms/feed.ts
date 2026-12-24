@@ -19,6 +19,8 @@ export type Status =
   | 'stopped'
   /** The BMS could not start. */
   | 'failed'
+  /** The building has no BMS. */
+  | 'absent'
 
 /** All that the BMS knows. It can differ from what the building is really like. */
 export interface Known {
@@ -131,8 +133,8 @@ export class BmsFeed {
     this.#send = send
   }
 
-  /** The BMS has ended, or could not start. */
-  ended(status: 'stopped' | 'failed'): void {
+  /** The BMS has ended, could not start, or does not exist. */
+  ended(status: 'stopped' | 'failed' | 'absent'): void {
     this.#disconnect()
     this.#setStatus(status)
   }

@@ -1,0 +1,18 @@
+# The CO₂ trial of docs/trials/co2-trial.md. A workspace of its own, so that it is never part of
+# the program.
+[workspace]
+
+[package]
+name = "co2-trial"
+description = "Trial: a CO₂ refrigeration plant against a year of measurements"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
+
+[dependencies]
+bsim-core = { path = "../../core" }
+
+# The physics is far too slow without it, also in the tests.
+[profile.dev]
+opt-level = 2
