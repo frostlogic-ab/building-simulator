@@ -14,8 +14,9 @@ const FIRST_WALLS = 'Open front'
 
 /**
  * Fills `host` with the 3D stage and the building in `store`, and adds a panel to look through the
- * walls. The canvas says which renderer draws in `data-renderer` as soon as the building can be
- * seen. When 3D does not work on this computer, a message says so.
+ * walls. The building keeps out of the padding of `host`, where the bars of the app are. The canvas
+ * says which renderer draws in `data-renderer` as soon as the building can be seen. When 3D does not
+ * work on this computer, a message says so.
  */
 export async function showStage(host: HTMLElement, store: Store): Promise<void> {
   try {
@@ -51,7 +52,13 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
   host.append(panel)
 
   const keepRoomForPanel = () => {
-    stage.rig.setInsets({ right: panel.offsetWidth })
+    const { paddingLeft, paddingTop, paddingBottom } = getComputedStyle(host)
+    stage.rig.setInsets({
+      left: Number.parseFloat(paddingLeft),
+      right: panel.offsetWidth,
+      top: Number.parseFloat(paddingTop),
+      bottom: Number.parseFloat(paddingBottom),
+    })
   }
   keepRoomForPanel()
   new ResizeObserver(keepRoomForPanel).observe(panel)

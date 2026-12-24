@@ -10,7 +10,6 @@ import {
   snowOnGround,
 } from '../../src/renderer/building/conditions'
 import { type Block, blockOnStage, planOf } from '../../src/renderer/building/plan'
-import { formatCelsius } from '../../src/renderer/building/room-labels'
 import { barWidth } from '../../src/renderer/building/shell'
 import type { MaterialName, Materials } from '../../src/renderer/scene/materials'
 import { Store } from '../../src/renderer/state/store'
@@ -215,11 +214,5 @@ describe('the conditions', () => {
     const measured = building.points.get('room-unit-1/room-temperature')?.true_value
     expect(roomTemperature(building, 'room-1')).toBe(measured)
     expect(roomTemperature(building, 'another-room')).toBeUndefined()
-  })
-
-  it('shows them with one decimal', () => {
-    expect(formatCelsius(21.04)).toBe('21.0 °C')
-    expect(formatCelsius(-3.26)).toBe('−3.3 °C')
-    expect(formatCelsius(-0.01)).toBe('0.0 °C')
   })
 })

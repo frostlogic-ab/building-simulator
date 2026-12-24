@@ -1,15 +1,10 @@
 import { type PerspectiveCamera, Vector3 } from 'three/webgpu'
 import type { Building } from '../state/building'
 import type { Point } from '../scene/geometry'
+import { formatTemperature } from '../ui/format'
 import { roomTemperature } from './conditions'
 import { type Plan, toStage } from './plan'
 import './room-labels.css'
-
-/** With one decimal and a real minus sign, and never "−0.0". */
-export function formatCelsius(celsius: number): string {
-  const text = celsius.toFixed(1)
-  return `${Number(text) === 0 ? text.replace('-', '') : text.replace('-', '−')} °C`
-}
 
 interface Label {
   room: string
@@ -48,7 +43,7 @@ export class RoomLabels {
   update(building: Building): void {
     for (const { room, value } of this.labels) {
       const celsius = roomTemperature(building, room)
-      const text = celsius === undefined ? '' : formatCelsius(celsius)
+      const text = celsius === undefined ? '' : formatTemperature(celsius)
       if (value.textContent !== text) value.textContent = text
     }
   }
