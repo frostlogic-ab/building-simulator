@@ -1,0 +1,46 @@
+name: BACnet trial
+
+# Started by hand: it takes an hour. docs/trials/bacnet-trial.md says what it is for.
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long the clients work
+        type: number
+        default: 60
+  # Only to get results before this file is on main.
+  push:
+    branches: [oide/slice-5-run-the-bacnet-trial-with-50-dev]
+    paths: [.github/workflows/bacnet-trial.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    name: Trial (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    env:
+      MINUTES: ${{ inputs.minutes || 60 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Installs the version and components in rust-toolchain.toml.
+      - run: rustup toolchain install --no-self-update
+      - run: cargo test --release --locked --manifest-path trials/bacnet/Cargo.toml
+      - run: cargo run --release --locked --manifest-path trials/bacnet/Cargo.toml -- --minutes ${{ env.MINUTES }}
+      - name: Show the report on the page of the run
+        if: always()
+        shell: bash
+        run: cat trials/bacnet/results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bacnet-trial-${{ matrix.os }}
+          path: trials/bacnet/results/
+          if-no-files-found: ignore
