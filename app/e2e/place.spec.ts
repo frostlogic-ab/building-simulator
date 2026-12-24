@@ -37,7 +37,7 @@ test.beforeAll(async () => {
   cpSync(original, building, { recursive: true, filter: (path) => !path.includes('trends.sqlite') })
   // The BMS project has the usual ports, which another test may use.
   const devices = join(building, 'bms/devices')
-  const options = ['--modbus-port', String(PORT), '--out', devices]
+  const options = ['--protocol', 'modbus-tcp', '--modbus-port', String(PORT), '--out', devices]
   execFileSync(builtProgram(root, 'bsim-core'), ['addresses', building, ...options])
 
   app = await launchApp({ BSIM_BUILDING: building, BSIM_MODBUS_PORT: String(PORT) })

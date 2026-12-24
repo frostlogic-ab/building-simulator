@@ -48,6 +48,7 @@ const whenMissing = app.isPackaged ? 'Install the app again.' : undefined
 function createCore(): CoreProcess {
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
+  const bacnetPort = process.env['BSIM_BACNET_PORT']
   // The folders are separated as in `PATH`.
   const equipment = (process.env['BSIM_EQUIPMENT'] ?? '').split(delimiter).filter(Boolean)
   return new CoreProcess(
@@ -56,6 +57,7 @@ function createCore(): CoreProcess {
       buildingFolder,
       ...equipment.flatMap((folder) => ['--equipment', folder]),
       ...(modbusPort ? ['--modbus-port', modbusPort] : []),
+      ...(bacnetPort ? ['--bacnet-port', bacnetPort] : []),
     ],
     whenMissing,
   )

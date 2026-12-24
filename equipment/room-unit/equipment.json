@@ -75,6 +75,7 @@
       }
     ]
   },
+  "protocol": "bacnet-ip",
   "points": [
     { "sensor": { "id": "room-temperature" } },
     {

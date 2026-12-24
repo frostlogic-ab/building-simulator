@@ -22,6 +22,7 @@
 //! from anyone who reaches them.
 
 mod address_list;
+pub mod bacnet;
 pub mod modbus;
 mod own;
 
@@ -30,17 +31,20 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use tokio::runtime::{self, Handle, Runtime};
 use tokio::sync::{oneshot, watch};
+use tokio::task;
 
-pub use address_list::{AddressList, PointAddress, Table, write_csv, write_json};
+pub use address_list::{AddressList, Place, PointAddress, Table, write_csv, write_json};
 
 use crate::clock::Control;
-use crate::equipment::description::OwnServer;
+use crate::equipment::description::{OwnServer, ProtocolName};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
-use crate::points::{Access, PointId, Readings, Refused, Sender};
+use crate::points::{Access, PointId, Reading, Readings, Refused, Sender};
 use crate::simulation::{Command, Request, Simulation};
 
 /// A way to offer devices on the network.
@@ -75,6 +79,9 @@ pub trait Serving: Send {
 pub struct Device {
     pub id: Id,
     pub name: String,
+    /// What its type normally speaks. It answers over Modbus TCP too, because that is all
+    /// the BMS knows so far.
+    pub protocol: ProtocolName,
     /// In the order of the point list of its type.
     pub points: Vec<DevicePoint>,
     /// The server in its own program, which answers in the place of the simulator. It then
@@ -111,12 +118,22 @@ impl Device {
             Self {
                 id: equipment.id.clone(),
                 name: equipment.name.clone(),
+                protocol: equipment_type.protocol,
                 points: points.collect(),
                 own_server: equipment_type.network.own().cloned(),
             }
         });
         let is_there = |it: &Self| !it.points.is_empty() || it.own_server.is_some();
         devices.filter(is_there).collect()
+    }
+}
+
+/// What anyone who reads a point is given, over every protocol. It is never the true value.
+fn shown(reading: &Reading<'_>) -> Option<Value> {
+    match reading.access {
+        // An actuator without a sensor can only tell what it is asked for.
+        Access::Read => reading.measured.or(reading.commanded),
+        Access::ReadWrite => reading.commanded,
     }
 }
 
@@ -189,12 +206,45 @@ impl Network {
         values: Vec<(PointId, Value)>,
     ) -> Result<(), NotWritten> {
         let (answer, answered) = oneshot::channel();
-        let answer = Box::new(|outcome| drop(answer.send(outcome)));
-        let who = Sender::Address(client);
-        let command = Command::WriteAll { who, values };
-        self.control.send(Request::Change(command, answer));
+        self.send_write(client, values, |outcome| drop(answer.send(outcome)));
         let outcome = answered.await.map_err(|_| NotWritten::Ended)?;
         outcome.map_err(NotWritten::Refused)
+    }
+
+    /// The same for a library that must have the answer before it goes on. It blocks the
+    /// thread, so that must be one that nobody else needs.
+    ///
+    /// # Errors
+    /// Why nothing was written.
+    fn write_blocking(
+        &self,
+        client: SocketAddr,
+        values: Vec<(PointId, Value)>,
+    ) -> Result<(), NotWritten> {
+        /// How often it looks whether the clock has ended, which leaves requests unanswered.
+        const LOOK: Duration = Duration::from_millis(50);
+
+        let (answer, answered) = mpsc::channel();
+        self.send_write(client, values, move |outcome| drop(answer.send(outcome)));
+        loop {
+            match answered.recv_timeout(LOOK) {
+                Ok(outcome) => return outcome.map_err(NotWritten::Refused),
+                Err(RecvTimeoutError::Timeout) if !self.control.has_ended() => {}
+                Err(_) => return Err(NotWritten::Ended),
+            }
+        }
+    }
+
+    fn send_write(
+        &self,
+        client: SocketAddr,
+        values: Vec<(PointId, Value)>,
+        answer: impl FnOnce(Result<(), Refused>) + Send + 'static,
+    ) {
+        let who = Sender::Address(client);
+        let command = Command::WriteAll { who, values };
+        self.control
+            .send(Request::Change(command, Box::new(answer)));
     }
 
     /// The devices that are in the building now. `None` when the clock has ended.
@@ -320,7 +370,8 @@ async fn follow_building(
         let Some(devices) = network.devices().await else {
             return;
         };
-        let lists = follow_all(&mut serving, &devices);
+        // A protocol may have to wait until a new device is ready.
+        let lists = task::block_in_place(|| follow_all(&mut serving, &devices));
         let servers = own::servers(&devices, &lists);
         own.send_if_modified(|old| {
             let is_new = *old != servers;
@@ -343,6 +394,11 @@ async fn follow_building(
 pub enum CannotServe {
     /// The computer has no thread to give.
     NoThread(io::Error),
+    /// The router that the devices of a protocol share cannot start.
+    NoRouter {
+        address: SocketAddr,
+        error: io::Error,
+    },
     /// A device cannot listen on its address.
     CannotListen {
         device: Id,
@@ -355,6 +411,16 @@ impl fmt::Display for CannotServe {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoThread(error) => write!(f, "cannot start the protocol servers: {error}"),
+            Self::NoRouter { address, error } if error.kind() == io::ErrorKind::AddrInUse => {
+                write!(
+                    f,
+                    "cannot serve the BACnet devices: another program already uses {address}. \
+                     It may be another building that is running, or a BACnet tool"
+                )
+            }
+            Self::NoRouter { address, error } => {
+                write!(f, "cannot serve the BACnet devices on {address}: {error}")
+            }
             Self::CannotListen {
                 device,
                 address,
@@ -376,7 +442,9 @@ impl fmt::Display for CannotServe {
 impl std::error::Error for CannotServe {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::NoThread(error) | Self::CannotListen { error, .. } => Some(error),
+            Self::NoThread(error)
+            | Self::NoRouter { error, .. }
+            | Self::CannotListen { error, .. } => Some(error),
         }
     }
 }

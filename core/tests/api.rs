@@ -16,6 +16,7 @@ use bsim_core::model::commands::Edit;
 use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{Access, Actuator, Kind, PointId, PointSpec, Points, SafePosition, Sensor};
+use bsim_core::protocols::bacnet::Bacnet;
 use bsim_core::protocols::modbus::Modbus;
 use bsim_core::protocols::{Device, Protocol, Servers};
 use bsim_core::simulation::{self, Request, Simulation};
@@ -106,7 +107,9 @@ impl Core {
         control.set_mode(mode);
         let key = Key::new(KEY).expect("a good key");
         // Nothing listens there, but the addresses are those of `bsim-core addresses`.
-        let network = Modbus::default().address_lists(&Device::all(clock.simulated()));
+        let devices = Device::all(clock.simulated());
+        let mut network = Modbus::default().address_lists(&devices);
+        network.extend(Bacnet::default().address_lists(&devices));
         let server = Server::start_with_recordings(control.clone(), key, network, folder);
         let server = server.expect("the server should start");
         let port = server.port();
@@ -340,8 +343,17 @@ fn a_client_is_told_where_each_device_is_on_the_network() {
         .map(|it| (&it["device"], &it["port"]))
         .collect();
     let (unit, room_unit) = (json!("ahu-1"), json!("room-unit-1"));
-    assert_eq!(devices, [(&unit, &json!(5021)), (&room_unit, &json!(5022))]);
+    let ports = [json!(5021), json!(5022), json!(47808)];
+    let expected = [
+        (&unit, &ports[0]),
+        (&room_unit, &ports[1]),
+        (&room_unit, &ports[2]),
+    ];
+    assert_eq!(devices, expected);
     assert_eq!(network[1]["points"][0]["register"], 30001);
+    // Over BACnet too, behind the router.
+    assert_eq!(network[2]["device_number"], 1002);
+    assert_eq!(network[2]["points"][0]["object_type"], "analog-input");
     assert_eq!(client.state()["silent"], json!([]));
 }
 
@@ -434,7 +446,11 @@ fn the_exported_addresses_are_those_that_the_program_prints() {
     let one = |device: &str, format: &str| json!({ "type": "export-addresses", "device": device, "format": format });
     let csv = export(one("room-unit-1", "csv")).expect("a file");
     let printed = printed_addresses("csv");
-    let of_device = printed.lines().filter(|it| !it.starts_with("ahu-1,"));
+    // Only that for Modbus TCP, which is what the BMS can use.
+    let of_device = printed.lines().filter(|it| {
+        let is_other = it.starts_with("ahu-1,") || it.contains(",bacnet-ip,");
+        !is_other
+    });
     assert_eq!(
         csv.lines().collect::<Vec<_>>(),
         of_device.collect::<Vec<_>>()
@@ -1079,7 +1095,7 @@ impl Serve {
             .arg("serve")
             .arg(one_room())
             // Another building may run on this computer.
-            .args(["--modbus-port", "0"])
+            .args(["--modbus-port", "0", "--bacnet-port", "0"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -443,6 +443,7 @@
       }
     ]
   },
+  "protocol": "modbus-tcp",
   "points": [
     { "sensor": { "id": "district-supply" } },
     { "sensor": { "id": "district-return" } },

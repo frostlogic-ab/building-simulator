@@ -29,7 +29,9 @@ pub(super) fn servers(devices: &[Device], lists: &[AddressList]) -> Vec<Server> 
         let mut own = lists.iter().filter(|it| it.own_server);
         let own = own.find(|it| it.device == *id);
         let mut others = lists.iter().filter(|it| !it.own_server);
-        own.is_some_and(|own| others.any(|it| (it.host, it.port) == (own.host, own.port)))
+        // The same number is another port in a protocol that does not use TCP.
+        let place = |it: &AddressList| (it.protocol, it.host, it.port);
+        own.is_some_and(|own| others.any(|it| place(it) == place(own)))
     };
     let servers = devices.iter().filter_map(|it| {
         let server = it.own_server.clone()?;
