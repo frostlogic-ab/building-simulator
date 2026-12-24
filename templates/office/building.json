@@ -1,0 +1,29 @@
+{
+  "format_version": 1,
+  "name": "Office",
+  "description": "A Swedish office in Stockholm. So far the second floor, with an open office, a meeting room, a quiet room and a server room, and the plant room in the basement. An air handling unit and radiators warm it with heat from the district heating network.",
+  "start": "2026-01-12T00:00:00",
+  "random_seed": 1,
+  "location": {
+    "latitude_deg": 59.33,
+    "longitude_deg": 18.07,
+    "utc_offset_h": 1,
+    "source": "Stockholm"
+  },
+  "settings": {
+    "outdoor-temperature": {
+      "value": -10,
+      "unit": "°C",
+      "source": "As in buildings/one-room. Used only when the weather is taken away"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C",
+      "source": "Boverket and SMHI, winter design temperatures 1991–2020, Stockholm, 1 day"
+    }
+  },
+  "weather": {
+    "year": "stockholm-2019",
+    "from": "2019-01-14"
+  }
+}

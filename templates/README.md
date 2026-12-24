@@ -1,0 +1,72 @@
+# Templates
+
+A template is a complete, ready-made building that you copy. The template itself never changes when you change your copy.
+
+| Folder | Building |
+|---|---|
+| `office/` | A Swedish office in Stockholm. So far floor 2 and the plant room in the basement |
+
+**A template is data only.** The core, the BMS and the app contain nothing that is special to an office or any other template. What a new template needs goes into the shared library in `equipment/`, where every building can use it.
+
+## What a template contains
+
+A template is a building folder like those in `buildings/`, with the same files.
+
+| Part | Content | Files |
+|---|---|---|
+| **Building** | Rooms, walls and windows | `building.json`, `rooms.json`, `constructions.json` |
+| **Equipment** | Which units, their size, settings and place | `equipment.json` |
+| **Connections** | Ducts and pipes | `connections.json` |
+| **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
+| **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment | `rooms.json`: `in_use` and `settings` |
+| **Weather** | The place, and the year of real weather | `building.json`: `location` and `weather` |
+
+These parts are not there yet: cables, the options you choose at the start (`template.json`), a saved moment for each season, camera paths and tours.
+
+The setpoint of a room is in its room unit, in `equipment.json`. The BMS reads it from there.
+
+## How to make one
+
+1. **Describe the building.** Copy the folder that is most like it, and change `building.json`, `rooms.json` and `constructions.json`. The JSON Schemas are in `buildings/schema/`.
+2. **Add equipment and connect it,** in `equipment.json` and `connections.json`. Size it for the coldest day, −13.3 °C in Stockholm. Give each number a `source`, and begin it with "Assumption" when it is one.
+3. **Check it** until this prints "ok":
+
+   ```
+   cargo run -p bsim-core -- check templates/NAME
+   ```
+
+4. **Write the device list of the BMS:**
+
+   ```
+   cargo run -p bsim-core -- addresses templates/NAME --out templates/NAME/bms/devices
+   ```
+
+5. **Set up the BMS** in `bms/`: `project.json`, `control.json`, `alarms.json` and `trends.json`. `bms/src/config.rs` says what they contain. To see that it reaches every device, run these two at the same time. The first one waits for a key of at least 32 letters or digits on standard input:
+
+   ```
+   cargo run -p bsim-core -- serve templates/NAME
+   cargo run -p bsim-bms -- list templates/NAME/bms
+   ```
+
+6. **Test it.** `core/tests/office.rs` and `bms/tests/office.rs` show what to test: every room reaches its setpoint on the coldest day, the heat adds up, each room gets its air, and the device list is right.
+
+## When you change one
+
+- **Add new equipment last** in `equipment.json`. The network ports follow the order there, so the others then keep theirs.
+- **Write the device list again** (step 4) after every change to the equipment. A test fails when it is out of date.
+- **Ducts share the pressure of the fans.** When you add or resize one, the air to every room changes. `cargo test -p bsim-core --test office -- --nocapture` prints how much each room gets and what it is planned for.
+- **To shut off the heating of one floor,** give it valves of its own, as `floor-2-supply-valve` and `floor-2-return-valve` in the office.
+
+## The office
+
+| Room | Size | Heated to |
+|---|---|---|
+| Open office 2 | 14 × 12 m | 21 °C |
+| Meeting room | 6 × 12 m | 21 °C |
+| Quiet room | 5 × 12 m | 21 °C |
+| Server room | 5 × 12 m | Not controlled |
+| District heating room, in the basement | 9 × 12 m | 15 °C |
+
+- **The names and sizes** are from the linked design (`js/sim.js`), and the design values from section 4 of the spec.
+- **The server room** has only the heat of its servers, 480 W, until its cooling comes in slice 6. With the 6.2 kW of the design it would get far too hot before that.
+- **Floors that are not described yet** count as equally warm: nothing passes through the slabs above and below floor 2.
