@@ -188,6 +188,11 @@ export type Request = {
   number: number
   time_ms: number
   device: string
+  /**
+   * Where it came from, for example `127.0.0.1:50354`. The device knows the BMS by
+   * this address. It is left out when there was no connection.
+   */
+  from?: string
   action: Action
   table: Table
   /** The first register, from 0 in each table. */

@@ -334,8 +334,10 @@ fn a_client_sees_the_last_requests_on_the_network() {
     let requests = client.state["requests"].as_array().expect("a list");
     // Two for the room, and for the unit one of each table and one behind a gap.
     assert_eq!(requests.len(), 5);
+    // The device knows the BMS by this address, and so does whoever looks at the device.
+    let from = it.room.state().client.expect("a connection").to_string();
     let expected = json!({
-        "number": 1, "time_ms": START_MS, "device": "room", "action": "read",
+        "number": 1, "time_ms": START_MS, "device": "room", "from": from, "action": "read",
         "table": "input", "address": ROOM, "count": 1, "registers": [210],
     });
     assert_eq!(requests[0], expected);

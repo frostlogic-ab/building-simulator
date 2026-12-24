@@ -1,5 +1,5 @@
 import type { Model, PointId, ServerMessage } from '../../shared/api'
-import { firstMoment, nextMoment, type Building } from './building'
+import { firstMoment, nextMoment, withBms, type Building } from './building'
 import { Commands } from './commands'
 import { Smoothing } from './smoothing'
 
@@ -18,6 +18,8 @@ export class Store {
   #smoothing = new Smoothing()
   #model: Model | undefined
   #building: Building | undefined
+  /** The addresses that the BMS has written from. */
+  #bms: ReadonlySet<string> = new Set()
   #status: Status = 'starting'
   readonly #listeners = new Set<() => void>()
 
@@ -49,6 +51,20 @@ export class Store {
     this.#tell()
   }
 
+  /**
+   * The BMS says that it writes from `addresses`. That can come after the core has told of a write,
+   * so it also counts for what is in the activity list already.
+   */
+  knowBms(addresses: ReadonlySet<string>): void {
+    if (addresses.size === this.#bms.size) return
+    this.#bms = new Set(addresses)
+    if (!this.#building) return
+    const activity = withBms(this.#building.activity, this.#bms)
+    if (activity === this.#building.activity) return
+    this.#building = { ...this.#building, activity }
+    this.#tell()
+  }
+
   /** Takes in a message of the core that came at the time `now`. */
   receive(message: ServerMessage, now: number): void {
     switch (message.type) {
@@ -64,6 +80,10 @@ export class Store {
         if (this.#building) this.#building = nextMoment(this.#building, message)
         else if (this.#model) this.#building = firstMoment(this.#model, message)
         else throw new Error('The core sent a state before the model')
+        this.#building = {
+          ...this.#building,
+          activity: withBms(this.#building.activity, this.#bms),
+        }
         this.#smoothing.update(this.#building, now)
         this.#status = 'running'
         this.#tell()

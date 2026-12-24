@@ -124,6 +124,30 @@ function knownBy(feed: BmsFeed) {
 }
 
 describe('the feed', () => {
+  it('keeps where the requests of the BMS came from, also after a restart', () => {
+    const from = (address?: string) =>
+      state({
+        requests: [
+          {
+            number: 1,
+            time_ms: START,
+            device: 'ahu-1',
+            ...(address && { from: address }),
+            action: 'read',
+            table: 'input',
+            address: 0,
+            count: 1,
+          },
+        ],
+      })
+    const { feed } = runningFeed(from('127.0.0.1:50354'), from('127.0.0.1:50354'), from())
+    feed.starting()
+    for (const message of [{ type: 'project' as const, ...project }, from('127.0.0.1:50360')]) {
+      feed.receive(message)
+    }
+    expect([...feed.addresses]).toEqual(['127.0.0.1:50354', '127.0.0.1:50360'])
+  })
+
   it('starts with nothing, and keeps what does not change', () => {
     expect(new BmsFeed()).toMatchObject({ status: 'starting', known: undefined, openAlarms: 0 })
     const { feed } = runningFeed(

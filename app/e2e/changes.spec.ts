@@ -49,9 +49,7 @@ async function activity(): Promise<string[]> {
   const items = await panel().locator('.activity li').all()
   return Promise.all(
     items.map(async (item) => {
-      const [time, what, change, who] = await item
-        .locator('span, b, small')
-        .evaluateAll((parts) => parts.map((it) => it.textContent))
+      const [time, what, change, who] = await item.locator('span, b, small').allTextContents()
       expect(time).toMatch(/^\d\d:\d\d$/)
       return [who, what, change].join(' | ')
     }),
@@ -63,16 +61,12 @@ async function drag(input: Locator, value: number): Promise<void> {
   await input.scrollIntoViewIfNeeded()
   const box = await input.boundingBox()
   if (!box) throw new Error('The slider cannot be seen')
-  const [now, min, max] = await input.evaluate((it: HTMLInputElement) => [
-    it.valueAsNumber,
-    Number(it.min),
-    Number(it.max),
-  ])
+  const now = Number(await input.inputValue())
+  const min = Number(await input.getAttribute('min'))
+  const max = Number(await input.getAttribute('max'))
   const thumb = 14
-  const at = (number = NaN) =>
-    box.x +
-    thumb / 2 +
-    ((number - (min ?? NaN)) / ((max ?? NaN) - (min ?? NaN))) * (box.width - thumb)
+  const at = (number: number) =>
+    box.x + thumb / 2 + ((number - min) / (max - min)) * (box.width - thumb)
   const y = box.y + box.height / 2
   await page.mouse.move(at(now), y)
   await page.mouse.down()
