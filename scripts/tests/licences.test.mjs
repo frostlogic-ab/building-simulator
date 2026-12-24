@@ -15,9 +15,13 @@ function run(t, script, files, ...options) {
     mkdirSync(dirname(join(folder, name)), { recursive: true })
     writeFileSync(join(folder, name), content)
   }
-  const result = spawnSync(process.execPath, [join(import.meta.dirname, '..', script), folder, ...options], {
-    encoding: 'utf8',
-  })
+  const result = spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, '..', script), folder, ...options],
+    {
+      encoding: 'utf8',
+    },
+  )
   return { status: result.status, output: result.stdout + result.stderr }
 }
 

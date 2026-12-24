@@ -75,7 +75,9 @@ if (options.json) {
   })
   console.log(JSON.stringify(list))
 } else {
-  console.log(`npm packages that ship with an accepted licence: ${shipped.size} of ${shipped.size}.`)
+  console.log(
+    `npm packages that ship with an accepted licence: ${shipped.size} of ${shipped.size}.`,
+  )
 }
 
 /** The `allow` list in deny.toml. */
