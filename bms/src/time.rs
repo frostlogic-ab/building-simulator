@@ -251,7 +251,7 @@ fn in_utc(time: SystemTime, offset: i32) -> SystemTime {
 
 /// Since 1970. Part of a millisecond counts as a whole one, so that the BMS is
 /// never told a time before the one it asked for.
-fn to_milliseconds(time: SystemTime) -> i64 {
+pub(crate) fn to_milliseconds(time: SystemTime) -> i64 {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(after) => {
             let milliseconds = after.as_nanos().div_ceil(1_000_000);
@@ -265,7 +265,7 @@ fn to_milliseconds(time: SystemTime) -> i64 {
 }
 
 /// `None` when the computer cannot count that far.
-fn from_milliseconds(milliseconds: i64) -> Option<SystemTime> {
+pub(crate) fn from_milliseconds(milliseconds: i64) -> Option<SystemTime> {
     let distance = Duration::from_millis(milliseconds.unsigned_abs());
     if milliseconds < 0 {
         SystemTime::UNIX_EPOCH.checked_sub(distance)

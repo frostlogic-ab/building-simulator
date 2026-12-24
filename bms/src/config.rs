@@ -5,10 +5,13 @@
 //! | `project.json` | The name, and how often devices are read |
 //! | `devices/*.json` | The address list of each device, as `bsim-core addresses --out` writes it |
 //! | `control.json` | The schedule, and how the supply air is adjusted. Without it, the BMS only reads |
+//! | `alarms.json` | Which points raise an alarm, and when. Without it, only a silent device does |
+//! | `trends.json` | Which points are stored, and how often. Without it, none are |
 //!
 //! The devices are in the order of their file names. `control.json` can be changed
-//! while the BMS runs: see [`ControlFile`].
+//! while the BMS runs: see [`ControlFile`]. The others are read at the start.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
@@ -16,8 +19,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::schedule::Schedule;
 
@@ -27,6 +31,8 @@ pub const FORMAT_VERSION: u32 = 1;
 const PROJECT: &str = "project.json";
 const DEVICES: &str = "devices";
 const CONTROL: &str = "control.json";
+const ALARMS: &str = "alarms.json";
+const TRENDS: &str = "trends.json";
 
 /// All that the BMS is told about the building.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +40,8 @@ pub struct Project {
     pub name: String,
     pub poll: Poll,
     pub devices: Vec<Device>,
+    pub alarms: Vec<AlarmSettings>,
+    pub trends: Option<TrendSettings>,
 }
 
 /// How devices are read.
@@ -95,7 +103,7 @@ pub struct Point {
     pub max: f64,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Protocol {
     ModbusTcp,
@@ -109,7 +117,9 @@ pub enum Access {
 }
 
 /// A table of Modbus registers. Each has addresses of its own.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum Table {
     Input,
@@ -169,11 +179,100 @@ pub struct Limits {
 }
 
 /// A point of a device, written as `ahu-1/auto`.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
-#[serde(try_from = "String")]
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct PointId {
     pub device: String,
     pub point: String,
+}
+
+/// Something that raises an alarm.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlarmSettings {
+    pub id: String,
+    /// What a person reads in the alarm list.
+    pub text: String,
+    pub priority: Priority,
+    pub condition: Condition,
+}
+
+/// How much an alarm matters.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Priority {
+    High,
+    Low,
+}
+
+/// When there is an alarm.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Condition {
+    /// A number stays out of its limits.
+    Limits {
+        point: PointId,
+        below: f64,
+        above: f64,
+        /// How long it must be outside before there is an alarm, and inside before
+        /// it is over.
+        delay: Duration,
+    },
+    /// A device says so with a switch.
+    Device {
+        point: PointId,
+        /// The switch that tells the device that a person has seen the alarm.
+        acknowledge: Option<PointId>,
+    },
+}
+
+/// Which points are stored.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrendSettings {
+    /// From one stored value to the next.
+    pub interval: Duration,
+    /// How long values are kept.
+    pub keep: Duration,
+    pub points: Vec<PointId>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AlarmsInFile {
+    format_version: u32,
+    #[serde(default)]
+    limits: Vec<LimitsInFile>,
+    #[serde(default)]
+    devices: Vec<DeviceAlarmInFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LimitsInFile {
+    id: String,
+    text: String,
+    priority: Priority,
+    point: PointId,
+    below: Option<f64>,
+    above: Option<f64>,
+    delay_s: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceAlarmInFile {
+    id: String,
+    text: String,
+    priority: Priority,
+    point: PointId,
+    acknowledge: Option<PointId>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TrendsInFile {
+    format_version: u32,
+    interval_s: f64,
+    keep_days: u32,
+    points: Vec<PointId>,
 }
 
 #[derive(Deserialize)]
@@ -219,6 +318,25 @@ impl TryFrom<String> for PointId {
                 "{text:?} is not a device and a point, such as \"ahu-1/auto\""
             )),
         }
+    }
+}
+
+impl From<PointId> for String {
+    fn from(id: PointId) -> Self {
+        id.to_string()
+    }
+}
+
+impl JsonSchema for PointId {
+    fn schema_name() -> Cow<'static, str> {
+        "PointId".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "A point of a device, for example \"ahu-1/supply-air\".",
+            "type": "string",
+        })
     }
 }
 
@@ -274,10 +392,14 @@ impl Project {
             check_device(&device, &devices).map_err(|text| Problem { file, text })?;
             devices.push(device);
         }
+        let alarms = read_if_any(&folder.join(ALARMS), |it| check_alarms(it, &devices))?;
+        let trends = read_if_any(&folder.join(TRENDS), |it| check_trends(it, &devices))?;
         Ok(Self {
             name: project.name,
             poll,
             devices,
+            alarms: alarms.unwrap_or_default(),
+            trends,
         })
     }
 }
@@ -315,6 +437,24 @@ impl ControlFile {
             text,
         }))
     }
+
+    /// Writes another schedule to the file, and leaves the rest of it as it is.
+    /// [`Self::changed`] then finds it.
+    ///
+    /// # Errors
+    /// Why it could not be done. Then the file is as it was.
+    pub fn set_schedule(&self, schedule: &Schedule) -> Result<(), String> {
+        let mut control: serde_json::Value = parse(&read_text(&self.file)?)?;
+        let old = control.get_mut("schedule");
+        let old = old.ok_or("the file has no schedule")?;
+        *old = serde_json::to_value(schedule).map_err(|it| it.to_string())?;
+        let mut text = serde_json::to_string_pretty(&control).map_err(|it| it.to_string())?;
+        text.push('\n');
+        // Nobody may ever see half a file, also when the computer stops now.
+        let new = self.file.with_extension("json.new");
+        let written = fs::write(&new, text).and_then(|()| fs::rename(&new, &self.file));
+        written.map_err(|it| format!("cannot write it: {it}"))
+    }
 }
 
 fn device_files(folder: &Path) -> Result<Vec<PathBuf>, Problem> {
@@ -337,6 +477,21 @@ fn read<T: DeserializeOwned>(file: &Path) -> Result<T, Problem> {
         file: file.to_owned(),
         text,
     })
+}
+
+/// `None` when there is no such file.
+fn read_if_any<T: DeserializeOwned, U>(
+    file: &Path,
+    check: impl FnOnce(T) -> Result<U, String>,
+) -> Result<Option<U>, Problem> {
+    if !file.exists() {
+        return Ok(None);
+    }
+    let checked = check(read(file)?).map_err(|text| Problem {
+        file: file.to_owned(),
+        text,
+    })?;
+    Ok(Some(checked))
 }
 
 fn read_text(file: &Path) -> Result<String, String> {
@@ -423,25 +578,123 @@ fn check_device(device: &Device, others: &[Device]) -> Result<(), String> {
     Ok(())
 }
 
+/// The point `id`, if it is as it has to be.
+fn find<'a>(
+    devices: &'a [Device],
+    id: &PointId,
+    kind: Kind,
+    access: Access,
+) -> Result<&'a Point, String> {
+    let device = devices.iter().find(|it| it.id == id.device);
+    let point = device.and_then(|device| device.points.iter().find(|it| it.id == id.point));
+    let problem = match point {
+        None => "there is no such point",
+        Some(point) if point.kind != kind => match kind {
+            Kind::Number => "it must be a number, not a switch",
+            Kind::Switch => "it must be a switch, not a number",
+        },
+        Some(point) if access == Access::ReadWrite && point.access == Access::Read => {
+            "it can only be read"
+        }
+        Some(point) => return Ok(point),
+    };
+    Err(format!("{id}: {problem}"))
+}
+
+fn check_alarms(alarms: AlarmsInFile, devices: &[Device]) -> Result<Vec<AlarmSettings>, String> {
+    check_format(alarms.format_version)?;
+    let mut checked: Vec<AlarmSettings> = Vec::new();
+    for it in alarms.limits {
+        let wrong = |problem: String| format!("limits: {}: {problem}", it.id);
+        find(devices, &it.point, Kind::Number, Access::Read).map_err(wrong)?;
+        if it.below.is_none() && it.above.is_none() {
+            return Err(wrong("it needs below, above or both".to_owned()));
+        }
+        let below = it.below.unwrap_or(f64::NEG_INFINITY);
+        let above = it.above.unwrap_or(f64::INFINITY);
+        if below >= above {
+            return Err(wrong("below must be less than above".to_owned()));
+        }
+        let delay = Duration::try_from_secs_f64(it.delay_s);
+        let delay = delay.map_err(|_| wrong("delay_s: must not be less than 0".to_owned()))?;
+        checked.push(AlarmSettings {
+            id: it.id,
+            text: it.text,
+            priority: it.priority,
+            condition: Condition::Limits {
+                point: it.point,
+                below,
+                above,
+                delay,
+            },
+        });
+    }
+    for it in alarms.devices {
+        let wrong = |problem: String| format!("devices: {}: {problem}", it.id);
+        find(devices, &it.point, Kind::Switch, Access::Read).map_err(wrong)?;
+        if let Some(acknowledge) = &it.acknowledge {
+            find(devices, acknowledge, Kind::Switch, Access::ReadWrite).map_err(wrong)?;
+        }
+        checked.push(AlarmSettings {
+            id: it.id,
+            text: it.text,
+            priority: it.priority,
+            condition: Condition::Device {
+                point: it.point,
+                acknowledge: it.acknowledge,
+            },
+        });
+    }
+    let mut ids = BTreeSet::new();
+    for AlarmSettings { id, .. } in &checked {
+        // The BMS makes ids with a slash itself, for silent devices.
+        if id.is_empty() || id.contains('/') {
+            return Err(format!("{id:?}: an id needs text, and no \"/\""));
+        }
+        if !ids.insert(id) {
+            return Err(format!("{id}: there are two alarms with this id"));
+        }
+    }
+    Ok(checked)
+}
+
+fn check_trends(trends: TrendsInFile, devices: &[Device]) -> Result<TrendSettings, String> {
+    const LEAST_DAYS: u32 = 30;
+
+    check_format(trends.format_version)?;
+    if trends.keep_days < LEAST_DAYS {
+        return Err(format!("keep_days: must be at least {LEAST_DAYS}"));
+    }
+    let interval = time("interval_s", trends.interval_s)?;
+    if interval < Duration::from_secs(1) {
+        return Err("interval_s: must be at least 1".to_owned());
+    }
+    let mut points = BTreeSet::new();
+    for id in &trends.points {
+        let is_there = [Kind::Number, Kind::Switch]
+            .iter()
+            .any(|&kind| find(devices, id, kind, Access::Read).is_ok());
+        if !is_there {
+            return Err(format!("points: {id}: there is no such point"));
+        }
+        if !points.insert(id) {
+            return Err(format!("points: {id}: it is there twice"));
+        }
+    }
+    Ok(TrendSettings {
+        interval,
+        keep: Duration::from_secs(u64::from(trends.keep_days) * 24 * 3600),
+        points: trends.points,
+    })
+}
+
 /// Checks all that could go wrong later, when nobody looks at the file any more.
 fn check_control(control: ControlInFile, devices: &[Device]) -> Result<ControlSettings, String> {
     check_format(control.format_version)?;
     let it = control.supply_air;
     let point = |name: &str, id: &PointId, kind: Kind, access: Access| {
-        let device = devices.iter().find(|it| it.id == id.device);
-        let point = device.and_then(|device| device.points.iter().find(|it| it.id == id.point));
-        let problem = match point {
-            None => "there is no such point",
-            Some(point) if point.kind != kind => match kind {
-                Kind::Number => "it must be a number, not a switch",
-                Kind::Switch => "it must be a switch, not a number",
-            },
-            Some(point) if access == Access::ReadWrite && point.access == Access::Read => {
-                "it can only be read"
-            }
-            Some(point) => return Ok(point),
-        };
-        Err(format!("supply_air.{name}: {id}: {problem}"))
+        let point = find(devices, id, kind, access);
+        point.map_err(|problem| format!("supply_air.{name}: {problem}"))
     };
     point(
         "room_temperature",

@@ -18,6 +18,8 @@ garde = { version = "0.23", default-features = false, features = ["derive"] }
 # For the time zone of the computer. chrono would need its "clock" feature for that, which the
 # simulation would then get too.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+# "bundled" builds SQLite with it, so that every computer has the same version.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 schemars = { version = "1", features = ["chrono04"] }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a number must stay the same when a building is saved and loaded again.

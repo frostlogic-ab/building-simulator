@@ -5,14 +5,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::{Error, HandshakeError, Message, WebSocket, client};
 
 pub const INTERVAL: Duration = Duration::from_secs(10);
 pub const TRIES: u32 = 3;
@@ -235,6 +240,168 @@ pub fn switch(id: &str, table: &str, address: u16) -> Json {
     point["min"] = json!(0.0);
     point["max"] = json!(1.0);
     point
+}
+
+/// Writes a file to a project folder.
+pub fn write(folder: &Path, file: &str, content: &Json) {
+    fs::write(folder.join(file), content.to_string()).expect("a file");
+}
+
+/// The content of `alarms.json`.
+pub fn alarms(limits: &[Json], devices: &[Json]) -> Json {
+    json!({ "format_version": 1, "limits": limits, "devices": devices })
+}
+
+pub const KEY: &str = "a-key-for-tests-with-40-characters-in-it";
+pub const SUBPROTOCOL: &str = "building-simulator-bms";
+
+/// Longer than anything takes, also on a busy computer.
+pub const PATIENCE: Duration = Duration::from_secs(30);
+
+/// An app that is connected to the local API of the BMS.
+pub struct Client {
+    socket: WebSocket<TcpStream>,
+    requests: u32,
+    /// All that it was told in states, put together.
+    pub state: Json,
+}
+
+impl Client {
+    pub fn connect(port: u16) -> Self {
+        let offers = format!("{SUBPROTOCOL}, {KEY}");
+        Self::connect_with(port, &[("Sec-WebSocket-Protocol", &offers)])
+            .unwrap_or_else(|status| panic!("refused with {status}"))
+    }
+
+    /// Fails with the status when the server refuses.
+    pub fn connect_with(port: u16, headers: &[(&'static str, &str)]) -> Result<Self, StatusCode> {
+        let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("a connection");
+        stream.set_read_timeout(Some(PATIENCE)).expect("a time");
+        let address = format!("ws://127.0.0.1:{port}");
+        let mut request = address.into_client_request().expect("a request");
+        for (name, value) in headers {
+            let value = value.parse().expect("a header");
+            request.headers_mut().insert(*name, value);
+        }
+        match client(request, stream) {
+            Ok((socket, _)) => Ok(Self {
+                socket,
+                requests: 0,
+                state: json!({ "devices": {}, "points": {}, "requests": [] }),
+            }),
+            Err(HandshakeError::Failure(Error::Http(response))) => Err(response.status()),
+            Err(error) => panic!("no answer to the handshake: {error}"),
+        }
+    }
+
+    /// The next message. A state is also added to [`Self::state`].
+    pub fn next(&mut self) -> Json {
+        let message = self.socket.read().expect("a message");
+        let message = message.into_text().expect("text");
+        let message: Json = serde_json::from_str(&message).expect("JSON");
+        if message["type"] == "state" {
+            for (field, new) in message.as_object().expect("fields") {
+                match (&mut self.state[field], new) {
+                    (Json::Object(old), Json::Object(new)) if field != "control" => {
+                        old.extend(new.clone());
+                    }
+                    (Json::Array(old), Json::Array(new)) if field == "requests" => {
+                        old.extend(new.iter().cloned());
+                    }
+                    (old, new) => *old = new.clone(),
+                }
+            }
+        }
+        message
+    }
+
+    /// Reads on until `is_it` holds for all that is known.
+    pub fn wait_until(&mut self, what: &str, is_it: impl Fn(&Json) -> bool) {
+        let begun = Instant::now();
+        while !is_it(&self.state) {
+            let state = &self.state;
+            assert!(begun.elapsed() < PATIENCE, "never {what}: {state}");
+            self.next();
+        }
+    }
+
+    /// The alarm with this id, or `null`.
+    pub fn alarm(state: &Json, id: &str) -> Json {
+        let alarms = state["alarms"].as_array();
+        let mut alarms = alarms.into_iter().flatten();
+        alarms
+            .find(|it| it["id"] == id)
+            .cloned()
+            .unwrap_or(Json::Null)
+    }
+
+    pub fn send(&mut self, text: String) {
+        self.socket.send(Message::text(text)).expect("a connection");
+    }
+
+    /// Sends a command, and returns the answer, or why it was refused.
+    pub fn command(&mut self, command: &Json) -> Result<Json, String> {
+        self.requests += 1;
+        let id = self.requests;
+        self.send(json!({ "id": id, "command": command }).to_string());
+        loop {
+            let answer = self.next();
+            if answer["type"] == "state" || answer["type"] == "project" {
+                continue;
+            }
+            assert_eq!(answer["id"], id, "{answer}");
+            return match answer["reason"].as_str() {
+                None => Ok(answer),
+                Some(reason) => Err(reason.to_owned()),
+            };
+        }
+    }
+
+    /// Waits until the server ends the connection, and returns why it did.
+    pub fn end(&mut self) -> Option<String> {
+        loop {
+            match self.socket.read() {
+                Ok(Message::Close(frame)) => return frame.map(|it| it.reason.to_string()),
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+    }
+}
+
+/// `bsim-bms run --api`, which ends when it is dropped.
+pub struct Program {
+    pub child: Child,
+    pub port: u16,
+}
+
+impl Program {
+    pub fn start(folder: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_bsim-bms"))
+            .arg("run")
+            .arg(folder)
+            .arg("--api")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("bsim-bms should start");
+        let stdin = child.stdin.as_mut().expect("standard input");
+        writeln!(stdin, "{KEY}").expect("the key should be taken");
+        let stdout = child.stdout.take().expect("standard output");
+        let mut lines = BufReader::new(stdout).lines().map_while(Result::ok);
+        let port = lines.next().expect("a line").parse().expect("a port");
+        // It must always be able to print.
+        thread::spawn(move || lines.for_each(drop));
+        Self { child, port }
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        // It may have ended already.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 /// A project folder with these devices, which goes when it is dropped.

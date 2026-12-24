@@ -1,0 +1,17 @@
+{
+  "format_version": 1,
+  "interval_s": 60,
+  "keep_days": 30,
+  "points": [
+    "room-unit-1/room-temperature",
+    "room-unit-1/setpoint",
+    "ahu-1/outdoor-air",
+    "ahu-1/after-wheel",
+    "ahu-1/supply-air",
+    "ahu-1/supply-air-setpoint",
+    "ahu-1/extract-air",
+    "ahu-1/coil-return-water",
+    "ahu-1/heating-valve",
+    "ahu-1/air-flow"
+  ]
+}

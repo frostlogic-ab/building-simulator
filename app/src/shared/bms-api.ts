@@ -1,0 +1,297 @@
+// Made from bms/src/api/protocol.rs. Do not change it here. To write it again:
+// cargo run -p bsim-bms --example write_bms_api_types
+
+/** The client offers this subprotocol, and the key as a second one. */
+export const SUBPROTOCOL = 'building-simulator-bms'
+
+export type Action = 'read' | 'write'
+
+export type Alarm = {
+  id: string
+  text: string
+  priority: Priority
+  device: string
+  /** It is left out when the device does not answer. */
+  point?: PointId
+  state: AlarmState
+  /** When the BMS found the cause. */
+  since_ms: number
+  /** Why the device did not accept the acknowledge. The alarm is active again then. */
+  refusal?: string
+}
+
+export type AlarmState =
+  /** The cause is there, and nobody has acknowledged it. */
+  | 'active'
+  /** The cause is gone, and nobody has acknowledged it. */
+  | 'back-to-normal'
+  /** A person has seen it. It leaves the list when the cause is gone. */
+  | 'acknowledged'
+
+/** What a client sends: one command. */
+export type ClientMessage = {
+  /** Chosen by the client. The answer has the same one. */
+  id: number
+  command: Command
+}
+
+/** What a client can ask for. */
+export type Command =
+  /**
+   * Writes a setpoint at the next reading, for example that of the room. One that
+   * the BMS adjusts itself is refused.
+   */
+  | {
+    type: 'set-setpoint'
+    point: PointId
+    value: number
+  }
+  /**
+   * Replaces the whole week. It is stored in `control.json`, and counts from the
+   * next reading.
+   */
+  | {
+    type: 'set-schedule'
+    schedule: Schedule
+  }
+  /**
+   * A person has seen the alarm with this id. If its device wants to know, it is
+   * written there at the next reading.
+   */
+  | {
+    type: 'acknowledge'
+    alarm: string
+  }
+  /** Asks for the stored values of a point. The answer is a `trend`. */
+  | {
+    type: 'get-trend'
+    point: PointId
+    /** The first time. Without it, from the oldest value. */
+    from_ms?: number
+    /** The last time. Without it, to the newest value. */
+    to_ms?: number
+  }
+
+/** How the BMS holds a room at its temperature. */
+export type Control = {
+  schedule: Schedule
+  /** What the schedule says now. */
+  period: Period
+  room_temperature: PointId
+  /** What the room should be. This is the one to change. */
+  room_setpoint: PointId
+  unit_on: PointId
+  unit_running: PointId
+  /** What the BMS adjusts. */
+  supply_air_setpoint: PointId
+}
+
+export type Device = {
+  id: string
+  name: string
+  protocol: Protocol
+  /** For example `127.0.0.1:5021`. */
+  address: string
+  points: Point[]
+}
+
+export type DeviceState = {
+  contact: Quality
+  /** What went wrong at the last reading. */
+  problem?: string
+}
+
+/** The hours of one day. Each time is on a clock on the wall, from `00:00` to `24:00`. */
+export type Hours = {
+  /** When the unit starts, so that the room is ready in time. */
+  unit_start: string
+  /** When people come. */
+  start: string
+  /** When people leave, and the unit stops. */
+  end: string
+}
+
+/** What the building is used for at some time. */
+export type Period =
+  | 'open'
+  /** Nobody is there, and the unit is stopped. */
+  | 'closed'
+  /** Nobody is there yet, but the unit runs. */
+  | 'warm-up'
+
+export type Point = {
+  id: PointId
+  writable: boolean
+  /** What a number can be. A switch has none. */
+  range?: Range
+}
+
+/** A point of a device, for example "ahu-1/supply-air". */
+export type PointId = string
+
+export type PointState = {
+  /** If the value could be read lately. It is an old one when this is `silent`. */
+  contact: Quality
+  /** The last value that was read. It is left out when there never was one. */
+  value?: Value
+  /** When it was read. */
+  read_at_ms?: number
+  /**
+   * What the BMS wants it to be. The value differs while that is not written yet,
+   * or when someone else has changed it.
+   */
+  asked_for?: Value
+  /** Why the device did not accept what the BMS wants. */
+  refusal?: string
+}
+
+/** How much an alarm matters. */
+export type Priority = 'high' | 'low'
+
+/** The devices of the building, and what is stored. */
+export type Project = {
+  name: string
+  time_zone: TimeZone
+  /** From one reading to the next, in the time of the BMS. */
+  poll_interval_s: number
+  devices: Device[]
+  /** Left out when nothing is stored. */
+  trends?: Trends
+}
+
+export type Protocol = 'modbus-tcp'
+
+/** How much a value can be trusted. */
+export type Quality =
+  /** It could be read lately. */
+  | 'online'
+  /**
+   * It could not be read for the set number of tries. The value is old, if
+   * there is one.
+   */
+  | 'silent'
+  /** It has not been read yet, and not been tried often enough to be silent. */
+  | 'never-read'
+
+/** The unit of a number, and its limits. */
+export type Range = {
+  unit?: string
+  min: number
+  max: number
+  /** The smallest difference that the device can tell, for example 0.1. */
+  step: number
+}
+
+/** A request to a device, and its answer. */
+export type Request = {
+  /** Counts all requests, from 1. */
+  number: number
+  time_ms: number
+  device: string
+  action: Action
+  table: Table
+  /** The first register, from 0 in each table. */
+  address: number
+  /** How many registers. */
+  count: number
+  /**
+   * What the registers hold, as they were sent. It is left out when there was no
+   * good answer to a read.
+   */
+  registers?: number[]
+  /** Why it did not succeed. */
+  problem?: string
+}
+
+/** The hours of a week. A day that is left out is closed. */
+export type Schedule = {
+  monday?: Hours
+  tuesday?: Hours
+  wednesday?: Hours
+  thursday?: Hours
+  friday?: Hours
+  saturday?: Hours
+  sunday?: Hours
+}
+
+/** What the BMS sends. */
+export type ServerMessage =
+  /**
+   * What the BMS was told about the building. It is the first message, and is
+   * sent once.
+   */
+  | Project & {
+    type: 'project'
+  }
+  /**
+   * What the BMS knows now. The first one has everything, and the others what
+   * changed since the last one.
+   */
+  | State & {
+    type: 'state'
+  }
+  /** The command with this id was accepted. */
+  | {
+    type: 'accepted'
+    id: number
+  }
+  /** The command with this id was refused, and changed nothing. */
+  | {
+    type: 'refused'
+    id: number
+    reason: string
+  }
+  /**
+   * The stored values that the command with this id asked for, the oldest first.
+   * There are none for the time that a device was silent or the BMS was stopped.
+   */
+  | {
+    type: 'trend'
+    id: number
+    times_ms: number[]
+    /** One for each time. A switch is 0 or 1. */
+    values: number[]
+  }
+
+/** What the BMS knows after a reading or a command. */
+export type State = {
+  /** The time of the last reading. `null` before the first one. */
+  time_ms: number | null
+  /** The devices that changed. */
+  devices: Record<string, DeviceState>
+  /** The points that changed, each with all that is known about it. */
+  points: Record<string, PointState>
+  /**
+   * How the BMS runs the building, if that changed. Never there when it only
+   * reads.
+   */
+  control?: Control
+  /** The whole alarm list, the oldest first, if anything in it changed. */
+  alarms?: Alarm[]
+  /**
+   * The new requests on the network, the oldest first. Only the last 200 are
+   * kept, so at a high speed some are left out.
+   */
+  requests: Request[]
+}
+
+/** A table of Modbus registers. Each has addresses of its own. */
+export type Table = 'input' | 'holding'
+
+/** Where a time has to be shown to be the one on the wall of the building. */
+export type TimeZone =
+  /** In UTC. The time is that of a simulated building, which has no time zone. */
+  | 'utc'
+  /** In the time zone of this computer. The time is that of its clock. */
+  | 'computer'
+
+/** What is stored. */
+export type Trends = {
+  points: PointId[]
+  /** From one stored value to the next. */
+  interval_s: number
+  keep_days: number
+}
+
+/** A value in the unit of its point. */
+export type Value = number | boolean

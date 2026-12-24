@@ -4,21 +4,29 @@
 //! The BMS writes a value once, when its own decision changes. Someone else can
 //! change it after that, and then it stays until the BMS decides on another value.
 //! [`Point::difference`] shows it in the meantime.
+//!
+//! What the person at the BMS asks for is written every time, also when it is the
+//! same as before.
 
 use std::fmt;
 use std::time::SystemTime;
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::config::{self, Access, Kind, Project};
 
 /// A value in the unit of its point.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(untagged)]
 pub enum Value {
     Number(f64),
     Switch(bool),
 }
 
 /// How much a value can be trusted.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Quality {
     /// It could be read lately.
     Online,
@@ -67,6 +75,8 @@ struct Decision {
     /// Rounded to what the register can hold.
     value: Value,
     progress: Progress,
+    /// The device takes the value back by itself, so nobody expects it to stay.
+    is_momentary: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -150,22 +160,48 @@ impl Points {
     /// # Errors
     /// If the point cannot have this value. Then the last decision stands.
     pub fn decide(&mut self, device: &str, point: &str, value: Value) -> Result<(), CannotDecide> {
-        let mut devices = self.devices.iter_mut();
-        let device = devices.find(|it| it.config.id == device);
-        let mut points = device.ok_or(CannotDecide::NoSuchPoint)?.points.iter_mut();
-        let point = points.find(|it| it.config.id == point);
-        let point = point.ok_or(CannotDecide::NoSuchPoint)?;
-
+        let point = self.find(device, point)?;
         // The steps of a register are coarser than the calculations of the BMS.
         // A change too small for it is no change.
         let value = point.decode(point.encode(value)?);
         if point.asked_for() != Some(value) {
-            point.decision = Some(Decision {
-                value,
-                progress: Progress::Waiting,
-            });
+            point.ask(value, false);
         }
         Ok(())
+    }
+
+    /// Says what the person at the BMS wants a point to be. It is written at the
+    /// next poll, also if the BMS wanted the same before, because someone else may
+    /// have changed it since.
+    ///
+    /// # Errors
+    /// If the point cannot have this value. Then the last decision stands.
+    pub fn order(&mut self, device: &str, point: &str, value: Value) -> Result<(), CannotDecide> {
+        let point = self.find(device, point)?;
+        let value = point.decode(point.encode(value)?);
+        point.ask(value, false);
+        Ok(())
+    }
+
+    /// Turns on a switch that the device turns off again by itself, such as an
+    /// acknowledge. It is written once, at the next poll.
+    ///
+    /// # Errors
+    /// If the point is no switch that can be written.
+    pub fn press(&mut self, device: &str, point: &str) -> Result<(), CannotDecide> {
+        let point = self.find(device, point)?;
+        let on = Value::Switch(true);
+        point.encode(on)?;
+        point.ask(on, true);
+        Ok(())
+    }
+
+    fn find(&mut self, device: &str, point: &str) -> Result<&mut Point, CannotDecide> {
+        let mut devices = self.devices.iter_mut();
+        let device = devices.find(|it| it.config.id == device);
+        let mut points = device.ok_or(CannotDecide::NoSuchPoint)?.points.iter_mut();
+        let point = points.find(|it| it.config.id == point);
+        point.ok_or(CannotDecide::NoSuchPoint)
     }
 }
 
@@ -214,9 +250,10 @@ impl Point {
         self.last
     }
 
-    /// What the BMS wants, if it has decided anything.
+    /// What the BMS wants the point to stay at, if it has decided anything.
     pub fn asked_for(&self) -> Option<Value> {
-        self.decision.as_ref().map(|it| it.value)
+        let lasting = self.decision.as_ref().filter(|it| !it.is_momentary);
+        lasting.map(|it| it.value)
     }
 
     /// What the BMS wants, while the last value that was read is something else.
@@ -231,6 +268,14 @@ impl Point {
             Progress::Refused(why) => Some(why),
             _ => None,
         }
+    }
+
+    fn ask(&mut self, value: Value, is_momentary: bool) {
+        self.decision = Some(Decision {
+            value,
+            progress: Progress::Waiting,
+            is_momentary,
+        });
     }
 
     pub(crate) fn read(&mut self, register: u16, at: SystemTime) {

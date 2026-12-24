@@ -1,0 +1,272 @@
+//! Runs the building: reads the devices, looks for alarms, stores trends and
+//! decides, over and over, and does what the app asks for in between.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::pin::pin;
+use std::time::SystemTime;
+
+use tokio::select;
+
+use crate::alarms::Alarms;
+use crate::api::{Answer, Command, Look, Order, Requests};
+use crate::config::{ControlFile, ControlSettings, PointId, Problem, Project};
+use crate::control::Control;
+use crate::modbus_client::Poller;
+use crate::points::{Points, Value};
+use crate::schedule::Period;
+use crate::time::Clock;
+use crate::trends::Trends;
+
+/// All that the BMS knows and does.
+pub struct Bms {
+    project: Project,
+    file: ControlFile,
+    /// `None` when there is no `control.json`.
+    settings: Option<ControlSettings>,
+    period: Option<Period>,
+    poller: Poller,
+    control: Control,
+    alarms: Alarms,
+    trends: Option<Trends>,
+    /// The time of the last reading.
+    read: Option<SystemTime>,
+    told: BTreeMap<String, String>,
+}
+
+impl Bms {
+    /// For the `project` in `folder`. The first reading is due at `now`.
+    ///
+    /// # Errors
+    /// The first problem with its files.
+    pub fn new(folder: &Path, project: Project, now: SystemTime) -> Result<Self, Problem> {
+        let mut file = ControlFile::new(folder);
+        let settings = if file.exists() {
+            file.changed(&project).transpose()?
+        } else {
+            None
+        };
+        let trends = project.trends.as_ref();
+        let trends = trends.map(|settings| Trends::open(folder, settings));
+        let trends = trends.transpose().map_err(|text| Problem {
+            file: folder.to_owned(),
+            text,
+        })?;
+        Ok(Self {
+            poller: Poller::new(&project, now),
+            alarms: Alarms::new(&project),
+            project,
+            file,
+            settings,
+            period: None,
+            control: Control::default(),
+            trends,
+            read: None,
+            told: BTreeMap::new(),
+        })
+    }
+
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+
+    /// Without `control.json` it only reads.
+    pub fn is_in_control(&self) -> bool {
+        self.settings.is_some()
+    }
+
+    /// When the next reading is due.
+    pub fn next(&self) -> SystemTime {
+        self.poller.next()
+    }
+
+    /// Reads the devices and writes what was decided, and then decides again. A
+    /// clock on the wall shows `on_the_wall` at the time `now`.
+    pub async fn poll(&mut self, now: SystemTime, on_the_wall: SystemTime) {
+        self.poller.poll(now).await;
+        self.read = Some(now);
+        self.alarms.update(self.poller.points(), now);
+        // Before new decisions, because those are not written until the next poll.
+        self.tell_news();
+        if let Some(trends) = &mut self.trends {
+            let state = match trends.store(self.poller.points(), now) {
+                Ok(()) => "stored".to_owned(),
+                Err(problem) => format!("cannot be stored: {problem}"),
+            };
+            // Nobody needs to hear that it works, unless it did not before.
+            if state != "stored" || self.told.contains_key("trends") {
+                self.tell("trends", state);
+            }
+        }
+
+        if self.settings.is_some() || self.file.exists() {
+            self.read_settings();
+        }
+        if let Some(settings) = &self.settings {
+            let period = settings.schedule.at(on_the_wall);
+            self.period = Some(period);
+            let points = self.poller.points_mut();
+            self.control.run(settings, now, period, points);
+            self.tell("schedule", period.to_string());
+        }
+    }
+
+    /// Uses `control.json` if it has changed. With a problem in it, which is
+    /// printed, the last settings still count.
+    fn read_settings(&mut self) {
+        let is_first = self.settings.is_none();
+        match self.file.changed(&self.project) {
+            None => {}
+            Some(Ok(new)) => {
+                if !is_first {
+                    println!("control.json has changed, and counts from now on");
+                }
+                self.settings = Some(new);
+            }
+            Some(Err(problem)) => {
+                eprintln!("{problem}");
+                if !is_first {
+                    eprintln!("the last settings still count");
+                }
+            }
+        }
+    }
+
+    /// Does what a client of the local API asks for. Returns if that may have
+    /// changed what clients see.
+    pub fn answer(&mut self, order: Order) -> bool {
+        // The client may be gone, and that is fine.
+        match order {
+            Order::Look(answer) => {
+                drop(answer.send(crate::api::State::of(&self.look())));
+                false
+            }
+            Order::Do(command, answer) => {
+                drop(answer.send(self.carry_out(*command)));
+                true
+            }
+        }
+    }
+
+    fn look(&self) -> Look<'_> {
+        Look {
+            read: self.read,
+            poller: &self.poller,
+            alarms: self.alarms.list(),
+            control: self.settings.as_ref().zip(self.period),
+        }
+    }
+
+    /// The error says why it was refused. Then nothing has changed.
+    fn carry_out(&mut self, command: Command) -> Result<Answer, String> {
+        match command {
+            Command::SetSetpoint { point, value } => {
+                let own = self.settings.as_ref();
+                if own.is_some_and(|it| it.supply_air.supply_air_setpoint == point) {
+                    return Err(format!("{point}: the BMS adjusts this one itself"));
+                }
+                let PointId { device, point: id } = &point;
+                let points = self.poller.points_mut();
+                let ordered = points.order(device, id, Value::Number(value));
+                ordered.map_err(|why| format!("{point}: {why}"))?;
+            }
+            Command::SetSchedule { schedule } => {
+                if self.settings.is_none() {
+                    return Err("there is no control.json, so there is no schedule".to_owned());
+                }
+                let set = self.file.set_schedule(&schedule);
+                set.map_err(|why| format!("control.json: {why}"))?;
+                self.read_settings();
+            }
+            Command::Acknowledge { alarm } => {
+                let points = self.poller.points_mut();
+                self.alarms.acknowledge(&alarm, points)?;
+            }
+            Command::GetTrend {
+                point,
+                from_ms,
+                to_ms,
+            } => {
+                let trends = self.trends.as_ref();
+                let trends = trends.ok_or("there is no trends.json, so nothing is stored")?;
+                let from = from_ms.unwrap_or(i64::MIN);
+                let to = to_ms.unwrap_or(i64::MAX);
+                return trends.read(&point, from, to).map(Answer::Trend);
+            }
+        }
+        Ok(Answer::Done)
+    }
+
+    /// Prints what has changed since the last time, one line for each device, point
+    /// or alarm.
+    fn tell_news(&mut self) {
+        let alarms = self.alarms.list();
+        let current: BTreeSet<_> = alarms.iter().map(|it| format!("alarm {}", it.id)).collect();
+        let was_told = self.told.keys().filter(|it| it.starts_with("alarm "));
+        let over: Vec<_> = was_told
+            .filter(|it| !current.contains(*it))
+            .cloned()
+            .collect();
+        let mut news = news(self.poller.points());
+        news.extend(over.into_iter().map(|it| (it, "over".to_owned())));
+        let alarms = alarms.iter();
+        news.extend(alarms.map(|it| (format!("alarm {}", it.id), it.to_string())));
+        for (what, state) in news {
+            self.tell(&what, state);
+        }
+    }
+
+    /// Prints a line about `what`, if it is not what was told the last time.
+    fn tell(&mut self, what: &str, state: String) {
+        if self.told.get(what) != Some(&state) {
+            println!("{what}: {state}");
+            self.told.insert(what.to_owned(), state);
+        }
+    }
+}
+
+/// The state of each device, and of each point that the BMS has decided on.
+fn news(points: &Points) -> Vec<(String, String)> {
+    let mut news = Vec::new();
+    for device in points.devices() {
+        let id = &device.config().id;
+        news.push((id.clone(), device.to_string()));
+        for point in device.points().iter().filter(|it| it.asked_for().is_some()) {
+            let state = match point.difference() {
+                Some(_) => point.to_string(),
+                None => "as asked for".to_owned(),
+            };
+            news.push((format!("{id}/{}", point.config().id), state));
+        }
+    }
+    news
+}
+
+/// Runs the building with the time of `clock`. It never ends.
+pub async fn run(bms: &mut Bms, clock: &mut Clock, requests: &mut Requests) {
+    let mut time_from = String::new();
+    loop {
+        let now = {
+            // The same wait goes on after a request, because the building may have
+            // been told already that the BMS waits.
+            let mut wait = pin!(clock.wait_until(bms.next()));
+            loop {
+                select! {
+                    now = &mut wait => break now,
+                    Some(order) = requests.next() => {
+                        if bms.answer(order) {
+                            requests.tell_change();
+                        }
+                    }
+                }
+            }
+        };
+        let from = clock.to_string();
+        if from != time_from {
+            println!("time: {from}");
+            time_from = from;
+        }
+        bms.poll(now, clock.on_the_wall(now)).await;
+        requests.tell_change();
+    }
+}

@@ -1,0 +1,438 @@
+//! The messages between the BMS and a client, as JSON. This is the one definition
+//! of them: [`super::typescript`] makes the types of the app from it.
+//!
+//! After the handshake the BMS sends one [`ServerMessage::Project`], and then a
+//! [`ServerMessage::State`] after each reading, but at most 20 times a second. The
+//! client sends a [`ClientMessage`] whenever it wants, and gets one answer to each.
+//!
+//! Every time is in milliseconds since 1970, in the time of the BMS. [`TimeZone`]
+//! says how to show it.
+
+use std::collections::BTreeMap;
+use std::time::SystemTime;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::alarms;
+use crate::config::{self, Access, ControlSettings, Kind, PointId, Priority, Protocol, Table};
+use crate::modbus_client::{self, Asked, Poller};
+use crate::points::{Quality, Value};
+use crate::schedule::{Period, Schedule};
+use crate::time::to_milliseconds;
+
+/// What a client sends: one command.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+pub struct ClientMessage {
+    /// Chosen by the client. The answer has the same one.
+    pub id: u32,
+    pub command: Command,
+}
+
+/// What a client can ask for.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Command {
+    /// Writes a setpoint at the next reading, for example that of the room. One that
+    /// the BMS adjusts itself is refused.
+    SetSetpoint { point: PointId, value: f64 },
+    /// Replaces the whole week. It is stored in `control.json`, and counts from the
+    /// next reading.
+    SetSchedule { schedule: Schedule },
+    /// A person has seen the alarm with this id. If its device wants to know, it is
+    /// written there at the next reading.
+    Acknowledge { alarm: String },
+    /// Asks for the stored values of a point. The answer is a `trend`.
+    GetTrend {
+        point: PointId,
+        /// The first time. Without it, from the oldest value.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from_ms: Option<i64>,
+        /// The last time. Without it, to the newest value.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to_ms: Option<i64>,
+    },
+}
+
+/// What the BMS sends.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum ServerMessage {
+    /// What the BMS was told about the building. It is the first message, and is
+    /// sent once.
+    Project(Box<Project>),
+    /// What the BMS knows now. The first one has everything, and the others what
+    /// changed since the last one.
+    State(Box<State>),
+    /// The command with this id was accepted.
+    Accepted { id: u32 },
+    /// The command with this id was refused, and changed nothing.
+    Refused { id: u32, reason: String },
+    /// The stored values that the command with this id asked for, the oldest first.
+    /// There are none for the time that a device was silent or the BMS was stopped.
+    Trend {
+        id: u32,
+        times_ms: Vec<i64>,
+        /// One for each time. A switch is 0 or 1.
+        values: Vec<f64>,
+    },
+}
+
+/// The devices of the building, and what is stored.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Project {
+    pub name: String,
+    pub time_zone: TimeZone,
+    /// From one reading to the next, in the time of the BMS.
+    pub poll_interval_s: f64,
+    pub devices: Vec<Device>,
+    /// Left out when nothing is stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trends: Option<Trends>,
+}
+
+/// Where a time has to be shown to be the one on the wall of the building.
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TimeZone {
+    /// In UTC. The time is that of a simulated building, which has no time zone.
+    Utc,
+    /// In the time zone of this computer. The time is that of its clock.
+    Computer,
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub protocol: Protocol,
+    /// For example `127.0.0.1:5021`.
+    pub address: String,
+    pub points: Vec<Point>,
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Point {
+    pub id: PointId,
+    pub writable: bool,
+    /// What a number can be. A switch has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<Range>,
+}
+
+/// The unit of a number, and its limits.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Range {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    pub min: f64,
+    pub max: f64,
+    /// The smallest difference that the device can tell, for example 0.1.
+    pub step: f64,
+}
+
+/// What is stored.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Trends {
+    pub points: Vec<PointId>,
+    /// From one stored value to the next.
+    pub interval_s: f64,
+    pub keep_days: f64,
+}
+
+/// What the BMS knows after a reading or a command.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct State {
+    /// The time of the last reading. `null` before the first one.
+    pub time_ms: Option<i64>,
+    /// The devices that changed.
+    pub devices: BTreeMap<String, DeviceState>,
+    /// The points that changed, each with all that is known about it.
+    pub points: BTreeMap<PointId, PointState>,
+    /// How the BMS runs the building, if that changed. Never there when it only
+    /// reads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control: Option<Control>,
+    /// The whole alarm list, the oldest first, if anything in it changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alarms: Option<Vec<Alarm>>,
+    /// The new requests on the network, the oldest first. Only the last 200 are
+    /// kept, so at a high speed some are left out.
+    pub requests: Vec<Request>,
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct DeviceState {
+    pub contact: Quality,
+    /// What went wrong at the last reading.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct PointState {
+    /// If the value could be read lately. It is an old one when this is `silent`.
+    pub contact: Quality,
+    /// The last value that was read. It is left out when there never was one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
+    /// When it was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<i64>,
+    /// What the BMS wants it to be. The value differs while that is not written yet,
+    /// or when someone else has changed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked_for: Option<Value>,
+    /// Why the device did not accept what the BMS wants.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+}
+
+/// How the BMS holds a room at its temperature.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Control {
+    pub schedule: Schedule,
+    /// What the schedule says now.
+    pub period: Period,
+    pub room_temperature: PointId,
+    /// What the room should be. This is the one to change.
+    pub room_setpoint: PointId,
+    pub unit_on: PointId,
+    pub unit_running: PointId,
+    /// What the BMS adjusts.
+    pub supply_air_setpoint: PointId,
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Alarm {
+    pub id: String,
+    pub text: String,
+    pub priority: Priority,
+    pub device: String,
+    /// It is left out when the device does not answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub point: Option<PointId>,
+    pub state: alarms::State,
+    /// When the BMS found the cause.
+    pub since_ms: i64,
+    /// Why the device did not accept the acknowledge. The alarm is active again then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+}
+
+/// A request to a device, and its answer.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Request {
+    /// Counts all requests, from 1.
+    pub number: u64,
+    pub time_ms: i64,
+    pub device: String,
+    pub action: Action,
+    pub table: Table,
+    /// The first register, from 0 in each table.
+    pub address: u16,
+    /// How many registers.
+    pub count: u16,
+    /// What the registers hold, as they were sent. It is left out when there was no
+    /// good answer to a read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub registers: Option<Vec<u16>>,
+    /// Why it did not succeed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Action {
+    Read,
+    Write,
+}
+
+/// What a [`State`] is made from.
+pub(crate) struct Look<'a> {
+    pub read: Option<SystemTime>,
+    pub poller: &'a Poller,
+    pub alarms: Vec<alarms::Alarm>,
+    pub control: Option<(&'a ControlSettings, Period)>,
+}
+
+impl Project {
+    pub fn new(project: &config::Project, time_zone: TimeZone) -> Self {
+        let trends = project.trends.as_ref().map(|it| Trends {
+            points: it.points.clone(),
+            interval_s: it.interval.as_secs_f64(),
+            keep_days: it.keep.as_secs_f64() / (24.0 * 3600.0),
+        });
+        Self {
+            name: project.name.clone(),
+            time_zone,
+            poll_interval_s: project.poll.interval.as_secs_f64(),
+            devices: project.devices.iter().map(Device::new).collect(),
+            trends,
+        }
+    }
+}
+
+impl Device {
+    fn new(device: &config::Device) -> Self {
+        let points = device.points.iter().map(|point| Point {
+            id: id(device, point),
+            writable: point.access == Access::ReadWrite,
+            range: (point.kind == Kind::Number).then(|| Range {
+                unit: point.unit.clone(),
+                min: point.min,
+                max: point.max,
+                step: point.scale,
+            }),
+        });
+        Self {
+            id: device.id.clone(),
+            name: device.name.clone(),
+            protocol: device.protocol,
+            address: device.address().to_string(),
+            points: points.collect(),
+        }
+    }
+}
+
+fn id(device: &config::Device, point: &config::Point) -> PointId {
+    PointId {
+        device: device.id.clone(),
+        point: point.id.clone(),
+    }
+}
+
+impl State {
+    /// All that the BMS knows.
+    pub(crate) fn of(look: &Look) -> Self {
+        let devices = look.poller.points().devices();
+        let states = devices.iter().map(|it| {
+            let state = DeviceState {
+                contact: it.quality(),
+                problem: it.problem().map(str::to_owned),
+            };
+            (it.config().id.clone(), state)
+        });
+        let points = devices.iter().flat_map(|device| {
+            let points = device.points().iter();
+            points.map(|it| {
+                let last = it.last();
+                let state = PointState {
+                    contact: it.quality(),
+                    value: last.map(|it| it.value),
+                    read_at_ms: last.map(|it| to_milliseconds(it.at)),
+                    asked_for: it.asked_for(),
+                    refusal: it.refusal().map(str::to_owned),
+                };
+                (id(device.config(), it.config()), state)
+            })
+        });
+        Self {
+            time_ms: look.read.map(to_milliseconds),
+            devices: states.collect(),
+            points: points.collect(),
+            control: look.control.map(|(settings, period)| {
+                let it = &settings.supply_air;
+                Control {
+                    schedule: settings.schedule.clone(),
+                    period,
+                    room_temperature: it.room_temperature.clone(),
+                    room_setpoint: it.room_setpoint.clone(),
+                    unit_on: it.unit_on.clone(),
+                    unit_running: it.unit_running.clone(),
+                    supply_air_setpoint: it.supply_air_setpoint.clone(),
+                }
+            }),
+            alarms: Some(look.alarms.iter().map(Alarm::new).collect()),
+            requests: look.poller.exchanges().map(Request::new).collect(),
+        }
+    }
+
+    /// What someone who knows `old` must be told to know this. Both have everything.
+    pub(crate) fn since(&self, old: &Self) -> Self {
+        fn changed<K: Clone + Ord, V: Clone + PartialEq>(
+            new: &BTreeMap<K, V>,
+            old: &BTreeMap<K, V>,
+        ) -> BTreeMap<K, V> {
+            let new = new.iter().filter(|(id, it)| old.get(id) != Some(it));
+            new.map(|(id, it)| (id.clone(), it.clone())).collect()
+        }
+        let told = old.requests.last().map_or(0, |it| it.number);
+        let requests = self.requests.iter().filter(|it| it.number > told);
+        Self {
+            time_ms: self.time_ms,
+            devices: changed(&self.devices, &old.devices),
+            points: changed(&self.points, &old.points),
+            control: self.control.clone().filter(|_| self.control != old.control),
+            alarms: self.alarms.clone().filter(|_| self.alarms != old.alarms),
+            requests: requests.cloned().collect(),
+        }
+    }
+}
+
+impl Alarm {
+    fn new(alarm: &alarms::Alarm) -> Self {
+        let alarms::Alarm {
+            id,
+            text,
+            priority,
+            device,
+            point,
+            state,
+            since,
+            refusal,
+        } = alarm.clone();
+        Self {
+            id,
+            text,
+            priority,
+            device,
+            point,
+            state,
+            since_ms: to_milliseconds(since),
+            refusal,
+        }
+    }
+}
+
+impl Request {
+    fn new(exchange: &modbus_client::Exchange) -> Self {
+        let modbus_client::Exchange {
+            number,
+            at,
+            device,
+            request,
+            answer,
+        } = exchange.clone();
+        let (registers, problem) = match answer {
+            Ok(registers) => (Some(registers), None),
+            Err(problem) => (None, Some(problem)),
+        };
+        let (action, table, address, count, registers) = match request {
+            Asked::Read {
+                table,
+                first,
+                count,
+            } => (Action::Read, table, first, count, registers),
+            Asked::Write { address, register } => (
+                Action::Write,
+                Table::Holding,
+                address,
+                1,
+                Some(vec![register]),
+            ),
+        };
+        Self {
+            number,
+            time_ms: to_milliseconds(at),
+            device,
+            action,
+            table,
+            address,
+            count,
+            registers,
+            problem,
+        }
+    }
+}

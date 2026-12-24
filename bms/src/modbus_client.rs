@@ -8,7 +8,11 @@
 //! A device gets one connection, which is kept. After a request without an answer
 //! it is closed, so that a late answer cannot be taken for the next one. The next
 //! poll connects again.
+//!
+//! [`Poller::exchanges`] has the last requests, for whoever wants to see what the
+//! BMS says on the network.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
@@ -26,6 +30,9 @@ use crate::points::{Device, Points};
 /// How many registers one request can read. The protocol sets this.
 const READABLE: usize = 125;
 
+/// How many of the last requests are kept.
+const KEPT: usize = 200;
+
 /// Keeps [`Points`] up to date.
 pub struct Poller {
     points: Points,
@@ -33,6 +40,34 @@ pub struct Poller {
     clients: Vec<Client>,
     interval: Duration,
     next: SystemTime,
+    exchanges: VecDeque<Exchange>,
+    /// How many there have been, also those that are not kept any more.
+    exchanged: u64,
+}
+
+/// A request to a device, and how it answered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Exchange {
+    /// Counts all requests to all devices, from 1.
+    pub number: u64,
+    /// The time of the poll that it belongs to.
+    pub at: SystemTime,
+    pub device: String,
+    pub request: Asked,
+    /// The registers that the device answered with, or why there are none.
+    pub answer: Result<Vec<u16>, String>,
+}
+
+/// What a device was asked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Asked {
+    Read {
+        table: Table,
+        first: u16,
+        count: u16,
+    },
+    /// Always a holding register.
+    Write { address: u16, register: u16 },
 }
 
 impl Poller {
@@ -45,7 +80,15 @@ impl Poller {
             clients: devices.map(|it| Client::new(it, timeout)).collect(),
             interval: project.poll.interval,
             next: now,
+            exchanges: VecDeque::new(),
+            exchanged: 0,
         }
+    }
+
+    /// The last requests, the oldest first. Devices are asked at the same time, so
+    /// those of one poll are in the order of the devices.
+    pub fn exchanges(&self) -> impl Iterator<Item = &Exchange> {
+        self.exchanges.iter()
     }
 
     pub fn points(&self) -> &Points {
@@ -76,6 +119,21 @@ impl Poller {
         let devices = self.points.devices_mut().iter_mut();
         let polls = devices.zip(&mut self.clients);
         join_all(polls.map(|(device, client)| client.poll(device, now))).await;
+
+        for (device, client) in self.points.devices().iter().zip(&mut self.clients) {
+            for (request, answer) in client.said.drain(..) {
+                self.exchanged += 1;
+                self.exchanges.push_back(Exchange {
+                    number: self.exchanged,
+                    at: now,
+                    device: device.config().id.clone(),
+                    request,
+                    answer,
+                });
+            }
+        }
+        let too_many = self.exchanges.len().saturating_sub(KEPT);
+        self.exchanges.drain(..too_many);
     }
 }
 
@@ -86,6 +144,8 @@ struct Client {
     groups: Vec<Group>,
     /// `None` when it has to connect first.
     connection: Option<Context>,
+    /// Each request of this poll with its answer.
+    said: Vec<(Asked, Result<Vec<u16>, String>)>,
 }
 
 /// Neighbouring registers, which are read with one request.
@@ -114,6 +174,7 @@ impl Client {
             timeout,
             groups: groups(&device.points),
             connection: None,
+            said: Vec::new(),
         }
     }
 
@@ -166,16 +227,17 @@ impl Client {
     ) -> Result<(), Failed> {
         // It is at most 125.
         let count = group.points.len() as u16;
-        let request = || match group.table {
-            Table::Input => Request::ReadInputRegisters(group.first, count),
-            Table::Holding => Request::ReadHoldingRegisters(group.first, count),
+        let request = Asked::Read {
+            table: group.table,
+            first: group.first,
+            count,
         };
         let had_connection = self.connection.is_some();
-        let mut answer = self.ask(request()).await;
+        let mut answer = self.ask(request).await;
         // Many devices close a connection that was idle for a while, or restart.
         // That does not mean that they are silent.
         if had_connection && matches!(answer, Err(Failed::Broken(_))) {
-            answer = self.ask(request()).await;
+            answer = self.ask(request).await;
         }
         match answer? {
             Response::ReadInputRegisters(registers) | Response::ReadHoldingRegisters(registers)
@@ -207,7 +269,7 @@ impl Client {
             let Some(register) = point.next_write() else {
                 continue;
             };
-            let request = Request::WriteSingleRegister(address, register);
+            let request = Asked::Write { address, register };
             match self.ask(request).await {
                 Ok(_) => {
                     point.written();
@@ -225,8 +287,36 @@ impl Client {
         Ok(any)
     }
 
-    /// Sends one request, and connects first if needed.
-    async fn ask(&mut self, request: Request<'static>) -> Result<Response, Failed> {
+    /// Sends one request, connects first if needed, and notes what was said.
+    async fn ask(&mut self, asked: Asked) -> Result<Response, Failed> {
+        let request = match asked {
+            Asked::Read {
+                table: Table::Input,
+                first,
+                count,
+            } => Request::ReadInputRegisters(first, count),
+            Asked::Read {
+                table: Table::Holding,
+                first,
+                count,
+            } => Request::ReadHoldingRegisters(first, count),
+            Asked::Write { address, register } => Request::WriteSingleRegister(address, register),
+        };
+        let answer = self.send(request).await;
+        let said = match &answer {
+            Ok(
+                Response::ReadInputRegisters(registers) | Response::ReadHoldingRegisters(registers),
+            ) => Ok(registers.clone()),
+            Ok(Response::WriteSingleRegister(_, register)) => Ok(vec![*register]),
+            Ok(_) => Err("the answer does not fit the request".to_owned()),
+            Err(Failed::NoAnswer(why) | Failed::Broken(why)) => Err(why.clone()),
+            Err(Failed::Refused(code)) => Err(code.to_string()),
+        };
+        self.said.push((asked, said));
+        answer
+    }
+
+    async fn send(&mut self, request: Request<'static>) -> Result<Response, Failed> {
         let mut connection = match self.connection.take() {
             Some(connection) => connection,
             None => self.connect().await?,
