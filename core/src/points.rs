@@ -81,6 +81,8 @@ pub enum Refused {
     /// The building cannot be changed like that. The text says why.
     BadBuilding(String),
     NothingToUndo,
+    /// Only a building with real weather can follow it.
+    NoRealWeather,
     /// The device has a program as its controller, which does not work now. Nothing
     /// on the network can reach it.
     Silent,
@@ -97,6 +99,7 @@ impl fmt::Display for Refused {
             Self::NotPhysical => "the point is not a physical part",
             Self::BadValue(text) | Self::BadBuilding(text) => text,
             Self::NothingToUndo => "there is nothing to undo",
+            Self::NoRealWeather => "no real weather has been chosen",
             Self::Silent => "the device does not answer",
         })
     }
@@ -283,6 +286,23 @@ impl Points {
             what: What::Building(change),
             is_undo: false,
         });
+    }
+
+    /// Lists a change that you made to a physical part which moves by itself, so that
+    /// it does not have the new value yet.
+    pub(crate) fn list_physical(
+        &mut self,
+        at: Moment,
+        id: &PointId,
+        change: Change,
+        old: Value,
+        new: Value,
+    ) -> Result<(), Refused> {
+        self.point(id)?.check(new)?;
+        let changed = Changed { change, old, new };
+        self.activity
+            .push(Activity::new(at, Sender::You, id.clone(), changed));
+        Ok(())
     }
 
     /// Says that all but the `first` entries of the list took back earlier changes.

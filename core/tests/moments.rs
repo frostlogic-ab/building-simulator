@@ -344,6 +344,43 @@ fn cooling(hour: u64) -> Vec<Command> {
     }
 }
 
+/// `one-room` with the real weather from this day on.
+fn with_weather_from(day: &str) -> Building {
+    changed("one-room", &library(), |files| {
+        files.change("building.json", |json| {
+            json["weather"] = json!({ "year": "stockholm-2019", "from": day });
+        });
+    })
+}
+
+#[test]
+fn real_weather_goes_on_from_a_saved_moment() {
+    assert_goes_on(&with_weather_from("2019-04-14"), 4, |hour| match hour {
+        1 => vec![set_outdoors(-5.0)],
+        3 => vec![Command::FollowWeather],
+        _ => vec![],
+    });
+}
+
+/// The weather takes ten minutes from one to the other.
+#[test]
+fn a_moment_can_be_saved_while_the_weather_changes() {
+    let building = with_weather_from("2019-04-14");
+    let mut whole = Run::new(building.clone());
+    whole.run(MINUTE);
+    whole.send(set_outdoors(-5.0));
+    whole.run(4 * MINUTE);
+    let temperature = whole.value("outdoor/temperature");
+    let mut again = Run::from(building, &whole.save());
+    assert_eq!(again.differences(), []);
+    assert_eq!(again.value("outdoor/temperature"), temperature);
+    whole.run(4 * MINUTE);
+    again.run(4 * MINUTE);
+    assert!(whole.value("outdoor/temperature") < temperature);
+    assert!(whole.value("outdoor/temperature") > -5.0);
+    assert_eq!(again.save(), whole.save());
+}
+
 /// In the middle of a change, and before the first step.
 #[test]
 fn a_moment_can_be_saved_at_any_step() {
@@ -444,6 +481,67 @@ fn what_did_not_change_goes_on_and_the_rest_is_listed() {
     }
     assert_balance(&mut again.clock, HOUR);
     assert!((again.value("ahu-1/supply-fan") - 55.0).abs() < 1e-9);
+}
+
+/// It moves there as after a change in a run, so that nothing outdoors jumps.
+#[test]
+fn a_moment_goes_over_to_the_weather_that_the_building_has_now() {
+    let by_hand = || building("one-room");
+    let april = || with_weather_from("2019-04-14");
+    let july = || with_weather_from("2019-07-14");
+    // Before, what someone set then, now, and what it comes to. `None` is the real weather.
+    for (before, set, now, expected) in [
+        (by_hand(), Some(-3.0), july(), None),
+        (april(), None, july(), None),
+        (april(), Some(-3.0), july(), Some(-3.0)),
+        (july(), Some(20.0), by_hand(), Some(-10.0)),
+    ] {
+        let mut run = Run::new(before);
+        run.run(MINUTE);
+        if let Some(temperature) = set {
+            run.send(set_outdoors(temperature));
+        }
+        run.run(HOUR);
+        let mut again = Run::from(now.clone(), &run.save());
+        let [difference] = &again.differences()[..] else {
+            panic!("{:?}", again.differences());
+        };
+        assert_eq!(difference.what, What::Weather);
+        assert_eq!(
+            difference.to_string(),
+            "The weather outdoors is another one now, and changes to that"
+        );
+        let outdoors = "outdoor/temperature";
+        assert_eq!(again.value(outdoors), run.value(outdoors));
+        again.run(MINUTE);
+        assert!((again.value(outdoors) - run.value(outdoors)).abs() < 1.5);
+        again.run(10 * MINUTE);
+        let expected = expected.unwrap_or_else(|| {
+            let mut other = Run::new(now);
+            other.run(HOUR + 12 * MINUTE);
+            other.value(outdoors)
+        });
+        assert!((again.value(outdoors) - expected).abs() < 1e-9);
+    }
+}
+
+/// Someone may have changed the file.
+#[test]
+fn weather_that_cannot_be_is_not_taken_from_a_moment() {
+    let mut run = Run::new(building("one-room"));
+    run.run(MINUTE);
+    for (field, value) in [
+        ("by_hand", json!(null)),
+        ("by_hand", json!(1e9)),
+        ("now", json!(1)),
+    ] {
+        let mut moment: Json = serde_json::from_str(&run.save()).expect("JSON");
+        moment["outdoors"]["weather"][field] = value;
+        let mut again = Run::from(building("one-room"), &moment.to_string());
+        assert_eq!(again.differences().len(), 1);
+        again.run(MINUTE);
+        assert!((again.value("outdoor/temperature") - -10.0).abs() < 1e-9);
+    }
 }
 
 #[test]
@@ -591,9 +689,10 @@ fn a_moment_of_another_building_is_refused() {
 fn a_damaged_file_says_where_it_is_wrong() {
     let run = Run::new(building("one-room"));
     let text = run.save();
+    let (half, _) = text.split_once("\"networks\"").expect("the last part");
     for (damaged, expected) in [
         ("not JSON".to_owned(), "expected ident"),
-        (text[..text.len() / 2].to_owned(), "EOF"),
+        (half.to_owned(), "EOF"),
         (text.replace("\"step\": 0", "\"step\": -1"), "step: "),
         (
             text.replace("\"step\": 0", "\"step\": 99999999999999"),

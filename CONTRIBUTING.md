@@ -17,7 +17,7 @@ Folders that do not exist yet are added when they are first needed.
 | `equipment/` | One folder for each built-in type of equipment, and the JSON Schema of its file in `equipment/schema/` |
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
-| `assets/` | Materials and fonts, with source and licence for each |
+| `assets/` | Materials, fonts and weather, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
 | `trials/` | Trials of a risky part before it is built, each a Cargo workspace of its own. Their results are in `docs/trials/` |
 | `trials/` | Programs that try out a library before the product uses it, each with its own Cargo workspace. Results are in `docs/trials/` |
@@ -63,7 +63,7 @@ cargo install --locked cargo-deny@0.22.3
 
 - **The accepted licences** are in `deny.toml`, for Rust and npm alike. If a package fails, use another package. Do not add a licence to the list without asking.
 - **A new npm package counts as shipped,** also in `devDependencies`. If only developers use it, add it to `DEVELOPER_TOOLS` in `scripts/check-npm-licences.mjs`.
-- **A new asset** needs a row in `assets/CREDITS.md` in the same commit. Only CC0, the Open Font License for fonts, and our own work are accepted.
+- **A new asset** needs a row in `assets/CREDITS.md` in the same commit. Only CC0, the Open Font License for fonts, and our own work are accepted. Weather may also be CC BY 4.0, if its credit text is in `assets/CREDITS.md`: see [Weather](#weather).
 
 ## Core and BMS (Rust)
 
@@ -90,6 +90,7 @@ Run these from the root of the repository.
 | Measure the same for an electrical network with 200 loads | `cargo bench -p bsim-core --bench electric_network` |
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
+| Run it for a week with real weather, from a day in July | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 7 --weather stockholm-2019 --weather-from 2019-07-22 --out july.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Check that a building can go on from a saved moment, and list what does not match | `cargo run -p bsim-core -- check BUILDING --moment FILE` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
@@ -152,6 +153,16 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
 - **To test heating water in a room,** use `buildings/radiator-room`. `buildings/one-room` stays as it is, because the reference curves are made for it.
 
+### Weather
+
+`core/src/physics/weather.rs` reads a year of real weather and gives smooth values between the hours. The program contains a copy of each file in `assets/weather/`, so it never downloads anything. `core/src/outdoors.rs` decides between that and a temperature that is set by hand.
+
+- **To add a place or a year,** run `node scripts/fetch-weather.mjs NAME LATITUDE LONGITUDE YEAR`. It takes SMHI's measurements from the nearest stations that have nearly every hour, and the sun from SMHI's model. Then add the file to `YEARS` in `weather.rs`, and to `assets/CREDITS.md` with the credit text that the script prints.
+- **The credit text must be shown** wherever the weather is, also in a video. The app takes it from the file.
+- **A temperature set by hand wins** until it is let go with `follow-weather`, also when the start date changes. The humidity, the wind and the sun stay real. With real weather, nothing outdoors jumps: every change takes the ten minutes of `SWITCH_TIME`, and so does undoing it. Without real weather, a change by hand is there at once.
+- **The weather has a date of its own.** July weather can run on a January day. The sun stands as it does at `Weather::time`, not at the time of the building.
+- **In `building.json`,** `weather` has the year and the day to begin with. Without it, the outdoor temperature is set by hand.
+
 ### Refrigerants
 
 `core/src/physics/refrigerant.rs` says how a refrigerant circuit is calculated. It knows no refrigerant: everything it needs is in a table in `core/data/refrigerants/`, which a script makes from CoolProp. The table says which version of CoolProp it comes from, and which pressures and temperatures it covers. The script also writes what CoolProp says between the points of the table, and `core/tests/refrigerant.rs` checks that the table differs by less than 0.5% there.
@@ -171,6 +182,7 @@ A building is saved by `core/src/model/file.rs`, and holds what someone has buil
 - **Going on from a moment must give the same data as a run that never stopped.** `core/tests/moments.rs` compares the two. State that is missing from the moment makes it fail, if a building in the test uses it.
 - **To keep the state of something new,** list its fields with `keep!` or `stored!` from `core/src/model/moment/keep.rs`. `keep!` is for a part that the building makes, and puts the state back in it. `stored!` is for a plain value. Leave out what follows from the building or from the points.
 - **A moment belongs to one building,** which it knows by the `id` in `building.json`. When the building has changed since, state goes back to what still matches, by id. The rest starts from normal values, and `Simulation::differences` lists it.
+- **When the building has other weather than the moment,** the weather goes over from one to the other as after a change in a run. See `Outdoors::restored`.
 - **Raise `FORMAT_VERSION`** in `moment.rs` when an older moment can no longer be read correctly. A moment of another version is refused.
 - **Opening is no command of the local API.** Another building or moment is another run, with a `bsim-core serve` of its own.
 

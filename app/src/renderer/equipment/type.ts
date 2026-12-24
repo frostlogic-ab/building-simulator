@@ -2,6 +2,7 @@ import ahu from '../../../../equipment/ahu/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
+import weatherStation from '../../../../equipment/weather-station/equipment.json'
 import type { Equipment, Position } from '../../shared/api'
 
 /** Where a size of a part comes from: the equipment, one of its settings, or always the same. */
@@ -49,6 +50,7 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'heat-source': heatSource,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
+  'weather-station': weatherStation,
 }
 
 /** The sizes of one part of the body in this piece of equipment. Only numbers are given. */

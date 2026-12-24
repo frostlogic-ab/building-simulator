@@ -11,13 +11,16 @@ use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::Library;
 use bsim_core::link::{self, Allower, Found, Links, Permissions};
 use bsim_core::model::moment::SavedMoment;
+use bsim_core::model::weather::RealWeather;
 use bsim_core::model::{Building, Id, Problem};
+use bsim_core::physics::weather;
 use bsim_core::points::{PointId, Points};
 use bsim_core::protocols::modbus::{self, Modbus};
 use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv, write_json};
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
 use bsim_core::{equipment, model};
+use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
 use serde::Deserialize;
 
@@ -65,6 +68,14 @@ enum Command {
         /// follow. With 0, each gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
         link_port: u16,
+        /// Run with real weather, in place of what the building says, for example
+        /// "stockholm-2019"
+        #[arg(long, value_name = "YEAR", value_parser = id)]
+        weather: Option<Id>,
+        /// The day of that year that the weather begins with, for example "2019-07-22".
+        /// Without it, the day with the same date as the start of the run
+        #[arg(long, value_name = "DATE", requires = "weather")]
+        weather_from: Option<NaiveDate>,
         /// The CSV file to write
         #[arg(long, value_name = "FILE")]
         out: PathBuf,
@@ -163,9 +174,11 @@ fn main() -> ExitCode {
             record,
             interval,
             link_port,
+            weather,
+            weather_from,
             out,
             ..
-        } => match load(&folder, &library) {
+        } => match load(&folder, &library).and_then(|it| with_weather(it, weather, weather_from)) {
             Some(building) => run(building, days, record, interval, link_port, &out),
             None => ExitCode::FAILURE,
         },
@@ -214,6 +227,10 @@ fn library_with(folders: &[PathBuf]) -> Result<Library, Vec<Problem>> {
         library.insert(id, equipment_type);
     }
     Ok(library)
+}
+
+fn id(text: &str) -> Result<Id, String> {
+    Id::try_from(text.to_owned())
 }
 
 fn interval(seconds: &str) -> Result<Interval, String> {
@@ -556,6 +573,27 @@ fn read_line() -> Result<String, String> {
     let read = io::stdin().read_line(&mut line);
     read.map_err(|error| error.to_string())?;
     Ok(line.trim_end().to_owned())
+}
+
+/// Gives the building the real weather that was asked for, or prints why there is none.
+fn with_weather(building: Building, year: Option<Id>, from: Option<NaiveDate>) -> Option<Building> {
+    let Some(year) = year else {
+        return Some(building);
+    };
+    let start = building.start().date();
+    let known = weather::years().get(&year);
+    let weather = RealWeather {
+        from: from.unwrap_or_else(|| known.map_or(start, |it| it.same_day(start))),
+        year,
+        since: None,
+    };
+    match building.with_weather(weather) {
+        Ok(building) => Some(building),
+        Err(problem) => {
+            eprintln!("cannot use the weather: {problem}");
+            None
+        }
+    }
 }
 
 /// Reads a building, or prints its problems.

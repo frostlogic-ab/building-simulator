@@ -2,9 +2,12 @@
 
 use std::collections::VecDeque;
 
+use chrono::NaiveDateTime;
+use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
 use crate::model::values::Value;
+use crate::model::weather::RealWeather;
 
 /// A part that has a state besides its sizes, for example a coil with the temperature of
 /// its water. [`keep!`] writes this from a list of the fields that are its state.
@@ -99,6 +102,23 @@ impl Stored for f64 {
         }
     }
 }
+
+/// What JSON has a way to write already.
+macro_rules! stored_as_json {
+    ($($type:ty),+) => {
+        $(impl Stored for $type {
+            fn store(&self) -> Json {
+                json!(self)
+            }
+
+            fn read(json: &Json) -> Option<Self> {
+                Self::deserialize(json).ok()
+            }
+        })+
+    };
+}
+
+stored_as_json!(u64, NaiveDateTime, RealWeather);
 
 impl Stored for bool {
     fn store(&self) -> Json {

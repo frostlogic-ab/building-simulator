@@ -356,6 +356,12 @@ impl<'a> Restoring<'a> {
         }
     }
 
+    /// Says that the building does not have the weather of the moment.
+    pub fn has_other_weather(&mut self) {
+        let id = Id::try_from(OUTDOOR.to_owned()).expect("a valid id");
+        self.differences.insert((What::Weather, id), Why::Changed);
+    }
+
     /// Says that a program of your own is the controller of `equipment`.
     pub fn has_program(&mut self, equipment: &Id) {
         let why = self.differences.entry((What::Equipment, equipment.clone()));
@@ -394,6 +400,8 @@ pub struct Difference {
 /// What it is about.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum What {
+    /// Outdoors. There is only one.
+    Weather,
     Room,
     Equipment,
     Connection,
@@ -418,6 +426,9 @@ impl fmt::Display for Difference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self { what, id, why } = self;
         let what = match what {
+            What::Weather => {
+                return f.write_str("The weather outdoors is another one now, and changes to that");
+            }
             What::Room => "The room",
             What::Equipment => "The equipment",
             What::Connection => "The connection",

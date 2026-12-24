@@ -27,6 +27,7 @@ use crate::physics::radiator::Radiator;
 use crate::physics::refrigerant;
 use crate::physics::room::{Gains, Inputs, Outdoor, Room};
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
+use crate::physics::weather::Weather;
 use crate::points::{PointId, Points};
 
 /// The temperature of everything at first, in °C, where the building does not say
@@ -59,6 +60,8 @@ pub struct Plant {
     warm_water: Vec<(BranchId, usize)>,
     actuators: Vec<ActuatorAtWork>,
     sensors: Vec<(PointId, Feels)>,
+    /// In the last step.
+    weather: Weather,
 }
 
 struct RoomAtWork {
@@ -117,6 +120,10 @@ enum Feels {
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
     CompressorPower(BranchId),
+    OutdoorTemperature,
+    OutdoorHumidity,
+    WindSpeed,
+    Sun,
 }
 
 /// A part of a piece of equipment with what it became.
@@ -303,9 +310,9 @@ impl Plant {
     /// Puts the building together, and adds the points of its equipment.
     ///
     /// Everything stands still. A room starts at the temperature it is heated to,
-    /// and `outdoor` is the temperature outdoors, in °C.
-    pub fn new(building: &Building, outdoor: f64, points: &mut Points) -> Self {
-        Self::put_together(building, None, outdoor, points)
+    /// and `weather` is that outdoors.
+    pub fn new(building: &Building, weather: &Weather, points: &mut Points) -> Self {
+        Self::put_together(building, None, weather, points)
     }
 
     /// Puts the building together again after a change, as [`Self::new`] does.
@@ -313,8 +320,8 @@ impl Plant {
     /// Everything that was there keeps its temperatures and flows, also when it has
     /// another size now. It is found by its id. What is new starts as in a new
     /// building. Speeds and positions follow from the points in every step.
-    pub fn rebuilt(&self, building: &Building, outdoor: f64, points: &mut Points) -> Self {
-        Self::put_together(building, Some(self), outdoor, points)
+    pub fn rebuilt(&self, building: &Building, weather: &Weather, points: &mut Points) -> Self {
+        Self::put_together(building, Some(self), weather, points)
     }
 
     pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
@@ -367,7 +374,7 @@ impl Plant {
     fn put_together(
         building: &Building,
         before: Option<&Self>,
-        outdoor: f64,
+        weather: &Weather,
         points: &mut Points,
     ) -> Self {
         let parts = parts_in(building);
@@ -472,7 +479,7 @@ impl Plant {
             }
         }
         if let Some(outdoors) = outdoors {
-            air_heat.set_temperature(outdoors, outdoor);
+            air_heat.set_temperature(outdoors, weather.temperature);
         }
         air_heat.settle_ducts();
         if let Some(before) = before {
@@ -495,6 +502,7 @@ impl Plant {
             warm_water,
             actuators: Vec::new(),
             sensors: Vec::new(),
+            weather: *weather,
         };
         plant.feel_the_rooms();
         plant.add_points(building, &moved, points);
@@ -572,6 +580,10 @@ impl Plant {
             Measures::RoomTemperature => {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
             }
+            Measures::OutdoorTemperature => Feels::OutdoorTemperature,
+            Measures::OutdoorHumidity => Feels::OutdoorHumidity,
+            Measures::WindSpeed => Feels::WindSpeed,
+            Measures::Sun => Feels::Sun,
             Measures::Power { part } => {
                 let id = id(part);
                 let heater = self.heaters.iter().position(|it| it.id == id);
@@ -603,6 +615,10 @@ impl Plant {
             Feels::CompressorPower(branch) => {
                 self.refrigeration.power(branch).map(|it| it / 1000.0)
             }
+            Feels::OutdoorTemperature => Some(self.weather.temperature),
+            Feels::OutdoorHumidity => Some(self.weather.humidity),
+            Feels::WindSpeed => Some(self.weather.wind_speed),
+            Feels::Sun => Some(self.weather.global_sun),
         }
     }
 
@@ -618,8 +634,10 @@ impl Plant {
     }
 
     /// Moves everything one step, from where the actuators are. Then it sets what
-    /// the sensors feel. `outdoor` is the temperature outdoors, in °C.
-    pub fn step(&mut self, outdoor: f64, points: &mut Points) {
+    /// the sensors feel.
+    pub fn step(&mut self, weather: &Weather, points: &mut Points) {
+        self.weather = *weather;
+        let outdoor = weather.temperature;
         self.follow_actuators(points);
         let outcome = self.air.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");

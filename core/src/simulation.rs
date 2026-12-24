@@ -5,21 +5,23 @@ use std::collections::BTreeMap;
 use std::mem;
 use std::sync::Arc;
 
+use chrono::NaiveDate;
+
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{Controllers, Plant, Program};
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
 use crate::model::moment::{Difference, Restoring, SavedMoment};
 use crate::model::values::Value;
+use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, OUTDOOR};
+use crate::outdoors::{OUTDOOR_TEMPERATURE, Outdoors};
 use crate::physics::balance::{Balanced, HeatReport};
 use crate::physics::network::{BranchId, Passing};
 use crate::physics::refrigerant::Circuit;
-use crate::points::{Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What};
+use crate::physics::weather;
+use crate::points::{Change, Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What};
 use crate::random::Random;
-
-/// The setting that the point `outdoor/temperature` starts from.
-const OUTDOOR_TEMPERATURE: &str = "outdoor-temperature";
 
 /// A building with everything that changes while it runs.
 pub struct Simulation {
@@ -30,6 +32,8 @@ pub struct Simulation {
     points: Points,
     /// What moves in a step. `None` when the points are not the building's own.
     plant: Option<Plant>,
+    /// The weather. It stands still without a plant.
+    outdoors: Outdoors,
     /// The logic inside the equipment. There is none without a plant.
     controllers: Controllers,
     /// How to take back each change that you made, the oldest first.
@@ -60,6 +64,8 @@ enum Undo {
         /// What was asked of the points of removed equipment. The building does not
         /// say this, and the points are gone.
         orders: Vec<(PointId, Orders)>,
+        /// The outdoor temperature that was set by hand, if the change is of the weather.
+        by_hand: Option<f64>,
     },
 }
 
@@ -89,7 +95,17 @@ pub enum Command {
     /// Changes a physical part or the weather, for example closes a hand valve.
     /// The network can neither do this nor undo it. For a part of the equipment, it
     /// is the same as [`Edit::MoveByHand`].
+    ///
+    /// An outdoor temperature that is set like this wins over the real weather, until
+    /// [`Command::FollowWeather`].
     ChangePhysically { point: PointId, value: Value },
+    /// Gives the building real weather from now on. The weather today is that of the day
+    /// `from` in the `year`. Without `from`, it is the day with the same date. If there was
+    /// real weather already, a temperature that is set by hand stays.
+    UseWeather { year: Id, from: Option<NaiveDate> },
+    /// Lets go of the outdoor temperature that was set by hand, so that it follows the
+    /// real weather again. That has gone on in the meantime.
+    FollowWeather,
     /// Changes the building. Everything that the change is not about keeps its
     /// temperatures, positions and timers.
     Edit(Edit),
@@ -147,7 +163,8 @@ impl Simulation {
     /// Puts `building` on a clock, which stands still at the building's start time.
     pub fn start(building: Building) -> Clock<Self> {
         let (start, seed) = (building.start(), building.random_seed());
-        Clock::new(Self::at_work(building), start, seed)
+        let outdoors = Outdoors::new(&building);
+        Clock::new(Self::at_work(building, outdoors), start, seed)
     }
 
     /// Puts `building` on a clock, which stands still at a saved moment. Everything that is
@@ -159,7 +176,8 @@ impl Simulation {
     pub fn start_from(building: Building, moment: &SavedMoment) -> Result<Clock<Self>, String> {
         moment.check_is_of(&building)?;
         let mut saved = Restoring::new(moment, &building);
-        let mut simulation = Self::at_work(building);
+        let outdoors = Outdoors::restored(&building, &mut saved, moment.now());
+        let mut simulation = Self::at_work(building, outdoors);
         simulation.points.restore_from(&mut saved);
         if let Some(plant) = &mut simulation.plant {
             plant.restore_from(&mut saved);
@@ -173,6 +191,7 @@ impl Simulation {
     /// The complete state now, which [`Self::start_from`] goes on from.
     pub fn save_moment(&self, now: Moment) -> SavedMoment {
         let mut moment = SavedMoment::new(&self.building, now, &self.random);
+        self.outdoors.save_in(&self.building, &mut moment);
         self.points.save_in(&mut moment);
         if let Some(plant) = &self.plant {
             plant.save_in(&mut moment);
@@ -181,11 +200,11 @@ impl Simulation {
         moment
     }
 
-    fn at_work(building: Building) -> Self {
+    fn at_work(building: Building, outdoors: Outdoors) -> Self {
         let mut points = Points::default();
-        add_weather(&building, &mut points);
-        let plant = Plant::new(&building, outdoor_temperature(&points), &mut points);
-        Self::with(building, points, Some(plant))
+        add_weather(&outdoors, &mut points);
+        let plant = Plant::new(&building, outdoors.now(), &mut points);
+        Self::with(building, outdoors, points, Some(plant))
     }
 
     /// As [`Self::start`], with these points instead of the building's own. The
@@ -193,10 +212,11 @@ impl Simulation {
     /// reads and writes points.
     pub fn start_with(building: Building, points: Points) -> Clock<Self> {
         let (start, seed) = (building.start(), building.random_seed());
-        Clock::new(Self::with(building, points, None), start, seed)
+        let outdoors = Outdoors::new(&building);
+        Clock::new(Self::with(building, outdoors, points, None), start, seed)
     }
 
-    fn with(building: Building, points: Points, plant: Option<Plant>) -> Self {
+    fn with(building: Building, outdoors: Outdoors, points: Points, plant: Option<Plant>) -> Self {
         let controllers = match &plant {
             Some(_) => Controllers::new(&building),
             None => Controllers::default(),
@@ -204,6 +224,7 @@ impl Simulation {
         let random = Random::new(building.random_seed());
         let building = Arc::new(building);
         Self {
+            outdoors,
             saved: Arc::clone(&building),
             building,
             points,
@@ -222,6 +243,11 @@ impl Simulation {
 
     pub fn points(&self) -> &Points {
         &self.points
+    }
+
+    /// The weather, and whether it is set by hand.
+    pub(crate) fn outdoors(&self) -> &Outdoors {
+        &self.outdoors
     }
 
     /// Whether you have made a change that [`Command::Undo`] can take back.
@@ -275,6 +301,7 @@ impl Simulation {
                 None
             }
             Command::Edit(edit) => self.edit(now, edit)?,
+            Command::UseWeather { year, from } => self.use_weather(now, year, from)?,
             Command::ChangePhysically { point, value } if self.is_in_building(&point) => {
                 let PointId { device, point } = point;
                 let edit = Edit::MoveByHand {
@@ -330,6 +357,13 @@ impl Simulation {
     /// Returns the command that undoes it, if it is your change and it changed
     /// something.
     fn change_point(&mut self, now: Moment, command: Command) -> Result<Option<Command>, Refused> {
+        let command = match command {
+            Command::ChangePhysically { point, value } if self.is_outdoors(&point) => {
+                return self.set_outdoors(now, value);
+            }
+            Command::FollowWeather => return self.follow_weather(now),
+            command => command,
+        };
         let listed = self.points.activity().len();
         let opposite: Box<dyn FnOnce(Value) -> Command> = match command {
             Command::Write { who, point, value } => {
@@ -366,6 +400,8 @@ impl Simulation {
             Command::SetHandAll { .. }
             | Command::SetAutoAll { .. }
             | Command::Edit(_)
+            | Command::UseWeather { .. }
+            | Command::FollowWeather
             | Command::Undo => unreachable!("it does not change one point"),
         };
         Ok(
@@ -374,6 +410,86 @@ impl Simulation {
                 _ => None,
             },
         )
+    }
+
+    /// Whether `point` is the temperature outdoors, which the weather decides.
+    fn is_outdoors(&self, point: &PointId) -> bool {
+        self.plant.is_some() && *point == outdoor_point()
+    }
+
+    /// Sets the outdoor temperature by hand. Returns the command that undoes it.
+    fn set_outdoors(&mut self, now: Moment, value: Value) -> Result<Option<Command>, Refused> {
+        let point = outdoor_point();
+        let before = self.outdoors.by_hand();
+        if before.map(Value::Number) == Some(value) {
+            return Ok(None);
+        }
+        let change = match before {
+            Some(_) => Change::Physical,
+            None => Change::Hand,
+        };
+        let old = Value::Number(self.outdoors.temperature());
+        self.points.list_physical(now, &point, change, old, value)?;
+        let Value::Number(temperature) = value else {
+            unreachable!("the value is checked");
+        };
+        self.outdoors.set_by_hand(now, &self.building, temperature);
+        self.show_outdoors();
+        Ok(Some(match before {
+            Some(temperature) => Command::ChangePhysically {
+                point,
+                value: Value::Number(temperature),
+            },
+            None => Command::FollowWeather,
+        }))
+    }
+
+    /// Lets the outdoor temperature follow the real weather again. Returns the command
+    /// that undoes it.
+    fn follow_weather(&mut self, now: Moment) -> Result<Option<Command>, Refused> {
+        let real = self.building.weather().ok_or(Refused::NoRealWeather)?;
+        let Some(temperature) = self.outdoors.by_hand() else {
+            return Ok(None);
+        };
+        let real = real.at(now.date_time(), self.building.start().date());
+        let (point, old) = (outdoor_point(), Value::Number(temperature));
+        let new = Value::Number(real.temperature);
+        self.points
+            .list_physical(now, &point, Change::Auto, old, new)?;
+        self.outdoors.switch(now, None);
+        Ok(Some(Command::ChangePhysically { point, value: old }))
+    }
+
+    /// Gives the building real weather. It decides over the temperature too, unless the
+    /// building had real weather already and a person has set the temperature in its place.
+    fn use_weather(
+        &mut self,
+        now: Moment,
+        year: Id,
+        from: Option<NaiveDate>,
+    ) -> Result<Option<Undo>, Refused> {
+        let today = now.date_time().date();
+        let known = weather::years().get(&year);
+        let weather = RealWeather {
+            // An unknown year is refused below, whatever the day is.
+            from: from.unwrap_or_else(|| known.map_or(today, |it| it.same_day(today))),
+            year,
+            since: Some(today),
+        };
+        let had_real = self.building.weather().is_some();
+        let by_hand = self.outdoors.by_hand().filter(|_| had_real);
+        let undo = self.edit(now, Edit::UseWeather(weather))?;
+        if undo.is_some() {
+            self.outdoors.switch(now, by_hand);
+        }
+        Ok(undo)
+    }
+
+    /// Shows the outdoor temperature as it is now.
+    fn show_outdoors(&mut self) {
+        let temperature = Value::Number(self.outdoors.now().temperature);
+        let shown = self.points.follow_building(&outdoor_point(), temperature);
+        shown.expect("a building with a plant has the point, and the weather fits it");
     }
 
     /// Returns how to undo it, if it changed something.
@@ -432,6 +548,7 @@ impl Simulation {
             changes,
             points,
             orders,
+            by_hand: self.outdoors.by_hand(),
         }))
     }
 
@@ -447,8 +564,13 @@ impl Simulation {
                 changes,
                 points,
                 orders,
+                by_hand,
             } => {
                 self.put_in(building);
+                let mut all = changes.iter();
+                if all.any(|it| matches!(it, BuildingChange::Weather { .. })) {
+                    self.outdoors.switch(now, by_hand);
+                }
                 if self.plant.is_some() {
                     self.points.restore_orders(orders);
                 }
@@ -469,9 +591,8 @@ impl Simulation {
     fn put_in(&mut self, building: Arc<Building>) {
         if let Some(plant) = &self.plant {
             let mut points = Points::default();
-            add_weather(&building, &mut points);
-            let outdoor = outdoor_temperature(&self.points);
-            self.plant = Some(plant.rebuilt(&building, outdoor, &mut points));
+            add_weather(&self.outdoors, &mut points);
+            self.plant = Some(plant.rebuilt(&building, self.outdoors.now(), &mut points));
             points.continue_from(mem::take(&mut self.points));
             self.points = points;
             self.controllers = mem::take(&mut self.controllers).rebuilt(&building);
@@ -485,13 +606,13 @@ impl Simulation {
     }
 }
 
-/// The weather is set by hand. The network can only see it through a sensor.
-fn add_weather(building: &Building, points: &mut Points) {
+/// The network can only see the weather through a sensor.
+fn add_weather(outdoors: &Outdoors, points: &mut Points) {
     let mut temperature = Building::setting_specs()
         .into_iter()
         .find(|it| it.id.as_str() == OUTDOOR_TEMPERATURE)
         .expect("every building has an outdoor temperature");
-    let first = building.settings()[OUTDOOR_TEMPERATURE].value;
+    let first = Value::Number(outdoors.now().temperature);
     let PointId { device, point } = outdoor_point();
     temperature.id = point;
     points.add(device, PointSpec::new(temperature, Kind::Physical), first);
@@ -499,14 +620,6 @@ fn add_weather(building: &Building, points: &mut Points) {
 
 fn outdoor_point() -> PointId {
     PointId::new(id(OUTDOOR), id("temperature"))
-}
-
-/// In °C. Only for points that [`add_weather`] has been given.
-fn outdoor_temperature(points: &Points) -> f64 {
-    match points.values(&outdoor_point()).and_then(|it| it.true_value) {
-        Some(Value::Number(temperature)) => temperature,
-        _ => unreachable!("every building has an outdoor temperature"),
-    }
 }
 
 fn id(text: &str) -> Id {
@@ -561,8 +674,12 @@ impl Simulated for Simulation {
     fn step(&mut self, now: Moment, random: &mut Random) {
         self.controllers.run(now, &mut self.points);
         self.points.move_actuators();
+        if self.plant.is_some() {
+            self.outdoors.step(now, &self.building);
+            self.show_outdoors();
+        }
         if let Some(plant) = &mut self.plant {
-            plant.step(outdoor_temperature(&self.points), &mut self.points);
+            plant.step(self.outdoors.now(), &mut self.points);
         }
         self.points.measure(random);
         self.random = random.clone();
