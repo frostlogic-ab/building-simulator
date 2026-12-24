@@ -1,0 +1,244 @@
+{
+  "connections": [
+    {
+      "id": "outdoor-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "outdoor-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 800,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 1,500 l/s"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "supply-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "supply-air"
+      },
+      "to": {
+        "id": "room-1",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 800,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 1,500 l/s"
+        },
+        "length": {
+          "value": 6,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "extract-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "room-1",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "extract-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 800,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 1,500 l/s"
+        },
+        "length": {
+          "value": 6,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "exhaust-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "exhaust-air"
+      },
+      "to": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 800,
+          "unit": "mm",
+          "source": "Assumption: about 3 m/s at 1,500 l/s"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "district-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "district-heating-1",
+        "port": "supply"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "district-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 20,
+          "unit": "mm",
+          "source": "Assumption: about 0.5 m/s at 40 kW and 100/48 °C"
+        },
+        "length": {
+          "value": 4,
+          "unit": "m",
+          "source": "Assumption: from the wall where the network comes in"
+        }
+      }
+    },
+    {
+      "id": "district-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "district-return"
+      },
+      "to": {
+        "id": "district-heating-1",
+        "port": "return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 20,
+          "unit": "mm",
+          "source": "Assumption: about 0.5 m/s at 40 kW and 100/48 °C"
+        },
+        "length": {
+          "value": 4,
+          "unit": "m",
+          "source": "Assumption: from the wall where the network comes in"
+        }
+      }
+    },
+    {
+      "id": "heating-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 50,
+          "unit": "mm",
+          "source": "Assumption: about 0.5 m/s at 40 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 30,
+          "unit": "m",
+          "source": "Assumption: a riser and a main as in a building of three floors"
+        }
+      }
+    },
+    {
+      "id": "heating-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "ahu-1",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 50,
+          "unit": "mm",
+          "source": "Assumption: about 0.5 m/s at 40 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 30,
+          "unit": "m",
+          "source": "Assumption: a riser and a main as in a building of three floors"
+        }
+      }
+    },
+    {
+      "id": "bypass-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "bypass-1",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption: about 0.3 m/s"
+        },
+        "length": {
+          "value": 30,
+          "unit": "m",
+          "source": "Assumption: beside the pipes to ahu-1"
+        }
+      }
+    },
+    {
+      "id": "bypass-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "bypass-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption: about 0.3 m/s"
+        },
+        "length": {
+          "value": 30,
+          "unit": "m",
+          "source": "Assumption: beside the pipes to ahu-1"
+        }
+      }
+    }
+  ]
+}
