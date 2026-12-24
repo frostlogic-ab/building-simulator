@@ -86,6 +86,12 @@ fn with_the_heating_off_the_room_stays_within_half_a_degree_for_48_hours() {
         let room = deviations.find(|it| it.curve == curve && it.value == "Room air");
         let room = room.expect("the room is compared");
         assert!(room.largest < 0.5, "{room:#?}");
+        // tests/slice-1/ shows this.
+        println!(
+            "measured: at most {:.2} °C from it ({})",
+            room.largest,
+            room.case.to_lowercase()
+        );
     }
 }
 

@@ -447,7 +447,8 @@ fn assert_warm_in_working_hours(building: &mut Building, days: &[&str]) {
         });
         // It has not only looked at the start and the end.
         assert!(hours.iter().all(|&it| it >= 1), "{day}: {hours:?}");
-        println!("{day}: {coldest:.2} to {warmest:.2} °C, looks each hour: {hours:?}");
+        println!("measured: room {coldest:.2} to {warmest:.2} °C on {day}, 07:00 to 19:00");
+        println!("looks each hour: {hours:?}");
     }
 }
 
@@ -589,16 +590,20 @@ fn ten_minutes_at_1x_give_the_same_setpoints_as_at_600x() {
         let highest = changes.iter().map(|it| it.1).fold(0.0, f64::max);
         assert!(highest > 25.0 && changes.len() > 5, "too little happened");
     }
+    let mut largest: f64 = 0.0;
     for second in 0..600 {
         let time = f64::from(second);
         let setpoint = setpoint_at(&live, time);
         let near = [time - POLL, time, time + POLL].map(|it| setpoint_at(&fast, it.max(0.0)));
-        let is_same = near.iter().any(|it| (it - setpoint).abs() <= TOLERANCE);
+        let difference = near.iter().map(|it| (it - setpoint).abs());
+        let difference = difference.fold(f64::INFINITY, f64::min);
         assert!(
-            is_same,
+            difference <= TOLERANCE,
             "after {second} s: {setpoint} at 1x, {near:?} at 600x"
         );
+        largest = largest.max(difference);
     }
+    println!("measured: setpoints of the BMS at most {largest:.1} °C from those at 600x");
 }
 
 #[test]
@@ -626,6 +631,9 @@ fn without_the_bms_the_unit_carries_on_with_its_last_setpoint() {
     assert_eq!(building.number("ahu-1/supply-fan", "true_value"), 100.0);
     let supply_air = building.number("ahu-1/supply-air", "true_value");
     assert!((supply_air - last).abs() < 0.5, "{supply_air}, not {last}");
+    println!(
+        "measured: setpoint {last:.1} °C still there after 11 h, and supply air {supply_air:.2} °C"
+    );
 }
 
 #[test]
