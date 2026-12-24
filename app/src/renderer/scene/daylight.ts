@@ -52,8 +52,11 @@ export interface Room {
   inside: Box3
   /** How the window area is shared between the south, east, north and west side. */
   windows: readonly [south: number, east: number, north: number, west: number]
-  /** The lamps are always on, or there are none. Without this they follow `setLamps`. */
-  lamps?: 'always-on' | 'none'
+  /**
+   * The lamps are always on, or always so dim that the room can just be seen. Without this they
+   * follow `setLamps`.
+   */
+  lamps?: 'always-on' | 'dim'
 }
 
 /** So many rooms can have the light of a room. What is in others gets the light of the sky. */
@@ -83,6 +86,8 @@ const NOWHERE = new Box3(new Vector3(1, 1, 1), new Vector3(-1, -1, -1))
 const LAMP_LIGHT = [1.22, 0.96, 0.67] as const
 /** The lamps begin this far from the walls. */
 const LAMPS_FROM_WALL = 1.2
+/** How strong the lamps of a dim room are. */
+const DIM = 0.3
 /** The share of the light by day that a room without windows gets from the others. */
 const WITHOUT_WINDOWS = 0.4
 /** At this many metres from a window, half of its light is left. */
@@ -157,7 +162,7 @@ export class Daylight {
     const findRoom = Fn(() => {
       const found = int(-1).toVar()
       Loop({ start: int(0), end: this.roomCount, type: 'int' }, ({ i }) => {
-        const room = i as unknown as Node<'int'>
+        const room = i
         If(within(inRow(room, 0).xyz, inRow(room, 1).xyz).greaterThan(0.5), () => {
           found.assign(room)
           Break()
@@ -166,7 +171,7 @@ export class Daylight {
       return found
     })
     const found = findRoom() as unknown as Node<'int'>
-    const room = found.greaterThan(0).select(found, int(0)) as unknown as Node<'int'>
+    const room = found.greaterThan(0).select(found, int(0))
     const [low, high, windows] = [inRow(room, 0), inRow(room, 1), inRow(room, 2)]
     const [roomFrom, roomTo] = [low.xyz, high.xyz]
     const lamps = max(low.w, this.lamps).mul(high.w)
@@ -267,9 +272,9 @@ export class Daylight {
     const data = this.rooms.image.data as Float32Array
     const known = rooms.slice(0, MOST_ROOMS)
     known.forEach(({ inside: { min, max }, windows, lamps }, i) => {
-      const [isOn, hasLamps] = [lamps === 'always-on' ? 1 : 0, lamps === 'none' ? 0 : 1]
+      const [isOn, strength] = [lamps ? 1 : 0, lamps === 'dim' ? DIM : 1]
       data.set([...min.toArray(), isOn], i * 4)
-      data.set([...max.toArray(), hasLamps], (MOST_ROOMS + i) * 4)
+      data.set([...max.toArray(), strength], (MOST_ROOMS + i) * 4)
       data.set(windows, (2 * MOST_ROOMS + i) * 4)
     })
     this.rooms.needsUpdate = true

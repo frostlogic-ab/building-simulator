@@ -14,7 +14,7 @@ A template is a building folder like those in `buildings/`, with the same files.
 
 | Part | Content | Files |
 |---|---|---|
-| **Building** | Rooms, walls and windows | `building.json`, `rooms.json`, `constructions.json` |
+| **Building** | Rooms with their use, stairs, walls and windows | `building.json`, `rooms.json`, `constructions.json` |
 | **Equipment** | Which units, their size, settings and place | `equipment.json` |
 | **Connections** | Ducts and pipes | `connections.json` |
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
@@ -28,6 +28,7 @@ The setpoint of a room is in its room unit, in `equipment.json`. The BMS reads i
 ## How to make one
 
 1. **Describe the building.** Copy the folder that is most like it, and change `building.json`, `rooms.json` and `constructions.json`. The JSON Schemas are in `buildings/schema/`.
+   The ground is at `z_m` 0. The `use` of a room, such as `office` or `server-room`, chooses its furniture in the 3D view: see `app/src/renderer/building/rooms/index.ts`. The list `stairs` has the stair and lift cores.
 2. **Add equipment and connect it,** in `equipment.json` and `connections.json`. Size it for the coldest day, −13.3 °C in Stockholm. Give each number a `source`, and begin it with "Assumption" when it is one.
 3. **Check it** until this prints "ok":
 
@@ -69,4 +70,5 @@ The setpoint of a room is in its room unit, in `equipment.json`. The BMS reads i
 
 - **The names and sizes** are from the linked design (`js/sim.js`), and the design values from section 4 of the spec.
 - **The server room** has only the heat of its servers, 480 W, until its cooling comes in slice 6. With the 6.2 kW of the design it would get far too hot before that.
-- **Floors that are not described yet** count as equally warm: nothing passes through the slabs above and below floor 2.
+- **The stair core** stands at the back of the meeting room, as in the design. It goes from the ground to the ceiling of floor 2.
+- **Floors that are not described yet** are drawn empty, and count as equally warm: nothing passes through the slabs above and below floor 2.

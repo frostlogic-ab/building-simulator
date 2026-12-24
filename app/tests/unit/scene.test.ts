@@ -1,8 +1,24 @@
-import { Box3, Group, Mesh, MeshStandardNodeMaterial, type Object3D, Vector3 } from 'three/webgpu'
+import {
+  Box3,
+  Group,
+  InstancedMesh,
+  Mesh,
+  MeshStandardNodeMaterial,
+  type Object3D,
+  Vector3,
+} from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { distanceToFit, type View, viewDuring } from '../../src/renderer/scene/camera'
 import { Fades, SHADOW_ONLY } from '../../src/renderer/scene/fade'
-import { box, cylinder, duct, Parts, pipe, roundCorners } from '../../src/renderer/scene/geometry'
+import {
+  box,
+  cylinder,
+  duct,
+  Parts,
+  Pieces,
+  pipe,
+  roundCorners,
+} from '../../src/renderer/scene/geometry'
 import { type Materials, tileSize } from '../../src/renderer/scene/materials'
 import { Resolution } from '../../src/renderer/scene/resolution'
 import { skyColours } from '../../src/renderer/scene/sky'
@@ -231,6 +247,47 @@ describe('fading to glass', () => {
       expect(look(group).fade).toBe(0)
     })
     expect(look(group).fade).toBe(1)
+  })
+
+  it('can also be gone, with no glass in its place, and still throws its shadow', () => {
+    const group = build()
+    const fades = new Fades(() => false)
+    fades.set(group, 'gone')
+    expect(look(group).glassShown).toEqual([false, false])
+    expect(look(group).solid.layers.isEnabled(SHADOW_ONLY)).toBe(true)
+    fades.set(group, 'glass')
+    expect(look(group).glassShown).toEqual([true, true])
+  })
+
+  it('hides what is cut away whatever its look, except while the light is measured', () => {
+    const group = build()
+    const fades = new Fades(() => false)
+    fades.setHidden(group, true)
+    const { solid } = look(group)
+    expect(solid.layers.isEnabled(0)).toBe(false)
+    fades.set(group, 'glass')
+    expect(look(group).glassShown).toEqual([false, false])
+    fades.whileSolid(() => {
+      expect(solid.layers.isEnabled(0)).toBe(true)
+    })
+    expect(solid.layers.isEnabled(0)).toBe(false)
+    fades.set(group, 'solid')
+    fades.setHidden(group, false)
+    expect(solid.layers.isEnabled(0)).toBe(true)
+  })
+
+  it('fades things that repeat all together', () => {
+    const chair = { kind: 'chair', make: (parts: Parts) => void parts.add('steel', box(1, 1, 1)) }
+    const group = new Pieces()
+      .add(chair, [0, 0, 0])
+      .add(chair, [2, 0, 0])
+      .add(chair, [4, 0, 0])
+      .build(materials)
+    const fades = new Fades(() => false)
+    fades.set(group, 'glass')
+    const { solid } = look(group)
+    expect(solid).toBeInstanceOf(InstancedMesh)
+    expect(solid.children[0]).toMatchObject({ visible: true, count: 3 })
   })
 
   it('takes no time when the user wants less motion', () => {

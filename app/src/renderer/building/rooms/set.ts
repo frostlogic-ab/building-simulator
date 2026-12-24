@@ -14,16 +14,21 @@ export interface Space {
   /** The same "random" numbers from 0 to 1 every time. */
   readonly random: () => number
   /** Puts a piece on the floor, `x` metres from the left and `z` metres from the back. */
-  put(piece: Furniture, x: number, z: number, turn?: number, size?: number): void
+  readonly put: (piece: Furniture, x: number, z: number, turn?: number, size?: number) => void
   /** Hangs a piece from the ceiling. */
-  hang(piece: Furniture, x: number, z: number): void
+  readonly hang: (piece: Furniture, x: number, z: number) => void
   /**
    * Puts a piece against the left or the right wall, where neither a door nor equipment is. `width`
    * and `depth` are its size. When there is no such place it is left out.
    */
-  putAtWall(piece: Furniture, wall: 'left' | 'right', width: number, depth: number): void
+  readonly putAtWall: (
+    piece: Furniture,
+    wall: 'left' | 'right',
+    width: number,
+    depth: number,
+  ) => void
   /** A place to sit or stand, in the coordinates of the plan. */
-  seat(x: number, z: number, turn: number, pose: Seat['pose']): Seat
+  readonly seat: (x: number, z: number, turn: number, pose: Seat['pose']) => Seat
   readonly furnishing: Furnishing
 }
 

@@ -169,16 +169,26 @@ async function fill(
     cutOpen.setLocked(isOutside || ['air', 'heat', 'temp'].includes(system))
   }
   highlight()
-  /** What is selected must be in the picture. Gives whether `view` was changed for that. */
+  /**
+   * What is selected must be in the picture: it cuts the building open, or gets its floor back. Gives
+   * whether `view` was changed for that.
+   */
   const keepInPicture = (): boolean => {
     const { selected, topFloor } = view
-    if (!selected || topFloor === null || levelOf(selected) <= topFloor) return false
-    // The one that was chosen last wins.
-    if (isSame(selected, followed)) view.selected = null
-    else {
-      const level = levelOf(selected)
-      view.topFloor = level < rooms.floors.length ? level : null
+    if (!selected) return false
+    const level = levelOf(selected)
+    const isAway = topFloor !== null && level > topFloor
+    if (isSame(selected, followed)) {
+      // The user has cut its floor away.
+      if (isAway) view.selected = null
+      return isAway
     }
+    const isBehind =
+      selected.kind === 'room' && rooms.rooms.some((it) => isSame(it, selected) && it.isBehind)
+    const wanted =
+      isBehind || (isAway && level < rooms.floors.length) ? level : isAway ? null : topFloor
+    if (wanted === topFloor) return false
+    view.topFloor = wanted
     return true
   }
   let cutAt = view.topFloor

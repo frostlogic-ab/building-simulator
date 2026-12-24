@@ -96,14 +96,21 @@ test('has bright snow at noon, a lit room when it gets dark, and lamps off at ni
   await expect.poll(() => brightness(...ROOM), { timeout: 30_000 }).toBeLessThan(lit / 2)
 })
 
-test('fades the walls to glass and back without freezing the picture', async () => {
+test('closes the front and cuts the roof away without freezing the picture', async () => {
   const card = await page.evaluate<string>(`(() => {
     const gl = document.createElement('canvas').getContext('webgl2')
     const names = gl?.getExtension('WEBGL_debug_renderer_info')
     return names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : 'Basic Render'
   })()`)
   const slowest: number[] = []
-  for (const walls of ['Glass', 'Solid', 'Open front']) {
+  const front = page.getByRole('switch', { name: 'Front wall' })
+  const floors = page.getByRole('group', { name: 'Show floors up to' })
+  for (const change of [
+    () => front.check(),
+    () => front.uncheck(),
+    () => floors.getByRole('button', { name: 'Floor 1' }).click(),
+    () => floors.getByRole('button', { name: 'Roof' }).click(),
+  ]) {
     const before = await freePicture()
     // Starts to measure first, so that the frame with the change in it is one of them.
     const measured = page.evaluate<number>(`new Promise((resolve) => {
@@ -119,7 +126,7 @@ test('fades the walls to glass and back without freezing the picture', async () 
       }
       requestAnimationFrame(next)
     })`)
-    await page.getByRole('radio', { name: walls }).check()
+    await change()
     slowest.push(Math.round(await measured))
     expect((await freePicture()).equals(before)).toBe(false)
   }

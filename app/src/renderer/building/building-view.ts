@@ -78,6 +78,8 @@ export interface RoomTarget extends Target {
   readonly end: Vector3
   /** Its floor, where 0 is the lowest one. */
   readonly level: number
+  /** Whether another room hides it from the front. */
+  readonly isBehind: boolean
 }
 
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
@@ -259,7 +261,10 @@ export class BuildingView {
   /** Flies to a room, and looks into it. */
   lookInto(id: string): void {
     const room = this.rooms.find((it) => it.id === id)
-    if (room) this.stage.rig.flyTo(room.box, toStage(INTO_ROOM, this.turns))
+    if (!room) return
+    // Only from above can one see into a room behind another one.
+    const from = room.isBehind && this.topFloor === room.level ? INTO_FLOOR : INTO_ROOM
+    this.stage.rig.flyTo(room.box, toStage(from, this.turns))
   }
 
   private build(plan: Plan, key: string, equipment: readonly Block[]): void {
@@ -302,7 +307,7 @@ export class BuildingView {
         ...plan.hollows.map((hollow) => ({
           inside: onStage(hollow.inside),
           windows: windowsOf(hollow, plan.turns),
-          lamps: 'none' as const,
+          lamps: 'dim' as const,
         })),
       ],
     })
@@ -316,7 +321,7 @@ export class BuildingView {
     this.setDim(this.dim)
     this.turns = plan.turns
     this.whole = seen.clone().expandByScalar(0.5)
-    this.rooms = plan.rooms.map(({ id, name, inside, walls, level }) => {
+    this.rooms = plan.rooms.map(({ id, name, inside, walls, level, isBehind }) => {
       const corner: Point = [
         inside.from[0] + 0.15,
         inside.from[1] + 0.1,
@@ -329,6 +334,7 @@ export class BuildingView {
         name,
         box: onStage(inside),
         level,
+        isBehind,
         corner: new Vector3(...toStage(corner, plan.turns)),
         end: new Vector3(...toStage(end, plan.turns)),
       }

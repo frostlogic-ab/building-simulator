@@ -293,7 +293,7 @@ export const pendant = (cord: number): Furniture => ({
   },
 })
 
-/** A long lamp that hangs from a ceiling at the height of the spot. */
+/** A long lamp that hangs from a ceiling at the height of the spot. It shines down and up. */
 export const lamp = (length: number): Furniture => ({
   kind: `lamp ${length.toFixed(2)}`,
   make: (add) => {
@@ -304,6 +304,7 @@ export const lamp = (length: number): Furniture => ({
   },
   light: (add) => {
     add('lamp', box(length, 0.035, 0.075), [0, -0.455, 0])
+    add('lamp', box(length, 0.012, 0.06), [0, -0.391, 0])
   },
 })
 

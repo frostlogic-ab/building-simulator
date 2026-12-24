@@ -116,10 +116,12 @@ test('the space bar also pauses after a click on a control that has no use for i
   await page.keyboard.press('Space')
   await expect(pause).toHaveAttribute('aria-pressed', 'true')
 
-  const walls = page.getByRole('radio', { name: 'Glass' })
-  await walls.click()
-  await expect(walls).toBeFocused()
+  const wall = page.getByRole('switch', { name: 'Front wall' })
+  await wall.click()
+  await expect(wall).toBeFocused()
+  await expect(wall).toBeChecked()
   await page.keyboard.press('Space')
-  await expect(speed('600×')).toHaveAttribute('aria-pressed', 'true')
-  await expect(walls).toBeChecked()
+  // The switch has used the key itself.
+  await expect(pause).toHaveAttribute('aria-pressed', 'true')
+  await expect(wall).not.toBeChecked()
 })

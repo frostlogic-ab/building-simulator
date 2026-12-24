@@ -34,6 +34,8 @@ export interface WallPlan {
   thickness: number
   /** Whether the outdoors or the ground is behind it. */
   isOuter: boolean
+  /** Whether another room of the file is behind it. Such a wall is never opened. */
+  isBetweenRooms: boolean
   inside: MaterialName
   /** The other side of the wall. */
   outside: MaterialName
@@ -66,6 +68,8 @@ export interface RoomPlan extends SpacePlan {
   use: string
   /** Its place in the floors of the plan. */
   level: number
+  /** Whether another room on its floor hides it from the front. */
+  isBehind: boolean
   /** How many people work here. */
   people: number
 }
@@ -169,7 +173,12 @@ export function planOf(model: Model): Plan {
     return planRoom(room, turns, before, constructions, frames, floors)
   })
   addDoors(planned, model, turns)
-  const rooms = planned.map((room) => ({ ...room, below: floorAbove(room, planned) }))
+  const front = COMPASS[turns] ?? 'south'
+  const rooms = planned.map((room, i) => ({
+    ...room,
+    below: floorAbove(room, planned),
+    isBehind: model.rooms[i] !== undefined && !isInFront(model.rooms[i], front, model.rooms),
+  }))
   const hollows = rooms.flatMap((room) => hollowUnder(room, rooms))
   const stairs = (model.stairs ?? []).map(({ position, size }) => blockOf(position, size, turns))
   const outline = around([...rooms, ...hollows].flatMap(outlineOf))
@@ -295,10 +304,12 @@ function addDoors(rooms: readonly RoomPlan[], model: Model, turns: number): void
   model.rooms.forEach((room, i) => {
     const planned = rooms[i]
     if (!planned) return
-    const sides = VIEW_SIDES.filter((view) => view !== 'front').flatMap((view) => {
+    const sides = VIEW_SIDES.flatMap((view) => {
       const faces = room.sides[compassOf(view, turns)].faces
       const wall = planned.walls[view]
-      return wall && !wall.isOuter ? [{ view, wall, faces }] : []
+      const canHaveDoor = wall?.isBetweenRooms ?? false
+      const isWayOut = wall && !wall.isOuter && view !== 'front'
+      return wall && (canHaveDoor || isWayOut) ? [{ view, wall, faces }] : []
     })
     const toRooms = sides.filter(({ faces }) => typeof faces === 'object')
     for (const { view, wall, faces } of toRooms) {
@@ -439,8 +450,9 @@ function planRoom(
     return {
       thickness: thicknessOf(side),
       isOuter: side.faces === 'outdoor',
+      isBetweenRooms: typeof side.faces === 'object',
       inside: lookOf(layers.at(0)?.material, 'wall'),
-      outside: lookOf(layers.at(-1)?.material, 'wall'),
+      outside: lookOf(layers.at(-1)?.material, side.faces === 'outdoor' ? 'concrete' : 'wall'),
       openings: openings(room, compass, view, turns, frames),
       door: null,
     }
@@ -464,6 +476,7 @@ function planRoom(
     below: null,
     use: room.use ?? 'office',
     level: levelAt(floors, at.z_m),
+    isBehind: false,
     people: Math.round(area / (typeof perPerson === 'number' ? perPerson : AREA_PER_PERSON)),
   }
 }

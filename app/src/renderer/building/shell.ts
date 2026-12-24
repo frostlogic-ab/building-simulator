@@ -63,7 +63,7 @@ export function createShell(plan: Plan, materials: Materials): Shell {
       addLid(parts.lid, space)
       for (const side of VIEW_SIDES) {
         const wall = space.walls[side]
-        if (wall) addWall(side === 'front' ? parts.front : parts.shell, space, side, wall)
+        if (wall) addWall(isOpened(side, wall) ? parts.front : parts.shell, space, side, wall)
       }
       addCuts(parts.shell, space)
     }
@@ -116,6 +116,10 @@ function fill(parts: Parts, material: MaterialName, { from, to }: Block): void {
     (from[2] + to[2]) / 2,
   ])
 }
+
+/** The walls that are taken away to look into the building. */
+const isOpened = (side: ViewSide, wall: WallPlan | null) =>
+  side === 'front' && !wall?.isBetweenRooms
 
 const reach = (space: SpacePlan, side: ViewSide) => space.walls[side]?.thickness ?? 0
 
@@ -172,12 +176,14 @@ function addLid(parts: Parts, space: SpacePlan): void {
   }
 }
 
-/** The ground that the walls of a space stand on, except the one in front. */
+/** The ground that the walls of a space stand on, except one that is opened. */
 function wallTops(space: SpacePlan): Block[] {
   const { from, to } = space.inside
   const { x0, x1, z0, z1 } = footOf(space)
   const high = to[1]
+  const front: Block = { from: [from[0], high, to[2]], to: [to[0], high + CAP, z1] }
   return [
+    ...(isOpened('front', space.walls.front) ? [] : [front]),
     { from: [x0, high, z0], to: [x1, high + CAP, from[2]] },
     { from: [x0, high, from[2]], to: [from[0], high + CAP, z1] },
     { from: [to[0], high, from[2]], to: [x1, high + CAP, z1] },
