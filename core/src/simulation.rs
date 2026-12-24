@@ -12,6 +12,7 @@ use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
 use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR};
 use crate::physics::balance::{Balanced, HeatReport};
+use crate::physics::refrigerant::Circuit;
 use crate::points::{Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What};
 use crate::random::Random;
 
@@ -149,6 +150,11 @@ impl Simulation {
 
     pub fn points(&self) -> &Points {
         &self.points
+    }
+
+    /// The refrigerant circuits, with the true state in every place.
+    pub fn refrigerant_circuits(&self) -> &[Circuit] {
+        self.plant.as_ref().map_or(&[], Plant::refrigerant_circuits)
     }
 
     /// The programs of your own that are the controllers of equipment, by its id.
