@@ -1,0 +1,454 @@
+//! The BMS with a real building: both programs run, and the test looks at the
+//! truth over the local API of the core, which the BMS cannot see.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{Ipv4Addr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::LazyLock;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::{Message, WebSocket, client};
+
+const APP_KEY: &str = "a-key-for-tests-with-40-characters-in-it";
+const BMS_KEY: &str = "another-key-for-the-bms-with-many-characters";
+
+const ROOM: &str = "room-unit-1/room-temperature";
+const ROOM_SETPOINT: &str = "room-unit-1/setpoint";
+const SETPOINT: &str = "ahu-1/supply-air-setpoint";
+const AUTO: &str = "ahu-1/auto";
+
+/// How the clock of the building moves.
+static LIVE: LazyLock<Value> = LazyLock::new(|| json!({ "type": "live" }));
+static AT_600X: LazyLock<Value> = LazyLock::new(|| json!({ "type": "fast", "speed": 600 }));
+/// The BMS gets the same time in every mode, so a short test can be quicker still.
+static BATCH: LazyLock<Value> = LazyLock::new(|| json!({ "type": "batch" }));
+
+/// Longer than anything here takes, also on a busy computer.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// Longer than the longest test, so that one that waits in vain ends.
+const LONGEST: Duration = Duration::from_secs(20 * 60);
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+/// The core, which is built first if needed. This package may not depend on it, or
+/// Cargo would do that.
+static CORE: LazyLock<PathBuf> = LazyLock::new(|| {
+    let folder = Path::new(env!("CARGO_BIN_EXE_bsim-bms"));
+    let folder = folder.parent().expect("a folder");
+    let mut build = Command::new(env!("CARGO"));
+    build.args(["build", "--package", "bsim-core", "--bin", "bsim-core"]);
+    build
+        .arg("--manifest-path")
+        .arg(repository().join("Cargo.toml"));
+    let target = folder.parent().expect("the folder of all builds");
+    build.arg("--target-dir").arg(target);
+    if folder.ends_with("release") {
+        build.arg("--release");
+    }
+    let output = build.output().expect("cargo should start");
+    assert!(output.status.success(), "{output:?}");
+    folder.join(format!("bsim-core{}", std::env::consts::EXE_SUFFIX))
+});
+
+fn read_json(path: &Path) -> Value {
+    let text = fs::read_to_string(path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{path:?}: {error}"))
+}
+
+fn write_json(path: &Path, content: &Value) {
+    fs::write(path, content.to_string()).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+}
+
+/// The JSON files in `from`, which has no folders that matter.
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("a folder");
+    for file in fs::read_dir(from).expect("a folder") {
+        let path = file.expect("a file").path();
+        if path.extension().is_some_and(|it| it == "json") {
+            let name = path.file_name().expect("a name");
+            fs::copy(&path, to.join(name)).expect("a copy");
+        }
+    }
+}
+
+/// Ends the program when it is dropped.
+struct Program(Child);
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        // It may have ended already.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// `buildings/one-room` with its BMS, each as a program of its own.
+struct Building {
+    /// `None` until it is started.
+    bms: Option<Program>,
+    _core: Program,
+    /// The core ends when this is closed.
+    _core_stdin: ChildStdin,
+    app: WebSocket<TcpStream>,
+    /// Every point with all its values.
+    points: BTreeMap<String, Value>,
+    /// All that anyone has changed, the oldest first.
+    activity: Vec<Value>,
+    /// The simulated date and time.
+    time: String,
+    folder: TempDir,
+}
+
+impl Building {
+    /// Starts at the simulated time `start`, and stands still when the BMS follows it. The room is at 21 °C, and it is −10 °C outdoors.
+    fn start(start: &str) -> Self {
+        let folder = tempfile::tempdir().expect("a folder");
+        let one_room = repository().join("buildings/one-room");
+        copy_folder(&one_room, folder.path());
+        let file = folder.path().join("building.json");
+        let mut building = read_json(&file);
+        let outdoors = &building["settings"]["outdoor-temperature"]["value"];
+        assert_eq!(outdoors, -10);
+        building["start"] = json!(start);
+        write_json(&file, &building);
+
+        let mut core = Command::new(&*CORE)
+            .arg("serve")
+            .arg(folder.path())
+            // Another building may run on this computer.
+            .args(["--followers", "--modbus-port", "0"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map(Program)
+            .expect("bsim-core should start");
+        let mut core_stdin = core.0.stdin.take().expect("standard input");
+        writeln!(core_stdin, "{APP_KEY}\n{BMS_KEY}").expect("the keys should be taken");
+        let stdout = core.0.stdout.take().expect("standard output");
+        let mut lines = BufReader::new(stdout).lines();
+        let mut line = || lines.next().expect("a line").expect("text");
+        let app = connect(line().parse().expect("the port of the local API"));
+        let followers = line();
+
+        let project = folder.path().join("bms");
+        copy_folder(&one_room.join("bms"), &project);
+        copy_folder(&one_room.join("bms/devices"), &project.join("devices"));
+        for _ in 0..2 {
+            // For example `ahu-1 modbus-tcp 127.0.0.1:5021`.
+            let line = line();
+            let (device, address) = line.split_once(" modbus-tcp ").expect("a device");
+            let (_, port) = address.split_once(':').expect("a port");
+            let file = project.join(format!("devices/{device}.json"));
+            let mut list = read_json(&file);
+            list["port"] = json!(port.parse::<u16>().expect("a port"));
+            write_json(&file, &list);
+        }
+
+        let mut building = Self {
+            bms: None,
+            _core: core,
+            _core_stdin: core_stdin,
+            app,
+            points: BTreeMap::new(),
+            activity: Vec::new(),
+            time: String::new(),
+            folder,
+        };
+        // It runs in real time from its start.
+        building.set_mode(&json!({ "type": "paused" }));
+        building.look_until("the building stands still", |_, state| {
+            state["mode"]["type"] == "paused"
+        });
+        building.bms = Some(start_bms(&project, &followers));
+        building
+    }
+
+    fn set_mode(&mut self, mode: &Value) {
+        self.command(&json!({ "type": "set-mode", "mode": mode }));
+    }
+
+    /// Writes to a point as the person who uses the app.
+    fn write(&mut self, point: &str, value: f64) {
+        self.command(&json!({ "type": "write", "point": point, "value": value }));
+    }
+
+    fn command(&mut self, command: &Value) {
+        let message = json!({ "id": 1, "command": command }).to_string();
+        self.app.send(Message::text(message)).expect("a connection");
+    }
+
+    /// Changes the setting at `place` in the `control.json` of the running BMS.
+    fn change_control(&self, place: &str, value: Value) {
+        let file = self.folder.path().join("bms/control.json");
+        let mut control = read_json(&file);
+        *control.pointer_mut(place).expect("a setting") = value;
+        write_json(&file, &control);
+    }
+
+    /// Looks at the building about 20 times a second, until `is_it`.
+    fn look_until(&mut self, what: &str, mut is_it: impl FnMut(&Self, &Value) -> bool) {
+        let begun = Instant::now();
+        loop {
+            assert!(begun.elapsed() < LONGEST, "this never happened: {what}");
+            let message = self.app.read();
+            let message = message.unwrap_or_else(|error| panic!("before {what}: {error}"));
+            let message = message.into_text().expect("text");
+            let message: Value = serde_json::from_str(&message).expect("JSON");
+            if message["type"] == "refused" {
+                panic!("before {what}: {message}");
+            }
+            if message["type"] != "state" {
+                continue;
+            }
+            for (point, values) in message["points"].as_object().expect("points") {
+                self.points.insert(point.clone(), values.clone());
+            }
+            let activity = message["activity"].as_array().expect("a list");
+            self.activity.extend(activity.iter().cloned());
+            self.time = message["time"].as_str().expect("a time").to_owned();
+            if is_it(self, &message) {
+                return;
+            }
+        }
+    }
+
+    fn run_until(&mut self, time: &str) {
+        self.look_until(time, |it, _| it.time.as_str() >= time);
+    }
+
+    /// The lowest true temperature of the room that is seen before `time`. In
+    /// [`BATCH`], many minutes pass from one look to the next, so a test cannot look
+    /// at one chosen moment.
+    fn coldest_until(&mut self, time: &str) -> f64 {
+        let mut coldest = f64::INFINITY;
+        self.look_until(time, |it, _| {
+            coldest = coldest.min(it.number(ROOM, "true_value"));
+            it.time.as_str() >= time
+        });
+        coldest
+    }
+
+    fn is_on(&self, point: &str) -> bool {
+        self.points[point]["commanded"] == json!(true)
+    }
+
+    fn number(&self, point: &str, version: &str) -> f64 {
+        let value = &self.points[point][version];
+        value
+            .as_f64()
+            .unwrap_or_else(|| panic!("{point} has no {version}"))
+    }
+}
+
+/// Returns when the BMS follows the time of the building.
+fn start_bms(project: &Path, followers: &str) -> Program {
+    let mut bms = Command::new(env!("CARGO_BIN_EXE_bsim-bms"))
+        .arg("run")
+        .arg(project)
+        .args(["--follow", followers])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map(Program)
+        .expect("bsim-bms should start");
+    let stdin = bms.0.stdin.as_mut().expect("standard input");
+    writeln!(stdin, "{BMS_KEY}").expect("the key should be taken");
+    let stdout = bms.0.stdout.take().expect("standard output");
+    let mut lines = BufReader::new(stdout).lines().map_while(Result::ok);
+    let follows = lines.any(|it| it.starts_with("time: from the building"));
+    assert!(follows, "the BMS has ended");
+    // It must always be able to print.
+    thread::spawn(move || lines.for_each(drop));
+    bms
+}
+
+fn connect(port: u16) -> WebSocket<TcpStream> {
+    let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("a connection");
+    stream.set_read_timeout(Some(PATIENCE)).expect("a time");
+    let address = format!("ws://127.0.0.1:{port}");
+    let mut request = address.into_client_request().expect("a request");
+    let offers = format!("building-simulator, {APP_KEY}");
+    let offers = offers.parse().expect("a header");
+    request
+        .headers_mut()
+        .insert("Sec-WebSocket-Protocol", offers);
+    let (socket, _) = client(request, stream).expect("the core should let the test in");
+    socket
+}
+
+/// The true temperature of the room must be 21 ± 0.5 °C in the working hours of
+/// `days`, until the building has reached the last `19:00`.
+#[track_caller]
+fn assert_warm_in_working_hours(building: &mut Building, days: &[&str]) {
+    for day in days {
+        let (from, to) = (format!("{day}T07:00:00"), format!("{day}T19:00:00"));
+        let (mut coldest, mut warmest) = (f64::INFINITY, f64::NEG_INFINITY);
+        let mut hours = [0; 12];
+        building.look_until(&to, |it, _| {
+            // The first look after the end can be from any time in the evening.
+            if it.time < from || it.time > to {
+                return it.time > to;
+            }
+            let room = it.number(ROOM, "true_value");
+            assert!((room - 21.0).abs() <= 0.5, "{room:.2} °C at {}", it.time);
+            (coldest, warmest) = (coldest.min(room), warmest.max(room));
+            let hour: usize = it.time[11..13].parse().expect("an hour");
+            if let Some(looks) = hours.get_mut(hour - 7) {
+                *looks += 1;
+            }
+            it.time >= to
+        });
+        // It has not only looked at the start and the end.
+        assert!(hours.iter().all(|&it| it >= 1), "{day}: {hours:?}");
+        println!("{day}: {coldest:.2} to {warmest:.2} °C, looks each hour: {hours:?}");
+    }
+}
+
+#[test]
+#[ignore = "takes five minutes"]
+fn at_600x_the_room_is_warm_from_sunday_evening_to_tuesday_evening() {
+    let mut building = Building::start("2026-01-11T18:00:00");
+    building.set_mode(&AT_600X);
+    assert_warm_in_working_hours(&mut building, &["2026-01-12", "2026-01-13"]);
+    // The unit was stopped in both nights, so it had to warm the room up again.
+    for evening in ["2026-01-11T18:00", "2026-01-12T19:00"] {
+        let is_stop = |it: &Value| {
+            let time = it["time"].as_str().expect("a time");
+            time.starts_with(evening) && it["point"] == AUTO && it["new"] == false
+        };
+        assert!(building.activity.iter().any(is_stop), "it ran on {evening}");
+    }
+}
+
+/// The longest that the unit is stopped in a normal week. As fast as possible, so
+/// that it takes less than a minute.
+#[test]
+#[ignore = "takes a minute"]
+fn the_room_is_warm_on_monday_after_a_closed_weekend() {
+    let mut building = Building::start("2026-01-09T18:55:00");
+    building.set_mode(&BATCH);
+    let coldest = building.coldest_until("2026-01-12T04:00:00");
+    assert!(coldest < 18.0, "{coldest:.2} °C in a weekend");
+    assert_warm_in_working_hours(&mut building, &["2026-01-12"]);
+}
+
+#[test]
+fn the_room_is_warm_after_a_night() {
+    let mut building = Building::start("2026-01-11T18:00:00");
+    building.set_mode(&BATCH);
+    let coldest = building.coldest_until("2026-01-12T04:00:00");
+    assert!(coldest < 19.5, "{coldest:.2} °C in a night");
+    building.run_until("2026-01-12T07:00:00");
+    let room = building.number(ROOM, "true_value");
+    assert!((room - 21.0).abs() <= 0.5, "{room:.2} °C at 07:00");
+}
+
+/// The setpoint of the supply air for ten minutes, with the exact time of each
+/// change in seconds.
+fn ten_minutes(mode: &Value) -> Vec<(f64, f64)> {
+    let mut building = Building::start("2026-01-12T08:00:00");
+    // Something has to happen.
+    building.write(ROOM_SETPOINT, 22.0);
+    building.set_mode(mode);
+    building.run_until("2026-01-12T08:10:00");
+
+    let changes = building
+        .activity
+        .iter()
+        .filter(|it| it["point"] == SETPOINT);
+    let changes = changes.map(|it| {
+        let time = it["time"].as_str().expect("a time");
+        let number = |at: &str| at.parse::<f64>().expect("a number");
+        let seconds = number(&time[14..16]) * 60.0 + number(&time[17..]);
+        (seconds, it["new"].as_f64().expect("a setpoint"))
+    });
+    let changes = changes.filter(|(time, _)| *time < 600.0);
+    [(0.0, 24.0)].into_iter().chain(changes).collect()
+}
+
+fn setpoint_at(changes: &[(f64, f64)], time: f64) -> f64 {
+    let before = changes.iter().take_while(|(at, _)| *at <= time);
+    before.last().expect("one from the start").1
+}
+
+/// How far apart two setpoints may be, in K. The BMS cannot join both runs at the
+/// same half second, so it reads the room at other moments, with other noise. That
+/// gives a reading that is one step of the sensor (0.1 K) higher or lower, and with
+/// the gain of 2 a setpoint that is 0.2 K away. The other 0.1 K is for rounding.
+const TOLERANCE: f64 = 0.3 + 1e-9;
+
+/// For the same reason one run may be a poll later than the other, in seconds.
+const POLL: f64 = 5.0;
+
+#[test]
+#[ignore = "takes ten minutes"]
+fn ten_minutes_at_1x_give_the_same_setpoints_as_at_600x() {
+    let live = thread::spawn(|| ten_minutes(&LIVE));
+    let fast = ten_minutes(&AT_600X);
+    let live = live.join().expect("ten minutes at 1x");
+    println!("1x:   {live:?}\n600x: {fast:?}");
+    for changes in [&live, &fast] {
+        let highest = changes.iter().map(|it| it.1).fold(0.0, f64::max);
+        assert!(highest > 25.0 && changes.len() > 5, "too little happened");
+    }
+    for second in 0..600 {
+        let time = f64::from(second);
+        let setpoint = setpoint_at(&live, time);
+        let near = [time - POLL, time, time + POLL].map(|it| setpoint_at(&fast, it.max(0.0)));
+        let is_same = near.iter().any(|it| (it - setpoint).abs() <= TOLERANCE);
+        assert!(
+            is_same,
+            "after {second} s: {setpoint} at 1x, {near:?} at 600x"
+        );
+    }
+}
+
+#[test]
+fn without_the_bms_the_unit_carries_on_with_its_last_setpoint() {
+    let mut building = Building::start("2026-01-12T08:00:00");
+    building.write(ROOM_SETPOINT, 22.0);
+    building.set_mode(&AT_600X);
+    building.run_until("2026-01-12T08:10:00");
+    drop(building.bms.take().expect("the BMS should run"));
+    building.look_until("the BMS is gone", |_, state| state["held_by"] == json!([]));
+    let last = building.number(SETPOINT, "commanded");
+    assert!(last > 24.5, "the BMS has not changed the setpoint: {last}");
+
+    // The BMS would have adjusted it, and stopped the unit at 19:00.
+    let changes = building.activity.len();
+    building.set_mode(&BATCH);
+    building.run_until("2026-01-12T19:30:00");
+    assert_eq!(
+        building.activity.len(),
+        changes,
+        "someone changed something"
+    );
+    assert_eq!(building.number(SETPOINT, "commanded"), last);
+    assert!(building.is_on(AUTO));
+    assert_eq!(building.number("ahu-1/supply-fan", "true_value"), 100.0);
+    let supply_air = building.number("ahu-1/supply-air", "true_value");
+    assert!((supply_air - last).abs() < 0.5, "{supply_air}, not {last}");
+}
+
+#[test]
+fn a_new_schedule_counts_while_the_bms_runs() {
+    let mut building = Building::start("2026-01-12T08:00:00");
+    building.set_mode(&AT_600X);
+    building.run_until("2026-01-12T08:10:00");
+    assert!(building.is_on(AUTO));
+    building.change_control("/schedule/monday/end", json!("08:00"));
+    building.look_until("the unit is stopped", |it, _| !it.is_on(AUTO));
+    building.change_control("/schedule/monday/end", json!("24:00"));
+    building.look_until("the unit runs again", |it, _| it.is_on(AUTO));
+    assert!(building.time.as_str() < "2026-01-12T19:00:00");
+}
