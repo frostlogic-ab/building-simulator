@@ -248,4 +248,6 @@ for line in connection.makefile("r", encoding="utf-8"):
         break
 ```
 
+[The examples](../examples/README.md) have the same in Python and in C, with a helper file that you can use in your own equipment.
+
 `TCP_NODELAY` matters: without it, some systems hold short messages back, and the building runs slower.
