@@ -1,21 +1,14 @@
-import { type Box3, Fog, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
+import { Fog, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
 import { CameraRig } from './camera'
-import { Daylight, type Room } from './daylight'
+import { Daylight, type Lit } from './daylight'
 import { Fades } from './fade'
-import type { Point } from './geometry'
 import { createPicture } from './picture'
 import { Resolution } from './resolution'
 import { sunOverStockholm } from './sun'
 
 /** What stands on the stage. */
-export interface Content {
+export interface Content extends Lit {
   object: Object3D
-  /** The part that matters: shadows are sharp in it, and the first view shows all of it. */
-  bounds: Box3
-  /** The inside of the room. What is in it gets the light of the room, not that of the sky. */
-  room?: Room
-  /** Towards the viewer, level with the ground. The moon shines from there. */
-  front?: Point
 }
 
 export interface StageOptions {
@@ -101,7 +94,7 @@ export class Stage {
     this.content = content
     this.scene.add(content.object)
     this.fades.prepare(content.object)
-    this.daylight.fit(content.bounds, content.room, content.front)
+    this.daylight.fit(content)
     this.makeShaders()
   }
 

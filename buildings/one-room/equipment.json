@@ -9,7 +9,7 @@
         "y_m": 5.5,
         "z_m": 3.3
       },
-      "rotation_deg": 0,
+      "rotation_deg": 180,
       "sizes": {
         "air-flow": {
           "value": 150,

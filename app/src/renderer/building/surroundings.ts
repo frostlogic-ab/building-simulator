@@ -1,31 +1,21 @@
-import { BufferGeometry, Float32BufferAttribute, type Group } from 'three/webgpu'
+import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, type Group } from 'three/webgpu'
 import { cylinder, Parts, type Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { Block } from './plan'
 
-export interface Surroundings {
-  /** The ground, which shows grass when no snow lies on it, and the trees. */
-  ground: Group
-  /** The snow that lies on the trees. */
-  treeSnow: Group
-}
-
 /** How far the ground reaches to each side, and behind the building. */
-const WIDTH = 240
-const DEPTH = 160
+const WIDTH = 600
+const DEPTH = 420
+const COLUMNS = 260
 
-/** The ground around the building, cut open along its front down to the rock below it. */
-export function createSurroundings(
-  outline: Block,
-  floor: number,
-  materials: Materials,
-): Surroundings {
+/** The ground and the trees around the building, cut open along its front down to the rock. */
+export function createSurroundings(site: Block, floor: number, materials: Materials): Group {
   const ground = new Parts()
-  const treeSnow = new Parts()
-  const middle = (outline.from[0] + outline.to[0]) / 2
-  const half = (outline.to[0] - outline.from[0]) / 2
-  const front = outline.to[2]
-  const depth = outline.to[2] - outline.from[2]
+  const middle = (site.from[0] + site.to[0]) / 2
+  const half = (site.to[0] - site.from[0]) / 2
+  // Just behind the cut of the building, or the two would flicker.
+  const front = site.to[2] - 0.01
+  const depth = site.to[2] - site.from[2]
 
   const heightAt = (x: number, z: number): number => {
     const beside = Math.max(0, Math.abs(x - middle) - half - 1)
@@ -35,10 +25,15 @@ export function createSurroundings(
     return floor - 0.12 + Math.min(1, Math.hypot(beside, behind) / 6) * hills
   }
 
+  // Smaller pieces close to the building.
+  const across = (u: number) => {
+    const t = 2 * u - 1
+    return middle + (0.15 * t + 0.85 * t ** 3) * (WIDTH / 2)
+  }
   ground.add(
     'ground',
-    grid(110, 70, (u, v) => {
-      const x = middle + (u - 0.5) * WIDTH
+    grid(COLUMNS, 90, (u, v) => {
+      const x = across(u)
       const z = front - v * v * DEPTH
       return [x, heightAt(x, z), z]
     }),
@@ -54,8 +49,8 @@ export function createSurroundings(
     const high = above
     ground.add(
       name,
-      grid(400, 1, (u, v) => {
-        const x = middle + (u - 0.5) * WIDTH
+      grid(COLUMNS, 1, (u, v) => {
+        const x = across(u)
         return [x, low(x) + (high(x) - low(x)) * v, front]
       }),
     )
@@ -81,38 +76,33 @@ export function createSurroundings(
   ] as const) {
     const x = middle + side * (half + beside)
     const z = front - behind
-    addSpruce(ground, treeSnow, [x, heightAt(x, z), z], size)
+    addSpruce(ground, [x, heightAt(x, z), z], size)
   }
-  return { ground: ground.build(materials), treeSnow: treeSnow.build(materials) }
+  return ground.build(materials)
 }
 
-function addSpruce(tree: Parts, snow: Parts, [x, y, z]: Point, size: number): void {
+function addSpruce(tree: Parts, [x, y, z]: Point, size: number): void {
   tree.add('dark', cylinder(0.09 * size, 0.8 * size, 10), [x, y + 0.4 * size, z])
-  const layers = 11
+  const layers = 14
   for (let i = 0; i < layers; i++) {
-    const radius = (1 - i / layers) ** 0.85 * 1.35 * size + 0.1
-    const height = 0.95 * size
-    const at: Point = [x, y + (0.85 + i * 0.4) * size, z]
-    const turn = i * 1.7 + x
-    tree.add('spruce', branches(radius, height, turn), at)
-    // The snow that lies on the branches, not on all of them.
-    snow.add('snow', branches(radius * 0.86, height * 0.9, turn + 0.13, 0.5), [x, at[1] + 0.07, z])
+    const radius = (1 - i / layers) ** 0.9 * 1.3 * size + 0.1
+    const height = 0.85 * size
+    tree.add('spruce', branches(radius, height, i * 1.7 + x), [x, y + (0.8 + i * 0.32) * size, z])
   }
 }
 
-/** A cone with a ragged edge. With `gaps`, that share of it reaches less far. */
-function branches(radius: number, height: number, turn: number, gaps = 0): BufferGeometry {
-  const cone = cylinder(radius, height, 34, 0)
+/** A cone with a ragged edge that hangs down a little. */
+function branches(radius: number, height: number, turn: number): BufferGeometry {
+  const cone = new CylinderGeometry(0, radius, height, 60, 4, true)
   const position = cone.getAttribute('position')
   for (let i = 0; i < position.count; i++) {
-    if (position.getY(i) > 0) continue
-    const angle = Math.atan2(position.getZ(i), position.getX(i))
-    const spike = 0.5 + 0.5 * Math.sin(Math.round((angle * 17) / Math.PI) * 2.6 + turn * 5)
-    const bare = Math.sin(angle * 3 + turn * 4) < gaps * 2 - 1 ? 1 - gaps : 1
-    const reach = (0.66 + 0.34 * spike) * bare
-    position.setX(i, position.getX(i) * reach)
-    position.setZ(i, position.getZ(i) * reach)
-    position.setY(i, position.getY(i) * reach - 0.12 * spike * radius)
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)]
+    const angle = Math.atan2(z, x)
+    const out = Math.hypot(x, z) / radius
+    const wave =
+      (0.13 * Math.sin(angle * 9 + turn * 2.1) + 0.13 * Math.sin(angle * 20 + turn)) * out
+    const sag = 0.2 * out - 0.09 * Math.sin(angle * 5 + turn) * out
+    position.setXYZ(i, x * (1 + wave), y - sag * height, z * (1 + wave))
   }
   cone.computeVertexNormals()
   return cone

@@ -8,10 +8,18 @@ import { sunOverStockholm } from '../scene/sun'
 import type { Building } from '../state/building'
 import { isInUse, outdoorTemperature, snowInAir, snowOnGround } from './conditions'
 import { createOffice, type Office } from './office'
-import { type Block, blockOnStage, type Plan, planOf, toStage, VIEW_SIDES } from './plan'
+import {
+  type Block,
+  blockOnStage,
+  type Plan,
+  PLANT_WALL,
+  planOf,
+  toStage,
+  VIEW_SIDES,
+} from './plan'
 import { RoomLabels } from './room-labels'
 import { createShell, type Shell } from './shell'
-import { createSurroundings, type Surroundings } from './surroundings'
+import { createSurroundings } from './surroundings'
 
 /** How the walls look: those on the open side, and all others with the roof. */
 export interface Walls {
@@ -21,14 +29,16 @@ export interface Walls {
 
 /** Everything that is drawn of one building. */
 export interface BuildingModel {
+  /** In the real directions: x to the east, y up and z to the south. */
   object: Group
+  /** What was built from the plan, turned the way the building stands. It is in `object`. */
+  turned: Group
   shell: Shell
   offices: Office[]
-  surroundings: Surroundings
 }
 
 /** From where the building is seen first: a little from the left and from above. */
-const HOME: Point = [-0.3, 0.2, 1]
+const HOME: Point = [-0.3, 0.11, 1]
 
 /** What is left of the light in the room when the lamps are off. From the 3D design. */
 const LAMPS_OFF = 0.07
@@ -37,19 +47,25 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
 
-const groupsOf = (parts: Shell | Office | Surroundings): Group[] => Object.values(parts) as Group[]
+const groupsOf = (parts: Shell | Office): Group[] => Object.values(parts) as Group[]
+
+/** Where the building stands, with a plant space beside it. */
+function siteOf({ outline, plant }: Plan): Block {
+  const site = boxOf(outline)
+  if (plant) site.union(boxOf(plant).expandByVector(new Vector3(PLANT_WALL, 0, PLANT_WALL)))
+  return { from: site.min.toArray(), to: site.max.toArray() }
+}
 
 /** Builds the whole picture of a building from its plan. */
 export function createBuildingModel(plan: Plan, materials: Materials): BuildingModel {
   const shell = createShell(plan, materials)
   const offices = plan.rooms.map((room) => createOffice(room, materials))
   const floor = Math.min(...plan.rooms.map(({ inside }) => inside.from[1]))
-  const surroundings = createSurroundings(plan.outline, floor, materials)
-  const object = new Group()
-  object.rotation.y = (plan.turns * Math.PI) / 2
-  object.add(...groupsOf(shell), ...groupsOf(surroundings))
-  for (const office of offices) object.add(...groupsOf(office))
-  return { object, shell, offices, surroundings }
+  const turned = new Group()
+  turned.rotation.y = (plan.turns * Math.PI) / 2
+  turned.add(...groupsOf(shell), createSurroundings(siteOf(plan), floor, materials))
+  for (const office of offices) turned.add(...groupsOf(office))
+  return { object: new Group().add(turned), turned, shell, offices }
 }
 
 /** Keeps the building on the stage as it is in the newest state of the core. */
@@ -114,7 +130,7 @@ export class BuildingView {
     )
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const snowfall = new Snowfall(middle, dry, () => motion.matches)
-    model.object.add(snowfall.object)
+    model.turned.add(snowfall.object)
 
     this.shown = { key, model, snowfall }
     this.snow = snowOnGround(this.outdoors)
@@ -128,12 +144,13 @@ export class BuildingView {
     stage.show({
       object: model.object,
       bounds: seen,
+      ...(plan.plant && { workspace: onStage(plan.plant) }),
       front: toStage([0, 0, 1], plan.turns),
       ...(main && { room: { inside: onStage(main.inside), windows: windowsOf(main, plan.turns) } }),
     })
     this.fade(stage.fades.set.bind(stage.fades))
     this.labels.show(plan)
-    if (isFirst) stage.rig.flyTo(seen, toStage(HOME, plan.turns), 0)
+    if (isFirst) stage.rig.flyTo(seen.clone().expandByScalar(0.5), toStage(HOME, plan.turns), 0)
   }
 
   private fade(how: (group: Object3D, look: Look) => void): void {
@@ -159,8 +176,8 @@ export class BuildingView {
   private setSnow(): void {
     if (!this.shown) return
     snowCover.value = this.snow
-    const { shell, surroundings } = this.shown.model
-    shell.roofSnow.visible = surroundings.treeSnow.visible = this.snow > 0.5
+    const { shell } = this.shown.model
+    shell.roofSnow.visible = this.snow > 0.5
   }
 
   private tick(seconds: number): void {

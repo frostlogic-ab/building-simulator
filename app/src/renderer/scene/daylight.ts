@@ -4,6 +4,7 @@ import {
   DirectionalLight,
   PMREMGenerator,
   type CubeRenderTarget,
+  type Node,
   Scene,
   Sphere,
   Vector3,
@@ -45,11 +46,26 @@ export interface Room {
   windows: readonly [south: number, east: number, north: number, west: number]
 }
 
+/** What the daylight must know of a building. */
+export interface Lit {
+  /** The part that matters: shadows are sharp in it, and the first view shows all of it. */
+  bounds: Box3
+  /** The room. What is in it gets the light of the room, not that of the sky. */
+  room?: Room
+  /** A space with lamps that are always on. It also gets the light of the sky. */
+  workspace?: Box3
+  /** Towards the viewer, level with the ground. The moon shines from there. */
+  front?: Point
+}
+
 /** The moon is high on the open side of the building, so that a winter night is not black. */
 const MOON = { left: 34, up: 40, front: 48, color: [0.5, 0.68, 1] } as const
 
+/** Nothing is inside a box that ends before it begins. */
+const NOWHERE = new Box3(new Vector3(1, 1, 1), new Vector3(-1, -1, -1))
+
 /** The light of the lamps on a surface close below them. From the 3D design. */
-const LAMP_LIGHT = [1.48, 1.16, 0.81] as const
+const LAMP_LIGHT = [1.22, 0.96, 0.67] as const
 /** The lamps begin this far from the walls. */
 const LAMPS_FROM_WALL = 1.2
 /** At this many metres from a window, half of its light is left. */
@@ -76,9 +92,10 @@ export class Daylight {
   private readonly skyNode
   private readonly roomNode
   private readonly skyBrightness = uniform(1)
-  // Nothing is inside a room that ends before it begins.
-  private readonly roomFrom = uniform(new Vector3(1, 1, 1))
-  private readonly roomTo = uniform(new Vector3(-1, -1, -1))
+  private readonly roomFrom = uniform(NOWHERE.min.clone())
+  private readonly roomTo = uniform(NOWHERE.max.clone())
+  private readonly workspaceFrom = uniform(NOWHERE.min.clone())
+  private readonly workspaceTo = uniform(NOWHERE.max.clone())
   private readonly windows = uniform(new Vector4())
   /** 0 when the lamps are off, 1 when they are on. */
   private readonly lamps = uniform(0)
@@ -104,11 +121,18 @@ export class Daylight {
 
     // A little in front of the surface, so that walls get the light of the side they face.
     const at = positionWorld.add(normalWorld.mul(0.05))
-    const inside = step(this.roomFrom, at).mul(step(at, this.roomTo))
+    const within = (from: Node<'vec3'>, to: Node<'vec3'>) => {
+      const inside = step(from, at).mul(step(at, to))
+      return inside.x.mul(inside.y).mul(inside.z)
+    }
+    const { roomFrom, roomTo, workspaceFrom, workspaceTo } = this
+    const workLight = lampLight(workspaceFrom, workspaceTo).mul(0.6)
     scene.environmentNode = mix(
-      vec3(this.skyNode).mul(this.skyBrightness),
-      vec3(this.roomNode).mul(this.daylightAt()).add(this.lampLight()),
-      inside.x.mul(inside.y).mul(inside.z),
+      vec3(this.skyNode)
+        .mul(this.skyBrightness)
+        .add(workLight.mul(within(workspaceFrom, workspaceTo))),
+      vec3(this.roomNode).mul(this.daylightAt()).add(lampLight(roomFrom, roomTo).mul(this.lamps)),
+      within(roomFrom, roomTo),
     )
 
     this.light.castShadow = true
@@ -121,10 +145,10 @@ export class Daylight {
     scene.add(this.sky.mesh, this.light, this.light.target)
   }
 
-  /** Shadows are sharp within `bounds`. `front` is the direction towards the viewer. */
-  fit(bounds: Box3, room?: Room, front: Point = [0, 0, 1]): void {
+  /** Gets ready to light a building. */
+  fit({ bounds, room, workspace, front = [0, 0, 1] }: Lit): void {
     bounds.getBoundingSphere(this.bounds)
-    const inside = room?.inside ?? new Box3(new Vector3(1, 1, 1), new Vector3(-1, -1, -1))
+    const inside = room?.inside ?? NOWHERE
     this.windows.value.set(...(room?.windows ?? [0, 0, 0, 0]))
     const left = new Vector3(-front[2], 0, front[0])
     this.moon
@@ -132,6 +156,8 @@ export class Daylight {
       .addScaledVector(left, MOON.left)
       .addScaledVector(new Vector3(...front), MOON.front)
       .normalize()
+    this.workspaceFrom.value.copy((workspace ?? NOWHERE).min)
+    this.workspaceTo.value.copy((workspace ?? NOWHERE).max)
     this.roomFrom.value.copy(inside.min)
     this.roomTo.value.copy(inside.max)
     this.refresh()
@@ -193,35 +219,6 @@ export class Daylight {
     return mix(float(1), fromWindows, this.daylightShare.mul(hasWindows))
   }
 
-  /**
-   * The light of long lamps under the whole ceiling, as in the 3D design. It counts as indirect
-   * light, so it is darker where things are close together.
-   */
-  private lampLight() {
-    const at = positionWorld
-    const [from, to] = [this.roomFrom, this.roomTo]
-    // The closest place under the ceiling that has a lamp.
-    const middle = from.add(to).mul(0.5)
-    const [low, high] = [
-      min(from.add(LAMPS_FROM_WALL), middle),
-      max(to.sub(LAMPS_FROM_WALL), middle),
-    ]
-    const lamp = clamp(at, low, high)
-    const towards = vec3(lamp.x.sub(at.x), max(to.y.sub(at.y), 0.25), lamp.z.sub(at.z))
-    const squared = towards.dot(towards)
-    const facing = clamp(normalWorld.dot(towards.div(squared.sqrt())).mul(0.62).add(0.38), 0, 1)
-    // A little brighter right under each row.
-    const rows = cos(at.z.sub(from.z).mul((2 * Math.PI) / 3))
-      .mul(-0.14)
-      .add(0.86)
-    const toWall = min(min(at.x.sub(from.x), to.x.sub(at.x)), min(at.z.sub(from.z), to.z.sub(at.z)))
-    const corner = smoothstep(0, 0.9, toWall).mul(0.35).add(0.65)
-    const strength = facing.mul(rows).mul(corner).mul(1.35).div(squared.mul(0.055).add(1))
-    return vec3(...LAMP_LIGHT)
-      .mul(strength)
-      .mul(this.lamps)
-  }
-
   private placeShadow(): void {
     const { center, radius } = this.bounds
     const { shadow, target } = this.light
@@ -257,4 +254,27 @@ export class Daylight {
     })
     renderer.setRenderTarget(null)
   }
+}
+
+/**
+ * The light of long lamps under the whole ceiling, as in the 3D design. It counts as indirect
+ * light, so it is darker where things are close together.
+ */
+function lampLight(from: Node<'vec3'>, to: Node<'vec3'>): Node<'vec3'> {
+  const at = positionWorld
+  // The closest place under the ceiling that has a lamp.
+  const middle = from.add(to).mul(0.5)
+  const [low, high] = [min(from.add(LAMPS_FROM_WALL), middle), max(to.sub(LAMPS_FROM_WALL), middle)]
+  const lamp = clamp(at, low, high)
+  const towards = vec3(lamp.x.sub(at.x), max(to.y.sub(at.y), 0.25), lamp.z.sub(at.z))
+  const squared = towards.dot(towards)
+  const facing = clamp(normalWorld.dot(towards.div(squared.sqrt())).mul(0.62).add(0.38), 0, 1)
+  // A little brighter right under each row.
+  const rows = cos(at.z.sub(from.z).mul((2 * Math.PI) / 3))
+    .mul(-0.14)
+    .add(0.86)
+  const toWall = min(min(at.x.sub(from.x), to.x.sub(at.x)), min(at.z.sub(from.z), to.z.sub(at.z)))
+  const corner = smoothstep(0, 0.9, toWall).mul(0.35).add(0.65)
+  const strength = facing.mul(rows).mul(corner).mul(1.35).div(squared.mul(0.055).add(1))
+  return vec3(...LAMP_LIGHT).mul(strength)
 }

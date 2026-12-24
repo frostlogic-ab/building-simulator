@@ -17,6 +17,10 @@ import {
   min,
   mix,
   normalMap,
+  normalWorld,
+  positionWorld,
+  sin,
+  smoothstep,
   texture,
   uniform,
   vec2,
@@ -168,8 +172,8 @@ const TEXTURED = {
     map: soilColour,
     normal: soilNormal,
     metres: 5,
-    tint: 0xc4c6c8,
-    brightness: 0.72,
+    tint: 0xcfc4b8,
+    brightness: 1.7,
     saturation: 0.12,
     roughness: 1,
     bump: 1.3,
@@ -179,7 +183,7 @@ const TEXTURED = {
     normal: rockNormal,
     metres: 6,
     tint: 0xc2cbd6,
-    brightness: 0.85,
+    brightness: 1.6,
     saturation: 0.06,
     roughness: 0.95,
     bump: 1.6,
@@ -261,6 +265,13 @@ export async function loadMaterials(): Promise<Materials> {
     canFade(new MeshStandardNodeMaterial(surface)),
   ])
 
+  const spruce = canFade(new MeshStandardNodeMaterial(SURFACES.spruce))
+  // Snow stays on what looks up, with a ragged edge.
+  const at = positionWorld
+  const ragged = sin(at.x.mul(9.1).add(at.y.mul(7))).mul(sin(at.z.mul(8.3).sub(at.y.mul(5))))
+  const snowy = smoothstep(0.5, 0.85, normalWorld.y.add(ragged.mul(0.13))).mul(snowCover)
+  spruce.colorNode = mix(color(SURFACES.spruce.color), vec3(0.93, 0.95, 0.98), snowy)
+
   const textured = await Promise.all(
     Object.entries(TEXTURED).map(async ([name, surface]) => [
       name,
@@ -282,5 +293,11 @@ export async function loadMaterials(): Promise<Materials> {
   })
   glass.opacityNode = float(0.13).mul(faded.oneMinus())
 
-  return Object.fromEntries([...plain, ...textured, ...lights, ['glass', glass]]) as Materials
+  return Object.fromEntries([
+    ...plain,
+    ...textured,
+    ...lights,
+    ['spruce', spruce],
+    ['glass', glass],
+  ]) as Materials
 }

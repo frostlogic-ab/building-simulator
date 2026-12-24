@@ -7,6 +7,7 @@ import {
   length,
   min,
   mod,
+  modelViewMatrix,
   sin,
   smoothstep,
   step,
@@ -14,9 +15,10 @@ import {
   uv,
   varying,
   vec3,
+  vec4,
 } from 'three/tsl'
 
-const FLAKES = 1800
+const FLAKES = 3000
 /** The space in which snow falls, around the building. */
 const SPACE = { width: 68, height: 30, depth: 56 }
 
@@ -51,7 +53,11 @@ export class Snowfall {
       outside = outside.mul(inside.x.mul(inside.y).mul(inside.z).oneMinus())
     }
     const appears = smoothstep(SPACE.height - 2, SPACE.height - 6, height)
-    const seen = varying(outside.mul(appears)) as unknown as Node<'float'>
+    // A flake close to the eye would cover half of the picture.
+    const away = modelViewMatrix.mul(vec4(at, 1)).z.negate()
+    const seen = varying(
+      outside.mul(appears).mul(smoothstep(4, 14, away)),
+    ) as unknown as Node<'float'>
 
     const material = new SpriteNodeMaterial({ transparent: true, depthWrite: false })
     material.positionNode = at
