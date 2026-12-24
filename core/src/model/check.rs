@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::connection::{Connection, Direction, End, Port};
-use super::equipment::Library;
 use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
 use super::room::{self, Faces, Room, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, OUTDOOR, Problem};
+use crate::equipment::Library;
 
 /// Rounding in sums of decimal numbers, in metres.
 const TOLERANCE_M: f64 = 1e-9;
@@ -222,7 +222,9 @@ fn check_connections(building: &Building, library: &Library, problems: &mut Vec<
         places.insert(room.id.as_str(), Some(room::air_space_ports()));
     }
     for equipment in &building.equipment {
-        let ports = library.get(&equipment.type_id).map(|it| it.ports.clone());
+        let ports = library
+            .get(&equipment.type_id)
+            .map(|it| it.connections.clone());
         // When an id is used twice, connections mean the first owner.
         places.entry(equipment.id.as_str()).or_insert(ports);
     }
@@ -349,7 +351,10 @@ fn check_values(
 }
 
 /// What is wrong with a value, and in which part of it.
-fn check_quantity(quantity: &Quantity, kind: &ValueKind) -> Option<(&'static str, String)> {
+pub(crate) fn check_quantity(
+    quantity: &Quantity,
+    kind: &ValueKind,
+) -> Option<(&'static str, String)> {
     let Quantity { value, unit, .. } = quantity;
     match (kind, value) {
         (ValueKind::Number { unit: expected, .. }, Value::Number(_))

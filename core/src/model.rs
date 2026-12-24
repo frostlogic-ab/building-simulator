@@ -14,6 +14,7 @@ mod problem;
 pub mod room;
 pub mod values;
 
+pub(crate) use check::check_quantity;
 pub use id::Id;
 pub use problem::Problem;
 
@@ -23,6 +24,8 @@ use construction::{Construction, WindowType};
 use equipment::Equipment;
 use room::Room;
 use values::{ValueSpec, Values};
+
+use crate::equipment::{EquipmentType, Library};
 
 /// The id that stands for the air outside the building in a connection.
 pub const OUTDOOR: &str = "outdoor";
@@ -40,6 +43,8 @@ pub struct Building {
     rooms: Vec<Room>,
     equipment: Vec<Equipment>,
     connections: Vec<Connection>,
+    /// Those of `equipment`, as they were when the building was checked.
+    types: Library,
 }
 
 impl Building {
@@ -85,6 +90,14 @@ impl Building {
 
     pub fn connections(&self) -> &[Connection] {
         &self.connections
+    }
+
+    /// The type of a piece of equipment in this building.
+    ///
+    /// # Panics
+    /// If the equipment is not in this building.
+    pub fn type_of(&self, equipment: &Equipment) -> &EquipmentType {
+        &self.types[&equipment.type_id]
     }
 
     /// The settings every building has.

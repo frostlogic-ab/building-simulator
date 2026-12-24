@@ -1,0 +1,17 @@
+{
+  "format_version": 1,
+  "name": "Room unit",
+  "description": "Hangs on the wall of a room. Its sensor and its points are not described yet.",
+  "needs_room": true,
+  "sizes": [],
+  "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
+  "connections": [
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": { "size": { "width_m": 0.08, "depth_m": 0.02, "height_m": 0.12 }, "shapes": [] }
+}

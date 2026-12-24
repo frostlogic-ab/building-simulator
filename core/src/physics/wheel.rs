@@ -145,14 +145,14 @@ impl Wheel {
         (supply, exhaust)
     }
 
-    /// Outdoor and exhaust air pass the boundary of the building. Supply and
-    /// extract air come from other parts.
+    /// All air comes from other parts and goes to other parts. Whoever takes it in
+    /// from outdoors reports that it passes the boundary of the building.
     pub fn heat_report(&self, part: impl Into<String>) -> HeatReport {
         let temperatures: f64 = self.layers.iter().map(|it| it.first + it.second).sum();
         HeatReport::new(part, temperatures * self.capacity)
-            .heat_in(Side::Outside, self.last.outdoor.heat())
+            .heat_in(Side::Part, self.last.outdoor.heat())
             .heat_out(Side::Part, self.last.supply.heat())
             .heat_in(Side::Part, self.last.extract.heat())
-            .heat_out(Side::Outside, self.last.exhaust.heat())
+            .heat_out(Side::Part, self.last.exhaust.heat())
     }
 }

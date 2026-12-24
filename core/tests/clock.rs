@@ -461,9 +461,12 @@ fn two_batch_runs_give_the_same_file() {
 
     let lines: Vec<_> = first.lines().collect();
     assert_eq!(lines.len(), 1 + 48 + 1);
-    assert_eq!(lines[0], "time,outdoor/temperature [°C]");
-    assert_eq!(lines[1], "2026-01-12T00:00:00,-10");
-    assert_eq!(lines[49], "2026-01-14T00:00:00,-10");
+    let titles: Vec<_> = lines[0].split(',').collect();
+    assert_eq!(titles[0], "time");
+    assert!(titles.contains(&"outdoor/temperature [°C]"), "{titles:?}");
+    assert!(titles.contains(&"ahu-1/supply-air [°C]"), "{titles:?}");
+    assert!(lines[1].starts_with("2026-01-12T00:00:00,"));
+    assert!(lines[49].starts_with("2026-01-14T00:00:00,"));
 }
 
 #[test]

@@ -78,6 +78,8 @@ pub struct PointSpec {
     /// Its id within the device, its unit and its range.
     pub value: ValueSpec,
     pub kind: Kind,
+    /// Whether the device offers it on the network. A physical part never is.
+    pub on_network: bool,
 }
 
 /// Where the values of a point come from.
@@ -106,11 +108,27 @@ pub enum Access {
 
 impl PointSpec {
     pub fn new(value: ValueSpec, kind: Kind) -> Self {
-        Self { value, kind }
+        Self {
+            value,
+            kind,
+            on_network: true,
+        }
+    }
+
+    /// The same point, but only the device itself knows it.
+    #[must_use]
+    pub fn inside_only(self) -> Self {
+        Self {
+            on_network: false,
+            ..self
+        }
     }
 
     /// `None` when the point is not on the network.
     pub fn access(&self) -> Option<Access> {
+        if !self.on_network {
+            return None;
+        }
         match &self.kind {
             Kind::Sensor(_) | Kind::Status => Some(Access::Read),
             Kind::Actuator(actuator) => Some(actuator.access),

@@ -60,6 +60,17 @@ impl HeatReport {
         }
     }
 
+    /// The name of the part.
+    pub fn part(&self) -> &str {
+        &self.part
+    }
+
+    /// The heat that came from outside the building in this step, less what went
+    /// there, in W.
+    pub fn from_outside(&self) -> f64 {
+        self.with_outside.heat_in - self.with_outside.heat_out
+    }
+
     /// Adds a flow into the part, in W on average over the step. A flow below
     /// zero goes out.
     pub fn heat_in(mut self, from: Side, watts: f64) -> Self {
