@@ -10,6 +10,7 @@
     "src/shared",
     "trial/page",
     "trial/api.ts",
+    "tests/unit/building.test.ts",
     "tests/unit/scene.test.ts"
   ]
 }
