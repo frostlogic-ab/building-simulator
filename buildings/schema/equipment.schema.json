@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EquipmentFile",
+  "description": "The equipment in the building.",
+  "type": "object",
+  "properties": {
+    "equipment": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Equipment"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "equipment"
+  ],
+  "$defs": {
+    "Equipment": {
+      "description": "One piece of equipment.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "description": "The id of an equipment type in the library.",
+          "$ref": "#/$defs/Id"
+        },
+        "room": {
+          "description": "The id of the room it stands in. Without one it stands outside the\nmodelled rooms.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "description": "The middle of its underside.",
+          "$ref": "#/$defs/Position"
+        },
+        "rotation_deg": {
+          "description": "How far it is turned, counter-clockwise from above.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 360,
+          "default": 0
+        },
+        "sizes": {
+          "description": "What it is built for.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          }
+        },
+        "settings": {
+          "description": "What a person can set on it.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "type",
+        "position"
+      ]
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Position": {
+      "description": "A point in the building.",
+      "type": "object",
+      "properties": {
+        "x_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "y_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "z_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x_m",
+        "y_m",
+        "z_m"
+      ]
+    },
+    "Quantity": {
+      "description": "One size or setting.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "unit": {
+          "description": "The unit of a number, for example `l/s`. A switch has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where the value comes from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    }
+  }
+}

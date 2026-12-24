@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "bms"]
+members = ["core", "bms", "local-api"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,4 +9,24 @@ license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [workspace.dependencies]
+bsim-local-api = { path = "local-api" }
+# Without the "clock" and "now" features, so that the simulation cannot read the time of the computer.
+chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+garde = { version = "0.23", default-features = false, features = ["derive"] }
+# For the time zone of the computer. chrono would need its "clock" feature for that, which the
+# simulation would then get too.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+# "bundled" builds SQLite with it, so that every computer has the same version.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
+schemars = { version = "1", features = ["chrono04"] }
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a number must stay the same when a building is saved and loaded again.
+# preserve_order: files and schemas keep the order of the fields in the Rust types.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+serde_path_to_error = "0.1"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-modbus = { version = "0.17", default-features = false, features = ["tcp"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

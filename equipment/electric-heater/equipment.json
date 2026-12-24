@@ -1,0 +1,102 @@
+{
+  "format_version": 1,
+  "name": "Electric heater",
+  "description": "Stands in a room and heats it with electricity. Its own thermostat turns it on and off.",
+  "needs_room": true,
+  "sizes": [{ "id": "power", "kind": { "number": { "unit": "kW", "min": 0.5, "max": 6 } } }],
+  "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
+  "defaults": {
+    "sizes": {
+      "power": { "value": 2, "unit": "kW", "source": "First-slice spec (section 12)" }
+    },
+    "settings": {
+      "setpoint": {
+        "value": 21,
+        "unit": "°C",
+        "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+      }
+    }
+  },
+  "connections": [
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [
+    {
+      "id": "element",
+      "type": "electric-heater",
+      "paths": {},
+      "sizes": { "power": { "size": "power" } }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "power",
+      "measures": { "power": { "part": "element" } },
+      "range": { "unit": "kW", "min": 0, "max": 10 },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in the heater"
+      }
+    },
+    {
+      "id": "room-temperature",
+      "measures": "room-temperature",
+      "range": { "unit": "°C", "min": 0, "max": 50 },
+      "accuracy": {
+        "delay_s": 300,
+        "noise": 0.05,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: as in a room unit, and a little warmed by the heater"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "element",
+      "moves": ["element"],
+      "by": {
+        "motor": {
+          "travel_time_s": 0,
+          "safe_position": { "at": 0 },
+          "source": "Assumption: a relay, which is off without power"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "thermostat",
+        "type": "thermostat",
+        "reads": { "measured": "room-temperature", "setpoint": "setpoint", "only-when": "on" },
+        "writes": { "heater": "element" },
+        "values": {
+          "band": {
+            "value": 0.5,
+            "unit": "K",
+            "source": "Assumption: ten times the noise of the sensor, so that it does not turn on and off all the time"
+          }
+        }
+      }
+    ]
+  },
+  "points": [
+    { "sensor": { "id": "power" } },
+    { "sensor": { "id": "room-temperature" } },
+    { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "setpoint",
+        "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } },
+        "start": { "setting": "setpoint" }
+      }
+    }
+  ],
+  "look": { "size": { "width_m": 0.8, "depth_m": 0.1, "height_m": 0.45 }, "shapes": [] }
+}

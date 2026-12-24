@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "name": "Heating water",
+  "description": "Heating water from outside the building, for example district heating. It has a fixed temperature, and a fixed pressure between supply and return.",
+  "sizes": [],
+  "settings": [
+    {
+      "id": "supply-temperature",
+      "kind": { "number": { "unit": "°C", "min": 20, "max": 120 } }
+    },
+    { "id": "pressure", "kind": { "number": { "unit": "kPa", "min": 1, "max": 1000 } } }
+  ],
+  "connections": [
+    { "id": "supply", "medium": "water", "direction": "out" },
+    { "id": "return", "medium": "water", "direction": "in" }
+  ],
+  "body": [
+    {
+      "id": "water",
+      "type": "heat-source",
+      "paths": { "water": { "from": "return", "to": "supply" } },
+      "sizes": {
+        "temperature": { "setting": "supply-temperature" },
+        "pressure": { "setting": "pressure" }
+      }
+    }
+  ],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": { "size": { "width_m": 0.4, "depth_m": 0.2, "height_m": 0.4 }, "shapes": [] }
+}

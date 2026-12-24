@@ -1,0 +1,108 @@
+use std::fmt;
+use std::net::SocketAddr;
+
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use super::spec::PointId;
+use crate::clock::Moment;
+use crate::model::commands::BuildingChange;
+use crate::model::values::Value;
+
+/// One accepted change of a point or of the building.
+///
+/// A controller that steers its own actuators in Auto is not listed: it does so
+/// all the time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Activity {
+    pub at: Moment,
+    pub who: Sender,
+    pub what: What,
+    /// Whether it took back an earlier change.
+    pub is_undo: bool,
+}
+
+/// What was changed.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum What {
+    Point {
+        point: PointId,
+        change: Change,
+        old: Value,
+        new: Value,
+    },
+    Building(BuildingChange),
+}
+
+/// Who made a change.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Sender {
+    /// The person who uses the app.
+    You,
+    Bms,
+    /// The device that the point belongs to.
+    Device,
+    /// Another program on the network.
+    Address(SocketAddr),
+}
+
+impl fmt::Display for Sender {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::You => f.write_str("You"),
+            Self::Bms => f.write_str("BMS"),
+            Self::Device => f.write_str("The device itself"),
+            Self::Address(address) => address.fmt(f),
+        }
+    }
+}
+
+/// What kind of change it was.
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Change {
+    /// A write. An actuator in Hand or under protection does not follow it yet.
+    Write,
+    /// A physical part was changed.
+    Physical,
+    /// An actuator was put in Hand, or got another value there.
+    Hand,
+    /// An actuator was put back in Auto.
+    Auto,
+    /// The protection took over an actuator, or gave it another value.
+    Protection,
+    /// The protection let go of an actuator.
+    ProtectionEnded,
+}
+
+/// A change that was made to a point.
+#[derive(Debug)]
+pub struct Changed {
+    pub change: Change,
+    pub old: Value,
+    pub new: Value,
+}
+
+impl Changed {
+    pub fn new(change: Change, old: Value, new: Value) -> Self {
+        Self { change, old, new }
+    }
+}
+
+impl Activity {
+    pub(super) fn new(at: Moment, who: Sender, point: PointId, changed: Changed) -> Self {
+        let Changed { change, old, new } = changed;
+        Self {
+            at,
+            who,
+            what: What::Point {
+                point,
+                change,
+                old,
+                new,
+            },
+            is_undo: false,
+        }
+    }
+}

@@ -1,9 +1,415 @@
-use clap::Parser;
+use std::fs::{self, File};
+use std::io::{self, BufWriter, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use bsim_core::api::{Key, Server};
+use bsim_core::clock::followers::Followers;
+use bsim_core::clock::{Clock, Mode, steps_in};
+use bsim_core::equipment::Library;
+use bsim_core::link::{self, Links};
+use bsim_core::model::{Building, Problem};
+use bsim_core::points::{PointId, Points};
+use bsim_core::protocols::modbus::{self, Modbus};
+use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv};
+use bsim_core::recorder::{Channel, Interval, Recorder};
+use bsim_core::simulation::Simulation;
+use bsim_core::{equipment, model};
+use clap::{Parser, Subcommand, ValueEnum, value_parser};
+use serde::Serialize;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
-struct Cli {}
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+    /// A folder with a type of equipment of your own, which the building can then
+    /// use. It can be given more than once. If the type has a program, "run" and
+    /// "serve" start it, or wait until you have started it
+    #[arg(long, global = true, value_name = "FOLDER")]
+    equipment: Vec<PathBuf>,
+}
 
-fn main() {
-    Cli::parse();
+#[derive(Subcommand)]
+enum Command {
+    /// Check a building folder and print its problems, or "ok"
+    Check { folder: PathBuf },
+    /// Run a building without a window, and write what happened to a file
+    Run {
+        folder: PathBuf,
+        /// As fast as the computer can. The only way to run so far
+        #[arg(long, required = true)]
+        batch: bool,
+        /// How many simulated days to run
+        #[arg(long, value_name = "N", value_parser = value_parser!(u32).range(1..=36_500))]
+        days: u32,
+        /// What to record, separated by commas, for example
+        /// "ahu-1/supply-air,ahu-1/heating-valve:commanded". After the colon:
+        /// commanded, true or measured. Without it, the true value if there is
+        /// one. Every point when this option is left out
+        #[arg(long, value_name = "POINTS", value_delimiter = ',')]
+        record: Vec<Channel>,
+        /// Simulated seconds from one row to the next, in steps of 0.5
+        #[arg(long, value_name = "SECONDS", default_value = "3600", value_parser = interval)]
+        interval: Interval,
+        /// The port for the first program that you start yourself. The others
+        /// follow. With 0, each gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
+        link_port: u16,
+        /// The CSV file to write
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+    },
+    /// Print how to reach each device and its points over the network
+    Addresses {
+        folder: PathBuf,
+        #[arg(long, value_enum, default_value_t = Format::Csv)]
+        format: Format,
+        /// Write a CSV and a JSON file for each device to this folder instead
+        #[arg(long, value_name = "FOLDER", conflicts_with = "format")]
+        out: Option<PathBuf>,
+        /// The Modbus TCP port of the first device. The others follow
+        #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT, value_parser = value_parser!(u16).range(1..))]
+        modbus_port: u16,
+    },
+    /// Run a building in real time for an app that connects to it
+    ///
+    /// The first line on standard input is the key that the app connects with: at
+    /// least 32 letters, digits, "-" and "_", made anew for each start. The first
+    /// line on standard output is the port to connect to on 127.0.0.1. The run
+    /// ends when standard input is closed, which also happens when the app is gone.
+    ///
+    /// Each device also has an address of its own on the network, for any program.
+    /// The next lines on standard output say where, one for each device. After them
+    /// comes one for each piece of equipment that waits for a program that you start
+    /// yourself, for example from a debugger.
+    Serve {
+        folder: PathBuf,
+        /// Let a BMS follow the simulated time, and wait for it at every speed. The
+        /// second line on standard input is then the key that `bsim-bms run
+        /// --follow` connects with, which must differ from the first. The second
+        /// line on standard output is the port to follow
+        #[arg(long)]
+        followers: bool,
+        /// The Modbus TCP port of the first device. The others follow. With 0,
+        /// each gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT)]
+        modbus_port: u16,
+        /// The port for the first program that you start yourself. The others
+        /// follow. With 0, each gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
+        link_port: u16,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Csv,
+    Json,
+}
+
+fn main() -> ExitCode {
+    let Cli { command, equipment } = Cli::parse();
+    let library = match library_with(&equipment) {
+        Ok(library) => library,
+        Err(problems) => {
+            for problem in problems {
+                eprintln!("{problem}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+    match command {
+        Command::Check { folder } => check(&folder, &library),
+        Command::Run {
+            folder,
+            days,
+            record,
+            interval,
+            link_port,
+            out,
+            ..
+        } => match load(&folder, &library) {
+            Some(building) => run(building, days, record, interval, link_port, &out),
+            None => ExitCode::FAILURE,
+        },
+        Command::Addresses {
+            folder,
+            format,
+            out,
+            modbus_port,
+        } => match load(&folder, &library) {
+            Some(building) => addresses(building, format, out.as_deref(), modbus_port),
+            None => ExitCode::FAILURE,
+        },
+        Command::Serve {
+            folder,
+            followers,
+            modbus_port,
+            link_port,
+        } => match load(&folder, &library) {
+            Some(building) => serve(building, followers, modbus_port, link_port),
+            None => ExitCode::FAILURE,
+        },
+    }
+}
+
+/// The built-in equipment types, and those in `folders`.
+fn library_with(folders: &[PathBuf]) -> Result<Library, Vec<Problem>> {
+    let mut library = equipment::library();
+    for folder in folders {
+        let (id, equipment_type) = equipment::load(folder)?;
+        if library.contains_key(&id) {
+            return Err(vec![Problem {
+                file: folder.display().to_string(),
+                field: String::new(),
+                message: format!("there is already a type of equipment with the id \"{id}\""),
+            }]);
+        }
+        library.insert(id, equipment_type);
+    }
+    Ok(library)
+}
+
+fn interval(seconds: &str) -> Result<Interval, String> {
+    let seconds = seconds.parse().ok();
+    let interval = seconds.and_then(Interval::from_seconds);
+    interval.ok_or_else(|| "must be a multiple of 0.5 seconds, and more than 0".to_owned())
+}
+
+fn check(folder: &Path, library: &Library) -> ExitCode {
+    match model::file::load(folder, library) {
+        Ok(_) => {
+            println!("ok");
+            ExitCode::SUCCESS
+        }
+        Err(problems) => {
+            for problem in problems {
+                println!("{problem}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(
+    building: Building,
+    days: u32,
+    chosen: Vec<Channel>,
+    interval: Interval,
+    link_port: u16,
+    out: &Path,
+) -> ExitCode {
+    let mut clock = Simulation::start(building);
+    let points = clock.simulated().points();
+    let channels = if chosen.is_empty() {
+        every_point(points).map(Channel::from).collect()
+    } else {
+        chosen
+    };
+    let mut recorder = match Recorder::new(points, channels, interval) {
+        Ok(recorder) => recorder,
+        Err(problem) => {
+            eprintln!("cannot record: {problem}. The building has these points:");
+            for point in every_point(points) {
+                eprintln!("  {point}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // After everything that can be wrong with the options. It ends the programs
+    // when it is dropped.
+    let links = match Links::start(clock.simulated(), clock.control(), link_port) {
+        Ok(links) => links,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    for (equipment, port) in links.awaited() {
+        println!("waiting for the program of {equipment} on 127.0.0.1:{port}");
+    }
+
+    #[expect(clippy::disallowed_methods, reason = "it only measures the run")]
+    let begun = Instant::now();
+    if let Err(error) = write_run(&mut clock, &mut recorder, days, out) {
+        eprintln!("cannot write {}: {error}", out.display());
+        return ExitCode::FAILURE;
+    }
+    let real = begun.elapsed().as_secs_f64();
+    let speed = f64::from(days) * 24.0 * 3600.0 / real;
+    println!("{days} simulated days in {real:.1} s ({speed:.0}x)");
+    ExitCode::SUCCESS
+}
+
+fn every_point(points: &Points) -> impl Iterator<Item = PointId> {
+    let points = points.iter();
+    points.map(|(device, spec, _)| PointId::new(device.clone(), spec.value.id.clone()))
+}
+
+/// The file depends only on the building and the options, so that two runs can be
+/// compared.
+fn write_run(
+    clock: &mut Clock<Simulation>,
+    recorder: &mut Recorder,
+    days: u32,
+    out: &Path,
+) -> io::Result<()> {
+    const DAY: Duration = Duration::from_secs(24 * 3600);
+
+    // Before the run, so that a wrong path does not cost a long wait.
+    let mut file = BufWriter::new(File::create(out)?);
+
+    let control = clock.control();
+    control.set_mode(Mode::Batch);
+    let end = u64::from(days) * steps_in(DAY);
+    let mut next = 0;
+    while next <= end {
+        clock.run_until(next);
+        recorder.record(control.status().now, clock.simulated().points());
+        next += recorder.interval().steps();
+    }
+    clock.run_until(end);
+
+    recorder.write_csv(&mut file)?;
+    file.flush()
+}
+
+fn addresses(building: Building, format: Format, out: Option<&Path>, modbus_port: u16) -> ExitCode {
+    let devices = Device::all(Simulation::start(building).simulated());
+    let lists = Modbus::new(modbus_port).address_lists(&devices);
+    let written = match (out, format) {
+        (Some(out), _) => write_address_files(&lists, out),
+        (None, Format::Csv) => write_csv(&lists, io::stdout().lock()),
+        (None, Format::Json) => write_json(&lists, io::stdout().lock()),
+    };
+    if let Err(error) = written {
+        eprintln!("cannot write the addresses: {error}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    for list in lists {
+        let file = |ending| File::create(folder.join(format!("{}.{ending}", list.device)));
+        write_csv([list], file("csv")?)?;
+        write_json(list, file("json")?)?;
+    }
+    Ok(())
+}
+
+fn write_json(addresses: &(impl Serialize + ?Sized), mut out: impl Write) -> io::Result<()> {
+    serde_json::to_writer_pretty(&mut out, addresses)?;
+    writeln!(out)
+}
+
+fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) -> ExitCode {
+    let (key, followers_key) = match read_keys(followers) {
+        Ok(keys) => keys,
+        Err(error) => {
+            eprintln!("no key on standard input: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut clock = Simulation::start(building);
+    let control = clock.control();
+    let modbus = Modbus::new(modbus_port);
+    let devices = match Servers::start(&[&modbus], clock.simulated(), control.clone()) {
+        Ok(devices) => devices,
+        Err(problem) => {
+            eprintln!("{problem}. Use --modbus-port to choose other ports");
+            return ExitCode::FAILURE;
+        }
+    };
+    let server = match Server::start(control.clone(), key) {
+        Ok(server) => server,
+        Err(error) => {
+            eprintln!("cannot start the local API: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let followers = followers_key.map(|key| Followers::start(control.clone(), key));
+    let followers = match followers.transpose() {
+        Ok(followers) => followers,
+        Err(error) => {
+            eprintln!("cannot let a BMS follow the time: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let links = match Links::start(clock.simulated(), control.clone(), link_port) {
+        Ok(links) => links,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("{}", server.port());
+    if let Some(followers) = &followers {
+        println!("{}", followers.port());
+    }
+    for list in devices.address_lists() {
+        let AddressList {
+            device,
+            protocol,
+            host,
+            port,
+            ..
+        } = list;
+        // An app that only wanted the first line may not listen any more.
+        let _ = writeln!(io::stdout(), "{device} {protocol} {host}:{port}");
+    }
+    for (equipment, port) in links.awaited() {
+        let _ = writeln!(io::stdout(), "{equipment} equipment-link 127.0.0.1:{port}");
+    }
+
+    control.set_mode(Mode::Live);
+    thread::spawn(move || {
+        // It ends when the app closes its side, on purpose or because it is gone.
+        // An error means the same.
+        let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
+        control.stop();
+    });
+    clock.run();
+    ExitCode::SUCCESS
+}
+
+/// The key of the app, and that of the BMS if it is to follow the time.
+fn read_keys(followers: bool) -> Result<(Key, Option<Key>), String> {
+    let app = read_line()?;
+    let key = Key::new(&app)?;
+    if !followers {
+        return Ok((key, None));
+    }
+    let bms = read_line()?;
+    if bms == app {
+        // With it, the BMS could see and change everything over the local API.
+        return Err("the BMS must have a key of its own".to_owned());
+    }
+    let bms = Key::new(&bms).map_err(|error| format!("for the BMS: {error}"))?;
+    Ok((key, Some(bms)))
+}
+
+fn read_line() -> Result<String, String> {
+    let mut line = String::new();
+    let read = io::stdin().read_line(&mut line);
+    read.map_err(|error| error.to_string())?;
+    Ok(line.trim_end().to_owned())
+}
+
+/// Reads a building, or prints its problems.
+fn load(folder: &Path, library: &Library) -> Option<Building> {
+    match model::file::load(folder, library) {
+        Ok(building) => Some(building),
+        Err(problems) => {
+            for problem in problems {
+                eprintln!("{problem}");
+            }
+            None
+        }
+    }
 }

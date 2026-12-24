@@ -1,0 +1,515 @@
+// Made from core/src/api/protocol.rs. Do not change it here. To write it again:
+// cargo run -p bsim-core --example write_api_types
+
+/** The client offers this subprotocol, and the key as a second one. */
+export const SUBPROTOCOL = 'building-simulator'
+
+/** One accepted change of a point or of the building. */
+export type ActivityEntry = {
+  /** The simulated date and time. */
+  time: string
+  /** `You`, `BMS`, `The device itself`, or a network address. */
+  who: string
+  /** Whether it took back an earlier change. It is left out when it did not. */
+  undo?: boolean
+} & ({
+  point: PointId
+  change: Change
+  old: Value
+  new: Value
+} | BuildingChange)
+
+/** What a change of the building did, for the activity list. */
+export type BuildingChange =
+  /** Equipment got another size. */
+  | {
+    change: 'size'
+    equipment: Id
+    size: Id
+    old: Value
+    new: Value
+  }
+  /** Equipment got another setting. A hand valve was opened or closed, for example. */
+  | {
+    change: 'setting'
+    equipment: Id
+    setting: Id
+    old: Value
+    new: Value
+  }
+  /** Equipment was added, with its connections. */
+  | {
+    change: 'added'
+    equipment: Id
+  }
+  /** Equipment was removed, with its connections. */
+  | {
+    change: 'removed'
+    equipment: Id
+  }
+  | {
+    change: 'connected'
+    connection: Id
+  }
+  | {
+    change: 'disconnected'
+    connection: Id
+  }
+
+/** What kind of change it was. */
+export type Change =
+  /** A write. An actuator in Hand or under protection does not follow it yet. */
+  | 'write'
+  /** A physical part was changed. */
+  | 'physical'
+  /** An actuator was put in Hand, or got another value there. */
+  | 'hand'
+  /** An actuator was put back in Auto. */
+  | 'auto'
+  /** The protection took over an actuator, or gave it another value. */
+  | 'protection'
+  /** The protection let go of an actuator. */
+  | 'protection-ended'
+
+/** What a client sends: one command. */
+export type ClientMessage = {
+  /** Chosen by the client. The answer has the same one. */
+  id: number
+  command: Command
+}
+
+/** How the clock moves. */
+export type ClockMode =
+  /** Time stands still. */
+  | {
+    type: 'paused'
+  }
+  /** Takes one step, then pauses. */
+  | {
+    type: 'step'
+  }
+  /** Real time. */
+  | {
+    type: 'live'
+  }
+  /** Faster than real time. */
+  | {
+    type: 'fast'
+    /** Simulated seconds for each real second, from 1 to 600. */
+    speed: number
+  }
+  /** As fast as the computer can. */
+  | {
+    type: 'batch'
+  }
+
+/** What a client can ask for. */
+export type Command =
+  /** Sets how the clock moves. */
+  | {
+    type: 'set-mode'
+    mode: ClockMode
+  }
+  /**
+   * Writes to a point as anyone on the network can. An actuator in Hand
+   * remembers the value, and follows it when it is back in Auto.
+   */
+  | {
+    type: 'write'
+    point: PointId
+    value: Value
+  }
+  /** Puts an actuator in Hand. It stays at the value until it is back in Auto. */
+  | {
+    type: 'set-hand'
+    point: PointId
+    value: Value
+  }
+  /** Puts an actuator back in Auto. */
+  | {
+    type: 'set-auto'
+    point: PointId
+  }
+
+/**
+ * A duct, pipe, cable or other link. Several can meet in one port, which is how
+ * a duct or pipe branches.
+ */
+export type Connection = {
+  id: Id
+  medium: Medium
+  /** Where the medium normally comes from. */
+  from: End
+  /** Where the medium normally goes. */
+  to: End
+  sizes?: Record<string, Quantity>
+}
+
+/** The layers of a wall, floor or ceiling. */
+export type Construction = {
+  id: Id
+  name: string
+  /** From the room outwards, all the way to the other side. */
+  layers: Layer[]
+}
+
+/** Who decides what an actuator is commanded to do. */
+export type Decider =
+  /** The last command from the controller or the network. */
+  | 'auto'
+  /** A person who has set it in the app. */
+  | 'hand'
+  /** The equipment's own protection. */
+  | 'protection'
+
+/** One end of a connection. */
+export type End = {
+  /** The id of a piece of equipment or a room, or `outdoor`. */
+  id: Id
+  /** The port there. A room and the outdoors have `air` and `heat`. */
+  port: Id
+}
+
+/** One piece of equipment. */
+export type Equipment = {
+  id: Id
+  name: string
+  /** The id of an equipment type in the library. */
+  type: Id
+  /**
+   * The id of the room it stands in. Without one it stands outside the
+   * modelled rooms.
+   */
+  room?: Id
+  /** The middle of its underside. */
+  position: Position
+  /** How far it is turned, counter-clockwise from above. */
+  rotation_deg: number
+  /** What it is built for. */
+  sizes?: Record<string, Quantity>
+  /** What a person can set on it. */
+  settings?: Record<string, Quantity>
+}
+
+/** What is on the other side of a wall, floor or ceiling. */
+export type Faces =
+  /** The air outside the building. */
+  | 'outdoor'
+  /** A space outside the model that always has the same temperature as this room. */
+  | 'same-temperature'
+  /** Another room, by id. */
+  | {
+    room: Id
+  }
+
+/** The frame around the glass. */
+export type Frame = {
+  /** Share of the window area that is frame. */
+  area_share: number
+  /** Heat transfer from room air to outdoor air in W/(m²·K). */
+  u_value_w_m2k: number
+  /** Where the values come from. */
+  source?: string
+}
+
+/** The gas between two panes. */
+export type Gap = {
+  thickness_m: number
+  gas: Gas
+  /** Share of the gap filled with the gas. The rest is air. */
+  gas_share: number
+  /** Where the values come from. */
+  source?: string
+}
+
+export type Gas = 'air' | 'argon' | 'krypton'
+
+/** A stable name in lowercase words joined by hyphens, for example "room-1". It never changes once it is given. */
+export type Id = string
+
+export type Layer = {
+  material: string
+  thickness_m: number
+  /** Thermal conductivity in W/(m·K). */
+  conductivity_w_mk: number
+  /** Density in kg/m³. */
+  density_kg_m3: number
+  /** Specific heat capacity in J/(kg·K). */
+  heat_capacity_j_kgk: number
+  /** Where the values come from. */
+  source?: string
+}
+
+/** What flows through a connection. */
+export type Medium = 'air' | 'water' | 'refrigerant' | 'electricity' | 'heat' | 'network'
+
+/** The building, and the points of its devices. */
+export type Model = {
+  name: string
+  description: string | null
+  /** The simulated date and time at which the run started. */
+  start: string
+  /** Settings for the whole building, such as the outdoor temperature. */
+  settings: Record<string, Quantity>
+  constructions: Construction[]
+  window_types: WindowType[]
+  rooms: Room[]
+  equipment: Equipment[]
+  connections: Connection[]
+  points: PointInfo[]
+}
+
+/**
+ * The parts of the model that changed. Each one replaces the same part of the
+ * model that was sent before. Name, description and start never change in a run.
+ */
+export type ModelChanges = {
+  settings?: Record<string, Quantity>
+  constructions?: Construction[]
+  window_types?: WindowType[]
+  rooms?: Room[]
+  equipment?: Equipment[]
+  connections?: Connection[]
+  points?: PointInfo[]
+}
+
+/** A pane of glass. */
+export type Pane = {
+  thickness_m: number
+  /** Thermal conductivity in W/(m·K). */
+  conductivity_w_mk: number
+  /** Share of heat radiation given off by the surface that faces outwards. */
+  emissivity_outside: number
+  /** Share of heat radiation given off by the surface that faces the room. */
+  emissivity_inside: number
+  /** Where the values come from. */
+  source?: string
+}
+
+/** Which point of which device, for example "ahu-1/heating-valve". */
+export type PointId = string
+
+/** What a point is. */
+export type PointInfo = {
+  id: PointId
+  kind: PointKind
+  /** Whether it can be written to, as anyone on the network can. */
+  writable: boolean
+  /** What a number can be. A switch has none. */
+  range?: Range
+}
+
+/** Where the values of a point come from. */
+export type PointKind =
+  /** Measures something, for example an air temperature. */
+  | 'sensor'
+  /** Follows a command, for example a valve or a fan. Only this can be put in Hand. */
+  | 'actuator'
+  /** Asked for from outside, for example a temperature to hold. */
+  | 'setpoint'
+  /** Reported by the device itself, for example an alarm. */
+  | 'status'
+  /** A part that only a hand in the building can change, for example a hand valve. */
+  | 'physical'
+
+/** The values of a point. It has only those that make sense for it. */
+export type PointValues = {
+  /** What is asked for. */
+  commanded?: Value
+  /** What the physics says. */
+  true_value?: Value
+  /** What the sensor or the device reports. */
+  measured?: Value
+  /** Who decides what is commanded. Only actuators have this. */
+  decider?: Decider
+}
+
+/** A point in the building. */
+export type Position = {
+  x_m: number
+  y_m: number
+  z_m: number
+}
+
+/** A program of your own that is the controller of a piece of equipment. */
+export type Program = {
+  equipment: Id
+  /** The port on 127.0.0.1 where the simulator waits for it. */
+  port: number
+  state: ProgramState
+  /** The last thing that was wrong with what it said, since it connected. */
+  problem?: Wrong
+}
+
+/**
+ * What a program is doing. In both waiting states, the time of the building
+ * stands still: it is waiting for your program.
+ */
+export type ProgramState =
+  /** The building waits until your program has connected. */
+  | 'waiting-to-connect'
+  /**
+   * The building has waited for an answer for more than a moment, for example
+   * because your program stands at a breakpoint.
+   */
+  | 'waiting-for-answer'
+  /** It answers in every round. */
+  | 'in-step'
+  /** It has left, and the building goes on without it. */
+  | 'gone'
+
+/** One size or setting. */
+export type Quantity = {
+  value: Value
+  /** The unit of a number, for example `l/s`. A switch has none. */
+  unit?: string
+  /** Where the value comes from. */
+  source?: string
+}
+
+/** The unit of a number, and its limits. */
+export type Range = {
+  unit: string
+  min: number
+  max: number
+}
+
+export type Room = {
+  id: Id
+  name: string
+  /** The corner furthest to the west, south and down. */
+  position: Position
+  /** Inside measurements. */
+  size: Size
+  sides: Sides
+  /**
+   * Design values, such as the outdoor air the room needs. A room can leave
+   * out those that do not apply to it.
+   */
+  settings: Record<string, Quantity>
+}
+
+/** What the core sends. */
+export type ServerMessage =
+  /** The whole model. It is the first message, and is sent once. */
+  | Model & {
+    type: 'model'
+  }
+  /** What happens now, and what changed since the last such message. */
+  | State & {
+    type: 'state'
+  }
+  /** The command with this id was accepted. */
+  | {
+    type: 'accepted'
+    id: number
+  }
+  /** The command with this id was refused, and changed nothing. */
+  | {
+    type: 'refused'
+    id: number
+    reason: string
+  }
+
+/** A wall, floor or ceiling as seen from its room. */
+export type Side = {
+  /** The id of a construction. */
+  construction: Id
+  /** What is on the other side. */
+  faces: Faces
+  windows?: Window[]
+}
+
+/** The six sides that close the room. */
+export type Sides = {
+  floor: Side
+  ceiling: Side
+  north: Side
+  east: Side
+  south: Side
+  west: Side
+}
+
+export type Size = {
+  /** From west to east. */
+  width_m: number
+  /** From south to north. */
+  depth_m: number
+  height_m: number
+}
+
+/** The building between two steps. */
+export type State = {
+  /**
+   * The simulated date and time, for example `2026-01-12T07:30:00.500`. It is
+   * local standard time without a time zone: there is no summer time.
+   */
+  time: string
+  /** The simulated seconds since the start. */
+  seconds: number
+  mode: ClockMode
+  /**
+   * Simulated seconds for each real second, as measured. `null` right after a
+   * change of mode, when there is nothing to measure yet.
+   */
+  true_speed: number | null
+  /** Who the clock is waiting for. */
+  held_by: string[]
+  /**
+   * Your own programs that are the controllers of equipment, in the order of the
+   * ids of the equipment.
+   */
+  programs: Program[]
+  model?: ModelChanges
+  /**
+   * The points with a value that changed, each with all its values. The first
+   * state has every point.
+   */
+  points: Record<string, PointValues>
+  /**
+   * What was added to the activity list, the oldest first. The first state has
+   * the whole list.
+   */
+  activity: ActivityEntry[]
+}
+
+export type Value = boolean | number
+
+/**
+ * A window in a side.
+ *
+ * In a wall, `offset_m` runs from its west or south end and `sill_m` is the
+ * height above the floor. In a floor or ceiling, `offset_m` runs from the west
+ * and `sill_m` from the south.
+ */
+export type Window = {
+  /** The id of a window type. */
+  window_type: Id
+  offset_m: number
+  sill_m: number
+  /** Outer measure of the frame. */
+  width_m: number
+  /** Outer measure of the frame. */
+  height_m: number
+}
+
+/** A kind of window: panes of glass with a gas gap between each pair, in a frame. */
+export type WindowType = {
+  id: Id
+  name: string
+  /** From the outside to the room. */
+  panes: Pane[]
+  /** From the outside to the room, one fewer than the panes. */
+  gaps: Gap[]
+  frame: Frame
+}
+
+/** What is wrong with something that a program said. */
+export type Wrong = {
+  /**
+   * The field, for example `actuators.heater`. It is left out when the whole
+   * message is wrong.
+   */
+  field?: string
+  message: string
+}

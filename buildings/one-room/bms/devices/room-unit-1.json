@@ -1,0 +1,35 @@
+{
+  "device": "room-unit-1",
+  "name": "Room unit",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5022,
+  "points": [
+    {
+      "point": "room-temperature",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 0.1,
+      "unit": "°C",
+      "min": 0.0,
+      "max": 50.0
+    },
+    {
+      "point": "setpoint",
+      "access": "read-write",
+      "table": "holding",
+      "register": 40001,
+      "address": 0,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 0.1,
+      "unit": "°C",
+      "min": 5.0,
+      "max": 35.0
+    }
+  ]
+}

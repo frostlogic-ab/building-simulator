@@ -1,0 +1,29 @@
+{
+  "format_version": 1,
+  "name": "Shut-off valve",
+  "description": "A valve that a hand opens and shuts. It is not on the network.",
+  "sizes": [
+    { "id": "diameter", "kind": { "number": { "unit": "mm", "min": 6, "max": 1000 } } },
+    { "id": "kvs", "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 10000 } } }
+  ],
+  "settings": [{ "id": "open", "kind": "switch" }],
+  "connections": [
+    { "id": "inlet", "medium": "water", "direction": "in" },
+    { "id": "outlet", "medium": "water", "direction": "out" }
+  ],
+  "body": [
+    {
+      "id": "valve",
+      "type": "shut-off-valve",
+      "paths": { "water": { "from": "inlet", "to": "outlet" } },
+      "sizes": { "kvs": { "size": "kvs" } }
+    }
+  ],
+  "sensors": [],
+  "actuators": [{ "id": "open", "moves": ["valve"], "by": { "hand": { "setting": "open" } } }],
+  "points": [],
+  "look": {
+    "size": { "width_m": 0.12, "depth_m": 0.08, "height_m": 0.12 },
+    "shapes": [{ "shape": "valve", "part": "valve", "position": { "x_m": 0, "y_m": 0, "z_m": 0.06 } }]
+  }
+}

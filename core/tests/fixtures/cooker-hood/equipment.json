@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "name": "Cooker hood",
+  "description": "Invented for the tests. It blows air from its room out of the building, through a grease filter and a flap that a hand sets.",
+  "needs_room": true,
+  "sizes": [
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 10, "max": 500 } } },
+    { "id": "fan-pressure", "kind": { "number": { "unit": "Pa", "min": 20, "max": 1000 } } }
+  ],
+  "settings": [{ "id": "flap", "kind": { "number": { "unit": "%", "min": 0, "max": 100 } } }],
+  "connections": [
+    { "id": "room-air", "medium": "air", "direction": "in" },
+    { "id": "exhaust-air", "medium": "air", "direction": "out" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [
+    {
+      "id": "grease-filter",
+      "type": "filter",
+      "paths": { "air": { "from": "room-air", "to": "behind-filter" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure-drop": { "value": 30, "unit": "Pa", "source": "Invented" }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": { "air": { "from": "behind-filter", "to": "behind-fan" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure": { "size": "fan-pressure" },
+        "efficiency": { "value": 30, "unit": "%", "source": "Invented" }
+      }
+    },
+    {
+      "id": "flap",
+      "type": "damper",
+      "paths": { "air": { "from": "behind-fan", "to": "exhaust-air" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "velocity": { "value": 4, "unit": "m/s", "source": "Invented" }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "exhaust-air",
+      "measures": { "temperature": { "place": "exhaust-air" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.05,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a duct"
+      }
+    },
+    {
+      "id": "filter-pressure-drop",
+      "measures": { "pressure-drop": { "part": "grease-filter", "path": "air" } },
+      "range": { "unit": "Pa", "min": 0, "max": 500 },
+      "accuracy": { "delay_s": 2, "noise": 0, "offset": 0, "rounding": 1 }
+    },
+    {
+      "id": "air-flow",
+      "measures": { "air-flow": { "part": "fan", "path": "air" } },
+      "range": { "unit": "l/s", "min": 0, "max": 1000 },
+      "accuracy": { "delay_s": 2, "noise": 0, "offset": 0, "rounding": 1 }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": { "motor": { "travel_time_s": 5, "safe_position": { "at": 0 } } }
+    },
+    { "id": "flap", "moves": ["flap"], "by": { "hand": { "setting": "flap" } } }
+  ],
+  "points": [
+    { "sensor": { "id": "air-flow" } },
+    { "actuator": { "id": "fan", "writable": true } },
+    { "sensor": { "id": "filter-pressure-drop" } }
+  ],
+  "look": { "size": { "width_m": 0.6, "depth_m": 0.5, "height_m": 0.4 }, "shapes": [] }
+}

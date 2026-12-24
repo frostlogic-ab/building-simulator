@@ -1,1 +1,340 @@
 //! Commanded, true and measured values, Hand and Auto, and who wrote what.
+//!
+//! [`Points`] keeps every point of every device. Only the physics, the app and
+//! the recorder may hold it, because it knows the true values. A protocol server
+//! gets [`Readings`] and a controller gets [`DevicePoints`], or a [`Reading`] of
+//! each point if it is a program of its own. None of them can tell a true value.
+//!
+//! Who decides, from the strongest to the weakest:
+//!
+//! 1. A physical change. It sets the true value, whatever is commanded.
+//! 2. The equipment's own protection.
+//! 3. Hand mode, set in the app.
+//! 4. The last command in Auto, from the network, the app or the controller.
+//!
+//! In each step the controllers go first, with [`Points::device`]. The actuators
+//! then move, with [`Points::move_actuators`]. The
+//! physics then reads where they are and sets what the sensors feel, with
+//! [`Points::set_true`]. Last, the sensors measure, with [`Points::measure`].
+
+mod activity;
+mod actuator;
+mod point;
+mod sensor;
+mod spec;
+mod view;
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+pub use activity::{Activity, Change, Sender, What};
+pub(crate) use actuator::Orders;
+pub use actuator::{Actuator, Decider, SafePosition};
+pub use sensor::Sensor;
+pub use spec::{Access, Kind, PointId, PointSpec};
+pub use view::{DevicePoints, Reading, Readings};
+
+use crate::clock::Moment;
+use crate::model::Id;
+use crate::model::commands::BuildingChange;
+use crate::model::values::Value;
+use crate::random::Random;
+use activity::Changed;
+use point::Point;
+
+/// Every point in the building, with the list of what was changed.
+#[derive(Clone, Debug, Default)]
+pub struct Points {
+    devices: BTreeMap<Id, BTreeMap<Id, Point>>,
+    activity: Vec<Activity>,
+}
+
+/// The versions of a value. A point has only those that make sense for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Values {
+    /// What is asked for.
+    pub commanded: Option<Value>,
+    /// What the physics says.
+    pub true_value: Option<Value>,
+    /// What the sensor or the device reports.
+    pub measured: Option<Value>,
+    /// Who decides what is commanded. Only actuators have this.
+    pub decider: Option<Decider>,
+}
+
+/// Why a change was not made.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Refused {
+    UnknownPoint,
+    ReadOnly,
+    /// Only actuators can be commanded, protected and put in Hand.
+    NotAnActuator,
+    /// Only a [`Kind::Status`] can be reported.
+    NotAStatus,
+    /// Only a [`Kind::Sensor`] feels the physics.
+    NotASensor,
+    /// Only a [`Kind::Physical`] can be changed physically.
+    NotPhysical,
+    /// The value is out of range or of the wrong kind. The text says how.
+    BadValue(String),
+    /// The building cannot be changed like that. The text says why.
+    BadBuilding(String),
+    NothingToUndo,
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::UnknownPoint => "there is no such point",
+            Self::ReadOnly => "the point can only be read",
+            Self::NotAnActuator => "the point is not an actuator",
+            Self::NotAStatus => "the point is not a status",
+            Self::NotASensor => "the point is not a sensor",
+            Self::NotPhysical => "the point is not a physical part",
+            Self::BadValue(text) | Self::BadBuilding(text) => text,
+            Self::NothingToUndo => "there is nothing to undo",
+        })
+    }
+}
+
+impl std::error::Error for Refused {}
+
+impl Points {
+    /// Adds a point to `device`. All its values start at `first`.
+    ///
+    /// # Panics
+    /// If the point exists already, or if `first` or the safe position is not a
+    /// value the point can have. What a sensor feels may be outside its range.
+    pub fn add(&mut self, device: Id, spec: PointSpec, first: Value) {
+        let id = PointId::new(device, spec.value.id.clone());
+        let point = Point::new(spec, first).unwrap_or_else(|text| panic!("{id}: {text}"));
+        assert!(self.point(&id).is_err(), "{id}: exists already");
+        let device = self.devices.entry(id.device).or_default();
+        device.insert(id.point, point);
+    }
+
+    pub fn spec(&self, id: &PointId) -> Option<&PointSpec> {
+        self.point(id).ok().map(Point::spec)
+    }
+
+    pub fn values(&self, id: &PointId) -> Option<Values> {
+        self.point(id).ok().map(Point::values)
+    }
+
+    /// Every point with the id of its device, always in the same order.
+    pub fn iter(&self) -> impl Iterator<Item = (&Id, &PointSpec, Values)> {
+        let points = self.devices.iter().flat_map(|(device, points)| {
+            let points = points.values();
+            points.map(move |point| (device, point))
+        });
+        points.map(|(device, point)| (device, point.spec(), point.values()))
+    }
+
+    /// What everyone on the network may see.
+    pub fn readings(&self) -> Readings<'_> {
+        Readings::new(&self.devices)
+    }
+
+    /// What the controller of `device` may see and do. `None` when the device
+    /// has no points.
+    pub fn device<'a>(&'a mut self, now: Moment, device: &'a Id) -> Option<DevicePoints<'a>> {
+        let points = self.devices.get_mut(device)?;
+        Some(DevicePoints::new(now, device, points, &mut self.activity))
+    }
+
+    /// What a device knows of one of its own points, for a controller that runs as
+    /// a program of its own. `None` for a physical part, which it cannot know about.
+    pub fn reading_inside(&self, id: &PointId) -> Option<Reading<'_>> {
+        Reading::inside(self.point(id).ok()?)
+    }
+
+    /// Every accepted change since the start, the oldest first.
+    pub fn activity(&self) -> &[Activity] {
+        &self.activity
+    }
+
+    // Changes from outside. The clock applies them between two steps.
+
+    /// Writes to a point as anyone on the network can. The last write wins.
+    ///
+    /// An actuator in Hand or under protection remembers the value, and follows
+    /// it when it is back in Auto.
+    pub fn write(
+        &mut self,
+        now: Moment,
+        who: Sender,
+        id: &PointId,
+        value: Value,
+    ) -> Result<(), Refused> {
+        self.change(now, who, id, |point| point.write(value))
+    }
+
+    /// The same for several points: all of them, or none when one is refused.
+    pub fn write_all(
+        &mut self,
+        now: Moment,
+        who: Sender,
+        values: &[(PointId, Value)],
+    ) -> Result<(), Refused> {
+        for (id, value) in values {
+            self.point(id)?.check_write(*value)?;
+        }
+        for (id, value) in values {
+            self.write(now, who, id, *value)?;
+        }
+        Ok(())
+    }
+
+    /// Puts an actuator in Hand at `value`. Only a person in the app can do this.
+    pub fn set_hand(&mut self, now: Moment, id: &PointId, value: Value) -> Result<(), Refused> {
+        self.change(now, Sender::You, id, |point| point.set_hand(value))
+    }
+
+    /// Puts an actuator back in Auto. It follows the last value that was
+    /// commanded there, also if that came while it was in Hand.
+    pub fn set_auto(&mut self, now: Moment, id: &PointId) -> Result<(), Refused> {
+        self.change(now, Sender::You, id, Point::set_auto)
+    }
+
+    /// Changes a physical part, for example closes a hand valve. Only a person in
+    /// the app can do this, and nobody on the network can see it or undo it.
+    pub fn change_physically(
+        &mut self,
+        now: Moment,
+        id: &PointId,
+        value: Value,
+    ) -> Result<(), Refused> {
+        self.change(now, Sender::You, id, |point| point.change_physically(value))
+    }
+
+    // Changes of the building.
+
+    /// Continues from `old`, the points before a change of the building. Those that
+    /// were there keep their values, and the activity list goes on.
+    pub(crate) fn continue_from(&mut self, mut old: Self) {
+        for (device, points) in &mut self.devices {
+            let Some(old) = old.devices.get_mut(device) else {
+                continue;
+            };
+            for (id, point) in points {
+                if let Some(old) = old.remove(id) {
+                    debug_assert_eq!(point.spec(), old.spec());
+                    *point = old;
+                }
+            }
+        }
+        self.activity = old.activity;
+    }
+
+    /// Gives a setpoint or a physical part the value that the building has for it
+    /// now, and returns the one it had. It is listed as a change of the building.
+    pub(crate) fn follow_building(&mut self, id: &PointId, value: Value) -> Result<Value, Refused> {
+        self.point_mut(id)?.follow_building(value)
+    }
+
+    /// What is asked of each point of `device`: its setpoints, and its actuators in
+    /// Hand and Auto.
+    pub(crate) fn orders_of(&self, device: &Id) -> Vec<(PointId, Orders)> {
+        let points = self.devices.get(device).into_iter().flatten();
+        let orders = points.filter_map(|(id, point)| {
+            let id = PointId::new(device.clone(), id.clone());
+            Some((id, point.orders()?))
+        });
+        orders.collect()
+    }
+
+    /// Asks the same of points as before their device was removed.
+    pub(crate) fn restore_orders(&mut self, orders: Vec<(PointId, Orders)>) {
+        for (id, orders) in orders {
+            let point = self.point_mut(&id);
+            point.expect("the device is back").set_orders(orders);
+        }
+    }
+
+    /// The value that a person has set an actuator to in Hand. `None` in Auto.
+    pub(crate) fn hand(&self, id: &PointId) -> Option<Value> {
+        self.point(id).ok()?.hand()
+    }
+
+    /// Lists a change that you made to the building.
+    pub(crate) fn list(&mut self, at: Moment, change: BuildingChange) {
+        self.activity.push(Activity {
+            at,
+            who: Sender::You,
+            what: What::Building(change),
+            is_undo: false,
+        });
+    }
+
+    /// Says that all but the `first` entries of the list took back earlier changes.
+    pub(crate) fn mark_as_undo(&mut self, first: usize) {
+        for activity in &mut self.activity[first..] {
+            activity.is_undo = true;
+        }
+    }
+
+    // What happens in a step, in this order.
+
+    /// Says whether an actuator has what it needs to follow its command. Without
+    /// power or with a dead controller it goes to its safe position instead,
+    /// whatever is commanded.
+    ///
+    /// # Panics
+    /// If `id` is not an actuator.
+    pub fn set_driven(&mut self, id: &PointId, driven: bool) {
+        let point = self.point_mut(id);
+        let done = point.and_then(|point| point.set_driven(driven));
+        done.unwrap_or_else(|refused| panic!("{id}: {refused}"));
+    }
+
+    /// Moves every actuator for one step.
+    pub fn move_actuators(&mut self) {
+        self.every_point().for_each(Point::move_actuator);
+    }
+
+    /// Sets what a sensor feels.
+    ///
+    /// # Panics
+    /// If `id` is not a sensor, or if `value` is a number for a switch or the
+    /// other way round.
+    pub fn set_true(&mut self, id: &PointId, value: Value) {
+        let point = self.point_mut(id);
+        let done = point.and_then(|point| point.set_true(value));
+        done.unwrap_or_else(|refused| panic!("{id}: {refused}"));
+    }
+
+    /// Lets every sensor measure for one step.
+    pub fn measure(&mut self, random: &mut Random) {
+        self.every_point().for_each(|point| point.measure(random));
+    }
+
+    fn change(
+        &mut self,
+        now: Moment,
+        who: Sender,
+        id: &PointId,
+        change: impl FnOnce(&mut Point) -> Result<Option<Changed>, Refused>,
+    ) -> Result<(), Refused> {
+        if let Some(changed) = change(self.point_mut(id)?)? {
+            let activity = Activity::new(now, who, id.clone(), changed);
+            self.activity.push(activity);
+        }
+        Ok(())
+    }
+
+    fn point(&self, id: &PointId) -> Result<&Point, Refused> {
+        let device = self.devices.get(&id.device);
+        let point = device.and_then(|points| points.get(&id.point));
+        point.ok_or(Refused::UnknownPoint)
+    }
+
+    fn point_mut(&mut self, id: &PointId) -> Result<&mut Point, Refused> {
+        let device = self.devices.get_mut(&id.device);
+        let point = device.and_then(|points| points.get_mut(&id.point));
+        point.ok_or(Refused::UnknownPoint)
+    }
+
+    fn every_point(&mut self) -> impl Iterator<Item = &mut Point> {
+        self.devices.values_mut().flat_map(BTreeMap::values_mut)
+    }
+}

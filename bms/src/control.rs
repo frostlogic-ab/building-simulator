@@ -1,0 +1,73 @@
+//! What the BMS decides: when the unit runs, and how warm its supply air is.
+//!
+//! It knows only what was read from the devices, and says what it wants with
+//! [`Points::decide`].
+
+pub mod supply_air;
+
+use std::time::SystemTime;
+
+use crate::config::{ControlSettings, PointId};
+use crate::points::{Points, Quality, Value};
+use crate::schedule::Period;
+use supply_air::SupplyAir;
+
+/// Runs one air handling unit for one room.
+#[derive(Clone, Debug, Default)]
+pub struct Control {
+    supply_air: SupplyAir,
+}
+
+impl Control {
+    /// Decides once, on what was read last. `now` only has to go on evenly, and
+    /// `period` is what the schedule says.
+    pub fn run(
+        &mut self,
+        settings: &ControlSettings,
+        now: SystemTime,
+        period: Period,
+        points: &mut Points,
+    ) {
+        let it = &settings.supply_air;
+        let is_on = period != Period::Closed;
+        decide(points, &it.unit_on, Value::Switch(is_on));
+
+        // The unit starts slowly, and its own protection can stop it. What the room
+        // does then says nothing about the supply air.
+        let current = number(points, &it.supply_air_setpoint);
+        if !is_on || known(points, &it.unit_running) != Some(Value::Switch(true)) {
+            self.supply_air.stopped(current);
+            return;
+        }
+        let measured = number(points, &it.room_temperature);
+        let setpoint = number(points, &it.room_setpoint);
+        let (Some(current), Some(measured), Some(setpoint)) = (current, measured, setpoint) else {
+            self.supply_air.blind();
+            return;
+        };
+        let missing = setpoint - measured;
+        let adjusted = self.supply_air.adjust(now, missing, current, &it.limits);
+        if let Some(adjusted) = adjusted {
+            decide(points, &it.supply_air_setpoint, Value::Number(adjusted));
+        }
+    }
+}
+
+fn decide(points: &mut Points, id: &PointId, value: Value) {
+    let decided = points.decide(&id.device, &id.point, value);
+    decided.expect("the points and limits are checked when the settings are read");
+}
+
+/// The last value, unless the device is silent.
+fn known(points: &Points, id: &PointId) -> Option<Value> {
+    let point = points.point(&id.device, &id.point)?;
+    let is_online = point.quality() == Quality::Online;
+    point.last().filter(|_| is_online).map(|it| it.value)
+}
+
+fn number(points: &Points, id: &PointId) -> Option<f64> {
+    match known(points, id)? {
+        Value::Number(number) => Some(number),
+        Value::Switch(_) => None,
+    }
+}
