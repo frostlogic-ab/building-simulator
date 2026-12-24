@@ -6,7 +6,33 @@
 
 ## Results
 
-@@RESULTS@@
+**All three runs passed.** Each lasted one hour, on 2026-12-24.
+
+| | Windows computer | Windows, GitHub | Apple Silicon, GitHub |
+|---|---|---|---|
+| System | Windows 11 | Windows Server 2025 | macOS 15.8.3, arm64 |
+| **Devices found by each of the three clients** | 50 of 50, in all 12 searches | 50 of 50, in all 12 searches | 50 of 50, in all 12 searches |
+| Slowest search | 25 ms | 34 ms | 37 ms |
+| Requests answered | 306,479 | 306,479 | 306,479 |
+| **Lost, wrong or refused** | 0 | 0 | 0 |
+| 99% of the answers within | 6.6 ms | 9.1 ms | 12.9 ms |
+| Slowest answer | 27 ms | 26 ms | 46 ms |
+| **Priority tests: right / wrong** | 10,785 / 0 | 10,785 / 0 | 10,785 / 0 |
+| Change notices that should come | 107,403 | 107,403 | 107,403 |
+| **Notices lost** | 0 | 0 | 0 |
+| Latest notice | 37 ms | 25 ms | 118 ms |
+| Memory, minute 10 to the end | 24.1 to 26.3 MB | 17.2 to 16.2 MB | 16.2 to 16.6 MB |
+| **Result** | **PASS** | **PASS** | **PASS** |
+
+Counts are for the three clients together. Times are from the slowest client. The Windows computer has an Intel Core i9-14900KS. The full reports are on the pages of the runs, for as long as GitHub keeps them: [Windows](https://github.com/frostlogic-ab/building-simulator/actions/runs/51561215069), [Apple Silicon](https://github.com/frostlogic-ab/building-simulator/actions/runs/51563810585).
+
+What the trial does not show:
+
+- **A real network.** Everything ran on one computer, as the product does by default. Cables and Wi-Fi lose packets, and this does not.
+- **More than an hour,** or many more points than 24 in each device.
+- **Alarms and trend logs,** which slice 5 also needs. The library has them, but nobody has tried them here.
+
+One thing outside the limits needs care in slice 5: [one silent device holds up the others](#one-silent-device-holds-up-the-others) in the client of the library.
 
 ## Limits
 
@@ -86,7 +112,7 @@ Measured with `--silence-one`, for one minute on the Windows computer:
 | Client | Answers from the other 49 devices |
 |---|---|
 | `bacpypes3` | None slower than 200 ms |
-| `rusty-bacnet` | 383 of 910 slower than 200 ms, the slowest 24 seconds. Only 917 of about 1,590 requests were sent at all |
+| `rusty-bacnet` | 349 of 872 slower than 200 ms, the slowest 24 seconds. It got only 879 requests out, where the others sent 1,583 |
 | `rusty-bacnet` with `--by-broadcast` | None slower than 200 ms |
 
 The devices and the router are not the cause: they kept answering `bacpypes3` at full speed.
@@ -152,4 +178,8 @@ For comparison, the core of `bacnet-stack` is GPL 2 with an exception that allow
 
 ## Choice
 
-@@CHOICE@@
+The trial passed on both systems, so `bacnet-stack` was not tried.
+
+**`rusty-bacnet` 0.16.0**, the crates `bacnet-*` at exactly `=0.16.0`.
+
+Pin the version, as each new one may break the last. Run this trial again before moving to another.
