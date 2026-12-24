@@ -4,6 +4,7 @@
 //   node scripts/check.mjs             all checks
 //   node scripts/check.mjs licences    only the licences of code and assets
 //   node scripts/check.mjs rust        only the core and the BMS
+//   node scripts/check.mjs examples    only the example equipment in Python and C
 //   node scripts/check.mjs app         only the app
 
 import { spawnSync } from 'node:child_process'
@@ -40,6 +41,10 @@ const groups = {
       command: 'cargo run -p bsim-core --example deviations -- --check',
       cwd: root,
     },
+  ],
+  examples: [
+    { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
+    { name: 'Examples in Python and C', command: 'node examples/test.mjs', cwd: root },
   ],
   app: [
     { name: 'App packages', command: 'npm ci', cwd: app },

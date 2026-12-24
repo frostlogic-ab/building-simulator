@@ -47,6 +47,12 @@ jobs:
       - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: node scripts/check.mjs rust
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      # The C compiler comes with the runners: Visual Studio on Windows, which examples/test.mjs
+      # finds by itself, and Xcode on macOS.
+      - run: node scripts/check.mjs examples
 
   app:
     name: App (${{ matrix.os }})
