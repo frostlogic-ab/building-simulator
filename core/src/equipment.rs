@@ -13,6 +13,7 @@ pub mod description;
 mod parts;
 mod plant;
 mod points;
+mod refrigeration;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -23,6 +24,7 @@ pub use controller::{Controllers, FunctionType, Program};
 pub use description::EquipmentType;
 pub use parts::PartType;
 pub use plant::{Plant, air_parts};
+pub use refrigeration::RefrigerantName;
 
 use crate::model::file::{check_version, parse_and_validate, to_text};
 use crate::model::{Building, Id, Problem};
@@ -37,7 +39,7 @@ const FILE: &str = "equipment.json";
 pub type Library = BTreeMap<Id, Arc<EquipmentType>>;
 
 /// The folder and the `equipment.json` of each built-in type.
-const BUILT_IN: [(&str, &str); 5] = [
+const BUILT_IN: [(&str, &str); 6] = [
     ("ahu", include_str!("../../equipment/ahu/equipment.json")),
     (
         "electric-heater",
@@ -46,6 +48,10 @@ const BUILT_IN: [(&str, &str); 5] = [
     (
         "heat-source",
         include_str!("../../equipment/heat-source/equipment.json"),
+    ),
+    (
+        "radiator",
+        include_str!("../../equipment/radiator/equipment.json"),
     ),
     (
         "room-unit",

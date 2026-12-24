@@ -12,7 +12,12 @@
     "src/shared",
     "tests",
     "e2e",
-    "trial/*.ts"
+    "trial/*.ts",
+    "parts-page/*.ts"
   ],
-  "exclude": ["tests/unit/scene.test.ts"]
+  "exclude": [
+    "tests/unit/ahu-model.test.ts",
+    "tests/unit/building.test.ts",
+    "tests/unit/scene.test.ts"
+  ]
 }

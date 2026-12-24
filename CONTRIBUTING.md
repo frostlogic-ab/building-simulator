@@ -17,7 +17,7 @@ Folders that do not exist yet are added when they are first needed.
 | `equipment/` | One folder for each built-in type of equipment, and the JSON Schema of its file in `equipment/schema/` |
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
-| `assets/` | Materials, with source and licence for each |
+| `assets/` | Materials and fonts, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
 | `trials/` | Programs that try out a library before the product uses it, each with its own Cargo workspace. Results are in `docs/trials/` |
 
@@ -86,6 +86,7 @@ Run these from the root of the repository.
 | Test | `cargo test --workspace` |
 | Measure how long the air network takes in each step | `cargo bench -p bsim-core --bench air_network` |
 | Measure how long a water network of 200 branches takes in each step | `cargo bench -p bsim-core --bench water_network` |
+| Measure the same for an electrical network with 200 loads | `cargo bench -p bsim-core --bench electric_network` |
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
@@ -95,6 +96,7 @@ Run these from the root of the repository.
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
+| Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
@@ -133,6 +135,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
+- **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Equipment
 
@@ -141,6 +144,15 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To add a built-in type,** make its folder in `equipment/` and add it to `BUILT_IN` in `core/src/equipment.rs`. The program contains a copy of the file, so it needs no folder when it runs.
 - **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. The rest of the code may not know any type of equipment by name.
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
+- **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
+- **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
+- **To test heating water in a room,** use `buildings/radiator-room`. `buildings/one-room` stays as it is, because the reference curves are made for it.
+
+### Refrigerants
+
+`core/src/physics/refrigerant.rs` says how a refrigerant circuit is calculated. It knows no refrigerant: everything it needs is in a table in `core/data/refrigerants/`, which a script makes from CoolProp. The table says which version of CoolProp it comes from, and which pressures and temperatures it covers. The script also writes what CoolProp says between the points of the table, and `core/tests/refrigerant.rs` checks that the table differs by less than 0.5% there.
+
+To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its lowest temperature must be above the melting point at the highest pressure. Then add it to `RefrigerantName` in `core/src/equipment/refrigeration.rs`, let the test compare its table too, and write the JSON Schemas again. The pressure at which the table begins must be below every pressure that the circuit can get.
 
 ### Changing the building while it runs
 
@@ -221,6 +233,7 @@ Run these in `app/`.
 |---|---|
 | Start the app with hot reload | `npm run dev` |
 | Open the [3D trial](docs/trials/3d-trial.md) | `npm run trial` |
+| Look at [each 3D part](#equipment-in-3d) alone in a browser | `npm run parts` |
 | Build | `npm run build` |
 | Format | `npm run format` |
 | Lint and check the format | `npm run lint` |
@@ -241,8 +254,12 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
+| `src/renderer/building/` | The building in 3D, drawn from the building file |
+| `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
+| `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `trial/` | The 3D trial, built apart from the app |
+| `parts-page/` | The page that shows each 3D part alone. It is not in the app |
 | `tests/unit/` | Unit tests (Vitest) |
 | `e2e/` | Tests that start the built app (Playwright) |
 
@@ -258,12 +275,42 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 
+### The frame
+
+`createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
+
+- **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
+- **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
+- **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
+- **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
+- **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
+
 ### How to put something on the 3D stage
 
 - **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
 - **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
+
+### How the building is drawn
+
+`src/renderer/building/` draws any building from the model that the core sends. Nothing in it may know `buildings/one-room` by name.
+
+- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, floors and the plant space. The side opposite the most glass is cut open. `building-view.ts` builds everything again only when the plan has changed.
+- **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
+- **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
+- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The core has no lamps or people yet, so they follow the clock: weekdays from 07 to 19. Change `isInUse` when the core has them.
+- **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
+
+### Equipment in 3D
+
+`src/renderer/equipment/` draws the equipment from the building that the core sends. `look` in an `equipment.json` names the parts and says where they are. The parts are in `parts/`.
+
+- **All parts work the same way.** `parts/part.ts` has the interface: a part is made for its sizes and its space, and `show` gives it its state. To add a part, make it in a file of its own and add it to `PARTS` in `parts/index.ts`.
+- **Sizes come from the building file.** A part calculates how large it is from what it is made for, such as an air flow or a power. When it is longer than usual, it says so in `longerBy`, and the unit grows.
+- **Parts show true values,** never commanded or measured ones. Fans turn slower than real ones, because the eye could not follow those.
+- **`seen` says in words what a part shows.** Screen readers and the end-to-end tests read it, so take it from the shapes and not from the state that came in.
+- **Look at a part with `npm run parts`.** The page has sliders for its state and its size. The address can hold them too, for example `?part=damper&position=60` or `?part=controller-box&status=frost`. `from=0.5,0.2,1` is where to look from, `zoom=2` comes closer, and `at=-0.9,0,0` moves what is in the middle.
 
 ### Test without the core
 

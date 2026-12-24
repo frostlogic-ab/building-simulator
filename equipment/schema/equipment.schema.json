@@ -25,6 +25,11 @@
       "type": "boolean",
       "default": false
     },
+    "placeable": {
+      "description": "Whether a person can take it from the library and place it in a building. It\nthen has a default for each size and setting.",
+      "type": "boolean",
+      "default": false
+    },
     "sizes": {
       "description": "What it is built for. Each building gives the values.",
       "type": "array",
@@ -51,7 +56,7 @@
       }
     },
     "body": {
-      "description": "The physical parts, and how air and water pass them.",
+      "description": "The physical parts, and how air, water and refrigerant pass them.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Part"
@@ -294,7 +299,7 @@
           "$ref": "#/$defs/PartType"
         },
         "paths": {
-          "description": "The ways that air and water take through the part. Its type decides which\nit has.",
+          "description": "The ways that air, water and refrigerant take through the part. Its type decides which\nit has.",
           "type": "object",
           "additionalProperties": false,
           "patternProperties": {
@@ -312,6 +317,17 @@
               "$ref": "#/$defs/Given"
             }
           }
+        },
+        "refrigerant": {
+          "description": "What its circuit is filled with. Only a receiver has this.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefrigerantName"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -381,9 +397,49 @@
           "const": "heat-source"
         },
         {
+          "description": "Gives heat from water to the room that the equipment stands in. Path: `water`.\nSizes: `power` in kW at `water-in` and `water-out` in a room at `room`, all in\n°C; `water-pressure-drop` in kPa at the flow that follows from those;\n`exponent`, the power that the heat grows with when the water is warmer;\n`radiation`, the share of the heat in % that leaves as radiation; and\n`water-content` in l/kW and `metal-content` in kg/kW, for each kW at 75/65 °C\nin a room at 20 °C, as catalogues give it.",
+          "type": "string",
+          "const": "radiator"
+        },
+        {
           "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
           "type": "string",
           "const": "electric-heater"
+        },
+        {
+          "description": "Raises the pressure of a refrigerant. Path: `refrigerant`. Sizes:\n`displacement` in m³/h, the volume that its pistons move at full speed;\n`clearance` in % of that, which stays behind in the cylinders; and\n`efficiency` in % from electricity to an ideal compression.",
+          "type": "string",
+          "const": "compressor"
+        },
+        {
+          "description": "Lets liquid refrigerant into an evaporator. Path: `refrigerant`. Size: `kvs`,\nthe flow of water in m³/h through the open valve at 1 bar.",
+          "type": "string",
+          "const": "expansion-valve"
+        },
+        {
+          "description": "Cools air with a refrigerant that boils. Paths: `refrigerant` and `air`. Sizes:\n`power` in kW at `air-flow` in l/s, `air-in` in °C and `refrigerant-temperature`\nin °C where it boils; `air-pressure-drop` in Pa and `refrigerant-pressure-drop`\nin kPa at those flows; `refrigerant-volume` in l and `metal-mass` in kg.",
+          "type": "string",
+          "const": "air-evaporator"
+        },
+        {
+          "description": "Heats air with a refrigerant that condenses. Paths and sizes as for\n`air-evaporator`, with the temperature at which the refrigerant condenses.",
+          "type": "string",
+          "const": "air-condenser"
+        },
+        {
+          "description": "Cools water with a refrigerant that boils. Paths: `refrigerant` and `water`.\nSizes: `power` in kW at `water-flow` in l/s, `water-in` in °C and\n`refrigerant-temperature` in °C where it boils; `water-pressure-drop` and\n`refrigerant-pressure-drop` in kPa at those flows; `water-volume` and\n`refrigerant-volume` in l, and `metal-mass` in kg.",
+          "type": "string",
+          "const": "water-evaporator"
+        },
+        {
+          "description": "Heats water with a refrigerant that condenses. Paths and sizes as for\n`water-evaporator`, with the temperature at which the refrigerant condenses.",
+          "type": "string",
+          "const": "water-condenser"
+        },
+        {
+          "description": "Holds the refrigerant that the rest of its circuit does not need now, and gives\nit on as liquid. Every circuit has one, which also says its `refrigerant`. Path:\n`refrigerant`. Sizes: `volume` in l and `charge` in kg, what the circuit is\nfilled with.",
+          "type": "string",
+          "const": "receiver"
         }
       ]
     },
@@ -392,7 +448,7 @@
       "type": "object",
       "properties": {
         "from": {
-          "description": "Where the air or water normally enters.",
+          "description": "Where the air, water or refrigerant normally enters.",
           "$ref": "#/$defs/Id"
         },
         "to": {
@@ -460,6 +516,16 @@
       },
       "additionalProperties": false
     },
+    "RefrigerantName": {
+      "description": "A refrigerant that this program has a table of. To add one, see CONTRIBUTING.md.",
+      "oneOf": [
+        {
+          "description": "R290.",
+          "type": "string",
+          "const": "propane"
+        }
+      ]
+    },
     "Sensor": {
       "type": "object",
       "properties": {
@@ -489,7 +555,7 @@
       "description": "What a sensor feels.",
       "oneOf": [
         {
-          "description": "Of the air or water at a place, in °C.",
+          "description": "Of the air, water or refrigerant at a place, in °C.",
           "type": "object",
           "properties": {
             "temperature": {
@@ -568,7 +634,29 @@
           "const": "room-temperature"
         },
         {
-          "description": "The electricity that an electric heater uses, in kW.",
+          "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
+          "type": "object",
+          "properties": {
+            "refrigerant-pressure": {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "place"
+              ]
+            }
+          },
+          "required": [
+            "refrigerant-pressure"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The electricity that an electric heater or a compressor uses, in kW.",
           "type": "object",
           "properties": {
             "power": {
@@ -671,7 +759,7 @@
           "$ref": "#/$defs/Id"
         },
         "moves": {
-          "description": "The parts that it moves, all in the same way: the speed of a fan, a pump or\na wheel, the position of a damper or a valve, or the power of a heater.",
+          "description": "The parts that it moves, all in the same way: the speed of a fan, a pump,\na compressor or a wheel, the position of a damper or a valve, or the power of a\nheater.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Id"
@@ -748,6 +836,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Accuracy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "follows_room": {
+          "description": "The id of a status in % that this motor is wired to, in place of a controller\nof its own. It is that of the first equipment in the same room that has such a\nstatus, for example a room unit. In a room without any, the motor is asked for\n0%.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
             },
             {
               "type": "null"
@@ -899,6 +998,11 @@
           "const": "frost-protection"
         },
         {
+          "description": "Keeps a compressor from breaking, and wins over Hand and the network. It stops\nthe compressor at once when the pressure after it is more than `high-above`, and\nlets it start again when someone has acknowledged that and the pressure is below\n`high-release-below`. It also stops it when the pressure before it has been less\nthan `low-below` for `low-delay` while it ran, until that is more than\n`low-release-above`. A compressor that has started runs for `shortest-run`, at\n`lowest-speed` if nobody asks for it, unless a pressure stops it. One that has\nstopped rests for `shortest-rest`. It must come after the functions that command\nthe compressor. Reads: `high-pressure` and `low-pressure` in bar. Writes:\n`compressor`; `high-alarm` and `low-alarm`; and `acknowledge`, a switch that it\nsets back when it has seen it. Values: `high-above`, `high-release-below`,\n`low-below` and `low-release-above` in bar, `low-delay`, `shortest-run` and\n`shortest-rest` in s, and `lowest-speed` in %.",
+          "type": "string",
+          "const": "compressor-protection"
+        },
+        {
           "description": "Reports a value that has been out of its limits for some time, and stops\nwhen it has been within them for as long. Reads: `measured`, and\n`only-when`, a switch without which there is no alarm. Writes: `alarm`.\nValues: `below` and `above`, one or both, in the unit of `measured`, and\n`delay` in s.",
           "type": "string",
           "const": "limit-alarm"
@@ -907,6 +1011,11 @@
           "description": "Holds a temperature with a heater that is on or off. It turns the heater off\nat the setpoint, and on again when it is more than `band` colder. Reads:\n`measured` and `setpoint` in °C, and `only-when`, a switch without which the\nheater is off. Writes: `heater`. Values: `band` in K.",
           "type": "string",
           "const": "thermostat"
+        },
+        {
+          "description": "Holds the temperature of a room with the valves of its radiators. They belong\nto other equipment in the room, whose motors follow the status that it writes.\nReads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where\nmore gives more heat. Values: `gain` in %/K, and `integral-time` in s.",
+          "type": "string",
+          "const": "room-heating"
         }
       ]
     },

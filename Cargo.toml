@@ -20,6 +20,8 @@ garde = { version = "0.23", default-features = false, features = ["derive"] }
 # For the time zone of the computer. chrono would need its "clock" feature for that, which the
 # simulation would then get too.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+# For alternating current: voltage and current with their phase angle.
+num-complex = { version = "0.4", default-features = false, features = ["std"] }
 # "bundled" builds SQLite with it, so that every computer has the same version.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 schemars = { version = "1", features = ["chrono04"] }

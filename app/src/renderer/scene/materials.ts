@@ -1,21 +1,28 @@
 import {
+  CanvasTexture,
   Color,
   type ColorRepresentation,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   type NodeMaterial,
+  type Object3D,
   RepeatWrapping,
   SRGBColorSpace,
   type Texture,
   TextureLoader,
 } from 'three/webgpu'
 import {
+  bumpMap,
   color,
   float,
   luminance,
   min,
   mix,
   normalMap,
+  normalWorld,
+  positionWorld,
+  sin,
+  smoothstep,
   texture,
   uniform,
   vec2,
@@ -68,6 +75,16 @@ const SURFACES = {
   felt: { color: 0x878d90, roughness: 0.98 },
   leaf: { color: 0x55794a, roughness: 0.7 },
   spruce: { color: 0x25402f, roughness: 0.95 },
+  /** The fibres of an air filter. */
+  filter: { color: 0xe8dcc6, roughness: 0.95 },
+  sage: { color: 0x8ba190, roughness: 0.95 },
+  ochre: { color: 0xd09a45, roughness: 0.9 },
+  navy: { color: 0x33475c, roughness: 0.92 },
+  cream: { color: 0xe8dcc6, roughness: 0.95 },
+  paper: { color: 0xeee7d8, roughness: 0.9 },
+  skin: { color: 0xd9a98a, roughness: 0.8 },
+  brownHair: { color: 0x3a2a20, roughness: 0.95 },
+  fairHair: { color: 0xc9a15f, roughness: 0.95 },
 } satisfies Record<string, Surface>
 
 interface TexturedSurface {
@@ -144,12 +161,23 @@ const TEXTURED = {
     roughness: 0.85,
     bump: 0.3,
   },
+  /** The ground outside: snow, or grass when `snowCover` is 0. */
+  ground: {
+    map: snowColour,
+    normal: snowNormal,
+    metres: 7,
+    tint: 0xffffff,
+    brightness: 1.77,
+    saturation: 0.1,
+    roughness: 0.85,
+    bump: 0.3,
+  },
   soil: {
     map: soilColour,
     normal: soilNormal,
     metres: 5,
-    tint: 0xc4c6c8,
-    brightness: 0.72,
+    tint: 0xcfc4b8,
+    brightness: 1.7,
     saturation: 0.12,
     roughness: 1,
     bump: 1.3,
@@ -159,21 +187,48 @@ const TEXTURED = {
     normal: rockNormal,
     metres: 6,
     tint: 0xc2cbd6,
-    brightness: 0.85,
+    brightness: 1.6,
     saturation: 0.06,
     roughness: 0.95,
     bump: 1.6,
   },
 } satisfies Record<string, TexturedSurface>
 
-/** Surfaces that give light. The strength is in the same unit as the lights in the scene. */
+/**
+ * Surfaces that give light. The strength is in the same unit as the lights in the scene, and `off`
+ * is how they look without light.
+ */
 const LIGHTS = {
-  lamp: { color: 0xffd9a8, strength: 9 },
-  screen: { color: 0x8fc4e8, strength: 0.9 },
+  lamp: { color: 0xffd9a8, strength: 9, off: 0x55534f },
+  pendant: { color: 0xffb35c, strength: 3.2, off: 0x6e5a3e },
+  screen: { color: 0x8fc4e8, strength: 0.9, off: 0x0b0e11 },
 }
 
+/** How much snow lies on the ground, from 0 to 1. */
+export const snowCover = uniform(1)
+
+/** Sets how strongly the lamps and screens in `group` shine, from 0 to 1. They start at 1. */
+export function setLight(group: Object3D, level: number): void {
+  group.traverse((object) => {
+    object.userData['light'] = level
+  })
+}
+
+const lightLevel = uniform(1).onObjectUpdate(
+  ({ object }) => (object?.userData['light'] as number | undefined) ?? 1,
+)
+
 export type MaterialName =
-  keyof typeof SURFACES | keyof typeof TEXTURED | keyof typeof LIGHTS | 'glass'
+  | keyof typeof SURFACES
+  | keyof typeof TEXTURED
+  | keyof typeof LIGHTS
+  | 'glass'
+  /** Clear plastic, for the doors of equipment. It veils what is behind it less than glass. */
+  | 'acrylic'
+  /** The face of a heat recovery wheel. It needs the texture coordinates of the end of a cylinder. */
+  | 'honeycomb'
+  /** A small lamp with the `Color` in `userData.signal` of its mesh. */
+  | 'signal'
 
 export type Materials = Record<MaterialName, NodeMaterial>
 
@@ -181,9 +236,10 @@ export type Materials = Record<MaterialName, NodeMaterial>
 export const tileSize = (name: MaterialName): number | undefined =>
   name in TEXTURED ? TEXTURED[name as keyof typeof TEXTURED].metres : undefined
 
-export const isSeeThrough = (name: MaterialName): boolean => name === 'glass'
+export const isSeeThrough = (name: MaterialName): boolean => name === 'glass' || name === 'acrylic'
 
-export const castsShadow = (name: MaterialName): boolean => !isSeeThrough(name) && !(name in LIGHTS)
+export const castsShadow = (name: MaterialName): boolean =>
+  !isSeeThrough(name) && !(name in LIGHTS) && name !== 'signal'
 
 async function loadTile(url: string): Promise<Texture> {
   const tile = await new TextureLoader().loadAsync(url)
@@ -199,7 +255,7 @@ function canFade<T extends NodeMaterial>(material: T): T {
   return material
 }
 
-async function createTextured(surface: TexturedSurface): Promise<NodeMaterial> {
+async function createTextured(name: string, surface: TexturedSurface): Promise<NodeMaterial> {
   const [map, normal] = await Promise.all([loadTile(surface.map), loadTile(surface.normal)])
   map.colorSpace = SRGBColorSpace
   const material = canFade(new MeshStandardNodeMaterial({ roughness: surface.roughness }))
@@ -209,8 +265,76 @@ async function createTextured(surface: TexturedSurface): Promise<NodeMaterial> {
   const texel = texture(map).rgb
   const coloured = mix(vec3(luminance(texel)), texel, uniform(surface.saturation)).mul(tint)
   // More light than what falls on a surface cannot leave it.
-  material.colorNode = min(coloured, vec3(0.95))
+  const bright = min(coloured, vec3(0.95))
+  const grass = vec3(0.17, 0.2, 0.09).mul(texel.r.add(0.6))
+  material.colorNode = name === 'ground' ? mix(grass, bright, snowCover) : bright
   material.normalNode = normalMap(texture(normal), vec2(bump, bump))
+  return material
+}
+
+/** The opacity is a uniform, so that all kinds of glass share one shader. */
+function createGlass(opacity: number): NodeMaterial {
+  const glass = new MeshStandardNodeMaterial({
+    color: 0xcfe0e6,
+    roughness: 0.04,
+    transparent: true,
+    depthWrite: false,
+  })
+  glass.opacityNode = uniform(opacity).mul(faded.oneMinus())
+  return glass
+}
+
+/** Thin strips of metal, flat and folded in turn, rolled up to a wheel that air can pass through. */
+function drawHoneycomb(): CanvasTexture {
+  const size = 1024
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('This computer cannot draw the wheel')
+  const middle = size / 2
+  const layer = 11
+  context.fillStyle = '#6f787d'
+  context.fillRect(0, 0, size, size)
+  for (let radius = layer; radius < middle + layer; radius += layer) {
+    context.strokeStyle = '#394045'
+    context.lineWidth = 3
+    context.beginPath()
+    context.arc(middle, middle, radius, 0, Math.PI * 2)
+    context.stroke()
+    const folds = Math.round(radius * 0.52)
+    context.strokeStyle = '#e4eaed'
+    context.lineWidth = 1.8
+    context.beginPath()
+    for (let i = 0; i <= folds * 8; i++) {
+      const angle = (i / (folds * 8)) * Math.PI * 2
+      const at = radius + layer / 2 + Math.sin(angle * folds) * layer * 0.36
+      context.lineTo(middle + Math.cos(angle) * at, middle + Math.sin(angle) * at)
+    }
+    context.stroke()
+  }
+  const drawing = new CanvasTexture(canvas)
+  drawing.colorSpace = SRGBColorSpace
+  drawing.anisotropy = 16
+  return drawing
+}
+
+function createHoneycomb(): NodeMaterial {
+  const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0.75 }))
+  const drawing = drawHoneycomb()
+  material.colorNode = texture(drawing).rgb
+  material.normalNode = bumpMap(texture(drawing).r, float(0.6))
+  return material
+}
+
+const DARK = new Color(0)
+
+/** One material for lamps of all colours, so that a lamp that changes needs no new shader. */
+function createSignal(): NodeMaterial {
+  const material = canFade(new MeshBasicNodeMaterial())
+  const colour = uniform(new Color()).onObjectUpdate(
+    ({ object }) => (object?.userData['signal'] as Color | undefined) ?? DARK,
+  )
+  material.colorNode = colour.mul(0.6)
   return material
 }
 
@@ -221,23 +345,34 @@ export async function loadMaterials(): Promise<Materials> {
     canFade(new MeshStandardNodeMaterial(surface)),
   ])
 
+  const spruce = canFade(new MeshStandardNodeMaterial(SURFACES.spruce))
+  // Snow stays on what looks up, with a ragged edge.
+  const at = positionWorld
+  const ragged = sin(at.x.mul(9.1).add(at.y.mul(7))).mul(sin(at.z.mul(8.3).sub(at.y.mul(5))))
+  const snowy = smoothstep(0.5, 0.85, normalWorld.y.add(ragged.mul(0.13))).mul(snowCover)
+  spruce.colorNode = mix(color(SURFACES.spruce.color), vec3(0.93, 0.95, 0.98), snowy)
+
   const textured = await Promise.all(
-    Object.entries(TEXTURED).map(async ([name, surface]) => [name, await createTextured(surface)]),
+    Object.entries(TEXTURED).map(async ([name, surface]) => [
+      name,
+      await createTextured(name, surface),
+    ]),
   )
 
   const lights = Object.entries(LIGHTS).map(([name, light]) => {
     const material = canFade(new MeshBasicNodeMaterial())
-    material.colorNode = color(light.color).mul(light.strength)
+    material.colorNode = mix(color(light.off), color(light.color).mul(light.strength), lightLevel)
     return [name, material]
   })
 
-  const glass = new MeshStandardNodeMaterial({
-    color: 0xcfe0e6,
-    roughness: 0.04,
-    transparent: true,
-    depthWrite: false,
-  })
-  glass.opacityNode = float(0.13).mul(faded.oneMinus())
-
-  return Object.fromEntries([...plain, ...textured, ...lights, ['glass', glass]]) as Materials
+  return Object.fromEntries([
+    ...plain,
+    ...textured,
+    ...lights,
+    ['glass', createGlass(0.13)],
+    ['acrylic', createGlass(0.05)],
+    ['honeycomb', createHoneycomb()],
+    ['signal', createSignal()],
+    ['spruce', spruce],
+  ]) as Materials
 }

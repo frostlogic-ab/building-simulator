@@ -1,4 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { goToTime } from './core-clock'
 import { launchApp } from './launch'
 
 /** What draws when a computer, such as one that runs the tests on GitHub, has no graphics card. */
@@ -32,9 +33,27 @@ test.afterAll(async () => {
   await app.close()
 })
 
-/** The mean brightness from 0 to 255 of a part of the picture, given as shares of its size. */
+/**
+ * The part of the 3D view between the bars and the panel. They lie on top of it, and the clock in
+ * them changes all the time.
+ */
+async function freePicture(): Promise<Buffer> {
+  const clip = await page.evaluate<{
+    x: number
+    y: number
+    width: number
+    height: number
+  }>(`(() => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+    const [x, y] = [box('nav').right, box('header').bottom]
+    return { x, y, width: box('#stage-panel').left - x, height: box('footer').top - y }
+  })()`)
+  return page.screenshot({ clip })
+}
+
+/** The mean brightness from 0 to 255 of a part of `freePicture`, given as shares of its size. */
 async function brightness(left: number, top: number, right: number, bottom: number) {
-  const image = (await page.locator('#stage').screenshot()).toString('base64')
+  const image = (await freePicture()).toString('base64')
   return app.evaluate(
     ({ nativeImage }, [data, ...part]) => {
       const picture = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
@@ -58,24 +77,23 @@ async function brightness(left: number, top: number, right: number, bottom: numb
   )
 }
 
-/** The snow behind the building, and the inside of the room. */
-const SNOW = [0.02, 0.45, 0.1, 0.7] as const
-const ROOM = [0.3, 0.5, 0.6, 0.7] as const
-
-const setTime = (hours: number) =>
-  page.getByRole('slider', { name: 'Time of day' }).fill(String(hours * 60))
+/** The snow beside the building, and the inside of the room. */
+const SNOW = [0.02, 0.8, 0.14, 0.92] as const
+const ROOM = [0.32, 0.66, 0.6, 0.8] as const
 
 test('draws with WebGL when it is asked to', async () => {
   await expect(page.locator('#stage')).toHaveAttribute('data-renderer', 'WebGL 2')
 })
 
-test('has bright snow at noon, and a lit room in the dark at night', async () => {
-  await setTime(12)
-  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeGreaterThan(120)
-  await setTime(22)
+test('has bright snow at noon, a lit room when it gets dark, and lamps off at night', async () => {
+  await goToTime(page, '2026-01-12T12:00')
+  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeGreaterThan(110)
+  await goToTime(page, '2026-01-12T17:30')
   await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeLessThan(90)
-  expect(await brightness(...ROOM)).toBeGreaterThan((await brightness(...SNOW)) + 20)
-  await setTime(12)
+  const lit = await brightness(...ROOM)
+  expect(lit).toBeGreaterThan((await brightness(...SNOW)) + 20)
+  await goToTime(page, '2026-01-12T20:00')
+  await expect.poll(() => brightness(...ROOM), { timeout: 30_000 }).toBeLessThan(lit / 2)
 })
 
 test('fades the walls to glass and back without freezing the picture', async () => {
@@ -86,7 +104,7 @@ test('fades the walls to glass and back without freezing the picture', async () 
   })()`)
   const slowest: number[] = []
   for (const walls of ['Glass', 'Solid', 'Open front']) {
-    const before = await page.locator('#stage').screenshot()
+    const before = await freePicture()
     // Starts to measure first, so that the frame with the change in it is one of them.
     const measured = page.evaluate<number>(`new Promise((resolve) => {
       let slowest = 0
@@ -103,7 +121,7 @@ test('fades the walls to glass and back without freezing the picture', async () 
     })`)
     await page.getByRole('radio', { name: walls }).check()
     slowest.push(Math.round(await measured))
-    expect((await page.locator('#stage').screenshot()).equals(before)).toBe(false)
+    expect((await freePicture()).equals(before)).toBe(false)
   }
   test.info().annotations.push({
     type: 'slowest frames',

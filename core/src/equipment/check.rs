@@ -131,6 +131,10 @@ impl<'a> Check<'a> {
                 {
                     self.report(format!("{field}.{}{part}", spec.id), text);
                 }
+                if it.placeable && !values.contains_key(&spec.id) {
+                    let message = "missing, but it must be there because \"placeable\" is true";
+                    self.report(format!("{field}.{}", spec.id), message);
+                }
             }
         }
     }
@@ -144,6 +148,14 @@ impl<'a> Check<'a> {
             let paths = part.part_type.paths().iter().map(|(name, _)| *name);
             let field = format!("body[{index}].paths");
             self.keys(&field, part.paths.keys(), &paths.collect::<Vec<_>>(), &[]);
+
+            let has_refrigerant = part.part_type == PartType::Receiver;
+            let field = format!("body[{index}].refrigerant");
+            match part.refrigerant {
+                None if has_refrigerant => self.report(field, "missing"),
+                Some(_) if !has_refrigerant => self.report(field, "only a receiver has this"),
+                _ => {}
+            }
 
             let specs = part.part_type.sizes();
             let names: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
@@ -199,7 +211,7 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Air and water must be able to come to each place and go on from it.
+    /// Air, water and refrigerant must be able to come to each place and go on from it.
     fn places(&mut self) {
         let it = self.it;
         let ends = ends(it);
@@ -242,7 +254,10 @@ impl<'a> Check<'a> {
             }
         }
         for (index, connection) in it.connections.iter().enumerate() {
-            let flows = matches!(connection.medium, Medium::Air | Medium::Water);
+            let flows = matches!(
+                connection.medium,
+                Medium::Air | Medium::Water | Medium::Refrigerant
+            );
             if flows && !meeting.contains_key(&connection.id) {
                 let message = format!("no part of the body meets the {} here", connection.medium);
                 self.report(format!("connections[{index}].id"), message);
@@ -265,9 +280,18 @@ impl<'a> Check<'a> {
             match &sensor.measures {
                 Measures::Temperature { place } if !places.contains(place) => self.report(
                     format!("{field}.measures.temperature.place"),
-                    format!("no air or water passes a place with the id \"{place}\""),
+                    format!("no air, water or refrigerant passes a place with the id \"{place}\""),
                 ),
                 Measures::Temperature { .. } => {}
+                Measures::RefrigerantPressure { place } => {
+                    let mut ends = ends(it).into_iter();
+                    if !ends.any(|it| it.place == place && it.medium == Medium::Refrigerant) {
+                        self.report(
+                            format!("{field}.measures.refrigerant-pressure.place"),
+                            format!("no refrigerant passes a place with the id \"{place}\""),
+                        );
+                    }
+                }
                 Measures::AirFlow { part, path } => {
                     self.air_path(&format!("{field}.measures.air-flow"), part, path);
                 }
@@ -281,8 +305,8 @@ impl<'a> Check<'a> {
                 Measures::Power { part } => {
                     let message = match self.part(part).map(|it| it.part_type) {
                         None => no_part(part),
-                        Some(PartType::ElectricHeater) => continue,
-                        Some(_) => format!("\"{part}\" is not an electric heater"),
+                        Some(PartType::ElectricHeater | PartType::Compressor) => continue,
+                        Some(_) => format!("\"{part}\" is not an electric heater or a compressor"),
                     };
                     self.report(format!("{field}.measures.power.part"), message);
                 }
@@ -360,6 +384,17 @@ impl<'a> Check<'a> {
         {
             self.report(format!("{field}.safe_position.at"), message);
         }
+        if motor.follows_room.is_some() {
+            let field = format!("{field}.follows_room");
+            if !self.it.needs_room {
+                self.report(field, NEEDS_ROOM);
+            } else if self.it.program().is_some() {
+                self.report(
+                    field,
+                    "the program moves all motors, so none can follow the room",
+                );
+            }
+        }
     }
 
     fn points(&mut self) {
@@ -373,6 +408,14 @@ impl<'a> Check<'a> {
                     Some(actuator) if matches!(actuator.by, MovedBy::Hand { .. }) => Some(format!(
                         "\"{id}\" is moved by hand, which the network cannot see"
                     )),
+                    Some(_)
+                        if matches!(point, Point::Actuator { writable: true, .. })
+                            && self.follows_room(id) =>
+                    {
+                        Some(format!(
+                            "\"{id}\" follows the room, so \"writable\" must be false"
+                        ))
+                    }
                     Some(_) => None,
                 },
                 Point::Setpoint { kind, start, .. } => {
@@ -538,21 +581,27 @@ impl<'a> Check<'a> {
             };
             let points = &self.it.points;
             let is_switch = |id: &Id| matches!(self.kind_of(id), Some(ValueKind::Switch));
+            let is_status = |id: &Id| {
+                let mut points = points.iter();
+                points.any(|it| matches!(it, Point::Status { id: it, .. } if it == id))
+            };
             let (fits, what) = match role.needs {
-                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor"),
+                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor".to_owned()),
                 Writes::Report => (
-                    is_switch(id)
-                        && points
-                            .iter()
-                            .any(|it| matches!(it, Point::Status { id: it, .. } if it == id)),
-                    "a status that is a switch",
+                    is_switch(id) && is_status(id),
+                    "a status that is a switch".to_owned(),
+                ),
+                Writes::ReportNumber(expected) => (
+                    is_status(id)
+                        && matches!(self.kind_of(id), Some(ValueKind::Number { unit, max, .. }) if unit == expected && max > 0.0),
+                    format!("a status in {expected} that can be above zero"),
                 ),
                 Writes::TakeBack => (
                     is_switch(id)
                         && points
                             .iter()
                             .any(|it| matches!(it, Point::Setpoint { id: it, .. } if it == id)),
-                    "a setpoint that is a switch",
+                    "a setpoint that is a switch".to_owned(),
                 ),
             };
             let message = if self.kind_of(id).is_none() {
@@ -560,6 +609,8 @@ impl<'a> Check<'a> {
                 None
             } else if !fits {
                 Some(format!("\"{id}\" must be {what}"))
+            } else if role.needs == Writes::Command && self.follows_room(id) {
+                Some(format!("\"{id}\" already follows the room"))
             } else if !written.insert((role.needs, id)) {
                 Some(format!("\"{id}\" is already written by a function"))
             } else {
@@ -593,25 +644,32 @@ impl<'a> Check<'a> {
             Value::Switch(_) => None,
         };
         // The second must be more than the first, or there is nothing between them.
-        let (low, high) = match function.function_type {
-            FunctionType::FrostProtection => ("trip-below", "release-above"),
-            FunctionType::LimitAlarm => ("below", "above"),
+        let pairs: &[_] = match function.function_type {
+            FunctionType::FrostProtection => &[("trip-below", "release-above")],
+            FunctionType::CompressorProtection => &[
+                ("high-release-below", "high-above"),
+                ("low-below", "low-release-above"),
+            ],
+            FunctionType::LimitAlarm => &[("below", "above")],
             FunctionType::StartStop
             | FunctionType::Follow
             | FunctionType::Sequence
-            | FunctionType::Thermostat => return,
+            | FunctionType::Thermostat
+            | FunctionType::RoomHeating => &[],
         };
-        match (number(low), number(high)) {
-            (Some(low), Some(more)) if more <= low => {
-                self.report(
-                    format!("{field}.{high}"),
-                    format!("must be more than {low}"),
-                );
+        for (low, high) in pairs {
+            match (number(low), number(high)) {
+                (Some(low), Some(more)) if more <= low => {
+                    self.report(
+                        format!("{field}.{high}"),
+                        format!("must be more than {low}"),
+                    );
+                }
+                (None, None) if function.function_type == FunctionType::LimitAlarm => {
+                    self.report(field, "must have \"below\", \"above\" or both");
+                }
+                _ => {}
             }
-            (None, None) if function.function_type == FunctionType::LimitAlarm => {
-                self.report(field, "must have \"below\", \"above\" or both");
-            }
-            _ => {}
         }
     }
 
@@ -641,6 +699,12 @@ impl<'a> Check<'a> {
 
     fn is_motor(&self, id: &Id) -> bool {
         self.motor_of(id).is_some()
+    }
+
+    /// Whether it is a motor that other equipment in the room decides over.
+    fn follows_room(&self, id: &Id) -> bool {
+        self.motor_of(id)
+            .is_some_and(|it| it.follows_room.is_some())
     }
 
     /// Whether it is a motor that does not know where it is.

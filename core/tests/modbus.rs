@@ -50,7 +50,7 @@ const UNIT_HOLDING: [(&str, f64); 4] = [
     ("fan-speed-setpoint", 10.0),
     ("alarm-acknowledge", 1.0),
 ];
-const ROOM_INPUT: [(&str, f64); 1] = [("room-temperature", 10.0)];
+const ROOM_INPUT: [(&str, f64); 2] = [("room-temperature", 10.0), ("radiator-valve", 10.0)];
 const ROOM_HOLDING: [(&str, f64); 1] = [("setpoint", 10.0)];
 
 /// The address of the setpoint for the supply air.
@@ -403,7 +403,9 @@ fn three_clients_for(time: Duration) {
         twin.run_until(step);
         let points = twin.simulated().points();
         unit.push(registers(points, "ahu-1", &UNIT_INPUT, |it| it.measured));
-        room.push(registers(points, "room-unit-1", &ROOM_INPUT, |it| {
+        // Only the temperature. What the room unit asks of radiators follows the
+        // setpoint, which one of the clients writes.
+        room.push(registers(points, "room-unit-1", &ROOM_INPUT[..1], |it| {
             it.measured
         }));
     }
@@ -433,7 +435,7 @@ fn three_clients_for(time: Duration) {
             let read = read.expect("the register");
             assert!(find(&room, at, &read).is_some(), "{read:?} after {at}");
 
-            // Nothing in the building follows this setpoint, so the twin stays right.
+            // There is no radiator that follows this setpoint, so the twin stays right.
             if writes {
                 let setpoint = 200 + answers % 50;
                 let written = room_client.write_single_register(0, setpoint);
@@ -576,7 +578,7 @@ fn addresses_lists_every_point_as_csv_and_json() {
     let last = "room-unit-1,Room unit,modbus-tcp,127.0.0.1,5022,setpoint,read-write,\
                 holding,40001,0,int16,number,0.1,°C,5,35";
     assert_eq!(lines.next_back(), Some(last));
-    assert_eq!(csv.lines().count(), 1 + 21);
+    assert_eq!(csv.lines().count(), 1 + 22);
 
     let lists: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
@@ -617,7 +619,7 @@ fn addresses_writes_a_csv_and_a_json_file_for_each_device() {
 
     let all: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
-    for (i, device, rows) in [(0, "ahu-1", 19), (1, "room-unit-1", 2)] {
+    for (i, device, rows) in [(0, "ahu-1", 19), (1, "room-unit-1", 3)] {
         let read = |ending| fs::read_to_string(out.join(format!("{device}.{ending}")));
         let csv = read("csv").expect("a CSV file");
         assert_eq!(csv.lines().count(), 1 + rows);
