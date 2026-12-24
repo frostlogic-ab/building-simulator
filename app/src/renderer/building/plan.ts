@@ -70,6 +70,8 @@ export interface RoomPlan extends SpacePlan {
   level: number
   /** Whether another room on its floor hides it from the front. */
   isBehind: boolean
+  /** The doors in its walls, also in those that the room behind draws. */
+  doors: Partial<Record<ViewSide, Door>>
   /** How many people work here. */
   people: number
 }
@@ -292,6 +294,13 @@ const DOOR = { width: 0.95, height: 2.1 }
 /** Where a door can be, as a share of the wall from the back, the best place first. */
 const DOOR_PLACES = [0.56, 0.36, 0.74, 0.2, 0.88]
 
+const OPPOSITE: Readonly<Record<ViewSide, ViewSide>> = {
+  front: 'back',
+  right: 'left',
+  back: 'front',
+  left: 'right',
+}
+
 const axisOf = (side: ViewSide): 0 | 2 => (side === 'front' || side === 'back' ? 0 : 2)
 
 /**
@@ -300,6 +309,12 @@ const axisOf = (side: ViewSide): 0 | 2 => (side === 'front' || side === 'back' ?
  */
 function addDoors(rooms: readonly RoomPlan[], model: Model, turns: number): void {
   const equipment = model.equipment.map((it) => toPlan(it.position, turns))
+  const put = (planned: RoomPlan, view: ViewSide, wall: WallPlan): Door | null => {
+    const door = doorIn(planned, view, equipment)
+    wall.door = door
+    if (door) planned.doors[view] = door
+    return door
+  }
   const between = new Set<string>()
   model.rooms.forEach((room, i) => {
     const planned = rooms[i]
@@ -313,13 +328,16 @@ function addDoors(rooms: readonly RoomPlan[], model: Model, turns: number): void
     })
     const toRooms = sides.filter(({ faces }) => typeof faces === 'object')
     for (const { view, wall, faces } of toRooms) {
-      wall.door = doorIn(planned, view, equipment)
+      const door = put(planned, view, wall)
       between.add(room.id)
-      if (typeof faces === 'object') between.add(faces.room)
+      if (typeof faces !== 'object') continue
+      between.add(faces.room)
+      const neighbour = rooms.find(({ id }) => id === faces.room)
+      if (door && neighbour) neighbour.doors[OPPOSITE[view]] = door
     }
     if (between.has(room.id)) return
     const [first] = sides
-    if (first) first.wall.door = doorIn(planned, first.view, equipment)
+    if (first) put(planned, first.view, first.wall)
   })
 }
 
@@ -477,6 +495,7 @@ function planRoom(
     use: room.use ?? 'office',
     level: levelAt(floors, at.z_m),
     isBehind: false,
+    doors: {},
     people: Math.round(area / (typeof perPerson === 'number' ? perPerson : AREA_PER_PERSON)),
   }
 }

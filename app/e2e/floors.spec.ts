@@ -73,8 +73,6 @@ test('has the floors of the building file, and a tag with a temperature for ever
 })
 
 test('is cut open at each floor, and gets its roof back', async () => {
-  const stage = page.locator('#stage')
-  let before = await stage.screenshot()
   const names = Object.keys(FLOORS)
   for (const [i, name] of names.entries()) {
     await floor(name).click()
@@ -83,9 +81,6 @@ test('is cut open at each floor, and gets its roof back', async () => {
     const left = Object.values(FLOORS).slice(i).flat()
     await expect(page.locator('#room-labels button')).toHaveCount(left.length)
     for (const room of left) await placeOf(tag(room))
-    const after = await stage.screenshot()
-    expect(after.equals(before)).toBe(false)
-    before = after
   }
   await floor('Roof').click()
   await expect(page.locator('#room-labels button')).toHaveCount(ROOMS.length)
@@ -123,16 +118,44 @@ test('gives a floor back when a room on it is chosen, and lets go of one that is
   await floor('Roof').click()
 })
 
-test('closes the front of the building', async () => {
+/**
+ * The share of the pixels in a part of the window that differ clearly between two pictures. Snow and
+ * moving air change only a few.
+ */
+async function changed(before: Buffer, after: Buffer): Promise<number> {
+  return app.evaluate(
+    ({ nativeImage }, pictures) => {
+      const [a, b] = pictures.map((it) =>
+        nativeImage.createFromBuffer(Buffer.from(it, 'base64')).toBitmap(),
+      )
+      if (!a || a.length !== b?.length) throw new Error('The pictures have another size')
+      let count = 0
+      for (let i = 0; i < a.length; i += 4) {
+        const away = [0, 1, 2].map((k) => Math.abs((a[i + k] ?? 0) - (b[i + k] ?? 0)))
+        if (Math.max(...away) > 25) count += 1
+      }
+      return count / (a.length / 4)
+    },
+    [before.toString('base64'), after.toString('base64')],
+  )
+}
+
+test('closes the front of the building with its walls, and opens it again', async () => {
   const front = page.getByRole('switch', { name: 'Front wall' })
-  await placeOf(tag('Open office 2'))
-  const open = await page.locator('#stage').screenshot()
+  const { x, y } = await placeOf(tag('District heating room'))
+  // The inside of the basement, which has a wall without windows.
+  const clip = { x: x + 10, y: y - 45, width: 170, height: 40 }
+  const look = () => page.screenshot({ clip })
+
   await expect(front).not.toBeChecked()
+  const open = await look()
+  // Without this, the checks below could pass because of what moves in the picture.
+  await page.waitForTimeout(700)
+  expect(await changed(open, await look())).toBeLessThan(0.25)
   await front.check()
-  await expect
-    .poll(async () => (await page.locator('#stage').screenshot()).equals(open))
-    .toBe(false)
+  await expect.poll(async () => changed(open, await look())).toBeGreaterThan(0.6)
   await front.uncheck()
+  await expect.poll(async () => changed(open, await look())).toBeLessThan(0.25)
 })
 
 test('draws 30 frames per second or more with the floor and the basement in view', async () => {

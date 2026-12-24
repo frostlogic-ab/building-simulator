@@ -1,5 +1,6 @@
 import { Box3, Group, Vector3 } from 'three/webgpu'
 import type { Flight } from '../scene/camera'
+import type { Room as LitRoom } from '../scene/daylight'
 import { keepUncut, type Look, setDim, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import { type Materials, setLight, snowCover } from '../scene/materials'
@@ -298,18 +299,7 @@ export class BuildingView {
       bounds: seen,
       ...(plan.plant && { workspace: onStage(plan.plant) }),
       front: toStage([0, 0, 1], plan.turns),
-      rooms: [
-        ...plan.rooms.map((room) => ({
-          inside: onStage(room.inside),
-          windows: windowsOf(room, plan.turns),
-          ...(FURNITURE_SETS[room.use]?.isAlwaysLit && { lamps: 'always-on' as const }),
-        })),
-        ...plan.hollows.map((hollow) => ({
-          inside: onStage(hollow.inside),
-          windows: windowsOf(hollow, plan.turns),
-          lamps: 'dim' as const,
-        })),
-      ],
+      rooms: litRoomsOf(plan),
     })
     this.plan = plan
     this.floors = plan.floors.map(({ name }) => name)
@@ -385,11 +375,11 @@ export class BuildingView {
       for (const group of [storey.front, storey.shell, ...insideStorey(storey)]) {
         fades.setHidden(group, isAbove)
       }
-      const isOpen = storey.cut >= height
+      const isOpen = storey.floorCut >= height
       for (const group of [storey.lid, storey.roofSnow]) fades.setHidden(group, isOpen)
     }
     for (const group of Object.values<Group>(plant))
-      fades.setHidden(group, height <= (storeys.at(-1)?.cut ?? 0))
+      fades.setHidden(group, height <= (storeys.at(-1)?.floorCut ?? 0))
   }
 
   private moveCut(seconds: number): void {
@@ -470,11 +460,30 @@ export class BuildingView {
   }
 }
 
-/** How the window area of a room is shared between the south, east, north and west side. */
+/** What the daylight must know of each room, and of the storeys that nobody has described. */
+export function litRoomsOf({ rooms, hollows, turns }: Plan): LitRoom[] {
+  const litRoom = (space: SpacePlan): LitRoom => ({
+    inside: boxOf(blockOnStage(space.inside, turns)),
+    windows: windowsOf(space, turns),
+  })
+  return [
+    ...rooms.map((room): LitRoom => {
+      const isAlwaysLit = FURNITURE_SETS[room.use]?.isAlwaysLit
+      return { ...litRoom(room), ...(isAlwaysLit && { lamps: 'always-on' }) }
+    }),
+    ...hollows.map((hollow): LitRoom => ({ ...litRoom(hollow), lamps: 'dim' })),
+  ]
+}
+
+/**
+ * How the window area of a room is shared between the south, east, north and west side. The glass
+ * between two rooms is no window, because no daylight comes in there.
+ */
 function windowsOf({ walls }: SpacePlan, turns: number): [number, number, number, number] {
   const shares: [number, number, number, number] = [0, 0, 0, 0]
   VIEW_SIDES.forEach((side, i) => {
-    const area = (walls[side]?.openings ?? []).reduce(
+    const wall = walls[side]
+    const area = (wall?.isOuter ? wall.openings : []).reduce(
       (sum, { from, to, sill, head }) => sum + (to - from) * (head - sill),
       0,
     )

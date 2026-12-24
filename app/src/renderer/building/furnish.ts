@@ -89,12 +89,12 @@ function spaceIn(
 
 /** The parts of a wall that have a door or equipment close to them, along z. */
 function takenAt(
-  { inside, walls }: RoomPlan,
+  { inside, doors }: RoomPlan,
   wall: Wall,
   equipment: readonly Block[],
 ): [number, number][] {
   const at = wall === 'left' ? inside.from[0] : inside.to[0]
-  const door = walls[wall]?.door
+  const door = doors[wall]
   return [
     ...(door ? [[door.from, door.to] as [number, number]] : []),
     ...equipment

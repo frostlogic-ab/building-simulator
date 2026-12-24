@@ -7,11 +7,15 @@ import {
   type Object3D,
   Vector3,
 } from 'three/webgpu'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import constructionsFile from '../../../templates/office/constructions.json'
 import equipmentFile from '../../../templates/office/equipment.json'
 import roomsFile from '../../../templates/office/rooms.json'
-import { createBuildingModel } from '../../src/renderer/building/building-view'
+import {
+  BuildingView,
+  createBuildingModel,
+  litRoomsOf,
+} from '../../src/renderer/building/building-view'
 import { roomTemperature } from '../../src/renderer/building/conditions'
 import {
   type Block,
@@ -22,7 +26,10 @@ import {
   planOf,
 } from '../../src/renderer/building/plan'
 import { FURNITURE_SETS } from '../../src/renderer/building/rooms'
+import { viewpointIn } from '../../src/renderer/scene/daylight'
+import { Fades } from '../../src/renderer/scene/fade'
 import type { MaterialName, Materials } from '../../src/renderer/scene/materials'
+import type { Content, Stage } from '../../src/renderer/scene/stage'
 import { Store } from '../../src/renderer/state/store'
 import { View } from '../../src/renderer/ui/view'
 import type { Model, Room, ServerMessage, Side } from '../../src/shared/api'
@@ -84,7 +91,8 @@ function namesIn(group: Object3D | undefined, { from, to }: Block): Set<Material
   const box = new Box3(new Vector3(...from), new Vector3(...to)).expandByScalar(0.001)
   const names = new Set<MaterialName>()
   group?.traverse((object) => {
-    if (!(object instanceof Mesh)) return
+    // The glass that a mesh can fade to has the same shape.
+    if (!(object instanceof Mesh) || object.userData['twin']) return
     const mesh = object as Mesh
     const position = mesh.geometry.getAttribute('position')
     const places = mesh instanceof InstancedMesh ? mesh.count : 1
@@ -357,5 +365,168 @@ describe('what the user has cut away', () => {
     view.topFloor = 1
     view.isFrontClosed = true
     expect([view.topFloor, view.isFrontClosed, changes]).toEqual([1, true, 2])
+  })
+})
+
+describe('the light in the rooms', () => {
+  const plan = planOf(office)
+  const lit = litRoomsOf(plan)
+  const light = (id: string) => lit[plan.rooms.findIndex((room) => room.id === id)]
+
+  it('comes from a photo in a room with daylight, not in the larger empty storey under it', () => {
+    const area = ({ from, to }: Block) => (to[0] - from[0]) * (to[2] - from[2])
+    const { inside } = roomIn(plan, 'open-office-2')
+    expect(Math.max(...plan.hollows.map((it) => area(it.inside)))).toBeGreaterThan(area(inside))
+    const viewpoint = viewpointIn(lit)
+    if (!viewpoint) throw new Error('No photo is taken')
+    expect(light('open-office-2')?.inside.containsPoint(viewpoint)).toBe(true)
+  })
+
+  it('is taken elsewhere only when no room has daylight', () => {
+    const plantRoom = light('district-heating-room')
+    const dim = lit.filter(({ lamps }) => lamps === 'dim')
+    if (!plantRoom) throw new Error('The office has no plant room')
+    const viewpoint = viewpointIn([...dim, plantRoom])
+    expect(viewpoint && plantRoom.inside.containsPoint(viewpoint)).toBe(true)
+    expect(viewpointIn(dim)).toBeNull()
+  })
+
+  it('comes in through outer walls only, whichever room is first in the file', () => {
+    // South, east, north, west. Five windows to the south and the north, and four to the west.
+    const shares = [5 / 14, 0, 5 / 14, 4 / 14].map((it) => expect.closeTo(it) as number)
+    expect(light('open-office-2')?.windows).toEqual(shares)
+    // It has glass to the rooms on both sides.
+    expect(light('meeting-room')?.windows).toEqual([0.5, 0, 0.5, 0])
+    expect(light('district-heating-room')?.windows).toEqual([0, 0, 0, 0])
+  })
+})
+
+describe('furniture against a wall', () => {
+  it('stands in front of no door, also when the next room draws the wall', () => {
+    const [near, far] = rowOf(2).rooms
+    if (!near || !far) throw new Error('There are not two rooms')
+    const size = { ...first.size, depth_m: 5 }
+    // The room on the right in the picture comes first in the file.
+    const it: Model = {
+      ...model,
+      equipment: [],
+      rooms: [
+        { ...far, size },
+        { ...near, size, use: 'quiet-room' },
+      ],
+    }
+    const quiet = roomIn(planOf(it), near.id)
+    expect(quiet.walls.right).toBeNull()
+    const door = quiet.doors.right
+    if (!door) throw new Error('There is no door to the next room')
+    const { to } = quiet.inside
+    const inFront: Block = { from: [to[0] - 0.4, 0.05, door.from], to: [to[0], 2.1, door.to] }
+    expect(namesIn(build(it).storeys[0]?.furnished?.furniture, inFront)).toEqual(new Set())
+  })
+})
+
+describe('the building on the stage', () => {
+  /** Shows a building with everything but a renderer. */
+  function show(it: Model) {
+    if (!building) throw new Error('The recording has no building')
+    const fades = new Fades(() => true)
+    let frame: (seconds: number) => void = () => undefined
+    let content: Content | undefined
+    const nothing = () => undefined
+    const stage = {
+      fades,
+      rig: { flyTo: nothing },
+      onFrame: (listener: typeof frame) => {
+        frame = listener
+        return nothing
+      },
+      show: (shown: Content) => {
+        content = shown
+      },
+      setTime: nothing,
+      setLamps: nothing,
+      setSkyDim: nothing,
+      refreshLight: nothing,
+    } as unknown as Stage
+    const view = new BuildingView(stage, materials)
+    view.update({ ...building, model: it })
+    /** The materials that are in the picture in this part of the building. */
+    const seenIn = (block: Block) => {
+      fades.tick(1)
+      frame(0.1)
+      const [turned] = content?.object.children ?? []
+      const names = new Set<MaterialName>()
+      turned?.traverse((object) => {
+        const isDrawn = object.layers.isEnabled(0) && object.parent?.visible !== false
+        if (!(object instanceof Mesh) || object.userData['twin'] || !isDrawn) return
+        for (const name of namesIn(object, block)) names.add(name)
+      })
+      return names
+    }
+    return { view, seenIn }
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('has its front wall only when the user closes it', () => {
+    const { view, seenIn } = show(office)
+    const { inside, walls } = roomIn(planOf(office), 'open-office-2')
+    const { from, to } = inside
+    const thick = walls.front?.thickness ?? 0
+    // Only the wall: not the dark ends of the walls and the floors beside it.
+    const front: Block = {
+      from: [from[0] + 0.1, from[1] + 0.1, to[2] + 0.03],
+      to: [to[0] - 0.1, to[1] - 0.1, to[2] + thick],
+    }
+    expect(seenIn(front)).not.toContain('concrete')
+    view.setFrontClosed(true)
+    expect([...seenIn(front)]).toEqual(expect.arrayContaining(['concrete', 'frame', 'glass']))
+    view.setFrontClosed(false)
+    expect(seenIn(front)).not.toContain('concrete')
+  })
+
+  it('loses its roof and the floors above the one that is cut open, and gets them back', () => {
+    const { view, seenIn } = show(office)
+    const plan = planOf(office)
+    const { from, to } = roomIn(plan, 'open-office-2').inside
+    const lid: Block = { from: [from[0], to[1], from[2]], to: [to[0], to[1] + 0.2, to[2]] }
+    const room: Block = { from, to }
+    expect(seenIn(lid)).toContain('concrete')
+    view.setTopFloor(1)
+    expect(seenIn(lid)).not.toContain('concrete')
+    expect(seenIn(room)).toContain('steel')
+    view.setTopFloor(0)
+    expect(seenIn(room)).toEqual(new Set())
+    expect(seenIn(roomIn(plan, 'district-heating-room').inside)).toContain('galvanised')
+    view.setTopFloor(null)
+    expect(seenIn(lid)).toContain('concrete')
+    expect(seenIn(room)).toContain('steel')
+  })
+
+  it('has no ceiling left on a floor whose rooms differ a little in height', () => {
+    const [high, low] = rowOf(2).rooms
+    if (!high || !low) throw new Error('There are not two rooms')
+    const { x_m, y_m } = low.position
+    const split: Model = {
+      ...model,
+      equipment: [],
+      rooms: [
+        { ...high, size: { ...high.size, height_m: 3.3 } },
+        { ...low, position: { x_m, y_m, z_m: 0.4 }, size: { ...low.size, height_m: 2.6 } },
+      ],
+    }
+    const { view, seenIn } = show(split)
+    expect(view.floors).toEqual(['Floor 1'])
+    const { from, to } = roomIn(planOf(split), low.id).inside
+    // Right above the walls, where their dark tops end.
+    const lid: Block = { from: [from[0], to[1] + 0.015, from[2]], to: [to[0], to[1] + 0.3, to[2]] }
+    expect(seenIn(lid)).not.toEqual(new Set())
+    view.setTopFloor(0)
+    expect(seenIn(lid)).toEqual(new Set())
   })
 })

@@ -53,8 +53,8 @@ export interface Room {
   /** How the window area is shared between the south, east, north and west side. */
   windows: readonly [south: number, east: number, north: number, west: number]
   /**
-   * The lamps are always on, or always so dim that the room can just be seen. Without this they
-   * follow `setLamps`.
+   * The lamps follow `setLamps`. They can also be always on, or follow it but be so dim that the room
+   * can just be seen.
    */
   lamps?: 'always-on' | 'dim'
 }
@@ -97,9 +97,24 @@ const DAYLIGHT_REACH = 3
 const LOWEST_SUN = 0.17
 
 /**
+ * Where the photo is taken that lights all rooms: in the middle of the largest room that gets
+ * daylight, and whose lamps go out. In any other, the photo would not follow the day. A dim space is
+ * never chosen, because it only stands for one that nobody has described.
+ */
+export function viewpointIn(rooms: readonly Room[]): Vector3 | null {
+  const real = rooms.filter(({ lamps }) => lamps !== 'dim')
+  const followDay = real.filter(
+    ({ lamps, windows }) => !lamps && windows.some((share) => share > 0),
+  )
+  const area = ({ inside: { min, max } }: Room) => (max.x - min.x) * (max.z - min.z)
+  const [largest] = (followDay.length > 0 ? followDay : real).toSorted((a, b) => area(b) - area(a))
+  return largest?.inside.getCenter(new Vector3()) ?? null
+}
+
+/**
  * Light from the sun, the moon and the sky, and the light that they and the lamps leave in a room.
  * Both the sky and the lit room are photographed in all directions. The photo of the sky lights
- * what is outside, and the photo of the largest room what is inside, with one more bounce each time.
+ * what is outside, and the photo of one room what is inside, with one more bounce each time.
  */
 export class Daylight {
   readonly sky = new Sky()
@@ -267,21 +282,19 @@ export class Daylight {
     return mix(float(1), mix(WITHOUT_WINDOWS, fromWindows, hasWindows), this.daylightShare)
   }
 
-  /** Tells the shader where the rooms are. The photo is taken in the middle of the largest one. */
+  /** Tells the shader where the rooms are, and chooses where the photo is taken. */
   private setRooms(rooms: readonly Room[]): void {
     const data = this.rooms.image.data as Float32Array
     const known = rooms.slice(0, MOST_ROOMS)
     known.forEach(({ inside: { min, max }, windows, lamps }, i) => {
-      const [isOn, strength] = [lamps ? 1 : 0, lamps === 'dim' ? DIM : 1]
+      const [isOn, strength] = [lamps === 'always-on' ? 1 : 0, lamps === 'dim' ? DIM : 1]
       data.set([...min.toArray(), isOn], i * 4)
       data.set([...max.toArray(), strength], (MOST_ROOMS + i) * 4)
       data.set(windows, (2 * MOST_ROOMS + i) * 4)
     })
     this.rooms.needsUpdate = true
     this.roomCount.value = known.length
-    const area = ({ min, max }: Box3) => (max.x - min.x) * (max.z - min.z)
-    const [largest] = known.toSorted((a, b) => area(b.inside) - area(a.inside))
-    this.viewpoint = largest?.inside.getCenter(new Vector3()) ?? null
+    this.viewpoint = viewpointIn(known)
   }
 
   private placeShadow(): void {

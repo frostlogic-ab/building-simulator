@@ -20,6 +20,8 @@ export interface Storey {
   base: number
   /** Here it is cut open: right above its walls, and below everything over them. */
   cut: number
+  /** The highest cut of all storeys on the same floor, whose rooms can differ a little in height. */
+  floorCut: number
   /** The walls on the open side. */
   front: Group
   /** The floor, the other walls and the stairs. */
@@ -53,7 +55,7 @@ const PARAPET = 0.3
 export function createShell(plan: Plan, materials: Materials): Shell {
   const spaces: SpacePlan[] = [...plan.rooms, ...plan.hollows]
   const bases = [...new Set(spaces.map(({ inside }) => inside.from[1]))].sort((a, b) => a - b)
-  const storeys = bases.map((base): Storey => {
+  const storeys = bases.map((base): Omit<Storey, 'floorCut'> & { level: number | null } => {
     const parts = { front: new Parts(), shell: new Parts(), lid: new Parts() }
     const roofSnow = new Parts()
     const here = spaces.filter(({ inside }) => inside.from[1] === base)
@@ -73,6 +75,7 @@ export function createShell(plan: Plan, materials: Materials): Shell {
     for (const core of plan.stairs) addStairs(parts.shell, core, base, top)
     return {
       base,
+      level: plan.rooms.find(({ inside }) => inside.from[1] === base)?.level ?? null,
       cut: top + CAP * 1.5,
       front: parts.front.build(materials),
       shell: parts.shell.build(materials),
@@ -98,7 +101,10 @@ export function createShell(plan: Plan, materials: Materials): Shell {
     plant.shell.add('frame', cylinder(0.2, 0.03, 24), [from[0], from[1] + 0.015, from[2]])
   }
   return {
-    storeys,
+    storeys: storeys.map(({ level, ...storey }) => {
+      const onFloor = storeys.filter((it) => level !== null && it.level === level)
+      return { ...storey, floorCut: Math.max(storey.cut, ...onFloor.map(({ cut }) => cut)) }
+    }),
     plantFront: plant.front.build(materials),
     plant: plant.shell.build(materials),
     plantSnow: plant.roofSnow.build(materials),

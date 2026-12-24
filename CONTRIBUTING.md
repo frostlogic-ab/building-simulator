@@ -398,7 +398,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **The furniture follows the `use` of the room,** with one set for each use in `rooms/`. To add one, write a `FurnitureSet` and add it to `rooms/index.ts`. A room with a use that has no set gets only lamps.
 - **What repeats is drawn in one go.** `Pieces` in `scene/geometry.ts` draws all pieces of the same `kind` together, for a whole floor. So give two pieces the same `kind` only when they look the same.
 - **The cut is one height,** which `Fades.cutAbove` gives to all materials. It moves down smoothly, and what is above it is then taken out of the picture. The shadows and the light inside stay as they are. `keepUncut` is for what the cut must not reach, such as trees.
-- **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there.
+- **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
 - **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.
