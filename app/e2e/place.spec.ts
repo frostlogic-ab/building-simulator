@@ -138,6 +138,8 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
     /^Electric heater 2 kW, thermostat$/,
     /^Radiator Needs pipes/,
     /^Weather station Stands outside the rooms/,
+    /^Smart heater \(C\) Example, 2 kW$/,
+    /^Smart heater \(Python\) Example, 2 kW$/,
   ])
   for (const name of ['Radiator', 'Weather station']) {
     await expect(library.getByRole('button', { name })).toBeDisabled()

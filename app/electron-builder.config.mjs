@@ -26,6 +26,7 @@ export default {
       filter: ['**/*', '!**/bms/devices/*.csv', '!**/trends.sqlite*', '!**/control.json.new'],
     },
     { from: '../equipment', to: 'equipment' },
+    { from: '../examples', to: 'examples', filter: ['**/*', '!test.mjs'] },
     { from: 'out/licences', to: 'licences' },
   ],
   win: {

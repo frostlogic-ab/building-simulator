@@ -181,6 +181,43 @@ fn the_command_makes_a_folder_that_every_building_finds() {
     assert!(!again.status.success());
 }
 
+#[test]
+fn an_example_can_be_copied_to_where_it_can_be_changed() {
+    let user = TempDir::new().expect("a folder");
+    let example = repository().join("examples/python/smart_heater/smart-heater-python");
+    let copy = || {
+        bsim_core(
+            user.path(),
+            &["copy-equipment", example.to_str().expect("text")],
+        )
+    };
+    let made = copy();
+    assert!(made.status.success(), "{made:?}");
+    let folder = user.path().join("equipment/smart-heater-python");
+    let said = String::from_utf8(made.stdout).expect("text");
+    assert_eq!(Path::new(said.lines().next().expect("a line")), folder);
+    for name in ["smart_heater.py", "equipment_link.py"] {
+        let read = |folder: &Path| fs::read(folder.join(name)).expect("a file");
+        assert_eq!(read(&folder), read(&example));
+    }
+    let command = &read_json(&folder.join("equipment.json"))["controller"]["program"]["command"];
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    assert_eq!(command, &serde_json::json!([python, "smart_heater.py"]));
+
+    // Whatever the user has changed there stays.
+    fs::write(folder.join("smart_heater.py"), "mine").expect("a file");
+    let again = copy();
+    assert!(!again.status.success());
+    let told = String::from_utf8(again.stderr).expect("text");
+    assert!(told.contains("is there already"), "{told}");
+    assert_eq!(
+        fs::read(folder.join("smart_heater.py")).expect("a file"),
+        b"mine"
+    );
+    let left = fs::read_dir(user.path().join("equipment")).expect("a folder");
+    assert_eq!(left.count(), 1);
+}
+
 /// Only where a type comes from tells them apart.
 #[test]
 fn own_types_are_loaded_as_built_in_ones_are() {

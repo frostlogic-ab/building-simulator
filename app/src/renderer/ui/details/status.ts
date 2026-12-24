@@ -35,6 +35,12 @@ export function statusOf(building: Building, equipment: string): Status {
   if (program?.state === 'gone' || program?.state === 'not-answering') {
     return { light: 'bad', text: 'Program stopped' }
   }
+  if (program?.state === 'waiting-for-answer') {
+    return { light: 'idle', text: 'Waiting for your program' }
+  }
+  if (program?.state === 'needs-permission' || program?.state === 'waiting-to-connect') {
+    return { light: 'idle', text: 'No program yet' }
+  }
   const running = isOn('running') ?? (onOff ? true : undefined)
   if (running !== undefined) {
     if (!running) return { light: 'idle', text: 'Not running' }
