@@ -65,9 +65,15 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
   return {
     elements: [where, table, note, files, nothing],
     update: (building: Building) => {
-      const shown = networkInWords(building, id, store.status === 'running')
+      const shown = networkInWords(
+        building,
+        id,
+        store.status === 'running' || store.status === 'replay',
+      )
       for (const it of [where, table, note, files]) it.hidden = !shown
       nothing.hidden = shown !== undefined
+      // The core has the addresses of the building that runs, and not those of a recording.
+      for (const button of buttons) button.disabled = store.status === 'replay'
       if (!shown) return
       dot.className = `protocol-dot ${shown.protocol}`
       setText(protocol, shown.protocolName)

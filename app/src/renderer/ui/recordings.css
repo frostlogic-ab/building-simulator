@@ -1,0 +1,270 @@
+/* Record, in the time bar */
+
+.record {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.record button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: var(--radius);
+}
+
+.record button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 9%);
+}
+
+.record-button {
+  /* Keeps the rest in place when it begins, and while the digits change. */
+  min-width: 92px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-button :is(b, small) {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.record-button small {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11.5px;
+}
+
+.record-button i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--bad);
+}
+
+/* It is what stops now. */
+.record-button.on i {
+  border-radius: 2px;
+}
+
+.record-button.on {
+  background: rgb(255 111 102 / 14%);
+}
+
+/* The list of recordings, above the time bar */
+
+#recordings {
+  position: fixed;
+  bottom: calc(var(--bottom-height) + 8px);
+  left: calc(var(--left-width) + 8px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 350px;
+  max-height: calc(100vh - var(--top-height) - var(--bottom-height) - 16px);
+  padding: 14px 16px;
+  border: 1px solid var(--strong-line);
+  border-radius: 10px;
+  background: #111c29;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 50%);
+}
+
+#recordings .title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#recordings h2 {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+#recordings .close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  border-radius: var(--radius);
+}
+
+#recordings label span,
+#recordings p,
+#recordings small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#recordings label {
+  display: grid;
+  gap: 4px;
+}
+
+#recordings select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: #0b121b;
+  color: inherit;
+  font: inherit;
+}
+
+#recordings .items {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  margin: 0 -8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#recordings .items button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: var(--radius);
+}
+
+#recordings button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 8%);
+}
+
+#recordings .items .icon {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+#recordings .items b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#recordings .folder {
+  overflow-wrap: anywhere;
+}
+
+/* What says that a recording is shown */
+
+.replay-banner {
+  position: fixed;
+  top: calc(var(--top-height) + 12px);
+  left: calc(var(--left-width) + (100vw - var(--left-width) - var(--right-width)) / 2);
+  z-index: 4;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - var(--left-width) - var(--right-width) - 24px);
+  padding: 8px 9px 8px 14px;
+  border: 1px solid rgb(255 111 102 / 55%);
+  border-radius: 8px;
+  background: #22303f;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 45%);
+  translate: -50% 0;
+}
+
+/* Not hidden: a screen reader then misses what comes into it. */
+.replay-banner:empty {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.replay-banner b::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 5px;
+  background: var(--bad);
+}
+
+.replay-banner b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.replay-banner button {
+  flex: none;
+}
+
+/* Any time in the recording, in place of the rooms */
+
+.is-replay #bottom {
+  grid-template-columns: auto auto 112px minmax(0, 1fr);
+}
+
+.timeline .track {
+  position: relative;
+}
+
+.timeline input {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.timeline input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent) var(--share, 0%), #3a4a5b var(--share, 0%));
+}
+
+.timeline input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 0 0 3px #15202e;
+  appearance: none;
+}
+
+/* The middle of the thumb goes from 8 pixels after the start to 8 pixels before the end. */
+.timeline .marks {
+  position: absolute;
+  inset: 0 8px;
+}
+
+.timeline .marks i {
+  position: absolute;
+  top: -2px;
+  left: calc(var(--at) * 100%);
+  width: 2px;
+  height: 28px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #b7c7d5;
+}
+
+.timeline p {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timeline p span:first-child {
+  color: var(--text);
+}

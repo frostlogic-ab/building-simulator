@@ -37,6 +37,7 @@ export function createPlaceActions(
     update: ({ model }) => {
       const { placeable = false, needs_room: needsRoom = false } = typeOf(model, id) ?? {}
       place.hidden = !placeable
+      move.disabled = remove.disabled = placement.isOff
       // Only the floors of rooms can be chosen, so nothing else can be moved yet.
       move.hidden = !needsRoom
       note.hidden = placement.isKnownToBms(id) !== false

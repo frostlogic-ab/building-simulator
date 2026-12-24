@@ -462,6 +462,16 @@
   border-top: 1px solid var(--line);
 }
 
+#right .controls fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+#right .controls fieldset:disabled {
+  opacity: 0.55;
+}
+
 #right .controls h3 {
   margin-bottom: 3px;
 }

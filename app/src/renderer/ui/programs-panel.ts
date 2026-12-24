@@ -26,6 +26,7 @@ export function createPrograms(
   const problem = html('p', { class: 'note' })
   const start = html('button', { type: 'button', class: 'main-action' })
   const stop = html('button', { type: 'button', class: 'side-action' }, 'Stop program')
+  const outputTitle = html('h3', {}, 'Output')
   const output = html('pre', { tabindex: '0', 'aria-label': 'What the program prints' })
   const noOutput = html('p', { class: 'muted' }, 'It has not printed anything.')
   const card = html(
@@ -36,7 +37,7 @@ export function createPrograms(
     html('div', { role: 'status' }, status, note, problem),
     html('p', { class: 'place' }, place),
     html('div', { class: 'buttons' }, start, stop),
-    html('h3', {}, 'Output'),
+    outputTitle,
     output,
     noOutput,
   )
@@ -99,18 +100,21 @@ export function createPrograms(
       setText(element, text)
       element.hidden = !text
     }
-    setText(place, program.place)
+    // A recording has neither its command nor what it printed.
+    const isRecording = store.status === 'replay'
+    setText(place, isRecording ? '' : program.place)
     setText(start, program.canStop ? 'Restart program' : 'Start program')
     start.hidden = !program.canStart
     stop.hidden = !program.canStop
     start.disabled = stop.disabled = !isRunning
+    outputTitle.hidden = isRecording
+    noOutput.hidden = isRecording || program.output.length > 0
     if (program.output === shownOutput) return
     // Whoever has scrolled up reads something there.
     const isAtEnd = output.scrollTop + output.clientHeight >= output.scrollHeight - 4
     shownOutput = program.output
     output.textContent = program.output.join('\n')
     output.hidden = program.output.length === 0
-    noOutput.hidden = !output.hidden
     if (isAtEnd) output.scrollTop = output.scrollHeight
   }
 

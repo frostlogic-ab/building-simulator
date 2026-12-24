@@ -1,4 +1,5 @@
 import type { Place } from '../placing/place'
+import { Replay } from '../state/replay'
 import type { Store } from '../state/store'
 import { createAddEquipment } from './add-equipment'
 import type { BmsFeed } from './bms/feed'
@@ -12,6 +13,8 @@ import { createPermission } from './permission'
 import { Placement } from './placement'
 import { createProblem } from './problem'
 import { createPrograms } from './programs-panel'
+import { createRecordings } from './recordings'
+import { createReplayBar } from './replay-bar'
 import { createSystemsList } from './systems-list'
 import { createTimeBar } from './time-bar'
 import { createAddButton, createTopBar } from './top-bar'
@@ -100,6 +103,10 @@ export function createFrame(
   const library = createAddEquipment(store, view, addButton)
   addButton.addEventListener('click', library.toggle)
 
+  const replay = new Replay(store)
+  const recordings = createRecordings(store, view, replay, () => feed.addresses, say)
+  const { banner, timeline } = createReplayBar(store, replay)
+
   const elements = [
     createTopBar(
       store,
@@ -116,7 +123,9 @@ export function createFrame(
     createDetails(store, view, changes, placement, say),
     programs.card,
     createBmsScreen(view, feed, runBms, say),
-    createTimeBar(store, (reason) => {
+    recordings.panel,
+    banner,
+    createTimeBar(store, replay, recordings.control, timeline, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),
     createEquipmentProblems(store),

@@ -379,7 +379,7 @@ abbr {
   inset: auto 0 0;
   z-index: 4;
   display: grid;
-  grid-template-columns: auto auto 176px minmax(0, 1fr);
+  grid-template-columns: auto auto auto 176px minmax(0, 1fr);
   gap: 18px;
   align-items: center;
   height: var(--bottom-height);
