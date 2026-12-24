@@ -130,9 +130,12 @@ export function blockOnStage({ from, to }: Block, turns: number): Block {
   return around([toStage(from, turns), toStage(to, turns)])
 }
 
+/** From the stage to the plan. */
+export const fromStage = (at: Point, turns: number): Point => toStage(at, (4 - turns) % 4)
+
 /** From the building file, where y is to the north and z up, to the plan. */
 function toPlan({ x_m: east, y_m: north, z_m: up }: Position, turns: number): Point {
-  return toStage([east, up, -north], (4 - turns) % 4)
+  return fromStage([east, up, -north], turns)
 }
 
 /** The smallest block with all points in it. */
@@ -144,6 +147,18 @@ function around(points: readonly Point[]): Block {
     from: [along(0, Math.min), along(1, Math.min), along(2, Math.min)],
     to: [along(0, Math.max), along(1, Math.max), along(2, Math.max)],
   }
+}
+
+/** Where the building stands, with a plant space beside it. */
+export function siteOf({ outline, plant }: Plan): Block {
+  if (!plant) return outline
+  const { from, to } = plant
+  return around([
+    outline.from,
+    outline.to,
+    [from[0] - PLANT_WALL, from[1], from[2] - PLANT_WALL],
+    [to[0] + PLANT_WALL, to[1], to[2] + PLANT_WALL],
+  ])
 }
 
 /** The part of the materials in building files that has a look of its own. */
@@ -164,8 +179,20 @@ const DEFAULT_THICKNESS = 0.2
 /** One person for so many square metres, when the room does not say. */
 const AREA_PER_PERSON = 20
 
+/** What the plan of a building needs of its model. */
+export type Planned = Pick<
+  Model,
+  | 'rooms'
+  | 'constructions'
+  | 'window_types'
+  | 'stairs'
+  | 'equipment'
+  | 'connections'
+  | 'own_equipment_types'
+>
+
 /** Works out what to draw of the building in the model. */
-export function planOf(model: Model): Plan {
+export function planOf(model: Planned): Plan {
   const turns = COMPASS.indexOf(openSide(model.rooms))
   const constructions = new Map(model.constructions.map((it) => [it.id, it]))
   const frames = new Map(model.window_types.map((it) => [it.id, it.frame.area_share]))
@@ -307,7 +334,7 @@ const axisOf = (side: ViewSide): 0 | 2 => (side === 'front' || side === 'back' ?
  * The file does not say where the doors are. So there is one in each wall between two rooms, and one
  * out of a room that has no such wall, where no equipment hangs.
  */
-function addDoors(rooms: readonly RoomPlan[], model: Model, turns: number): void {
+function addDoors(rooms: readonly RoomPlan[], model: Planned, turns: number): void {
   const equipment = model.equipment.map((it) => toPlan(it.position, turns))
   const put = (planned: RoomPlan, view: ViewSide, wall: WallPlan): Door | null => {
     const door = doorIn(planned, view, equipment)
@@ -365,7 +392,7 @@ function doorIn({ inside }: RoomPlan, side: ViewSide, equipment: readonly Point[
 /** What stands higher than this above a roof has a mast under it. */
 const NEEDS_MAST = 0.3
 
-function mastsOf(model: Model, turns: number, rooms: readonly RoomPlan[]): Plan['masts'] {
+function mastsOf(model: Planned, turns: number, rooms: readonly RoomPlan[]): Plan['masts'] {
   return model.equipment
     .filter((it) => isInTheOpen(it, model))
     .flatMap(({ position }) => {
@@ -394,7 +421,7 @@ const blockOf = (at: Position, size: Room['size'], turns: number): Block =>
   ])
 
 /** The room that equipment takes on the floor, for what is to stand around it. */
-export function footprintsOf(model: Model, turns: number): Block[] {
+export function footprintsOf(model: Planned, turns: number): Block[] {
   return model.equipment.flatMap((it) => {
     const size = describedIn(model, it.type)?.look.size
     if (it.room === undefined || !size) return []
@@ -544,7 +571,7 @@ export const PLANT_HEIGHT = 2.8
 export const PLANT_WALL = 0.16
 
 /** Whether equipment stands in the open, as a weather station does: no duct or pipe can join it. */
-function isInTheOpen({ room, type }: Equipment, model: Model): boolean {
+function isInTheOpen({ room, type }: Equipment, model: Planned): boolean {
   const joints = describedIn(model, type)?.connections ?? []
   return room === undefined && !joints.some(({ medium }) => medium === 'air' || medium === 'water')
 }
@@ -553,7 +580,7 @@ function isInTheOpen({ room, type }: Equipment, model: Model): boolean {
  * The building file has no room for this equipment, only where it stands. So the space is as large
  * as the equipment needs, and stands on the roof or beside the building, wherever that is.
  */
-function plantSpace(model: Model, turns: number, outline: Block): Block | null {
+function plantSpace(model: Planned, turns: number, outline: Block): Block | null {
   const places = model.equipment
     .filter((it) => it.room === undefined && !isInTheOpen(it, model))
     .map(({ position }) => toPlan(position, turns))

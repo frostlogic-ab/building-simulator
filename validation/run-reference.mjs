@@ -8,11 +8,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { formatValue, readParameters, toModelica } from "./parameters.mjs";
+import { BUILDINGS, formatValue, readParameters, toModelica } from "./parameters.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
+const repository = join(here, "..");
 const modelicaFolder = join(here, "modelica");
-const buildingFile = join(modelicaFolder, "BuildingSimulatorReference", "Building.mo");
+const weatherFile = join(repository, "assets", "weather", "stockholm-2019.csv");
 const referenceFolder = join(here, "reference");
 
 const BUILDINGS_VERSION = "14.0.0";
@@ -52,8 +53,46 @@ const UNIT = [
   ...UNIT_COIL,
   ...ROOM,
 ];
+const RADIATOR = [
+  ["room", "°C", "TRoom"],
+  ["supply_water", "°C", "TSupply"],
+  ["valve_position", "1", "valvePosition"],
+  ["water_flow", "kg/s", "radiator.m_flow"],
+  ["return_water", "°C", "radiator.TReturn"],
+  ["mean_water", "°C", "radiator.TMean"],
+];
+const DISTRICT_HEATING = [
+  ["control_valve_position", "1", "substation.valvePosition"],
+  ["district_flow", "kg/s", "substation.districtFlow"],
+  ["water_to_building", "°C", "substation.TSupply"],
+  ["water_to_network", "°C", "substation.TDistrictReturn"],
+];
+const SUBSTATION = [
+  ["district_supply", "°C", "TDistrict"],
+  ["building_flow", "kg/s", "buildingFlow"],
+  ["water_from_building", "°C", "TReturn"],
+  ...DISTRICT_HEATING,
+  ["mean_exchanger", "°C", "substation.TMean"],
+  ["heat", "W", "substation.Q_flow"],
+];
+const FLOOR = [
+  ["outdoor_air", "°C", "TOutdoor"],
+  ["pump_speed", "1", "pumpSpeed"],
+  ["shut_off_valve_position", "1", "shutOffPosition"],
+  ["radiator_1_valve_position", "1", "radiatorPosition[1]"],
+  ["radiator_2_valve_position", "1", "radiatorPosition[2]"],
+  ["radiator_1_heat", "W", "radiatorHeat[1]"],
+  ["radiator_2_heat", "W", "radiatorHeat[2]"],
+  ["water_from_building", "°C", "TReturn"],
+  ...DISTRICT_HEATING,
+  ["office_air", "°C", "TOffice"],
+  ["corner_office_air", "°C", "TCorner"],
+];
 
-/** Each model is compiled once, and then run for each of its curves. */
+/**
+ * Each model is compiled once, and then run for each of its curves. Its values come from
+ * `buildings/one-room`, or from `building`.
+ */
 const MODELS = [
   {
     name: "RoomAlone",
@@ -145,6 +184,83 @@ const MODELS = [
       },
     ],
   },
+  {
+    name: "RadiatorSteps",
+    building: "two-rooms",
+    start: 0,
+    stop: 8 * HOUR,
+    step: 30,
+    curves: [
+      {
+        file: "radiator-steps.csv",
+        what: "A radiator alone, in a room that keeps its temperature. The valve is told to open to 100% at 600 s, 50% at 2 h and 0% at 4 h",
+        columns: RADIATOR,
+      },
+    ],
+  },
+  {
+    // Starts a day early, so that everything has settled at time 0.
+    name: "SubstationAlone",
+    building: "two-rooms",
+    start: -DAY,
+    stop: HOUR,
+    step: 10,
+    curves: [
+      {
+        file: "substation-load-step.csv",
+        what: "The substation alone, settled at half its load. The water from the building gets 5 °C colder from 0 s to 30 s, so that the load doubles",
+        parameters: { loadStep: 0 },
+        columns: SUBSTATION,
+      },
+      {
+        file: "substation-pump-stop.csv",
+        what: "The substation alone, settled at half its load. The pump stops from 0 s to 10 s, and the control valve closes",
+        parameters: { pumpStopped: 0 },
+        columns: SUBSTATION,
+      },
+    ],
+  },
+  {
+    // As UnitWithRoom.
+    name: "FloorWithRadiators",
+    building: "two-rooms",
+    start: -60 * DAY,
+    stop: DAY,
+    step: 60,
+    curves: [
+      {
+        file: "floor-heating-shut.csv",
+        what: "The whole floor, settled at the setpoint of its rooms. Someone closes the shut-off valve to the radiators at 0 s",
+        parameters: { heatingShut: 0 },
+        every: 300,
+        columns: FLOOR,
+      },
+      {
+        file: "floor-pump-stopped.csv",
+        what: "The whole floor, settled at the setpoint of its rooms. The pump stops from 0 s to 10 s, and the control valve closes",
+        parameters: { pumpStopped: 0 },
+        until: 6 * HOUR,
+        every: 60,
+        columns: FLOOR,
+      },
+    ],
+  },
+  {
+    // Starts on 1 January.
+    name: "FloorInRealWeather",
+    building: "two-rooms",
+    needsWeather: true,
+    start: -16 * DAY,
+    stop: 5 * DAY,
+    step: 600,
+    curves: [
+      {
+        file: "floor-cold-days.csv",
+        what: "The whole floor in the weather of Stockholm from 17 to 21 January 2019, with sun. The last two days, from 72 h, are the coldest two in a row of that year. The first three are there so that a comparison can start from the same walls",
+        columns: FLOOR,
+      },
+    ],
+  },
 ];
 
 const { values: options } = parseArgs({
@@ -154,12 +270,17 @@ const { values: options } = parseArgs({
   },
 });
 
-const parameters = readParameters(join(here, "..", "buildings", "one-room"));
-const buildingText = toModelica(parameters);
-if (!options.check) {
-  await writeFile(buildingFile, buildingText);
-} else if ((await readFile(buildingFile, "utf8")) !== buildingText) {
-  fail("Building.mo differs from buildings/one-room. Run without --check to create the curves again.");
+const parameters = {};
+for (const [building, { modelicaPackage }] of Object.entries(BUILDINGS)) {
+  parameters[building] = readParameters(repository, building);
+  const file = `${modelicaPackage}.mo`;
+  const path = join(modelicaFolder, "BuildingSimulatorReference", file);
+  const text = toModelica(parameters[building], building);
+  if (!options.check) {
+    await writeFile(path, text);
+  } else if ((await readFile(path, "utf8")) !== text) {
+    fail(`${file} differs from buildings/${building}. Run without --check to create the curves again.`);
+  }
 }
 
 const tool = options.local ? await localTool() : await dockerTool();
@@ -177,6 +298,7 @@ if (changed) {
 
 async function createCurves(model) {
   const { executable, versions } = await compile(model);
+  if (model.needsWeather) await tool.write(model.name, "weather.txt", await weatherTable());
   await Promise.all(
     model.curves.map(async (curve) => {
       const output = curve.file;
@@ -194,7 +316,7 @@ async function createCurves(model) {
 
 async function compile({ name, start, stop, step, curves }) {
   const variables = new Set(curves.flatMap((curve) => curve.columns.map((column) => column[2])));
-  const filter = [...variables].map((variable) => variable.replaceAll(".", "\\\\.")).join("|");
+  const filter = [...variables].map((variable) => variable.replace(/[.[\]]/g, "\\\\$&")).join("|");
   const script = `
 print("OpenModelica=" + getVersion() + "\\n");
 loadModel(Buildings, {"${BUILDINGS_VERSION}"});
@@ -226,6 +348,21 @@ print(getErrorString());
   };
 }
 
+/** The weather of the building as a file for CombiTimeTable: seconds, temperature, direct and diffuse sun. */
+async function weatherTable() {
+  const text = await readFile(weatherFile, "utf8");
+  const [names, ...hours] = text.trim().split(/\r?\n/).filter((line) => !line.startsWith("#"));
+  const columns = ["temperature_c", "direct_sun_w_m2", "diffuse_sun_w_m2"].map((name) => {
+    const at = names.split(",").indexOf(name);
+    return at < 0 ? fail(`The weather has no column ${name}`) : at;
+  });
+  const rows = hours.map((line, hour) => {
+    const values = line.split(",");
+    return [hour * HOUR, ...columns.map((at) => values[at])].join(" ");
+  });
+  return `#1\ndouble weather(${rows.length},${columns.length + 1})\n${rows.join("\n")}\n`;
+}
+
 function selectRows(csv, model, curve) {
   const [names, ...lines] = csv.trim().split("\n");
   const index = new Map(names.split(",").map((name, i) => [name.replaceAll('"', ""), i]));
@@ -253,14 +390,15 @@ function selectRows(csv, model, curve) {
 }
 
 function note(model, curve, versions) {
+  const building = model.building ?? "one-room";
   const changes = Object.entries(curve.parameters ?? {}).map(([name, value]) => `${name} = ${value}`);
   return [
     `# ${curve.what}.`,
     `# Model: BuildingSimulatorReference.${model.name}${changes.length ? ` with ${changes.join(", ")}` : ""}`,
     `# Library: Modelica Buildings Library ${versions.buildings}, Modelica Standard Library ${versions.modelica}`,
     `# Tool: ${versions.openModelica}`,
-    "# Parameters from buildings/one-room:",
-    ...parameters.map(({ name, unit, value }) => `#   ${name} [${unit}] = ${formatValue(value)}`),
+    `# Parameters from buildings/${building}:`,
+    ...parameters[building].map(({ name, unit, value }) => `#   ${name} [${unit}] = ${formatValue(value)}`),
   ];
 }
 

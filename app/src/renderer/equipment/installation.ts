@@ -1,15 +1,21 @@
 import { Group, type Mesh, type Object3D } from 'three/webgpu'
 import type { Equipment, Model } from '../../shared/api'
+import { planOf } from '../building/plan'
+import { routeInGround } from '../building/routes'
 import type { Materials } from '../scene/materials'
 import { airStreams, createAhu } from './ahu'
 import { canAssemble, createAssembled } from './assembled'
 import { type Connections, createConnections } from './connections'
+import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
 import type { EquipmentModel, Readings, Way } from './model'
+import { createPiped, isPiped } from './piped'
+import { createRadiator, isRadiator } from './radiator'
 import { createPlainBox, createShutOffValve } from './small'
 import { type EquipmentType, isMovedByHand, typeIn } from './type'
 
-type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'>
+type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'> &
+  Partial<Pick<Model, 'constructions' | 'window_types' | 'stairs'>>
 
 /**
  * All equipment of a building in 3D, with its ducts and pipes. It stands in the coordinates of the
@@ -108,9 +114,11 @@ export class Installation {
 
   private create(equipment: Equipment, model: Built): EquipmentModel | null {
     const type = typeIn(model, equipment.type)
-    return type
-      ? createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
-      : null
+    if (!type) return null
+    if (isDistrictHeating(type)) {
+      return createDistrictHeating(equipment, type, this.materials, inGroundOf(model))
+    }
+    return createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
   }
 }
 
@@ -122,10 +130,19 @@ export function createEquipment(
   side: 1 | -1 = 1,
 ): EquipmentModel {
   if (isAirHandlingUnit(type)) return createAhu(equipment, type, materials)
+  if (isDistrictHeating(type)) return createDistrictHeating(equipment, type, materials)
+  if (isRadiator(type)) return createRadiator(equipment, type, materials)
+  if (isPiped(type)) return createPiped(equipment, type, materials)
   if (isValve(type)) return createShutOffValve(equipment, type, materials, side)
   if (canAssemble(type)) return createAssembled(equipment, type, materials)
   if (isElectricHeater(type)) return createElectricHeater(equipment, type, materials)
   return createPlainBox(equipment, type, materials)
+}
+
+/** Where pipes lie in the ground around a building. */
+function inGroundOf(model: Built): InGround {
+  const plan = planOf({ constructions: [], window_types: [], ...model })
+  return (end, under) => routeInGround(end, plan, under)
 }
 
 /** Whether it is a casing with parts in it that air passes one after the other. */

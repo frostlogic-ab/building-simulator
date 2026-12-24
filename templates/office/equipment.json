@@ -221,7 +221,7 @@
       "type": "room-unit",
       "room": "meeting-room",
       "position": {
-        "x_m": 17.1,
+        "x_m": 14.4,
         "y_m": 11.95,
         "z_m": 5.1
       },
@@ -280,7 +280,7 @@
       "position": {
         "x_m": 0.4,
         "y_m": 11.85,
-        "z_m": -2.6
+        "z_m": -1.75
       },
       "rotation_deg": 0,
       "settings": {

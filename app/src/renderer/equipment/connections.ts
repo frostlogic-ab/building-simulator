@@ -1,15 +1,15 @@
 import { Group } from 'three/webgpu'
 import type { Connection, End, Model, Room } from '../../shared/api'
 import {
-  box,
-  cylinder,
-  Parts,
-  pipe,
-  type Point,
-  roundCorners,
-  roundedBox,
-  torus,
-} from '../scene/geometry'
+  addDuct,
+  addPipe,
+  bendOf,
+  direction,
+  ductBend,
+  routeOnStage,
+  tidyRoute,
+} from '../building/routes'
+import { box, cylinder, Parts, type Point, roundedBox, torus } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { EquipmentModel, Port, Way } from './model'
 import { ring } from './parts/shapes'
@@ -20,9 +20,6 @@ const [NEAR, FAR] = [0.42, 0.92]
 const [INTAKE, EXHAUST] = [1.05, 3.55]
 /** From the top of a unit to the pipes above it. */
 const PIPES_ABOVE = [0.28, 0.36] as const
-
-/** How far from the middle a pipe bends, in metres, and a duct, in radii. */
-const [PIPE_BEND, DUCT_BEND] = [0.05, 1.75]
 
 type Vector = [number, number, number]
 
@@ -83,13 +80,16 @@ export function createConnections(
     const { id, medium, from, to } = connection
     const parts = new Parts()
     const [start, end] = [portAt(from), portAt(to)]
-    if (medium === 'water' && start && end) {
+    const given = connection.route && routeOnStage(connection.route, start, end)
+    if (medium === 'water') {
       const radius = sizeOf(connection, 'diameter', 16) / 2000 + 0.001
       const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
-      if (a && b) {
-        const route = addPipe(parts, { port: start, model: a }, { port: end, model: b }, radius)
-        ways.set(id, { medium, route, radius, bend: PIPE_BEND, isOpen: false })
+      let route = given
+      if (given) addPipe(parts, given, radius, isReturn(connection) ? 'blue' : 'red')
+      else if (start && end && a && b) {
+        route = addPipeBetween(parts, { port: start, model: a }, { port: end, model: b }, radius)
       }
+      if (route) ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
     }
     const port = start ?? end
     if (medium === 'air' && port && !(start && end)) {
@@ -99,15 +99,17 @@ export function createConnections(
       const room = rooms.find((it) => it.id === other.id)
       if (!model) continue
       const isOutlet = start !== undefined
-      const { route, towards } = room
-        ? addDuctToRoom(parts, port, model, room, radius, isOutlet)
-        : addDuctOutdoors(parts, port, model, radius, isOutlet)
+      const { route, towards } = given
+        ? addDuctAlong(parts, isOutlet ? given : given.toReversed(), radius, room, isOutlet)
+        : room
+          ? addDuctToRoom(parts, port, model, room, radius, isOutlet)
+          : addDuctOutdoors(parts, port, model, radius, isOutlet)
       const at = route.at(-1) ?? port.at
       ways.set(id, {
         medium,
         route: isOutlet ? route : route.toReversed(),
         radius,
-        bend: radius * DUCT_BEND,
+        bend: ductBend(radius),
         isOpen: false,
         opening: { room: room?.id ?? null, at, towards, isOutlet },
       })
@@ -117,6 +119,32 @@ export function createConnections(
     group.add(drawn)
   }
   return { object: group, ways }
+}
+
+/** Whether a pipe takes the water back to where it is heated. The names of its ports tell. */
+const isReturn = ({ from, to }: Connection): boolean =>
+  [from, to].some(({ port }) => port.includes('return'))
+
+/** A duct from a unit along the route in the building file, with what is at its other end. */
+function addDuctAlong(
+  parts: Parts,
+  route: readonly Point[],
+  radius: number,
+  room: Room | undefined,
+  isOutlet: boolean,
+): Laid {
+  addDuct(parts, route, radius)
+  const last = route.at(-1) ?? [0, 0, 0]
+  const [towards] = direction(route.at(-2) ?? last, last)
+  if (room) {
+    return {
+      route: [...route, addOpeningBelow(parts, last, radius, isOutlet)],
+      towards: [0, -1, 0],
+    }
+  }
+  if (towards[1] > 0.5) addHat(parts, last, radius)
+  else addLouvre(parts, last, towards, radius)
+  return { route: [...route], towards }
 }
 
 /** Whether another duct leaves the unit on the same side, above this one. */
@@ -193,10 +221,12 @@ function addDuctToRoom(
     route.push([...last])
   }
   addDuct(parts, route, radius)
+  return { route: [...route, addOpeningBelow(parts, last, radius, isSupply)], towards: [0, -1, 0] }
+}
 
-  // The opening below the end: a cone that spreads the air, or a grille
-  const [x, , z] = last
-  const under = last[1] - radius
+/** The opening below the end of a duct in a room: a cone that spreads the air, or a grille. */
+function addOpeningBelow(parts: Parts, [x, y, z]: Point, radius: number, isSupply: boolean): Point {
+  const under = y - radius
   parts.add('galvanised', cylinder(radius * 0.72, 0.1, 32), [x, under - 0.02, z])
   if (isSupply) {
     parts.add('white', cylinder(radius * 1.45, 0.045, 48, radius * 0.75), [x, under - 0.085, z])
@@ -208,7 +238,7 @@ function addDuctToRoom(
       parts.add('dark', box(radius * 2.3, 0.004, radius * 0.1), at0)
     }
   }
-  return { route: [...route, [x, under - 0.12, z]], towards: [0, -1, 0] }
+  return [x, under - 0.12, z]
 }
 
 function addDuctOutdoors(
@@ -228,8 +258,12 @@ function addDuctOutdoors(
   const out = add(at, towards, NEAR)
   const top: Point = [out[0], model.bounds.min.y + EXHAUST, out[2]]
   addDuct(parts, [at, out, top], radius)
-  // A hat keeps the rain out.
-  const [x, y, z] = top
+  addHat(parts, top, radius)
+  return { route: [at, out, top], towards: [0, 1, 0] }
+}
+
+/** A hat on a duct that ends in the open. It keeps the rain out. */
+function addHat(parts: Parts, [x, y, z]: Point, radius: number): void {
   parts.add('galvanised', cylinder(radius * 1.25, 0.16, 36), [x, y + 0.02, z])
   parts.add('galvanised', cylinder(radius * 1.7, 0.13, 36, radius * 0.25), [x, y + 0.29, z])
   parts.add('galvanised', cylinder(radius * 1.7, 0.012, 36), [x, y + 0.222, z])
@@ -238,7 +272,6 @@ function addDuctOutdoors(
     const [dx, dz] = [Math.cos(angle) * radius * 1.1, Math.sin(angle) * radius * 1.1]
     parts.add('steel', cylinder(0.006, 0.16, 8), [x + dx, y + 0.15, z + dz])
   }
-  return { route: [at, out, top], towards: [0, 1, 0] }
 }
 
 /** A frame with sloping blades that let air in and keep snow out. */
@@ -264,72 +297,19 @@ function addLouvre(parts: Parts, at: Point, towards: Point, radius: number): voi
   }
 }
 
-/** A round duct with its joints, and a soft sleeve that keeps the shaking of the unit out of it. */
-function addDuct(parts: Parts, route: readonly Point[], radius: number): void {
-  const bend = radius * DUCT_BEND
-  parts.add('galvanised', pipe(route, radius, bend, 40))
-  const [start, next] = route
-  if (start && next) {
-    const [towards] = direction(start, next)
-    placeRing(parts, 'galvanised', radius, 0.05, 0.02, add(start, towards, 0.01), towards)
-    placeRing(parts, 'black', radius, 0.012, 0.075, add(start, towards, 0.06), towards)
-    for (const at of [0.02, 0.1]) {
-      placeRing(parts, 'steel', radius, 0.015, 0.012, add(start, towards, at), towards)
-    }
-  }
-  route.slice(1).forEach((end, i) => {
-    const from = route[i] ?? end
-    const [towards, length] = direction(from, end)
-    const [first, last] = [i === 0 ? 0.14 : bend, i === route.length - 2 ? 0.02 : bend]
-    const free = length - first - last
-    if (free < 0.02) return
-    // The joint after each bend, and one for every length of duct
-    const pieces = Math.max(1, Math.ceil(free / 1.25))
-    for (let k = i === 0 ? 1 : 0; k <= pieces; k++) {
-      if (k === pieces && i === route.length - 2) continue
-      const at = add(from, towards, first + (free * k) / pieces)
-      placeRing(parts, 'galvanised', radius, 0.007, 0.035, at, towards)
-    }
-  })
-}
-
-function direction(a: Point, b: Point): [Point, number] {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
-  if (length === 0) return [[1, 0, 0], 0]
-  return [[(b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length], length]
-}
-
-function placeRing(
-  parts: Parts,
-  material: 'galvanised' | 'black' | 'steel' | 'red' | 'blue',
-  radius: number,
-  thickness: number,
-  length: number,
-  at: Point,
-  towards: Point,
-): void {
-  const turn: Point =
-    Math.abs(towards[1]) > 0.5
-      ? [0, 0, Math.PI / 2]
-      : Math.abs(towards[2]) > 0.5
-        ? [0, Math.PI / 2, 0]
-        : [0, 0, 0]
-  parts.add(material, ring(radius * 0.98, radius + thickness, length, 40), at, turn)
-}
-
 interface PipeEnd {
   port: Port
   model: EquipmentModel
 }
 
 /**
- * A copper pipe along the axes. It goes over a unit that it joins from above. Gives its middle.
+ * A pipe along the axes, for a connection without a route in the building file. It goes over a unit
+ * that it joins from above. Gives its middle.
  */
-function addPipe(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number): Point[] {
+function addPipeBetween(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number): Point[] {
   const isBig = ({ model: { bounds } }: PipeEnd) => bounds.max.x - bounds.min.x > 1
   const [unit, other] = isBig(from) ? [from, to] : [to, from]
   const isReturn = unit === from
-  const colour = isReturn ? 'blue' : 'red'
   const { at, towards } = other.port
   let route: Point[]
   if (isBig(unit)) {
@@ -377,17 +357,9 @@ function addPipe(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number): Poin
     const corner: Point = [upright.port.at[0], level.port.at[1], upright.port.at[2]]
     route = [upright.port.at, corner, level.port.at]
   }
-  route = route.filter((point, i) => {
-    const before = route[i - 1]
-    return !before || direction(before, point)[1] > 1e-4
-  })
-  parts.add('cutCopper', pipe(roundCorners(route, PIPE_BEND), radius, 0, 16))
-  // Red is the hot supply and blue is the return, as on real pipes.
-  const [start, next] = [route[0], route[1]]
-  if (start && next) {
-    const [way] = direction(start, next)
-    placeRing(parts, colour, radius, 0.0025, 0.05, add(start, way, 0.12), way)
-  }
+  route = tidyRoute(route)
+  addPipe(parts, route, radius, isReturn ? 'blue' : 'red')
+  const [start] = route
   const isForwards = start !== undefined && direction(start, from.port.at)[1] < 1e-3
   return isForwards ? route : route.toReversed()
 }

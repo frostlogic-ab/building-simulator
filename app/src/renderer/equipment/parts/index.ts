@@ -4,11 +4,18 @@ import { makeController } from './controller'
 import { makeDamper } from './damper'
 import { makeFan } from './fan'
 import { makeFilter } from './filter'
+import { makeFrame } from './frame'
 import { makeGauge } from './gauge'
+import { makeHeatMeter } from './heat-meter'
 import type { MakePart } from './part'
+import { makePlates } from './plates'
 import { makePump } from './pump'
+import { makeRadiator, makeRadiatorValve } from './radiator'
 import { makeTank } from './tank'
 import { makeValve } from './valve'
+import { makeVessel } from './vessel'
+import { makeWallUnit } from './wall-unit'
+import { makeAnemometer, makeMast, makeSunSensor, makeWeatherScreen } from './weather'
 import { makeWheel } from './wheel'
 
 /** All parts, by the names that `look.shapes` in an equipment.json uses. */
@@ -24,6 +31,17 @@ export const PARTS = {
   pump: makePump,
   tank: makeTank,
   'controller-box': makeController,
+  frame: makeFrame,
+  'plate-heat-exchanger': makePlates,
+  'expansion-vessel': makeVessel,
+  'heat-meter': makeHeatMeter,
+  radiator: makeRadiator,
+  'radiator-valve': makeRadiatorValve,
+  'wall-unit': makeWallUnit,
+  mast: makeMast,
+  'weather-screen': makeWeatherScreen,
+  anemometer: makeAnemometer,
+  'sun-sensor': makeSunSensor,
 } satisfies Record<string, MakePart>
 
 export type PartName = keyof typeof PARTS

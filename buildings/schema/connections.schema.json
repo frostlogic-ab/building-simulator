@@ -42,6 +42,13 @@
               "$ref": "#/$defs/Quantity"
             }
           }
+        },
+        "route": {
+          "description": "The middle of the duct or pipe from `from` to `to`: the port where it starts, each\nbend, and the port where it ends. It is only for the 3D view, and has no effect on\nthe physics, which uses the `length`. Without it, the 3D view finds a way itself.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Position"
+          }
         }
       },
       "additionalProperties": false,
@@ -124,6 +131,36 @@
           "type": "number",
           "format": "double"
         }
+      ]
+    },
+    "Position": {
+      "description": "A point in the building.",
+      "type": "object",
+      "properties": {
+        "x_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "y_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "z_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x_m",
+        "y_m",
+        "z_m"
       ]
     }
   }
