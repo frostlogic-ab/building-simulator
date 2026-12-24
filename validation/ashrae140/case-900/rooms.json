@@ -1,0 +1,60 @@
+{
+  "rooms": [
+    {
+      "id": "room-1",
+      "name": "Test room",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 8,
+        "depth_m": 6,
+        "height_m": 2.7
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "double-clear",
+              "offset_m": 0.5,
+              "sill_m": 0.2,
+              "width_m": 3,
+              "height_m": 2
+            },
+            {
+              "window_type": "double-clear",
+              "offset_m": 4.5,
+              "sill_m": 0.2,
+              "width_m": 3,
+              "height_m": 2
+            }
+          ]
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        }
+      }
+    }
+  ]
+}

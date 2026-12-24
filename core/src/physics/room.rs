@@ -44,6 +44,8 @@ mod surface;
 mod wall;
 mod window;
 
+use std::time::Duration;
+
 use serde_json::{Map, Value as Json, json};
 
 use crate::clock::STEP;
@@ -276,6 +278,13 @@ impl Room {
     /// Euler), so heat adds up exactly. Only the heat transfer at the surfaces,
     /// which changes slowly, is taken from the temperatures before the step.
     pub fn step(&mut self, inputs: &Inputs) {
+        self.step_of(STEP, inputs);
+    }
+
+    /// The same with a step of another length, for a room that nothing else must keep
+    /// pace with. `core/tests/ashrae140.rs` shows that a minute gives the same answer.
+    /// Heat through a [`Passage`] is always for one [`STEP`].
+    pub fn step_of(&mut self, length: Duration, inputs: &Inputs) {
         let Inputs {
             outdoor,
             supply,
@@ -288,7 +297,7 @@ impl Room {
         // Two equations, for the air and for the radiation:
         //   air_air * air + air_radiant * radiant = air_heat
         //   air_radiant * air + radiant_radiant * radiant = radiant_heat
-        let air_store = self.air_capacity / STEP.as_secs_f64();
+        let air_store = self.air_capacity / length.as_secs_f64();
         let mut air_air = air_store + supply_capacity;
         let mut air_heat = air_store * self.air + supply.heat() + (gains.total() - radiant_heat);
         let mut air_radiant = 0.0;
@@ -299,7 +308,7 @@ impl Room {
                 to_air,
                 to_radiant,
                 behind,
-            } = surface.links(self.air, self.radiant, outdoor.temperature);
+            } = surface.links(length, self.air, self.radiant, outdoor.temperature);
             // The surface stores nothing, so its temperature follows from the rest.
             let total = to_air + to_radiant + behind.conductance;
             air_air += to_air * (1.0 - to_air / total);

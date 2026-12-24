@@ -1,0 +1,122 @@
+{
+  "constructions": [
+    {
+      "id": "outside-wall",
+      "name": "Heavy outside wall",
+      "layers": [
+        {
+          "material": "Concrete block",
+          "thickness_m": 0.1,
+          "conductivity_w_mk": 0.51,
+          "density_kg_m3": 1400,
+          "heat_capacity_j_kgk": 1000,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.ExteriorWallCase900"
+        },
+        {
+          "material": "Foam insulation",
+          "thickness_m": 0.0615,
+          "conductivity_w_mk": 0.04,
+          "density_kg_m3": 10,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.ExteriorWallCase900"
+        },
+        {
+          "material": "Wood siding",
+          "thickness_m": 0.009,
+          "conductivity_w_mk": 0.14,
+          "density_kg_m3": 530,
+          "heat_capacity_j_kgk": 900,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.ExteriorWallCase900"
+        }
+      ]
+    },
+    {
+      "id": "floor",
+      "name": "Concrete slab on insulation",
+      "layers": [
+        {
+          "material": "Concrete slab",
+          "thickness_m": 0.08,
+          "conductivity_w_mk": 1.13,
+          "density_kg_m3": 1400,
+          "heat_capacity_j_kgk": 1000,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.FloorCase900"
+        },
+        {
+          "material": "Insulation",
+          "thickness_m": 1.007,
+          "conductivity_w_mk": 0.04,
+          "density_kg_m3": 1,
+          "heat_capacity_j_kgk": 100,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.FloorCase900. The library has no heat in this layer. Density and heat capacity are the lowest that a building file can have"
+        }
+      ]
+    },
+    {
+      "id": "roof",
+      "name": "Light roof",
+      "layers": [
+        {
+          "material": "Plasterboard",
+          "thickness_m": 0.01,
+          "conductivity_w_mk": 0.16,
+          "density_kg_m3": 950,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Cases6xx.Case600FF"
+        },
+        {
+          "material": "Fibreglass",
+          "thickness_m": 0.1118,
+          "conductivity_w_mk": 0.04,
+          "density_kg_m3": 12,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Cases6xx.Case600FF"
+        },
+        {
+          "material": "Roof deck",
+          "thickness_m": 0.019,
+          "conductivity_w_mk": 0.14,
+          "density_kg_m3": 530,
+          "heat_capacity_j_kgk": 900,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Cases6xx.Case600FF"
+        }
+      ]
+    }
+  ],
+  "window_types": [
+    {
+      "id": "double-clear",
+      "name": "Two panes of clear glass",
+      "panes": [
+        {
+          "thickness_m": 0.003048,
+          "conductivity_w_mk": 1,
+          "emissivity_outside": 0.84,
+          "emissivity_inside": 0.84,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.Glass600"
+        },
+        {
+          "thickness_m": 0.003048,
+          "conductivity_w_mk": 1,
+          "emissivity_outside": 0.84,
+          "emissivity_inside": 0.84,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.Glass600"
+        }
+      ],
+      "gaps": [
+        {
+          "thickness_m": 0.012,
+          "gas": "air",
+          "gas_share": 1,
+          "source": "Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.Win600"
+        }
+      ],
+      "frame": {
+        "area_share": 0,
+        "u_value_w_m2k": 1.4,
+        "source": "The cases have no frame. U-value: Modelica Buildings Library 14.0.0, ThermalZones.Detailed.Validation.BESTEST.Data.Win600"
+      },
+      "g_value": 0.76
+    }
+  ]
+}

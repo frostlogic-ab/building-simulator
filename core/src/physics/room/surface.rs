@@ -1,5 +1,7 @@
 //! One surface of a room and what lies behind it.
 
+use std::time::Duration;
+
 use serde_json::{Value as Json, json};
 
 use crate::clock::STEP;
@@ -186,15 +188,15 @@ impl Surface {
         self.state
     }
 
-    /// Begins a step, with the temperatures of the room before it and the
-    /// outdoor temperature during it.
-    pub fn links(&mut self, air: f64, radiant: f64, outdoor: f64) -> Links {
+    /// Begins a step of this length, with the temperatures of the room before it and
+    /// the outdoor temperature during it.
+    pub fn links(&mut self, step: Duration, air: f64, radiant: f64, outdoor: f64) -> Links {
         let mut behind = Behind {
             conductance: self.to_outdoors,
             heat: self.to_outdoors * outdoor + self.from_next_part,
         };
         for node in self.nodes.iter_mut().rev() {
-            let store = node.capacity / STEP.as_secs_f64();
+            let store = node.capacity / step.as_secs_f64();
             node.own = Behind {
                 conductance: behind.conductance + store,
                 heat: behind.heat + store * node.temperature,

@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "name": "ASHRAE 140, case 900",
+  "description": "One room with heavy walls and two large windows to the south. Only for core/tests/ashrae140.rs, which adds the weather, the air that leaks in, the heat from equipment, and the heating and cooling.",
+  "start": "2017-01-01T00:00:00",
+  "random_seed": 1,
+  "location": {
+    "latitude_deg": 39.83,
+    "longitude_deg": -104.65,
+    "utc_offset_h": -6.5,
+    "source": "Denver International Airport, from the weather file. The clocks are half an hour ahead of Mountain Standard Time: see ../README.md"
+  },
+  "settings": {
+    "outdoor-temperature": {
+      "value": 0,
+      "unit": "°C",
+      "source": "Not used: the test gives the weather"
+    },
+    "winter-design-temperature": {
+      "value": -18,
+      "unit": "°C",
+      "source": "Not used. About the coldest hours of the weather file"
+    }
+  }
+}

@@ -134,6 +134,9 @@ pub fn problems(results: &Results, published: &str) -> Vec<String> {
         )
     }));
     let expected = text(results);
+    let published = published
+        .split_once(ASHRAE_140)
+        .map_or(published, |(before, _)| before);
     if published != expected {
         let mut lines = expected.lines().zip(published.lines());
         let line = lines.position(|(ours, theirs)| ours != theirs);
@@ -150,7 +153,11 @@ pub fn problems(results: &Results, published: &str) -> Vec<String> {
     problems
 }
 
-/// The content of `validation/deviations.md`.
+/// Where the last part of `validation/deviations.md` begins. It takes simulated years, so
+/// `ashrae140.rs` writes and checks it apart from the rest.
+const ASHRAE_140: &str = "\n## Rooms with sun: ASHRAE 140\n";
+
+/// The content of `validation/deviations.md`, without the part on ASHRAE 140.
 pub fn text(results: &Results) -> String {
     let mut text = INTRODUCTION.to_owned();
     let mut reasons: Vec<&str> = Vec::new();
