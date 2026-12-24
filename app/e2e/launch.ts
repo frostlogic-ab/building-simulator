@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication } from '@playwright/test'
-import { builtCore } from '../src/main/core-process'
+import { builtProgram } from '../src/main/core-process'
 
 const appFolder = join(import.meta.dirname, '..')
 
@@ -10,7 +10,7 @@ export async function launchApp(extra: Record<string, string> = {}): Promise<Ele
   if (!existsSync(join(appFolder, 'out/main/index.js'))) {
     throw new Error('The app is not built. Run `npm run build` first, or use `npm run e2e`.')
   }
-  if (!existsSync(builtCore(join(appFolder, '..')))) {
+  if (!existsSync(builtProgram(join(appFolder, '..'), 'bsim-core'))) {
     throw new Error('The core is not built. Run `cargo build` in the root of the repository first.')
   }
   // Always test the built page as an app, whatever the shell that starts the test has set.

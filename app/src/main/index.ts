@@ -1,10 +1,30 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import type { CoreAddress } from '../preload/api'
-import { builtCore, CoreProcess } from './core-process'
+import { builtProgram, CoreProcess, packedProgram } from './core-process'
+import { appMenu } from './menu'
 import { keepOnAppPage } from './navigation'
+import { keepOwnCopy } from './user-building'
 import { connectWithoutOrigin } from './without-origin'
+
+/** The folder of the repository. The packaged app does not have it. */
+const root = join(import.meta.dirname, '../../..')
+const userFolder = app.getPath('userData')
+
+/** Where the app finds what is not in its own code. */
+const files = app.isPackaged
+  ? {
+      core: packedProgram(process.resourcesPath, 'bsim-core'),
+      // The user's own, because the packed one is never changed.
+      building: join(userFolder, 'buildings/one-room'),
+      licences: join(process.resourcesPath, 'licences'),
+    }
+  : {
+      core: builtProgram(root, 'bsim-core'),
+      building: join(root, 'buildings/one-room'),
+      licences: join(root, 'app/out/licences'),
+    }
 
 /** The Vite dev server under `npm run dev`, otherwise the built page. */
 function appPageUrl(): string {
@@ -14,13 +34,21 @@ function appPageUrl(): string {
 }
 
 function createCore(): CoreProcess {
-  const root = join(import.meta.dirname, '../../..')
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
-  return new CoreProcess(builtCore(root), [
-    join(root, 'buildings/one-room'),
-    ...(modbusPort ? ['--modbus-port', modbusPort] : []),
-  ])
+  return new CoreProcess(
+    files.core,
+    [files.building, ...(modbusPort ? ['--modbus-port', modbusPort] : [])],
+    app.isPackaged ? 'Install the app again.' : undefined,
+  )
+}
+
+async function startCore(): Promise<CoreAddress> {
+  if (app.isPackaged) {
+    const packed = join(process.resourcesPath, 'buildings/one-room')
+    keepOwnCopy(packed, files.building, join(userFolder, 'packed-buildings/one-room'))
+  }
+  return core.start()
 }
 
 /** Tells the user why the core did not start. The page only learns that it did not. */
@@ -59,8 +87,10 @@ const core = createCore()
 
 keepOnAppPage(app, appPage)
 
-ipcMain.handle('core:start', () => addressOrNull(core.start()))
+ipcMain.handle('core:start', () => addressOrNull(startCore()))
 ipcMain.handle('core:restart', () => addressOrNull(core.restart()))
+
+Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(files.licences)))
 
 app.on('window-all-closed', () => {
   app.quit()

@@ -3,10 +3,18 @@
 //   node scripts/check-npm-licences.mjs            checks app/
 //   node scripts/check-npm-licences.mjs FOLDER     checks another folder with a package-lock.json
 //
+// With --json it prints the packages that ship, for scripts/write-licence-list.mjs.
+//
 // It reads only package-lock.json, so the packages do not have to be installed.
 
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+
+const { values: options, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { json: { type: 'boolean' } },
+})
 
 const root = join(import.meta.dirname, '..')
 
@@ -18,6 +26,7 @@ const DEVELOPER_TOOLS = new Set([
   '@playwright/test',
   '@types/node',
   '@types/three',
+  'electron-builder',
   'electron-vite',
   'eslint',
   'eslint-config-prettier',
@@ -37,7 +46,7 @@ const INSTALL_ONLY = {
 const FONT_PACKAGE = /^@fontsource(-variable)?\//
 const FONT_LICENCE = 'OFL-1.1'
 
-const folder = resolve(process.argv[2] ?? join(root, 'app'))
+const folder = resolve(positionals[0] ?? join(root, 'app'))
 const allowed = readAllowed()
 const { packages } = JSON.parse(readFileSync(join(folder, 'package-lock.json'), 'utf8'))
 
@@ -59,7 +68,15 @@ if (problems.length > 0) {
   console.error('If only developers use a package, add it to DEVELOPER_TOOLS in this script.')
   process.exit(1)
 }
-console.log(`npm packages that ship with an accepted licence: ${shipped.size} of ${shipped.size}.`)
+if (options.json) {
+  const list = [...shipped].map((key) => {
+    const { version, license } = packages[key]
+    return { name: nameOf(key), version, license, folder: join(folder, key) }
+  })
+  console.log(JSON.stringify(list))
+} else {
+  console.log(`npm packages that ship with an accepted licence: ${shipped.size} of ${shipped.size}.`)
+}
 
 /** The `allow` list in deny.toml. */
 function readAllowed() {

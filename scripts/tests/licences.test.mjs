@@ -8,27 +8,28 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 /** Runs a script on a folder with these files, and gives its exit code and all it printed. */
-function run(t, script, files) {
+function run(t, script, files, ...options) {
   const folder = mkdtempSync(join(tmpdir(), 'licences-'))
   t.after(() => rmSync(folder, { recursive: true }))
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, name)), { recursive: true })
     writeFileSync(join(folder, name), content)
   }
-  const result = spawnSync(process.execPath, [join(import.meta.dirname, '..', script), folder], {
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, '..', script), folder, ...options], {
     encoding: 'utf8',
   })
   return { status: result.status, output: result.stdout + result.stderr }
 }
 
 /** `packages` as in package-lock.json, without "node_modules/" before the first name. */
-function checkPackages(t, app, packages) {
+function checkPackages(t, app, packages, ...options) {
   const entries = Object.entries(packages).map(([name, entry]) => [
     `node_modules/${name}`,
     { version: '1.0.0', ...entry },
   ])
   const lock = { lockfileVersion: 3, packages: { '': app, ...Object.fromEntries(entries) } }
-  return run(t, 'check-npm-licences.mjs', { 'package-lock.json': JSON.stringify(lock) })
+  const files = { 'package-lock.json': JSON.stringify(lock) }
+  return run(t, 'check-npm-licences.mjs', files, ...options)
 }
 
 function checkLicence(t, license, name = 'some-package') {
@@ -83,6 +84,19 @@ test('a GPL package that only a developer tool needs passes', (t) => {
     three: { license: 'MIT' },
   }
   assertPasses(checkPackages(t, app, packages))
+})
+
+test('--json lists the packages that ship', (t) => {
+  const app = { devDependencies: { eslint: '1', outer: '1' } }
+  const packages = {
+    eslint: { license: 'MIT' },
+    outer: { license: 'MIT', dependencies: { inner: '1' } },
+    inner: { license: 'ISC' },
+  }
+  const result = checkPackages(t, app, packages, '--json')
+  assertPasses(result)
+  const names = JSON.parse(result.output).map(({ name, license }) => `${name} ${license}`)
+  assert.deepEqual(names.toSorted(), ['inner ISC', 'outer MIT'])
 })
 
 test('a package must be usable with accepted licences alone', (t) => {

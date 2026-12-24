@@ -12,25 +12,43 @@ const TIME_TO_END = 3000
 /** How much of its error messages is kept, in characters. */
 const KEPT_ERRORS = 4000
 
-/** Where `cargo build` puts the core. `root` is the folder of the repository. */
-export function builtCore(root: string): string {
-  return join(root, 'target/debug', process.platform === 'win32' ? 'bsim-core.exe' : 'bsim-core')
+type ProgramName = 'bsim-core' | 'bsim-bms'
+
+const fileOf = (name: ProgramName) => (process.platform === 'win32' ? `${name}.exe` : name)
+
+/** Where `cargo build` puts a program. `root` is the folder of the repository. */
+export function builtProgram(root: string, name: ProgramName): string {
+  return join(root, 'target/debug', fileOf(name))
+}
+
+/** Where a program is in the packaged app. `resources` is its `process.resourcesPath`. */
+export function packedProgram(resources: string, name: ProgramName): string {
+  return join(resources, 'bin', fileOf(name))
 }
 
 /** Runs `bsim-core serve`, at most one at a time. */
 export class CoreProcess {
   readonly #program: string
   readonly #options: readonly string[]
+  readonly #whenMissing: string
   #child: ChildProcessWithoutNullStreams | undefined
   /** Settles when the core is gone. */
   #ended: Promise<void> = Promise.resolve()
   #address: Promise<CoreAddress> | undefined
   #port: number | undefined
 
-  /** `options` come after `serve`: the folder of the building, and what else it should know. */
-  constructor(program: string, options: readonly string[]) {
+  /**
+   * `options` come after `serve`: the folder of the building, and what else it should know.
+   * `whenMissing` tells the user what to do when `program` is not there.
+   */
+  constructor(
+    program: string,
+    options: readonly string[],
+    whenMissing = 'Run "cargo build" to build it.',
+  ) {
     this.#program = program
     this.#options = options
+    this.#whenMissing = whenMissing
   }
 
   /** The port of the core that runs now. */
@@ -73,7 +91,7 @@ export class CoreProcess {
 
   async #launch(): Promise<CoreAddress> {
     if (!existsSync(this.#program)) {
-      throw new Error(`${this.#program} is missing. Run "cargo build" to build it.`)
+      throw new Error(`${this.#program} is missing. ${this.#whenMissing}`)
     }
     const key = randomBytes(32).toString('base64url')
     const child = spawn(this.#program, ['serve', ...this.#options], { windowsHide: true })
