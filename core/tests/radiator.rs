@@ -385,7 +385,7 @@ impl Run {
 
     /// The heat from outside the building into the parts whose names start like this,
     /// in W.
-    fn from_outside(&self, start: &str) -> f64 {
+    fn heat_into(&self, start: &str) -> f64 {
         let reports = self.clock.simulated().heat_reports();
         let parts = reports.iter().filter(|it| it.part().starts_with(start));
         let heat: Vec<_> = parts.map(HeatReport::from_outside).collect();
@@ -494,7 +494,7 @@ fn in_a_building_the_radiator_gives_what_its_size_says() {
     let difference = 55.0 - run.true_value(ROOM);
     let expected = 750.0 * (difference / mean_difference(55.0, 45.0, 20.0)).powf(1.3);
     // What the source gives and the pipes do not lose.
-    let heat = run.from_outside("heat-source-1") + run.from_outside("pipe ");
+    let heat = run.heat_into("heat-source-1") + run.heat_into("pipe ");
     assert_near(heat, expected, 0.03 * expected);
 }
 
@@ -657,11 +657,11 @@ fn a_radiator_from_the_library_is_placed_while_the_building_runs() {
         equipment: serde_json::from_value(equipment).expect("a radiator"),
         connections: connections.into(),
     }));
-    let before = run.from_outside("heat-source-1");
+    let before = run.heat_into("heat-source-1");
     run.write(SETPOINT, 30.0);
     run.run(10 * MINUTE);
     assert_eq!(run.true_value("radiator-2/heating-valve"), 100.0);
-    assert!(run.from_outside("heat-source-1") > before + 1000.0);
+    assert!(run.heat_into("heat-source-1") > before + 1000.0);
     assert_balance(&mut run.clock, HOUR);
 }
 
@@ -712,6 +712,16 @@ fn a_motor_that_follows_the_room_is_moved_by_nobody_else() {
         },
         "points[0].actuator.id",
         "follows the room, so \"writable\" must be false",
+    );
+    // The supply air temperature moves this one.
+    assert_problem(
+        "ahu",
+        |json| {
+            json["needs_room"] = json!(true);
+            json["actuators"][4]["by"]["motor"]["follows_room"] = json!("radiator-valve");
+        },
+        "controller.functions[2].writes.second",
+        "\"heating-valve\" already follows the room",
     );
 }
 
