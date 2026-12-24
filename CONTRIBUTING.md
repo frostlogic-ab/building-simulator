@@ -100,6 +100,7 @@ Run these from the root of the repository.
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Make a folder for a new type of equipment of your own, which every building and the app then find | `cargo run -p bsim-core -- new-equipment "Smart heater"` |
+| Copy an example to your own equipment, as the app does when you choose one | `cargo run -p bsim-core -- copy-equipment examples/python/smart_heater/smart-heater-python` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
 | Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane`, or `carbon-dioxide` |
@@ -325,6 +326,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 - **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
+- **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.
 
 ### How the app follows the BMS
 

@@ -24,7 +24,7 @@ A type of equipment is a folder with an `equipment.json`. Its controller has a `
 
 - A program that lies in the equipment folder is taken from there. Any other is found as in a terminal. On Windows, `.exe` can be left out.
 - The program runs in the equipment folder.
-- What it prints is shown in the app: the last 200 lines. It also goes to the standard error of the simulator.
+- What it prints is shown in the app, in the tab **Program** of its equipment: the last 200 lines. It also goes to the standard error of the simulator.
 - A program that writes files should do that in a folder `data` in the equipment folder. See [Permission](#permission).
 - `points` can list the sensors and actuators. It cannot have setpoints or statuses, because the link does not carry them.
 
@@ -58,7 +58,9 @@ The simulator listens on 127.0.0.1 only, with one port for each piece of equipme
 - **Started by the simulator:** the port is in the environment variable `BSIM_LINK_PORT`.
 - **Started by you,** for example from a debugger: the port is 7021 for the first piece of equipment, 7022 for the next, and so on in the order of the building. `--link-port` chooses another first port. `bsim-core serve` prints a line for each, such as `heater-1 equipment-link 127.0.0.1:7021`.
 
-The building does not take its first step until every program that runs in step has connected. Equipment that is added while the building runs gets its program in the same way, and the building stands still until that has connected. The app shows the port of each program. When a change of `equipment.json` gives a program other sensors, actuators or parts, it gets a `stop`, and is started again with a new `hello`.
+To start a program yourself that the simulator has started until now, choose **Wait for a debugger** in the tab **Program** of its equipment. The simulator ends its own, and the building stands still until yours has connected. **Start program** gives it back to the simulator. This changes nothing in `equipment.json`, and is forgotten when the building is closed.
+
+The building does not take its first step until every program that runs in step has connected. Equipment that is added while the building runs gets its program in the same way, and the building stands still until that has connected. The app shows the port of each program that you start yourself. When a change of `equipment.json` gives a program other sensors, actuators or parts, it gets a `stop`, and is started again with a new `hello`.
 
 ## Timing
 
@@ -69,6 +71,8 @@ The building does not take its first step until every program that runs in step 
 Use free running in real time. Faster than that, the program has less time for each round, and above 100 messages without an answer it gets no more until it answers.
 
 Late answers are not used, but the first one shows that the program is alive again.
+
+`timing` in `equipment.json` is where a program begins. The tab **Program** in the app changes it while the program runs, until the building is closed.
 
 ## Messages
 
@@ -197,7 +201,7 @@ Otherwise, nothing in the wrong answer is used, but it counts as your answer. Th
 - The device is silent on the network. Over Modbus TCP, it closes the connection without an answer. A BMS then marks it as silent.
 - Everything else in the building carries on.
 
-You can start the program again in the app. The local API has the commands `start-program` and `stop-program` for that. It also shows how each program is in `programs`:
+You can start the program again in the app. The local API has the commands `start-program`, `stop-program`, `wait-for-program` (you start it yourself) and `set-program-timing` for what the tab **Program** can do. It also shows how each program is in `programs`:
 
 | State | Meaning |
 |---|---|
@@ -209,7 +213,7 @@ You can start the program again in the app. The local API has the commands `star
 | `not-answering` | It is late, and its equipment has a dead controller |
 | `gone` | It has ended or left. `ended` says why |
 
-The last error and what the program printed are there too.
+The last error, what the program printed and the last 20 messages both ways are there too. A message longer than 1000 bytes is cut there, but not on its way to the program.
 
 ## The same run twice
 
