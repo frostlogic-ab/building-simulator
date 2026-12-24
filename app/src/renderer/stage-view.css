@@ -31,18 +31,12 @@
 }
 
 #stage-panel {
-  position: fixed;
-  inset: var(--top-height) 0 var(--bottom-height) auto;
+  flex: none;
   overflow: auto;
-  box-sizing: border-box;
-  width: 240px;
-  padding: 16px;
-  border-left: 1px solid rgb(180 208 232 / 13%);
-  background: rgb(14 22 33 / 93%);
-  color: #edf2f6;
-  color-scheme: dark;
+  max-height: 60%;
+  padding: 0 16px 8px;
+  scrollbar-width: thin;
   accent-color: #ffc37a;
-  font-size: 13px;
 }
 
 #stage-panel > div {
@@ -63,8 +57,8 @@
 
 #stage-panel fieldset {
   display: grid;
-  gap: 8px;
-  margin: 24px 0 0;
+  gap: 4px;
+  margin: 8px 0 0;
   padding: 0;
   border: 0;
 }
@@ -74,8 +68,9 @@
 }
 
 #stage-panel legend {
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   padding: 0;
+  font-weight: 600;
 }
 
 #stage-panel fieldset label {
@@ -88,12 +83,17 @@
   opacity: 0.4;
 }
 
+#stage-panel .walls {
+  grid-template-columns: auto 1fr;
+  gap: 2px 14px;
+}
+
 #stage-panel .look-at {
-  gap: 3px;
+  gap: 2px;
 }
 
 #stage-panel .look-at button {
-  padding: 6px 10px;
+  padding: 3px 10px;
   border-radius: var(--radius);
   background: rgb(255 255 255 / 4.5%);
 }
@@ -104,4 +104,10 @@
 
 #stage-panel .look-at button[aria-pressed='true'] {
   background: #26364a;
+}
+
+@media (max-height: 700px) {
+  #stage-panel .look-at button {
+    padding-block: 2px;
+  }
 }

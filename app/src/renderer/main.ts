@@ -15,7 +15,7 @@ const { startCore, restartCore, startBms, stopBms, allowProgram } = window.build
 const store = new Store()
 const feed = new BmsFeed()
 const view = new View()
-const { elements, stage } = createFrame(
+const { elements, stage, side } = createFrame(
   store,
   view,
   () => {
@@ -31,4 +31,4 @@ root.replaceChildren(...elements)
 void connect(store, startCore)
 void connectBms(feed, startBms)
 
-void showStage(stage, store, view)
+void showStage(stage, store, view, side)

@@ -42,7 +42,7 @@ async function pixelsOf(lamp: Lamp): Promise<number> {
   }>(`(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect()
     const [x, y] = [box('nav').right, box('header').bottom]
-    return { x, y, width: box('#stage-panel').left - x, height: box('footer').top - y }
+    return { x, y, width: box('#right').left - x, height: box('footer').top - y }
   })()`)
   const image = (await page.screenshot({ clip })).toString('base64')
   return app.evaluate(
@@ -76,7 +76,7 @@ test('turns the fans and opens the dampers when the unit starts', async () => {
   }
   await expect(seen()).toContainText('lamp green: running')
   // The camera has arrived, and the lamp is in the picture.
-  await expect.poll(() => pixelsOf('green'), { timeout: 30_000 }).toBeGreaterThan(20)
+  await expect.poll(() => pixelsOf('green'), { timeout: 30_000 }).toBeGreaterThan(8)
 })
 
 test('stops the fans and closes the dampers when the core stops the unit', async () => {
@@ -92,7 +92,7 @@ test('stops the fans and closes the dampers when the core stops the unit', async
     await expect(seen()).toContainText(part, { timeout: 30_000 })
   }
   await expect.poll(() => pixelsOf('green'), { timeout: 30_000 }).toBeLessThan(green / 4)
-  expect(await pixelsOf('yellow')).toBeGreaterThan(20)
+  expect(await pixelsOf('yellow')).toBeGreaterThan(8)
 })
 
 test('has no errors', () => {

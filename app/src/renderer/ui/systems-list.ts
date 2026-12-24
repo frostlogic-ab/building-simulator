@@ -57,5 +57,5 @@ export function createSystemsList(store: Store, view: View): HTMLElement {
   store.subscribe(showSystems)
   view.subscribe(showChoice)
 
-  return html('nav', { id: 'left', 'aria-label': 'Systems' }, list, createLegend(view))
+  return html('nav', { 'aria-label': 'Systems' }, list, createLegend(view))
 }

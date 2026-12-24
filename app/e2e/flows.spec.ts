@@ -70,7 +70,7 @@ async function pixelsOf(colour: string): Promise<number> {
   }>(`(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect()
     const [x, y] = [box('nav').right, box('header').bottom]
-    return { x, y, width: box('#stage-panel').left - x, height: box('footer').top - y }
+    return { x, y, width: box('#right').left - x, height: box('footer').top - y }
   })()`)
   const image = (await page.screenshot({ clip })).toString('base64')
   const wanted = [part(colour, 5), part(colour, 3), part(colour, 1)]

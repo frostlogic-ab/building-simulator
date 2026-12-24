@@ -1,0 +1,41 @@
+import type { PointId, Range, Value } from '../../../shared/api'
+import { formatNumber } from '../format'
+
+/** What stands where a point has no such value. */
+export const NOTHING = '–'
+
+/** Units that need other decimals than the range of the point gives. */
+const DECIMALS: Partial<Record<string, number>> = { '°C': 1, '%': 0, kW: 1, MWh: 2 }
+
+/** `heating-valve` is Heating valve. */
+export function words(id: string): string {
+  const text = id.replaceAll('-', ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** `ahu-1` is AHU-1, and `room-unit-1` is Room unit 1. A short first word is an abbreviation. */
+export function codeOf(equipment: string): string {
+  const [first = '', ...rest] = equipment.split('-')
+  return first.length <= 3 ? [first.toUpperCase(), ...rest].join('-') : words(equipment)
+}
+
+/** The name of a point in its equipment: `ahu-1/supply-air` gives `supply-air`. */
+export const nameIn = (point: PointId): string => point.slice(point.indexOf('/') + 1)
+
+/** So many decimals that a small change can be seen, but not the noise of a sensor. */
+export function decimalsOf(range: Range | undefined): number {
+  if (!range) return 1
+  const span = range.max - range.min
+  return DECIMALS[range.unit] ?? (span <= 10 ? 2 : span <= 100 ? 1 : 0)
+}
+
+/** `switchWords` are for off and on. */
+export function formatValue(
+  value: Value | undefined,
+  range: Range | undefined,
+  switchWords: readonly [string, string] = ['Off', 'On'],
+): string {
+  if (value === undefined) return NOTHING
+  if (typeof value === 'boolean') return switchWords[value ? 1 : 0]
+  return `${formatNumber(value, decimalsOf(range))} ${range?.unit ?? ''}`.trimEnd()
+}

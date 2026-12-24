@@ -1,6 +1,7 @@
 import type { Store } from '../state/store'
 import type { BmsFeed } from './bms/feed'
 import { createBmsScreen } from './bms-screen'
+import { createDetails } from './details/panel'
 import { html } from './dom'
 import { createPermission } from './permission'
 import { createProblem } from './problem'
@@ -14,9 +15,10 @@ import type { View } from './view'
 const MESSAGE_TIME = 6000
 
 /**
- * The frame around the 3D view: a bar at the top, the systems on the left and time at the bottom.
- * The 3D view belongs in `stage`, which fills the window behind them. Its padding is the room that
- * they take. `runBms` starts or stops the BMS.
+ * The frame around the 3D view: a bar at the top, the systems on the left, details on the right and
+ * time at the bottom. The 3D view belongs in `stage`, which fills the window behind them. Its padding
+ * is the room that they take. What it has to set goes in `side`, below the systems. `runBms` starts
+ * or stops the BMS.
  */
 export function createFrame(
   store: Store,
@@ -25,8 +27,9 @@ export function createFrame(
   allowProgram: (equipment: string, fingerprint: string) => void,
   feed: BmsFeed,
   runBms: (on: boolean) => Promise<void>,
-): { elements: HTMLElement[]; stage: HTMLElement } {
+): { elements: HTMLElement[]; stage: HTMLElement; side: HTMLElement } {
   const stage = html('main', { id: 'view' })
+  const side = html('div', { id: 'left' })
   const message = html('div', { class: 'message', role: 'status' })
   let timer: ReturnType<typeof setTimeout> | undefined
   const say = (text: string) => {
@@ -48,11 +51,13 @@ export function createFrame(
     say(`The program was not started or stopped: ${reason}.`)
   })
   systems.append(programs.list)
+  side.append(systems)
 
   const elements = [
     createTopBar(store, view, feed),
-    systems,
+    side,
     stage,
+    createDetails(store, view),
     programs.card,
     createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {
@@ -62,5 +67,5 @@ export function createFrame(
     createPermission(store, allowProgram),
     message,
   ]
-  return { elements, stage }
+  return { elements, stage, side }
 }
