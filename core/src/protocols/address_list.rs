@@ -119,11 +119,20 @@ pub fn write_csv<'a>(
 }
 
 /// Text that someone chose, in quotes if a CSV file needs them.
+///
+/// A building can come from someone else, and a spreadsheet would run text that
+/// looks like a formula. An apostrophe in front makes it plain text there.
 fn cell(text: &str) -> String {
+    let is_formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    let text = if is_formula {
+        format!("'{text}")
+    } else {
+        text.to_owned()
+    };
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
-        text.to_owned()
+        text
     }
 }
 
@@ -135,5 +144,14 @@ mod tests {
     fn a_cell_is_quoted_only_when_it_must_be() {
         assert_eq!(cell("Air handling unit"), "Air handling unit");
         assert_eq!(cell("Unit 1, \"north\""), "\"Unit 1, \"\"north\"\"\"");
+    }
+
+    #[test]
+    fn a_spreadsheet_does_not_run_a_cell() {
+        for text in ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1"] {
+            assert_eq!(cell(text), format!("'{text}"));
+        }
+        assert_eq!(cell("\r=1"), "\"'\r=1\"");
+        assert_eq!(cell("=A1,\"x\""), "\"'=A1,\"\"x\"\"\"");
     }
 }
