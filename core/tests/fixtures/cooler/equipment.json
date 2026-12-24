@@ -1,0 +1,100 @@
+{
+  "format_version": 1,
+  "name": "Cooler",
+  "description": "Invented for the tests. It cools the air of its room with refrigerant from a condensing unit.",
+  "needs_room": true,
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    { "id": "room-air", "medium": "air", "direction": "in" },
+    { "id": "cold-air", "medium": "air", "direction": "out" },
+    { "id": "liquid", "medium": "refrigerant", "direction": "in" },
+    { "id": "gas", "medium": "refrigerant", "direction": "out" }
+  ],
+  "body": [
+    {
+      "id": "expansion-valve",
+      "type": "expansion-valve",
+      "paths": { "refrigerant": { "from": "liquid", "to": "behind-valve" } },
+      "sizes": { "kvs": { "value": 0.04, "unit": "m³/h", "source": "Invented" } }
+    },
+    {
+      "id": "evaporator",
+      "type": "air-evaporator",
+      "paths": {
+        "refrigerant": { "from": "behind-valve", "to": "gas" },
+        "air": { "from": "behind-fan", "to": "cold-air" }
+      },
+      "sizes": {
+        "power": { "value": 4, "unit": "kW", "source": "Invented" },
+        "air-flow": { "value": 400, "unit": "l/s", "source": "Invented" },
+        "air-in": { "value": 21, "unit": "°C", "source": "Invented" },
+        "air-pressure-drop": { "value": 40, "unit": "Pa", "source": "Invented" },
+        "refrigerant-temperature": { "value": 5, "unit": "°C", "source": "Invented" },
+        "refrigerant-pressure-drop": { "value": 10, "unit": "kPa", "source": "Invented" },
+        "refrigerant-volume": { "value": 2, "unit": "l", "source": "Invented" },
+        "metal-mass": { "value": 8, "unit": "kg", "source": "Invented" }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": { "air": { "from": "room-air", "to": "behind-fan" } },
+      "sizes": {
+        "air-flow": { "value": 400, "unit": "l/s", "source": "Invented" },
+        "pressure": { "value": 60, "unit": "Pa", "source": "Invented" },
+        "efficiency": { "value": 40, "unit": "%", "source": "Invented" }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "cold-air",
+      "measures": { "temperature": { "place": "cold-air" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "evaporating",
+      "measures": { "temperature": { "place": "behind-valve" } },
+      "range": { "unit": "°C", "min": -100, "max": 150 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "gas",
+      "measures": { "temperature": { "place": "gas" } },
+      "range": { "unit": "°C", "min": -100, "max": 150 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "expansion-valve",
+      "moves": ["expansion-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": { "at": 0 },
+          "position_sensor": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": { "at": 0 },
+          "position_sensor": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+        }
+      }
+    }
+  ],
+  "points": [
+    { "actuator": { "id": "expansion-valve", "writable": true } },
+    { "actuator": { "id": "fan", "writable": true } },
+    { "sensor": { "id": "cold-air" } }
+  ],
+  "look": { "size": { "width_m": 1, "depth_m": 0.5, "height_m": 1 }, "shapes": [] }
+}

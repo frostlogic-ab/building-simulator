@@ -145,6 +145,14 @@ impl<'a> Check<'a> {
             let field = format!("body[{index}].paths");
             self.keys(&field, part.paths.keys(), &paths.collect::<Vec<_>>(), &[]);
 
+            let has_refrigerant = part.part_type == PartType::Receiver;
+            let field = format!("body[{index}].refrigerant");
+            match part.refrigerant {
+                None if has_refrigerant => self.report(field, "missing"),
+                Some(_) if !has_refrigerant => self.report(field, "only a receiver has this"),
+                _ => {}
+            }
+
             let specs = part.part_type.sizes();
             let names: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
             let field = format!("body[{index}].sizes");
@@ -199,7 +207,7 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Air and water must be able to come to each place and go on from it.
+    /// Air, water and refrigerant must be able to come to each place and go on from it.
     fn places(&mut self) {
         let it = self.it;
         let ends = ends(it);
@@ -242,7 +250,10 @@ impl<'a> Check<'a> {
             }
         }
         for (index, connection) in it.connections.iter().enumerate() {
-            let flows = matches!(connection.medium, Medium::Air | Medium::Water);
+            let flows = matches!(
+                connection.medium,
+                Medium::Air | Medium::Water | Medium::Refrigerant
+            );
             if flows && !meeting.contains_key(&connection.id) {
                 let message = format!("no part of the body meets the {} here", connection.medium);
                 self.report(format!("connections[{index}].id"), message);
@@ -265,9 +276,18 @@ impl<'a> Check<'a> {
             match &sensor.measures {
                 Measures::Temperature { place } if !places.contains(place) => self.report(
                     format!("{field}.measures.temperature.place"),
-                    format!("no air or water passes a place with the id \"{place}\""),
+                    format!("no air, water or refrigerant passes a place with the id \"{place}\""),
                 ),
                 Measures::Temperature { .. } => {}
+                Measures::RefrigerantPressure { place } => {
+                    let mut ends = ends(it).into_iter();
+                    if !ends.any(|it| it.place == place && it.medium == Medium::Refrigerant) {
+                        self.report(
+                            format!("{field}.measures.refrigerant-pressure.place"),
+                            format!("no refrigerant passes a place with the id \"{place}\""),
+                        );
+                    }
+                }
                 Measures::AirFlow { part, path } => {
                     let field = format!("{field}.measures.air-flow");
                     self.path(&field, part, path, Medium::Air);
@@ -287,8 +307,8 @@ impl<'a> Check<'a> {
                 Measures::Power { part } => {
                     let message = match self.part(part).map(|it| it.part_type) {
                         None => no_part(part),
-                        Some(PartType::ElectricHeater) => continue,
-                        Some(_) => format!("\"{part}\" is not an electric heater"),
+                        Some(PartType::ElectricHeater | PartType::Compressor) => continue,
+                        Some(_) => format!("\"{part}\" is not an electric heater or a compressor"),
                     };
                     self.report(format!("{field}.measures.power.part"), message);
                 }
@@ -605,27 +625,33 @@ impl<'a> Check<'a> {
             Value::Switch(_) => None,
         };
         // The second must be more than the first, or there is nothing between them.
-        let (low, high) = match function.function_type {
-            FunctionType::FrostProtection => ("trip-below", "release-above"),
-            FunctionType::LimitAlarm => ("below", "above"),
+        let pairs: &[_] = match function.function_type {
+            FunctionType::FrostProtection => &[("trip-below", "release-above")],
+            FunctionType::CompressorProtection => &[
+                ("high-release-below", "high-above"),
+                ("low-below", "low-release-above"),
+            ],
+            FunctionType::LimitAlarm => &[("below", "above")],
             FunctionType::StartStop
             | FunctionType::Follow
             | FunctionType::Sequence
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature
-            | FunctionType::HeatMeter => return,
+            | FunctionType::HeatMeter => &[],
         };
-        match (number(low), number(high)) {
-            (Some(low), Some(more)) if more <= low => {
-                self.report(
-                    format!("{field}.{high}"),
-                    format!("must be more than {low}"),
-                );
+        for (low, high) in pairs {
+            match (number(low), number(high)) {
+                (Some(low), Some(more)) if more <= low => {
+                    self.report(
+                        format!("{field}.{high}"),
+                        format!("must be more than {low}"),
+                    );
+                }
+                (None, None) if function.function_type == FunctionType::LimitAlarm => {
+                    self.report(field, "must have \"below\", \"above\" or both");
+                }
+                _ => {}
             }
-            (None, None) if function.function_type == FunctionType::LimitAlarm => {
-                self.report(field, "must have \"below\", \"above\" or both");
-            }
-            _ => {}
         }
     }
 
