@@ -215,7 +215,7 @@
           "default": {
             "shape": "flat",
             "cover": "gravel",
-            "parapet_m": 0
+            "parapet_m": 0.3
           }
         },
         "entrance": {
@@ -274,7 +274,7 @@
           "format": "double",
           "minimum": 0,
           "maximum": 3,
-          "default": 0
+          "default": 0.3
         }
       },
       "additionalProperties": false

@@ -415,7 +415,7 @@ fn the_building_follows_the_weather_of_the_chosen_day() {
 
 #[test]
 fn snow_that_is_set_by_hand_follows_the_temperature() {
-    let now = |clock: &Clock<Simulation>| clock.simulated().outdoors().now().clone();
+    let now = |clock: &Clock<Simulation>| *clock.simulated().outdoors().now();
     let mut clock = batch(one_room());
     // Before the first step too.
     assert_eq!(now(&clock).snow_depth, 10.0);

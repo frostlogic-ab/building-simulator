@@ -567,10 +567,16 @@ export type Model = {
   settings: Record<string, Quantity>
   /** The real weather that there is to choose from. It never changes in a run. */
   weather_years: WeatherYear[]
-  /** How the building looks from outside. It never changes in a run. */
-  shell: Shell
-  /** What is around the building. It never changes in a run. */
-  surroundings: Surroundings
+  /**
+   * How the building looks from outside. It never changes in a run. It is left out when
+   * the building file does not say.
+   */
+  shell?: Shell
+  /**
+   * What is around the building. It never changes in a run. It is left out when the
+   * building file does not say.
+   */
+  surroundings?: Surroundings
   constructions: Construction[]
   window_types: WindowType[]
   rooms: Room[]

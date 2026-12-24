@@ -268,9 +268,13 @@ pub struct Model {
     pub settings: Settings,
     /// The real weather that there is to choose from. It never changes in a run.
     pub weather_years: Vec<WeatherYear>,
-    /// How the building looks from outside. It never changes in a run.
+    /// How the building looks from outside. It never changes in a run. It is left out when
+    /// the building file does not say.
+    #[serde(default, skip_serializing_if = "Shell::is_default")]
     pub shell: Shell,
-    /// What is around the building. It never changes in a run.
+    /// What is around the building. It never changes in a run. It is left out when the
+    /// building file does not say.
+    #[serde(default, skip_serializing_if = "Surroundings::is_default")]
     pub surroundings: Surroundings,
     pub constructions: Vec<Construction>,
     pub window_types: Vec<WindowType>,

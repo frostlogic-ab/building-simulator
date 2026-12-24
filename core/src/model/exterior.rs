@@ -25,7 +25,7 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub(super) fn is_default(&self) -> bool {
+    pub(crate) fn is_default(&self) -> bool {
         *self == Self::default()
     }
 }
@@ -51,19 +51,26 @@ pub enum Front {
     Glazed,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
 #[garde(allow_unvalidated)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct Roof {
     /// It is always flat when there is equipment on it.
-    #[serde(default)]
     pub shape: RoofShape,
-    #[serde(default)]
     pub cover: RoofCover,
     /// How high the wall goes on above the roof. Only for a flat one.
     #[garde(range(min = 0.0, max = 3.0))]
-    #[serde(default)]
     pub parapet_m: f64,
+}
+
+impl Default for Roof {
+    fn default() -> Self {
+        Self {
+            shape: RoofShape::default(),
+            cover: RoofCover::default(),
+            parapet_m: 0.3,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -126,7 +133,7 @@ pub struct Surroundings {
 }
 
 impl Surroundings {
-    pub(super) fn is_default(&self) -> bool {
+    pub(crate) fn is_default(&self) -> bool {
         *self == Self::default()
     }
 }
