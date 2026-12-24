@@ -20,7 +20,7 @@ const root = document.querySelector('#app')
 if (!root) throw new Error('index.html has no #app element')
 
 /** Shows the building that is open. It is covered by `opening` until it can be seen. */
-function showBuilding(root: Element, { place: standsIn }: BuildingSummary, opening: Opening): void {
+function showBuilding(root: Element, opened: BuildingSummary, opening: Opening): void {
   const {
     startCore,
     restartCore,
@@ -54,7 +54,7 @@ function showBuilding(root: Element, { place: standsIn }: BuildingSummary, openi
     { devices: bmsDevices, add: addToBms, remove: removeFromBms },
     { all: examples, copy: copyExample },
     window.buildingSimulator,
-    standsIn,
+    opened,
   )
   root.replaceChildren(...elements, opening.element)
 

@@ -1,4 +1,4 @@
-import type { BuildingsApi } from '../../shared/start-api'
+import type { BuildingsApi, BuildingSummary } from '../../shared/start-api'
 import type { Place } from '../placing/place'
 import { Replay } from '../state/replay'
 import type { Store } from '../state/store'
@@ -34,8 +34,8 @@ const ACTION_TIME = 12_000
  * time at the bottom. The 3D view belongs in `stage`, which fills the window behind them. Its padding
  * is the room that they take. What it has to set goes in `side`, below the systems. `runBms` starts
  * or stops the BMS, and `bmsProject` has its devices. `examples` are of equipment with a program.
- * `place` puts equipment where the user has chosen. `buildings` opens other ones, and `standsIn` is the
- * place of this one.
+ * `place` puts equipment where the user has chosen. `buildings` opens other ones than this one, which is
+ * `opened`.
  */
 export function createFrame(
   store: Store,
@@ -47,7 +47,7 @@ export function createFrame(
   bmsProject: BmsProject,
   examples: Examples,
   buildings: BuildingsApi,
-  standsIn: string | null,
+  opened: BuildingSummary,
 ): {
   elements: HTMLElement[]
   stage: HTMLElement
@@ -110,7 +110,7 @@ export function createFrame(
   const library = createAddEquipment(store, view, addButton, examples)
   addButton.addEventListener('click', library.toggle)
 
-  const chooseButton = html('button', { type: 'button', hidden: '' })
+  const chooseButton = html('button', { type: 'button' })
 
   const replay = new Replay(store)
   let wasReplay = false
@@ -134,7 +134,7 @@ export function createFrame(
       },
       addButton,
       chooseButton,
-      standsIn,
+      opened,
     ),
     createChooser(buildings, chooseButton),
     library.element,

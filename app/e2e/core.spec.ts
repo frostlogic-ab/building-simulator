@@ -99,6 +99,8 @@ test('says why the building cannot start, and starts it when it can', async () =
     const again = page.getByRole('button', { name: 'Start again' })
     await again.click()
     await expect(page.getByRole('alert')).toContainText(NOT_STARTED)
+    // Another building can still be chosen.
+    await expect(page.locator('header').getByRole('button', { name: /^One room/ })).toBeVisible()
     const shown = await app.evaluate(() => (globalThis as { shown?: { detail: string } }).shown)
     expect(shown?.detail).toContain(String(port))
 
