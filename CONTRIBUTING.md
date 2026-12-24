@@ -36,7 +36,7 @@ It runs every check below in order and stops at the first one that fails, with a
 | `rust` | Format, linter, tests |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core, end-to-end tests |
 
-GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request and every push to `main`. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
+GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
 
 The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the computers at GitHub have no graphics card. The 3D view must then use WebGL instead of WebGPU.
 
