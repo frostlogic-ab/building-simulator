@@ -12,7 +12,8 @@
 //! 3. Hand mode, set in the app.
 //! 4. The last command in Auto, from the network, the app or the controller.
 //!
-//! In each step the actuators move first, with [`Points::move_actuators`]. The
+//! In each step the controllers go first, with [`Points::device`]. The actuators
+//! then move, with [`Points::move_actuators`]. The
 //! physics then reads where they are and sets what the sensors feel, with
 //! [`Points::set_true`]. Last, the sensors measure, with [`Points::measure`].
 

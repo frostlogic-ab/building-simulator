@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use garde::Validate;
 
+use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
-    Actuator, EquipmentType, Given, Measures, Motor, MovedBy, Part, Point, SafePosition,
+    Actuator, EquipmentType, Function, Given, Measures, Motor, MovedBy, Part, Point, SafePosition,
 };
 use crate::clock::STEP;
 use crate::model::connection::Medium;
@@ -114,12 +115,12 @@ impl<'a> Check<'a> {
         for (index, part) in self.it.body.iter().enumerate() {
             let paths = part.part_type.paths().iter().map(|(name, _)| *name);
             let field = format!("body[{index}].paths");
-            self.keys(&field, part.paths.keys(), &paths.collect::<Vec<_>>());
+            self.keys(&field, part.paths.keys(), &paths.collect::<Vec<_>>(), &[]);
 
             let specs = part.part_type.sizes();
             let names: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
             let field = format!("body[{index}].sizes");
-            self.keys(&field, part.sizes.keys(), &names);
+            self.keys(&field, part.sizes.keys(), &names, &[]);
             for spec in &specs {
                 if let Some(given) = part.sizes.get(&spec.id) {
                     self.given(&format!("{field}.{}", spec.id), given, &spec.kind);
@@ -128,8 +129,15 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn keys<'b>(&mut self, field: &str, ids: impl Iterator<Item = &'b Id>, known: &[&str]) {
+    fn keys<'b>(
+        &mut self,
+        field: &str,
+        ids: impl Iterator<Item = &'b Id>,
+        required: &[&str],
+        optional: &[&str],
+    ) {
         let ids: BTreeSet<_> = ids.map(Id::as_str).collect();
+        let known = [required, optional].concat();
         for id in ids.iter().filter(|id| !known.contains(id)) {
             let known = known.join(", ");
             self.report(
@@ -137,7 +145,7 @@ impl<'a> Check<'a> {
                 format!("not known here. Known: {known}"),
             );
         }
-        for id in known.iter().filter(|id| !ids.contains(*id)) {
+        for id in required.iter().filter(|id| !ids.contains(*id)) {
             self.report(format!("{field}.{id}"), "missing");
         }
     }
@@ -382,6 +390,184 @@ impl<'a> Check<'a> {
                 }
             }
         }
+
+        let mut written = BTreeSet::new();
+        for (index, function) in controller.functions.iter().enumerate() {
+            let field = format!("controller.functions[{index}]");
+            self.reads(&format!("{field}.reads"), function);
+            self.writes(&format!("{field}.writes"), function, &mut written);
+            self.tuning(&format!("{field}.values"), function);
+        }
+    }
+
+    fn roles<T>(&mut self, field: &str, ids: impl Iterator<Item = &'a Id>, roles: &[Role<T>]) {
+        let names = |is_required| {
+            let roles = roles.iter().filter(move |it| it.is_required == is_required);
+            roles.map(|it| it.name).collect::<Vec<_>>()
+        };
+        self.keys(field, ids, &names(true), &names(false));
+    }
+
+    fn reads(&mut self, field: &str, function: &'a Function) {
+        let roles = function.function_type.reads();
+        self.roles(field, function.reads.keys(), &roles);
+        for role in roles {
+            let Some(id) = function.reads.get(role.name) else {
+                continue;
+            };
+            let Some(kind) = self.kind_of(id) else {
+                continue;
+            };
+            let message = match (role.needs, &kind) {
+                _ if self.cannot_tell(id) => {
+                    Some("has no position sensor, so nothing knows where it is".to_owned())
+                }
+                (Reads::Switch, _) => misfit(&kind, &ValueKind::Switch),
+                (Reads::Number(expected), ValueKind::Number { unit, .. }) => (unit != expected)
+                    .then(|| format!("is in {unit}, but this must be in {expected}")),
+                (Reads::Number(_) | Reads::AnyNumber, ValueKind::Switch) => {
+                    Some("is a switch, but this must be a number".to_owned())
+                }
+                (Reads::AnyNumber, ValueKind::Number { .. }) => None,
+            };
+            // A motor can follow no more than its own range.
+            let message = message.or_else(|| {
+                let is_followed = function.function_type == FunctionType::Follow;
+                (is_followed && role.name == "setpoint")
+                    .then(|| misfit(&kind, &percent()))
+                    .flatten()
+            });
+            if let Some(message) = message {
+                self.report(
+                    format!("{field}.{}", role.name),
+                    format!("\"{id}\" {message}"),
+                );
+            }
+        }
+    }
+
+    /// Two functions may not write the same thing, or one would undo the other. A
+    /// protection may take over what another function commands.
+    fn writes(
+        &mut self,
+        field: &str,
+        function: &'a Function,
+        written: &mut BTreeSet<(Writes, &'a Id)>,
+    ) {
+        let roles = function.function_type.writes();
+        self.roles(field, function.writes.keys(), &roles);
+        for role in roles {
+            let Some(id) = function.writes.get(role.name) else {
+                continue;
+            };
+            let points = &self.it.points;
+            let is_switch = |id: &Id| matches!(self.kind_of(id), Some(ValueKind::Switch));
+            let (fits, what) = match role.needs {
+                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor"),
+                Writes::Report => (
+                    is_switch(id)
+                        && points
+                            .iter()
+                            .any(|it| matches!(it, Point::Status { id: it, .. } if it == id)),
+                    "a status that is a switch",
+                ),
+                Writes::TakeBack => (
+                    is_switch(id)
+                        && points
+                            .iter()
+                            .any(|it| matches!(it, Point::Setpoint { id: it, .. } if it == id)),
+                    "a setpoint that is a switch",
+                ),
+            };
+            let message = if self.kind_of(id).is_none() {
+                // Reported already.
+                None
+            } else if !fits {
+                Some(format!("\"{id}\" must be {what}"))
+            } else if !written.insert((role.needs, id)) {
+                Some(format!("\"{id}\" is already written by a function"))
+            } else {
+                None
+            };
+            if let Some(message) = message {
+                self.report(format!("{field}.{}", role.name), message);
+            }
+        }
+    }
+
+    fn tuning(&mut self, field: &str, function: &'a Function) {
+        let roles = function.function_type.values();
+        self.roles(field, function.values.keys(), &roles);
+        for role in roles {
+            let kind = match role.needs {
+                Tunes::Number(kind) => Some(kind),
+                Tunes::AsMeasured => {
+                    let measured = function.reads.get("measured");
+                    measured.and_then(|it| self.kind_of(it))
+                }
+            };
+            if let (Some(quantity), Some(kind)) = (function.values.get(role.name), kind)
+                && let Some((part, text)) = check_quantity(quantity, &kind)
+            {
+                self.report(format!("{field}.{}{part}", role.name), text);
+            }
+        }
+        let number = |name: &str| match function.values.get(name)?.value {
+            Value::Number(number) => Some(number),
+            Value::Switch(_) => None,
+        };
+        // The second must be more than the first, or there is nothing between them.
+        let (low, high) = match function.function_type {
+            FunctionType::FrostProtection => ("trip-below", "release-above"),
+            FunctionType::LimitAlarm => ("below", "above"),
+            FunctionType::StartStop | FunctionType::Follow | FunctionType::Sequence => return,
+        };
+        match (number(low), number(high)) {
+            (Some(low), Some(more)) if more <= low => {
+                self.report(
+                    format!("{field}.{high}"),
+                    format!("must be more than {low}"),
+                );
+            }
+            (None, None) if function.function_type == FunctionType::LimitAlarm => {
+                self.report(field, "must have \"below\", \"above\" or both");
+            }
+            _ => {}
+        }
+    }
+
+    /// What a controller can read or write there. `None` when it cannot.
+    fn kind_of(&self, id: &Id) -> Option<ValueKind> {
+        if let Some(sensor) = self.it.sensors.iter().find(|it| it.id == *id) {
+            return Some(sensor.range.kind());
+        }
+        if self.is_motor(id) {
+            return Some(percent());
+        }
+        self.it.points.iter().find_map(|point| match point {
+            Point::Setpoint { id: it, kind, .. } | Point::Status { id: it, kind } if it == id => {
+                Some(kind.clone())
+            }
+            _ => None,
+        })
+    }
+
+    fn motor_of(&self, id: &Id) -> Option<&'a Motor> {
+        let actuator = self.it.actuators.iter().find(|it| it.id == *id)?;
+        match &actuator.by {
+            MovedBy::Motor(motor) => Some(motor),
+            MovedBy::Hand { .. } => None,
+        }
+    }
+
+    fn is_motor(&self, id: &Id) -> bool {
+        self.motor_of(id).is_some()
+    }
+
+    /// Whether it is a motor that does not know where it is.
+    fn cannot_tell(&self, id: &Id) -> bool {
+        self.motor_of(id)
+            .is_some_and(|it| it.position_sensor.is_none())
     }
 
     fn look(&mut self) {

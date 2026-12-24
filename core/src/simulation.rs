@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::clock::{Clock, Moment, Simulated};
-use crate::equipment::Plant;
+use crate::equipment::{Controllers, Plant};
 use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR};
 use crate::physics::balance::{Balanced, HeatReport};
@@ -23,6 +23,8 @@ pub struct Simulation {
     points: Points,
     /// What moves in a step. `None` when the points are not the building's own.
     plant: Option<Plant>,
+    /// The logic inside the equipment. There is none without a plant.
+    controllers: Controllers,
 }
 
 /// A change from outside.
@@ -38,6 +40,9 @@ pub enum Command {
     SetHand { point: PointId, value: Value },
     /// Puts an actuator back in Auto.
     SetAuto { point: PointId },
+    /// Changes a physical part or the weather, for example closes a hand valve.
+    /// The network can neither do this nor undo it.
+    ChangePhysically { point: PointId, value: Value },
 }
 
 /// What other threads can ask of a running simulation. It is done between two
@@ -76,10 +81,15 @@ impl Simulation {
 
     fn on_clock(building: Building, points: Points, plant: Option<Plant>) -> Clock<Self> {
         let (start, seed) = (building.start(), building.random_seed());
+        let controllers = match &plant {
+            Some(_) => Controllers::new(&building),
+            None => Controllers::default(),
+        };
         let simulation = Self {
             building: Arc::new(building),
             points,
             plant,
+            controllers,
         };
         Clock::new(simulation, start, seed)
     }
@@ -97,6 +107,9 @@ impl Simulation {
             Command::Write { who, point, value } => self.points.write(now, who, &point, value),
             Command::SetHand { point, value } => self.points.set_hand(now, &point, value),
             Command::SetAuto { point } => self.points.set_auto(now, &point),
+            Command::ChangePhysically { point, value } => {
+                self.points.change_physically(now, &point, value)
+            }
         }
     }
 }
@@ -139,9 +152,10 @@ impl Simulated for Simulation {
         }
     }
 
-    /// The physics and the equipment join here, in a fixed order, between the
-    /// actuators and the sensors.
-    fn step(&mut self, _: Moment, random: &mut Random) {
+    /// The physics and the equipment join here, in a fixed order: controllers,
+    /// actuators, physics, sensors.
+    fn step(&mut self, now: Moment, random: &mut Random) {
+        self.controllers.run(now, &mut self.points);
         self.points.move_actuators();
         if let Some(plant) = &mut self.plant {
             plant.step(outdoor_temperature(&self.points), &mut self.points);
