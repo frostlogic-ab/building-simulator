@@ -233,6 +233,7 @@ Run these in `app/`.
 |---|---|
 | Start the app with hot reload | `npm run dev` |
 | Open the [3D trial](docs/trials/3d-trial.md) | `npm run trial` |
+| Look at [each 3D part](#equipment-in-3d) alone in a browser | `npm run parts` |
 | Build | `npm run build` |
 | Format | `npm run format` |
 | Lint and check the format | `npm run lint` |
@@ -254,9 +255,11 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/` | The page: 3D view and panels |
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
 | `src/renderer/building/` | The building in 3D, drawn from the building file |
+| `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `trial/` | The 3D trial, built apart from the app |
+| `parts-page/` | The page that shows each 3D part alone. It is not in the app |
 | `tests/unit/` | Unit tests (Vitest) |
 | `e2e/` | Tests that start the built app (Playwright) |
 
@@ -298,6 +301,16 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
 - **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The core has no lamps or people yet, so they follow the clock: weekdays from 07 to 19. Change `isInUse` when the core has them.
 - **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
+
+### Equipment in 3D
+
+`src/renderer/equipment/` draws the equipment from the building that the core sends. `look` in an `equipment.json` names the parts and says where they are. The parts are in `parts/`.
+
+- **All parts work the same way.** `parts/part.ts` has the interface: a part is made for its sizes and its space, and `show` gives it its state. To add a part, make it in a file of its own and add it to `PARTS` in `parts/index.ts`.
+- **Sizes come from the building file.** A part calculates how large it is from what it is made for, such as an air flow or a power. When it is longer than usual, it says so in `longerBy`, and the unit grows.
+- **Parts show true values,** never commanded or measured ones. Fans turn slower than real ones, because the eye could not follow those.
+- **`seen` says in words what a part shows.** Screen readers and the end-to-end tests read it, so take it from the shapes and not from the state that came in.
+- **Look at a part with `npm run parts`.** The page has sliders for its state and its size. The address can hold them too, for example `?part=damper&position=60` or `?part=controller-box&status=frost`. `from=0.5,0.2,1` is where to look from, `zoom=2` comes closer, and `at=-0.9,0,0` moves what is in the middle.
 
 ### Test without the core
 
