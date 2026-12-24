@@ -84,6 +84,7 @@ Run these from the root of the repository.
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
 | Measure how long the air network takes in each step | `cargo bench -p bsim-core --bench air_network` |
+| Measure the same for an electrical network with 200 loads | `cargo bench -p bsim-core --bench electric_network` |
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
@@ -131,6 +132,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
+- **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Equipment
 

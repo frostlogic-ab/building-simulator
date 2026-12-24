@@ -12,6 +12,7 @@ chrono.workspace = true
 clap.workspace = true
 futures-util.workspace = true
 garde.workspace = true
+num-complex.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -29,6 +30,10 @@ tokio-tungstenite.workspace = true
 
 [[bench]]
 name = "air_network"
+harness = false
+
+[[bench]]
+name = "electric_network"
 harness = false
 
 # The program that tests/link.rs runs.
