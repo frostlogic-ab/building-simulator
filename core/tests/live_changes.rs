@@ -1000,6 +1000,58 @@ fn equipment_works_as_soon_as_all_of_it_is_connected() {
     assert_balance(&mut run.clock, HOUR);
 }
 
+/// A new valve waits for its pipes. When the valve of a floor in use gets its water from there,
+/// the whole floor would stop, although each port of it is still connected to something.
+#[test]
+fn what_is_in_use_cannot_be_connected_to_what_waits() {
+    const REASON: &str = "the port \"inlet\" of \"floor-2-supply-valve\", which is in use, would be connected only to \"valve-new\", which waits for a connection itself";
+    let mut run = Run::of(load("templates/office", &library()), MINUTE);
+    let all = run.building().equipment();
+    let floor_valve = |it: &&Equipment| it.id.as_str() == "floor-2-supply-valve";
+    let floor_valve = all.iter().find(floor_valve).expect("a valve").clone();
+    let valve = Equipment {
+        id: id("valve-new"),
+        position: Position {
+            z_m: floor_valve.position.z_m + 1.0,
+            ..floor_valve.position
+        },
+        ..floor_valve
+    };
+    let connect = |equipment: &str, port: &str, to: (&str, &str)| {
+        let end = End {
+            id: id(to.0),
+            port: id(to.1),
+        };
+        Command::Edit(Edit::ConnectTo {
+            equipment: id(equipment),
+            ends: [(id(port), end)].into(),
+        })
+    };
+    run.change([add(valve)]);
+    let to_new = || connect("floor-2-supply-valve", "inlet", ("valve-new", "outlet"));
+    run.assert_refused(to_new(), REASON);
+    // A radiator beyond it is in use as well.
+    let answer = run.send(connect(
+        "radiator-1",
+        "heating-supply",
+        ("valve-new", "outlet"),
+    ));
+    run.run(STEP);
+    assert!(answer.recv().expect("an answer").is_err());
+
+    // With water at its inlet, the floor is all that the new valve waits for.
+    let supply = ("substation-1", "building-supply");
+    let open = Command::SetHand {
+        point: point("radiator-1/heating-valve"),
+        value: Value::Number(100.0),
+    };
+    run.change([connect("valve-new", "inlet", supply), to_new(), open]);
+    run.run(MINUTE);
+    let mut all = run.clock.simulated().water_passing();
+    let pipe = all.find(|(id, _)| id.to_string() == "radiator-1-supply-pipe");
+    assert!(pipe.expect("it is at work").1.flow > 0.0);
+}
+
 #[test]
 fn a_radiator_is_connected_somewhere_else_and_back() {
     let mut run = Run::after(MINUTE);
@@ -1111,6 +1163,27 @@ fn a_radiator_twice_as_large_leaves_all_other_temperatures_as_they_are() {
     assert!(now[OWN_WATER] < old[OWN_WATER] - 0.1, "{}", now[OWN_WATER]);
 }
 
+/// The rest of the building goes on without it.
+#[test]
+fn another_type_that_needs_more_waits_until_that_is_connected() {
+    let mut library = library();
+    let mut cooled = EquipmentType::clone(&library["radiator"]);
+    let mut extra = cooled.connections[0].clone();
+    extra.id = id("cooling-supply");
+    extra.line = Some(id("cooling-supply"));
+    cooled.connections.push(extra);
+    library.insert(id("cooled"), Arc::new(cooled));
+    let building = load("templates/office", &library);
+    let mut run = Run::of(building.clone(), MINUTE);
+    run.change([replace("radiator-2", "cooled", &[])]);
+    let open = run.building().unconnected();
+    assert_eq!(open.len(), 1, "{open:?}");
+    assert!(open[0].message.contains("cooling-supply"), "{}", open[0]);
+    run.run(MINUTE);
+    run.change([Command::Undo]);
+    assert_eq!(*run.building(), building);
+}
+
 /// Another type has other sizes, and here also another id for one of its ports.
 #[test]
 fn another_type_takes_the_place_and_the_pipes() {
@@ -1169,13 +1242,16 @@ fn another_type_takes_the_place_and_the_pipes() {
     assert_eq!(run.building_changes(), [(replaced, false)]);
     assert_eq!(run.commanded("radiator-1/heating-valve"), 100.0);
 
-    // One that needs more than there is waits until that is connected.
-    run.change([replace("radiator-1", "cooled", &[])]);
-    let open = run.building().unconnected();
-    assert_eq!(open.len(), 1, "{open:?}");
-    assert!(open[0].message.contains("cooling-supply"), "{}", open[0]);
+    // One that needs more than there is would wait, and the heat source has nothing else.
+    let answer = run.send(replace("radiator-1", "cooled", &[]));
     run.run(MINUTE);
-    run.change([Command::Undo, Command::Undo]);
+    let refused = answer.recv().expect("an answer").expect_err("it cuts off");
+    assert!(
+        refused
+            .to_string()
+            .contains("\"heat-source-1\", which is in use")
+    );
+    run.change([Command::Undo]);
     assert_eq!(*run.building(), building);
     run.run(HOUR);
     assert!(heat(&run) > 30.0, "{} °C", heat(&run));

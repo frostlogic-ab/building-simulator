@@ -31,6 +31,8 @@ pub struct ConnectionPoint {
     pub at: End,
     /// Of the pipe or the duct to there, in metres.
     pub length_m: f64,
+    /// Whether what is there works. Otherwise it waits for a connection itself.
+    pub is_at_work: bool,
 }
 
 impl Building {
@@ -63,22 +65,53 @@ impl Building {
         open.into_iter().map(is_open).collect()
     }
 
-    /// What `self` would cut off that is in use in `before`.
+    /// What `self` would cut off that is in use in `before`, straight or because all that it
+    /// is connected to waits for a connection itself. It tells where that begins, and not
+    /// what else stops then.
     pub(super) fn cut_off_since(&self, before: &Self) -> Vec<Problem> {
-        let was_in_use = |equipment: &Equipment| {
-            let mut all = before.equipment.iter();
-            // Equipment that something else has taken the place of is new.
-            all.any(|it| {
-                it.id == equipment.id && it.type_id == equipment.type_id && before.is_connected(it)
-            })
+        let ids = |building: &Self| -> BTreeSet<Id> {
+            let all = building.equipment.iter();
+            all.map(|it| it.id.clone()).collect()
         };
-        let open = self.equipment.iter().filter(|it| was_in_use(it));
-        let open = open.flat_map(|equipment| {
-            let ports = self.open_ports(equipment);
-            ports.map(|port| (&equipment.id, &port.id))
-        });
-        let open: BTreeSet<_> = open.collect();
-        open.into_iter().map(is_open).collect()
+        let (was_in_use, is_in_use) = (ids(&before.at_work()), ids(&self.at_work()));
+        // Equipment that something else has taken the place of is new.
+        let is_same = |equipment: &Equipment| {
+            let mut all = before.equipment.iter();
+            all.any(|it| it.id == equipment.id && it.type_id == equipment.type_id)
+        };
+        let waiting: BTreeSet<_> = ids(self).difference(&is_in_use).cloned().collect();
+        let cut_off = self
+            .equipment
+            .iter()
+            .filter(|it| waiting.contains(&it.id) && was_in_use.contains(&it.id) && is_same(it));
+        let cut_off: Vec<_> = cut_off.collect();
+        let has_waited = |id: &Id| !cut_off.iter().any(|it| it.id == *id);
+        let mut problems = BTreeMap::new();
+        for equipment in &cut_off {
+            let ports = self.type_of(equipment).connections.iter();
+            for port in ports.filter(|it| it.required) {
+                let here = End {
+                    id: equipment.id.clone(),
+                    port: port.id.clone(),
+                };
+                let others: BTreeSet<_> = self.others_at(&here).map(|it| &it.id).collect();
+                let begins_here = others.iter().any(|it| has_waited(it));
+                if others.is_empty() {
+                    problems.insert(here, is_open((&equipment.id, &port.id)));
+                } else if begins_here && others.iter().all(|it| waiting.contains(*it)) {
+                    let others: Vec<_> = others.iter().map(|it| format!("\"{it}\"")).collect();
+                    let message = format!(
+                        "the port \"{}\" of \"{}\", which is in use, would be connected only to {}, which waits for a connection itself",
+                        port.id,
+                        equipment.id,
+                        others.join(" and ")
+                    );
+                    let problem = Problem::new(CONNECTIONS, "connections", message);
+                    problems.insert(here, problem);
+                }
+            }
+        }
+        problems.into_values().collect()
     }
 
     /// This building without the equipment that is not connected, and without the pipes
@@ -146,9 +179,10 @@ impl Building {
                 .into_iter()
                 .map(move |it| (id.clone(), it, true))
         });
+        let at_work = self.at_work();
         let others = self.equipment.iter().filter(|it| it.id != equipment.id);
         let others = others.flat_map(|it| {
-            let works = self.is_connected(it);
+            let works = at_work.equipment.iter().any(|other| other.id == it.id);
             let ports = self.type_of(it).connections.iter().cloned();
             ports.map(move |port| (it.id.clone(), port, works))
         });
@@ -166,7 +200,12 @@ impl Building {
                 }
                 let length_m = route(self, &here, &at, laid).length_m;
                 let order = (line.is_some() && its_line.is_none(), !works);
-                Some((order, ConnectionPoint { at, length_m }))
+                let point = ConnectionPoint {
+                    at,
+                    length_m,
+                    is_at_work: works,
+                };
+                Some((order, point))
             })
             .collect();
         points.sort_by(|(a, one), (b, other)| {

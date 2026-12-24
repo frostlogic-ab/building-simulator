@@ -552,6 +552,11 @@ export type ConnectionPoint = {
   at: End
   /** Of the pipe or the duct to there, in metres. */
   length_m: number
+  /**
+   * Whether what is there works. Otherwise it waits for a connection itself, and so
+   * would what is connected to it.
+   */
+  is_at_work: boolean
 }
 
 /** The layers of a wall, floor or ceiling. */

@@ -500,6 +500,9 @@ pub struct ConnectionPoint {
     pub at: End,
     /// Of the pipe or the duct to there, in metres.
     pub length_m: f64,
+    /// Whether what is there works. Otherwise it waits for a connection itself, and so
+    /// would what is connected to it.
+    pub is_at_work: bool,
 }
 
 impl From<joining::PortPoints> for PortPoints {
@@ -507,6 +510,7 @@ impl From<joining::PortPoints> for PortPoints {
         let points = it.points.into_iter().map(|it| ConnectionPoint {
             at: it.at,
             length_m: it.length_m,
+            is_at_work: it.is_at_work,
         });
         Self {
             port: it.port,
