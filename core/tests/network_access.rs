@@ -275,7 +275,7 @@ impl Modbus {
     }
 
     /// Whether the other side ends it by itself.
-    fn is_ended(mut self) -> bool {
+    fn has_ended(mut self) -> bool {
         use io::ErrorKind::{ConnectionAborted, ConnectionReset};
         match self.0.read(&mut [0]) {
             Ok(count) => count == 0,
@@ -408,7 +408,7 @@ fn others_read_the_same_until_the_network_is_closed_again() {
     assert_eq!(core.client.state["open_on"], Value::Null);
     let list = core.client.list(UNIT, "modbus-tcp");
     assert_eq!(list["network_host"], Value::Null);
-    assert!(there.is_ended(), "who was connected must not stay so");
+    assert!(there.has_ended(), "who was connected must not stay so");
     assert_eq!(bacnet_there.room_temperature(), None);
     assert_eq!(reached(&core, network), [""; 0]);
     // Programs on this computer have noticed nothing.
@@ -522,29 +522,25 @@ impl<F: Fn()> Drop for OnDrop<F> {
 }
 
 #[test]
-fn the_building_file_keeps_the_protocols_and_no_other_device_moves() {
+fn the_building_file_keeps_the_protocols_and_nothing_of_the_network() {
     let folder = TempDir::new().expect("a folder");
-    for file in fs::read_dir(one_room()).expect("a folder") {
-        let file = file.expect("a file").path();
-        if file.is_file() {
-            let name = file.file_name().expect("a name");
-            fs::copy(&file, folder.path().join(name)).expect("a copy");
-        }
+    let saved = folder.path().join("saved");
+    let mut core = Core::start();
+    core.set_protocol(UNIT, "bacnet-ip", true);
+    core.set_protocol(UNIT, "modbus-tcp", false);
+    core.open(network_address());
+    core.client
+        .command(json!({ "type": "save-as", "folder": saved }));
+    for file in fs::read_dir(&saved).expect("a folder") {
+        let text = fs::read_to_string(file.expect("a file").path()).expect("a file");
+        let address = network_address().to_string();
+        assert!(!text.contains(&address) && !text.contains("open_on"));
     }
-    let path = folder.path().join("equipment.json");
-    let text = fs::read_to_string(&path).expect("a file");
-    let mut equipment: Value = serde_json::from_str(&text).expect("JSON");
-    let all = equipment["equipment"].as_array_mut().expect("a list");
-    for it in all {
-        if it["id"] == UNIT {
-            it["protocols"] = json!(["bacnet-ip"]);
-        }
-    }
-    fs::write(&path, equipment.to_string()).expect("a file");
 
+    // No other device has moved when it is opened again.
     let printed = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
         .arg("addresses")
-        .arg(folder.path())
+        .arg(&saved)
         .args(["--format", "json"])
         .output()
         .expect("bsim-core should run");

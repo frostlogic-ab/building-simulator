@@ -75,11 +75,11 @@ pub(super) fn broadcast_of(address: Ipv4Addr) -> Ipv4Addr {
         return address;
     }
     let all = if_addrs::get_if_addrs().unwrap_or_default().into_iter();
-    let broadcast = all.filter_map(|it| match it.addr {
+    let mut broadcast = all.filter_map(|it| match it.addr {
         IfAddr::V4(it) if it.ip == address && it.prefixlen < 31 => it.broadcast,
         _ => None,
     });
-    broadcast.last().unwrap_or(Ipv4Addr::BROADCAST)
+    broadcast.next().unwrap_or(Ipv4Addr::BROADCAST)
 }
 
 /// Why the servers cannot listen on `address`, whatever addresses the computer has.
