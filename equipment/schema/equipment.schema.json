@@ -39,6 +39,10 @@
         "$ref": "#/$defs/ValueSpec"
       }
     },
+    "defaults": {
+      "description": "Sizes and settings to begin with when it is taken from the library. A\nbuilding says all its values itself, also those that are the same.",
+      "$ref": "#/$defs/Defaults"
+    },
     "connections": {
       "description": "Where air, water, electricity and so on enter and leave.",
       "type": "array",
@@ -164,6 +168,71 @@
             "number"
           ],
           "additionalProperties": false
+        }
+      ]
+    },
+    "Defaults": {
+      "description": "Values for some or all sizes and settings of a type.",
+      "type": "object",
+      "properties": {
+        "sizes": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "Quantity": {
+      "description": "One size or setting.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "unit": {
+          "description": "The unit of a number, for example `l/s`. A switch has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where the value comes from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
         }
       ]
     },
@@ -295,6 +364,11 @@
           "description": "Heating water from outside the building. Path: `water`, from the return to\nthe supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa\nbetween supply and return.",
           "type": "string",
           "const": "heat-source"
+        },
+        {
+          "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
+          "type": "string",
+          "const": "electric-heater"
         }
       ]
     },
@@ -370,17 +444,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "Value": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "number",
-          "format": "double"
-        }
-      ]
     },
     "Sensor": {
       "type": "object",
@@ -483,6 +546,33 @@
             "pressure-drop"
           ],
           "additionalProperties": false
+        },
+        {
+          "description": "Of the air in the room that the equipment stands in, in °C.",
+          "type": "string",
+          "const": "room-temperature"
+        },
+        {
+          "description": "The electricity that an electric heater uses, in kW.",
+          "type": "object",
+          "properties": {
+            "power": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "power"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -566,7 +656,7 @@
           "$ref": "#/$defs/Id"
         },
         "moves": {
-          "description": "The parts that it moves, all in the same way: the speed of a fan or a\nwheel, or the position of a damper or a valve.",
+          "description": "The parts that it moves, all in the same way: the speed of a fan or a\nwheel, the position of a damper or a valve, or the power of a heater.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Id"
@@ -787,34 +877,12 @@
           "description": "Reports a value that has been out of its limits for some time, and stops\nwhen it has been within them for as long. Reads: `measured`, and\n`only-when`, a switch without which there is no alarm. Writes: `alarm`.\nValues: `below` and `above`, one or both, in the unit of `measured`, and\n`delay` in s.",
           "type": "string",
           "const": "limit-alarm"
-        }
-      ]
-    },
-    "Quantity": {
-      "description": "One size or setting.",
-      "type": "object",
-      "properties": {
-        "value": {
-          "$ref": "#/$defs/Value"
         },
-        "unit": {
-          "description": "The unit of a number, for example `l/s`. A switch has none.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source": {
-          "description": "Where the value comes from.",
-          "type": [
-            "string",
-            "null"
-          ]
+        {
+          "description": "Holds a temperature with a heater that is on or off. It turns the heater off\nat the setpoint, and on again when it is more than `band` colder. Reads:\n`measured` and `setpoint` in °C, and `only-when`, a switch without which the\nheater is off. Writes: `heater`. Values: `band` in K.",
+          "type": "string",
+          "const": "thermostat"
         }
-      },
-      "additionalProperties": false,
-      "required": [
-        "value"
       ]
     },
     "Point": {

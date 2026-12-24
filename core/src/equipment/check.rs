@@ -10,6 +10,7 @@ use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
     Actuator, EquipmentType, Function, Given, Measures, Motor, MovedBy, Part, Point, SafePosition,
 };
+use super::parts::PartType;
 use crate::clock::STEP;
 use crate::model::connection::Medium;
 use crate::model::values::{Value, ValueKind, ValueSpec};
@@ -23,6 +24,7 @@ pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
     };
     check.ids();
     check.ranges();
+    check.defaults();
     check.parts();
     check.places();
     check.sensors();
@@ -32,6 +34,9 @@ pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
     check.look();
     check.problems
 }
+
+/// About something that a room has to be there for.
+const NEEDS_ROOM: &str = "only works in a room, so \"needs_room\" must be true";
 
 struct Check<'a> {
     file: &'a str,
@@ -110,9 +115,31 @@ impl<'a> Check<'a> {
         }
     }
 
+    fn defaults(&mut self) {
+        let it = self.it;
+        for (list, values, specs) in [
+            ("sizes", &it.defaults.sizes, &it.sizes),
+            ("settings", &it.defaults.settings, &it.settings),
+        ] {
+            let field = format!("defaults.{list}");
+            let known: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
+            self.keys(&field, values.keys(), &[], &known);
+            for spec in specs {
+                if let Some(quantity) = values.get(&spec.id)
+                    && let Some((part, text)) = check_quantity(quantity, &spec.kind)
+                {
+                    self.report(format!("{field}.{}{part}", spec.id), text);
+                }
+            }
+        }
+    }
+
     /// Each part must have exactly the paths and sizes of its type.
     fn parts(&mut self) {
         for (index, part) in self.it.body.iter().enumerate() {
+            if part.part_type.needs_room() && !self.it.needs_room {
+                self.report(format!("body[{index}].type"), NEEDS_ROOM);
+            }
             let paths = part.part_type.paths().iter().map(|(name, _)| *name);
             let field = format!("body[{index}].paths");
             self.keys(&field, part.paths.keys(), &paths.collect::<Vec<_>>(), &[]);
@@ -243,6 +270,18 @@ impl<'a> Check<'a> {
                 }
                 Measures::PressureDrop { part, path } => {
                     self.air_path(&format!("{field}.measures.pressure-drop"), part, path);
+                }
+                Measures::RoomTemperature if !it.needs_room => {
+                    self.report(format!("{field}.measures"), NEEDS_ROOM);
+                }
+                Measures::RoomTemperature => {}
+                Measures::Power { part } => {
+                    let message = match self.part(part).map(|it| it.part_type) {
+                        None => no_part(part),
+                        Some(PartType::ElectricHeater) => continue,
+                        Some(_) => format!("\"{part}\" is not an electric heater"),
+                    };
+                    self.report(format!("{field}.measures.power.part"), message);
                 }
             }
         }
@@ -520,7 +559,10 @@ impl<'a> Check<'a> {
         let (low, high) = match function.function_type {
             FunctionType::FrostProtection => ("trip-below", "release-above"),
             FunctionType::LimitAlarm => ("below", "above"),
-            FunctionType::StartStop | FunctionType::Follow | FunctionType::Sequence => return,
+            FunctionType::StartStop
+            | FunctionType::Follow
+            | FunctionType::Sequence
+            | FunctionType::Thermostat => return,
         };
         match (number(low), number(high)) {
             (Some(low), Some(more)) if more <= low => {

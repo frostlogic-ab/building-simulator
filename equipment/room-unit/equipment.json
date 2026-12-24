@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "Room unit",
-  "description": "Hangs on the wall of a room. Its sensor and its points are not described yet.",
+  "description": "Hangs on the wall of a room. It measures the temperature and holds the setpoint of the room, for others on the network to read. It controls nothing itself.",
   "needs_room": true,
   "sizes": [],
   "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
@@ -10,8 +10,30 @@
     { "id": "network", "medium": "network", "direction": "both", "required": false }
   ],
   "body": [],
-  "sensors": [],
+  "sensors": [
+    {
+      "id": "room-temperature",
+      "measures": "room-temperature",
+      "range": { "unit": "°C", "min": 0, "max": 50 },
+      "accuracy": {
+        "delay_s": 300,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a plastic box on the wall"
+      }
+    }
+  ],
   "actuators": [],
-  "points": [],
+  "points": [
+    { "sensor": { "id": "room-temperature" } },
+    {
+      "setpoint": {
+        "id": "setpoint",
+        "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } },
+        "start": { "setting": "setpoint" }
+      }
+    }
+  ],
   "look": { "size": { "width_m": 0.08, "depth_m": 0.02, "height_m": 0.12 }, "shapes": [] }
 }
