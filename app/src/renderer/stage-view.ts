@@ -71,7 +71,6 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
   store.subscribe(() => {
     if (store.building) equipment.update(store.building)
   })
-  panel.append(createViews(stage, scene, equipment, store))
   const keepRoomForPanel = () => {
     const { paddingLeft, paddingTop, paddingBottom } = getComputedStyle(host)
     stage.rig.setInsets({
@@ -84,6 +83,7 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
   keepRoomForPanel()
   new ResizeObserver(keepRoomForPanel).observe(panel)
   stage.rig.flyTo(scene.bounds.clone().union(equipment.bounds), FROM, 0)
+  panel.append(createViews(stage, equipment, store))
   stage.start()
   await frames(stage, 3)
   canvas.dataset['renderer'] = stage.rendererName
@@ -170,12 +170,8 @@ function createPanel(stage: Stage, scene: TestScene): HTMLElement {
 }
 
 /** Buttons that fly to the whole building, and to each air handling unit. */
-function createViews(
-  stage: Stage,
-  scene: TestScene,
-  equipment: EquipmentView,
-  store: Store,
-): HTMLElement {
+function createViews(stage: Stage, equipment: EquipmentView, store: Store): HTMLElement {
+  const first = stage.rig.view
   const views = document.createElement('fieldset')
   const legend = document.createElement('legend')
   legend.textContent = 'Look at'
@@ -187,7 +183,7 @@ function createViews(
     return element
   }
   const building = button('Building', () => {
-    stage.rig.flyTo(scene.bounds.clone().union(equipment.bounds), FROM)
+    stage.rig.fly(first)
   })
   const units = (store.building?.model.equipment ?? []).filter(({ type }) => type === 'ahu')
   views.append(
