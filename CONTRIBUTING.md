@@ -167,6 +167,9 @@ The app reaches the core over a WebSocket on 127.0.0.1. `core/src/api/protocol.r
 
 A client offers two subprotocols: `building-simulator` and the key that the core got on standard input. The core refuses every connection with an `Origin` header, because a browser adds one for each web page. `local-api/` decides this for the core and the BMS alike.
 
+- **Every change can be taken back with `undo`,** one step for each command. `set-hand-all` and `set-auto-all` therefore change several actuators in one step, or none of them. `can_undo` in the state says whether there is anything to take back.
+- **Only changes over this API can be undone,** and not those of the BMS or of other programs.
+
 ### The network protocols
 
 `bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work.
@@ -212,6 +215,7 @@ A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` say
 - **There is one line of time.** When the time goes back, as when a simulated building starts again from its beginning, the values after it are removed. Do not use one project both with `--follow` and with the clock of the computer, because values older than `keep_days` are removed too.
 - **The local API** is started with `--api`. `bms/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/bms-api.ts` is made from it. It works as that of the core does, with the subprotocol `building-simulator-bms` and a key of its own.
 - **It tells only what the BMS has read.** Never add anything that comes from the core another way.
+- **Each request says which address it came `from`.** The core knows the BMS by this address only, as any other program, and gives it no special treatment. The app compares the addresses, and names the BMS in the activity list: see `knowBms` in `src/renderer/state/store.ts`.
 
 ### The clock waits for the BMS
 
@@ -326,6 +330,10 @@ A click in the picture, on a tag or in the list on the left only sets `selected`
 
 - **It is built from the point list of the equipment,** so a new type needs no code here. `points.ts` finds the setpoint of a sensor by its name: `supply-air-setpoint` belongs to `supply-air`.
 - **"Off by schedule" means that the BMS wrote Off last,** as the activity list has it. When anyone else did, it is "Off".
+- **`controls.ts` works out what can be changed,** from the points and the parts of the equipment, and which command each control sends. `control-panel.ts` puts the controls on the page. What to look for after a change is in `hints.ts`.
+- **Every change goes through `Changes`** in `ui/changes.ts`, which says what to look for or why it was refused. `Asked` lets a control show what was asked for until the core has answered. After a refusal it goes back.
+- **A slider sends once,** when it is let go or half a second after the last key. One drag is then one entry in the activity list, and one step to undo.
+- **Changes of both fans are one entry in the activity list.** `groups.ts` finds the entries that one command made. Sizes are in percent of what they were when the building started.
 - **"How it works" has a text for each kind of part,** in `how.ts`. Add one there with a new kind of part. Without the equipment.json, the points take the place of the parts.
 - **A chart has its past from the moment it is opened,** because `trends.ts` remembers what all charts show. `ui/chart.ts` draws it.
 

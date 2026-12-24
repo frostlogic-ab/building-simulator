@@ -135,8 +135,11 @@ export function createRoomPage(id: string, trends: Trends, select: Select, chang
       if (!words) return undefined
       setText(temperature, words.temperature)
       chart.update(building, roomTrend(building, id), words.name)
-      values.update(words.values.map((it) => ({ ...it, id: it.name })))
-      controls.update(building, roomControls(building, id))
+      const changeable = roomControls(building, id)
+      // What can be changed has its value next to the control.
+      const facts = words.values.filter(({ name }) => !changeable.some((it) => it.name === name))
+      values.update(facts.map((it) => ({ ...it, id: it.name })))
+      controls.update(building, changeable)
       inRoom.hidden = words.equipment.length === 0
       rows.update(words.equipment, (link, it) => {
         link.update(it.name, it.code, it.value)
