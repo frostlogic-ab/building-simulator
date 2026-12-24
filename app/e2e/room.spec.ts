@@ -36,8 +36,8 @@ test('shows the room of the building file with its name and temperature', async 
 test('keeps the temperature as it is in the core', async () => {
   const label = page.locator('#room-labels b')
   const atMidnight = await label.innerText()
-  // The unit is off at night without the BMS, so the room gets colder.
-  await goToTime(page, '2026-01-12T12:00')
+  // The BMS starts the unit at 03:00. Until then, the room gets colder.
+  await goToTime(page, '2026-01-12T02:30')
   await expect(label).not.toHaveText(atMidnight)
   const inCore = await page.evaluate<number>(`(async () => {
     const { port, key } = await window.buildingSimulator.startCore()

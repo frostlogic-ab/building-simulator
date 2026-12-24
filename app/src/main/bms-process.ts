@@ -1,0 +1,92 @@
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
+import type { BmsAddress, CoreAddress } from '../preload/api'
+import { LocalProgram, type Launch } from './core-process'
+
+/** Runs `bsim-bms run` in step with a building, at most one at a time. */
+export class BmsProcess extends LocalProgram {
+  #project = ''
+  #time: CoreAddress = { port: 0, key: '' }
+
+  /**
+   * Starts the BMS unless it runs already. `project` is its folder. At `time` it gets the simulated
+   * time from the core, and nothing else.
+   */
+  startWith(project: string, time: CoreAddress): Promise<BmsAddress> {
+    this.#project = project
+    this.#time = time
+    return this.start()
+  }
+
+  protected prepare(key: string): Launch {
+    return {
+      options: ['run', this.#project, '--follow', String(this.#time.port), '--api'],
+      input: [this.#time.key, key],
+    }
+  }
+}
+
+/** The address list of a device, as far as the app needs it. */
+interface AddressList {
+  device: string
+  host: string
+  port: number
+}
+
+/**
+ * The project folder of the BMS. Its address lists have the usual ports. When the devices have other
+ * ones in this run, the BMS gets a copy with those. What it stores in the copy goes with the app.
+ */
+export class BmsProject {
+  readonly #folder: string
+  #copy: string | undefined
+
+  constructor(folder: string) {
+    this.#folder = folder
+  }
+
+  /** The ids of the devices that the BMS knows. */
+  devices(): string[] {
+    return this.#lists().map(({ list }) => list.device)
+  }
+
+  /** The folder to run the BMS in when the devices are at `addresses`, by their ids. */
+  at(addresses: ReadonlyMap<string, string>): string {
+    const lists = this.#lists().map(({ file, list }) => {
+      const [host, port] = addresses.get(list.device)?.split(':') ?? []
+      if (!host || !port) return { file, list, isMoved: false }
+      const isMoved = host !== list.host || Number(port) !== list.port
+      return { file, list: { ...list, host, port: Number(port) }, isMoved }
+    })
+    if (!this.#copy && !lists.some(({ isMoved }) => isMoved)) return this.#folder
+
+    const copy = (this.#copy ??= this.#makeCopy())
+    for (const { file, list } of lists) {
+      writeFileSync(join(copy, 'devices', file), JSON.stringify(list))
+    }
+    return copy
+  }
+
+  removeCopy(): void {
+    if (this.#copy) rmSync(this.#copy, { recursive: true, force: true, maxRetries: 5 })
+    this.#copy = undefined
+  }
+
+  #lists(): { file: string; list: AddressList }[] {
+    const folder = join(this.#folder, 'devices')
+    const files = readdirSync(folder).filter((file) => extname(file) === '.json')
+    return files.map((file) => ({
+      file,
+      list: JSON.parse(readFileSync(join(folder, file), 'utf8')) as AddressList,
+    }))
+  }
+
+  #makeCopy(): string {
+    const copy = mkdtempSync(join(tmpdir(), 'building-simulator-bms-'))
+    // Without the trends, which another BMS may be writing.
+    const filter = (path: string) => !path.includes('trends.sqlite')
+    cpSync(this.#folder, copy, { recursive: true, filter })
+    return copy
+  }
+}

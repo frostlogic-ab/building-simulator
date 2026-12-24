@@ -1,0 +1,27 @@
+# A workspace of its own, left out of the main one, so that the product never depends on this trial.
+[workspace]
+
+[package]
+name = "bacnet-trial"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
+
+[dependencies]
+# rusty-bacnet, at exactly the version the trial is about.
+bacnet-client = "=0.16.0"
+bacnet-encoding = "=0.16.0"
+bacnet-network = "=0.16.0"
+bacnet-npdu = "=0.16.0"
+bacnet-objects = "=0.16.0"
+bacnet-server = "=0.16.0"
+bacnet-services = "=0.16.0"
+bacnet-transport = "=0.16.0"
+bacnet-types = "=0.16.0"
+bytes = "1"
+clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }
+memory-stats = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "sync", "time"] }

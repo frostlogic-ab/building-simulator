@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
-import type { CoreAddress } from '../preload/api'
-import { builtCore, CoreProcess } from './core-process'
+import type { BmsAddress, CoreAddress } from '../preload/api'
+import { BmsProcess, BmsProject } from './bms-process'
+import { builtProgram, CoreProcess } from './core-process'
 import { keepOnAppPage } from './navigation'
 import { connectWithoutOrigin } from './without-origin'
 
@@ -13,35 +15,52 @@ function appPageUrl(): string {
   return pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 }
 
+const root = join(import.meta.dirname, '../../..')
+/** Until the app can open buildings. */
+const buildingFolder = process.env['BSIM_BUILDING'] ?? join(root, 'buildings/one-room')
+
 function createCore(): CoreProcess {
-  const root = join(import.meta.dirname, '../../..')
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
-  // Until the app can open buildings. The equipment folders are separated as in `PATH`.
-  const building = process.env['BSIM_BUILDING'] ?? join(root, 'buildings/one-room')
+  // The folders are separated as in `PATH`.
   const equipment = (process.env['BSIM_EQUIPMENT'] ?? '').split(delimiter).filter(Boolean)
-  return new CoreProcess(builtCore(root), [
-    building,
+  return new CoreProcess(builtProgram(root, 'bsim-core'), [
+    buildingFolder,
     ...equipment.flatMap((folder) => ['--equipment', folder]),
     ...(modbusPort ? ['--modbus-port', modbusPort] : []),
   ])
 }
 
-/** Tells the user why the core did not start. The page only learns that it did not. */
-async function addressOrNull(address: Promise<CoreAddress>): Promise<CoreAddress | null> {
+/** Starts the BMS with the building that runs now. */
+async function runBms(bmsProject: BmsProject): Promise<BmsAddress> {
+  const { time, devices } = await core.forBms(bmsProject.devices())
+  const address = await bms.startWith(bmsProject.at(devices), time)
+  // Without the building it would go on with the clock of the computer, and find every device silent.
+  void core.ended.then(() => bms.stop())
+  return address
+}
+
+/**
+ * Tells the user why a program did not start. `message` says which one. The page only learns that it
+ * did not.
+ */
+async function addressOrNull(
+  address: Promise<CoreAddress>,
+  message: string,
+): Promise<CoreAddress | null> {
   try {
     return await address
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    console.error('The core did not start:', detail)
-    const [window] = BrowserWindow.getAllWindows()
-    // Without a window the app is about to close.
-    if (window) {
-      const message = 'The building could not start'
-      void dialog.showMessageBox(window, { type: 'error', message, detail })
-    }
+    showProblem(message, error instanceof Error ? error.message : String(error))
     return null
   }
+}
+
+function showProblem(message: string, detail: string): void {
+  console.error(`${message}:`, detail)
+  const [window] = BrowserWindow.getAllWindows()
+  // Without a window the app is about to close.
+  if (window) void dialog.showMessageBox(window, { type: 'error', message, detail })
 }
 
 async function createWindow(appPage: string): Promise<void> {
@@ -63,11 +82,33 @@ async function createWindow(appPage: string): Promise<void> {
 
 const appPage = appPageUrl()
 const core = createCore()
+// It has a port before it has read all of its files, so it can still find a problem in them then.
+const bms = new BmsProcess(builtProgram(root, 'bsim-bms'), (reason) => {
+  // The page says so when the building is gone.
+  if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
+})
+const bmsFolder = join(buildingFolder, 'bms')
+/** Not every building has a BMS. */
+const bmsProject = existsSync(bmsFolder) ? new BmsProject(bmsFolder) : undefined
+/** The building that the page has asked for last. The BMS waits for it. */
+let building: Promise<CoreAddress | null> = Promise.resolve(null)
 
 keepOnAppPage(app, appPage)
 
-ipcMain.handle('core:start', () => addressOrNull(core.start()))
-ipcMain.handle('core:restart', () => addressOrNull(core.restart()))
+ipcMain.handle('core:start', () => {
+  building = addressOrNull(core.start(), 'The building could not start')
+  return building
+})
+ipcMain.handle('core:restart', () => {
+  const restarted = bms.stop().then(() => core.restart())
+  building = addressOrNull(restarted, 'The building could not start')
+  return building
+})
+ipcMain.handle('bms:start', async () => {
+  if (!bmsProject) return 'absent'
+  return (await building) ? addressOrNull(runBms(bmsProject), 'The BMS could not start') : null
+})
+ipcMain.handle('bms:stop', () => bms.stop())
 ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) => {
   if (typeof equipment !== 'string' || typeof fingerprint !== 'string') return
   core.allowProgram(equipment, fingerprint)
@@ -78,17 +119,21 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', (event) => {
-  if (!core.isRunning) return
+  if (!core.isRunning && !bms.isRunning) return
   event.preventDefault()
-  void core.stop().then(() => {
+  void Promise.all([bms.stop(), core.stop()]).then(() => {
     app.quit()
   })
+})
+
+app.on('quit', () => {
+  bmsProject?.removeCopy()
 })
 
 app
   .whenReady()
   .then(() => {
-    connectWithoutOrigin(session.defaultSession, (port) => port === core.port)
+    connectWithoutOrigin(session.defaultSession, (port) => port === core.port || port === bms.port)
     return createWindow(appPage)
   })
   .catch((error: unknown) => {

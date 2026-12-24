@@ -47,8 +47,8 @@ const groups = {
     { name: 'App types', command: 'npm run typecheck', cwd: app },
     { name: 'App unit tests', command: 'npm test', cwd: app },
     { name: 'App build', command: 'npm run build', cwd: app },
-    // The end-to-end tests start it.
-    { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
+    // The end-to-end tests start both.
+    { name: 'Core and BMS build', command: 'cargo build -p bsim-core -p bsim-bms', cwd: root },
     {
       name: 'App end-to-end tests',
       command: 'npx playwright test',

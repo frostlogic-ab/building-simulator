@@ -5,6 +5,9 @@ export interface CoreAddress {
   readonly key: string
 }
 
+/** Where the page reaches the BMS, in the same way. Its key is another one. */
+export type BmsAddress = CoreAddress
+
 /** What the page can reach outside its sandbox, as `window.buildingSimulator`. */
 export interface BuildingSimulatorApi {
   /** The operating system, for example `win32` or `darwin`. */
@@ -18,6 +21,14 @@ export interface BuildingSimulatorApi {
   readonly startCore: () => Promise<CoreAddress | null>
   /** Ends the core if it still runs, and starts a new one. The building begins from its start. */
   readonly restartCore: () => Promise<CoreAddress | null>
+  /**
+   * Starts the BMS for the building that was started last, unless it runs already. Gives `null` when
+   * it could not start, as `startCore` does, and `'absent'` when the building has no BMS. It ends
+   * with the building.
+   */
+  readonly startBms: () => Promise<BmsAddress | 'absent' | null>
+  /** Ends the BMS. The building goes on without it. */
+  readonly stopBms: () => Promise<void>
   /**
    * Lets the program of a piece of equipment start, and remembers that. Call it only when the user
    * has said so. `fingerprint` tells which program they were shown.
