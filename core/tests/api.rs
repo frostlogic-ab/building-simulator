@@ -591,6 +591,26 @@ fn a_client_gets_the_air_and_the_water_in_every_duct_pipe_and_part() {
 }
 
 #[test]
+fn a_client_gets_the_true_temperature_of_a_room_that_nothing_measures() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/office");
+    let office = file::load(&folder, &library()).unwrap_or_else(|wrong| panic!("{wrong:#?}"));
+    let core = Core::serve(Simulation::start(office), Mode::Paused);
+    let mut client = core.client();
+    let model = client.next_of(&["model"]);
+    assert_eq!(model["stairs"].as_array().map(Vec::len), Some(1));
+    let first = client.state();
+    for room in model["rooms"].as_array().expect("a list") {
+        let id = room["id"].as_str().expect("an id");
+        let celsius = first["room_temperatures"][id].as_f64();
+        let celsius = celsius.unwrap_or_else(|| panic!("{id} has no temperature"));
+        assert!((0.0..40.0).contains(&celsius), "{id}: {celsius} °C");
+    }
+
+    // They are sent again only when one of them has changed.
+    assert!(client.state().get("room_temperatures").is_none());
+}
+
+#[test]
 fn a_change_of_the_building_does_not_change_what_has_passed() {
     let mut clock = Simulation::start(building());
     run(&mut clock, Duration::from_secs(3600));
