@@ -1,4 +1,4 @@
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -9,10 +9,13 @@ use bsim_core::api::{Key, Server};
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::model::Building;
 use bsim_core::points::{PointId, Points};
+use bsim_core::protocols::modbus::{self, Modbus};
+use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv};
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
 use bsim_core::{equipment, model};
-use clap::{Parser, Subcommand, value_parser};
+use clap::{Parser, Subcommand, ValueEnum, value_parser};
+use serde::Serialize;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -47,13 +50,40 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         out: PathBuf,
     },
+    /// Print how to reach each device and its points over the network
+    Addresses {
+        folder: PathBuf,
+        #[arg(long, value_enum, default_value_t = Format::Csv)]
+        format: Format,
+        /// Write a CSV and a JSON file for each device to this folder instead
+        #[arg(long, value_name = "FOLDER", conflicts_with = "format")]
+        out: Option<PathBuf>,
+        /// The Modbus TCP port of the first device. The others follow
+        #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT, value_parser = value_parser!(u16).range(1..))]
+        modbus_port: u16,
+    },
     /// Run a building in real time for an app that connects to it
     ///
     /// The first line on standard input is the key that the app connects with: at
     /// least 32 letters, digits, "-" and "_", made anew for each start. The first
     /// line on standard output is the port to connect to on 127.0.0.1. The run
     /// ends when standard input is closed, which also happens when the app is gone.
-    Serve { folder: PathBuf },
+    ///
+    /// Each device also has an address of its own on the network, for any program.
+    /// The next lines on standard output say where, one for each device.
+    Serve {
+        folder: PathBuf,
+        /// The Modbus TCP port of the first device. The others follow. With 0,
+        /// each gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT)]
+        modbus_port: u16,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Csv,
+    Json,
 }
 
 fn main() -> ExitCode {
@@ -67,7 +97,16 @@ fn main() -> ExitCode {
             out,
             ..
         } => run(&folder, days, record, interval, &out),
-        Command::Serve { folder } => serve(&folder),
+        Command::Addresses {
+            folder,
+            format,
+            out,
+            modbus_port,
+        } => addresses(&folder, format, out.as_deref(), modbus_port),
+        Command::Serve {
+            folder,
+            modbus_port,
+        } => serve(&folder, modbus_port),
     }
 }
 
@@ -159,7 +198,40 @@ fn write_run(
     file.flush()
 }
 
-fn serve(folder: &Path) -> ExitCode {
+fn addresses(folder: &Path, format: Format, out: Option<&Path>, modbus_port: u16) -> ExitCode {
+    let Some(building) = load(folder) else {
+        return ExitCode::FAILURE;
+    };
+    let devices = Device::all(Simulation::start(building).simulated());
+    let lists = Modbus::new(modbus_port).address_lists(&devices);
+    let written = match (out, format) {
+        (Some(out), _) => write_address_files(&lists, out),
+        (None, Format::Csv) => write_csv(&lists, io::stdout().lock()),
+        (None, Format::Json) => write_json(&lists, io::stdout().lock()),
+    };
+    if let Err(error) = written {
+        eprintln!("cannot write the addresses: {error}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    for list in lists {
+        let file = |ending| File::create(folder.join(format!("{}.{ending}", list.device)));
+        write_csv([list], file("csv")?)?;
+        write_json(list, file("json")?)?;
+    }
+    Ok(())
+}
+
+fn write_json(addresses: &(impl Serialize + ?Sized), mut out: impl Write) -> io::Result<()> {
+    serde_json::to_writer_pretty(&mut out, addresses)?;
+    writeln!(out)
+}
+
+fn serve(folder: &Path, modbus_port: u16) -> ExitCode {
     let Some(building) = load(folder) else {
         return ExitCode::FAILURE;
     };
@@ -172,6 +244,14 @@ fn serve(folder: &Path) -> ExitCode {
     };
     let mut clock = Simulation::start(building);
     let control = clock.control();
+    let modbus = Modbus::new(modbus_port);
+    let devices = match Servers::start(&[&modbus], clock.simulated(), control.clone()) {
+        Ok(devices) => devices,
+        Err(problem) => {
+            eprintln!("{problem}. Use --modbus-port to choose other ports");
+            return ExitCode::FAILURE;
+        }
+    };
     let server = match Server::start(control.clone(), key) {
         Ok(server) => server,
         Err(error) => {
@@ -180,6 +260,17 @@ fn serve(folder: &Path) -> ExitCode {
         }
     };
     println!("{}", server.port());
+    for list in devices.address_lists() {
+        let AddressList {
+            device,
+            protocol,
+            host,
+            port,
+            ..
+        } = list;
+        // An app that only wanted the first line may not listen any more.
+        let _ = writeln!(io::stdout(), "{device} {protocol} {host}:{port}");
+    }
 
     control.set_mode(Mode::Live);
     thread::spawn(move || {

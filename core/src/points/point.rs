@@ -89,12 +89,17 @@ impl Point {
         }
     }
 
-    /// A write by anyone, to follow in Auto.
-    pub fn write(&mut self, value: Value) -> Outcome {
+    /// Whether anyone may write this value.
+    pub fn check_write(&self, value: Value) -> Result<(), Refused> {
         if self.spec.access() != Some(Access::ReadWrite) {
             return Err(Refused::ReadOnly);
         }
-        self.check(value)?;
+        self.check(value)
+    }
+
+    /// A write by anyone, to follow in Auto.
+    pub fn write(&mut self, value: Value) -> Outcome {
+        self.check_write(value)?;
         let orders = self.orders.as_mut().ok_or(Refused::ReadOnly)?;
         let old = mem::replace(&mut orders.auto, value);
         Ok(changed(Change::Write, old, value))

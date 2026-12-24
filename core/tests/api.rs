@@ -532,6 +532,8 @@ impl Serve {
         let mut child = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
             .arg("serve")
             .arg(one_room())
+            // Another building may run on this computer.
+            .args(["--modbus-port", "0"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
