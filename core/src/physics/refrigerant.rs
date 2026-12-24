@@ -88,7 +88,7 @@ pub type Branch = network::Branch<Part>;
 pub enum Part {
     Compressor(Compressor),
     ExpansionValve(ExpansionValve),
-    HeatExchanger(HeatExchanger),
+    HeatExchanger(Box<HeatExchanger>),
     Receiver(Receiver),
     Pipe(Pipe),
 }

@@ -55,15 +55,15 @@ REFRIGERANTS = {
     },
 }
 
-ROW_STEP = 0.06
+ROW_STEP = 0.05
 """Between two rows, in the natural logarithm of the pressure."""
 
-ROW_RATIO = 0.6
+ROW_RATIO = 0.7
 """Around the critical pressure, each row is this much closer to it than the one before."""
 
-CLOSEST_ROW = 1e-4
+CLOSEST_ROW = 1e-6
 
-LIQUID_COLUMNS = 14
+LIQUID_COLUMNS = 20
 GAS_COLUMNS = 32
 
 COLUMN_POWER = 1.7
@@ -129,13 +129,14 @@ class Fluid:
 def rows(critical, lowest, highest):
     """The pressures of the table, lowest first."""
     around = {0.0}
-    distance = ROW_STEP
+    # Here the rows that come closer and closer are ROW_STEP from each other.
+    first_distance = distance = ROW_STEP / (1 - ROW_RATIO)
     while distance > CLOSEST_ROW:
         around |= {distance, -distance}
         distance *= ROW_RATIO
     logarithms = {math.log(critical) + it for it in around}
     for direction in (-1, 1):
-        at = math.log(critical) + direction * ROW_STEP
+        at = math.log(critical) + direction * first_distance
         end = math.log(lowest if direction < 0 else highest)
         count = max(1, math.ceil(abs(end - at) / ROW_STEP))
         logarithms |= {at + (end - at) * index / count for index in range(1, count + 1)}
