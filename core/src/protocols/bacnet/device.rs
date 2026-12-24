@@ -34,6 +34,10 @@ const VENDOR: u16 = 0;
 /// The programs that wait for its notices live there too.
 const LOOK: Duration = Duration::from_millis(100);
 
+/// After so many looks, it is about every point again. The library waits for a while with a client
+/// that did not take a notice, and does not come back to it by itself.
+const LOOKS: usize = 100;
+
 /// The server of one device.
 pub struct Server {
     device: Device,
@@ -148,9 +152,11 @@ async fn notify(
     objects: Vec<(ObjectIdentifier, ValueKind)>,
 ) {
     let mut told: Vec<Option<Shown>> = vec![None; objects.len()];
+    let mut looks = 0;
     loop {
         time::sleep(LOOK).await;
-        if server.cov_counters().subscriptions_active == 0 {
+        looks = (looks + 1) % LOOKS;
+        if looks == 0 || server.cov_counters().subscriptions_active == 0 {
             // Something can change between the request and the first look, so that look is about
             // every point.
             told = vec![None; objects.len()];

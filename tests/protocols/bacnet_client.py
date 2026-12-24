@@ -76,10 +76,15 @@ async def write(app, address, one, value, priority=None):
 
 
 async def notices(app, address, one):
-    """The values that the device tells of by itself: the first, and one for each large change."""
+    """The values that the device tells of by itself: the first, and one for each large change.
+
+    bacpypes3 0.2.2 knows its own request only after the answer to it. The first notice can come
+    before that. It then refuses a notice that must be confirmed, and the device waits for a while
+    before it sends another. So these are not confirmed, and the first can be missing.
+    """
     told = []
     await app.write_property(address, one, "cov-increment", Real(1.0))
-    async with app.change_of_value(address, one, lifetime=60) as subscription:
+    async with app.change_of_value(address, one, None, False, 60) as subscription:
 
         async def listen():
             while True:
