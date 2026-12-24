@@ -124,6 +124,14 @@ export type Change =
   /** The protection let go of an actuator. */
   | 'protection-ended'
 
+/** What someone has chosen for an option. */
+export type Chosen =
+  /** How many people. */
+  | number
+  /** A text, or the id of a choice or of a year of weather. */
+  | string
+  | Hours
+
 /** What a client sends: one command. */
 export type ClientMessage = {
   /** Chosen by the client. The answer has the same one. */
@@ -315,6 +323,38 @@ export type Command =
     type: 'save-moment'
     /** The complete path. */
     file: string
+  }
+  /**
+   * Asks which templates there are: complete buildings that can be copied. The answer is
+   * `templates`.
+   */
+  | {
+    type: 'list-templates'
+  }
+  /**
+   * Makes a building of its own from a template. It is not opened, because another
+   * building is another run. The answer is `template-copied`.
+   */
+  | {
+    type: 'copy-template'
+    /** The `id` in the list. */
+    template: Id
+    /** The complete path of the folder for the building, which must be new or empty. */
+    folder: string
+    /**
+     * What was chosen, by the ids of the options. One that is not here keeps its
+     * default.
+     */
+    options: Record<string, Chosen>
+  }
+  /**
+   * Saves the building as a template of your own, with the state of the run now. A copy
+   * goes on from there. The setup of the BMS is as it is in the folder of the building.
+   */
+  | {
+    type: 'save-as-template'
+    /** What it is called in the list. There must be no such template yet. */
+    name: string
   }
   /**
    * Starts the program of a piece of equipment, and ends it first if it still runs.
@@ -1155,6 +1195,29 @@ export type ServerMessage =
      */
     samples: Sample[]
   }
+  /**
+   * The templates that the command with this id asked for: those of the program, and then
+   * your own.
+   */
+  | {
+    type: 'templates'
+    id: number
+    templates: TemplateInfo[]
+    /** What is wrong with templates that are not in the list. */
+    problems: string[]
+  }
+  /** The building that the command with this id made. */
+  | {
+    type: 'template-copied'
+    id: number
+    /** The complete path of its folder. */
+    folder: string
+    /**
+     * The complete path of the saved moment to open it from. `null` when it has none,
+     * and begins at its start.
+     */
+    moment: string | null
+  }
 
 /** What keeps the sun out of a window. */
 export type Shading = {
@@ -1302,6 +1365,60 @@ export type Table =
   | 'input'
   /** Holding registers, which can be read and written. */
   | 'holding'
+
+export type TemplateChoice = {
+  id: Id
+  name: string
+}
+
+/** A building that can be copied. */
+export type TemplateInfo = {
+  id: Id
+  name: string
+  description: string | null
+  version: number
+  /** The complete path of a picture of it. */
+  picture: string | null
+  /** Whether it is one of your own. The others come with the program. */
+  is_own: boolean
+  /** What can be chosen for a copy, in the order to ask. */
+  options: TemplateOption[]
+}
+
+/** Something that can be chosen for a copy of a template. */
+export type TemplateOption = {
+  id: Id
+  name: string
+  description: string | null
+  kind: TemplateOptionKind
+}
+
+/** What can be chosen, and the default. */
+export type TemplateOptionKind =
+  /** Any text on one line. */
+  | {
+    type: 'text'
+    default: string
+  }
+  /** The id of one of these. */
+  | {
+    type: 'choice'
+    default: Id
+    choices: TemplateChoice[]
+  }
+  /** Hours that begin and end within these. */
+  | {
+    type: 'hours'
+    default: Hours
+    within: Hours
+  }
+  /** A whole number of people. */
+  | {
+    type: 'people'
+    default: number
+    min: number
+    max: number
+  }
 
 /** What a clock on the wall shows, from `00:00` to `24:00`. */
 export type TimeOfDay = string

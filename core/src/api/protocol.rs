@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -19,7 +19,9 @@ use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
+use crate::model::occupancy::Hours;
 use crate::model::room::{Position, Room, Stairs};
+use crate::model::template::{Chosen, OptionKind, Template};
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, Problem};
@@ -151,6 +153,27 @@ pub enum Command {
     SaveMoment {
         /// The complete path.
         file: String,
+    },
+    /// Asks which templates there are: complete buildings that can be copied. The answer is
+    /// `templates`.
+    ListTemplates,
+    /// Makes a building of its own from a template. It is not opened, because another
+    /// building is another run. The answer is `template-copied`.
+    CopyTemplate {
+        /// The `id` in the list.
+        template: Id,
+        /// The complete path of the folder for the building, which must be new or empty.
+        folder: String,
+        /// What was chosen, by the ids of the options. One that is not here keeps its
+        /// default.
+        #[serde(default)]
+        options: BTreeMap<Id, Chosen>,
+    },
+    /// Saves the building as a template of your own, with the state of the run now. A copy
+    /// goes on from there. The setup of the BMS is as it is in the folder of the building.
+    SaveAsTemplate {
+        /// What it is called in the list. There must be no such template yet.
+        name: String,
     },
     /// Starts the program of a piece of equipment, and ends it first if it still runs.
     /// It is refused when no person has allowed that program. The local API cannot
@@ -306,6 +329,130 @@ pub enum ServerMessage {
         #[schemars(with = "Vec<Sample>")]
         samples: Vec<Json>,
     },
+    /// The templates that the command with this id asked for: those of the program, and then
+    /// your own.
+    Templates {
+        id: u32,
+        templates: Vec<TemplateInfo>,
+        /// What is wrong with templates that are not in the list.
+        problems: Vec<String>,
+    },
+    /// The building that the command with this id made.
+    TemplateCopied {
+        id: u32,
+        /// The complete path of its folder.
+        folder: String,
+        /// The complete path of the saved moment to open it from. `null` when it has none,
+        /// and begins at its start.
+        moment: Option<String>,
+    },
+}
+
+/// A building that can be copied.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct TemplateInfo {
+    pub id: Id,
+    pub name: String,
+    pub description: Option<String>,
+    pub version: u32,
+    /// The complete path of a picture of it.
+    pub picture: Option<String>,
+    /// Whether it is one of your own. The others come with the program.
+    pub is_own: bool,
+    /// What can be chosen for a copy, in the order to ask.
+    pub options: Vec<TemplateOption>,
+}
+
+/// Something that can be chosen for a copy of a template.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct TemplateOption {
+    pub id: Id,
+    pub name: String,
+    pub description: Option<String>,
+    pub kind: TemplateOptionKind,
+}
+
+/// What can be chosen, and the default.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum TemplateOptionKind {
+    /// Any text on one line.
+    Text { default: String },
+    /// The id of one of these.
+    Choice {
+        default: Id,
+        choices: Vec<TemplateChoice>,
+    },
+    /// Hours that begin and end within these.
+    Hours { default: Hours, within: Hours },
+    /// A whole number of people.
+    People { default: u32, min: u32, max: u32 },
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct TemplateChoice {
+    pub id: Id,
+    pub name: String,
+}
+
+impl TemplateInfo {
+    pub(super) fn new(template: &Template, is_own: bool) -> Self {
+        let options = template.options().iter().map(|it| TemplateOption {
+            id: it.id.clone(),
+            name: it.name.clone(),
+            description: it.description.clone(),
+            kind: (&it.kind).into(),
+        });
+        let picture = template.picture();
+        Self {
+            id: template.id().clone(),
+            name: template.name().to_owned(),
+            description: template.description().map(ToOwned::to_owned),
+            version: template.version(),
+            picture: picture.map(|it| it.to_string_lossy().into_owned()),
+            is_own,
+            options: options.collect(),
+        }
+    }
+}
+
+impl From<&OptionKind> for TemplateOptionKind {
+    fn from(kind: &OptionKind) -> Self {
+        match kind {
+            OptionKind::Text { default, .. } => Self::Text {
+                default: default.clone(),
+            },
+            OptionKind::Choice { default, choices } => {
+                let choices = choices.iter().map(|it| TemplateChoice {
+                    id: it.id.clone(),
+                    name: it.name.clone(),
+                });
+                Self::Choice {
+                    default: default.clone(),
+                    choices: choices.collect(),
+                }
+            }
+            OptionKind::Hours {
+                default, within, ..
+            } => Self::Hours {
+                default: *default,
+                within: *within,
+            },
+            &OptionKind::People {
+                default, min, max, ..
+            } => Self::People { default, min, max },
+            OptionKind::Weather { default, .. } => {
+                let choices = weather::years().iter().map(|(id, it)| TemplateChoice {
+                    id: id.clone(),
+                    name: format!("{}, {}", it.place(), it.first_day().year()),
+                });
+                Self::Choice {
+                    default: default.clone(),
+                    choices: choices.collect(),
+                }
+            }
+        }
+    }
 }
 
 /// The building, and the points of its devices.
