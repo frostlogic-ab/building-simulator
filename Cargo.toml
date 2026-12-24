@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["core", "bms", "local-api"]
+# Trials are workspaces of their own.
+exclude = ["trials"]
 # Trials are workspaces of their own, so that the product never depends on what they try out.
 exclude = ["trials"]
 

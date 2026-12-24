@@ -1,6 +1,7 @@
 # Rust build output
 /target/
 /trials/*/target/
+/trials/*/target/
 # Written by the BACnet trial
 /trials/bacnet/results/
 
