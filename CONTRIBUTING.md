@@ -280,7 +280,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 `src/main/bms-process.ts` starts `bsim-bms run --follow --api` for the core that runs, and stops it with that core. The page can also stop it and start it again. It gets a port and a key of its own, and connects in `src/renderer/ui/bms/connection.ts`.
 
 - **The screens show what the BMS knows, never the truth.** They read `BmsFeed` in `src/renderer/ui/bms/feed.ts` and nothing else. The linter refuses an import of the state of the core in that folder, and `tests/unit/bms.test.ts` follows the imports of the imports.
-- **`known` stays when the BMS stops.** Mark it as old wherever it is shown: `status` is then not `running`.
+- **`known` stays when the BMS stops,** and so do the trends that were read, in `feed.trend`. Mark them as old wherever they are shown: `status` is then not `running`.
 - **A change of the schedule is written to `control.json`** in `buildings/one-room/bms`, also under `npm run dev`. Do not commit it by accident.
 - **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. The end-to-end tests therefore change nothing in the repository.
 
