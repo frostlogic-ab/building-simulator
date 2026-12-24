@@ -24,7 +24,7 @@ use crate::physics::network::Network;
 
 /// A flow below this carries no heat, in kg/s. It is what rounding leaves in a
 /// branch where nothing flows, and less than 0.001 W.
-const NOTHING: f64 = 1e-9;
+pub const NOTHING: f64 = 1e-9;
 /// Water that flows slower than this stands still, in kg/s: about 3 l in a year.
 const STILL: f64 = 1e-7;
 

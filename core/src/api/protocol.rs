@@ -19,6 +19,8 @@ use crate::model::equipment::Equipment;
 use crate::model::room::Room;
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::{Building, Id};
+use crate::physics::media::{AIR_DENSITY, WATER_DENSITY};
+use crate::physics::network::Passing;
 use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
 use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
 
@@ -173,6 +175,14 @@ pub struct State {
     /// The points with a value that changed, each with all its values. The first
     /// state has every point.
     pub points: BTreeMap<PointId, PointValues>,
+    /// The air and the water in every duct and pipe, and in every way through a part
+    /// of the equipment. Only what changed is here, and it is left out when nothing
+    /// did. The first state has all of them, and so has one with changes of the model.
+    ///
+    /// A duct or a pipe has the id of its connection. A way through a part is named
+    /// by the equipment, the part and the path, for example `ahu-1/coil/water`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flows: Option<BTreeMap<String, Flow>>,
     /// All refrigerant circuits, if anything in them changed. It is left out when
     /// nothing did, and when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -180,6 +190,18 @@ pub struct State {
     /// What was added to the activity list, the oldest first. The first state has
     /// the whole list.
     pub activity: Vec<ActivityEntry>,
+}
+
+/// The air or the water that passes a duct, a pipe or a part, for the 3D view. It is
+/// what is true. The network sees only what sensors measure.
+#[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Flow {
+    /// l/s in the normal direction. Below zero, it goes the other way.
+    pub flow: f64,
+    /// °C where it starts in the normal direction.
+    pub start: f64,
+    /// °C where it ends in the normal direction.
+    pub end: f64,
 }
 
 /// What is true in a refrigerant circuit, for the diagram and the 3D view. The network
@@ -346,6 +368,25 @@ impl Model {
             connections: changed(&self.connections, &old.connections),
             points: changed(&self.points, &old.points),
         }
+    }
+}
+
+impl Flow {
+    /// `density` is in kg/m³.
+    fn new(Passing { flow, start, end }: Passing, density: f64) -> Self {
+        Self {
+            flow: flow / density * 1000.0,
+            start,
+            end,
+        }
+    }
+
+    pub fn of_air(passing: Passing) -> Self {
+        Self::new(passing, AIR_DENSITY)
+    }
+
+    pub fn of_water(passing: Passing) -> Self {
+        Self::new(passing, WATER_DENSITY)
     }
 }
 

@@ -30,11 +30,11 @@ pub use pipe::Pipe;
 
 use super::balance::{HeatReport, Side};
 use super::media::{WATER_DENSITY, Water};
-use super::network::{self, Network};
+use super::network::{self, Network, Passing};
 use crate::model::Building;
 use crate::model::connection::{Connection, End, Medium};
 use crate::model::values::Value;
-use heat::Heat;
+use heat::{Heat, NOTHING};
 
 /// A flow of 1 l/s, in kg/s.
 pub const LITRE_PER_SECOND: f64 = WATER_DENSITY / 1000.0;
@@ -158,6 +158,24 @@ impl WaterNetwork {
     /// The flow in one branch, in kg/s.
     pub fn flow(&self, id: &BranchId) -> Option<f64> {
         self.network.flow(id)
+    }
+
+    /// What passed through every branch in the last step. The temperatures are those
+    /// of the water in the branch, also where it stands still.
+    pub fn passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
+        let ends = self.network.solver().ends().iter();
+        self.flows().zip(ends).map(|((branch, flow), (from, to))| {
+            let flow = if flow.abs() < NOTHING { 0.0 } else { flow };
+            let is_still = flow == 0.0;
+            let (start, end) = match &branch.part {
+                Part::Pipe(it) => (it.temperature_at(false), it.temperature_at(true)),
+                Part::Exchanger(it) if is_still => (it.leaving, it.leaving),
+                // It holds next to no water, so nothing has reached the other side.
+                Part::Valve(_) if is_still => (self.temperature(*from), self.temperature(*from)),
+                _ => (self.temperature(*from), self.temperature(*to)),
+            };
+            (&branch.id, Passing { flow, start, end })
+        })
     }
 
     /// The pressure in a junction, in Pa above the air outside the pipes. Without an
