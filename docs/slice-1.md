@@ -47,7 +47,7 @@ On a computer with a graphics card every point passes. On GitHub's computers, wh
 
 Spec section 12 has a table of what happens when you switch things off. It is without the BMS, which would stop the unit at night. For each row:
 
-1. Start the app anew, so that it is Monday 00:00 and −10 °C outdoors.
+1. Start the app anew, so that it is Monday 00:00 and −10 °C outdoors. When you close it after a row, choose not to save.
 2. Open **BMS** and turn **BMS running** off. Go back to **Building**.
 3. In the panel on the right, turn **Air handling unit** on. The BMS had stopped it for the night.
 4. Do what the row says. For the wheel, choose **Air handling unit** under **Look at**. Its panel has **Heat recovery wheel**.

@@ -85,7 +85,10 @@ export class Building {
   /** Starts at the simulated time `start`, with the BMS in step. It stands still there. */
   static async start(start: string): Promise<Building> {
     const folder = join(temporaryFolder(), 'one-room')
-    cpSync(oneRoom, folder, { recursive: true, filter: (path) => !path.includes('trends.sqlite') })
+    cpSync(oneRoom, folder, {
+      recursive: true,
+      filter: (path) => !path.includes(join('bms', 'data')),
+    })
     const file = join(folder, 'building.json')
     const building = JSON.parse(readFileSync(file, 'utf8')) as object
     writeFileSync(file, JSON.stringify({ ...building, start }))
