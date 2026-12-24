@@ -269,7 +269,7 @@ fn the_wheel_follows_the_reference_at_part_speed() {
         .collect();
     assert_eq!(speeds.len(), 7);
     for (speed, expected) in speeds {
-        assert_near(after_wheel(|unit| unit.wheel_speed = speed), expected, 0.6);
+        assert_near(after_wheel(|unit| unit.wheel_speed = speed), expected, 0.2);
     }
 }
 

@@ -25,11 +25,12 @@ const LAYERS: usize = 40;
 /// the matrix has to carry it. The rest is between air and matrix.
 ///
 /// Together with [`SPEED_EXPONENT`] it gives the efficiency at part speed of the
-/// wheel in the Modelica reference (`validation/reference/wheel-stop.csv`).
-const CARRYING_SHARE: f64 = 0.2;
+/// wheel in the Modelica reference (`validation/reference/wheel-stop.csv`), within
+/// 0.5 points at each of its speeds.
+const CARRYING_SHARE: f64 = 0.18;
 
 /// Slower turning carries less heat: speed to this power.
-const SPEED_EXPONENT: f64 = 1.5;
+const SPEED_EXPONENT: f64 = 1.6;
 
 /// The heat capacity of the matrix, in seconds of the air flow that the wheel is
 /// built for. Assumption: about 4 kg of aluminium for 150 l/s.
@@ -142,8 +143,13 @@ impl Wheel {
             second_capacity: self.capacity,
         };
         let (outdoor_stream, extract_stream) = (stream(outdoor), stream(extract));
-        let (supply, exhaust) =
-            counterflow::step(&mut self.layers, body, outdoor_stream, extract_stream);
+        let (supply, exhaust) = counterflow::step(
+            &mut self.layers,
+            STEP.as_secs_f64(),
+            body,
+            outdoor_stream,
+            extract_stream,
+        );
         let supply = Air {
             temperature: supply,
             ..outdoor
