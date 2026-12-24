@@ -5,6 +5,7 @@ import type {
   Model,
   PointId,
   PointValues,
+  Priorities,
   Program,
   ServerMessage,
   State,
@@ -30,10 +31,15 @@ export interface OwnProgram extends Omit<Program, 'new_output' | 'new_messages'>
 /** The whole building at one moment. It never changes: the next moment is a new one. */
 export interface Building extends Omit<
   State,
-  'model' | 'points' | 'flows' | 'room_temperatures' | 'activity' | 'programs'
+  'model' | 'points' | 'priorities' | 'flows' | 'room_temperatures' | 'activity' | 'programs'
 > {
   readonly model: Model
   readonly points: ReadonlyMap<PointId, PointValues>
+  /**
+   * What is asked of the points that the network may write, by priority. It is empty in a recording,
+   * which does not have it.
+   */
+  readonly priorities: ReadonlyMap<PointId, Priorities>
   /**
    * What truly passes each duct, pipe and part. A duct or a pipe has the id of its connection, and
    * a part is, for example, `ahu-1/coil/water`.
@@ -53,6 +59,7 @@ export function firstMoment(model: Model, message: StateMessage): Building {
       ...message,
       model,
       points: new Map(),
+      priorities: new Map(),
       flows: new Map(),
       roomTemperatures: new Map(),
       activity: [],
@@ -68,6 +75,7 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     type,
     model: changes,
     points: changed,
+    priorities,
     flows,
     room_temperatures: temperatures,
     activity: added,
@@ -79,12 +87,18 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     const left = new Set(changes.points.map(({ id }) => id))
     for (const id of points.keys()) if (!left.has(id)) points.delete(id)
   }
-  // With a change of the model come all flows, so that none of a duct that is gone stays.
+  // With a change of the model come all flows and priorities, so that none of a duct that
+  // is gone stays.
   const flowsBefore = changes ? [] : before.flows
+  const prioritiesBefore = changes ? [] : before.priorities
   return {
     ...now,
     model: changes ? { ...before.model, ...changes } : before.model,
     points,
+    priorities:
+      priorities || changes
+        ? new Map([...prioritiesBefore, ...Object.entries(priorities ?? {})])
+        : before.priorities,
     flows:
       flows || changes ? new Map([...flowsBefore, ...Object.entries(flows ?? {})]) : before.flows,
     roomTemperatures: temperatures
@@ -96,15 +110,25 @@ export function nextMoment(before: Building, message: StateMessage): Building {
 }
 
 /**
- * Names the BMS in the activity list. The core cannot tell it from other programs: it knows each of
- * them by its address. `bms` has the addresses of the BMS.
+ * Names the BMS wherever it says who wrote. The core cannot tell it from other programs: it knows
+ * each of them by its address. `bms` has the addresses of the BMS. It is the same building when the
+ * BMS is nowhere in it.
  */
-export function withBms(
-  activity: readonly ActivityEntry[],
-  bms: ReadonlySet<string>,
-): readonly ActivityEntry[] {
-  if (!activity.some(({ who }) => bms.has(who))) return activity
-  return activity.map((entry) => (bms.has(entry.who) ? { ...entry, who: 'BMS' } : entry))
+export function withBms(building: Building, bms: ReadonlySet<string>): Building {
+  const isBms = ({ who }: { readonly who: string }) => bms.has(who)
+  const named = <Item extends { readonly who: string }>(items: readonly Item[]): Item[] =>
+    items.map((it) => (isBms(it) ? { ...it, who: 'BMS' } : it))
+  const { activity, priorities } = building
+  const inActivity = activity.some(isBms)
+  const inPriorities = [...priorities.values()].some(({ written }) => written.some(isBms))
+  if (!inActivity && !inPriorities) return building
+  return {
+    ...building,
+    activity: inActivity ? named(activity) : activity,
+    priorities: inPriorities
+      ? new Map([...priorities].map(([id, it]) => [id, { ...it, written: named(it.written) }]))
+      : priorities,
+  }
 }
 
 function withNews(

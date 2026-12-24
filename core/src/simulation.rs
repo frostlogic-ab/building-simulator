@@ -24,7 +24,10 @@ use crate::physics::balance::{Balanced, HeatReport};
 use crate::physics::network::{BranchId, Passing};
 use crate::physics::refrigerant::Circuit;
 use crate::physics::weather;
-use crate::points::{Change, Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What};
+use crate::points::{
+    Change, Kind, Orders, PointId, PointSpec, Points, Priority, Refused, Sender, TrendLogs,
+    Weakest, What,
+};
 use crate::random::Random;
 
 /// A building with everything that changes while it runs.
@@ -34,6 +37,8 @@ pub struct Simulation {
     building: Arc<Building>,
     /// Points come and go only together with a new building.
     points: Points,
+    /// What the devices remember of their points.
+    logs: TrendLogs,
     /// What moves in a step. `None` when the points are not the building's own.
     plant: Option<Plant>,
     /// The weather. It stands still without a plant.
@@ -68,7 +73,7 @@ enum Undo {
         /// What the change did.
         changes: Vec<BuildingChange>,
         /// The points that followed the change, with their values before it.
-        points: Vec<(PointId, Value)>,
+        points: Vec<(PointId, Weakest)>,
         /// What was asked of the points of removed equipment. The building does not
         /// say this, and the points are gone.
         orders: Vec<(PointId, Orders)>,
@@ -80,7 +85,7 @@ enum Undo {
 /// A change from outside.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Writes to a point as anyone on the network can.
+    /// Writes to a point as anyone on the network can, with the lowest priority.
     Write {
         who: Sender,
         point: PointId,
@@ -90,6 +95,19 @@ pub enum Command {
     WriteAll {
         who: Sender,
         values: Vec<(PointId, Value)>,
+    },
+    /// Writes to a point with a priority of BACnet. It stays until it is released.
+    WriteAt {
+        who: Sender,
+        point: PointId,
+        priority: Priority,
+        value: Value,
+    },
+    /// Takes back what was written with this priority, by anyone.
+    Release {
+        who: Sender,
+        point: PointId,
+        priority: Priority,
     },
     /// Puts an actuator in Hand.
     SetHand { point: PointId, value: Value },
@@ -237,6 +255,7 @@ impl Simulation {
             saved: Arc::clone(&building),
             building,
             points,
+            logs: TrendLogs::default(),
             plant,
             controllers,
             undo: Vec::new(),
@@ -260,6 +279,11 @@ impl Simulation {
 
     pub fn points(&self) -> &Points {
         &self.points
+    }
+
+    /// What each device remembers of its points.
+    pub fn trend_logs(&self) -> &TrendLogs {
+        &self.logs
     }
 
     /// The weather, and whether it is set by hand.
@@ -401,11 +425,45 @@ impl Simulation {
         let listed = self.points.activity().len();
         let opposite: Box<dyn FnOnce(Value) -> Command> = match command {
             Command::Write { who, point, value } => {
+                let commands = self.points.commands(&point);
+                let before = commands.and_then(|it| it.at(Priority::LOWEST));
                 self.points.write(now, who, &point, value)?;
                 if who != Sender::You {
                     return Ok(None);
                 }
-                Box::new(move |value| Command::Write { who, point, value })
+                Box::new(move |_| match before {
+                    Some(it) => Command::Write {
+                        who,
+                        point,
+                        value: it.value,
+                    },
+                    None => Command::Release {
+                        who,
+                        point,
+                        priority: Priority::LOWEST,
+                    },
+                })
+            }
+            // Only the network writes with a priority, and its writes are not yours. A release
+            // of yours is only the opposite of a write.
+            Command::WriteAt {
+                who,
+                point,
+                priority,
+                value,
+            } => {
+                self.check_reaches(who, &point.device)?;
+                self.points.write_at(now, who, &point, priority, value)?;
+                return Ok(None);
+            }
+            Command::Release {
+                who,
+                point,
+                priority,
+            } => {
+                self.check_reaches(who, &point.device)?;
+                self.points.release(now, who, &point, priority)?;
+                return Ok(None);
             }
             Command::SetHand { point, value } => {
                 let hand = self.points.hand(&point);
@@ -420,8 +478,8 @@ impl Simulation {
                 Box::new(move |value| Command::SetHand { point, value })
             }
             Command::WriteAll { who, values } => {
-                if values.iter().any(|(id, _)| self.is_silent(&id.device)) {
-                    return Err(Refused::Silent);
+                for (id, _) in &values {
+                    self.check_reaches(who, &id.device)?;
                 }
                 self.points.write_all(now, who, &values)?;
                 // Only the network writes like this, and its writes are not yours.
@@ -444,6 +502,16 @@ impl Simulation {
                 _ => None,
             },
         )
+    }
+
+    /// Whether `who` can reach the device. Only programs on the network can fail to.
+    fn check_reaches(&self, who: Sender, device: &Id) -> Result<(), Refused> {
+        let is_silent = matches!(who, Sender::Address(_)) && self.is_silent(device);
+        if is_silent {
+            Err(Refused::Silent)
+        } else {
+            Ok(())
+        }
     }
 
     /// Whether `point` is the temperature outdoors, which the weather decides.
@@ -560,11 +628,11 @@ impl Simulation {
                 };
                 // The setting was this already, but someone had written another
                 // value to the setpoint.
-                if changes.is_empty() && old != value {
+                if changes.is_empty() && old.value() != value {
                     changes.push(BuildingChange::Setting {
                         equipment: equipment.clone(),
                         setting: setting.clone(),
-                        old,
+                        old: old.value(),
                         new: value,
                     });
                 }
@@ -621,9 +689,9 @@ impl Simulation {
                 if self.plant.is_some() {
                     self.points.restore_orders(orders);
                 }
-                for (point, value) in points {
+                for (point, had) in points {
                     // It is gone if your own type of equipment has lost it since.
-                    let _ = self.points.follow_building(&point, value);
+                    let _ = self.points.put_back(&point, had);
                 }
                 for change in changes.into_iter().rev() {
                     self.points.list(now, change.reversed());
@@ -775,6 +843,9 @@ impl Simulated for Simulation {
     /// The physics and the equipment join here, in a fixed order: controllers,
     /// actuators, physics, sensors.
     fn step(&mut self, now: Moment, random: &mut Random) {
+        let programs = self.controllers.programs();
+        let is_silent = |device: &Id| programs.get(device).is_some_and(|it| !it.is_alive());
+        self.logs.take(now, self.points.readings(), is_silent);
         self.controllers.run(now, &mut self.points);
         self.points.move_actuators();
         if self.plant.is_some() {
