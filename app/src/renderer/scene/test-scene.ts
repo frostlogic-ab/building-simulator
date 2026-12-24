@@ -75,7 +75,20 @@ function wall(parts: Parts, side: 'north' | 'south', windows: readonly [number, 
   const piece = (from: number, to: number, low: number, high: number) => {
     const middle = [(from + to) / 2, (low + high) / 2] as const
     const [w, h] = [to - from, high - low]
-    parts.add('wall', box(w, h, 0.04), [...middle, inner + outwards * 0.02])
+    // The plaster ends where the room does, and the brick goes on to the corner.
+    const [start, end] = [Math.max(from, ROOM.west), Math.min(to, ROOM.east)]
+    parts.add('wall', box(end - start, h, 0.04), [
+      (start + end) / 2,
+      middle[1],
+      inner + outwards * 0.02,
+    ])
+    for (const [corner, reach] of [
+      [from, start],
+      [end, to],
+    ] as const) {
+      const at = [(corner + reach) / 2, middle[1], inner + outwards * 0.02] as const
+      if (reach > corner) parts.add('brick', box(reach - corner, h, 0.04), at)
+    }
     const brick = box(w, h, WALL - 0.04)
     parts.add('brick', brick, [...middle, inner + outwards * (WALL / 2 + 0.02)])
   }
