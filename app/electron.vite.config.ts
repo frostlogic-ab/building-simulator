@@ -19,6 +19,11 @@ export default defineConfig({
       // The assets are outside the folder of the app.
       fs: { allow: [import.meta.dirname, join(import.meta.dirname, '../assets')] },
     },
+    build: {
+      // The content security policy allows files of the app, not images inside the code.
+      assetsInlineLimit: 0,
+      chunkSizeWarningLimit: 2000,
+    },
     plugins: [contentSecurityPolicyPlugin()],
   },
 })

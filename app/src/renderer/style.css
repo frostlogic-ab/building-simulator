@@ -158,6 +158,8 @@ abbr {
 #view {
   position: fixed;
   inset: 0;
+  /* The room that the bars take. The camera keeps the building out of it. */
+  padding: var(--top-height) 0 var(--bottom-height) var(--left-width);
 }
 
 /* Top */

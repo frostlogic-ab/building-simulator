@@ -1,8 +1,8 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { launchApp } from './launch'
 
-// Each test starts an app of its own, so they can run at the same time.
-test.describe.configure({ mode: 'parallel', timeout: 60_000 })
+// One app for all, because more 3D views at once would take the time that the core needs.
+test.describe.configure({ timeout: 60_000 })
 
 let app: ElectronApplication
 let page: Page
@@ -39,11 +39,9 @@ async function shownSpeed(): Promise<number> {
   return Number.parseFloat(await page.locator('.true-speed b').innerText())
 }
 
-/** Waits for the core to have measured this speed for its whole window of two seconds. */
 async function choose(name: string): Promise<void> {
   await speed(name).click()
   await expect(speed(name)).toHaveAttribute('aria-pressed', 'true')
-  await page.waitForTimeout(2500)
 }
 
 const note = () => page.getByText('Outside software is not waited for')
@@ -60,6 +58,8 @@ test('1× follows real time', async () => {
 for (const chosen of [60, 600]) {
   test(`${String(chosen)}× goes that fast, or says how fast it really goes`, async () => {
     await choose(`${String(chosen)}×`)
+    // The core shows the mean of two seconds, so let it forget how it started.
+    await page.waitForTimeout(2500)
     const measured = await measureSpeed(4)
     const shown = await shownSpeed()
     // The computer may be too slow for the chosen speed, but never faster than it.

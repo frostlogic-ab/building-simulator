@@ -12,9 +12,15 @@ const MESSAGE_TIME = 6000
 
 /**
  * The frame around the 3D view: a bar at the top, the systems on the left and time at the bottom.
- * The 3D view belongs in the `main` element, which fills the window behind them.
+ * The 3D view belongs in `stage`, which fills the window behind them. Its padding is the room that
+ * they take.
  */
-export function createFrame(store: Store, view: View, restart: () => void): HTMLElement[] {
+export function createFrame(
+  store: Store,
+  view: View,
+  restart: () => void,
+): { elements: HTMLElement[]; stage: HTMLElement } {
+  const stage = html('main', { id: 'view' })
   const message = html('div', { class: 'message', role: 'status' })
   let timer: ReturnType<typeof setTimeout> | undefined
   const say = (text: string) => {
@@ -31,10 +37,10 @@ export function createFrame(store: Store, view: View, restart: () => void): HTML
     if (event.target instanceof Element && event.target.closest('button')) event.preventDefault()
   })
 
-  return [
-    html('main', { id: 'view' }),
+  const elements = [
     createTopBar(store, view),
     createSystemsList(store, view),
+    stage,
     createBmsScreen(view),
     createTimeBar(store, (reason) => {
       say(`The speed was not changed: ${reason}.`)
@@ -42,4 +48,5 @@ export function createFrame(store: Store, view: View, restart: () => void): HTML
     createProblem(store, restart),
     message,
   ]
+  return { elements, stage }
 }

@@ -238,6 +238,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/main/` | The main process: windows and access to the computer |
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
+| `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `trial/` | The 3D trial, built apart from the app |
@@ -258,13 +259,20 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 
 ### The frame
 
-`createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in its `main` element, which fills the window behind them.
+`createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
 
 - **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
 - **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
 - **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
 - **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
 - **The space bar pauses,** except on a control that uses it itself.
+
+### How to put something on the 3D stage
+
+- **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
+- **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
+- **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
+- **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
 
 ### Test without the core
 

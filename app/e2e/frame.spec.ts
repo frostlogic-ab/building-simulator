@@ -1,16 +1,16 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { launchApp } from './launch'
 
-// Each test starts an app of its own, so they can run at the same time.
-test.describe.configure({ mode: 'parallel', timeout: 60_000 })
-
 let app: ElectronApplication
 let page: Page
 
 test.beforeAll(async () => {
+  // The 3D view takes a while on a computer without a graphics card.
+  test.setTimeout(120_000)
   app = await launchApp()
   page = await app.firstWindow()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled()
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
 })
 
 test.afterAll(async () => {
@@ -37,7 +37,7 @@ const PROBLEMS = `(() => {
       .map((it) => ({ it, box: it.getBoundingClientRect() }))
       .filter(({ it, box }) => box.width > 1 && box.height > 1 && it.checkVisibility())
 
-  for (const { it, box } of boxes('header *, nav *, footer *')) {
+  for (const { it, box } of boxes('header *, nav *, footer *, #stage-panel *')) {
     if (box.left < -0.5 || box.top < -0.5 || box.right > innerWidth + 0.5 || box.bottom > innerHeight + 0.5)
       problems.push(nameOf(it) + ' is outside the window')
   }
@@ -49,7 +49,7 @@ const PROBLEMS = `(() => {
     if (it.scrollWidth > it.clientWidth + 1 || isHigher) problems.push(nameOf(it) + ' is cut off')
   }
   for (const selector of [
-    'header, nav, footer',
+    'header, nav, footer, #stage-panel',
     'header h1, .building-name, header button',
     'nav button, .legend',
     '.clock, footer button, .pace, .trend',
@@ -99,11 +99,11 @@ test('has every control within reach of the Tab key, with a name', async () => {
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
   const names: string[] = []
-  for (let i = 0; i < 13; i += 1) {
+  for (let i = 0; i < 16; i += 1) {
     names.push(
       await page.evaluate(`(() => {
         const it = document.activeElement
-        return it.getAttribute('aria-label') ?? it.querySelector('span')?.textContent ?? it.textContent
+        return it.getAttribute('aria-label') ?? it.labels?.[0]?.textContent ?? it.querySelector('span')?.textContent ?? it.textContent
       })()`),
     )
     await page.keyboard.press('Tab')
@@ -117,6 +117,9 @@ test('has every control within reach of the Tab key, with a name', async () => {
     'Network',
     'Room temperatures',
     'Building only',
+    'A room in 3D. Drag to look around, and scroll to move closer or away.',
+    'Time of day',
+    'Open front',
     'Pause',
     '1×',
     '60×',

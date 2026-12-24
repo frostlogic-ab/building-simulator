@@ -1,3 +1,4 @@
+import { showStage } from './stage-view'
 import { connect } from './state/connection'
 import { Store } from './state/store'
 import { createFrame } from './ui/frame'
@@ -9,11 +10,11 @@ if (!root) throw new Error('index.html has no #app element')
 
 const store = new Store()
 const view = new View()
-
-root.replaceChildren(
-  ...createFrame(store, view, () => {
-    void connect(store, window.buildingSimulator.restartCore)
-  }),
-)
+const { elements, stage } = createFrame(store, view, () => {
+  void connect(store, window.buildingSimulator.restartCore)
+})
+root.replaceChildren(...elements)
 
 void connect(store, window.buildingSimulator.startCore)
+
+void showStage(stage)
