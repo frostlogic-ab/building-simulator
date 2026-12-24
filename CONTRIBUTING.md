@@ -48,6 +48,9 @@ Run these from the root of the repository.
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
+| Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
+| Run the BMS, while the building runs | `cargo run -p bsim-bms -- run buildings/one-room/bms` |
+| Write the device list of a BMS project again after a change to points or addresses | `cargo run -p bsim-core -- addresses buildings/one-room --out buildings/one-room/bms/devices` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
 The format check, the linter and the tests must pass before a change is merged. Commit `Cargo.lock` when it changes.
@@ -99,6 +102,11 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 ### The BMS never depends on the core
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
+
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, and `devices/` has the address list of each one, as the core exports it. `bms/src/config.rs` has the details.
+
+- **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
+- **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
 
 ## App (Electron)
 
