@@ -10,8 +10,9 @@ use tokio::select;
 
 use crate::alarms::Alarms;
 use crate::api::{Answer, Command, Look, Order, Requests};
-use crate::config::{ControlFile, ControlSettings, PointId, Problem, Project};
+use crate::config::{Change, ControlFile, ControlSettings, PointId, Problem, Project};
 use crate::control::Control;
+use crate::control::rooms::{self, Mode};
 use crate::modbus_client::Poller;
 use crate::points::{Points, Value};
 use crate::schedule::Period;
@@ -25,6 +26,8 @@ pub struct Bms {
     /// `None` when there is no `control.json`.
     settings: Option<ControlSettings>,
     period: Option<Period>,
+    /// `None` when the BMS leaves the setpoints of the rooms as they are.
+    rooms: Option<Mode>,
     poller: Poller,
     control: Control,
     alarms: Alarms,
@@ -59,6 +62,7 @@ impl Bms {
             file,
             settings,
             period: None,
+            rooms: None,
             control: Control::default(),
             trends,
             read: None,
@@ -106,8 +110,16 @@ impl Bms {
             let period = settings.schedule.at(on_the_wall);
             self.period = Some(period);
             let points = self.poller.points_mut();
+            self.rooms = settings.rooms.as_ref().map(|it| {
+                let mode = it.mode_at(&settings.schedule, on_the_wall);
+                rooms::run(it, mode, points);
+                mode
+            });
             self.control.run(settings, now, period, points);
             self.tell("schedule", period.to_string());
+            if let Some(mode) = self.rooms {
+                self.tell("rooms", mode.to_string());
+            }
         }
     }
 
@@ -154,6 +166,8 @@ impl Bms {
             poller: &self.poller,
             alarms: self.alarms.list(),
             control: self.settings.as_ref().zip(self.period),
+            rooms: self.rooms,
+            place_on_curve: self.control.place_on_curve(),
         }
     }
 
@@ -162,7 +176,7 @@ impl Bms {
         match command {
             Command::SetSetpoint { point, value } => {
                 let own = self.settings.as_ref();
-                if own.is_some_and(|it| it.supply_air.supply_air_setpoint == point) {
+                if own.is_some_and(|it| it.adjusts(&point)) {
                     return Err(format!("{point}: the BMS adjusts this one itself"));
                 }
                 let PointId { device, point: id } = &point;
@@ -171,19 +185,12 @@ impl Bms {
                 ordered.map_err(|why| format!("{point}: {why}"))?;
             }
             Command::SetSchedule { schedule } => {
-                if self.settings.is_none() {
-                    return Err("there is no control.json, so there is no schedule".to_owned());
-                }
-                let set = self.file.set_schedule(&schedule);
-                set.map_err(|why| format!("control.json: {why}"))?;
-                self.read_settings();
-                // Someone may have made a mistake in the rest of the file.
-                let counts = self.settings.as_ref();
-                if counts.is_none_or(|it| it.schedule != schedule) {
-                    return Err("control.json has a mistake in another place, \
-                                so the last settings still count"
-                        .to_owned());
-                }
+                self.change(&Change::Schedule(Box::new(schedule)))?
+            }
+            Command::ShiftHeatingCurve { shift_k } => self.change(&Change::CurveShift(shift_k))?,
+            Command::ShiftRooms { shift_k } => self.change(&Change::RoomsShift(shift_k))?,
+            Command::SetNightSetback { setback_k } => {
+                self.change(&Change::NightSetback(setback_k))?;
             }
             Command::Acknowledge { alarm } => {
                 let points = self.poller.points_mut();
@@ -202,6 +209,17 @@ impl Bms {
             }
         }
         Ok(Answer::Done)
+    }
+
+    /// Changes `control.json`. It counts from the next reading.
+    fn change(&mut self, change: &Change) -> Result<(), String> {
+        if self.settings.is_none() {
+            return Err("there is no control.json, so there is nothing to change".to_owned());
+        }
+        let changed = self.file.change(change, &self.project);
+        changed.map_err(|why| format!("control.json: {why}"))?;
+        self.read_settings();
+        Ok(())
     }
 
     /// Prints what has changed since the last time, one line for each device, point
