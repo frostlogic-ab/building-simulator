@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { builtProgram } from '../src/main/core-process'
+import { bacnetClient } from './bacnet'
 import { sendToCore } from './core-commands'
 import { launchApp } from './launch'
 import { coreOf } from './programs'
@@ -151,6 +152,35 @@ test('has an example in Python that changes the setpoint', async () => {
   expect(stdout).toMatch(/Supply air: +-?\d+\.\d °C\r?\nRoom: +\d+\.\d °C/)
   expect(stdout).toContain('Setpoint is now 22.5 °C')
   await expect(register(/^40001 Setpoint write 22\.5 °C$/)).toBeVisible()
+})
+
+test('shows which priority is in force, and who wrote it', async () => {
+  const decides = () => panel().getByRole('region', { name: 'Who decides' })
+  const row = (name: RegExp) => decides().getByRole('row', { name })
+  // The BMS writes over Modbus.
+  await openNetwork('Air handling unit')
+  await expect(row(/^16 BMS in force (On|Off)$/)).toBeVisible({ timeout: 15_000 })
+
+  // The example in Python has written over Modbus too.
+  await openNetwork('Room unit')
+  await expect(row(/^16 127\.0\.0\.1:\d+ in force 22\.5 °C$/)).toBeVisible()
+  await expect(row(/^Default value 21\.0 °C$/)).toBeVisible()
+
+  const client = await bacnetClient(BACNET_PORT)
+  try {
+    await client.write(1002, 8, 19)
+    await expect(
+      decides().getByRole('row', { name: `8 ${client.address} in force 19.0 °C` }),
+    ).toBeVisible()
+    await expect(row(/^16 127\.0\.0\.1:\d+ 22\.5 °C$/)).toBeVisible()
+    await expect(register(/^40001 Setpoint write 19\.0 °C$/)).toBeVisible()
+
+    await client.write(1002, 8, null)
+    await expect(row(/^16 127\.0\.0\.1:\d+ in force 22\.5 °C$/)).toBeVisible()
+    await expect(row(/^8 /)).toHaveCount(0)
+  } finally {
+    client.close()
+  }
 })
 
 test('says who answers for a device: the simulator, or its own program', async () => {

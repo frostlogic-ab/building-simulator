@@ -3,6 +3,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::commands::Commands;
 use super::sensor::Sensor;
 use super::spec::Access;
 use crate::clock::STEP;
@@ -34,7 +35,7 @@ pub enum SafePosition {
 #[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Decider {
-    /// The last command from the controller or the network.
+    /// The strongest command from the network, or else the controller.
     Auto,
     /// A person who has set it in the app.
     Hand,
@@ -45,7 +46,7 @@ pub enum Decider {
 /// Everything that is asked of a point. The strongest is in force.
 #[derive(Clone, Debug)]
 pub struct Orders {
-    pub auto: Value,
+    pub auto: Commands,
     pub hand: Option<Value>,
     pub protection: Option<Value>,
 }
@@ -53,7 +54,7 @@ pub struct Orders {
 impl Orders {
     pub fn new(first: Value) -> Self {
         Self {
-            auto: first,
+            auto: Commands::new(first),
             hand: None,
             protection: None,
         }
@@ -64,7 +65,7 @@ impl Orders {
     }
 
     pub fn without_protection(&self) -> Value {
-        self.hand.unwrap_or(self.auto)
+        self.hand.unwrap_or_else(|| self.auto.in_force())
     }
 
     pub fn decider(&self) -> Decider {

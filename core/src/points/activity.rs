@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::commands::Priority;
 use super::spec::PointId;
 use crate::clock::Moment;
 use crate::model::commands::BuildingChange;
@@ -18,6 +19,9 @@ pub struct Activity {
     pub at: Moment,
     pub who: Sender,
     pub what: What,
+    /// The priority of a write or a release. `None` for the lowest, which is that of everyone
+    /// who did not choose one, and for other changes.
+    pub priority: Option<Priority>,
     /// Whether it took back an earlier change.
     pub is_undo: bool,
 }
@@ -62,8 +66,12 @@ impl fmt::Display for Sender {
 #[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Change {
-    /// A write. An actuator in Hand or under protection does not follow it yet.
+    /// A write. An actuator in Hand or under protection does not follow it yet, and nothing
+    /// does while there is one with a stronger priority.
     Write,
+    /// What was written at one priority was taken back there. The new value is what weaker ones
+    /// ask for.
+    Release,
     /// A physical part was changed.
     Physical,
     /// An actuator was put in Hand, or got another value there. Or the outdoor
@@ -104,6 +112,7 @@ impl Activity {
                 old,
                 new,
             },
+            priority: None,
             is_undo: false,
         }
     }
