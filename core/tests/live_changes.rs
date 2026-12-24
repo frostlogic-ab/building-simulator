@@ -301,6 +301,7 @@ fn a_larger_fan_and_a_new_heater_make_nothing_else_jump() {
     let after = run.all_values();
 
     let flow = |all: &BTreeMap<String, (Kind, Values)>| number(all["ahu-1/air-flow"].1.true_value);
+    let mut compared = 0;
     let growth = flow(&after) / flow(&before) - 1.0;
     assert!((0.05..0.3).contains(&growth), "{growth}");
 
@@ -324,6 +325,7 @@ fn a_larger_fan_and_a_new_heater_make_nothing_else_jump() {
         let (new_true, old_true) = (number(now.true_value), number(old.true_value));
         if !is_effect {
             assert_within(id, new_true, old_true, limit);
+            compared += 1;
         }
         if let Kind::Sensor(sensor) = kind {
             // Everything was steady, so the sensor felt the old value.
@@ -341,6 +343,13 @@ fn a_larger_fan_and_a_new_heater_make_nothing_else_jump() {
     }
 
     assert_eq!(run.true_value("heater-1/power"), 2.0);
+    let jump = |id: &str| (run.true_value(id) - number(before[id].1.true_value)).abs();
+    println!(
+        "measured: room {:.4} °C (limit {ROOM_LIMIT:.4}), coil water {:.3} °C (limit \
+         {WATER_LIMIT:.2}), {compared} values within what physics allows in half a second",
+        jump(ROOM),
+        jump("ahu-1/coil-return-water"),
+    );
 
     // Nothing was only put off either.
     for _ in 0..steps_in(MINUTE) {
