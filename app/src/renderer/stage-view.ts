@@ -19,7 +19,7 @@ const FIRST_WALLS = 'Open front'
 
 /**
  * Fills `host` with the 3D stage and its test scene, and adds a panel to try the light and the
- * walls. The canvas says which renderer draws in `data-renderer` as soon as it can be seen. When 3D
+ * walls. The scene keeps out of the padding of `host`, where the bars of the app are. The canvas says which renderer draws in `data-renderer` as soon as it can be seen. When 3D
  * does not work on this computer, a message says so.
  */
 export async function showStage(host: HTMLElement): Promise<void> {
@@ -56,7 +56,13 @@ async function fill(host: HTMLElement): Promise<void> {
 
   stage.show(scene)
   const keepRoomForPanel = () => {
-    stage.rig.setInsets({ right: panel.offsetWidth })
+    const { paddingLeft, paddingTop, paddingBottom } = getComputedStyle(host)
+    stage.rig.setInsets({
+      left: Number.parseFloat(paddingLeft),
+      right: panel.offsetWidth,
+      top: Number.parseFloat(paddingTop),
+      bottom: Number.parseFloat(paddingBottom),
+    })
   }
   keepRoomForPanel()
   new ResizeObserver(keepRoomForPanel).observe(panel)

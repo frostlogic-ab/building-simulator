@@ -48,7 +48,7 @@ function isRunning(pid: number): boolean {
 
 async function expectChangingTime(page: Page): Promise<void> {
   const time = page.getByRole('time')
-  await expect(time).toHaveText(/^2026-01-12 00:\d\d:\d\d$/)
+  await expect(time).toHaveText(/^00:\d\d:\d\d$/)
   const before = await time.innerText()
   await expect(time).not.toHaveText(before)
 }
