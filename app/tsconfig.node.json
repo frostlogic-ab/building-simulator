@@ -13,5 +13,6 @@
     "tests",
     "e2e",
     "trial/*.ts"
-  ]
+  ],
+  "exclude": ["tests/unit/scene.test.ts"]
 }

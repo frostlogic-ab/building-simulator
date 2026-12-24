@@ -10,7 +10,7 @@
 //! Air that flows backwards through a wheel or a coil is treated as if it flowed
 //! forwards. Its heat adds up, but the efficiency is that of the normal direction.
 
-use super::water::PartId;
+use super::parts::PartId;
 use crate::model::connection::End;
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
@@ -33,6 +33,8 @@ pub struct WheelAtWork {
 pub struct CoilAtWork {
     pub id: PartId,
     pub coil: Coil,
+    /// Its tubes in the water network.
+    pub water: BranchId,
     pub water_in: Water,
     pub water_out: Water,
 }
@@ -156,7 +158,7 @@ impl AirHeat {
     /// Gives still air in the ducts the temperature of the space at their end.
     pub fn settle_ducts(&mut self) {
         for route in &self.routes {
-            let is_duct = matches!(route.id, BranchId::Duct(_));
+            let is_duct = matches!(route.id, BranchId::Connection(_));
             if !is_duct || route.flow.abs() >= STILL {
                 continue;
             }

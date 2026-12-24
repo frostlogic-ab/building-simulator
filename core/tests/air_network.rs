@@ -39,7 +39,7 @@ fn id(text: &str) -> Id {
 }
 
 fn duct_id(connection: &str) -> BranchId {
-    BranchId::Duct(id(connection))
+    BranchId::Connection(id(connection))
 }
 
 fn one_room() -> Building {
