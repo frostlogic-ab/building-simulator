@@ -104,6 +104,13 @@ export function createFrame(
   addButton.addEventListener('click', library.toggle)
 
   const replay = new Replay(store)
+  let wasReplay = false
+  store.subscribe(() => {
+    // What was said was about the other building.
+    const isReplay = store.status === 'replay'
+    if (isReplay !== wasReplay) message.replaceChildren()
+    wasReplay = isReplay
+  })
   const recordings = createRecordings(store, view, replay, () => feed.addresses, say)
   const { banner, timeline } = createReplayBar(store, replay)
 

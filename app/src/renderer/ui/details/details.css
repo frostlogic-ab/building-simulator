@@ -472,6 +472,11 @@
   opacity: 0.55;
 }
 
+/* All of it is dimmed already. */
+#right .controls fieldset:disabled button {
+  opacity: 1;
+}
+
 #right .controls h3 {
   margin-bottom: 3px;
 }

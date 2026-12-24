@@ -117,7 +117,7 @@ export function createRecordings(
     'section',
     { id: 'recordings', 'aria-label': 'Recordings', hidden: '' },
     html('div', { class: 'title' }, html('h2', {}, 'Recordings'), close),
-    html('label', {}, html('span', {}, 'What to save, in simulated time'), choice),
+    html('label', {}, html('span', {}, 'Save the building, in simulated time'), choice),
     rows,
     nothing,
     folder,

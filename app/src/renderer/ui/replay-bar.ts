@@ -18,14 +18,16 @@ export function createReplayBar(
   store: Store,
   replay: Replay,
 ): { banner: HTMLElement; timeline: HTMLElement } {
-  const what = html('span')
+  const name = html('span', { class: 'name' })
+  const period = html('span')
+  const what = html('div', {}, html('b', {}, 'Recording'), name, period)
   const back = html('button', { type: 'button', class: 'main-action' }, 'Back to the building')
   back.addEventListener('click', () => {
     replay.close()
   })
   // It is always there, because a screen reader only tells what changes inside a status.
   const banner = html('div', { class: 'replay-banner', role: 'status' })
-  const inBanner = [html('b', {}, 'Recording'), what, back]
+  const inBanner = [what, back]
 
   const slider = html('input', {
     type: 'range',
@@ -67,8 +69,8 @@ export function createReplayBar(
         return mark
       }),
     )
-    const period = formatPeriod(timeAfter(model.start, first), timeAfter(model.start, last))
-    setText(what, `${model.name}, ${period}`)
+    setText(name, model.name)
+    setText(period, formatPeriod(timeAfter(model.start, first), timeAfter(model.start, last)))
     setText(length, formatDuration(last - first))
     banner.replaceChildren(...inBanner)
   }
