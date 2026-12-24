@@ -230,9 +230,7 @@ function underHorizon(direction: Node<'vec3'>, asLight: boolean): Node<'vec3'> {
  */
 export const skyBehind = Fn(() => {
   const direction = normalize(positionWorld.sub(cameraPosition))
-  return direction.y
-    .lessThan(0)
-    .select(underHorizon(direction, false), clearSky(direction)) as Node<'vec3'>
+  return mix(clearSky(direction), underHorizon(direction, false), step(direction.y, 0))
 })
 
 function random(at: Node<'vec3'>): Node<'float'> {

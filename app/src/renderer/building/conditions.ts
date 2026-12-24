@@ -45,12 +45,8 @@ const [MUCH_SNOW, MUCH_RAIN] = [0.5, 1.8]
 
 /** The first recordings do not say how much falls, what lies or what the sky is like. */
 export function weatherLook({ weather }: Pick<Building, 'weather'>): WeatherLook {
-  const {
-    snow_depth: depth = 0,
-    snowfall = 0,
-    rain = 0,
-    clouds = 0,
-  }: Partial<Building['weather']> = weather
+  const known: Partial<Building['weather']> = weather
+  const { snow_depth: depth = 0, snowfall = 0, rain = 0, clouds = 0 } = known
   return {
     time: weather.time,
     snowOnGround: clamp01(depth / COVERS),

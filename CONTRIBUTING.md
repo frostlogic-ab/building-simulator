@@ -441,7 +441,11 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
-- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.
+- **The outside comes from `shell` and `surroundings` in `building.json`.** `core/src/model/exterior.rs` lists the choices, and `Plan.exterior` holds them. To add a wall or roof cover, add it there, give it a material in `plan.ts`, and generate the schemas and the types again. No building may need code of its own.
+- **What covers the walls is drawn outside them,** so the rooms and the heat through the walls do not change. `facade.ts` draws the glass front, the edge of the roof and the roof over the doors, and `roof.ts` sloping roofs. A roof with equipment on it is always flat.
+- **A glass front closes only what is above the ground.** A basement stays open below it, with the soil and the rock around it.
+- **`surroundings.ts` draws the ground around any building,** cut off along its open side, with `trees.ts` and `city.ts`. Take every random number there from `random.ts`, so that a building always looks the same.
+- **`conditions.ts` says what the state looks like.** `weatherLook` takes snow, rain and clouds from the weather that the core has calculated, never from the temperature. The season follows the date of the weather. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.
 - **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
 
 ### Air, water and temperatures in 3D
