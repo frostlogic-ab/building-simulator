@@ -24,7 +24,7 @@
 | Memory, minute 10 to the end | 24.1 to 26.3 MB | 17.2 to 16.2 MB | 16.2 to 16.6 MB |
 | **Result** | **PASS** | **PASS** | **PASS** |
 
-Counts are for the three clients together. Times are from the slowest client. The Windows computer has an Intel Core i9-14900KS. The full reports are on the pages of the runs, for as long as GitHub keeps them: [Windows](https://github.com/frostlogic-ab/building-simulator/actions/runs/51561215069), [Apple Silicon](https://github.com/frostlogic-ab/building-simulator/actions/runs/51563810585).
+Counts are for the three clients together. Times are from the slowest client. The Windows computer has an Intel Core i9-14900KS. The full reports are on the pages of the runs, for as long as GitHub keeps them: [Windows](https://github.com/frostlogic-ab/building-simulator/actions/runs/51561215069), [Apple Silicon](https://github.com/frostlogic-ab/building-simulator/actions/runs/51563810585). GitHub shows both runs as failed, because a second job in each never got a computer. The jobs with the results, `windows-latest` and `macos-15`, passed.
 
 What the trial does not show:
 
