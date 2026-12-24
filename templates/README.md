@@ -82,7 +82,9 @@ A copy starts from the moment that its season names. It is the building after a 
 cargo run --release -p bsim-core -- make-moments templates/NAME
 ```
 
-It takes a few minutes. `cargo test -p bsim-core --test template` fails when a moment does not fit its template any more. It cannot see that a size has changed, so do not wait for that.
+It takes about a minute, and the first time also the build. `cargo test -p bsim-core --test template` fails when a moment does not fit its template any more. It cannot see that a size has changed, so do not wait for that.
+
+The picture is one of the 3D view, by day and without the panels, in 16:9.
 
 ## When you change one
 

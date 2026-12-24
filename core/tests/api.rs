@@ -1332,7 +1332,9 @@ impl Client {
         self.requests += 1;
         let id = self.requests;
         self.send(json!({ "id": id, "command": command }).to_string());
-        let answer = self.next_of(&["recordings", "recording", "recording-part", "refused"]);
+        let recorded = ["recordings", "recording", "recording-part"];
+        let kinds = ["templates", "template-copied", "refused"];
+        let answer = self.next_of(&[&recorded[..], &kinds].concat());
         assert_eq!(answer["id"], id, "{answer}");
         answer
     }

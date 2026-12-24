@@ -145,6 +145,16 @@ fn start(copied: &Copied) -> Clock<Simulation> {
     clock.unwrap_or_else(|wrong| panic!("{wrong}"))
 }
 
+/// What is true at a point.
+fn number(clock: &Clock<Simulation>, point: &str) -> f64 {
+    let values = clock.simulated().points();
+    let values = values.values(&point.parse().expect("a point"));
+    match values.and_then(|it| it.true_value) {
+        Some(Value::Number(number)) => number,
+        other => panic!("{point} is {other:?}"),
+    }
+}
+
 fn run(clock: &mut Clock<Simulation>, time: Duration) {
     let control = clock.control();
     control.set_mode(Mode::Batch);
@@ -275,19 +285,19 @@ fn a_copy_starts_from_the_moment_of_its_season_and_runs() {
         assert_eq!(now, date.parse().expect("a date"));
         run(&mut clock, 10 * MINUTE);
         assert!(clock.control().status().now.date_time() > now);
-        let outdoor = clock.simulated().outdoors().now().temperature;
+        let outdoor = number(&clock, "outdoor/temperature");
         assert!(
             outdoors.contains(&outdoor),
             "{season}: {outdoor} °C outdoors"
         );
-        for room in clock.simulated().rooms() {
-            println!("{season}: {} {:.1} °C", room.id, room.temperature);
-            let is_normal = (14.0..30.0).contains(&room.temperature);
-            assert!(
-                is_normal,
-                "{season}: {} °C in {}",
-                room.temperature, room.id
-            );
+        let building = building_in(&to);
+        for (room, now) in building.rooms().iter().zip(clock.simulated().rooms()) {
+            println!("{season}: {} {:.1} °C", room.id, now.temperature);
+            // The room with the servers gets as warm as it likes until it has cooling.
+            let is_warm = now.temperature > 14.0;
+            let is_for_people = room.planned_people() > 0.0;
+            let is_normal = is_warm && (!is_for_people || (20.0..25.0).contains(&now.temperature));
+            assert!(is_normal, "{season}: {} °C in {}", now.temperature, room.id);
         }
     }
 }
@@ -325,14 +335,8 @@ fn as_many_people_work_there_as_were_chosen() {
         assert_eq!(planned, f64::from(people));
         // They also come when it goes on from the moment, which was saved with others.
         let clock = start(&copied);
-        let points = clock.simulated().points();
-        let there = building.rooms().iter().map(|room| {
-            let point = format!("{}/people", room.id).parse().expect("a point");
-            match points.values(&point).and_then(|it| it.true_value) {
-                Some(Value::Number(people)) => people,
-                other => panic!("{point} is {other:?}"),
-            }
-        });
+        let rooms = building.rooms().iter();
+        let there = rooms.map(|room| number(&clock, &format!("{}/people", room.id)));
         assert_eq!(there.sum::<f64>(), f64::from(people));
         // Sveby has another number, so it is not the source any more.
         let settings = &json_in(&to, "rooms.json")["rooms"][1]["settings"];
@@ -492,7 +496,7 @@ fn a_building_saved_as_a_template_gives_an_equal_building() {
         )
     };
     let template = save().unwrap_or_else(|wrong| panic!("{wrong}"));
-    assert_eq!(all_in(&own).templates, [template.clone()]);
+    assert_eq!(all_in(&own).templates, std::slice::from_ref(&template));
     assert_eq!(
         (template.id(), template.name()),
         (&id("var-mall"), "Vår mall")
@@ -659,11 +663,14 @@ fn lines_with<'a>(names: &BTreeSet<String>, code: &'a str) -> Vec<&'a str> {
         let mut spaced = String::new();
         let mut was_small = false;
         for letter in line.chars() {
-            if was_small && letter.is_uppercase() || !letter.is_alphanumeric() {
+            if was_small && letter.is_uppercase() {
                 spaced.push(' ');
             }
-            if letter.is_alphanumeric() {
-                spaced.extend(letter.to_lowercase());
+            match letter {
+                '-' | '_' | ' ' => spaced.push(' '),
+                _ if letter.is_alphanumeric() => spaced.extend(letter.to_lowercase()),
+                // It stands between two words that are not one name.
+                _ => spaced.push_str(" . "),
             }
             was_small = letter.is_lowercase();
         }
