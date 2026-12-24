@@ -1,0 +1,61 @@
+{
+  "device": "weather-station-1",
+  "name": "Weather station",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5023,
+  "points": [
+    {
+      "point": "outdoor-temperature",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 0.1,
+      "unit": "°C",
+      "min": -50.0,
+      "max": 50.0
+    },
+    {
+      "point": "outdoor-humidity",
+      "access": "read",
+      "table": "input",
+      "register": 30002,
+      "address": 1,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 0.1,
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "wind-speed",
+      "access": "read",
+      "table": "input",
+      "register": 30003,
+      "address": 2,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 0.1,
+      "unit": "m/s",
+      "min": 0.0,
+      "max": 60.0
+    },
+    {
+      "point": "sun",
+      "access": "read",
+      "table": "input",
+      "register": 30004,
+      "address": 3,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 0.1,
+      "unit": "W/m²",
+      "min": 0.0,
+      "max": 1500.0
+    }
+  ]
+}
