@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+  # Temporary: for the numbers of Apple Silicon in docs/slice-1.md.
+  push:
+    branches: ['oide/slice-1-prove-the-first-slice-from-end-t']
 
 permissions:
   contents: read
