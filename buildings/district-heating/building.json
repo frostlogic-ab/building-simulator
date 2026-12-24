@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "name": "District heating",
+  "description": "A 1,000 m² open office that takes its heat from a district heating substation. The coil of the air handling unit is the only heat load. A small building for tests of the substation.",
+  "start": "2026-01-12T00:00:00",
+  "random_seed": 1,
+  "settings": {
+    "outdoor-temperature": {
+      "value": -10,
+      "unit": "°C",
+      "source": "Assumption: a cold winter day"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C",
+      "source": "Boverket and SMHI, winter design temperatures 1991–2020, Stockholm, 1 day"
+    }
+  }
+}
