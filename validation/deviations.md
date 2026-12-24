@@ -1,6 +1,6 @@
 # Deviations from the reference
 
-How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves.
+How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead.
 
 Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
 
@@ -61,6 +61,35 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 1. In the engine the matrix of the wheel holds heat, as a real one does, and gives it away for some seconds after the wheel has slowed down. The wheel of the library holds none. Tried without that heat, the engine stays within 0.15 °C, as in the rows for each settled speed.
 2. In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air stays within 0.25 °C.
 3. The coil gets the warmer air of the rows above. The curve also has the position of the valve only once a minute, although it moves all the time.
+
+## Electrical network
+
+Compared with hand calculations, which are in `core/tests/common/hand_calculations.rs` and use none of the code of the engine. The supply has 230 V between each phase and neutral. Copper has 0.0225 Ω·mm²/m and 0.08 mΩ/m, as in IEC 60364-5-52, annex G.
+
+- **Sockets and motor:** with P and Q for one phase, and R and X for the way there and back, the voltage V at the load follows from V⁴ − (230² − 2(RP + XQ))·V² + (R² + X²)(P² + Q²) = 0. A motor has no current in the neutral, so there R and X are for one way.
+- **Uneven load:** the current of each phase is worked out from its power and voltage, and the voltage from the currents in the phase and the neutral. That is repeated until nothing changes.
+- **Breaker:** a strip of metal that warms with the square of the current trips it, after 100 s · ln(I² / (I² − 1.3²)) from cold, with I in times its rating. IEC 60898-1 only gives a band. **The curve itself is an assumption in that band.** The engine trips it at the end of a step, so the limit is one step of 0.5 s.
+- **Meter:** the power of the first case, for one hour.
+
+| Case | Value | Engine | By hand | Difference | Limit | Result |
+|---|---|---|---|---|---|---|
+| Sockets: 2 kW on one phase, 30 m of 2.5 mm² | Voltage at the load | 225.17 V | 225.17 V | 0.00 % | 0.1 % | Pass |
+| Sockets: 2 kW on one phase, 30 m of 2.5 mm² | Current | 9.87 A | 9.87 A | 0.00 % | 0.1 % | Pass |
+| Sockets: 2 kW on one phase, 30 m of 2.5 mm² | Heat from the cable | 52.59 W | 52.59 W | 0.00 % | 0.1 % | Pass |
+| Motor: 7.5 kW at full load, 50 m of 4 mm² | Voltage at the load | 226.43 V | 226.43 V | 0.00 % | 0.1 % | Pass |
+| Motor: 7.5 kW at full load, 50 m of 4 mm² | Current | 14.76 A | 14.76 A | 0.00 % | 0.1 % | Pass |
+| Motor: 7.5 kW at full load, 50 m of 4 mm² | Heat from the cable | 183.83 W | 183.83 W | 0.00 % | 0.1 % | Pass |
+| Uneven load: 4, 2 and 0.5 kW, 40 m of 6 mm² | Current in L1 | 18.63 A | 18.63 A | 0.00 % | 0.1 % | Pass |
+| Uneven load: 4, 2 and 0.5 kW, 40 m of 6 mm² | Current in L2 | 9.74 A | 9.74 A | 0.00 % | 0.1 % | Pass |
+| Uneven load: 4, 2 and 0.5 kW, 40 m of 6 mm² | Current in L3 | 2.16 A | 2.16 A | 0.00 % | 0.1 % | Pass |
+| Uneven load: 4, 2 and 0.5 kW, 40 m of 6 mm² | Current in neutral | 12.59 A | 12.59 A | 0.00 % | 0.1 % | Pass |
+| Uneven load: 4, 2 and 0.5 kW, 40 m of 6 mm² | Voltage of L1 | 226.01 V | 226.01 V | 0.00 % | 0.1 % | Pass |
+| Uneven load: 4, 2 and 0.5 kW, 40 m of 6 mm² | Voltage of L2 | 228.16 V | 228.16 V | 0.00 % | 0.1 % | Pass |
+| Uneven load: 4, 2 and 0.5 kW, 40 m of 6 mm² | Voltage of L3 | 231.51 V | 231.51 V | 0.00 % | 0.1 % | Pass |
+| Breaker: B16 at 1.45 times its rating | Trips after | 163.00 s | 162.86 s | 0.08 % | 0.3 % | Pass |
+| Breaker: B16 at 2 times its rating | Trips after | 55.00 s | 54.90 s | 0.17 % | 0.9 % | Pass |
+| Breaker: B16 at 2.55 times its rating | Trips after | 30.50 s | 30.10 s | 1.34 % | 1.7 % | Pass |
+| Meter: the sockets above for 1 h | Energy | 2.05 kWh | 2.05 kWh | 0.00 % | 0.1 % | Pass |
 
 ## When you switch things off
 
