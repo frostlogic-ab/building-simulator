@@ -13,10 +13,10 @@ const CLICKS = 6
 const HAS_GRAPHICS_CARD = process.env['BSIM_FORCE_WEBGL'] !== '1'
 /**
  * The pictures that such a computer may take on top of the limit, each as long as the longest since
- * the click. The news waits until one is done, the end of the movement falls in the next, and that
- * must be drawn. With a graphics card the limit is the limit.
+ * the click. The command and the news of it each wait until one is done, the end of the movement
+ * falls in the next, and that must be drawn. With a graphics card the limit is the limit.
  */
-const PICTURES = HAS_GRAPHICS_CARD ? 0 : 3
+const PICTURES = HAS_GRAPHICS_CARD ? 0 : 4
 
 let app: ElectronApplication
 let page: Page
@@ -124,7 +124,7 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
     },
     {
       type: 'measured',
-      description: `${perSecond} pictures a second${HAS_GRAPHICS_CARD ? '' : `, the longest took ${longest.toFixed(0)} ms. No graphics card here, so the limit is 1 s and three times the longest picture since the click: ${String(late)} of ${String(CLICKS)} clicks took longer than 1 s`}`,
+      description: `${perSecond} pictures a second${HAS_GRAPHICS_CARD ? '' : `, the longest took ${longest.toFixed(0)} ms. No graphics card here, so the limit is 1 s and ${String(PICTURES)} times the longest picture since the click: ${String(late)} of ${String(CLICKS)} clicks took longer than 1 s`}`,
     },
   )
 })

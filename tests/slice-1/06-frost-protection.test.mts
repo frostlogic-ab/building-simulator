@@ -78,7 +78,7 @@ test('6. Frost protection stops the unit, whatever the network says', async (t) 
     report(
       t,
       'tests/slice-1/06-frost-protection.test.mts',
-      `stopped after ${minutes.toFixed(1)} min, and stayed so for ${hours.toFixed(1)} h and ${String(writes - 1)} writes`,
+      `stopped after about ${minutes.toFixed(0)} min, and stayed so for ${hours.toFixed(1)} h and ${String(writes - 1)} writes`,
       `coldest water ${coldest.toFixed(1)} °C`,
     )
   } finally {

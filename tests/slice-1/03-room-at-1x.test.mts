@@ -23,6 +23,8 @@ async function tenMinutesAtWork(): Promise<string> {
     await building.send({ type: 'set-mode', mode: { type: 'fast', speed: 600 } })
     await building.untilTime('2026-01-12T07:00:00')
     await building.send({ type: 'set-mode', mode: { type: 'live' } })
+    // The state before it can be half a simulated minute old.
+    await building.until('1×', ({ mode }) => mode.type === 'live')
     const begun = { real: performance.now(), time: Date.parse(building.time) }
     let [coldest, warmest, looks] = [Infinity, -Infinity, 0]
     const minutes = () => (Date.parse(building.time) - begun.time) / 60_000
