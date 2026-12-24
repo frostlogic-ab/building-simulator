@@ -31,9 +31,10 @@ pub use pipe::Pipe;
 
 use super::balance::{HeatReport, Side};
 use super::media::{WATER_DENSITY, Water};
-use super::network::{self, Network, Passing};
+use super::network::{self, Network, Passing, state_name};
 use crate::model::Building;
 use crate::model::connection::{Connection, End, Medium};
+use crate::model::moment::{Owner, Restoring, SavedMoment};
 use crate::model::values::Value;
 use heat::Heat;
 
@@ -119,6 +120,28 @@ impl WaterNetwork {
                 self.heat.keep_flow(index, old.heat.flow(before));
             }
         }
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        for branch in self.network.branches() {
+            if let Some(part) = branch.part.state() {
+                moment.put(Owner::from(&branch.id), state_name(&branch.id), part);
+            }
+        }
+        self.network.save_in("water", moment);
+        self.heat.save_in(&self.network, moment);
+    }
+
+    /// What the pipes and pumps lose heat to is not in it. See
+    /// [`Self::set_surroundings`].
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        for branch in self.network.branches_mut() {
+            if let Some(part) = branch.part.state_mut() {
+                saved.restore(Owner::from(&branch.id), &state_name(&branch.id), part);
+            }
+        }
+        self.network.restore_from("water", saved);
+        self.heat.restore_from(&self.network, saved);
     }
 
     /// Finds the pressures and flows for the present speeds and openings, starting

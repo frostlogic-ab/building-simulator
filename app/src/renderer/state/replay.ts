@@ -270,6 +270,8 @@ export class Replay {
       true_speed: speed,
       held_by: [],
       can_undo: false,
+      // It is about the building that runs, and not about the one in the recording.
+      has_unsaved_changes: false,
       points: Object.fromEntries(points),
       ...(flows.size > 0 && { flows: Object.fromEntries(flows) }),
       ...(changes && { model: changes }),

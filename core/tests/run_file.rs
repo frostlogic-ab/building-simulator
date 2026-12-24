@@ -241,6 +241,49 @@ fn the_values_are_those_of_the_run() {
 }
 
 #[test]
+fn a_recording_that_goes_on_from_a_moment_has_the_start_of_that_run() {
+    let mut clock = Simulation::start(building("buildings/one-room"));
+    clock.control().set_mode(Mode::Batch);
+    clock.run_until(steps_in(HOUR));
+    let now = clock.control().status().now;
+    let moment = clock.simulated().save_moment(now);
+
+    // The start in the files has changed since. The run still began when it did.
+    let folder = TempDir::new().expect("a temporary folder");
+    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/one-room");
+    for entry in fs::read_dir(original).expect("a folder") {
+        let entry = entry.expect("a file").path();
+        if entry.is_file() {
+            let copy = folder.path().join(entry.file_name().expect("a name"));
+            fs::copy(&entry, copy).expect("a copy");
+        }
+    }
+    let main_file = folder.path().join("building.json");
+    let text = fs::read_to_string(&main_file).expect("the file");
+    let later = text.replace("2026-01-12T00:00:00", "2026-03-01T00:00:00");
+    assert_ne!(later, text);
+    fs::write(&main_file, later).expect("the file");
+    let changed = file::load(folder.path(), &library()).expect("a valid building");
+
+    let mut clock = Simulation::start_from(changed, &moment).expect("its own moment");
+    let network = addresses(&clock);
+    let path = folder.path().join("run.bsimrun");
+    let mut writer = RunWriter::new(File::create_new(&path).expect("a file"), every(60.0));
+    clock.control().set_mode(Mode::Batch);
+    clock.run_until(steps_in(HOUR + MINUTE));
+    let now = clock.control().status().now;
+    let written = writer.record(now, clock.simulated(), &network);
+    written.expect("it should be written");
+    writer.finish().expect("it should be completed");
+
+    let run = RunFile::open(&path).expect("a recording");
+    let model = parse(run.model());
+    assert_eq!(model["start"], "2026-01-12T00:00:00");
+    let first = &run.read(0).expect("it can be read").expect("a part")[0];
+    assert_eq!(parse(first)["time"], time_at(&model, 3660));
+}
+
+#[test]
 fn every_sample_has_the_temperature_of_every_room() {
     let folder = TempDir::new().expect("a temporary folder");
     let path = folder.path().join("four rooms.bsimrun");

@@ -2,7 +2,10 @@
 
 use std::collections::VecDeque;
 
+use serde_json::Value as Json;
+
 use crate::clock::STEP;
+use crate::model::moment::{Keep, Stored, stored};
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::media::{WATER_DENSITY, WATER_HEAT_CAPACITY, Water};
 use crate::physics::network::Loss;
@@ -101,15 +104,19 @@ impl Pipe {
     /// differs, the next report counts the heat of the difference as heat from
     /// outside the building.
     pub fn replace(&mut self, old: &Self) {
-        // Not from the masses, which are rounded sums.
-        let volume = |it: &Self| it.length * it.diameter * it.diameter;
-        let share = volume(self) / volume(old);
+        let share = self.volume() / old.volume();
         self.plugs.clone_from(&old.plugs);
         for plug in &mut self.plugs {
             plug.mass *= share;
         }
         self.last = old.last;
         self.brought = old.brought + (self.stored() - old.stored());
+    }
+
+    /// To compare it with that of another pipe. It is not from the masses, which are rounded
+    /// sums.
+    fn volume(&self) -> f64 {
+        self.length * self.diameter * self.diameter
     }
 
     /// The water in it, in kg.
@@ -280,6 +287,41 @@ impl Plug {
             mass,
             temperature: heat / mass,
         }
+    }
+}
+
+stored!(Plug: mass, temperature);
+
+/// The water in a pipe, and the volume that it filled.
+struct Saved {
+    volume: f64,
+    plugs: VecDeque<Plug>,
+}
+
+stored!(Saved: volume, plugs);
+
+impl Keep for Pipe {
+    fn save(&self) -> Json {
+        let saved = Saved {
+            volume: self.volume(),
+            plugs: self.plugs.clone(),
+        };
+        saved.store()
+    }
+
+    /// A pipe with another size is full of the same water.
+    fn restore(&mut self, saved: &Json) -> Option<()> {
+        let Saved { volume, mut plugs } = Saved::read(saved)?;
+        let is_full = !plugs.is_empty() && plugs.iter().all(|it| it.mass > 0.0);
+        if !is_full || volume <= 0.0 {
+            return None;
+        }
+        let share = self.volume() / volume;
+        for plug in &mut plugs {
+            plug.mass *= share;
+        }
+        self.plugs = plugs;
+        Some(())
     }
 }
 

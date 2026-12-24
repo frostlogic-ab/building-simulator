@@ -118,6 +118,25 @@ impl Solver {
         }
     }
 
+    /// Starts from a solution that a network of this shape had. `is_shut` says of each
+    /// branch whether it let nothing through then.
+    pub fn start_at(&mut self, pressures: Vec<f64>, flows: Vec<f64>, is_shut: Vec<bool>) {
+        assert_eq!(pressures.len(), self.fixed.len());
+        assert_eq!(
+            (flows.len(), is_shut.len()),
+            (self.ends.len(), self.ends.len())
+        );
+        self.pressures = pressures;
+        self.flows = flows;
+        self.is_shut = is_shut;
+        self.find_groups();
+    }
+
+    /// Whether each branch let nothing through in the last step.
+    pub fn is_shut(&self) -> &[bool] {
+        &self.is_shut
+    }
+
     /// The junctions where each branch starts and ends.
     pub fn ends(&self) -> &[(usize, usize)] {
         &self.ends

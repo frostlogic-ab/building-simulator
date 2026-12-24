@@ -15,6 +15,7 @@
 
 use super::media::AIR_DENSITY;
 use crate::clock::STEP;
+use crate::model::moment::{keep, stored};
 
 /// The CO₂ in the air outdoors, in ppm. Rounded from the yearly means that NOAA
 /// publishes for the years around 2023.
@@ -32,6 +33,8 @@ pub struct Content {
     /// kg of water for each kg of dry air.
     pub water: f64,
 }
+
+stored!(Content: co2, water);
 
 impl Content {
     /// Outdoors at `temperature` in °C. `humidity` is the relative humidity as a
@@ -94,6 +97,8 @@ pub struct RoomAir {
     volume: f64,
     content: Content,
 }
+
+keep!(RoomAir: content);
 
 impl RoomAir {
     pub fn new(volume: f64, content: Content) -> Self {

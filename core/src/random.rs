@@ -16,6 +16,16 @@ impl Random {
         Self { state: seed.into() }
     }
 
+    /// The numbers that follow after [`Self::state`].
+    pub(crate) fn from_state(state: u64) -> Self {
+        Self { state }
+    }
+
+    /// All that the next numbers depend on.
+    pub(crate) fn state(&self) -> u64 {
+        self.state
+    }
+
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.state;

@@ -13,6 +13,7 @@ use super::refrigeration::Sized;
 use crate::model::Id;
 use crate::model::connection::Medium;
 use crate::model::equipment::Equipment;
+use crate::model::moment::Owner;
 use crate::model::values::{Value, ValueSpec};
 use crate::physics::air_network::{
     Damper, Drive, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
@@ -43,6 +44,12 @@ pub struct PartId {
 impl fmt::Display for PartId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}/{}", self.equipment, self.part)
+    }
+}
+
+impl<'a> From<&'a PartId> for Owner<'a> {
+    fn from(id: &'a PartId) -> Self {
+        Self::Place(&id.equipment)
     }
 }
 
