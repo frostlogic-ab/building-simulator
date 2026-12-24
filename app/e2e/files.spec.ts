@@ -2,13 +2,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect as usual, test, type ElectronApplication, type Page } from '@playwright/test'
 import { goToTime } from './core-clock'
 import { sendToCore } from './core-commands'
 import { launchApp } from './launch'
 
-// Drawing takes a while on a computer without a graphics card.
+// Drawing takes a while on a computer without a graphics card, and each building that opens is drawn
+// anew. The page then answers late, above all when other tests run at the same time.
 test.describe.configure({ mode: 'parallel', timeout: 180_000 })
+const expect = usual.configure({ timeout: 30_000 })
 
 const buildings = join(import.meta.dirname, '../../buildings')
 
