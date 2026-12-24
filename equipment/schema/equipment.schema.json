@@ -777,7 +777,7 @@
       ]
     },
     "Controller": {
-      "description": "The logic inside the equipment, as functions that work side by side. It sees\nonly what is measured, and moves only what has a motor.",
+      "description": "The logic inside the equipment: built-in functions that work side by side, or\nyour own program in their place. It sees only what is measured, and moves only\nwhat has a motor.",
       "type": "object",
       "properties": {
         "interval_s": {
@@ -792,12 +792,22 @@
           "items": {
             "$ref": "#/$defs/Function"
           }
+        },
+        "program": {
+          "description": "Your own program, in place of functions.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Program"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
       "required": [
-        "interval_s",
-        "functions"
+        "interval_s"
       ]
     },
     "Function": {
@@ -884,6 +894,23 @@
           "const": "thermostat"
         }
       ]
+    },
+    "Program": {
+      "description": "Software of your own that runs as its own program. It talks to the simulator\nover the equipment link, which `docs/equipment-link.md` describes. The building\nwaits for its answer in each round.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "How the simulator starts it: the program, and then each of its arguments. A\nprogram that lies in the equipment folder is taken from there, and any other\nis found as in a terminal. It runs in the equipment folder. Without a\ncommand, the building waits for a program that you start yourself, for\nexample from a debugger.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "Point": {
       "description": "Something the equipment offers on the network.",

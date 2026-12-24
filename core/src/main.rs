@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use bsim_core::api::{Key, Server};
 use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
-use bsim_core::model::Building;
+use bsim_core::equipment::Library;
+use bsim_core::link::{self, Links};
+use bsim_core::model::{Building, Problem};
 use bsim_core::points::{PointId, Points};
 use bsim_core::protocols::modbus::{self, Modbus};
 use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv};
@@ -23,6 +25,11 @@ use serde::Serialize;
 struct Cli {
     #[command(subcommand)]
     command: Command,
+    /// A folder with a type of equipment of your own, which the building can then
+    /// use. It can be given more than once. If the type has a program, "run" and
+    /// "serve" start it, or wait until you have started it
+    #[arg(long, global = true, value_name = "FOLDER")]
+    equipment: Vec<PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -47,6 +54,10 @@ enum Command {
         /// Simulated seconds from one row to the next, in steps of 0.5
         #[arg(long, value_name = "SECONDS", default_value = "3600", value_parser = interval)]
         interval: Interval,
+        /// The port for the first program that you start yourself. The others
+        /// follow. With 0, each gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
+        link_port: u16,
         /// The CSV file to write
         #[arg(long, value_name = "FILE")]
         out: PathBuf,
@@ -71,7 +82,9 @@ enum Command {
     /// ends when standard input is closed, which also happens when the app is gone.
     ///
     /// Each device also has an address of its own on the network, for any program.
-    /// The next lines on standard output say where, one for each device.
+    /// The next lines on standard output say where, one for each device. After them
+    /// comes one for each piece of equipment that waits for a program that you start
+    /// yourself, for example from a debugger.
     Serve {
         folder: PathBuf,
         /// Let a BMS follow the simulated time, and wait for it at every speed. The
@@ -84,6 +97,10 @@ enum Command {
         /// each gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT)]
         modbus_port: u16,
+        /// The port for the first program that you start yourself. The others
+        /// follow. With 0, each gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
+        link_port: u16,
     },
 }
 
@@ -94,28 +111,66 @@ enum Format {
 }
 
 fn main() -> ExitCode {
-    match Cli::parse().command {
-        Command::Check { folder } => check(&folder),
+    let Cli { command, equipment } = Cli::parse();
+    let library = match library_with(&equipment) {
+        Ok(library) => library,
+        Err(problems) => {
+            for problem in problems {
+                eprintln!("{problem}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+    match command {
+        Command::Check { folder } => check(&folder, &library),
         Command::Run {
             folder,
             days,
             record,
             interval,
+            link_port,
             out,
             ..
-        } => run(&folder, days, record, interval, &out),
+        } => match load(&folder, &library) {
+            Some(building) => run(building, days, record, interval, link_port, &out),
+            None => ExitCode::FAILURE,
+        },
         Command::Addresses {
             folder,
             format,
             out,
             modbus_port,
-        } => addresses(&folder, format, out.as_deref(), modbus_port),
+        } => match load(&folder, &library) {
+            Some(building) => addresses(building, format, out.as_deref(), modbus_port),
+            None => ExitCode::FAILURE,
+        },
         Command::Serve {
             folder,
             followers,
             modbus_port,
-        } => serve(&folder, followers, modbus_port),
+            link_port,
+        } => match load(&folder, &library) {
+            Some(building) => serve(building, followers, modbus_port, link_port),
+            None => ExitCode::FAILURE,
+        },
     }
+}
+
+/// The built-in equipment types, and those in `folders`.
+fn library_with(folders: &[PathBuf]) -> Result<Library, Vec<Problem>> {
+    let mut library = equipment::library();
+    for folder in folders {
+        let (id, equipment_type) = equipment::load(folder)?;
+        if library.contains_key(&id) {
+            return Err(vec![Problem {
+                file: folder.display().to_string(),
+                field: String::new(),
+                message: format!("there is already a type of equipment with the id \"{id}\""),
+            }]);
+        }
+        library.insert(id, equipment_type);
+    }
+    Ok(library)
 }
 
 fn interval(seconds: &str) -> Result<Interval, String> {
@@ -124,8 +179,8 @@ fn interval(seconds: &str) -> Result<Interval, String> {
     interval.ok_or_else(|| "must be a multiple of 0.5 seconds, and more than 0".to_owned())
 }
 
-fn check(folder: &Path) -> ExitCode {
-    match model::file::load(folder, &equipment::library()) {
+fn check(folder: &Path, library: &Library) -> ExitCode {
+    match model::file::load(folder, library) {
         Ok(_) => {
             println!("ok");
             ExitCode::SUCCESS
@@ -139,10 +194,14 @@ fn check(folder: &Path) -> ExitCode {
     }
 }
 
-fn run(folder: &Path, days: u32, chosen: Vec<Channel>, interval: Interval, out: &Path) -> ExitCode {
-    let Some(building) = load(folder) else {
-        return ExitCode::FAILURE;
-    };
+fn run(
+    building: Building,
+    days: u32,
+    chosen: Vec<Channel>,
+    interval: Interval,
+    link_port: u16,
+    out: &Path,
+) -> ExitCode {
     let mut clock = Simulation::start(building);
     let points = clock.simulated().points();
     let channels = if chosen.is_empty() {
@@ -160,6 +219,19 @@ fn run(folder: &Path, days: u32, chosen: Vec<Channel>, interval: Interval, out: 
             return ExitCode::FAILURE;
         }
     };
+
+    // After everything that can be wrong with the options. It ends the programs
+    // when it is dropped.
+    let links = match Links::start(clock.simulated(), clock.control(), link_port) {
+        Ok(links) => links,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    for (equipment, port) in links.awaited() {
+        println!("waiting for the program of {equipment} on 127.0.0.1:{port}");
+    }
 
     #[expect(clippy::disallowed_methods, reason = "it only measures the run")]
     let begun = Instant::now();
@@ -206,10 +278,7 @@ fn write_run(
     file.flush()
 }
 
-fn addresses(folder: &Path, format: Format, out: Option<&Path>, modbus_port: u16) -> ExitCode {
-    let Some(building) = load(folder) else {
-        return ExitCode::FAILURE;
-    };
+fn addresses(building: Building, format: Format, out: Option<&Path>, modbus_port: u16) -> ExitCode {
     let devices = Device::all(Simulation::start(building).simulated());
     let lists = Modbus::new(modbus_port).address_lists(&devices);
     let written = match (out, format) {
@@ -239,10 +308,7 @@ fn write_json(addresses: &(impl Serialize + ?Sized), mut out: impl Write) -> io:
     writeln!(out)
 }
 
-fn serve(folder: &Path, followers: bool, modbus_port: u16) -> ExitCode {
-    let Some(building) = load(folder) else {
-        return ExitCode::FAILURE;
-    };
+fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) -> ExitCode {
     let (key, followers_key) = match read_keys(followers) {
         Ok(keys) => keys,
         Err(error) => {
@@ -275,6 +341,13 @@ fn serve(folder: &Path, followers: bool, modbus_port: u16) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let links = match Links::start(clock.simulated(), control.clone(), link_port) {
+        Ok(links) => links,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
     println!("{}", server.port());
     if let Some(followers) = &followers {
         println!("{}", followers.port());
@@ -289,6 +362,9 @@ fn serve(folder: &Path, followers: bool, modbus_port: u16) -> ExitCode {
         } = list;
         // An app that only wanted the first line may not listen any more.
         let _ = writeln!(io::stdout(), "{device} {protocol} {host}:{port}");
+    }
+    for (equipment, port) in links.awaited() {
+        let _ = writeln!(io::stdout(), "{equipment} equipment-link 127.0.0.1:{port}");
     }
 
     control.set_mode(Mode::Live);
@@ -326,8 +402,8 @@ fn read_line() -> Result<String, String> {
 }
 
 /// Reads a building, or prints its problems.
-fn load(folder: &Path) -> Option<Building> {
-    match model::file::load(folder, &equipment::library()) {
+fn load(folder: &Path, library: &Library) -> Option<Building> {
+    match model::file::load(folder, library) {
         Ok(building) => Some(building),
         Err(problems) => {
             for problem in problems {

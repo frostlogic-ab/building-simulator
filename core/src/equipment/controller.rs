@@ -5,6 +5,10 @@
 //! list of their types: what each reads, writes and is tuned with. How they work is
 //! in the files below it. A function gets nothing but [`Unit`], so it sees only
 //! what is measured and asked for, never a true value.
+//!
+//! In place of functions, equipment can have a program of your own. What that
+//! decided comes in over the [equipment link](crate::link), and is carried out here
+//! at the same point of the step.
 
 mod follow;
 mod frost_protection;
@@ -13,11 +17,16 @@ mod sequence;
 mod start_stop;
 mod thermostat;
 
+use std::collections::BTreeMap;
+use std::mem;
+use std::sync::Arc;
+
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::description::Function;
 use crate::clock::{Moment, STEP};
+use crate::link;
 use crate::model::values::{Value, ValueKind};
 use crate::model::{Building, Id};
 use crate::points::{DevicePoints, Points, Refused};
@@ -243,7 +252,11 @@ impl Function {
 
 /// The controllers of all equipment in a building.
 #[derive(Default)]
-pub struct Controllers(Vec<Controller>);
+pub struct Controllers {
+    built_in: Vec<Controller>,
+    /// By the id of their equipment.
+    programs: BTreeMap<Id, Program>,
+}
 
 struct Controller {
     equipment: Id,
@@ -252,18 +265,47 @@ struct Controller {
     functions: Vec<Box<dyn Logic>>,
 }
 
+/// Your own program, as the simulation knows it.
+#[derive(Default)]
+pub struct Program {
+    /// Another one when the equipment is taken away and comes back, for it then
+    /// starts anew.
+    pub life: Arc<()>,
+    /// What it asks of each actuator from the next step on.
+    pub commands: Vec<(Id, Value)>,
+    /// `None` until the link has said.
+    pub status: Option<link::Status>,
+}
+
 impl Controllers {
     pub fn new(building: &Building) -> Self {
-        let equipment = building.equipment().iter();
-        let controllers = equipment.filter_map(|equipment| {
-            let controller = building.type_of(equipment).controller.as_ref()?;
-            Some(Controller {
-                equipment: equipment.id.clone(),
-                interval: (controller.interval_s / STEP.as_secs_f64()) as u64,
-                functions: controller.functions.iter().map(logic).collect(),
-            })
-        });
-        Self(controllers.collect())
+        let mut controllers = Self::default();
+        for equipment in building.equipment() {
+            let Some(controller) = &building.type_of(equipment).controller else {
+                continue;
+            };
+            let id = equipment.id.clone();
+            if controller.program.is_some() {
+                controllers.programs.insert(id, Program::default());
+            } else {
+                controllers.built_in.push(Controller {
+                    equipment: id,
+                    interval: controller.interval_steps(),
+                    functions: controller.functions.iter().map(logic).collect(),
+                });
+            }
+        }
+        controllers
+    }
+
+    /// Your own programs, by the id of their equipment.
+    pub fn programs(&self) -> &BTreeMap<Id, Program> {
+        &self.programs
+    }
+
+    /// `None` when there is no such equipment, or no program in it.
+    pub fn program_mut(&mut self, equipment: &Id) -> Option<&mut Program> {
+        self.programs.get_mut(equipment)
     }
 
     /// The controllers after a change of the building. Those that were there go on
@@ -271,9 +313,14 @@ impl Controllers {
     #[must_use]
     pub fn rebuilt(self, building: &Building) -> Self {
         let mut controllers = Self::new(building);
-        for old in self.0 {
-            let mut same = controllers.0.iter_mut();
+        for old in self.built_in {
+            let mut same = controllers.built_in.iter_mut();
             if let Some(new) = same.find(|it| it.equipment == old.equipment) {
+                *new = old;
+            }
+        }
+        for (equipment, old) in self.programs {
+            if let Some(new) = controllers.programs.get_mut(&equipment) {
                 *new = old;
             }
         }
@@ -284,7 +331,7 @@ impl Controllers {
     /// this step. It sees what the sensors measured at the end of the last one, and
     /// what was written since.
     pub fn run(&mut self, now: Moment, points: &mut Points) {
-        for controller in &mut self.0 {
+        for controller in &mut self.built_in {
             if !now.step().is_multiple_of(controller.interval) {
                 continue;
             }
@@ -297,6 +344,14 @@ impl Controllers {
             };
             for function in &mut controller.functions {
                 function.run(&mut unit);
+            }
+        }
+        for (equipment, program) in &mut self.programs {
+            let Some(mut points) = points.device(now, equipment) else {
+                continue;
+            };
+            for (id, value) in mem::take(&mut program.commands) {
+                accepted(&id, points.command(id.as_str(), value));
             }
         }
     }

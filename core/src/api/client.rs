@@ -21,7 +21,9 @@ use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{Error, Message};
 
-use super::protocol::{ClientMessage, ClockMode, Command, Model, PointInfo, ServerMessage, State};
+use super::protocol::{
+    ClientMessage, ClockMode, Command, Model, PointInfo, Program, ServerMessage, State,
+};
 use crate::clock::{Control, Moment};
 use crate::model::Building;
 use crate::points::{Activity, PointId, Sender, Values};
@@ -167,6 +169,7 @@ struct Picture {
     points: Option<Vec<PointInfo>>,
     /// In the order of the points.
     values: Vec<Values>,
+    programs: Vec<Program>,
     /// What is new in the list.
     activity: Vec<Activity>,
 }
@@ -224,6 +227,7 @@ impl Follower {
             mode: ClockMode::from(status.mode),
             true_speed: status.true_speed,
             held_by: status.held_by,
+            programs: picture.programs,
             model: changes,
             points,
             activity: picture.activity.into_iter().map(Into::into).collect(),
@@ -263,11 +267,16 @@ impl Picture {
                 PointInfo::new(id, spec)
             })
         };
+        let programs = simulation.programs().iter().filter_map(|(id, program)| {
+            let status = program.status.clone()?;
+            Some(Program::new(id.clone(), status))
+        });
         Self {
             now,
             building: Arc::clone(simulation.building()),
             points: (!is_known).then(|| infos().collect()),
             values: points.iter().map(|(_, _, values)| values).collect(),
+            programs: programs.collect(),
             activity: points.activity()[activity..].to_vec(),
         }
     }

@@ -2,8 +2,8 @@
 //!
 //! [`Points`] keeps every point of every device. Only the physics, the app and
 //! the recorder may hold it, because it knows the true values. A protocol server
-//! gets [`Readings`] and a controller gets [`DevicePoints`]. Neither can tell a
-//! true value.
+//! gets [`Readings`] and a controller gets [`DevicePoints`], or a [`Reading`] of
+//! each point if it is a program of its own. None of them can tell a true value.
 //!
 //! Who decides, from the strongest to the weakest:
 //!
@@ -140,6 +140,12 @@ impl Points {
     pub fn device<'a>(&'a mut self, now: Moment, device: &'a Id) -> Option<DevicePoints<'a>> {
         let points = self.devices.get_mut(device)?;
         Some(DevicePoints::new(now, device, points, &mut self.activity))
+    }
+
+    /// What a device knows of one of its own points, for a controller that runs as
+    /// a program of its own. `None` for a physical part, which it cannot know about.
+    pub fn reading_inside(&self, id: &PointId) -> Option<Reading<'_>> {
+        Reading::inside(self.point(id).ok()?)
     }
 
     /// Every accepted change since the start, the oldest first.
