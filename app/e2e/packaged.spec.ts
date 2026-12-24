@@ -90,18 +90,21 @@ function runningPrograms(): string[] {
     .filter((path) => path.startsWith(folder))
 }
 
-test('runs the building with the packed core, in the folder of the user', async () => {
+test('runs the building with the packed core and BMS, in the folder of the user', async () => {
   await expectRunningBuilding()
   expect(await app.evaluate((electron) => electron.app.isPackaged)).toBe(true)
-  expect(runningPrograms()).toContain(packedProgram(resources, 'bsim-core'))
+  await expect
+    .poll(runningPrograms, { timeout: 30_000 })
+    .toEqual(
+      expect.arrayContaining([
+        packedProgram(resources, 'bsim-core'),
+        packedProgram(resources, 'bsim-bms'),
+      ]),
+    )
   expect(existsSync(join(ownBuilding, 'building.json'))).toBe(true)
 })
 
-test('has the BMS, the equipment and the licence texts with it', () => {
-  const bms = execFileSync(packedProgram(resources, 'bsim-bms'), ['--version'], {
-    encoding: 'utf8',
-  })
-  expect(bms).toMatch(/^bsim-bms \d/)
+test('has the equipment and the licence texts with it', () => {
   expect(existsSync(join(resources, 'equipment/ahu/equipment.json'))).toBe(true)
   expect(readFileSync(join(resources, 'licences/LICENSE.txt'), 'utf8')).toContain('PolyForm')
 })

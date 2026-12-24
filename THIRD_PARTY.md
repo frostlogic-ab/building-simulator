@@ -13,6 +13,8 @@ No part of these is in the program or linked to it, so their licences do not hav
 | Docker | Runs OpenModelica | Apache-2.0 for the engine. Docker Desktop has its own terms |
 | [CoolProp](https://github.com/CoolProp/CoolProp) 8.1.0 | `scripts/make-refrigerant-tables.py` calculates the tables in `core/data/refrigerants/` and the values that their test compares them with. Only these numbers are in the repository, and only the tables are in the program | MIT |
 | cargo-deny | Checks the licences of the Rust crates | MIT or Apache-2.0 |
+| bacpypes3 | A client in the BACnet trial, `trials/bacnet/` | MIT |
+| uv | Gets Python and bacpypes3 for that trial | MIT or Apache-2.0 |
 | npm packages in `DEVELOPER_TOOLS` in `scripts/check-npm-licences.mjs`, and the packages they need | Build, lint and test the app | Mostly MIT. `app/package-lock.json` has the licence of each |
 
 Never move one of these into the program. `validation/tests/independence.test.mjs` checks that nothing in `app/`, `core/` or `bms/` refers to OpenModelica.

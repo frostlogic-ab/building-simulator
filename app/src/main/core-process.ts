@@ -4,16 +4,26 @@ import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { CoreAddress } from '../preload/api'
 
+/** How long a program may take to end by itself, in milliseconds. */
+const TIME_TO_END = 3000
+
 /**
- * How long the core may take to end by itself, in milliseconds. It gives each program of the user
- * 3 seconds to stop and 3 more to end, and must be there to end one that does not.
+ * The same for the core. It gives each program of the user 3 seconds to stop and 3 more to end, and
+ * must be there to end one that does not.
  */
-const TIME_TO_END = 8000
+const TIME_FOR_CORE_TO_END = 8000
 
 /** How much of its error messages is kept, in characters. */
 const KEPT_ERRORS = 4000
+
+/** How many of the lines that it prints are kept. */
+const KEPT_LINES = 1000
+
+/** How long the core may take to say where its devices are, in milliseconds. */
+const TIME_TO_TELL = 2000
 
 type ProgramName = 'bsim-core' | 'bsim-bms'
 
@@ -29,32 +39,56 @@ export function packedProgram(resources: string, name: ProgramName): string {
   return join(resources, 'bin', fileOf(name))
 }
 
-/** Runs `bsim-core serve`, at most one at a time. */
-export class CoreProcess {
+/** What a program is started with. */
+export interface Launch {
+  readonly options: readonly string[]
+  /** The lines that it reads first. One of them is the key for the page. */
+  readonly input: readonly string[]
+}
+
+/** Runs a program with a local API, at most one at a time. */
+export abstract class LocalProgram {
   readonly #program: string
-  readonly #options: readonly string[]
   readonly #whenMissing: string
+  /** The first lines that it has printed. */
+  #lines: string[] = []
   #child: ChildProcessWithoutNullStreams | undefined
-  /** Settles when the core is gone. */
+  /** Settles when the program is gone. */
   #ended: Promise<void> = Promise.resolve()
   #address: Promise<CoreAddress> | undefined
   #port: number | undefined
+  protected readonly timeToEnd: number = TIME_TO_END
+  /** The one that was asked to end. */
+  #stopping: ChildProcessWithoutNullStreams | undefined
+  readonly #failed: ((reason: string) => void) | undefined
 
   /**
-   * `options` come after `serve`: the folder of the building, and what else it should know.
-   * `whenMissing` tells the user what to do when `program` is not there.
+   * `failed` hears why a program that had started has ended, unless it was asked to. `whenMissing`
+   * tells the user what to do when `program` is not there.
    */
   constructor(
     program: string,
-    options: readonly string[],
+    failed?: (reason: string) => void,
     whenMissing = 'Run "cargo build" to build it.',
   ) {
     this.#program = program
-    this.#options = options
+    this.#failed = failed
     this.#whenMissing = whenMissing
   }
 
-  /** The port of the core that runs now. */
+  /** `key` is the one for the page. */
+  protected abstract prepare(key: string): Launch
+
+  /** Settles when the program that runs now is gone, or at once if there is none. */
+  get ended(): Promise<void> {
+    return this.#ended
+  }
+
+  protected get lines(): readonly string[] {
+    return this.#lines
+  }
+
+  /** The port of the program that runs now. */
   get port(): number | undefined {
     return this.#port
   }
@@ -63,7 +97,7 @@ export class CoreProcess {
     return this.#child !== undefined
   }
 
-  /** Starts the core unless it runs already. The error says why it could not start. */
+  /** Starts the program unless it runs already. The error says why it could not start. */
   start(): Promise<CoreAddress> {
     if (this.#address) return this.#address
     const address = this.#launch()
@@ -75,28 +109,25 @@ export class CoreProcess {
     return address
   }
 
-  /** Starts a new core, also when the old one still runs. */
+  /** Starts a new program, also when the old one still runs. */
   async restart(): Promise<CoreAddress> {
     await this.stop()
     return this.start()
   }
 
-  /**
-   * Lets the program with this fingerprint run the equipment. The core remembers it. This is not in
-   * the local API, so that nothing else that reaches the core can allow a program.
-   */
-  allowProgram(equipment: string, fingerprint: string): void {
-    const message = { type: 'allow-program', equipment, fingerprint }
-    this.#child?.stdin.write(`${JSON.stringify(message)}\n`)
+  /** Writes a line to the program that runs now, if there is one. */
+  protected tell(line: string): void {
+    this.#child?.stdin.write(`${line}\n`)
   }
 
-  /** Waits until the core is gone. */
+  /** Waits until the program is gone. */
   async stop(): Promise<void> {
     const child = this.#child
     if (!child) return
-    // The core ends when its standard input is closed. That also happens when the app crashes.
+    this.#stopping = child
+    // It ends when its standard input is closed. That also happens when the app crashes.
     child.stdin.end()
-    const timer = setTimeout(() => child.kill('SIGKILL'), TIME_TO_END)
+    const timer = setTimeout(() => child.kill('SIGKILL'), this.timeToEnd)
     await this.#ended
     clearTimeout(timer)
   }
@@ -105,9 +136,12 @@ export class CoreProcess {
     if (!existsSync(this.#program)) {
       throw new Error(`${this.#program} is missing. ${this.#whenMissing}`)
     }
-    const key = randomBytes(32).toString('base64url')
-    const child = spawn(this.#program, ['serve', ...this.#options], { windowsHide: true })
+    const key = newKey()
+    const { options, input } = this.prepare(key)
+    const child = spawn(this.#program, options, { windowsHide: true })
     this.#child = child
+    const lines: string[] = []
+    this.#lines = lines
 
     this.#ended = new Promise((resolve) => {
       const forget = () => {
@@ -133,21 +167,87 @@ export class CoreProcess {
       child.on('error', (error) => {
         errors += error.message
       })
-      // After `exit`, when all of its error messages have come. Does nothing when the core had started.
+      let hasStarted = false
+      // After `exit`, when all of its error messages have come.
       child.on('close', (code, signal) => {
-        reject(
-          new Error(errors.trim() || `The core ended with ${signal ?? `code ${String(code)}`}`),
-        )
+        const reason = errors.trim() || `The program ended with ${signal ?? `code ${String(code)}`}`
+        if (!hasStarted) reject(new Error(reason))
+        else if (this.#stopping !== child) this.#failed?.(reason)
       })
-      // The first line is the port. The rest is read too, so that the core never waits for it.
-      createInterface(child.stdout).once('line', (line) => {
-        const port = Number(line)
-        this.#port = port
-        resolve({ port, key })
-      })
-      // The core may end before it has read the key. Then `close` says why.
+      // The first line is the port. The rest is read too, so that the program never waits for it.
+      createInterface(child.stdout)
+        .once('line', (line) => {
+          const port = Number(line)
+          this.#port = port
+          hasStarted = true
+          resolve({ port, key })
+        })
+        .on('line', (line) => {
+          // Nobody needs the news that the BMS prints for as long as it runs.
+          if (lines.length < KEPT_LINES) lines.push(line)
+        })
+      // The program may end before it has read the keys. Then `close` says why.
       child.stdin.on('error', () => undefined)
-      child.stdin.write(`${key}\n`)
+      child.stdin.write(input.map((line) => `${line}\n`).join(''))
     })
   }
+}
+
+const newKey = () => randomBytes(32).toString('base64url')
+
+/** What the BMS needs to run a building. */
+export interface ForBms {
+  /** Where it gets the simulated time, and the key for that. */
+  readonly time: CoreAddress
+  /** Where each device is on the network, for example `127.0.0.1:5021`, by the id of the device. */
+  readonly devices: ReadonlyMap<string, string>
+}
+
+/** Runs `bsim-core serve`, which lets a BMS follow its time. */
+export class CoreProcess extends LocalProgram {
+  readonly #options: readonly string[]
+  #timeKey = ''
+  protected override readonly timeToEnd = TIME_FOR_CORE_TO_END
+
+  /** `options` come after `serve`: the folder of the building, and what else it should know. */
+  constructor(program: string, options: readonly string[], whenMissing?: string) {
+    super(program, undefined, whenMissing)
+    this.#options = options
+  }
+
+  protected prepare(key: string): Launch {
+    this.#timeKey = newKey()
+    return {
+      options: ['serve', ...this.#options, '--followers'],
+      input: [key, this.#timeKey],
+    }
+  }
+
+  /**
+   * Lets the program with this fingerprint run the equipment. The core remembers it. This is not in
+   * the local API, so that nothing else that reaches the core can allow a program.
+   */
+  allowProgram(equipment: string, fingerprint: string): void {
+    this.tell(JSON.stringify({ type: 'allow-program', equipment, fingerprint }))
+  }
+
+  /** What a BMS that knows `devices` needs. A device that the building does not have is left out. */
+  async forBms(devices: readonly string[]): Promise<ForBms> {
+    const isComplete = () => {
+      const found = addressesIn(this.lines)
+      return this.lines.length > 1 && devices.every((id) => found.has(id))
+    }
+    // It prints them right after the port of its local API.
+    const end = performance.now() + TIME_TO_TELL
+    while (this.isRunning && !isComplete() && performance.now() < end) await sleep(10)
+    const port = Number(this.lines[1])
+    if (!this.isRunning || !port) throw new Error('The building does not run.')
+    return { time: { port, key: this.#timeKey }, devices: addressesIn(this.lines) }
+  }
+}
+
+/** Reads lines such as `ahu-1 modbus-tcp 127.0.0.1:5021`. */
+function addressesIn(lines: readonly string[]): Map<string, string> {
+  const words = lines.map((line) => line.split(' '))
+  return new Map(words.flatMap(([id, , address]) => (id && address ? [[id, address]] : [])))
 }

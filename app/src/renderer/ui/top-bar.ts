@@ -1,4 +1,5 @@
 import type { Store } from '../state/store'
+import type { BmsFeed } from './bms/feed'
 import { html, icon, setPressed, setText, svg } from './dom'
 import type { View } from './view'
 
@@ -7,7 +8,7 @@ const PLUS = 'M8 3v10M3 8h10'
 const HOUSE = 'M3 9h18v12H3zM3 15h18M12 9v12M8 9V4h8v5'
 
 /** The name of the building, which screen to show, and what to do with the building. */
-export function createTopBar(store: Store, view: View): HTMLElement {
+export function createTopBar(store: Store, view: View, feed: BmsFeed): HTMLElement {
   const name = html('span', { class: 'building-name' })
   const mark = svg(
     'svg',
@@ -15,12 +16,26 @@ export function createTopBar(store: Store, view: View): HTMLElement {
     svg('path', { d: HOUSE }),
   )
 
+  const number = html('span')
+  const what = html('span', { class: 'visually-hidden' })
+  const alarms = html('em', { class: 'count' }, number, what)
   const building = html('button', { type: 'button' }, 'Building')
   const bms = html(
     'button',
     { type: 'button' },
     html('abbr', { title: 'Building management system' }, 'BMS'),
   )
+  const showAlarms = () => {
+    const count = feed.openAlarms
+    if (count === 0) {
+      alarms.remove()
+      return
+    }
+    setText(number, String(count))
+    setText(what, count === 1 ? ' open alarm' : ' open alarms')
+    if (!alarms.isConnected) bms.append(alarms)
+  }
+  feed.subscribe(showAlarms)
   building.addEventListener('click', () => {
     view.screen = 'building'
   })

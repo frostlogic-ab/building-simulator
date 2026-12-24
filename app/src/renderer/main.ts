@@ -1,6 +1,8 @@
 import { showStage } from './stage-view'
 import { connect } from './state/connection'
 import { Store } from './state/store'
+import { connectBms } from './ui/bms/connection'
+import { BmsFeed } from './ui/bms/feed'
 import { createFrame } from './ui/frame'
 import { View } from './ui/view'
 import './style.css'
@@ -8,18 +10,25 @@ import './style.css'
 const root = document.querySelector('#app')
 if (!root) throw new Error('index.html has no #app element')
 
+const { startCore, restartCore, startBms, stopBms, allowProgram } = window.buildingSimulator
+
 const store = new Store()
+const feed = new BmsFeed()
 const view = new View()
 const { elements, stage } = createFrame(
   store,
   view,
   () => {
-    void connect(store, window.buildingSimulator.restartCore)
+    void connect(store, restartCore)
+    void connectBms(feed, startBms)
   },
-  window.buildingSimulator.allowProgram,
+  allowProgram,
+  feed,
+  (on) => (on ? connectBms(feed, startBms) : stopBms()),
 )
 root.replaceChildren(...elements)
 
-void connect(store, window.buildingSimulator.startCore)
+void connect(store, startCore)
+void connectBms(feed, startBms)
 
 void showStage(stage, store, view)

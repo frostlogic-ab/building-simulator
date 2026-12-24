@@ -63,7 +63,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
-      # The end-to-end tests start the core.
+      # The end-to-end tests start the core and the BMS, which check.mjs builds.
       - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: node scripts/check.mjs app
