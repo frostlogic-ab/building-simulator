@@ -249,6 +249,19 @@ describe('fading to glass', () => {
     expect(look(group).glassShown).toEqual([true, true])
   })
 
+  it('fades everything but what is kept', () => {
+    const [kept, inKept, other] = [new Group(), build(), build()]
+    kept.add(inKept)
+    const all = new Group().add(kept, other)
+    const fades = new Fades(() => false)
+    fades.fadeAllBut([kept], all)
+    fades.finish(all)
+    expect([look(inKept).fade, look(other).fade]).toEqual([0, 1])
+    fades.fadeAllBut([other], all)
+    fades.finish(all)
+    expect([look(inKept).fade, look(other).fade]).toEqual([1, 0])
+  })
+
   it('fades only the group that is asked for, and lets go of it', () => {
     const [one, other] = [build(), build()]
     const both = new Group().add(one, other)

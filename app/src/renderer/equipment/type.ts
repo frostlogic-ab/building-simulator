@@ -1,5 +1,6 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
+import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import type { Equipment, Position } from '../../shared/api'
 
@@ -33,6 +34,7 @@ export interface EquipmentType {
   sensors: {
     id: string
     measures: string | Partial<Record<string, { part?: string; place?: string }>>
+    accuracy: { rounding: number }
   }[]
   actuators: { id: string; moves: string[]; by: { motor?: object; hand?: object } }[]
   look: {
@@ -45,6 +47,7 @@ export interface EquipmentType {
 export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
   'heat-source': heatSource,
+  'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
 }
 

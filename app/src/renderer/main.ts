@@ -22,4 +22,4 @@ root.replaceChildren(...elements)
 
 void connect(store, window.buildingSimulator.startCore)
 
-void showStage(stage, store)
+void showStage(stage, store, view)

@@ -23,6 +23,15 @@ const LEAST_FREE = 200
 
 const FLIGHT_SECONDS = 1.6
 
+export interface Flight {
+  /** With 0, it goes there at once. */
+  seconds?: number
+  /** The room to leave free on both sides of the box, in CSS pixels. */
+  beside?: number
+  /** The camera comes no closer to the middle of the box than this, in metres. */
+  closest?: number
+}
+
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 /** Starts and ends gently. */
@@ -83,6 +92,25 @@ export function distanceToFit(
   )
 }
 
+/** A place in the picture, in CSS pixels from its upper left corner. */
+export interface Spot {
+  x: number
+  y: number
+}
+
+const projected = new Vector3()
+
+/** Where the camera sees `at` in a picture of this size. `null` for what is behind the camera. */
+export function spotOf(
+  at: Vector3,
+  camera: PerspectiveCamera,
+  size: { width: number; height: number },
+): Spot | null {
+  const { x, y, z } = projected.copy(at).project(camera)
+  if (z > 1) return null
+  return { x: ((x + 1) / 2) * size.width, y: ((1 - y) / 2) * size.height }
+}
+
 /** The camera: orbit, pan and zoom in the hands of the user, and flights to a view. */
 export class CameraRig {
   readonly camera = new PerspectiveCamera(30, 1, 0.1, 900)
@@ -124,6 +152,17 @@ export class CameraRig {
     }
   }
 
+  /** The part of the picture that the panels leave free, in CSS pixels. */
+  get free(): { left: number; right: number; top: number; bottom: number } {
+    const { insets, size } = this
+    return {
+      left: insets.left,
+      right: size.width - insets.right,
+      top: insets.top,
+      bottom: size.height - insets.bottom,
+    }
+  }
+
   get isFlying(): boolean {
     return this.flight !== null
   }
@@ -153,9 +192,15 @@ export class CameraRig {
   }
 
   /** Goes to where all of `box` is in the picture, seen from `direction`. */
-  flyTo(box: Box3, direction: Point, seconds = FLIGHT_SECONDS): void {
+  flyTo(
+    box: Box3,
+    direction: Point,
+    { seconds = FLIGHT_SECONDS, beside = 0, closest = 0 }: Flight = {},
+  ): void {
+    const { insets, size } = this
     const center = box.getCenter(new Vector3())
-    const distance = distanceToFit(box, direction, this.camera.fov, this.size, this.insets)
+    const room = { ...insets, left: insets.left + beside, right: insets.right + beside }
+    const distance = Math.max(closest, distanceToFit(box, direction, this.camera.fov, size, room))
     const position = new Vector3(...direction).setLength(distance).add(center)
     this.fly({ position: position.toArray(), target: center.toArray() }, seconds)
   }
@@ -183,6 +228,8 @@ export class CameraRig {
     const { left, right, top, bottom } = this.shownInsets
     const { width, height } = size
     camera.setViewOffset(width, height, (right - left) / 2, (bottom - top) / 2, width, height)
+    // What is drawn over the picture is placed before the picture itself is drawn.
+    camera.updateMatrixWorld()
   }
 
   dispose(): void {
