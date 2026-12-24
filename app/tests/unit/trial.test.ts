@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BENCHMARK_PATH, FILM_PATH, viewAt } from '../../trial/page/camera-path'
 import { frameRates } from '../../trial/page/frame-rate'
 import { graphicsCardName } from '../../trial/page/graphics-card'
-import { distance, lengthOf, resample, roundCorners, slice } from '../../trial/page/polyline'
+import { distance, lengthOf, roundCorners, slice } from '../../trial/page/polyline'
 import { bendRadius, PIPES, ROOM } from '../../trial/page/scene/pipes'
 
 describe('the plant room', () => {
@@ -62,14 +62,6 @@ describe('polyline', () => {
       [0.5, 0, 0],
       [1.5, 0, 0],
     ])
-  })
-
-  it('resamples at equal distances', () => {
-    const samples = resample(corner, 9)
-    expect(samples).toHaveLength(9)
-    samples.slice(1).forEach((point, i) => {
-      expect(distance(samples[i] ?? point, point)).toBeCloseTo(0.5)
-    })
   })
 })
 

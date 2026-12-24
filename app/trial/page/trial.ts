@@ -1,7 +1,7 @@
 import { Vector3 } from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { BENCHMARK_SIZE, runBenchmark } from './benchmark'
-import { exportFilm, FILM_FRAMES, FILM_SIZE } from './film-export'
+import { BENCHMARK_SIZE, FULL_BENCHMARK, runBenchmark } from './benchmark'
+import { exportFilm, FILM_SIZE, FULL_FILM } from './film-export'
 import type { Quality } from './picture'
 import { PIPES, ROOM } from './scene/pipes'
 import { Stage } from './stage'
@@ -30,8 +30,28 @@ function showStatus(text: string, kind: 'info' | 'error' = 'info'): void {
   status.textContent = text
 }
 
+const FULL_JOBS = {
+  benchmark: FULL_BENCHMARK,
+  benchmarkSize: BENCHMARK_SIZE,
+  film: FULL_FILM,
+  filmSize: FILM_SIZE,
+}
+
+/**
+ * With `?short` in the address: few and small pictures, so the end-to-end test can run both jobs
+ * on a computer without a graphics card.
+ */
+const SHORT_JOBS: typeof FULL_JOBS = {
+  benchmark: { warmUpFrames: 2, seconds: 1 },
+  benchmarkSize: { width: 320, height: 180 },
+  film: { runUpFrames: 2, frames: 12 },
+  filmSize: { width: 640, height: 360 },
+}
+
+const jobs = new URLSearchParams(location.search).has('short') ? SHORT_JOBS : FULL_JOBS
+
 /** The most pixels the live view draws: as many as the benchmark. */
-const LIVE_PIXELS = BENCHMARK_SIZE.width * BENCHMARK_SIZE.height
+const LIVE_PIXELS = jobs.benchmarkSize.width * jobs.benchmarkSize.height
 
 function fitWindow(stage: Stage): void {
   const { innerWidth, innerHeight, devicePixelRatio } = window
@@ -143,11 +163,11 @@ async function start(): Promise<void> {
   }
 
   benchmarkButton.addEventListener('click', () => {
-    void run(BENCHMARK_SIZE, async () => {
+    void run(jobs.benchmarkSize, async () => {
       const quality = chosenQuality()
       showStatus('Getting ready')
-      const result = await runBenchmark(stage, (seconds) => {
-        showStatus(`Measuring: ${String(seconds)} of 60 s`)
+      const result = await runBenchmark(stage, jobs.benchmark, (seconds) => {
+        showStatus(`Measuring: ${String(seconds)} of ${String(jobs.benchmark.seconds)} s`)
       })
       const round = (value: number) => Math.round(value * 10) / 10
       const average = round(result.averageFps)
@@ -167,16 +187,16 @@ async function start(): Promise<void> {
   })
 
   exportButton.addEventListener('click', () => {
-    void run(FILM_SIZE, async () => {
+    void run(jobs.filmSize, async () => {
       stage.setQuality('film')
       showStatus('Getting ready')
       const started = performance.now()
-      const video = await exportFilm(stage, (done) => {
-        showStatus(`Drawing frame ${String(done)} of ${String(FILM_FRAMES)}`)
+      const video = await exportFilm(stage, jobs.film, (done) => {
+        showStatus(`Drawing frame ${String(done)} of ${String(jobs.film.frames)}`)
       })
       const minutes = ((performance.now() - started) / 60000).toFixed(1)
       const file = await window.trial?.saveVideo(video)
-      return `${String(FILM_FRAMES)} frames in ${minutes} minutes. Saved as ${file ?? 'nothing: open this page with npm run trial'}`
+      return `${String(jobs.film.frames)} frames in ${minutes} minutes. Saved as ${file ?? 'nothing: open this page with npm run trial'}`
     })
   })
   enable(true)

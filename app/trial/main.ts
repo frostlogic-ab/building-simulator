@@ -67,9 +67,12 @@ app
         backgroundThrottling: false,
       },
     })
+    const address = new URL(page)
     // Computers without a graphics card, such as those that run the tests, cannot use WebGPU.
-    const forceWebGL = process.env['BSIM_FORCE_WEBGL'] === '1'
-    await window.loadURL(forceWebGL ? `${page}?renderer=webgl` : page)
+    if (process.env['BSIM_FORCE_WEBGL'] === '1') address.searchParams.set('renderer', 'webgl')
+    // The end-to-end test runs a short benchmark and a short film, in small pictures.
+    if (process.env['BSIM_TRIAL_SHORT'] === '1') address.searchParams.set('short', '')
+    await window.loadURL(address.href)
   })
   .catch((error: unknown) => {
     console.error('Could not open the 3D trial:', error)

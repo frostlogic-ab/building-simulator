@@ -14,10 +14,14 @@ import type { Stage } from './stage'
 
 export const FILM_SIZE = { width: 3840, height: 2160 }
 export const FILM_FPS = 60
-export const FILM_FRAMES = FILM_PATH.seconds * FILM_FPS
 
-/** Frames drawn before the first one in the film, so light and smoothing have settled. */
-const RUN_UP_FRAMES = 40
+export interface FilmLength {
+  /** Frames drawn before the first one in the film, so light and smoothing have settled. */
+  runUpFrames: number
+  frames: number
+}
+
+export const FULL_FILM: FilmLength = { runUpFrames: 40, frames: FILM_PATH.seconds * FILM_FPS }
 
 /**
  * Draws the film frame by frame at fixed time and encodes every frame. A slow computer takes
@@ -25,6 +29,7 @@ const RUN_UP_FRAMES = 40
  */
 export async function exportFilm(
   stage: Stage,
+  length: FilmLength,
   onProgress: (framesDone: number) => void,
 ): Promise<ArrayBuffer> {
   const target = new BufferTarget()
@@ -39,7 +44,7 @@ export async function exportFilm(
   output.addVideoTrack(frames, { frameRate: FILM_FPS })
   await output.start()
 
-  for (let frame = -RUN_UP_FRAMES; frame < FILM_FRAMES; frame++) {
+  for (let frame = -length.runUpFrames; frame < length.frames; frame++) {
     const seconds = frame / FILM_FPS
     stage.drawView(viewAt(FILM_PATH, seconds), seconds, 1 / FILM_FPS)
     if (frame < 0) continue
@@ -51,8 +56,8 @@ export async function exportFilm(
   if (!target.buffer) throw new Error('The encoder gave no video')
 
   const written = await countFrames(target.buffer)
-  if (written !== FILM_FRAMES) {
-    throw new Error(`The video has ${String(written)} frames instead of ${String(FILM_FRAMES)}`)
+  if (written !== length.frames) {
+    throw new Error(`The video has ${String(written)} frames instead of ${String(length.frames)}`)
   }
   return target.buffer
 }

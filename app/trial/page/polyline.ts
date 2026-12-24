@@ -65,23 +65,3 @@ export function slice(points: readonly Point[], from: number, to: number): Point
   })
   return part
 }
-
-/** `count` points at equal distances along the line, both ends included. */
-export function resample(points: readonly Point[], count: number): Point[] {
-  const [first] = points
-  if (!first) throw new Error('A line needs at least one point')
-  const spacing = lengthOf(points) / (count - 1)
-  const samples: Point[] = [first]
-  let walked = 0
-  points.forEach((point, i) => {
-    const previous = points[i - 1]
-    if (!previous) return
-    const step = distance(previous, point)
-    while (samples.length < count - 1 && samples.length * spacing <= walked + step) {
-      samples.push(lerp(previous, point, (samples.length * spacing - walked) / step))
-    }
-    walked += step
-  })
-  samples.push(points[points.length - 1] ?? first)
-  return samples
-}
