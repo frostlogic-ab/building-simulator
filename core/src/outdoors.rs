@@ -70,22 +70,26 @@ impl Outdoors {
         self.by_hand.unwrap_or(self.now.temperature)
     }
 
-    /// Sets the temperature by hand, or lets go of it with `None`. If there is or was real
-    /// weather, the temperature moves there during [`SWITCH_TIME`].
-    pub fn set(&mut self, at: Moment, building: &Building, by_hand: Option<f64>) {
-        match by_hand {
-            Some(temperature) if building.weather().is_none() && self.on_the_way.is_none() => {
-                self.now.temperature = temperature;
-            }
-            _ => self.switch(at),
+    /// Sets the temperature by hand. It moves there during [`SWITCH_TIME`], but is there at
+    /// once when there is no real weather, and none on its way out.
+    pub fn set_by_hand(&mut self, at: Moment, building: &Building, temperature: f64) {
+        if building.weather().is_none() && self.on_the_way.is_none() {
+            self.by_hand = Some(temperature);
+            self.now.temperature = temperature;
+        } else {
+            self.switch(at, Some(temperature));
         }
-        self.by_hand = by_hand;
     }
 
-    /// Begins to move from the weather now to another one.
-    pub fn switch(&mut self, at: Moment) {
-        let from = self.now;
-        self.on_the_way = Some(OnTheWay { from, since: at });
+    /// Begins to move from the weather now to that of the building, with the temperature
+    /// that is set `by_hand` if there is one. Call it after every change of the building's
+    /// weather, or that jumps.
+    pub fn switch(&mut self, at: Moment, by_hand: Option<f64>) {
+        self.by_hand = by_hand;
+        self.on_the_way = Some(OnTheWay {
+            from: self.now,
+            since: at,
+        });
     }
 
     /// Moves on to `at`.

@@ -5,6 +5,7 @@ import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
 import {
   acknowledgeHint,
   coilSizeHint,
+  dayByHandHint,
   fanModeHint,
   fanSizeHint,
   fanSpeedHint,
@@ -196,7 +197,7 @@ function realWeather({ model, weather }: Building, temperature: number): (HandOr
       first: year.first_day,
       last: year.last_day,
       command: (from) => ({ type: 'use-weather', year: year.id, from }),
-      hint: () => weatherHint(false),
+      hint: () => (byHand === null ? weatherHint(false) : dayByHandHint()),
     },
   ]
 }

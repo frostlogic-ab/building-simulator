@@ -61,18 +61,26 @@ test('keeps a temperature that is set by hand until it is let go', async () => {
   await expect(choice('By hand')).toHaveAttribute('aria-pressed', 'true')
   await expect(slider()).toHaveValue('-25')
   await expect.poll(outdoors, { timeout: 20_000 }).toBe(-25)
+  // Another date is no reason to let go.
+  await startDate().fill('2019-07-27')
+  await startDate().blur()
+  await expect(page.locator('.message')).toContainText('stays where you set it')
+  await expect(panel().locator('.activity')).toContainText('from 27 Jul 2019')
+  await expect(choice('By hand')).toHaveAttribute('aria-pressed', 'true')
+  await expect(slider()).toHaveValue('-25')
+  expect(await outdoors()).toBe(-25)
   await page.screenshot({ path: test.info().outputPath('by-hand.png') })
 
   await choice('Real weather').click()
   await expect(choice('Real weather')).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(outdoors, { timeout: 20_000 }).toBeGreaterThan(5)
   await expect(panel().locator('.activity')).toContainText('real weather again')
-  await expect(startDate()).toHaveValue('2019-07-26')
+  await expect(startDate()).toHaveValue('2019-07-27')
 })
 
 test('undoes the choice', async () => {
   const undo = page.getByRole('button', { name: 'Undo' })
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
     await undo.click()
     await expect(page.locator('.message')).toContainText('Undone')
   }

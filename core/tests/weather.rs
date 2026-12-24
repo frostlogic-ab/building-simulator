@@ -382,6 +382,88 @@ fn a_change_in_the_middle_of_a_switch_does_not_jump_either() {
 }
 
 #[test]
+fn undoing_a_choice_of_weather_never_makes_the_temperature_jump() {
+    let mut clock = batch(one_room());
+    // Each of these waits until the switch before it is over.
+    assert_moves(&mut clock, use_weather("2019-07-22"));
+    assert_moves(&mut clock, use_weather("2019-01-21"));
+    assert_moves(&mut clock, by_hand(12.0));
+    assert_moves(&mut clock, Command::FollowWeather);
+    run_for(&mut clock, SWITCH);
+
+    assert_eq!(assert_moves(&mut clock, Command::Undo), 12.0);
+    assert_moves(&mut clock, Command::Undo);
+    let july = assert_moves(&mut clock, Command::Undo);
+    assert!(july > 10.0, "{july}");
+    assert_eq!(assert_moves(&mut clock, Command::Undo), -10.0);
+    assert_eq!(clock.simulated().building().weather(), None);
+}
+
+#[test]
+fn the_rest_of_the_weather_does_not_jump_either() {
+    let building = one_room_with_a_station(None);
+    let mut clock = batch(building);
+    let feels = |clock: &Clock<Simulation>| {
+        STATION.map(|(name, _)| {
+            let values = clock.simulated().points().values(&station_point(name));
+            match values.and_then(|it| it.true_value) {
+                Some(Value::Number(number)) => number,
+                other => panic!("{name}: {other:?}"),
+            }
+        })
+    };
+    // At noon there is sun, wind and drier air.
+    run_for(&mut clock, 12 * HOUR);
+    for command in [use_weather("2019-07-26"), Command::Undo] {
+        let first = feels(&clock);
+        let mut all = vec![first];
+        change(&mut clock, command.clone()).expect("accepted");
+        all.push(feels(&clock));
+        for _ in 0..steps_in(SWITCH) {
+            run_for(&mut clock, Duration::from_millis(500));
+            all.push(feels(&clock));
+        }
+        let last = all[all.len() - 1];
+        for (column, (name, _)) in STATION.iter().enumerate() {
+            let whole = (last[column] - first[column]).abs();
+            assert!(whole > 1.0, "{command:?}, {name}: too little to tell");
+            let most = 2.0 * whole / steps_in(SWITCH) as f64;
+            for (step, pair) in all.windows(2).enumerate() {
+                let jump = (pair[1][column] - pair[0][column]).abs();
+                assert!(jump <= most, "{command:?}, {name}, step {step}: {jump}");
+            }
+        }
+        run_for(&mut clock, SWITCH);
+    }
+}
+
+#[test]
+fn another_day_does_not_let_go_of_a_temperature_by_hand() {
+    let mut clock = batch(one_room());
+    assert_moves(&mut clock, use_weather("2019-07-22"));
+    assert_eq!(assert_moves(&mut clock, by_hand(-25.0)), -25.0);
+    let from = |clock: &Clock<Simulation>| {
+        let weather = clock.simulated().building().weather();
+        weather.expect("there is real weather").from
+    };
+    for (command, day_of) in [
+        (use_weather("2019-01-21"), "2019-01-21"),
+        (Command::Undo, "2019-07-22"),
+        (use_weather("2019-01-21"), "2019-01-21"),
+    ] {
+        change(&mut clock, command).expect("accepted");
+        assert_eq!(from(&clock), day(day_of));
+        for _ in 0..30 {
+            assert_eq!(temperature(&clock), -25.0);
+            run_for(&mut clock, MINUTE);
+        }
+    }
+    // Only this lets go, and then the new day counts.
+    let now = assert_moves(&mut clock, Command::FollowWeather);
+    assert!((-10.0..0.0).contains(&now), "{now}");
+}
+
+#[test]
 fn without_real_weather_a_temperature_by_hand_is_there_at_once() {
     let mut clock = batch(one_room());
     change(&mut clock, by_hand(3.0)).expect("accepted");
@@ -412,8 +494,7 @@ fn every_choice_of_weather_can_be_undone() {
     );
     settle(&mut clock);
     assert_eq!(temperature(&clock), now);
-    // Choosing the same weather on the same day only lets go.
-    change(&mut clock, use_weather("2019-07-22")).expect("accepted");
+    change(&mut clock, Command::FollowWeather).expect("accepted");
     assert_eq!(weather(&clock), chosen);
     assert!(matches!(
         listed(&clock).what,
@@ -521,11 +602,24 @@ fn the_heat_adds_up_in_real_weather() {
 
 // The weather station.
 
-#[test]
-fn the_weather_station_can_be_read_over_modbus() {
-    let folder = folder_with(|name, json| match name {
-        "building" => json["weather"] = json!({ "year": STOCKHOLM, "from": "2019-07-26" }),
-        "equipment" => {
+/// Its points, with what the file says for 13:00 on the hot day, 26 July, and some room
+/// for the error of each sensor.
+const STATION: [(&str, (f64, f64)); 4] = [
+    ("outdoor-temperature", (29.4, 0.5)),
+    ("outdoor-humidity", (44.0, 3.0)),
+    ("wind-speed", (4.0, 0.6)),
+    ("sun", (671.0, 10.0)),
+];
+
+fn station_point(name: &str) -> PointId {
+    point(&format!("weather-station-1/{name}"))
+}
+
+/// `one-room` with a weather station, and real weather from this day.
+fn one_room_with_a_station(from: Option<&str>) -> Building {
+    let folder = folder_with(|name, json| match (name, from) {
+        ("building", Some(from)) => json["weather"] = json!({ "year": STOCKHOLM, "from": from }),
+        ("equipment", _) => {
             let list = json["equipment"].as_array_mut().expect("a list");
             list.push(json!({
                 "id": "weather-station-1",
@@ -536,8 +630,12 @@ fn the_weather_station_can_be_read_over_modbus() {
         }
         _ => {}
     });
-    let building = file::load(folder.path(), &library()).expect("a valid building");
-    let mut clock = batch(building);
+    file::load(folder.path(), &library()).expect("a valid building")
+}
+
+#[test]
+fn the_weather_station_can_be_read_over_modbus() {
+    let mut clock = batch(one_room_with_a_station(Some("2019-07-26")));
     // The hot day at 13:00.
     run_for(&mut clock, 13 * HOUR + MINUTE);
     let control = clock.control();
@@ -562,18 +660,10 @@ fn the_weather_station_can_be_read_over_modbus() {
         let registers = registers.expect("a connection").expect("a value");
         f64::from(registers[0].cast_signed()) * point.scale
     };
-    let measured = [
-        "outdoor-temperature",
-        "outdoor-humidity",
-        "wind-speed",
-        "sun",
-    ]
-    .map(&mut read);
-    // What the file says for 13:00, with some room for the sensors.
-    let expected = [(29.4, 0.5), (44.0, 3.0), (4.0, 0.6), (671.0, 10.0)];
-    for (measured, (expected, room)) in measured.into_iter().zip(expected) {
+    for (name, (expected, room)) in STATION {
+        let measured = read(name);
         let wrong = (measured - expected).abs();
-        assert!(wrong <= room, "{measured} is not {expected}");
+        assert!(wrong <= room, "{name}: {measured} is not {expected}");
     }
 
     control.stop();

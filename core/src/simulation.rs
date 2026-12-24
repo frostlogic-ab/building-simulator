@@ -88,7 +88,8 @@ pub enum Command {
     /// [`Command::FollowWeather`].
     ChangePhysically { point: PointId, value: Value },
     /// Gives the building real weather from now on. The weather today is that of the day
-    /// `from` in the `year`. Without `from`, it is the day with the same date.
+    /// `from` in the `year`. Without `from`, it is the day with the same date. If there was
+    /// real weather already, a temperature that is set by hand stays.
     UseWeather { year: Id, from: Option<NaiveDate> },
     /// Lets go of the outdoor temperature that was set by hand, so that it follows the
     /// real weather again. That has gone on in the meantime.
@@ -352,7 +353,7 @@ impl Simulation {
         let Value::Number(temperature) = value else {
             unreachable!("the value is checked");
         };
-        self.outdoors.set(now, &self.building, Some(temperature));
+        self.outdoors.set_by_hand(now, &self.building, temperature);
         self.show_outdoors();
         Ok(Some(match before {
             Some(temperature) => Command::ChangePhysically {
@@ -375,11 +376,12 @@ impl Simulation {
         let new = Value::Number(real.temperature);
         self.points
             .list_physical(now, &point, Change::Auto, old, new)?;
-        self.outdoors.set(now, &self.building, None);
+        self.outdoors.switch(now, None);
         Ok(Some(Command::ChangePhysically { point, value: old }))
     }
 
-    /// Gives the building real weather, and lets it decide.
+    /// Gives the building real weather. It decides over the temperature too, unless the
+    /// building had real weather already and a person has set the temperature in its place.
     fn use_weather(
         &mut self,
         now: Moment,
@@ -394,14 +396,13 @@ impl Simulation {
             year,
             since: Some(today),
         };
+        let had_real = self.building.weather().is_some();
+        let by_hand = self.outdoors.by_hand().filter(|_| had_real);
         let undo = self.edit(now, Edit::UseWeather(weather))?;
         if undo.is_some() {
-            self.outdoors.set(now, &self.building, None);
-            return Ok(undo);
+            self.outdoors.switch(now, by_hand);
         }
-        // It has this weather already, but the temperature may be set by hand.
-        let opposite = self.follow_weather(now)?;
-        Ok(opposite.map(|it| Undo::Points(vec![it])))
+        Ok(undo)
     }
 
     /// Shows the outdoor temperature as it is now.
@@ -488,7 +489,7 @@ impl Simulation {
                 self.put_in(building);
                 let mut all = changes.iter();
                 if all.any(|it| matches!(it, BuildingChange::Weather { .. })) {
-                    self.outdoors.set(now, &self.building, by_hand);
+                    self.outdoors.switch(now, by_hand);
                 }
                 if self.plant.is_some() {
                     self.points.restore_orders(orders);

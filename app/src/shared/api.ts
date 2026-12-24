@@ -182,7 +182,8 @@ export type Command =
   }
   /**
    * Gives the building real weather from now on. The outdoor temperature moves there
-   * during ten simulated minutes.
+   * during ten simulated minutes. If there was real weather already, a temperature that
+   * is set by hand stays, until `follow-weather`.
    */
   | {
     type: 'use-weather'

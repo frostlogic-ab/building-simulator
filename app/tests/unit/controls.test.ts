@@ -278,6 +278,8 @@ describe('the weather', () => {
     expect(control(conditions(now), 'slider', 'Outdoor temperature').value).toBe(-5)
     expect(choice(now).isHand).toBe(true)
     expect(choice(now).command(false)).toEqual({ type: 'follow-weather' })
+    const day = control(conditions(now), 'day', 'Start date')
+    expect(day.hint?.('2019-01-21').text).toContain('stays where you set it')
     expect(weatherCredit(now)).not.toBe('')
   })
 

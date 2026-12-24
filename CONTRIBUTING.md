@@ -157,7 +157,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 
 - **To add a place or a year,** run `node scripts/fetch-weather.mjs NAME LATITUDE LONGITUDE YEAR`. It takes SMHI's measurements from the nearest stations that have nearly every hour, and the sun from SMHI's model. Then add the file to `YEARS` in `weather.rs`, and to `assets/CREDITS.md` with the credit text that the script prints.
 - **The credit text must be shown** wherever the weather is, also in a video. The app takes it from the file.
-- **A temperature set by hand wins** until it is let go, while the humidity, the wind and the sun stay real. With real weather, the outdoor temperature never jumps: every change takes the ten minutes of `SWITCH_TIME`. Without real weather, a change by hand is there at once.
+- **A temperature set by hand wins** until it is let go with `follow-weather`, also when the start date changes. The humidity, the wind and the sun stay real. With real weather, nothing outdoors jumps: every change takes the ten minutes of `SWITCH_TIME`, and so does undoing it. Without real weather, a change by hand is there at once.
 - **The weather has a date of its own.** July weather can run on a January day. The sun stands as it does at `Weather::time`, not at the time of the building.
 - **In `building.json`,** `weather` has the year and the day to begin with. Without it, the outdoor temperature is set by hand.
 
