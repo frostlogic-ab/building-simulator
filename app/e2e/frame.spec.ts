@@ -113,7 +113,7 @@ test('has every control within reach of the Tab key, with a name', async () => {
   await page.getByRole('button', { name: 'Everything' }).focus()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
-  const names = await namesFromHere(16)
+  const names = await namesFromHere(15)
   expect(names).toEqual([
     'Building',
     'BMS',
@@ -123,8 +123,7 @@ test('has every control within reach of the Tab key, with a name', async () => {
     'Network',
     'Room temperatures',
     'Building only',
-    'A room in 3D. Drag to look around, and scroll to move closer or away.',
-    'Time of day',
+    'The building in 3D. Drag to look around, and scroll to move closer or away.',
     'Open front',
     'Pause',
     '1×',
@@ -160,7 +159,7 @@ test('uses the controls from the keyboard', async () => {
 })
 
 test('does not let the focus go behind the BMS screen', async () => {
-  const stage = 'A room in 3D. Drag to look around, and scroll to move closer or away.'
+  const stage = 'The building in 3D. Drag to look around, and scroll to move closer or away.'
   await page.getByRole('button', { name: 'BMS' }).click()
   // Its setpoint cannot be moved before that.
   await expect(page.getByRole('slider', { name: 'Room setpoint' })).toBeEnabled()

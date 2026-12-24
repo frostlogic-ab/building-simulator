@@ -30,4 +30,4 @@ root.replaceChildren(...elements)
 void connect(store, startCore)
 void connectBms(feed, startBms)
 
-void showStage(stage)
+void showStage(stage, store)

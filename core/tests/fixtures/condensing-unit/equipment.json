@@ -1,0 +1,170 @@
+{
+  "format_version": 1,
+  "name": "Condensing unit",
+  "description": "Invented for the tests. It takes cold refrigerant gas from any number of coolers and gives them liquid. It gives the heat to the air outdoors.",
+  "needs_room": false,
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    { "id": "outdoor-air", "medium": "air", "direction": "in" },
+    { "id": "exhaust-air", "medium": "air", "direction": "out" },
+    { "id": "gas", "medium": "refrigerant", "direction": "in" },
+    { "id": "liquid", "medium": "refrigerant", "direction": "out" }
+  ],
+  "body": [
+    {
+      "id": "compressor",
+      "type": "compressor",
+      "paths": { "refrigerant": { "from": "gas", "to": "hot-gas" } },
+      "sizes": {
+        "displacement": { "value": 8, "unit": "m³/h", "source": "Invented" },
+        "clearance": { "value": 4, "unit": "%", "source": "Invented" },
+        "efficiency": { "value": 65, "unit": "%", "source": "Invented" }
+      }
+    },
+    {
+      "id": "condenser",
+      "type": "air-condenser",
+      "paths": {
+        "refrigerant": { "from": "hot-gas", "to": "condensed" },
+        "air": { "from": "behind-fan", "to": "exhaust-air" }
+      },
+      "sizes": {
+        "power": { "value": 9, "unit": "kW", "source": "Invented" },
+        "air-flow": { "value": 1000, "unit": "l/s", "source": "Invented" },
+        "air-in": { "value": 25, "unit": "°C", "source": "Invented" },
+        "air-pressure-drop": { "value": 40, "unit": "Pa", "source": "Invented" },
+        "refrigerant-temperature": { "value": 38, "unit": "°C", "source": "Invented" },
+        "refrigerant-pressure-drop": { "value": 20, "unit": "kPa", "source": "Invented" },
+        "refrigerant-volume": { "value": 4, "unit": "l", "source": "Invented" },
+        "metal-mass": { "value": 6, "unit": "kg", "source": "Invented" }
+      }
+    },
+    {
+      "id": "receiver",
+      "type": "receiver",
+      "paths": { "refrigerant": { "from": "condensed", "to": "liquid" } },
+      "sizes": {
+        "volume": { "value": 8, "unit": "l", "source": "Invented" },
+        "charge": { "value": 2.5, "unit": "kg", "source": "Invented" }
+      },
+      "refrigerant": "propane"
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": { "air": { "from": "outdoor-air", "to": "behind-fan" } },
+      "sizes": {
+        "air-flow": { "value": 1000, "unit": "l/s", "source": "Invented" },
+        "pressure": { "value": 60, "unit": "Pa", "source": "Invented" },
+        "efficiency": { "value": 40, "unit": "%", "source": "Invented" }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "high-pressure",
+      "measures": { "refrigerant-pressure": { "place": "hot-gas" } },
+      "range": { "unit": "bar", "min": -1, "max": 60 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "low-pressure",
+      "measures": { "refrigerant-pressure": { "place": "gas" } },
+      "range": { "unit": "bar", "min": -1, "max": 60 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "hot-gas",
+      "measures": { "temperature": { "place": "hot-gas" } },
+      "range": { "unit": "°C", "min": -50, "max": 250 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "power",
+      "measures": { "power": { "part": "compressor" } },
+      "range": { "unit": "kW", "min": 0, "max": 20 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "liquid",
+      "measures": { "temperature": { "place": "liquid" } },
+      "range": { "unit": "°C", "min": -50, "max": 150 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "compressor",
+      "moves": ["compressor"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": { "at": 0 },
+          "position_sensor": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": { "at": 0 },
+          "position_sensor": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 0.5,
+    "functions": [
+      {
+        "id": "speed",
+        "type": "follow",
+        "reads": { "setpoint": "speed" },
+        "writes": { "first": "compressor" }
+      },
+      {
+        "id": "protection",
+        "type": "compressor-protection",
+        "reads": { "high-pressure": "high-pressure", "low-pressure": "low-pressure" },
+        "writes": {
+          "compressor": "compressor",
+          "high-alarm": "high-pressure-alarm",
+          "low-alarm": "low-pressure-alarm",
+          "acknowledge": "acknowledge"
+        },
+        "values": {
+          "high-above": { "value": 20, "unit": "bar" },
+          "high-release-below": { "value": 15, "unit": "bar" },
+          "low-below": { "value": 1, "unit": "bar" },
+          "low-release-above": { "value": 2, "unit": "bar" },
+          "low-delay": { "value": 20, "unit": "s" },
+          "shortest-run": { "value": 60, "unit": "s" },
+          "shortest-rest": { "value": 180, "unit": "s" },
+          "lowest-speed": { "value": 30, "unit": "%" }
+        }
+      }
+    ]
+  },
+  "points": [
+    {
+      "setpoint": {
+        "id": "speed",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        "start": { "value": 0, "unit": "%" }
+      }
+    },
+    { "setpoint": { "id": "acknowledge", "kind": "switch", "start": { "value": false } } },
+    { "actuator": { "id": "compressor" } },
+    { "sensor": { "id": "high-pressure" } },
+    { "sensor": { "id": "low-pressure" } },
+    { "sensor": { "id": "power" } },
+    { "status": { "id": "high-pressure-alarm", "kind": "switch" } },
+    { "status": { "id": "low-pressure-alarm", "kind": "switch" } },
+    { "actuator": { "id": "fan", "writable": true } }
+  ],
+  "look": { "size": { "width_m": 1, "depth_m": 0.5, "height_m": 1 }, "shapes": [] }
+}
