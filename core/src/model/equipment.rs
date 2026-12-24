@@ -1,15 +1,12 @@
-//! The equipment in a building, and what the model must know about its type.
-
-use std::collections::BTreeMap;
+//! The equipment in a building.
 
 use garde::Validate;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Id;
-use super::connection::Port;
 use super::room::Position;
-use super::values::{ValueSpec, Values};
+use super::values::Values;
 
 /// One piece of equipment.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
@@ -40,16 +37,3 @@ pub struct Equipment {
     #[serde(default, skip_serializing_if = "Values::is_empty")]
     pub settings: Values,
 }
-
-/// What the model must know about a type of equipment to check a building.
-#[derive(Clone, Debug, PartialEq)]
-pub struct EquipmentType {
-    /// Whether it only works inside a room.
-    pub needs_room: bool,
-    pub ports: Vec<Port>,
-    pub sizes: Vec<ValueSpec>,
-    pub settings: Vec<ValueSpec>,
-}
-
-/// The equipment types a building can use, by id.
-pub type Library = BTreeMap<Id, EquipmentType>;

@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use air_handling_unit::{RATED_FLOW, air_handling_unit, part_id, place, set_dampers, set_fans};
+use air_handling_unit::{air_handling_unit, part_id, set_dampers, set_fans};
 use bsim_core::clock::{Clock, Moment, STEP, Simulated};
 use bsim_core::equipment::library;
 use bsim_core::model::connection::End;
@@ -31,6 +31,8 @@ use tempfile::TempDir;
 
 /// Mass must be conserved in each junction within this share: 0.01%.
 const MASS_TOLERANCE: f64 = 1e-4;
+/// What the unit is built for, in kg/s: 150 l/s.
+const RATED_FLOW: f64 = 150.0 * LITRE_PER_SECOND;
 
 fn id(text: &str) -> Id {
     Id::try_from(text.to_owned()).expect("a valid id")
@@ -145,7 +147,10 @@ fn network(parts: Vec<(&str, &str, &str, Part)>) -> AirNetwork {
             id: id("outdoor"),
             port: id("air"),
         },
-        name => place(name),
+        name => End {
+            id: id("ahu-1"),
+            port: id(name),
+        },
     };
     let branches = parts.into_iter().map(|(name, from, to, part)| Branch {
         id: part_id(name),

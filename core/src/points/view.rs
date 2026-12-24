@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use super::activity::{Activity, Changed, Sender};
 use super::actuator::Decider;
 use super::point::Point;
-use super::spec::{Access, PointId};
+use super::spec::{Access, Kind, PointId};
 use super::{Refused, Values};
 use crate::clock::Moment;
 use crate::model::Id;
@@ -28,22 +28,33 @@ pub struct Reading<'a> {
 }
 
 impl<'a> Reading<'a> {
-    /// `None` when the point is not on the network.
+    /// For the network. `None` when the point is not on it.
     fn of(point: &'a Point) -> Option<Self> {
-        let access = point.spec().access()?;
+        Some(Self::new(point, point.spec().access()?))
+    }
+
+    /// For the controller of the device, which also knows the points that the
+    /// network does not. `None` for a physical part.
+    fn inside(point: &'a Point) -> Option<Self> {
+        let is_physical = matches!(point.spec().kind, Kind::Physical);
+        let access = point.spec().access().unwrap_or(Access::Read);
+        (!is_physical).then(|| Self::new(point, access))
+    }
+
+    fn new(point: &'a Point, access: Access) -> Self {
         let Values {
             commanded,
             measured,
             decider,
             true_value: _,
         } = point.values();
-        Some(Self {
+        Self {
             spec: &point.spec().value,
             access,
             commanded,
             measured,
             decider,
-        })
+        }
     }
 }
 
@@ -98,7 +109,7 @@ impl<'a> DevicePoints<'a> {
     /// `None` when the device has no such point, or when it is a physical part
     /// that the controller cannot know about.
     pub fn get(&self, point: &str) -> Option<Reading<'_>> {
-        Reading::of(self.points.get(point)?)
+        Reading::inside(self.points.get(point)?)
     }
 
     /// Asks an actuator for `value`. It follows in Auto, without protection.

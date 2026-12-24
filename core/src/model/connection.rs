@@ -54,20 +54,28 @@ impl fmt::Display for Medium {
 }
 
 /// A place on equipment, a room or the outdoors where a connection can end.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Port {
     pub id: Id,
     pub medium: Medium,
     pub direction: Direction,
     /// Whether the building is wrong when nothing is connected here.
+    #[serde(default = "yes")]
     pub required: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Which way the medium normally goes, as seen from the equipment.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Direction {
     In,
     Out,
     Both,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Port {

@@ -76,6 +76,7 @@ struct Unit {
     after_wheel: Air,
     supply: Air,
     extract: Air,
+    exhaust: Air,
     return_water: Water,
 }
 
@@ -103,6 +104,7 @@ impl Unit {
             after_wheel: Air::default(),
             supply: Air::default(),
             extract: Air::default(),
+            exhaust: Air::default(),
             return_water: Water::default(),
         }
     }
@@ -137,7 +139,7 @@ impl Simulated for Unit {
         let air = |flow, temperature| Air { flow, temperature };
         self.extract = air(self.extract_flow, EXTRACT);
         let outdoor = air(self.supply_flow, self.outdoor);
-        (self.after_wheel, _) = self.wheel.step(self.wheel_speed, outdoor, self.extract);
+        (self.after_wheel, self.exhaust) = self.wheel.step(self.wheel_speed, outdoor, self.extract);
 
         let water = self.send_water();
         (self.supply, self.return_water) = self.coil.step(self.after_wheel, water);
@@ -148,10 +150,20 @@ impl Simulated for Unit {
 impl Balanced for Unit {
     fn heat_reports(&self) -> Vec<HeatReport> {
         let (supply, extract) = (self.supply.heat(), self.extract.heat());
+        let outdoor = Air {
+            flow: self.after_wheel.flow,
+            temperature: self.outdoor,
+        };
+        let (outdoor, exhaust) = (outdoor.heat(), self.exhaust.heat());
         vec![
             self.wheel.heat_report("wheel"),
             self.coil.heat_report("coil"),
             self.source.heat_report("heat-source"),
+            HeatReport::new("outdoor air", 0.0)
+                .heat_in(Side::Outside, outdoor)
+                .heat_out(Side::Part, outdoor)
+                .heat_in(Side::Part, exhaust)
+                .heat_out(Side::Outside, exhaust),
             // Something outside keeps the room at its temperature.
             HeatReport::new("room", 0.0)
                 .heat_in(Side::Part, supply)

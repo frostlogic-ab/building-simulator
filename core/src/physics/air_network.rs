@@ -46,10 +46,8 @@ pub struct Branch {
 pub enum BranchId {
     /// The id of a connection.
     Duct(Id),
-    Inside {
-        equipment: Id,
-        part: Id,
-    },
+    /// One of the ways that air takes through a part. A wheel has two.
+    Inside { equipment: Id, part: Id, path: Id },
 }
 
 impl AirNetwork {

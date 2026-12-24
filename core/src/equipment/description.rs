@@ -1,0 +1,391 @@
+//! What `equipment.json` says about a type of equipment. This is the one
+//! definition of the format: the JSON Schema is made from it.
+
+use std::collections::BTreeMap;
+
+use garde::Validate;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use super::parts::PartType;
+use crate::model::Id;
+use crate::model::connection::Port;
+use crate::model::equipment::Equipment;
+use crate::model::room::Position;
+use crate::model::values::{Quantity, Value, ValueKind, ValueSpec, Values};
+
+/// A type of equipment: what it is made of, and what a building must know to use
+/// it. Built-in equipment and your own have the same description.
+// Only `load` and `library` make one, so it is always checked.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[non_exhaustive]
+#[serde(deny_unknown_fields)]
+pub struct EquipmentType {
+    /// The version of the equipment format.
+    pub format_version: u32,
+    #[garde(length(min = 1))]
+    pub name: String,
+    pub description: Option<String>,
+    /// Whether it only works inside a room.
+    #[serde(default)]
+    pub needs_room: bool,
+    /// What it is built for. Each building gives the values.
+    pub sizes: Vec<ValueSpec>,
+    /// What a person can set on it. Each building gives the values.
+    pub settings: Vec<ValueSpec>,
+    /// Where air, water, electricity and so on enter and leave.
+    pub connections: Vec<Port>,
+    /// The physical parts, and how air and water pass them.
+    #[garde(dive)]
+    pub body: Vec<Part>,
+    /// What it can measure.
+    #[garde(dive)]
+    pub sensors: Vec<Sensor>,
+    /// What it can move.
+    #[garde(dive)]
+    pub actuators: Vec<Actuator>,
+    /// The logic inside it. Equipment without any has no controller.
+    #[garde(dive)]
+    pub controller: Option<Controller>,
+    /// What it offers on the network, in the order of its point list. A sensor or
+    /// an actuator that is not here is known only to its own controller.
+    pub points: Vec<Point>,
+    /// Its 3D shape.
+    #[garde(dive)]
+    pub look: Look,
+}
+
+/// A physical part, with the equations of its type.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub id: Id,
+    #[serde(rename = "type")]
+    pub part_type: PartType,
+    /// The ways that air and water take through the part. Its type decides which
+    /// it has.
+    pub paths: BTreeMap<Id, Path>,
+    /// What the part is built for. Its type decides which sizes it has.
+    pub sizes: BTreeMap<Id, Given>,
+}
+
+/// From one place to another. A place is a connection of the equipment, or any
+/// name for a place between two parts. Parts that share a place are joined there.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Path {
+    /// Where the air or water normally enters.
+    pub from: Id,
+    /// Where it normally leaves.
+    pub to: Id,
+}
+
+/// A value that is the same in every building, or that each building gives.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(try_from = "GivenFields")]
+pub enum Given {
+    Fixed(Quantity),
+    /// The size of the equipment with this id.
+    Size(Id),
+    /// The setting of the equipment with this id.
+    Setting(Id),
+}
+
+/// A value with its unit, or the id of a size or of a setting of the equipment.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "Given")]
+#[serde(deny_unknown_fields)]
+struct GivenFields {
+    /// The id of a size of the equipment. Each building gives the value.
+    size: Option<Id>,
+    /// The id of a setting of the equipment. Each building gives the value.
+    setting: Option<Id>,
+    /// The same value in every building.
+    value: Option<Value>,
+    /// The unit of `value`, if it is a number.
+    unit: Option<String>,
+    /// Where `value` comes from.
+    source: Option<String>,
+}
+
+impl TryFrom<GivenFields> for Given {
+    type Error = &'static str;
+
+    fn try_from(fields: GivenFields) -> Result<Self, Self::Error> {
+        match fields {
+            GivenFields {
+                size: None,
+                setting: None,
+                value: Some(value),
+                unit,
+                source,
+            } => Ok(Self::Fixed(Quantity {
+                value,
+                unit,
+                source,
+            })),
+            GivenFields {
+                size: Some(size),
+                setting: None,
+                value: None,
+                unit: None,
+                source: None,
+            } => Ok(Self::Size(size)),
+            GivenFields {
+                size: None,
+                setting: Some(setting),
+                value: None,
+                unit: None,
+                source: None,
+            } => Ok(Self::Setting(setting)),
+            _ => Err("must have a value with its unit, or only a size, or only a setting"),
+        }
+    }
+}
+
+impl Given {
+    /// What it is for `equipment`, which must be of the type that says this.
+    pub fn value(&self, equipment: &Equipment) -> Value {
+        match self {
+            Self::Fixed(quantity) => quantity.value,
+            Self::Size(id) => equipment.sizes[id].value,
+            Self::Setting(id) => equipment.settings[id].value,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Sensor {
+    /// Also the id of its point.
+    pub id: Id,
+    pub measures: Measures,
+    pub range: Range,
+    #[garde(dive)]
+    pub accuracy: Accuracy,
+}
+
+/// What a sensor feels.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Measures {
+    /// Of the air or water at a place, in °C.
+    Temperature { place: Id },
+    /// Along a path of a part, in l/s.
+    AirFlow { part: Id, path: Id },
+    /// The air pressure lost along a path of a part, in Pa.
+    PressureDrop { part: Id, path: Id },
+}
+
+impl Measures {
+    pub fn unit(&self) -> &'static str {
+        match self {
+            Self::Temperature { .. } => "°C",
+            Self::AirFlow { .. } => "l/s",
+            Self::PressureDrop { .. } => "Pa",
+        }
+    }
+}
+
+/// The smallest and largest value that a sensor can show.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Range {
+    pub unit: String,
+    pub min: f64,
+    pub max: f64,
+}
+
+impl Range {
+    pub fn kind(&self) -> ValueKind {
+        ValueKind::Number {
+            unit: self.unit.clone(),
+            min: self.min,
+            max: self.max,
+        }
+    }
+}
+
+/// How a sensor differs from the truth.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Accuracy {
+    /// The seconds until it has followed 63% of a sudden change.
+    #[garde(range(min = 0.0, max = 86400.0))]
+    pub delay_s: f64,
+    /// The standard deviation of what it adds at random in each step.
+    #[garde(range(min = 0.0, max = 1e6))]
+    pub noise: f64,
+    /// What it always adds.
+    #[garde(range(min = -1e6, max = 1e6))]
+    pub offset: f64,
+    /// The smallest difference it can show. 0 for no rounding.
+    #[garde(range(min = 0.0, max = 1e6))]
+    pub rounding: f64,
+    /// Where the values come from.
+    pub source: Option<String>,
+}
+
+/// Something that moves parts of the body.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Actuator {
+    /// Also the id of its point.
+    pub id: Id,
+    /// The parts that it moves, all in the same way: the speed of a fan or a
+    /// wheel, or the position of a damper or a valve.
+    #[garde(length(min = 1))]
+    pub moves: Vec<Id>,
+    // Validated in `check`, because garde leaves the kind out of the path.
+    pub by: MovedBy,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum MovedBy {
+    /// A motor that follows a command from 0 to 100%. It starts at 0%.
+    Motor(Motor),
+    /// Only a hand in the building. The network cannot see it.
+    Hand {
+        /// The setting that says where it stands: a switch for open or shut, or a
+        /// number in %.
+        setting: Id,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Motor {
+    /// The seconds from 0 to 100%.
+    #[garde(range(min = 0.0, max = 86400.0))]
+    pub travel_time_s: f64,
+    /// Where it goes without power or with a dead controller.
+    pub safe_position: SafePosition,
+    /// Measures where it really is, in %.
+    #[garde(dive)]
+    pub position_sensor: Option<Accuracy>,
+    /// Where the values come from.
+    pub source: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SafePosition {
+    /// It stays where it is.
+    Stay,
+    /// A spring takes it to this position, in %.
+    At(f64),
+}
+
+/// The logic inside the equipment, as functions that work side by side. It sees
+/// only what is measured, and moves only what has a motor.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Controller {
+    /// The simulated seconds from one round to the next, in whole steps of 0.5.
+    #[garde(range(min = 0.5, max = 3600.0))]
+    pub interval_s: f64,
+    pub functions: Vec<Function>,
+}
+
+/// One thing that the controller does.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Function {
+    pub id: Id,
+    /// What kind of logic it is, for example `limit-alarm`.
+    #[serde(rename = "type")]
+    pub function_type: Id,
+    /// What it looks at: the id of a sensor, actuator, setpoint or status for
+    /// each thing that its type needs to know.
+    pub reads: BTreeMap<Id, Id>,
+    /// What it decides: the id of an actuator, setpoint or status for each result
+    /// that its type has.
+    pub writes: BTreeMap<Id, Id>,
+    /// How it is tuned.
+    #[serde(default)]
+    pub values: Values,
+}
+
+/// Something the equipment offers on the network.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Point {
+    /// What a sensor measures. It can only be read.
+    Sensor { id: Id },
+    /// What an actuator is asked for, and where it is.
+    Actuator {
+        id: Id,
+        /// Whether the network may command it directly.
+        #[serde(default)]
+        writable: bool,
+    },
+    /// Asked for by the network and read by the controller.
+    Setpoint {
+        id: Id,
+        kind: ValueKind,
+        /// Its value before anyone has written to it.
+        start: Given,
+    },
+    /// Reported by the controller, for example an alarm. Until it reports, a
+    /// switch is off and a number is at its smallest.
+    Status { id: Id, kind: ValueKind },
+}
+
+impl Point {
+    pub fn id(&self) -> &Id {
+        match self {
+            Self::Sensor { id }
+            | Self::Actuator { id, .. }
+            | Self::Setpoint { id, .. }
+            | Self::Status { id, .. } => id,
+        }
+    }
+}
+
+/// The 3D shape, inside and outside. The simulation does not use it.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    /// The box around it, before it is turned.
+    #[garde(dive)]
+    pub size: LookSize,
+    /// What it is drawn with. Without any, it is a plain box.
+    #[garde(dive)]
+    pub shapes: Vec<Shape>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[serde(deny_unknown_fields)]
+pub struct LookSize {
+    /// From west to east.
+    #[garde(range(min = 0.01, max = 100.0))]
+    pub width_m: f64,
+    /// From south to north.
+    #[garde(range(min = 0.01, max = 100.0))]
+    pub depth_m: f64,
+    #[garde(range(min = 0.01, max = 100.0))]
+    pub height_m: f64,
+}
+
+/// One 3D shape.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Shape {
+    /// The name of a shape in the app, for example `fan`.
+    pub shape: Id,
+    /// The part of the body that it shows. The shape moves as this part does.
+    pub part: Option<Id>,
+    /// Its middle, counted from the middle of the underside of the equipment.
+    #[garde(dive)]
+    pub position: Position,
+}

@@ -41,13 +41,15 @@ impl fmt::Display for Value {
 }
 
 /// What a size or setting may be.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct ValueSpec {
     pub id: Id,
     pub kind: ValueKind,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ValueKind {
     Number { unit: String, min: f64, max: f64 },
     Switch,
