@@ -238,6 +238,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/main/` | The main process: windows and access to the computer |
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
+| `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `trial/` | The 3D trial, built apart from the app |
 | `tests/unit/` | Unit tests (Vitest) |
@@ -254,6 +255,13 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+
+### How to put something on the 3D stage
+
+- **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
+- **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
+- **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
+- **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
 
 ### Test without the core
 
