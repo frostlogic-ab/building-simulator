@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
 
+use crate::model::moment::stored;
 use crate::model::{Id, Location};
 use crate::physics::sun::Sunshine;
 
@@ -79,6 +80,8 @@ pub struct Weather {
     /// How deep the snow lies on open ground, in cm. See [`lying_snow`].
     pub snow_depth: f64,
 }
+
+stored!(Weather: time, temperature, humidity, wind_speed, global_sun, direct_sun, diffuse_sun, precipitation, clouds, snow_depth);
 
 impl Weather {
     /// The weather when a person sets only the temperature, in °C. There is no wind

@@ -14,6 +14,7 @@ pub mod exterior;
 pub mod file;
 mod id;
 mod location;
+pub mod moment;
 pub mod occupancy;
 mod problem;
 pub mod room;
@@ -42,6 +43,8 @@ pub const OUTDOOR: &str = "outdoor";
 /// A complete building.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Building {
+    /// `None` when the files do not say one, so that saving does not add it.
+    id: Option<Id>,
     name: String,
     description: Option<String>,
     start: NaiveDateTime,
@@ -62,6 +65,12 @@ pub struct Building {
 }
 
 impl Building {
+    /// Says which building this is, for its saved moments. Without one in its files, it is
+    /// made from the name: `One room` is `one-room`.
+    pub fn id(&self) -> Id {
+        self.id.clone().unwrap_or_else(|| Id::from_name(&self.name))
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -141,6 +150,16 @@ impl Building {
     /// Every type of equipment that it can have, by id.
     pub fn types(&self) -> &Library {
         &self.types
+    }
+
+    /// Whether both give the same files. The types of equipment are not in them, and your own
+    /// can change while the building stays as it is.
+    pub(crate) fn is_same_in_files(&self, other: &Self) -> bool {
+        let with_same_types = Self {
+            types: other.types.clone(),
+            ..self.clone()
+        };
+        with_same_types == *other
     }
 
     /// The settings every building has.

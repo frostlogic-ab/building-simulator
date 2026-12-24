@@ -15,6 +15,7 @@ const {
   restartCore,
   startBms,
   stopBms,
+  onBmsMoved,
   allowProgram,
   bmsDevices,
   addToBms,
@@ -46,5 +47,9 @@ root.replaceChildren(...elements)
 
 void connect(store, startCore)
 void connectBms(feed, startBms)
+
+onBmsMoved(() => {
+  void connectBms(feed, startBms)
+})
 
 void showStage(stage, store, view, side, place)

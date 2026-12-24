@@ -96,10 +96,12 @@ Run these from the root of the repository.
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Run it for a week with real weather, from a day in July | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 7 --weather stockholm-2019 --weather-from 2019-07-22 --out july.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
+| Check that a building can go on from a saved moment, and list what does not match | `cargo run -p bsim-core -- check BUILDING --moment FILE` |
 | Test the room model through a year against ASHRAE 140 | `cargo test -p bsim-core --release --test ashrae140 -- --include-ignored` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
+| Run it from a saved moment | `cargo run -p bsim-core -- serve BUILDING --moment FILE` |
 | Print how to reach each device over the network. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Make a folder for a new type of equipment of your own, which every building and the app then find | `cargo run -p bsim-core -- new-equipment "Smart heater"` |
 | Copy an example to your own equipment, as the app does when you choose one | `cargo run -p bsim-core -- copy-equipment examples/python/smart_heater/smart-heater-python` |
@@ -198,6 +200,18 @@ To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its l
 - **Equipment that is added or moved must fit in its room.** `check_place` in `core/src/model/check.rs` uses `look.size` from the `equipment.json`, so that box must be around all of its 3D model. A building that is loaded is not checked for this, so that older ones still open.
 - **After a change, the networks are built again** and everything that was there keeps its state, found by id. A new kind of part that holds heat or anything else from step to step must take it over in `Lists::continue_from` in `core/src/equipment/plant.rs`, or in `continue_from` of its network.
 
+### Saved buildings and moments
+
+A building is saved by `core/src/model/file.rs`, and holds what someone has built. A moment is one JSON file with the complete state of a run: physics, controllers, sensors, random source and clock. `core/src/model/moment.rs` writes and reads it.
+
+- **Saving writes only the files that have changed.** An unchanged building stays byte-identical, so Git sees no change.
+- **Going on from a moment must give the same data as a run that never stopped.** `core/tests/moments.rs` compares the two. State that is missing from the moment makes it fail, if a building in the test uses it.
+- **To keep the state of something new,** list its fields with `keep!` or `stored!` from `core/src/model/moment/keep.rs`. `keep!` is for a part that the building makes, and puts the state back in it. `stored!` is for a plain value. Leave out what follows from the building or from the points.
+- **A moment belongs to one building,** which it knows by the `id` in `building.json`. When the building has changed since, state goes back to what still matches, by id. The rest starts from normal values, and `Simulation::differences` lists it.
+- **When the building has other weather than the moment,** the weather goes over from one to the other as after a change in a run. See `Outdoors::restored`.
+- **Raise `FORMAT_VERSION`** in `moment.rs` when an older moment can no longer be read correctly. A moment of another version is refused.
+- **Opening is no command of the local API.** Another building or moment is another run, with a `bsim-core serve` of its own.
+
 ### The local API
 
 The app reaches the core over a WebSocket on 127.0.0.1. `core/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/api.ts` is made from it.
@@ -277,7 +291,7 @@ With `heating_curve` and `rooms` in `control.json`, as in `templates/office/bms/
 ### Alarms, trends and the feed for the app
 
 - **Alarms** are in `bms/src/alarms.rs`. An alarm stays in the list until its cause is gone and a person has acknowledged it. If the device wants to know about that, name its switch as `acknowledge` in `alarms.json`. The list is not stored: a BMS that starts finds the alarms anew.
-- **Trends** are in `trends.sqlite` in the project folder, which Git ignores. Only values that were just read are stored, so a silent device leaves a gap.
+- **Trends** are in `data/trends.sqlite` in the project folder. The BMS makes the folder `data` with a `.gitignore`, so that the trends are no change to the building wherever it is saved. Only values that were just read are stored, so a silent device leaves a gap.
 - **There is one line of time.** When the time goes back, as when a simulated building starts again from its beginning, the values after it are removed. Do not use one project both with `--follow` and with the clock of the computer, because values older than `keep_days` are removed too.
 - **The local API** is started with `--api`. `bms/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/bms-api.ts` is made from it. It works as that of the core does, with the subprotocol `building-simulator-bms` and a key of its own.
 - **It tells only what the BMS has read.** Never add anything that comes from the core another way.
@@ -353,7 +367,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed ports. Set `BSIM_MODBUS_PORT` and `BSIM_BACNET_PORT` to give one of them other ports. With 0, they get any that are free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
-- **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
+- **The app starts with another building** when `BSIM_BUILDING` has its folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 - **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.
 
@@ -364,6 +378,17 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The building that runs stands still,** and goes on as before when the recording is closed. `store.live` still has it.
 - **Nothing can be changed.** `store.commands` refuses every command but those that read recordings. Also turn the control itself off: `changes.areOff` says when.
 - **After a jump, the past is another one.** `store.past` then has another number. Whoever collects values over time must begin anew.
+
+### Opening and saving
+
+The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it does. The page takes no part in it, so it can neither choose a file nor name one.
+
+- **To open is to start again.** `bsim-core check` first says whether the building or the moment can run. If not, what is open goes on. Otherwise the main process starts another core and reloads the page.
+- **Saving goes through the core,** which knows the building. `withCore` in `src/main/core-link.ts` connects to it for one task.
+- **The app asks before changes are lost:** when another building or moment opens, and when the window closes. `launchApp` answers "Don’t Save" when an end-to-end test closes the app.
+- **Buildings go to `Building Simulator` in the documents of the user,** unless they choose another folder. Moments go to `moments` in the folder of the building. A moment beside a building opens that building, and any other one opens in the building that is open.
+- **"Save As" also takes along `bms` and `moments`.** The app then goes on in the new folder.
+- **`e2e/files.spec.ts` answers the windows of the system.** Playwright cannot click in them.
 
 ### How the app follows the BMS
 
@@ -376,7 +401,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
 - **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. Under `npm run dev` that is `buildings/one-room/bms/devices` too. Do not commit it by accident.
-- **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. The end-to-end tests therefore change nothing in the repository.
+- **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. Its settings and trends are put in the building when that is saved, and its trends also when a moment is. The end-to-end tests therefore change nothing in the repository.
 
 ### The frame
 

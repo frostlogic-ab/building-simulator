@@ -19,6 +19,7 @@ use super::balance::{HeatReport, Side};
 use super::counterflow::{self, Body, Layer, Stream, efficiency};
 use super::media::{AIR_HEAT_CAPACITY, Air, WATER_HEAT_CAPACITY, Water};
 use crate::clock::STEP;
+use crate::model::moment::keep;
 
 const LAYERS: usize = 40;
 
@@ -116,6 +117,8 @@ struct Flows {
     /// W on average.
     brought: f64,
 }
+
+keep!(Coil: layers);
 
 impl Coil {
     /// A coil that has `temperature` everywhere, in °C.

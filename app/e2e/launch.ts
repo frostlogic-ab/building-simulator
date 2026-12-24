@@ -25,5 +25,19 @@ export async function launchApp(extra: Record<string, string> = {}): Promise<Ele
   const nobody = join(tmpdir(), 'bsim-nobody')
   // Other tests, or an app that is open, may use the usual ports.
   const usual = { BSIM_MODBUS_PORT: '0', BSIM_BACNET_PORT: '0', BSIM_USER_FOLDER: nobody }
-  return _electron.launch({ args: [appFolder], env: { ...env, ...usual, ...extra } })
+  const app = await _electron.launch({
+    args: [appFolder],
+    env: { ...env, ...usual, ...extra },
+  })
+  const close = app.close.bind(app)
+  app.close = async () => {
+    // The app asks what to do with changes that are not saved, and nobody is there to answer.
+    await app
+      .evaluate(({ dialog }) => {
+        dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false })
+      })
+      .catch(() => undefined)
+    await close()
+  }
+  return app
 }

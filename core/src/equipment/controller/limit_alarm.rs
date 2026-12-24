@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::keep;
 
 /// Reports a value that stays out of its limits.
 pub struct LimitAlarm {
@@ -29,6 +30,8 @@ impl LimitAlarm {
         }
     }
 }
+
+keep!(LimitAlarm: is_alarm, opposed);
 
 impl Logic for LimitAlarm {
     fn run(&mut self, unit: &mut Unit) {

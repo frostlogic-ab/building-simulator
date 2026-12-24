@@ -59,17 +59,17 @@ describe('The project of the BMS', () => {
     expect(project.devices()).toContain('room-unit-1')
   })
 
-  it('has the same devices in the copy for other ports', () => {
+  it('has the same devices in the copy for other ports', async () => {
     const addresses = new Map([
       ['ahu-1', '127.0.0.1:6001'],
       ['heater-1', '127.0.0.1:6003'],
     ])
     project.add(heater())
-    const copy = project.at(addresses)
+    const copy = await project.at(addresses)
     expect(copy).not.toBe(folder)
     expect(readFileSync(join(copy, 'devices/heater-1.json'), 'utf8')).toContain('6003')
     project.remove('heater-1')
-    expect(project.at(addresses)).toBe(copy)
+    expect(await project.at(addresses)).toBe(copy)
     expect(existsSync(join(copy, 'devices/heater-1.json'))).toBe(false)
   })
 })

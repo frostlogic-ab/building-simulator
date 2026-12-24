@@ -11,8 +11,11 @@
 //!   that is put in a full one went missing. The [`HeatReport`] of the part then does
 //!   not add up, and [`CustomPart::missing`] tells the program and its owner.
 
+use serde_json::{Value as Json, json};
+
 use super::balance::{HeatReport, Side, TOLERANCE};
 use crate::clock::STEP;
+use crate::model::moment::{Keep, Stored, field};
 
 /// Over how long what is missing is looked at, in s. What happened long before counts
 /// less and less, so a mistake that is corrected is forgotten.
@@ -76,6 +79,25 @@ pub struct CustomPart {
     missing: f64,
     /// In the same time, in J.
     passed: f64,
+}
+
+impl Keep for CustomPart {
+    fn save(&self) -> Json {
+        json!({
+            "stored": self.stored.store(),
+            "missing": self.missing.store(),
+            "passed": self.passed.store(),
+        })
+    }
+
+    /// A smaller part than the one that was saved holds as much as it can.
+    fn restore(&mut self, saved: &Json) -> Option<()> {
+        let stored: f64 = field(saved, "stored")?;
+        let (missing, passed) = (field(saved, "missing")?, field(saved, "passed")?);
+        self.stored = stored.clamp(0.0, self.size.storage);
+        (self.missing, self.passed) = (missing, passed);
+        Some(())
+    }
 }
 
 /// Heat that air and water carried in and out, in W.

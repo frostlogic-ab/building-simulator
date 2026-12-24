@@ -209,8 +209,8 @@ describe('the conditions', () => {
   it('reads the temperatures from the state of the core', () => {
     expect(outdoorTemperature(building)).toBe(-10)
     const measured = building.points.get('room-unit-1/room-temperature')?.true_value
-    // The core tells it with two decimals.
-    expect(roomTemperature(building, 'room-1')).toBeCloseTo(Number(measured))
+    // The core rounds what it says of the rooms.
+    expect(roomTemperature(building, 'room-1')).toBeCloseTo(Number(measured), 1)
     expect(roomTemperature(building, 'another-room')).toBeUndefined()
   })
 })

@@ -457,6 +457,15 @@ describe('the building that runs', () => {
     expect(replay.recording).toBeUndefined()
     expect(building()).toBe(store.live)
   })
+
+  it('has nothing to save, and leaves what the building that runs has to save', async () => {
+    store.receive({ ...live, has_unsaved_changes: true }, performance.now())
+    await open()
+    expect(building().has_unsaved_changes).toBe(false)
+    expect(store.live?.has_unsaved_changes).toBe(true)
+    replay.close()
+    expect(building().has_unsaved_changes).toBe(true)
+  })
 })
 
 describe('in words', () => {

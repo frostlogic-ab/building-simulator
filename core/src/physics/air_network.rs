@@ -16,8 +16,9 @@ pub use super::network::{BranchId, Outcome};
 pub use parts::{AirTerminal, Damper, Duct, Fan, FanSize, Filter, Part, Resistance};
 
 use super::media::AIR_DENSITY;
-use super::network::{self, Network};
+use super::network::{self, Network, state_name};
 use crate::model::connection::{Connection, End, Medium};
+use crate::model::moment::{Owner, Restoring, SavedMoment};
 use crate::model::values::Value;
 use crate::model::{Building, OUTDOOR};
 
@@ -63,6 +64,24 @@ impl AirNetwork {
             }
         }
         self.network.start_from(&old.network);
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        for branch in self.network.branches() {
+            if let Part::Fan(fan) = &branch.part {
+                moment.put(Owner::from(&branch.id), state_name(&branch.id), fan);
+            }
+        }
+        self.network.save_in("air", moment);
+    }
+
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        for branch in self.network.branches_mut() {
+            if let Part::Fan(fan) = &mut branch.part {
+                saved.restore(Owner::from(&branch.id), &state_name(&branch.id), fan);
+            }
+        }
+        self.network.restore_from("air", saved);
     }
 
     /// Finds the pressures and flows for the present speeds and positions. It
