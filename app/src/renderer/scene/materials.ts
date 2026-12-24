@@ -46,7 +46,7 @@ import snowColour from '../../../../assets/textures/snow-colour.jpg'
 import snowNormal from '../../../../assets/textures/snow-normal.jpg'
 import soilColour from '../../../../assets/textures/soil-colour.jpg'
 import soilNormal from '../../../../assets/textures/soil-normal.jpg'
-import { dimmable, faded, shadowMask, solidMask } from './fade'
+import { belowCut, dimmable, faded, shadowMask, solidMask } from './fade'
 
 interface Surface {
   color: ColorRepresentation
@@ -287,6 +287,7 @@ function createGlass(opacity: number): NodeMaterial {
     transparent: true,
     depthWrite: false,
   })
+  glass.maskNode = belowCut
   glass.opacityNode = uniform(opacity).mul(faded.oneMinus())
   return glass
 }

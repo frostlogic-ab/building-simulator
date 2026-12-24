@@ -264,6 +264,8 @@ export class Replay {
       silent: now.silent,
       ...(now.equipment_problems && { equipment_problems: now.equipment_problems }),
       ...(now.refrigerant_circuits && { refrigerant_circuits: now.refrigerant_circuits }),
+      // Without a new sample they are as they were.
+      ...(last?.room_temperatures && { room_temperatures: last.room_temperatures }),
       mode: this.#mode,
       true_speed: speed,
       held_by: [],

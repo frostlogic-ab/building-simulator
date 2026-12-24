@@ -261,6 +261,7 @@ struct Told {
     model: Model,
     /// In the order of the points in the model.
     values: Vec<Values>,
+    room_temperatures: BTreeMap<Id, f64>,
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// How much of the activity list.
@@ -279,6 +280,7 @@ pub(crate) struct Picture {
     /// In the order of the points.
     pub values: Vec<Values>,
     pub weather: WeatherNow,
+    pub room_temperatures: BTreeMap<Id, f64>,
     pub flows: Vec<(BranchId, Flow)>,
     pub refrigerant_circuits: Vec<RefrigerantCircuit>,
     pub programs: Vec<(Id, link::Status)>,
@@ -321,6 +323,7 @@ impl Follower {
                         network: Arc::clone(&network),
                         model,
                         values: Vec::new(),
+                        room_temperatures: BTreeMap::new(),
                         flows: Vec::new(),
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
@@ -353,6 +356,12 @@ impl Follower {
             .map(|(_, (point, &values))| (point.id.clone(), values.into()))
             .collect();
         told.values = picture.values;
+        let temperatures = picture.room_temperatures.iter();
+        let temperatures: BTreeMap<_, _> = temperatures
+            .filter(|&(id, it)| told.room_temperatures.get(id) != Some(it))
+            .map(|(id, &it)| (id.clone(), it))
+            .collect();
+        told.room_temperatures = picture.room_temperatures;
         let flows = picture.flows.iter().enumerate();
         let flows: BTreeMap<_, _> = flows
             .filter(|&(i, it)| told.flows.get(i) != Some(it))
@@ -384,6 +393,7 @@ impl Follower {
             silent,
             model: changes,
             points,
+            room_temperatures: (!temperatures.is_empty()).then_some(temperatures),
             flows: (!flows.is_empty()).then_some(flows),
             refrigerant_circuits: circuits,
             activity: picture.activity.into_iter().map(Into::into).collect(),
@@ -454,6 +464,11 @@ impl Picture {
             points: (!is_known).then(|| infos().collect()),
             values: points.iter().map(|(_, _, values)| values).collect(),
             weather: WeatherNow::new(simulation.building(), simulation.outdoors()),
+            // Smaller changes cannot be seen.
+            room_temperatures: simulation
+                .rooms()
+                .map(|it| (it.id.clone(), (it.temperature * 100.0).round() / 100.0))
+                .collect(),
             flows: air.chain(water).collect(),
             refrigerant_circuits: simulation
                 .refrigerant_circuits()

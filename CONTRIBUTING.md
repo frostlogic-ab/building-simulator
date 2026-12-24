@@ -377,16 +377,16 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 `createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
 
 - **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
-- **`View` has what the user looks at:** the chosen system and screen, and the selected room or equipment. The 3D view and the panels both follow it.
+- **`View` has what the user looks at:** the chosen system and screen, the selected room or equipment, and how the building is cut open. The 3D view and the panels both follow it.
 - **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
 - **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
 - **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
 
 ### How to put something on the 3D stage
 
-- **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
+- **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. Use `Pieces` for what repeats. The materials are in `materials.ts`.
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
-- **Fade a group with `stage.fades.fade(group, 'glass')`,** or everything but some of it with `fadeAllBut`. Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
+- **Fade a group with `stage.fades.fade(group, 'glass')`,** or to nothing with `'gone'`, or everything but some of it with `fadeAllBut`. Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
 
 ### Selecting and labels
@@ -394,8 +394,8 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 A click in the picture, on a tag or in the list on the left only sets `selected` in `View`. `stage-view.ts` follows it: it moves the camera, opens the equipment and fades the rest.
 
 - **`scene/pick.ts` decides what is under the pointer** from boxes, not from the shapes. Around open equipment only other equipment can be hit, so a click beside it goes back to the whole building.
-- **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown.
-- **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state.
+- **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown, and one that is wider than its room leaves out the name.
+- **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state. The core sends it in `room_temperatures`, also for a room that nothing measures.
 - **The sensors come from `equipment.json`.** `equipment/sensors.ts` finds where each one is from what it measures, so a new type of equipment needs no code for its labels.
 - **What a mouse can choose must be in the list too,** for those who use the keyboard. The tags cannot be reached with Tab.
 
@@ -426,7 +426,13 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 `src/renderer/building/` draws any building from the model that the core sends. Nothing in it may know `buildings/one-room` by name.
 
-- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, floors and the plant space. The side opposite the most glass is cut open. `building-view.ts` builds everything again only when the plan has changed.
+- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, doors, floors, stairs and the plant space. The side from which most rooms can be seen is open, and of those the one opposite the most glass. `building-view.ts` builds everything again only when the plan has changed.
+- **The floors come from the heights of the rooms.** The ground is at 0. `floorsOf` names them, and skips the number of a floor that the file does not describe. Under a room above the ground with nothing below it, an empty storey is drawn.
+- **The file does not say where doors are.** `addDoors` puts one in each wall between two rooms, where no equipment hangs. Equipment that is moved to a door later does not move the door, because the whole building would have to be built again.
+- **The furniture follows the `use` of the room,** with one set for each use in `rooms/`. To add one, write a `FurnitureSet` and add it to `rooms/index.ts`. A room with a use that has no set gets only lamps.
+- **What repeats is drawn in one go.** `Pieces` in `scene/geometry.ts` draws all pieces of the same `kind` together, for a whole floor. So give two pieces the same `kind` only when they look the same.
+- **The cut is one height,** which `Fades.cutAbove` gives to all materials. It moves down smoothly, and what is above it is then taken out of the picture. The shadows and the light inside stay as they are. `keepUncut` is for what the cut must not reach, such as trees.
+- **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
 - **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.

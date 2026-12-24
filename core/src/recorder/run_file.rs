@@ -313,6 +313,7 @@ impl<W: Write> RunWriter<W> {
             points,
             flows: (!flows.is_empty()).then_some(flows),
             refrigerant_circuits: (!circuits.is_empty()).then_some(circuits),
+            room_temperatures: Some(picture.room_temperatures),
         };
         let packed = compress(&mut self.stream, &serde_json::to_vec(&sample)?)?;
         let kind = if is_first {

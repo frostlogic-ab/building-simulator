@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, Raycaster, Vector2 } from 'three/webgpu'
-import type { Equipment } from '../../shared/api'
+import type { Equipment, Room } from '../../shared/api'
 import { createEquipment } from '../equipment/installation'
 import { inLibrary, type LibraryItem } from '../equipment/library'
 import { Guide } from '../scene/guide'
@@ -24,6 +24,8 @@ const ARROWS: Partial<Record<string, readonly [right: number, front: number]>> =
 
 export interface PlacingChoices {
   building(): Building | undefined
+  /** The rooms that are in the picture. */
+  rooms(): readonly Room[]
   /** Which way equipment looks to face the user, in degrees as in the building file. */
   front(): number
   /** The user has chosen this place. */
@@ -102,8 +104,8 @@ export class PlacingView {
     this.guide.clear()
     this.guide.object.visible = false
     const item = this.itemOf(placing)
-    const rooms = this.choices.building()?.model.rooms
-    if (!placing || !item || !rooms) return
+    const rooms = this.choices.rooms()
+    if (!placing || !item) return
     const example = this.exampleOf(placing)
     const model = createEquipment(example, item.type, this.materials)
     model.object.position.set(0, 0, 0)
@@ -140,9 +142,9 @@ export class PlacingView {
 
   private pointAt(x: number, y: number): void {
     const { shown } = this
-    const rooms = this.choices.building()?.model.rooms
+    const rooms = this.choices.rooms()
     const item = this.itemOf(shown)
-    if (!rooms || !item) return
+    if (!item) return
     const { clientWidth, clientHeight } = this.canvas
     const pointer = new Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2)
     this.raycaster.setFromCamera(pointer, this.camera)
@@ -172,7 +174,7 @@ export class PlacingView {
   }
 
   private moveBy(right: number, front: number): void {
-    const rooms = this.choices.building()?.model.rooms ?? []
+    const rooms = this.choices.rooms()
     const item = this.itemOf(this.shown)
     if (!item) return
     const turned = this.choices.front()

@@ -547,6 +547,8 @@ export type Model = {
   constructions: Construction[]
   window_types: WindowType[]
   rooms: Room[]
+  /** They never change in a run. It is left out when there are none. */
+  stairs?: Stairs[]
   equipment: Equipment[]
   /**
    * Your own types of equipment, by id: the text of the `equipment.json` of each. It has
@@ -910,6 +912,13 @@ export type RefrigerantThrough = {
 export type Room = {
   id: Id
   name: string
+  /**
+   * What the room is for, such as `office`, `meeting-room`, `quiet-room`, `server-room`
+   * or `plant-room`. The 3D view furnishes the room for it, and leaves a room with a
+   * use that it does not know empty. It has no effect on the physics. A room without
+   * this is an office.
+   */
+  use?: Id
   /** The corner furthest to the west, south and down. */
   position: Position
   /** Inside measurements. */
@@ -945,6 +954,11 @@ export type Sample = {
   flows?: Record<string, Flow>
   /** All of them in every sample. It is left out when there are none. */
   refrigerant_circuits?: RefrigerantCircuit[]
+  /**
+   * The true temperature of the air in each room, in °C. All of them in every sample.
+   * The first recordings do not have it.
+   */
+  room_temperatures?: Record<string, number>
 }
 
 /** What the core sends. */
@@ -1042,6 +1056,17 @@ export type Size = {
 /** Who said it. */
 export type Speaker = 'simulator' | 'program'
 
+/**
+ * A closed core with stairs and a lift, through one floor or more. It can stand in a
+ * room. It has no effect on the physics.
+ */
+export type Stairs = {
+  /** The corner furthest to the west, south and down. */
+  position: Position
+  /** Outside measurements. */
+  size: Size
+}
+
 /** The building between two steps. */
 export type State = {
   /**
@@ -1084,6 +1109,12 @@ export type State = {
    * state has every point.
    */
   points: Record<string, PointValues>
+  /**
+   * The true temperature of the air in each room, in °C, whether anything measures it
+   * or not. Only the rooms where it changed are here, and it is left out when it did
+   * in none.
+   */
+  room_temperatures?: Record<string, number>
   /**
    * The air and the water in every duct and pipe, and in every way through a part
    * of the equipment. Only what changed is here, and it is left out when nothing

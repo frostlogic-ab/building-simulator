@@ -155,6 +155,10 @@ function tellLive(mode: ClockMode): void {
   if (live) store.receive({ ...live, mode }, performance.now())
 }
 
+function tellRoom(celsius: number): void {
+  if (live) store.receive({ ...live, room_temperatures: { 'room-1': celsius } }, performance.now())
+}
+
 async function open(): Promise<void> {
   const opened = replay.open(FILE)
   await vi.advanceTimersByTimeAsync(10)
@@ -183,6 +187,34 @@ const trueValve = () => building().points.get(VALVE)?.true_value
 
 const PAUSED: ClockMode = { type: 'paused' }
 const fast = (speed: number): ClockMode => ({ type: 'fast', speed })
+
+describe('the temperature of the rooms', () => {
+  /** The room gets warmer by 0.1 °C in each sample. */
+  const roomAt = (seconds: number) => 20 + (seconds - FIRST) / INTERVAL / 10
+
+  it('is that of the recording, also after a jump, and not that of the building that runs', async () => {
+    tellRoom(5)
+    const warmer = samples.map((sample) => ({
+      ...sample,
+      room_temperatures: { 'room-1': roomAt(sample.seconds) },
+    }))
+    file = { recording, samples: warmer }
+    await open()
+    replay.setMode(PAUSED)
+    expect(building().roomTemperatures.get('room-1')).toBeCloseTo(roomAt(FIRST))
+    const later = FIRST + 1000
+    await jump(later)
+    expect(building().roomTemperatures.get('room-1')).toBeCloseTo(roomAt(later))
+    replay.close()
+    expect(building().roomTemperatures.get('room-1')).toBe(5)
+  })
+
+  it('is left to the devices in a recording that does not have it', async () => {
+    tellRoom(5)
+    await open()
+    expect(building().roomTemperatures.size).toBe(0)
+  })
+})
 
 describe('a jump', () => {
   it('gives the same state as playing up to that time', async () => {

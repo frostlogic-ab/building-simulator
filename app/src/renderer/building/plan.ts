@@ -1,4 +1,5 @@
-import type { Construction, Model, Position, Room, Side, Sides } from '../../shared/api'
+import type { Construction, Equipment, Model, Position, Room, Side, Sides } from '../../shared/api'
+import { describedIn } from '../equipment/library'
 import type { Point } from '../scene/geometry'
 import type { MaterialName } from '../scene/materials'
 
@@ -22,12 +23,24 @@ export interface Opening {
   frameShare: number
 }
 
+/** `from` and `to` are along the wall, and `head` is a height. It begins at the floor. */
+export interface Door {
+  from: number
+  to: number
+  head: number
+}
+
 export interface WallPlan {
   thickness: number
+  /** Whether the outdoors or the ground is behind it. */
+  isOuter: boolean
+  /** Whether another room of the file is behind it. Such a wall is never opened. */
+  isBetweenRooms: boolean
   inside: MaterialName
   /** The other side of the wall. */
   outside: MaterialName
   openings: Opening[]
+  door: Door | null
 }
 
 /** A floor or a ceiling. */
@@ -37,18 +50,43 @@ export interface SlabPlan {
   surface: MaterialName
 }
 
-export interface RoomPlan {
-  id: string
-  name: string
-  /** The inside of the room. */
+/** Something with a floor, a ceiling and walls. */
+export interface SpacePlan {
   inside: Block
   /** `null` where the room behind has the same wall and draws it. */
   walls: Record<ViewSide, WallPlan | null>
   floor: SlabPlan
   ceiling: SlabPlan
+  /** The floor of what is above it. `null` where the roof or the ground is. */
+  below: number | null
+}
+
+export interface RoomPlan extends SpacePlan {
+  id: string
+  name: string
+  /** What it is for, which decides its furniture. */
+  use: string
+  /** Its place in the floors of the plan. */
+  level: number
+  /** Whether another room on its floor hides it from the front. */
+  isBehind: boolean
+  /** The doors in its walls, also in those that the room behind draws. */
+  doors: Partial<Record<ViewSide, Door>>
   /** How many people work here. */
   people: number
 }
+
+/** One floor of the building, with all rooms on it. */
+export interface FloorPlan {
+  name: string
+  /** The height that people walk on. */
+  base: number
+  /** The height of the highest ceiling. */
+  top: number
+}
+
+/** The ground outside is at this height in every building file. */
+export const GROUND = 0
 
 /**
  * What there is to draw of a building, in metres: x to the right, y up and z towards the viewer.
@@ -57,7 +95,15 @@ export interface RoomPlan {
 export interface Plan {
   /** Quarter turns, counter-clockwise from above, from the plan to the real directions. */
   turns: number
+  /** From the lowest one to the highest one. */
+  floors: FloorPlan[]
   rooms: RoomPlan[]
+  /** What must be under a room above the ground, and that the file does not describe. */
+  hollows: SpacePlan[]
+  /** The outside of each core with stairs. */
+  stairs: Block[]
+  /** What stands so high above the roof that it needs a mast: where it begins, and its top. */
+  masts: { from: Point; to: Point }[]
   /** The inside of the space for the equipment that stands in no room. */
   plant: Block | null
   /** The whole building with its walls. */
@@ -108,6 +154,9 @@ const LOOKS: readonly [name: RegExp, look: MaterialName][] = [
   [/plywood|wood|timber/i, 'plank'],
 ]
 
+/** The ground is no part of a wall, even where the file has it as a layer. */
+const IS_GROUND = /soil|ground|earth/i
+
 const lookOf = (material: string | undefined, other: MaterialName): MaterialName =>
   LOOKS.find(([name]) => name.test(material ?? ''))?.[1] ?? other
 
@@ -120,18 +169,265 @@ export function planOf(model: Model): Plan {
   const turns = COMPASS.indexOf(openSide(model.rooms))
   const constructions = new Map(model.constructions.map((it) => [it.id, it]))
   const frames = new Map(model.window_types.map((it) => [it.id, it.frame.area_share]))
-  const rooms = model.rooms.map((room, index) => {
+  const floors = floorsOf(model.rooms)
+  const planned = model.rooms.map((room, index) => {
     const before = new Set(model.rooms.slice(0, index).map(({ id }) => id))
-    return planRoom(room, turns, before, constructions, frames)
+    return planRoom(room, turns, before, constructions, frames, floors)
   })
-  const outline = around(rooms.flatMap(outlineOf))
+  addDoors(planned, model, turns)
+  const front = COMPASS[turns] ?? 'south'
+  const rooms = planned.map((room, i) => ({
+    ...room,
+    below: floorAbove(room, planned),
+    isBehind: model.rooms[i] !== undefined && !isInFront(model.rooms[i], front, model.rooms),
+  }))
+  const hollows = rooms.flatMap((room) => hollowUnder(room, rooms))
+  const stairs = (model.stairs ?? []).map(({ position, size }) => blockOf(position, size, turns))
+  const outline = around([...rooms, ...hollows].flatMap(outlineOf))
   const plant = plantSpace(model, turns, outline)
-  return { turns, rooms, plant, outline }
+  const masts = mastsOf(model, turns, rooms)
+  return { turns, floors, rooms, hollows, stairs, masts, plant, outline }
+}
+
+/** Two rooms belong to the same floor when their floors differ by less than this. */
+const SAME_FLOOR = 1
+/** What is between two floors, when the file does not say. */
+const USUAL_SLAB = 0.3
+
+/**
+ * The floors of the building, from the heights of its rooms. The first one above the ground is
+ * floor 1, also when the file only describes those above it.
+ */
+export function floorsOf(rooms: readonly Pick<Room, 'position' | 'size'>[]): FloorPlan[] {
+  const floors: Omit<FloorPlan, 'name'>[] = []
+  for (const { position, size } of rooms.toSorted((a, b) => a.position.z_m - b.position.z_m)) {
+    const [base, top] = [position.z_m, position.z_m + size.height_m]
+    const last = floors.at(-1)
+    if (last && base - last.base < SAME_FLOOR) last.top = Math.max(last.top, top)
+    else floors.push({ base, top })
+  }
+  const underground = floors.filter(({ base }) => base < GROUND - SAME_FLOOR / 2).length
+  let [number, reached, height] = [1, GROUND, 0]
+  return floors.map((floor, i) => {
+    if (i < underground) {
+      const depth = underground - i
+      return { ...floor, name: depth === 1 ? 'Basement' : `Basement ${String(depth)}` }
+    }
+    if (height === 0) height = floor.top - floor.base + USUAL_SLAB
+    const passed = Math.round((floor.base - reached) / height)
+    number += i === underground ? passed : Math.max(1, passed)
+    ;[reached, height] = [floor.base, floor.top - floor.base + USUAL_SLAB]
+    return { ...floor, name: `Floor ${String(number)}` }
+  })
+}
+
+/** On which floor something at this height is. What is above them all is one more. */
+export function levelAt(floors: readonly FloorPlan[], height: number): number {
+  const top = floors.at(-1)?.top ?? 0
+  if (height > top) return floors.length
+  return Math.max(
+    0,
+    floors.findLastIndex(({ base }) => base <= height + 0.1),
+  )
+}
+
+/** How much of the ground under `a` is also under `b`, in m². */
+function sharedArea(a: Block, b: Block): number {
+  const along = (axis: 0 | 2) =>
+    Math.max(0, Math.min(a.to[axis], b.to[axis]) - Math.max(a.from[axis], b.from[axis]))
+  return along(0) * along(2)
+}
+
+const areaOf = (block: Block) => sharedArea(block, block)
+
+function floorAbove({ inside }: SpacePlan, rooms: readonly RoomPlan[]): number | null {
+  const above = rooms
+    .filter(({ inside: it }) => it.from[1] > inside.from[1] + SAME_FLOOR)
+    .filter(({ inside: it }) => sharedArea(it, inside) > 0.05 * areaOf(inside))
+    .map(({ inside: it }) => it.from[1])
+  return above.length > 0 ? Math.min(...above) : null
 }
 
 /**
- * The side to cut open: the one with the least glass, and of those the one opposite the most
- * glass. The windows are then in the back of the picture, with the light that comes through them.
+ * The space from the ground up to a room, when the file has nothing there. Without it, the room
+ * would hang in the air. It has the walls of the room, but nobody knows of its windows.
+ */
+function hollowUnder(room: RoomPlan, rooms: readonly RoomPlan[]): SpacePlan[] {
+  const { inside, floor, walls } = room
+  const supports = rooms.filter(
+    ({ inside: it }) =>
+      it.from[1] < inside.from[1] - SAME_FLOOR &&
+      it.from[1] > GROUND - SAME_FLOOR / 2 &&
+      sharedArea(it, inside) > 0.05 * areaOf(inside),
+  )
+  const top = inside.from[1] - Math.min(floor.thickness, USUAL_SLAB)
+  if (supports.length > 0 || top < GROUND + SAME_FLOOR) return []
+  // It has no inner walls, so it goes on to where the next room begins.
+  const inner = (side: ViewSide) => {
+    const wall = walls[side]
+    return wall && !wall.isOuter ? wall.thickness : 0
+  }
+  const outer = (side: ViewSide): WallPlan | null => {
+    const wall = walls[side]
+    return wall?.isOuter ? { ...wall, openings: [], door: null } : null
+  }
+  return [
+    {
+      inside: {
+        from: [inside.from[0] - inner('left'), GROUND, inside.from[2] - inner('back')],
+        to: [inside.to[0] + inner('right'), top, inside.to[2] + inner('front')],
+      },
+      walls: {
+        front: outer('front'),
+        right: outer('right'),
+        back: outer('back'),
+        left: outer('left'),
+      },
+      floor: { thickness: USUAL_SLAB, surface: 'screed' },
+      ceiling: { thickness: 0, surface: 'concrete' },
+      below: inside.from[1],
+    },
+  ]
+}
+
+const DOOR = { width: 0.95, height: 2.1 }
+/** Where a door can be, as a share of the wall from the back, the best place first. */
+const DOOR_PLACES = [0.56, 0.36, 0.74, 0.2, 0.88]
+
+const OPPOSITE: Readonly<Record<ViewSide, ViewSide>> = {
+  front: 'back',
+  right: 'left',
+  back: 'front',
+  left: 'right',
+}
+
+const axisOf = (side: ViewSide): 0 | 2 => (side === 'front' || side === 'back' ? 0 : 2)
+
+/**
+ * The file does not say where the doors are. So there is one in each wall between two rooms, and one
+ * out of a room that has no such wall, where no equipment hangs.
+ */
+function addDoors(rooms: readonly RoomPlan[], model: Model, turns: number): void {
+  const equipment = model.equipment.map((it) => toPlan(it.position, turns))
+  const put = (planned: RoomPlan, view: ViewSide, wall: WallPlan): Door | null => {
+    const door = doorIn(planned, view, equipment)
+    wall.door = door
+    if (door) planned.doors[view] = door
+    return door
+  }
+  const between = new Set<string>()
+  model.rooms.forEach((room, i) => {
+    const planned = rooms[i]
+    if (!planned) return
+    const sides = VIEW_SIDES.flatMap((view) => {
+      const faces = room.sides[compassOf(view, turns)].faces
+      const wall = planned.walls[view]
+      const canHaveDoor = wall?.isBetweenRooms ?? false
+      const isWayOut = wall && !wall.isOuter && view !== 'front'
+      return wall && (canHaveDoor || isWayOut) ? [{ view, wall, faces }] : []
+    })
+    const toRooms = sides.filter(({ faces }) => typeof faces === 'object')
+    for (const { view, wall, faces } of toRooms) {
+      const door = put(planned, view, wall)
+      between.add(room.id)
+      if (typeof faces !== 'object') continue
+      between.add(faces.room)
+      const neighbour = rooms.find(({ id }) => id === faces.room)
+      if (door && neighbour) neighbour.doors[OPPOSITE[view]] = door
+    }
+    if (between.has(room.id)) return
+    const [first] = sides
+    if (first) put(planned, first.view, first.wall)
+  })
+}
+
+function doorIn({ inside }: RoomPlan, side: ViewSide, equipment: readonly Point[]): Door | null {
+  const axis = axisOf(side)
+  const across = axis === 0 ? 2 : 0
+  const [from, to] = [inside.from[axis], inside.to[axis]]
+  const wall = side === 'right' || side === 'front' ? inside.to[across] : inside.from[across]
+  if (to - from < DOOR.width + 0.2 || inside.to[1] - inside.from[1] < DOOR.height + 0.1) return null
+  const hanging = equipment.filter(
+    (at) =>
+      Math.abs(at[across] - wall) < 0.4 && at[1] >= inside.from[1] - 0.1 && at[1] < inside.to[1],
+  )
+  const starts = DOOR_PLACES.map((share) => {
+    const middle = from + (to - from) * share
+    return Math.min(to - 0.1 - DOOR.width, Math.max(from + 0.1, middle - DOOR.width / 2))
+  })
+  const start = starts.find((it) =>
+    hanging.every((at) => at[axis] < it - 0.25 || at[axis] > it + DOOR.width + 0.25),
+  )
+  if (start === undefined) return null
+  return { from: start, to: start + DOOR.width, head: inside.from[1] + DOOR.height }
+}
+
+/** What stands higher than this above a roof has a mast under it. */
+const NEEDS_MAST = 0.3
+
+function mastsOf(model: Model, turns: number, rooms: readonly RoomPlan[]): Plan['masts'] {
+  return model.equipment
+    .filter((it) => isInTheOpen(it, model))
+    .flatMap(({ position }) => {
+      const to = toPlan(position, turns)
+      const [x, y, z] = to
+      const under = rooms
+        .filter(({ inside: { from, to: end } }) => {
+          return x > from[0] && x < end[0] && z > from[2] && z < end[2] && end[1] < y
+        })
+        .map(({ inside, ceiling }) => inside.to[1] + ceiling.thickness)
+      const foot = Math.max(GROUND, ...under)
+      return y - foot > NEEDS_MAST ? [{ from: [x, foot, z] as const, to }] : []
+    })
+}
+
+const compassOf = (view: ViewSide, turns: number): Compass =>
+  COMPASS[(VIEW_SIDES.indexOf(view) + turns) % 4] ?? 'south'
+
+const blockOf = (at: Position, size: Room['size'], turns: number): Block =>
+  around([
+    toPlan(at, turns),
+    toPlan(
+      { x_m: at.x_m + size.width_m, y_m: at.y_m + size.depth_m, z_m: at.z_m + size.height_m },
+      turns,
+    ),
+  ])
+
+/** The room that equipment takes on the floor, for what is to stand around it. */
+export function footprintsOf(model: Model, turns: number): Block[] {
+  return model.equipment.flatMap((it) => {
+    const size = describedIn(model, it.type)?.look.size
+    if (it.room === undefined || !size) return []
+    const { position: at, rotation_deg: turned } = it
+    const isAcross = Math.round(turned / 90) % 2 !== 0
+    const [width, depth] = isAcross ? [size.depth_m, size.width_m] : [size.width_m, size.depth_m]
+    const corner = { x_m: at.x_m - width / 2, y_m: at.y_m - depth / 2, z_m: at.z_m }
+    return [blockOf(corner, { width_m: width, depth_m: depth, height_m: size.height_m }, turns)]
+  })
+}
+
+/** Whether no other room on the same floor stands between a side of the room and the viewer. */
+function isInFront(room: Room, side: Compass, rooms: readonly Room[]): boolean {
+  const isAlongX = side === 'east' || side === 'west'
+  const reachOf = ({ position: at, size }: Room) => ({
+    x: [at.x_m, at.x_m + size.width_m] as const,
+    y: [at.y_m, at.y_m + size.depth_m] as const,
+  })
+  const own = reachOf(room)
+  return rooms.every((it) => {
+    if (it === room || Math.abs(it.position.z_m - room.position.z_m) >= SAME_FLOOR) return true
+    const other = reachOf(it)
+    const [a, b] = isAlongX ? [own.y, other.y] : [own.x, other.x]
+    if (Math.min(a[1], b[1]) - Math.max(a[0], b[0]) < 0.1) return true
+    const [c, d] = isAlongX ? [own.x, other.x] : [own.y, other.y]
+    return side === 'east' || side === 'north' ? d[0] < c[1] : d[1] > c[0]
+  })
+}
+
+/**
+ * The side to cut open: the one from which the most rooms can be seen, and of those the one with the
+ * least glass, opposite the most glass. The windows are then in the back of the picture, with the
+ * light that comes through them.
  */
 function openSide(rooms: readonly Room[]): Compass {
   const glass = COMPASS.map((side) =>
@@ -139,7 +435,11 @@ function openSide(rooms: readonly Room[]): Compass {
       .flatMap(({ sides }) => (sides[side].faces === 'outdoor' ? (sides[side].windows ?? []) : []))
       .reduce((area, window) => area + window.width_m * window.height_m, 0),
   )
-  const worth = COMPASS.map((_, i) => (glass[(i + 2) % 4] ?? 0) - 10 * (glass[i] ?? 0))
+  const seen = COMPASS.map((side) => rooms.filter((it) => isInFront(it, side, rooms)).length)
+  const most = Math.max(...seen)
+  const worth = COMPASS.map((_, i) =>
+    seen[i] === most ? (glass[(i + 2) % 4] ?? 0) - 10 * (glass[i] ?? 0) : -Infinity,
+  )
   return COMPASS[worth.indexOf(Math.max(...worth))] ?? 'south'
 }
 
@@ -149,35 +449,35 @@ function planRoom(
   before: ReadonlySet<string>,
   constructions: ReadonlyMap<string, Construction>,
   frames: ReadonlyMap<string, number>,
+  floors: readonly FloorPlan[],
 ): RoomPlan {
   const { position: at, size, sides, settings } = room
-  const inside = around([
-    toPlan(at, turns),
-    toPlan(
-      { x_m: at.x_m + size.width_m, y_m: at.y_m + size.depth_m, z_m: at.z_m + size.height_m },
-      turns,
-    ),
-  ])
+  const inside = blockOf(at, size, turns)
+  const layersOf = ({ construction }: Side) =>
+    (constructions.get(construction)?.layers ?? []).filter(
+      ({ material }) => !IS_GROUND.test(material),
+    )
   const thicknessOf = (side: Side) =>
-    constructions
-      .get(side.construction)
-      ?.layers.reduce((sum, layer) => sum + layer.thickness_m, 0) ?? DEFAULT_THICKNESS
+    layersOf(side).reduce((sum, layer) => sum + layer.thickness_m, 0) || DEFAULT_THICKNESS
 
   const wall = (view: ViewSide): WallPlan | null => {
-    const compass = COMPASS[(VIEW_SIDES.indexOf(view) + turns) % 4] ?? 'south'
+    const compass = compassOf(view, turns)
     const side = sides[compass]
     if (typeof side.faces === 'object' && before.has(side.faces.room)) return null
-    const layers = constructions.get(side.construction)?.layers ?? []
+    const layers = layersOf(side)
     return {
       thickness: thicknessOf(side),
+      isOuter: side.faces === 'outdoor',
+      isBetweenRooms: typeof side.faces === 'object',
       inside: lookOf(layers.at(0)?.material, 'wall'),
-      outside: lookOf(layers.at(-1)?.material, 'wall'),
+      outside: lookOf(layers.at(-1)?.material, side.faces === 'outdoor' ? 'concrete' : 'wall'),
       openings: openings(room, compass, view, turns, frames),
+      door: null,
     }
   }
   const slab = (name: keyof Sides, other: MaterialName): SlabPlan => ({
     thickness: thicknessOf(sides[name]),
-    surface: lookOf(constructions.get(sides[name].construction)?.layers[0]?.material, other),
+    surface: lookOf(layersOf(sides[name])[0]?.material, other),
   })
 
   const floor = slab('floor', 'screed')
@@ -191,6 +491,11 @@ function planRoom(
     // Wood is boards on a wall and parquet on a floor.
     floor: floor.surface === 'plank' ? { ...floor, surface: 'oak' } : floor,
     ceiling: slab('ceiling', 'wall'),
+    below: null,
+    use: room.use ?? 'office',
+    level: levelAt(floors, at.z_m),
+    isBehind: false,
+    doors: {},
     people: Math.round(area / (typeof perPerson === 'number' ? perPerson : AREA_PER_PERSON)),
   }
 }
@@ -225,7 +530,7 @@ function openings(
 }
 
 /** The corners of a room with its walls, floor and ceiling. */
-function outlineOf({ inside: { from, to }, walls, floor, ceiling }: RoomPlan): [Point, Point] {
+function outlineOf({ inside: { from, to }, walls, floor, ceiling }: SpacePlan): [Point, Point] {
   const wall = (side: ViewSide) => walls[side]?.thickness ?? 0
   return [
     [from[0] - wall('left'), from[1] - floor.thickness, from[2] - wall('back')],
@@ -238,13 +543,19 @@ const AROUND_EQUIPMENT = 2
 export const PLANT_HEIGHT = 2.8
 export const PLANT_WALL = 0.16
 
+/** Whether equipment stands in the open, as a weather station does: no duct or pipe can join it. */
+function isInTheOpen({ room, type }: Equipment, model: Model): boolean {
+  const joints = describedIn(model, type)?.connections ?? []
+  return room === undefined && !joints.some(({ medium }) => medium === 'air' || medium === 'water')
+}
+
 /**
  * The building file has no room for this equipment, only where it stands. So the space is as large
  * as the equipment needs, and stands on the roof or beside the building, wherever that is.
  */
-function plantSpace({ equipment }: Model, turns: number, outline: Block): Block | null {
-  const places = equipment
-    .filter(({ room }) => room === undefined)
+function plantSpace(model: Model, turns: number, outline: Block): Block | null {
+  const places = model.equipment
+    .filter((it) => it.room === undefined && !isInTheOpen(it, model))
     .map(({ position }) => toPlan(position, turns))
   if (places.length === 0) return null
   const { from, to } = around(places)

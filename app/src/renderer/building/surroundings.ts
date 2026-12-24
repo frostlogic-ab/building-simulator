@@ -7,9 +7,22 @@ import type { Block } from './plan'
 const WIDTH = 600
 const DEPTH = 420
 const COLUMNS = 260
+const ROWS = 90
 
-/** The ground and the trees around the building, cut open along its front down to the rock. */
-export function createSurroundings(site: Block, floor: number, materials: Materials): Group {
+/** The place at this share of the list. */
+const placeIn = (places: readonly number[], share: number): number =>
+  places[Math.round(share * (places.length - 1))] ?? 0
+
+/**
+ * The ground and the trees around the building, cut open along its front down to the rock. `pits` are
+ * the basements, with their walls and floors: there is no ground in them.
+ */
+export function createSurroundings(
+  site: Block,
+  floor: number,
+  pits: readonly Block[],
+  materials: Materials,
+): Group {
   const ground = new Parts()
   const middle = (site.from[0] + site.to[0]) / 2
   const half = (site.to[0] - site.from[0]) / 2
@@ -30,13 +43,34 @@ export function createSurroundings(site: Block, floor: number, materials: Materi
     const t = 2 * u - 1
     return middle + (0.15 * t + 0.85 * t ** 3) * (WIDTH / 2)
   }
+  // Each side of a pit gets a line of its own, so that the ground ends right there.
+  const withEdges = (places: number[], edges: number[]) =>
+    [...places, ...edges.flatMap((it) => [it - 1e-3, it + 1e-3])].sort((a, b) => a - b)
+  const columns = withEdges(
+    Array.from({ length: COLUMNS + 1 }, (_, i) => across(i / COLUMNS)),
+    pits.flatMap(({ from, to }) => [from[0], to[0]]),
+  )
+  const rows = withEdges(
+    Array.from({ length: ROWS + 1 }, (_, i) => front - (i / ROWS) ** 2 * DEPTH),
+    pits.map(({ from }) => from[2]),
+  ).reverse()
+  const pitAt = (x: number, z: number) =>
+    pits.find(({ from, to }) => x > from[0] && x < to[0] && z > from[2])
   ground.add(
     'ground',
-    grid(COLUMNS, 90, (u, v) => {
-      const x = across(u)
-      const z = front - v * v * DEPTH
-      return [x, heightAt(x, z), z]
-    }),
+    grid(
+      columns.length - 1,
+      rows.length - 1,
+      (u, v) => {
+        const [x, z] = [placeIn(columns, u), placeIn(rows, v)]
+        return [x, heightAt(x, z), z]
+      },
+      (column, row) => {
+        const middleOf = (places: readonly number[], i: number) =>
+          ((places[i] ?? 0) + (places[i + 1] ?? 0)) / 2
+        return pitAt(middleOf(columns, column), middleOf(rows, row)) !== undefined
+      },
+    ),
   )
   const top = (x: number) => heightAt(x, front)
   const layers = [
@@ -44,14 +78,16 @@ export function createSurroundings(site: Block, floor: number, materials: Materi
     { name: 'soil', low: (x: number) => floor - 1.5 + 0.2 * Math.sin(x * 0.7) },
     { name: 'rock', low: () => floor - 40 },
   ] as const
+  const under = (x: number) => pitAt(x, front)?.from[1] ?? Infinity
   let above = top
   for (const { name, low } of layers) {
     const high = above
     ground.add(
       name,
-      grid(COLUMNS, 1, (u, v) => {
-        const x = across(u)
-        return [x, low(x) + (high(x) - low(x)) * v, front]
+      grid(columns.length - 1, 1, (u, v) => {
+        const x = placeIn(columns, u)
+        const [bottom, end] = [Math.min(low(x), under(x)), Math.min(high(x), under(x))]
+        return [x, bottom + (end - bottom) * v, front]
       }),
     )
     above = low
@@ -127,14 +163,23 @@ export function snowBlanket({ from, to }: Block, on: number, depth: number): Buf
   })
 }
 
-/** A surface of `columns` by `rows` pieces. `at` gives its shape for `u` and `v` from 0 to 1. */
-function grid(columns: number, rows: number, at: (u: number, v: number) => Point): BufferGeometry {
+/**
+ * A surface of `columns` by `rows` pieces. `at` gives its shape for `u` and `v` from 0 to 1. A piece
+ * is left out where `isHole` says so.
+ */
+function grid(
+  columns: number,
+  rows: number,
+  at: (u: number, v: number) => Point,
+  isHole: (column: number, row: number) => boolean = () => false,
+): BufferGeometry {
   const positions: number[] = []
   const indices: number[] = []
   for (let row = 0; row <= rows; row++) {
     for (let column = 0; column <= columns; column++) {
       positions.push(...at(column / columns, row / rows))
       if (row === rows || column === columns) continue
+      if (isHole(column, row)) continue
       const a = row * (columns + 1) + column
       const b = a + columns + 1
       indices.push(a, a + 1, b, b, a + 1, b + 1)

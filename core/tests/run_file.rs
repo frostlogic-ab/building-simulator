@@ -240,6 +240,46 @@ fn the_values_are_those_of_the_run() {
     }
 }
 
+#[test]
+fn every_sample_has_the_temperature_of_every_room() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let path = folder.path().join("four rooms.bsimrun");
+    let four_rooms = building("buildings/four-rooms");
+    let rooms: BTreeSet<_> = four_rooms.rooms().iter().map(|it| it.id.clone()).collect();
+    let mut clock = Simulation::start(four_rooms);
+    let network = addresses(&clock);
+    let control = clock.control();
+    control.set_mode(Mode::Batch);
+    let file = File::create_new(&path).expect("a file");
+    let mut writer = RunWriter::new(file, every(10.0));
+    let mut truth = Vec::new();
+    for sample in 0..5 {
+        clock.run_until(sample * 20);
+        let simulation = clock.simulated();
+        let written = writer.record(control.status().now, simulation, &network);
+        written.expect("it should be written");
+        let now = simulation.rooms().map(|it| (it.id.clone(), it.temperature));
+        truth.push(now.collect::<BTreeMap<_, _>>());
+    }
+    writer.finish().expect("it should be completed");
+
+    let run = RunFile::open(&path).expect("it can be opened");
+    let samples = run.read(0).expect("it can be read").expect("a part");
+    assert_eq!(samples.len(), truth.len());
+    for (sample, truth) in samples.iter().zip(truth) {
+        let told = parse(sample)["room_temperatures"].clone();
+        let told = told.as_object().expect("the temperatures").clone();
+        assert_eq!(told.len(), rooms.len());
+        for (room, celsius) in truth {
+            let told = told[room.as_str()].as_f64().expect("a number");
+            assert!(
+                (told - celsius).abs() < 0.006,
+                "{room}: {told} °C, not {celsius}"
+            );
+        }
+    }
+}
+
 /// Undo asks the same of the equipment as before. Its values are then as they were, and
 /// have to be in the file all the same, because a reader forgot them.
 #[test]

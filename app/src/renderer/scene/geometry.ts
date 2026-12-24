@@ -5,6 +5,7 @@ import {
   Euler,
   Float32BufferAttribute,
   Group,
+  InstancedMesh,
   Matrix4,
   Mesh,
   Quaternion,
@@ -234,6 +235,29 @@ export class Parts {
     return this
   }
 
+  /** Adds everything in `other` once at each place. */
+  addAll(other: Parts, places: readonly Matrix4[]): void {
+    for (const [name, shapes] of other.byMaterial) {
+      const parts = this.byMaterial.get(name) ?? []
+      for (const place of places) {
+        parts.push(...shapes.map((shape) => shape.clone().applyMatrix4(place)))
+      }
+      this.byMaterial.set(name, parts)
+    }
+  }
+
+  /** One mesh for each material, that is drawn at all places in one go. */
+  repeat(materials: Materials, places: readonly Matrix4[]): Mesh[] {
+    return this.build(materials).children.map((child) => {
+      const { geometry, material, name, castShadow, receiveShadow, renderOrder } = child as Mesh
+      const mesh = new InstancedMesh(geometry, material, places.length)
+      places.forEach((place, i) => {
+        mesh.setMatrixAt(i, place)
+      })
+      return Object.assign(mesh, { name, castShadow, receiveShadow, renderOrder })
+    })
+  }
+
   build(materials: Materials): Group {
     const group = new Group()
     for (const [name, parts] of this.byMaterial) {
@@ -248,6 +272,45 @@ export class Parts {
       if (isSeeThrough(name)) mesh.renderOrder = 2
       group.add(mesh)
     }
+    return group
+  }
+}
+
+/** Fewer than this are merged with the rest, because a mesh of their own would cost more. */
+const FEWEST_TO_REPEAT = 3
+
+/** Something that can stand in many places. Everything with the same `kind` looks the same. */
+export interface Piece {
+  readonly kind: string
+  readonly make: (parts: Parts) => void
+}
+
+/**
+ * Collects pieces, and draws all of one kind in one go, however many there are. It is for things
+ * that repeat, such as chairs. Use one collector for each group that fades by itself.
+ */
+export class Pieces {
+  private readonly byKind = new Map<string, { piece: Piece; places: Matrix4[] }>()
+
+  /** Turns the piece around its own middle, in radians, and makes it `size` times as large. */
+  add(piece: Piece, at: Point, turn = 0, size = 1): this {
+    const { places } = this.byKind.get(piece.kind) ?? { places: [] }
+    const place = placement(at, [0, turn, 0]).scale(new Vector3(size, size, size))
+    this.byKind.set(piece.kind, { piece, places: [...places, place] })
+    return this
+  }
+
+  build(materials: Materials): Group {
+    const merged = new Parts()
+    const repeated: Mesh[] = []
+    for (const { piece, places } of this.byKind.values()) {
+      const parts = new Parts()
+      piece.make(parts)
+      if (places.length < FEWEST_TO_REPEAT) merged.addAll(parts, places)
+      else repeated.push(...parts.repeat(materials, places))
+    }
+    const group = merged.build(materials)
+    if (repeated.length > 0) group.add(...repeated)
     return group
   }
 }
