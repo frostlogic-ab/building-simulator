@@ -56,6 +56,11 @@ export type BuildingChange =
     change: 'added'
     equipment: Id
   }
+  /** Equipment was put in another place. */
+  | {
+    change: 'moved'
+    equipment: Id
+  }
   /** Equipment was removed, with its connections. */
   | {
     change: 'removed'
@@ -191,6 +196,22 @@ export type Command =
     type: 'add'
     equipment: Equipment
     connections: Connection[]
+  }
+  /**
+   * Puts equipment in another place. It keeps its connections and its state. Like
+   * equipment that is added, it is refused where it would stand in a wall or outside
+   * its room.
+   */
+  | {
+    type: 'move'
+    equipment: Id
+    /**
+     * The id of the room it then stands in. Without one it stands outside the
+     * modelled rooms.
+     */
+    room?: Id
+    position: Position
+    rotation_deg: number
   }
   /** Takes equipment away, together with its connections. */
   | {
@@ -382,13 +403,16 @@ export type Model = {
   equipment: Equipment[]
   connections: Connection[]
   points: PointInfo[]
-  /** Where each device is on the network. It never changes in a run. */
+  /**
+   * Where each device is on the network. One that is added keeps its address for the
+   * rest of the run.
+   */
   network: AddressList[]
 }
 
 /**
  * The parts of the model that changed. Each one replaces the same part of the
- * model that was sent before. Name, description, start and network never change in a run.
+ * model that was sent before. Name, description and start never change in a run.
  */
 export type ModelChanges = {
   settings?: Record<string, Quantity>
@@ -398,6 +422,7 @@ export type ModelChanges = {
   equipment?: Equipment[]
   connections?: Connection[]
   points?: PointInfo[]
+  network?: AddressList[]
 }
 
 /** A pane of glass. */

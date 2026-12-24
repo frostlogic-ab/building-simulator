@@ -18,15 +18,15 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
-    ClientMessage, ClockMode, Command, FileFormat, Model, PointInfo, Program, RefrigerantCircuit,
-    ServerMessage, State,
+    ClientMessage, ClockMode, Command, FileFormat, Model, ModelChanges, PointInfo, Program,
+    RefrigerantCircuit, ServerMessage, State,
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
 use crate::model::{Building, Id};
 use crate::points::{Activity, PointId, Sender, Values};
-use crate::protocols::{AddressList, write_csv, write_json};
+use crate::protocols::{AddressBook, AddressList, write_csv, write_json};
 use crate::simulation::{self, Request, Simulation};
 
 /// The time between two states: 20 a second.
@@ -42,9 +42,9 @@ enum Answer {
 pub async fn serve(
     mut socket: Socket,
     control: Control<Request>,
-    network: Arc<[AddressList]>,
+    network: AddressBook,
 ) -> Result<(), Error> {
-    let mut follower = Follower::new(control.clone(), Arc::clone(&network));
+    let mut follower = Follower::new(control.clone(), network.clone());
     // Before the loop, so that the model comes before the answer to any command.
     let Some(news) = follower.news().await else {
         return Ok(());
@@ -76,7 +76,7 @@ pub async fn serve(
                     return close(&mut socket, "send JSON with an id and a command").await;
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
-                    Ok(message) => carry_out(message.command, &control, &network).await,
+                    Ok(message) => carry_out(message.command, &control, &network.now()).await,
                     Err(error) => Err(error.to_string()),
                 };
                 let answer = match done {
@@ -138,6 +138,17 @@ async fn carry_out(
         } => simulation::Command::Edit(Edit::Add {
             equipment: *equipment,
             connections,
+        }),
+        Command::Move {
+            equipment,
+            room,
+            position,
+            rotation_deg,
+        } => simulation::Command::Edit(Edit::Move {
+            equipment,
+            room,
+            position,
+            rotation_deg,
         }),
         Command::Remove { equipment } => simulation::Command::Edit(Edit::Remove { equipment }),
         Command::Connect { connection } => simulation::Command::Edit(Edit::Connect {
@@ -211,12 +222,13 @@ async fn order(
 /// Knows what the client was told, and finds out what is new.
 struct Follower {
     control: Control<Request>,
-    network: Arc<[AddressList]>,
+    network: AddressBook,
     told: Option<Told>,
 }
 
 struct Told {
     building: Arc<Building>,
+    network: Arc<[AddressList]>,
     model: Model,
     /// In the order of the points in the model.
     values: Vec<Values>,
@@ -246,7 +258,7 @@ struct Picture {
 }
 
 impl Follower {
-    fn new(control: Control<Request>, network: Arc<[AddressList]>) -> Self {
+    fn new(control: Control<Request>, network: AddressBook) -> Self {
         Self {
             control,
             network,
@@ -259,16 +271,18 @@ impl Follower {
     async fn news(&mut self) -> Option<Vec<ServerMessage>> {
         let picture = self.look().await?;
         let status = self.control.status();
+        let network = self.network.now();
         let mut messages = Vec::new();
         let mut changes = None;
 
         if let Some(points) = picture.points {
-            let model = Model::new(&picture.building, points, self.network.to_vec());
+            let model = Model::new(&picture.building, points, network.to_vec());
             match &mut self.told {
                 None => {
                     messages.push(ServerMessage::Model(Box::new(model.clone())));
                     self.told = Some(Told {
                         building: picture.building,
+                        network: Arc::clone(&network),
                         model,
                         values: Vec::new(),
                         refrigerant_circuits: Vec::new(),
@@ -279,6 +293,7 @@ impl Follower {
                 Some(told) => {
                     changes = Some(model.changes_since(&told.model));
                     told.building = picture.building;
+                    told.network = Arc::clone(&network);
                     told.model = model;
                     // Every point may have moved in the list, so tell them all.
                     told.values.clear();
@@ -286,6 +301,13 @@ impl Follower {
             }
         }
         let told = self.told.as_mut()?;
+        // A device gets its address a moment after it came to the building.
+        if !Arc::ptr_eq(&told.network, &network) {
+            told.model.network = network.to_vec();
+            told.network = network;
+            let changes = changes.get_or_insert_with(ModelChanges::default);
+            changes.network = Some(told.model.network.clone());
+        }
 
         let points = told.model.points.iter().zip(&picture.values).enumerate();
         let points = points

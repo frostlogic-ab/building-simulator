@@ -13,6 +13,7 @@ use serde::Serialize;
 use super::connection::Connection;
 use super::equipment::Equipment;
 use super::file::{CONNECTIONS, EQUIPMENT};
+use super::room::Position;
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, Problem, check};
 use crate::equipment::description::MovedBy;
@@ -32,6 +33,14 @@ pub enum Edit {
     Add {
         equipment: Equipment,
         connections: Vec<Connection>,
+    },
+    /// Puts equipment in another place, also in another room. It keeps its connections
+    /// and its state.
+    Move {
+        equipment: Id,
+        room: Option<Id>,
+        position: Position,
+        rotation_deg: f64,
     },
     /// Takes equipment away, together with its connections.
     Remove {
@@ -80,6 +89,10 @@ pub enum BuildingChange {
     Added {
         equipment: Id,
     },
+    /// Equipment was put in another place.
+    Moved {
+        equipment: Id,
+    },
     /// Equipment was removed, with its connections.
     Removed {
         equipment: Id,
@@ -120,6 +133,7 @@ impl BuildingChange {
                 new: old,
             },
             Self::Added { equipment } => Self::Removed { equipment },
+            Self::Moved { equipment } => Self::Moved { equipment },
             Self::Removed { equipment } => Self::Added { equipment },
             Self::Connected { connection } => Self::Disconnected { connection },
             Self::Disconnected { connection } => Self::Connected { connection },
@@ -155,6 +169,9 @@ impl Building {
         let mut building = self.clone();
         let mut problems = Vec::new();
         let mut setting = None;
+        // Only for what is put somewhere now. A building that was made before this was
+        // checked must still open, and must be possible to change.
+        let mut placed = None;
         let changes = match edit {
             Edit::Resize { equipment, sizes } => {
                 let (it, specs) = building.with_specs(&equipment, |it| &it.sizes)?;
@@ -188,16 +205,32 @@ impl Building {
                         }
                     }
                 }
-                if let Err(report) = equipment.validate() {
-                    let wrong = report.iter().map(|(path, error)| {
-                        Problem::new(EQUIPMENT, format!("equipment.{path}"), error.message())
-                    });
-                    problems.extend(wrong);
-                }
+                problems.extend(problems_with(&equipment));
                 let id = equipment.id.clone();
+                placed = Some(building.equipment.len());
                 building.equipment.push(equipment);
                 building.connections.extend(connections);
                 vec![BuildingChange::Added { equipment: id }]
+            }
+            Edit::Move {
+                equipment,
+                room,
+                position,
+                rotation_deg,
+            } => {
+                let index = building.place_of(&equipment)?;
+                let it = &mut building.equipment[index];
+                let before = it.clone();
+                it.room = room;
+                it.position = position;
+                it.rotation_deg = rotation_deg;
+                problems.extend(problems_with(it));
+                placed = Some(index);
+                if *it == before {
+                    vec![]
+                } else {
+                    vec![BuildingChange::Moved { equipment }]
+                }
             }
             Edit::Remove { equipment } => {
                 let index = building.place_of(&equipment)?;
@@ -241,6 +274,9 @@ impl Building {
             }
         };
         check::check_all(&building, &mut problems);
+        if let Some(index) = placed.filter(|_| problems.is_empty()) {
+            problems.extend(check::check_place(&building, index));
+        }
         if problems.is_empty() {
             Ok(Edited {
                 building,
@@ -308,6 +344,17 @@ impl Building {
         let specs = specs(self.type_of(&self.equipment[index])).clone();
         Ok((&mut self.equipment[index], specs))
     }
+}
+
+/// What is wrong with the values of `equipment` themselves.
+fn problems_with(equipment: &Equipment) -> Vec<Problem> {
+    let Err(report) = equipment.validate() else {
+        return Vec::new();
+    };
+    let problems = report
+        .iter()
+        .map(|(path, error)| Problem::new(EQUIPMENT, format!("equipment.{path}"), error.message()));
+    problems.collect()
 }
 
 /// Sets one of `values`, and returns the old one. `None` when it was the same.

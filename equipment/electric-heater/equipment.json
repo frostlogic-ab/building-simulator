@@ -3,6 +3,7 @@
   "name": "Electric heater",
   "description": "Stands in a room and heats it with electricity. Its own thermostat turns it on and off.",
   "needs_room": true,
+  "placeable": true,
   "sizes": [{ "id": "power", "kind": { "number": { "unit": "kW", "min": 0.5, "max": 6 } } }],
   "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
   "defaults": {
@@ -98,5 +99,5 @@
       }
     }
   ],
-  "look": { "size": { "width_m": 0.8, "depth_m": 0.1, "height_m": 0.45 }, "shapes": [] }
+  "look": { "size": { "width_m": 0.95, "depth_m": 0.34, "height_m": 0.71 }, "shapes": [] }
 }
