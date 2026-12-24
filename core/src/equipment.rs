@@ -17,10 +17,10 @@ mod water;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{self, Path, PathBuf};
 use std::sync::Arc;
 
-pub use controller::{Controllers, FunctionType};
+pub use controller::{Controllers, FunctionType, Program};
 pub use description::EquipmentType;
 pub use parts::PartType;
 pub use plant::{Plant, air_parts};
@@ -63,8 +63,9 @@ const BUILT_IN: [(&str, &str); 5] = [
 /// # Panics
 /// If one of them has a mistake, which a test would have found.
 pub fn library() -> Library {
-    let types = BUILT_IN.iter().map(|(folder, text)| {
-        read(folder, text).unwrap_or_else(|problems| panic!("built-in equipment: {problems:#?}"))
+    let types = BUILT_IN.iter().map(|(name, text)| {
+        read(name, text, None)
+            .unwrap_or_else(|problems| panic!("built-in equipment: {problems:#?}"))
     });
     types.collect()
 }
@@ -83,21 +84,32 @@ pub fn load(folder: &Path) -> Result<(Id, Arc<EquipmentType>), Vec<Problem>> {
         let message = format!("cannot read {}: {error}", path.display());
         vec![Problem::new(&file_in(&name), "", message)]
     })?;
-    read(&name, &text)
+    // Where its program runs, wherever the simulator is started.
+    let folder = path::absolute(folder).unwrap_or_else(|_| folder.to_owned());
+    read(&name, &text, Some(folder))
 }
 
 /// Reads an equipment type from the name of its folder and the text of its file.
-fn read(folder: &str, text: &str) -> Result<(Id, Arc<EquipmentType>), Vec<Problem>> {
-    let file = file_in(folder);
-    let id = Id::try_from(folder.to_owned()).map_err(|message| {
+fn read(
+    name: &str,
+    text: &str,
+    folder: Option<PathBuf>,
+) -> Result<(Id, Arc<EquipmentType>), Vec<Problem>> {
+    let file = file_in(name);
+    let id = Id::try_from(name.to_owned()).map_err(|message| {
         let message = format!("the name of the folder is the id of the type, but {message}");
         vec![Problem::new(&file, "", message)]
     })?;
     check_version(&file, text, FORMAT_VERSION).map_err(|problem| vec![problem])?;
     let mut problems = Vec::new();
-    let Some(equipment) = parse_and_validate::<EquipmentType>(&file, text, &mut problems) else {
+    let Some(mut equipment) = parse_and_validate::<EquipmentType>(&file, text, &mut problems)
+    else {
         return Err(problems);
     };
+    let controller = equipment.controller.as_mut();
+    if let Some(program) = controller.and_then(|it| it.program.as_mut()) {
+        program.folder = folder;
+    }
     problems.extend(check::check(&file, &equipment));
     if problems.is_empty() {
         Ok((id, Arc::new(equipment)))

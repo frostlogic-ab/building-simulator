@@ -12,12 +12,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::clock::{Mode, Speed};
-use crate::model::Building;
+use crate::link::{ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
 use crate::model::room::Room;
 use crate::model::values::{Value, ValueKind, Values as Settings};
+use crate::model::{Building, Id};
 use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
 
 /// What a client sends: one command.
@@ -163,6 +164,9 @@ pub struct State {
     pub true_speed: Option<f64>,
     /// Who the clock is waiting for.
     pub held_by: Vec<String>,
+    /// Your own programs that are the controllers of equipment, in the order of the
+    /// ids of the equipment.
+    pub programs: Vec<Program>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelChanges>,
     /// The points with a value that changed, each with all its values. The first
@@ -171,6 +175,34 @@ pub struct State {
     /// What was added to the activity list, the oldest first. The first state has
     /// the whole list.
     pub activity: Vec<ActivityEntry>,
+}
+
+/// A program of your own that is the controller of a piece of equipment.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Program {
+    pub equipment: Id,
+    /// The port on 127.0.0.1 where the simulator waits for it.
+    pub port: u16,
+    pub state: ProgramState,
+    /// The last thing that was wrong with what it said, since it connected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Wrong>,
+}
+
+impl Program {
+    pub fn new(equipment: Id, status: Status) -> Self {
+        let Status {
+            port,
+            state,
+            problem,
+        } = status;
+        Self {
+            equipment,
+            port,
+            state,
+            problem,
+        }
+    }
 }
 
 /// The values of a point. It has only those that make sense for it.

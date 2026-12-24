@@ -50,6 +50,12 @@ impl Moment {
         self.start + TimeDelta::milliseconds(self.step as i64 * step)
     }
 
+    /// The simulated date and time for another program: the milliseconds since
+    /// 1970-01-01 00:00, both on the clocks of the building.
+    pub(crate) fn milliseconds(self) -> i64 {
+        self.date_time().and_utc().timestamp_millis()
+    }
+
     pub fn weekday(self) -> Weekday {
         self.date_time().weekday()
     }

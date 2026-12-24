@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Control, Moment, STEP, wall_time};
+use super::{Control, STEP, wall_time};
 use crate::api::Key;
 
 /// How long the clock waits for an answer, in real time. A BMS needs a while when
@@ -128,7 +128,7 @@ fn serve<C>(mut stream: TcpStream, control: &Control<C>, key: &Key) -> io::Resul
 
     let hold = control.hold(NAME);
     while let Some(now) = hold.wait() {
-        let time_ms = milliseconds(now);
+        let time_ms = now.milliseconds();
         send(&mut stream, &ToFollower::Time { time_ms })?;
         let FromFollower::RunUntil { time_ms: asked } = receive(&mut stream)? else {
             return Err(refused("it already said hello"));
@@ -142,10 +142,6 @@ fn serve<C>(mut stream: TcpStream, control: &Control<C>, key: &Key) -> io::Resul
         hold.run_until(now.step().saturating_add(steps));
     }
     Ok(())
-}
-
-fn milliseconds(moment: Moment) -> i64 {
-    moment.date_time().and_utc().timestamp_millis()
 }
 
 fn send(stream: &mut TcpStream, message: &ToFollower) -> io::Result<()> {

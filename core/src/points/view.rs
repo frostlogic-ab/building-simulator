@@ -35,7 +35,7 @@ impl<'a> Reading<'a> {
 
     /// For the controller of the device, which also knows the points that the
     /// network does not. `None` for a physical part.
-    fn inside(point: &'a Point) -> Option<Self> {
+    pub(super) fn inside(point: &'a Point) -> Option<Self> {
         let is_physical = matches!(point.spec().kind, Kind::Physical);
         let access = point.spec().access().unwrap_or(Access::Read);
         (!is_physical).then(|| Self::new(point, access))
