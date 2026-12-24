@@ -37,7 +37,7 @@ let folder: string
 let client: OutsideClient | undefined
 
 test.beforeAll(async () => {
-  test.setTimeout(300_000)
+  test.setTimeout(480_000)
   folder = mkdtempSync(join(tmpdir(), 'bsim-outside-'))
   app = await launchApp({ BSIM_MODBUS_PORT: String(PORT) })
   page = await app.firstWindow()

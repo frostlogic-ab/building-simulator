@@ -2,6 +2,7 @@
 // and prints a table of the ten points with what was measured.
 //
 //   node scripts/slice-1.mjs             all points, in about eleven minutes
+//                                        (25 without a graphics card, with BSIM_FORCE_WEBGL=1)
 //   node scripts/slice-1.mjs 5 8         only these points
 //
 // It needs Rust, Node.js, uv and cargo-deny, and the packages in app/node_modules. CONTRIBUTING.md
@@ -17,7 +18,9 @@ const folder = join(root, 'tests/slice-1')
 const POINTS = 10
 
 // The app draws the building and is measured with a clock, so nothing heavy may run beside it. The
-// test in real time does next to nothing, and takes ten minutes.
+// test in real time does next to nothing, and takes ten minutes. But without a graphics card the app
+// draws with all processors, and the building then runs slower than real time beside it.
+const HAS_GRAPHICS_CARD = process.env.BSIM_FORCE_WEBGL !== '1'
 const IN_REAL_TIME = ['03-room-at-1x.test.mts']
 const WITH_THE_APP = ['05-outside-client.test.mts', '08-click-to-3d.test.mts']
 
@@ -86,11 +89,13 @@ async function rowsOf(some, concurrency) {
 const isIn = (list) => (file) => list.includes(file)
 const others = files.filter((file) => !isIn([...IN_REAL_TIME, ...WITH_THE_APP])(file))
 console.log(`> The tests in tests/slice-1/, of which the longest takes ten minutes`)
-const inRealTime = rowsOf(files.filter(isIn(IN_REAL_TIME)), 1)
+const inRealTime = () => rowsOf(files.filter(isIn(IN_REAL_TIME)), 1)
+const besideThem = HAS_GRAPHICS_CARD ? inRealTime() : []
 const rows = [
   ...(await rowsOf(others, true)),
+  ...(HAS_GRAPHICS_CARD ? [] : await inRealTime()),
   ...(await rowsOf(files.filter(isIn(WITH_THE_APP)), 1)),
-  ...(await inRealTime),
+  ...(await besideThem),
 ].sort((a, b) => files.indexOf(a.file) - files.indexOf(b.file))
 
 const isGood = (row) => row.passed && !row.failed && row.measured.length > 0

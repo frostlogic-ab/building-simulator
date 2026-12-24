@@ -2,7 +2,7 @@
 
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { TestContext } from 'node:test'
 import { root, temporaryFolder } from './building.mts'
 
@@ -76,8 +76,10 @@ interface Suite {
  */
 export async function appTest(t: TestContext, file: string, title: string): Promise<void> {
   const results = join(temporaryFolder(), 'results.json')
+  // Playwright empties the folder first, and the traces of the other tests must stay.
+  const traces = `test-results/${basename(file, '.spec.ts')}`
   const { code, output } = await run(
-    `npx playwright test ${file} --config e2e/slice-1/playwright.config.ts --grep "${title}" --reporter list,json`,
+    `npx playwright test ${file} --output ${traces} --config e2e/slice-1/playwright.config.ts --grep "${title}" --reporter list,json`,
     join(root, 'app'),
     { PLAYWRIGHT_JSON_OUTPUT_FILE: results },
   )

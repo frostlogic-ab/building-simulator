@@ -10,7 +10,7 @@ It takes about eleven minutes, because one test runs in real time. [CONTRIBUTING
 
 ## Results
 
-@@INTRO@@
+Every point passes on both systems. Measured on 24 December 2026, on a computer with Windows 11 and a graphics card, and on GitHub's computers in [this run](https://github.com/frostlogic-ab/building-simulator/actions/runs/@@RUN@@). **No Mac on a desk has been measured:** the Apple Silicon numbers are from a virtual Mac at GitHub.
 
 @@TABLE@@
 
@@ -19,6 +19,7 @@ It takes about eleven minutes, because one test runs in real time. [CONTRIBUTING
 - **5.** The client is [client.py](../tests/slice-1/client.py), written with `pymodbus`. It gets the address list that the core exports, and nothing else. In 3D the write shows as what it does to the unit: the heating valve closes, which takes a minute as with a real motor.
 - **6.** The client switches the unit off and on, asks for full speed and warm air, and acknowledges the alarm, over and over. The unit stays stopped. Once the heating is open again, the same acknowledge starts it.
 - **7.** Both changes are made in the same step. The limits are what physics allows in half a second, and `core/tests/live_changes.rs` explains them. `app/e2e/place.spec.ts` checks the heater in the app too.
+- **8.** The heating is shut and opened in the panel, six times. The time runs from the click to the picture that shows the valve. Most of it is waiting for the next step of the core, which comes every half second at 1×. With a graphics card the limit is one second. GitHub's computers have none, so there each click may take as long as four of its slowest pictures on top. **On GitHub's Windows that extra time was needed,** because it draws only a few pictures a second.
 - **9.** Compared are the true value of every point and what every sensor reports, once a minute. The second line is the building with the BMS, which gives the same run as well.
 
 ## What it looks like

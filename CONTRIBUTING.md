@@ -55,7 +55,7 @@ When an end-to-end test fails on GitHub, the run has an artifact `playwright-tra
 node scripts/slice-1.mjs
 ```
 
-It also needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and `pymodbus` by itself, and `npm ci` in `app/`. It takes about eleven minutes, because one point is about real time, and ends with a table of the ten points. Add numbers to run only those points, such as `node scripts/slice-1.mjs 5 8`. GitHub runs it for every pull request, and shows the table on the page of the run.
+It also needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and `pymodbus` by itself, and `npm ci` in `app/`. It takes about eleven minutes, because one point is about real time, and ends with a table of the ten points. Add numbers to run only those points, such as `node scripts/slice-1.mjs 5 8`. On a computer without a graphics card, set `BSIM_FORCE_WEBGL=1`: the test in real time then runs by itself, and all of it takes about 25 minutes. GitHub runs it for every pull request, and shows the table on the page of the run.
 
 - **Each point has a file in `tests/slice-1/`.** Some run the building themselves, with `Building` in `building.mts`. The others run a test that exists elsewhere, and take what it prints after `measured: ` or, in the app, its annotations of the type `measured`. A test that is renamed or measures nothing fails there.
 - **`client.py` is the outside program.** It may use nothing of ours but the address list that the core exports.
