@@ -10,7 +10,7 @@ use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
 use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR};
 use crate::physics::balance::{Balanced, HeatReport};
-use crate::points::{Kind, PointId, PointSpec, Points, Refused, Sender, What};
+use crate::points::{Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What};
 use crate::random::Random;
 
 /// The setting that the point `outdoor/temperature` starts from.
@@ -42,6 +42,9 @@ enum Undo {
         changes: Vec<BuildingChange>,
         /// The points that followed the change, with their values before it.
         points: Vec<(PointId, Value)>,
+        /// What was asked of the points of removed equipment. The building does not
+        /// say this, and the points are gone.
+        orders: Vec<(PointId, Orders)>,
     },
 }
 
@@ -73,7 +76,8 @@ pub enum Command {
     /// Takes back the last change that you made and have not taken back yet, of
     /// the building or of a point. What it changed gets the value from before it,
     /// also if someone else has written to it since. Temperatures carry on from
-    /// where they are.
+    /// where they are. Equipment that comes back starts at the temperatures of new
+    /// equipment, with its setpoints, Hand and Auto as they were.
     Undo,
 }
 
@@ -216,6 +220,11 @@ impl Simulation {
             setting,
         } = edited;
         let before = Arc::clone(&self.building);
+        let removed = changes.iter().filter_map(|it| match it {
+            BuildingChange::Removed { equipment } => Some(self.points.orders_of(equipment)),
+            _ => None,
+        });
+        let orders = removed.flatten().collect();
         if !changes.is_empty() {
             self.put_in(Arc::new(building));
         }
@@ -257,6 +266,7 @@ impl Simulation {
             building: before,
             changes,
             points,
+            orders,
         }))
     }
 
@@ -271,8 +281,12 @@ impl Simulation {
                 building,
                 changes,
                 points,
+                orders,
             } => {
                 self.put_in(building);
+                if self.plant.is_some() {
+                    self.points.restore_orders(orders);
+                }
                 for (point, value) in points {
                     self.points.follow_building(&point, value)?;
                 }

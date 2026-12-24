@@ -165,6 +165,21 @@ impl Point {
         Ok(mem::replace(own, value))
     }
 
+    /// What is asked of it, by everyone but its own protection. The protection
+    /// belongs to the controller, which decides anew.
+    pub fn orders(&self) -> Option<Orders> {
+        let orders = self.orders.clone()?;
+        Some(Orders {
+            protection: None,
+            ..orders
+        })
+    }
+
+    /// Asks the same of it as was asked of an earlier point with this id.
+    pub fn set_orders(&mut self, orders: Orders) {
+        self.orders = Some(orders);
+    }
+
     /// The value that a person has set it to in Hand.
     pub fn hand(&self) -> Option<Value> {
         self.orders.as_ref()?.hand

@@ -678,6 +678,79 @@ fn undo_takes_back_what_you_did_to_points_too_but_not_what_others_did() {
     assert_eq!(kinds.collect::<Vec<_>>(), expected);
 }
 
+/// The building does not say what was written to equipment or set in Hand, so undo
+/// has to bring that back too.
+#[test]
+fn undoing_a_removal_brings_back_what_was_asked_of_the_equipment() {
+    const ON: &str = "heater-1/on";
+    const SETPOINT: &str = "heater-1/setpoint";
+    const ELEMENT: &str = "heater-1/element";
+    let turn_off = Command::Write {
+        who: Sender::You,
+        point: point(ON),
+        value: Value::Switch(false),
+    };
+    let asked = |run: &Run| {
+        let values = [ON, SETPOINT, ELEMENT].map(|it| run.values(it));
+        values.map(|it| (it.commanded, it.decider))
+    };
+    let mut run = Run::after(MINUTE);
+    run.change([add(heater()), write(Sender::Bms, SETPOINT, 23.0), turn_off]);
+    run.run(MINUTE);
+    let off = asked(&run);
+
+    // Off, it stays off.
+    run.change([remove("heater-1")]);
+    run.run(MINUTE);
+    run.change([Command::Undo]);
+    assert_eq!(asked(&run), off);
+    run.run(MINUTE);
+    assert_eq!(asked(&run), off);
+    assert_eq!(run.true_value("heater-1/power"), 0.0);
+
+    // In Hand, it stays in Hand.
+    let hand = Command::SetHand {
+        point: point(ELEMENT),
+        value: Value::Number(40.0),
+    };
+    run.change([hand]);
+    let by_hand = asked(&run);
+    assert_eq!(by_hand[2], (Some(Value::Number(40.0)), Some(Decider::Hand)));
+    run.change([remove("heater-1")]);
+    run.run(MINUTE);
+    run.change([Command::Undo]);
+    assert_eq!(asked(&run), by_hand);
+    run.run(MINUTE);
+    assert_eq!(run.true_value("heater-1/power"), 0.8);
+
+    // The changes from before the removal can still be undone, each with an entry.
+    let undone = |run: &mut Run| {
+        let listed = run.activity().len();
+        run.change([Command::Undo]);
+        let [entry] = &run.activity()[listed..] else {
+            panic!("not one entry: {:?}", &run.activity()[listed..]);
+        };
+        assert!(entry.is_undo);
+        entry.what.clone()
+    };
+    let entry = |id, change, old, new| What::Point {
+        point: point(id),
+        change,
+        old,
+        new,
+    };
+    let number = Value::Number;
+    let auto = entry(ELEMENT, Change::Auto, number(40.0), number(0.0));
+    assert_eq!(undone(&mut run), auto);
+    assert_eq!(asked(&run), off);
+    let write = entry(ON, Change::Write, Value::Switch(false), Value::Switch(true));
+    assert_eq!(undone(&mut run), write);
+    run.run(MINUTE);
+    assert_eq!(run.true_value("heater-1/power"), 2.0);
+    // The BMS wrote this, so it is not yours to undo.
+    assert_eq!(run.commanded(SETPOINT), 23.0);
+}
+
 #[test]
 fn a_change_to_the_same_value_is_accepted_and_not_listed() {
     let mut run = Run::after(MINUTE);

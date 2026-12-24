@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 pub use activity::{Activity, Change, Sender, What};
+pub(crate) use actuator::Orders;
 pub use actuator::{Actuator, Decider, SafePosition};
 pub use sensor::Sensor;
 pub use spec::{Access, Kind, PointId, PointSpec};
@@ -223,6 +224,25 @@ impl Points {
     /// now, and returns the one it had. It is listed as a change of the building.
     pub(crate) fn follow_building(&mut self, id: &PointId, value: Value) -> Result<Value, Refused> {
         self.point_mut(id)?.follow_building(value)
+    }
+
+    /// What is asked of each point of `device`: its setpoints, and its actuators in
+    /// Hand and Auto.
+    pub(crate) fn orders_of(&self, device: &Id) -> Vec<(PointId, Orders)> {
+        let points = self.devices.get(device).into_iter().flatten();
+        let orders = points.filter_map(|(id, point)| {
+            let id = PointId::new(device.clone(), id.clone());
+            Some((id, point.orders()?))
+        });
+        orders.collect()
+    }
+
+    /// Asks the same of points as before their device was removed.
+    pub(crate) fn restore_orders(&mut self, orders: Vec<(PointId, Orders)>) {
+        for (id, orders) in orders {
+            let point = self.point_mut(&id);
+            point.expect("the device is back").set_orders(orders);
+        }
     }
 
     /// The value that a person has set an actuator to in Hand. `None` in Auto.
