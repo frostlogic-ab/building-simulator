@@ -2,6 +2,7 @@ import type { PointId } from '../../../shared/api'
 import { type BodyPart, type EquipmentType, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
+import { formatTemperature } from '../format'
 import { formatValue, words } from './words'
 
 /** A live number of a part. It is the true one where there is one, as in the 3D view. */
@@ -64,6 +65,22 @@ const POINTS: Record<Point['kind'], string> = {
   physical: 'Only a hand in the building can change it.',
 }
 
+/** What stands behind a sensor in the air, by what it measures in equipment.json. */
+const SENSORS: Partial<Record<string, string>> = {
+  'room-temperature':
+    'Feels the air at the wall. Its plastic box warms up slowly, so it is some minutes late.',
+  'room-co2':
+    'People breathe out CO₂. The more of it there is, the more fresh air the room needs. The sensor sees it with infrared light.',
+  'outdoor-temperature':
+    'Hangs in a white screen that lets the wind through, so that the sun does not warm it.',
+  'outdoor-humidity': 'Hangs in the same screen. Snow and rain must not touch it.',
+  'wind-speed': 'The wind pushes the cups around. The faster they turn, the stronger it blows.',
+  sun: 'A black plate under a glass dome warms up in the sun. That tells how strong the light is.',
+}
+
+/** The parts where water gives off heat or takes it up, so that its temperatures tell something. */
+const HEATS: ReadonlySet<string> = new Set(['radiator', 'plate-heat-exchanger', 'district-heating'])
+
 const FROST: Omit<Step, 'live'> = {
   id: 'frost-protection',
   title: 'Frost protection',
@@ -78,10 +95,14 @@ export function howItWorks(building: Building, equipment: string): Step[] {
   const points = pointsOf(building, equipment)
   const type = typeOf(building.model, equipment)
   if (!type || type.body.length === 0) {
+    const sensing = ({ name }: Point): string | undefined => {
+      const measures = type?.sensors.find(({ id }) => id === name)?.measures
+      return typeof measures === 'string' ? SENSORS[measures] : undefined
+    }
     return points.map((point) => ({
       id: point.name,
       title: words(point.name),
-      text: POINTS[point.kind],
+      text: sensing(point) ?? POINTS[point.kind],
       live: versionsOf(point),
     }))
   }
@@ -103,6 +124,7 @@ export function howItWorks(building: Building, equipment: string): Step[] {
           MOVES[part.type] ?? 'Position',
         ),
         ...live(measuring.map((it) => it.id)),
+        ...(HEATS.has(part.type) ? waterOf(building, equipment, part) : []),
       ],
     }
   })
@@ -111,6 +133,21 @@ export function howItWorks(building: Building, equipment: string): Step[] {
     steps.push({ ...FROST, live })
   }
   return steps
+}
+
+/** How warm the water comes to a part, and how warm it leaves, on each way through it. */
+function waterOf({ flows }: Building, equipment: string, { id, paths }: BodyPart): Live[] {
+  const all = Object.keys(paths)
+  return all.flatMap((path): Live[] => {
+    const way = `${equipment}/${id}/${path}`
+    const flow = flows.get(way)
+    if (!flow) return []
+    const name = all.length > 1 ? `${words(path)} water` : 'Water'
+    return [
+      { id: `${way}/start`, name: `${name} in`, value: formatTemperature(flow.start) },
+      { id: `${way}/end`, name: `${name} out`, value: formatTemperature(flow.end) },
+    ]
+  })
 }
 
 const SWITCH = ['No', 'Yes'] as const

@@ -229,6 +229,8 @@ export type MaterialName =
   | 'glass'
   /** A pipe that is cut open on the side of the viewer, so that the water in it can be seen. */
   | 'cutCopper'
+  /** The insulation around such a pipe, cut open in the same way. */
+  | 'cutInsulation'
   /** Clear plastic, for the doors of equipment. It veils what is behind it less than glass. */
   | 'acrylic'
   /** The face of a heat recovery wheel. It needs the texture coordinates of the end of a cylinder. */
@@ -337,10 +339,8 @@ function createHoneycomb(): NodeMaterial {
 const DARK = new Color(0)
 
 /** From wherever it is seen, only the far half of the pipe is there, with a bit of its sides. */
-function createCutCopper(): NodeMaterial {
-  const material = canFade(
-    new MeshStandardNodeMaterial({ ...SURFACES.copper, side: DoubleSide, roughness: 0.34 }),
-  )
+function createCut(surface: Surface): NodeMaterial {
+  const material = canFade(new MeshStandardNodeMaterial({ ...surface, side: DoubleSide }))
   const facing = transformNormalToView(normalLocal).normalize().dot(positionViewDirection)
   material.maskNode = solidMask.and(facing.lessThan(0.45))
   return material
@@ -389,7 +389,8 @@ export async function loadMaterials(): Promise<Materials> {
     ...lights,
     ['glass', createGlass(0.13)],
     ['acrylic', createGlass(0.05)],
-    ['cutCopper', createCutCopper()],
+    ['cutCopper', createCut({ ...SURFACES.copper, roughness: 0.34 })],
+    ['cutInsulation', createCut(SURFACES.insulation)],
     ['honeycomb', createHoneycomb()],
     ['signal', createSignal()],
     ['spruce', spruce],

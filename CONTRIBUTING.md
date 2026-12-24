@@ -474,6 +474,8 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 - **Speed and strength** come from the flow, and the colour from the temperature: see `lookOf` and `colourStream` in `streams.ts`. Never add a movement or a colour of your own, not even while a valve closes.
 - **The lines** along which air and water move come from the connections in the model. What draws a duct, a pipe or a part also gives the middle of it as a `Way`.
+- **A route** in `connections.json` says where a duct or a pipe goes. `src/renderer/building/routes.ts` draws it, with its bends, insulation and clips, and brings it to the ports of the equipment, wherever that is now. Without a route, `connections.ts` finds a simple way itself.
+- **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, by how much warmer the water is than the room.
 - **In a room** the core mixes all air. The streams there show how much air passes and how warm it is, and not where exactly it goes.
 - **The colours** are in `scales.ts`, for the 3D view and the legend alike. The streams are drawn after the light and the exposure, so they look the same at night. `tests/unit/flows.test.ts` simulates three forms of colour blindness, and fails when two temperatures of a scale can no longer be told apart.
 
@@ -483,6 +485,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 - **All parts work the same way.** `parts/part.ts` has the interface: a part is made for its sizes and its space, and `show` gives it its state. To add a part, make it in a file of its own and add it to `PARTS` in `parts/index.ts`.
 - **Sizes come from the building file.** A part calculates how large it is from what it is made for, such as an air flow or a power. When it is longer than usual, it says so in `longerBy`, and the unit grows.
+- **Pipes inside equipment** follow from `body` in its equipment.json, for everything that stands on a `frame`: see `piped.ts`.
 - **Parts show true values,** never commanded or measured ones. Fans turn slower than real ones, because the eye could not follow those.
 - **`seen` says in words what a part shows.** Screen readers and the end-to-end tests read it, so take it from the shapes and not from the state that came in.
 - **Look at a part with `npm run parts`.** The page has sliders for its state and its size. The address can hold them too, for example `?part=damper&position=60` or `?part=controller-box&status=frost`. `from=0.5,0.2,1` is where to look from, `zoom=2` comes closer, and `at=-0.9,0,0` moves what is in the middle.
