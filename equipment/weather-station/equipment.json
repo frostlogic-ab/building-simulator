@@ -1,0 +1,71 @@
+{
+  "format_version": 1,
+  "name": "Weather station",
+  "description": "Stands outdoors, for example on the roof. It measures the weather, for others on the network to read.",
+  "placeable": true,
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [],
+  "sensors": [
+    {
+      "id": "outdoor-temperature",
+      "measures": "outdoor-temperature",
+      "range": { "unit": "°C", "min": -50, "max": 50 },
+      "accuracy": {
+        "delay_s": 120,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a ventilated screen"
+      }
+    },
+    {
+      "id": "outdoor-humidity",
+      "measures": "outdoor-humidity",
+      "range": { "unit": "%", "min": 0, "max": 100 },
+      "accuracy": {
+        "delay_s": 120,
+        "noise": 0.3,
+        "offset": 1,
+        "rounding": 1,
+        "source": "Assumption: a capacitive sensor in the same screen"
+      }
+    },
+    {
+      "id": "wind-speed",
+      "measures": "wind-speed",
+      "range": { "unit": "m/s", "min": 0, "max": 60 },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.1,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a cup anemometer. The weather has the mean of ten minutes, so there are no gusts"
+      }
+    },
+    {
+      "id": "sun",
+      "measures": "sun",
+      "range": { "unit": "W/m²", "min": 0, "max": 1500 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 1,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level pyranometer"
+      }
+    }
+  ],
+  "actuators": [],
+  "points": [
+    { "sensor": { "id": "outdoor-temperature" } },
+    { "sensor": { "id": "outdoor-humidity" } },
+    { "sensor": { "id": "wind-speed" } },
+    { "sensor": { "id": "sun" } }
+  ],
+  "look": { "size": { "width_m": 0.3, "depth_m": 0.3, "height_m": 1.2 }, "shapes": [] }
+}

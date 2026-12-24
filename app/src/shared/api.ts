@@ -69,6 +69,12 @@ export type BuildingChange =
     change: 'disconnected'
     connection: Id
   }
+  /** The building got other weather. `null` is weather that is set by hand. */
+  | {
+    change: 'weather'
+    old: RealWeather | null
+    new: RealWeather | null
+  }
 
 /** What kind of change it was. */
 export type Change =
@@ -76,9 +82,15 @@ export type Change =
   | 'write'
   /** A physical part was changed. */
   | 'physical'
-  /** An actuator was put in Hand, or got another value there. */
+  /**
+   * An actuator was put in Hand, or got another value there. Or the outdoor
+   * temperature was set by hand, in place of the real weather.
+   */
   | 'hand'
-  /** An actuator was put back in Auto. */
+  /**
+   * An actuator was put back in Auto. Or the outdoor temperature follows the real
+   * weather again.
+   */
   | 'auto'
   /** The protection took over an actuator, or gave it another value. */
   | 'protection'
@@ -160,12 +172,34 @@ export type Command =
   }
   /**
    * Changes something that only a hand can, for example a hand valve or the outdoor
-   * temperature. The network can neither do this nor undo it.
+   * temperature. The network can neither do this nor undo it. An outdoor temperature
+   * that is set like this wins over the real weather, until `follow-weather`.
    */
   | {
     type: 'change-physically'
     point: PointId
     value: Value
+  }
+  /**
+   * Gives the building real weather from now on. The outdoor temperature moves there
+   * during ten simulated minutes.
+   */
+  | {
+    type: 'use-weather'
+    /** One of the `weather_years` in the model. */
+    year: Id
+    /**
+     * The day of that year that has the weather of today. Without it, the day with the
+     * same date.
+     */
+    from?: string
+  }
+  /**
+   * Lets go of the outdoor temperature that was set by hand, so that it follows the real
+   * weather again. That has gone on in the meantime.
+   */
+  | {
+    type: 'follow-weather'
   }
   /**
    * Gives equipment other sizes, for example a larger fan. Sizes that are not here
@@ -376,6 +410,10 @@ export type Model = {
   start: string
   /** Settings for the whole building, such as the outdoor temperature. */
   settings: Record<string, Quantity>
+  /** The real weather. `null` when the outdoor temperature is set by hand. */
+  weather: RealWeather | null
+  /** The real weather that there is to choose from. It never changes in a run. */
+  weather_years: WeatherYear[]
   constructions: Construction[]
   window_types: WindowType[]
   rooms: Room[]
@@ -392,6 +430,8 @@ export type Model = {
  */
 export type ModelChanges = {
   settings?: Record<string, Quantity>
+  /** `null` for weather that is set by hand. */
+  weather?: RealWeather
   constructions?: Construction[]
   window_types?: WindowType[]
   rooms?: Room[]
@@ -544,6 +584,25 @@ export type Range = {
   unit: string
   min: number
   max: number
+}
+
+/**
+ * Real weather from a year that comes with the program. The time of day is always that
+ * of the building.
+ */
+export type RealWeather = {
+  /** The place and the year, for example `stockholm-2019`. */
+  year: Id
+  /**
+   * The day of that year that the weather begins with, for example `2019-01-14`.
+   * After the last day of the year comes the first.
+   */
+  from: string
+  /**
+   * The simulated day that gets the weather of `from`. Without it, the day that the
+   * run starts.
+   */
+  since?: string
 }
 
 /** Where that is. */
@@ -704,6 +763,7 @@ export type State = {
   held_by: string[]
   /** Whether there is a change of yours that can be undone. */
   can_undo: boolean
+  weather: WeatherNow
   /**
    * Your own programs that are the controllers of equipment, in the order of the
    * ids of the equipment.
@@ -753,6 +813,45 @@ export type Timing =
   | 'free-running'
 
 export type Value = boolean | number
+
+/** The weather outdoors, as it is. */
+export type WeatherNow = {
+  /**
+   * The outdoor temperature that is set by hand, in °C. The temperature may still be on
+   * its way there. `null` when it follows the real weather.
+   */
+  by_hand: number | null
+  /**
+   * The date and time that the weather is from. The date of real weather can differ
+   * from the simulated one.
+   */
+  time: string
+  /** °C. */
+  temperature: number
+  /** The relative humidity, in %. */
+  humidity: number
+  /** m/s. */
+  wind_speed: number
+  /** All sun on level ground, in W/m². */
+  global_sun: number
+  /** Straight from the sun on a surface that faces it, in W/m². */
+  direct_sun: number
+  /** From the rest of the sky on level ground, in W/m². */
+  diffuse_sun: number
+}
+
+/** Real weather for every hour of a year, in one place. */
+export type WeatherYear = {
+  id: Id
+  place: string
+  first_day: string
+  last_day: string
+  /**
+   * Who the data is from, under which licence, and what was changed. It must be shown
+   * wherever the weather is used.
+   */
+  credit: string
+}
 
 /**
  * A window in a side.

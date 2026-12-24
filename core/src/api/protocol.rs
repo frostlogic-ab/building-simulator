@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +19,11 @@ use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
 use crate::model::room::Room;
 use crate::model::values::{Value, ValueKind, Values as Settings};
+use crate::model::weather::RealWeather;
 use crate::model::{Building, Id};
+use crate::outdoors::Outdoors;
 use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
+use crate::physics::weather;
 use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
 use crate::protocols::AddressList;
 
@@ -66,11 +69,25 @@ pub enum Command {
         points: Vec<PointId>,
     },
     /// Changes something that only a hand can, for example a hand valve or the outdoor
-    /// temperature. The network can neither do this nor undo it.
+    /// temperature. The network can neither do this nor undo it. An outdoor temperature
+    /// that is set like this wins over the real weather, until `follow-weather`.
     ChangePhysically {
         point: PointId,
         value: Value,
     },
+    /// Gives the building real weather from now on. The outdoor temperature moves there
+    /// during ten simulated minutes.
+    UseWeather {
+        /// One of the `weather_years` in the model.
+        year: Id,
+        /// The day of that year that has the weather of today. Without it, the day with the
+        /// same date.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from: Option<NaiveDate>,
+    },
+    /// Lets go of the outdoor temperature that was set by hand, so that it follows the real
+    /// weather again. That has gone on in the meantime.
+    FollowWeather,
     /// Gives equipment other sizes, for example a larger fan. Sizes that are not here
     /// stay as they are.
     Resize {
@@ -175,6 +192,8 @@ pub struct Model {
     pub start: NaiveDateTime,
     /// Settings for the whole building, such as the outdoor temperature.
     pub settings: Settings,
+    /// The real weather that there is to choose from. It never changes in a run.
+    pub weather_years: Vec<WeatherYear>,
     pub constructions: Vec<Construction>,
     pub window_types: Vec<WindowType>,
     pub rooms: Vec<Room>,
@@ -203,6 +222,69 @@ pub struct ModelChanges {
     pub connections: Option<Vec<Connection>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<PointInfo>>,
+}
+
+/// Real weather for every hour of a year, in one place.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct WeatherYear {
+    pub id: Id,
+    pub place: String,
+    pub first_day: NaiveDate,
+    pub last_day: NaiveDate,
+    /// Who the data is from, under which licence, and what was changed. It must be shown
+    /// wherever the weather is used.
+    pub credit: String,
+}
+
+/// The weather outdoors, as it is.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct WeatherNow {
+    /// The real weather that was chosen. `null` when the outdoor temperature can only be
+    /// set by hand.
+    pub real: Option<RealWeather>,
+    /// The outdoor temperature that is set by hand, in °C. The temperature may still be on
+    /// its way there. `null` when it follows the real weather.
+    pub by_hand: Option<f64>,
+    /// The date and time that the weather is from. The date of real weather can differ
+    /// from the simulated one.
+    pub time: NaiveDateTime,
+    /// °C.
+    pub temperature: f64,
+    /// The relative humidity, in %.
+    pub humidity: f64,
+    /// m/s.
+    pub wind_speed: f64,
+    /// All sun on level ground, in W/m².
+    pub global_sun: f64,
+    /// Straight from the sun on a surface that faces it, in W/m².
+    pub direct_sun: f64,
+    /// From the rest of the sky on level ground, in W/m².
+    pub diffuse_sun: f64,
+}
+
+impl WeatherNow {
+    pub(crate) fn new(building: &Building, outdoors: &Outdoors) -> Self {
+        let weather::Weather {
+            time,
+            temperature,
+            humidity,
+            wind_speed,
+            global_sun,
+            direct_sun,
+            diffuse_sun,
+        } = *outdoors.now();
+        Self {
+            real: building.weather().cloned(),
+            by_hand: outdoors.by_hand(),
+            time,
+            temperature,
+            humidity,
+            wind_speed,
+            global_sun,
+            direct_sun,
+            diffuse_sun,
+        }
+    }
 }
 
 /// What a point is.
@@ -257,6 +339,7 @@ pub struct State {
     pub held_by: Vec<String>,
     /// Whether there is a change of yours that can be undone.
     pub can_undo: bool,
+    pub weather: WeatherNow,
     /// Your own programs that are the controllers of equipment, in the order of the
     /// ids of the equipment.
     pub programs: Vec<Program>,
@@ -468,6 +551,16 @@ impl Model {
             description: building.description().map(str::to_owned),
             start: building.start(),
             settings: building.settings().clone(),
+            weather_years: weather::years()
+                .iter()
+                .map(|(id, it)| WeatherYear {
+                    id: id.clone(),
+                    place: it.place().to_owned(),
+                    first_day: it.first_day(),
+                    last_day: it.last_day(),
+                    credit: it.credit().to_owned(),
+                })
+                .collect(),
             constructions: building.constructions().to_vec(),
             window_types: building.window_types().to_vec(),
             rooms: building.rooms().to_vec(),
