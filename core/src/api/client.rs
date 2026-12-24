@@ -27,7 +27,7 @@ use super::protocol::{
 };
 use super::recordings::{Asked, Recordings};
 use super::templates::Templates;
-use crate::clock::{Control, Moment};
+use crate::clock::{Control, Mode, Moment};
 use crate::equipment::description::ProtocolName;
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
@@ -56,6 +56,28 @@ enum Answer {
     Copied(Copied),
 }
 
+/// Puts the run back when the client that has kept a moment leaves without doing so, for
+/// example because its window was closed. Nobody else knows that the building is not as people
+/// have left it.
+struct Keeper {
+    control: Control<Request>,
+    has_kept: bool,
+}
+
+impl Drop for Keeper {
+    fn drop(&mut self) {
+        if self.has_kept {
+            let answer = Box::new(drop);
+            self.control.send(Request::Return {
+                keep: false,
+                answer,
+            });
+            // As when a building is opened, because its pace was that of the client too.
+            self.control.set_mode(Mode::Live);
+        }
+    }
+}
+
 /// Serves a client until it leaves or the clock ends.
 pub async fn serve(
     mut socket: Socket,
@@ -72,6 +94,10 @@ pub async fn serve(
     };
     send_all(&mut socket, &news).await?;
 
+    let mut keeper = Keeper {
+        control: control.clone(),
+        has_kept: false,
+    };
     let mut ticks = interval_at(Instant::now() + STATE_INTERVAL, STATE_INTERVAL);
     // A late state is not made up for, and the ones after it keep their times.
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -99,7 +125,16 @@ pub async fn serve(
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
                     Ok(message) => {
                         let stored = (&*files, &templates, &recordings);
-                        carry_out(message.command, &control, &network, stored).await
+                        let has_kept = match message.command {
+                            Command::KeepMoment => true,
+                            Command::ReturnToMoment { keep } => keep,
+                            _ => keeper.has_kept,
+                        };
+                        let done = carry_out(message.command, &control, &network, stored).await;
+                        if done.is_ok() {
+                            keeper.has_kept = has_kept;
+                        }
+                        done
                     }
                     Err(error) => Err(error.to_string()),
                 };

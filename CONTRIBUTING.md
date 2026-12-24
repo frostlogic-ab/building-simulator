@@ -223,6 +223,7 @@ A building is saved by `core/src/model/file.rs`, and holds what someone has buil
 - **Whoever remembers something of the run must begin anew** when `Simulation::returns` is another number. The next state in the local API has everything, and says `went_back`.
 - **Until the run goes back, saving saves the kept moment and its building,** so nothing that a shot does gets into the files. Only the shots themselves do.
 - **It is refused while the run is recorded,** because a recording has one line of time.
+- **When the client that has kept a moment leaves,** the core puts the run back itself. So a window that closes in the middle of a shot leaves nothing behind.
 
 ### Templates and older buildings
 

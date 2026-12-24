@@ -147,7 +147,8 @@ pub enum Command {
     /// Keeps the complete state of the run now, with the building, so that
     /// `return-to-moment` can put it back. It takes the place of one that was kept before.
     /// Until then, whatever saves the building or its state saves what is kept here. It is
-    /// refused while the run is recorded, because time cannot go back in a recording.
+    /// refused while the run is recorded, because time cannot go back in a recording. When the
+    /// client leaves, the run goes back by itself, and goes on in real time.
     KeepMoment,
     /// Puts everything back as it was at the kept moment: the building, its state, the time,
     /// the activity list and what can be undone. The next state then has `went_back`. The

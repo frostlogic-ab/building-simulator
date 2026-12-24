@@ -467,6 +467,30 @@ fn a_client_goes_back_to_a_kept_moment_and_is_told_everything_anew() {
     assert_eq!(client.state()["went_back"], Value::Null);
 }
 
+/// Its window was closed in the middle of a shot.
+#[test]
+fn the_run_goes_back_when_the_client_that_kept_a_moment_leaves() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut other = core.client();
+    let first = other.state();
+    let mut client = core.client();
+    assert_eq!(client.command(json!({ "type": "keep-moment" })), Ok(()));
+    let shut = json!({
+        "type": "change-physically", "point": "shut-off-valve-1/open", "value": false
+    });
+    assert_eq!(client.command(shut), Ok(()));
+    other.state_where(|it| it["points"]["shut-off-valve-1/open"]["true_value"] == false);
+
+    drop(client);
+    let back = other.state_where(|it| it["went_back"] == true);
+    assert_eq!(back["points"]["shut-off-valve-1/open"]["true_value"], true);
+    assert_eq!(back["seconds"], first["seconds"]);
+    other.state_where(|it| it["mode"]["type"] == "live");
+    // It has nothing left to go back to.
+    let again = json!({ "type": "return-to-moment", "keep": false });
+    other.assert_refused(again, "no moment is kept");
+}
+
 fn try_connect(core: &Core, headers: &[(&'static str, &str)]) -> Option<StatusCode> {
     let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, core.port)).expect("a connection");
     Client::connect_over(stream, headers).err()
