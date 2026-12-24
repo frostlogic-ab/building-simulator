@@ -26,7 +26,7 @@ import {
   ivec2,
   max,
   mix,
-  mx_noise_float,
+  mod,
   normalGeometry,
   normalize,
   perspectiveDepthToViewZ,
@@ -37,6 +37,7 @@ import {
   texture,
   uv,
   varying,
+  vec2,
   vec3,
 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -228,6 +229,19 @@ function isInSight(depth: Node<'float'>, allowed: Node<'float'> | number): Node<
   return smoothstep(tolerance.negate(), 0, positionView.z.sub(solid).add(tolerance.mul(0.5)))
 }
 
+/**
+ * Soft random spots from 0 to 1, along a stream and around it, where there are `sides` of them. They
+ * close around it without a seam.
+ */
+function bands(along: Node<'float'>, sides: number): Node<'float'> {
+  const at = vec2(along, uv().y.mul(sides))
+  const [cell, inside] = [at.floor(), at.fract()]
+  const eased = inside.mul(inside).mul(vec2(3).sub(inside.mul(2)))
+  const spot = (x: number, y: number) =>
+    fract(sin(vec2(cell.x.add(x), mod(cell.y.add(y), sides)).dot(vec2(41.3, 289.1))).mul(45758.5))
+  return mix(mix(spot(0, 0), spot(1, 0), eased.x), mix(spot(0, 1), spot(1, 1), eased.x), eased.y)
+}
+
 function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMaterial {
   const read = readerOf(values)
   const [motion, start, end, streaks] = [read(0), read(1), read(2), read(3)]
@@ -235,16 +249,10 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   // Only the streaks of water are thinner than this.
   const isWater = varying(streaks.x.lessThan(0.012).select(1, 0)) as unknown as Node<'float'>
 
-  const metres = uv().x
-  const around = uv().y.mul(Math.PI * 2)
-  const moved = metres.sub(travel)
-  const noise = (along: number, across: number) =>
-    mx_noise_float(vec3(moved.mul(along), cos(around).mul(across), sin(around).mul(across)))
-      .mul(0.5)
-      .add(0.5)
-  const pattern = smoothstep(0.42, 0.72, noise(1.7, 0.9))
+  const moved = uv().x.sub(travel)
+  const pattern = smoothstep(0.45, 0.95, bands(moved.mul(2.3), 5))
     .mul(0.6)
-    .add(smoothstep(0.5, 0.75, noise(4.2, 1.8)).mul(0.4))
+    .add(smoothstep(0.6, 1, bands(moved.mul(5), 9)).mul(0.4))
 
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
   // From far away a thin pipe would be less than a pixel wide.

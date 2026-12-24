@@ -12,6 +12,7 @@
     "trial/api.ts",
     "tests/unit/ahu-model.test.ts",
     "tests/unit/building.test.ts",
+    "tests/unit/flows.test.ts",
     "tests/unit/scene.test.ts",
     "parts-page/page"
   ]

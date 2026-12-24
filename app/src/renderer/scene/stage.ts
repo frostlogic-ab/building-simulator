@@ -22,8 +22,7 @@ const MOST_PIXELS = 2560 * 1440
 /** The 3D view: a canvas with a renderer, a camera, daylight, and the loop that draws them. */
 export class Stage {
   readonly scene = new Scene()
-  /** What is drawn over the scene with its own colours, whatever the light. */
-  readonly overlay = new Scene()
+  private readonly overlay = new Scene()
   readonly rig: CameraRig
   readonly fades: Fades
   private readonly daylight: Daylight
@@ -108,6 +107,16 @@ export class Stage {
     this.makeShaders()
   }
 
+  /**
+   * Adds something that is drawn over the scene with exactly the colours of its materials, whatever
+   * the light. Its shaders are made here too. It hides behind solid things only if its materials
+   * look at `depth`.
+   */
+  addOver(object: Object3D): void {
+    this.overlay.add(object)
+    this.makeShaders()
+  }
+
   /** Takes away what `add` has put there. It can be added again. */
   remove(object: Object3D): void {
     this.fades.forget(object)
@@ -139,7 +148,10 @@ export class Stage {
     this.daylight.refresh()
   }
 
-  /** Calls `listener` before each frame, with the seconds since the one before. */
+  /**
+   * Calls `listener` before each frame, with the seconds since the one before. They are 0 in a frame
+   * that only makes shaders.
+   */
   onFrame(listener: (seconds: number) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)

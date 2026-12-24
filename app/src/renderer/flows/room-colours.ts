@@ -52,6 +52,8 @@ export class RoomColours {
   constructor(private readonly stage: Stage) {
     this.material = createMaterial(stage.depth, this.amount)
     stage.onFrame((seconds) => {
+      // The boxes must be in the picture when their shader is made.
+      if (seconds === 0) return
       const share = 1 - Math.exp(-seconds * 6)
       this.amount.value += ((this.isShown ? 1 : 0) - this.amount.value) * share
       for (const { mesh } of this.rooms) mesh.visible = this.amount.value > 0.002
@@ -93,7 +95,7 @@ export class RoomColours {
     box.getCenter(mesh.position)
     mesh.userData['box'] = box
     mesh.userData['colour'] = colour
-    this.stage.overlay.add(mesh)
+    this.stage.addOver(mesh)
     return { id, mesh, colour, isNew: true }
   }
 }

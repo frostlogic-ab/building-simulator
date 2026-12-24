@@ -42,14 +42,13 @@ export class FlowsView {
   private readonly wantedEnd = new Color()
 
   constructor(
-    stage: Stage,
+    private readonly stage: Stage,
     private readonly equipment: EquipmentView,
     private readonly store: Store,
   ) {
     this.description.id = 'flows-in-3d'
     this.description.className = 'visually-hidden'
     this.drawing = new StreamDrawing(stage.depth)
-    stage.overlay.add(this.drawing.object)
     stage.onFrame((seconds) => {
       this.tick(seconds)
     })
@@ -74,6 +73,7 @@ export class FlowsView {
       isNew: true,
     }))
     this.tick(0)
+    this.stage.addOver(this.drawing.object)
   }
 
   setSystem(system: SystemId): void {
@@ -110,16 +110,15 @@ export class FlowsView {
   }
 
   private describe({ flows }: Building): void {
-    const ducts = this.moving.filter(
-      ({ stream }) => stream.isFull && SHOWN_IN[stream.medium].includes(this.system),
-    )
-    const text = ducts
-      .filter(({ stream }) => !stream.flow.includes('/'))
+    const text = this.moving
+      .filter(({ stream }) => stream.isFull && SHOWN_IN[stream.medium].includes(this.system))
       .map(({ stream: { flow, medium }, start, strength }) => {
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`
         const moves = strength > 0.01 ? 'moving' : 'standing still'
-        return `${flow.replaceAll('-', ' ')}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
+        // A part has the medium at the end of its name.
+        const name = flow.split('/').slice(0, 2).join(' ').replaceAll('-', ' ')
+        return `${name}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
       })
       .join(' ')
     if (this.description.textContent !== text) this.description.textContent = text
