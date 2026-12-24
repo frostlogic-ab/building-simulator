@@ -14,6 +14,9 @@ chrono = { version = "0.4", default-features = false, features = ["serde", "std"
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 garde = { version = "0.23", default-features = false, features = ["derive"] }
+# For the time zone of the computer. chrono would need its "clock" feature for that, which the
+# simulation would then get too.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 schemars = { version = "1", features = ["chrono04"] }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a number must stay the same when a building is saved and loaded again.

@@ -3,7 +3,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bsim_bms::config::Project;
+use bsim_bms::config::{ControlFile, ControlSettings, Project};
+use bsim_bms::control::Control;
 use bsim_bms::modbus_client::Poller;
 use bsim_bms::points::{Points, Quality};
 use bsim_bms::time::Clock;
@@ -21,9 +22,14 @@ struct Cli {
 enum Command {
     /// Run the building until the program is stopped
     ///
-    /// It prints a line when a device goes silent or comes back, and when a value
-    /// is no longer what the BMS asked for, or is so again. The time comes from the
-    /// clock of the computer, unless it follows a simulated building.
+    /// It runs the unit after the schedule in control.json, and adjusts its supply
+    /// air to hold the room at its setpoint. A change of that file counts from the
+    /// next reading. Without the file, it only reads.
+    ///
+    /// It prints a line when the building opens or closes, when a device goes silent
+    /// or comes back, and when a value is no longer what the BMS asked for, or is so
+    /// again. The time comes from the clock of the computer, unless it follows a
+    /// simulated building.
     Run {
         project: PathBuf,
         /// Follow the time of a simulated building, which then waits for the BMS.
@@ -56,7 +62,10 @@ fn main() -> ExitCode {
         }
     };
     match command {
-        Command::Run { follow, .. } => runtime.block_on(run(&project, follow)),
+        Command::Run {
+            project: folder,
+            follow,
+        } => runtime.block_on(run(&folder, &project, follow)),
         Command::List { .. } => runtime.block_on(list(&project)),
     }
 }
@@ -72,7 +81,15 @@ fn load(folder: &Path) -> Option<Project> {
     }
 }
 
-async fn run(project: &Project, follow: Option<u16>) -> ExitCode {
+async fn run(folder: &Path, project: &Project, follow: Option<u16>) -> ExitCode {
+    let mut file = ControlFile::new(folder);
+    let mut settings = None;
+    if file.exists() {
+        settings = read_again(&mut file, project, None);
+        if settings.is_none() {
+            return ExitCode::FAILURE;
+        }
+    }
     let mut clock = match follow {
         None => Clock::of_computer(),
         Some(port) => match follow_building(port).await {
@@ -84,8 +101,12 @@ async fn run(project: &Project, follow: Option<u16>) -> ExitCode {
         },
     };
     let mut poller = Poller::new(project, clock.now());
+    let mut control = Control::default();
     let mut known = BTreeMap::new();
     println!("{}: {} devices", project.name, project.devices.len());
+    if settings.is_none() {
+        println!("there is no control.json, so it only reads");
+    }
     let mut time_from = String::new();
     loop {
         let now = clock.wait_until(poller.next()).await;
@@ -95,8 +116,45 @@ async fn run(project: &Project, follow: Option<u16>) -> ExitCode {
             time_from = from;
         }
         poller.poll(now).await;
+        // Before new decisions, because those are not written until the next poll.
         for line in news(poller.points(), &mut known) {
             println!("{line}");
+        }
+
+        if settings.is_some() || file.exists() {
+            settings = read_again(&mut file, project, settings);
+        }
+        if let Some(settings) = &settings {
+            let period = settings.schedule.at(clock.on_the_wall(now));
+            if let Some(line) = tell("schedule".to_owned(), period.to_string(), &mut known) {
+                println!("{line}");
+            }
+            control.run(settings, now, period, poller.points_mut());
+        }
+    }
+}
+
+/// The settings in `file`, or `old` when they have not changed or have a problem,
+/// which is printed.
+fn read_again(
+    file: &mut ControlFile,
+    project: &Project,
+    old: Option<ControlSettings>,
+) -> Option<ControlSettings> {
+    match file.changed(project) {
+        None => old,
+        Some(Ok(new)) => {
+            if old.is_some() {
+                println!("control.json has changed, and counts from now on");
+            }
+            Some(new)
+        }
+        Some(Err(problem)) => {
+            eprintln!("{problem}");
+            if old.is_some() {
+                eprintln!("the last settings still count");
+            }
+            old
         }
     }
 }
@@ -112,24 +170,29 @@ async fn follow_building(port: u16) -> io::Result<Clock> {
 /// `known` is what was told about each.
 fn news(points: &Points, known: &mut BTreeMap<String, String>) -> Vec<String> {
     let mut news = Vec::new();
-    let mut tell = |what: String, state: String| {
-        if known.get(&what) != Some(&state) {
-            news.push(format!("{what}: {state}"));
-            known.insert(what, state);
-        }
-    };
     for device in points.devices() {
         let id = &device.config().id;
-        tell(id.clone(), device.to_string());
+        news.extend(tell(id.clone(), device.to_string(), known));
         for point in device.points().iter().filter(|it| it.asked_for().is_some()) {
             let state = match point.difference() {
                 Some(_) => point.to_string(),
                 None => "as asked for".to_owned(),
             };
-            tell(format!("{id}/{}", point.config().id), state);
+            let what = format!("{id}/{}", point.config().id);
+            news.extend(tell(what, state, known));
         }
     }
     news
+}
+
+/// A line about `what`, if it is not what was told the last time.
+fn tell(what: String, state: String, known: &mut BTreeMap<String, String>) -> Option<String> {
+    if known.get(&what) == Some(&state) {
+        return None;
+    }
+    let line = format!("{what}: {state}");
+    known.insert(what, state);
+    Some(line)
 }
 
 async fn list(project: &Project) -> ExitCode {

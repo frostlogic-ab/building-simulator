@@ -1,0 +1,22 @@
+{
+  "format_version": 1,
+  "schedule": {
+    "monday": { "unit_start": "03:00", "start": "07:00", "end": "19:00" },
+    "tuesday": { "unit_start": "04:00", "start": "07:00", "end": "19:00" },
+    "wednesday": { "unit_start": "04:00", "start": "07:00", "end": "19:00" },
+    "thursday": { "unit_start": "04:00", "start": "07:00", "end": "19:00" },
+    "friday": { "unit_start": "04:00", "start": "07:00", "end": "19:00" }
+  },
+  "supply_air": {
+    "room_temperature": "room-unit-1/room-temperature",
+    "room_setpoint": "room-unit-1/setpoint",
+    "unit_on": "ahu-1/auto",
+    "unit_running": "ahu-1/running",
+    "supply_air_setpoint": "ahu-1/supply-air-setpoint",
+    "min_c": 16,
+    "max_c": 35,
+    "gain": 2,
+    "integral_time_s": 3600,
+    "interval_s": 60
+  }
+}

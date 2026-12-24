@@ -25,6 +25,8 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant, SystemTime};
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
@@ -106,6 +108,20 @@ impl Clock {
         } else {
             self.known + self.since.elapsed()
         }
+    }
+
+    /// What a clock on the wall of the building shows at `time`, as if the building
+    /// were in UTC. Schedules need this one. It jumps when summer time begins and
+    /// ends.
+    pub fn on_the_wall(&self, time: SystemTime) -> SystemTime {
+        // The time of a building is like that already.
+        if self.core.is_some() {
+            return time;
+        }
+        // The clock of a computer cannot be outside of the years that this knows.
+        Timestamp::try_from(time).map_or(time, |it| {
+            in_utc(time, TimeZone::system().to_offset(it).seconds())
+        })
     }
 
     fn is_following(&self) -> bool {
@@ -223,6 +239,16 @@ impl Connection {
     }
 }
 
+/// `time` in a time zone that is `offset` seconds ahead of UTC, as if it were in UTC.
+fn in_utc(time: SystemTime, offset: i32) -> SystemTime {
+    let distance = Duration::from_secs(offset.unsigned_abs().into());
+    if offset < 0 {
+        time - distance
+    } else {
+        time + distance
+    }
+}
+
 /// Since 1970. Part of a millisecond counts as a whole one, so that the BMS is
 /// never told a time before the one it asked for.
 fn to_milliseconds(time: SystemTime) -> i64 {
@@ -261,5 +287,26 @@ mod tests {
             let later = time + Duration::from_nanos(100);
             assert_eq!(to_milliseconds(later), milliseconds + 1);
         }
+    }
+
+    #[test]
+    fn the_clock_on_the_wall_is_ahead_of_utc_in_the_east() {
+        let noon = SystemTime::UNIX_EPOCH + Duration::from_secs(12 * 3600);
+        assert_eq!(in_utc(noon, 3600), noon + Duration::from_secs(3600));
+        assert_eq!(in_utc(noon, -9000), noon - Duration::from_secs(9000));
+        assert_eq!(in_utc(noon, 0), noon);
+    }
+
+    #[test]
+    fn the_computer_knows_its_time_zone() {
+        let clock = Clock::of_computer();
+        let now = clock.now();
+        let wall = clock.on_the_wall(now);
+        let distance = wall
+            .duration_since(now)
+            .unwrap_or_else(|before| before.duration());
+        // Every time zone is a number of quarters from UTC, and none is a day away.
+        assert_eq!(distance.as_nanos() % (900 * 1_000_000_000), 0);
+        assert!(distance < Duration::from_secs(24 * 3600));
     }
 }

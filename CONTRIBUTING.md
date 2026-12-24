@@ -51,6 +51,7 @@ Run these from the root of the repository.
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
 | Run the BMS, while the building runs | `cargo run -p bsim-bms -- run buildings/one-room/bms` |
 | Run the BMS in step with the simulated time. `--help` of both programs says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --follow PORT` |
+| Test that the BMS holds the room at 21 °C, from Sunday evening to Tuesday evening at 600x and for ten minutes at 1x. Takes ten minutes | `cargo test --release -p bsim-bms --test with_core -- --include-ignored` |
 | Test for a whole simulated day at 600x that the BMS polls at exactly its interval | `cargo test -p bsim-core --test followers -- --ignored for_a_day` |
 | Measure the speed that one room reaches with the BMS | `cargo test --release -p bsim-core --test followers -- --ignored --nocapture speed` |
 | Write the device list of a BMS project again after a change to points or addresses | `cargo run -p bsim-core -- addresses buildings/one-room --out buildings/one-room/bms/devices` |
@@ -106,10 +107,20 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
 
-A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, and `devices/` has the address list of each one, as the core exports it. `bms/src/config.rs` has the details.
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule and how the supply air is adjusted. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
+
+### How the BMS holds the room at its temperature
+
+`bms/src/schedule.rs` starts and stops the unit, and `bms/src/control/supply_air.rs` adjusts its supply air setpoint once a minute from what the room unit measures. The room unit also holds the setpoint of the room.
+
+- **`control.json` can be changed while the BMS runs.** It counts from the next reading. With a mistake in it, the BMS prints the problem and goes on with the last settings. `project.json` and `devices/` are only read at the start.
+- **The unit starts early, and does not run through the night.** That is `unit_start` for each day. While it runs at −10 °C, the outdoor air costs about 1.1 kW even with 80% heat recovery, which is twice the 0.5 kW that is lost through the wall and windows. Nights also need no fans then.
+- **It starts at 04:00, and at 03:00 on Mondays.** In simulated runs the room was back at 20.5 °C within an hour, also after a night and a day and a half without heating at −13.3 °C. The rest is a margin, because the walls take longer than the air. A day after a longer closing, or a building that loses more, can need an earlier start.
+- **Schedules follow the clock on the wall.** `Clock::on_the_wall` gives it. The simulated time is like that already, and the clock of the computer is not.
+- **`bms/tests/with_core.rs` starts both programs.** It reads the true temperature from the local API of the core, never through the BMS.
 
 ### The clock waits for the BMS
 
