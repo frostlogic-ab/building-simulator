@@ -66,6 +66,25 @@ describe('the newest state', () => {
     )
   })
 
+  it('has the last lines that a program has printed', () => {
+    const program = { equipment: 'heater-1', port: 1, state: 'in-step', timing: 'in-step' } as const
+    const print = (lines?: string[]) => {
+      const programs = [lines ? { ...program, new_output: lines } : program]
+      store.receive({ ...first.state, programs }, 0)
+      return building().programs[0]?.output
+    }
+    store.receive(model, 0)
+    expect(print()).toEqual([])
+    expect(print(['one', 'two'])).toEqual(['one', 'two'])
+    const before = print(['three'])
+    expect(before).toEqual(['one', 'two', 'three'])
+    // The panel sees by this that there is nothing to do.
+    expect(print()).toBe(before)
+
+    const many = Array.from({ length: 199 }, (_, i) => String(i))
+    expect(print(many)).toEqual(['three', ...many])
+  })
+
   it('leaves the moments before it as they were', () => {
     store.receive(model, 0)
     store.receive(first.state, 0)

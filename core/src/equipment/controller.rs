@@ -8,7 +8,8 @@
 //!
 //! In place of functions, equipment can have a program of your own. What that
 //! decided comes in over the [equipment link](crate::link), and is carried out here
-//! at the same point of the step.
+//! at the same point of the step. An actuator that no program moves is in its safe
+//! position.
 
 mod compressor_protection;
 mod follow;
@@ -21,14 +22,14 @@ mod start_stop;
 mod supply_temperature;
 mod thermostat;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::description::{Function, MovedBy};
+use super::description::{EquipmentType, Function, MovedBy};
 use crate::clock::{Moment, STEP};
 use crate::link;
 use crate::model::values::{Value, ValueKind};
@@ -376,13 +377,52 @@ struct Controller {
 /// Your own program, as the simulation knows it.
 #[derive(Default)]
 pub struct Program {
+    /// Everything that it can move.
+    motors: Vec<Id>,
+    /// Those of `motors` that it has commanded since it started. The others have
+    /// nobody to move them.
+    driven: BTreeSet<Id>,
     /// Another one when the equipment is taken away and comes back, for it then
     /// starts anew.
     pub life: Arc<()>,
     /// What it asks of each actuator from the next step on.
-    pub commands: Vec<(Id, Value)>,
+    commands: Vec<(Id, Value)>,
     /// `None` until the link has said.
     pub status: Option<link::Status>,
+    /// Where to ask for a start or a stop. `None` until the link has said.
+    pub orders: Option<link::Orders>,
+}
+
+impl Program {
+    fn new(equipment_type: &EquipmentType) -> Self {
+        let actuators = equipment_type.actuators.iter();
+        let motors = actuators.filter(|it| matches!(it.by, MovedBy::Motor(_)));
+        Self {
+            motors: motors.map(|it| it.id.clone()).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Whether it works. Equipment with a program that does not is hardware with a dead
+    /// controller.
+    pub fn is_alive(&self) -> bool {
+        self.status.as_ref().is_some_and(|it| it.state.is_alive())
+    }
+
+    /// Takes in what the program asks of its actuators from the next step on.
+    pub fn decide(&mut self, commands: Vec<(Id, Value)>) {
+        self.commands = commands;
+    }
+
+    /// Takes in how it goes with the program.
+    pub fn report(&mut self, status: link::Status, orders: link::Orders) {
+        self.status = Some(status);
+        self.orders = Some(orders);
+        if !self.is_alive() {
+            self.commands.clear();
+            self.driven.clear();
+        }
+    }
 }
 
 impl Controllers {
@@ -394,7 +434,8 @@ impl Controllers {
             };
             let id = equipment.id.clone();
             if controller.program.is_some() {
-                controllers.programs.insert(id, Program::default());
+                let program = Program::new(building.type_of(equipment));
+                controllers.programs.insert(id, program);
             } else {
                 controllers.built_in.push(Controller {
                     equipment: id,
@@ -461,6 +502,11 @@ impl Controllers {
             };
             for (id, value) in mem::take(&mut program.commands) {
                 accepted(&id, points.command(id.as_str(), value));
+                program.driven.insert(id);
+            }
+            for id in &program.motors {
+                let is_driven = program.driven.contains(id);
+                accepted(id, points.set_driven(id.as_str(), is_driven));
             }
         }
         for Wire { signal, motor } in &self.wires {

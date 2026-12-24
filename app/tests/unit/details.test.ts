@@ -93,6 +93,18 @@ describe('the status', () => {
     expect(status({ ...OFF, ...frost }, [off('BMS')])).toEqual(expected)
   })
 
+  it('says that its own program has stopped', () => {
+    const program = {
+      equipment: 'ahu-1',
+      port: 1,
+      state: 'gone' as const,
+      timing: 'in-step' as const,
+      output: [],
+    }
+    const now = { ...building(RUNNING), programs: [program] }
+    expect(statusOf(now, 'ahu-1')).toEqual({ light: 'bad', text: 'Program stopped' })
+  })
+
   it('is open or shut for a hand valve', () => {
     expect(statusOf(building(), 'shut-off-valve-1').text).toBe('Open')
     const shut = building({ 'shut-off-valve-1/open': { true_value: false } })
@@ -233,9 +245,14 @@ describe('equipment of a type that the app does not know', () => {
 
   it('has something to tell about each point', () => {
     const steps = howItWorks(withFogMachine(), 'fog-1')
-    expect(steps.map(({ title }) => title)).toEqual(
-      fogMachine.points.map(({ id }) => expect.stringMatching(new RegExp(id.slice(6, 9), 'i'))),
-    )
+    expect(steps.map(({ title }) => title)).toEqual([
+      'Fog density',
+      'Fog density setpoint',
+      'Nozzle',
+      'On',
+      'Tank empty alarm',
+      'Tank level',
+    ])
     expect(steps.every(({ text }) => text !== '')).toBe(true)
     expect(steps.find(({ id }) => id === 'nozzle')?.live).toEqual([
       { id: 'fog-1/nozzle', name: 'Commanded', value: '75 %' },
@@ -335,10 +352,11 @@ describe('a room and the whole building', () => {
       name: 'Open office',
       area: '100 m²',
       temperature: '21.0 °C',
-      values: expect.arrayContaining([
+      values: [
         { name: 'Measured', value: '21.2 °C' },
         { name: 'Setpoint', value: '21.0 °C' },
-      ]),
+        { name: 'Ceiling height', value: '3.0 m' },
+      ],
       equipment: [{ id: 'room-unit-1', name: 'Room unit', value: '21.2 °C' }],
     })
     expect(buildingInWords(now)).toMatchObject({ rooms: '21.0 °C', outdoors: '−10.0 °C' })

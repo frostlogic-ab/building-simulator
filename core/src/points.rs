@@ -80,6 +80,9 @@ pub enum Refused {
     /// The building cannot be changed like that. The text says why.
     BadBuilding(String),
     NothingToUndo,
+    /// The device has a program as its controller, which does not work now. Nothing
+    /// on the network can reach it.
+    Silent,
 }
 
 impl fmt::Display for Refused {
@@ -93,6 +96,7 @@ impl fmt::Display for Refused {
             Self::NotPhysical => "the point is not a physical part",
             Self::BadValue(text) | Self::BadBuilding(text) => text,
             Self::NothingToUndo => "there is nothing to undo",
+            Self::Silent => "the device does not answer",
         })
     }
 }

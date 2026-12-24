@@ -17,6 +17,7 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 tokio-modbus = { workspace = true, features = ["tcp-server"] }
 tokio-tungstenite.workspace = true

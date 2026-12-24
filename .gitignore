@@ -1,5 +1,6 @@
 # Rust build output
 /target/
+/trials/*/target/
 
 # Operating system files
 .DS_Store

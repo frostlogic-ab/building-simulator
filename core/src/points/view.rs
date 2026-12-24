@@ -126,6 +126,12 @@ impl<'a> DevicePoints<'a> {
         self.point(point)?.command(value)
     }
 
+    /// Says whether an actuator has a controller that moves it. Without one it goes to
+    /// its safe position, whatever is commanded.
+    pub fn set_driven(&mut self, point: &str, driven: bool) -> Result<(), Refused> {
+        self.point(point)?.set_driven(driven)
+    }
+
     /// Takes over an actuator to protect the equipment. This wins over Hand and
     /// over the network, until [`Self::end_protection`].
     pub fn protect(&mut self, point: &str, value: Value) -> Result<(), Refused> {

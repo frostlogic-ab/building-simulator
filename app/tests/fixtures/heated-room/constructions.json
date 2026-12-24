@@ -1,0 +1,25 @@
+{
+  "constructions": [
+    {
+      "id": "wall",
+      "name": "Wall",
+      "layers": [
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.1,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200
+        },
+        {
+          "material": "Gypsum board",
+          "thickness_m": 0.013,
+          "conductivity_w_mk": 0.16,
+          "density_kg_m3": 800,
+          "heat_capacity_j_kgk": 1090
+        }
+      ]
+    }
+  ],
+  "window_types": []
+}

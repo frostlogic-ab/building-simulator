@@ -53,6 +53,8 @@ static CORE: LazyLock<PathBuf> = LazyLock::new(|| {
     let folder = folder.parent().expect("a folder");
     let mut build = Command::new(env!("CARGO"));
     build.args(["build", "--package", "bsim-core", "--bin", "bsim-core"]);
+    // The program of a heater, for the test of one that fails.
+    build.args(["--example", "own-heater"]);
     build
         .arg("--manifest-path")
         .arg(repository().join("Cargo.toml"));
@@ -121,6 +123,28 @@ impl Building {
     /// Starts at the simulated time `start`, and stands still when the BMS follows it. The room is at 21 °C, and it is −10 °C outdoors.
     fn start(start: &str) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
+        Self::start_in(folder, start, None)
+    }
+
+    /// The same with an electric heater, whose controller is a program that fails
+    /// after `rounds` simulated seconds.
+    fn start_with_own_heater(start: &str, rounds: u32) -> Self {
+        let folder = tempfile::tempdir().expect("a folder");
+        let equipment = folder.path().join("own-heater");
+        fs::create_dir(&equipment).expect("a folder");
+        let fixture = repository().join("core/tests/fixtures/own-heater/equipment.json");
+        let mut heater = read_json(&fixture);
+        let command = json!(["controller", "--crash", rounds.to_string()]);
+        heater["controller"]["program"]["command"] = command;
+        write_json(&equipment.join("equipment.json"), &heater);
+        let program = |name| format!("{name}{}", std::env::consts::EXE_SUFFIX);
+        let built = CORE.with_file_name("examples").join(program("own-heater"));
+        fs::copy(built, equipment.join(program("controller"))).expect("a copy");
+        Self::start_in(folder, start, Some(&equipment))
+    }
+
+    /// With one heater of the type in the folder `heater`, if there is one.
+    fn start_in(folder: TempDir, start: &str, heater: Option<&Path>) -> Self {
         let one_room = repository().join("buildings/one-room");
         copy_folder(&one_room, folder.path());
         let file = folder.path().join("building.json");
@@ -129,8 +153,35 @@ impl Building {
         assert_eq!(outdoors, -10);
         building["start"] = json!(start);
         write_json(&file, &building);
+        let project = folder.path().join("bms");
+        copy_folder(&one_room.join("bms"), &project);
+        copy_folder(&one_room.join("bms/devices"), &project.join("devices"));
+        let core = || {
+            let mut core = Command::new(&*CORE);
+            if let Some(heater) = heater {
+                core.arg("--equipment").arg(heater);
+            }
+            // Not the permissions of the person who runs the test.
+            core.env("BSIM_USER_FOLDER", folder.path().join("user"));
+            core
+        };
+        if heater.is_some() {
+            add_own_heater(folder.path());
+            let run = |command: &str, options: &[&str]| {
+                let output = core()
+                    .arg(command)
+                    .arg(folder.path())
+                    .args(options)
+                    .output();
+                let output = output.expect("bsim-core should start");
+                assert!(output.status.success(), "{output:?}");
+            };
+            run("allow", &["--yes"]);
+            let devices = project.join("devices").display().to_string();
+            run("addresses", &["--out", &devices]);
+        }
 
-        let mut core = Command::new(&*CORE)
+        let mut core = core()
             .arg("serve")
             .arg(folder.path())
             // Another building may run on this computer.
@@ -148,10 +199,7 @@ impl Building {
         let app = connect(line().parse().expect("the port of the local API"));
         let followers = line();
 
-        let project = folder.path().join("bms");
-        copy_folder(&one_room.join("bms"), &project);
-        copy_folder(&one_room.join("bms/devices"), &project.join("devices"));
-        for _ in 0..2 {
+        for _ in 0..2 + usize::from(heater.is_some()) {
             // For example `ahu-1 modbus-tcp 127.0.0.1:5021`.
             let line = line();
             let (device, address) = line.split_once(" modbus-tcp ").expect("a device");
@@ -259,6 +307,22 @@ impl Building {
             .as_f64()
             .unwrap_or_else(|| panic!("{point} has no {version}"))
     }
+}
+
+/// Puts a heater of the type `own-heater` in the room of the building in `folder`.
+fn add_own_heater(folder: &Path) {
+    let file = folder.join("equipment.json");
+    let mut list = read_json(&file);
+    let equipment = list["equipment"].as_array_mut().expect("a list");
+    equipment.push(json!({
+        "id": "heater-1",
+        "name": "Own heater",
+        "type": "own-heater",
+        "room": "room-1",
+        "position": { "x_m": 6, "y_m": 1, "z_m": 0 },
+        "sizes": { "power": { "value": 2, "unit": "kW" } },
+    }));
+    write_json(&file, &list);
 }
 
 /// Returns when the BMS follows the time of the building, with the port of its API.
@@ -526,3 +590,47 @@ fn a_frost_alarm_reaches_the_bms_and_its_acknowledge_starts_the_unit_again() {
     bms.wait_until("over", |state| Client::alarm(state, ALARM).is_null());
     bms.wait_until("running", |state| state["points"][RUNNING]["value"] == true);
 }
+
+#[test]
+fn a_device_whose_program_ends_is_silent_and_the_others_carry_on() {
+    const HEATER: &str = "heater-1/heater";
+    let mut building = Building::start_with_own_heater("2026-01-12T08:00:00", 1200);
+    let mut bms = Client::connect(building.bms_port);
+    building.set_mode(&AT_600X);
+    bms.wait_until("online", |state| {
+        state["devices"]["heater-1"]["contact"] == "online"
+    });
+    let mut hottest: f64 = 0.0;
+    building.look_until("the program has ended", |it, state| {
+        hottest = hottest.max(it.number(HEATER, "true_value"));
+        state["programs"][0]["state"] == "gone"
+    });
+    // 1200 rounds of 1 s. The first look after that comes a little later.
+    assert!(building.time.as_str() >= "2026-01-12T08:20:00");
+    assert!(hottest > 10.0, "the heater never did anything: {hottest}");
+
+    bms.wait_until("silent", |state| {
+        state["devices"]["heater-1"]["contact"] == "silent"
+    });
+    let alarm = Client::alarm(&bms.state, "contact/heater-1");
+    assert_eq!(alarm["state"], "active");
+    building.run_until("2026-01-12T08:40:00");
+    assert_eq!(building.number(HEATER, "true_value"), 0.0);
+
+    // The building waits for the BMS as before, and its other devices answer.
+    bms.wait_until("later", |state| {
+        state["points"][RUNNING]["read_at_ms"].as_i64() > Some(NEARLY_TWENTY_TO_NINE)
+    });
+    for device in ["ahu-1", "room-unit-1"] {
+        assert_eq!(bms.state["devices"][device]["contact"], "online");
+    }
+    assert!(building.is_on(AUTO));
+
+    building.command(&json!({ "type": "start-program", "equipment": "heater-1" }));
+    bms.wait_until("online again", |state| {
+        state["devices"]["heater-1"]["contact"] == "online"
+    });
+}
+
+/// 08:39 on that day, in milliseconds since 1970.
+const NEARLY_TWENTY_TO_NINE: i64 = 1_768_207_140_000;

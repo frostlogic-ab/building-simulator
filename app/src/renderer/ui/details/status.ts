@@ -31,6 +31,10 @@ export function statusOf(building: Building, equipment: string): Status {
       ? { light: 'idle', text: 'Off by schedule' }
       : { light: 'warn', text: 'Off' }
   }
+  const program = building.programs.find((it) => it.equipment === equipment)
+  if (program?.state === 'gone' || program?.state === 'not-answering') {
+    return { light: 'bad', text: 'Program stopped' }
+  }
   const running = isOn('running') ?? (onOff ? true : undefined)
   if (running !== undefined) {
     if (!running) return { light: 'idle', text: 'Not running' }

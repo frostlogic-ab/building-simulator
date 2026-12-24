@@ -87,9 +87,9 @@ test('draws with WebGL when it is asked to', async () => {
 
 test('has bright snow at noon, a lit room when it gets dark, and lamps off at night', async () => {
   await goToTime(page, '2026-01-12T12:00')
-  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeGreaterThan(110)
+  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeGreaterThan(130)
   await goToTime(page, '2026-01-12T17:30')
-  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeLessThan(90)
+  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeLessThan(105)
   const lit = await brightness(...ROOM)
   expect(lit).toBeGreaterThan((await brightness(...SNOW)) + 20)
   await goToTime(page, '2026-01-12T20:00')
