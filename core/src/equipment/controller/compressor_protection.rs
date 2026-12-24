@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::{keep, stored};
 
 /// Keeps a compressor from breaking: by its pressures, and by starting too often.
 pub struct CompressorProtection {
@@ -93,6 +94,9 @@ impl CompressorProtection {
         }
     }
 }
+
+keep!(CompressorProtection: is_running, since, too_low, high_trip, has_low_trip);
+stored!(HighTrip: is_acknowledged);
 
 impl Logic for CompressorProtection {
     fn run(&mut self, unit: &mut Unit) {

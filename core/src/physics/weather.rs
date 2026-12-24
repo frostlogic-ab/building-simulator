@@ -15,6 +15,7 @@ use std::sync::LazyLock;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
 
 use crate::model::Id;
+use crate::model::moment::stored;
 
 /// The id and the file of each year that comes with the program.
 const YEARS: [(&str, &str); 1] = [(
@@ -63,6 +64,8 @@ pub struct Weather {
     /// From the rest of the sky on level ground, in W/m².
     pub diffuse_sun: f64,
 }
+
+stored!(Weather: time, temperature, humidity, wind_speed, global_sun, direct_sun, diffuse_sun);
 
 impl Weather {
     /// The weather when a person sets only the temperature, in °C. There is no wind

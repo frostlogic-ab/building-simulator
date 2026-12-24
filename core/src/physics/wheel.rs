@@ -17,6 +17,7 @@ use super::balance::{HeatReport, Side};
 use super::counterflow::{self, Body, Layer, Stream, efficiency};
 use super::media::{AIR_HEAT_CAPACITY, Air};
 use crate::clock::STEP;
+use crate::model::moment::keep;
 
 /// Enough for an efficiency of 95%.
 const LAYERS: usize = 40;
@@ -85,6 +86,8 @@ struct Flows {
     /// W on average.
     brought: f64,
 }
+
+keep!(Wheel: layers);
 
 impl Wheel {
     /// A wheel that has `temperature` everywhere, in °C.

@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::keep;
 
 /// Sends a setpoint on to motors.
 pub struct Follow {
@@ -22,6 +23,9 @@ impl Follow {
         }
     }
 }
+
+// It has nothing to remember.
+keep!(Follow:);
 
 impl Logic for Follow {
     fn run(&mut self, unit: &mut Unit) {

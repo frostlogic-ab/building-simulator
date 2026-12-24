@@ -3,6 +3,8 @@
 //! Every part of the building must use the same numbers, or heat goes missing
 //! where air or water passes from one part to the next.
 
+use crate::model::moment::stored;
+
 /// kg/m³, the same at all temperatures. 150 l/s is then 0.18 kg/s.
 pub const AIR_DENSITY: f64 = 1.2;
 /// J/(kg·K).
@@ -52,6 +54,8 @@ impl Air {
         self.capacity_flow() * self.temperature
     }
 }
+
+stored!(Water: flow, temperature);
 
 impl Water {
     /// The heat that it takes to warm this flow by one degree, in W/K.

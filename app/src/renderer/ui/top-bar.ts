@@ -31,6 +31,11 @@ export function createTopBar(
   add: HTMLButtonElement,
 ): HTMLElement {
   const name = html('span', { class: 'building-name' })
+  const unsaved = html(
+    'span',
+    { class: 'unsaved', title: 'The building has changes that are not saved', hidden: '' },
+    'Not saved',
+  )
   const mark = svg(
     'svg',
     { class: 'mark', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
@@ -84,6 +89,7 @@ export function createTopBar(
   store.subscribe(() => {
     setText(name, store.building?.model.name ?? '')
     name.title = name.textContent
+    unsaved.hidden = !store.building?.has_unsaved_changes
     undo.disabled = store.status !== 'running' || !store.building?.can_undo
     add.disabled = store.status !== 'running'
     // A recording has the building, but not what the BMS knew.
@@ -101,7 +107,7 @@ export function createTopBar(
   return html(
     'header',
     { id: 'top' },
-    html('div', { class: 'brand' }, mark, html('h1', {}, 'Building Simulator'), name),
+    html('div', { class: 'brand' }, mark, html('h1', {}, 'Building Simulator'), name, unsaved),
     html('div', { class: 'choice', role: 'group', 'aria-label': 'Screen' }, building, bms),
     html('div', { class: 'actions' }, undo, add),
   )
