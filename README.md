@@ -2,6 +2,8 @@
 
 To build, test and find your way around the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+To see what slice 2 can do, and how accurate and fast it is, see [docs/slice-2.md](docs/slice-2.md).
+
 To connect a program of your own to the devices, see [docs/connect.md](docs/connect.md).
 
 To describe new hardware and run it with your own software, see [docs/new-equipment.md](docs/new-equipment.md). [examples/](examples/README.md) has a heater to begin with, in Python and in C.
