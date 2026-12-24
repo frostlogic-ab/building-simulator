@@ -16,6 +16,23 @@ concurrency:
 
 # The steps of each job are in scripts/check.mjs, so that they are the same here and on your computer.
 jobs:
+  licences:
+    name: Licences
+    # The result is the same on every system: the lock files list the packages for all of them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup toolchain install --no-self-update
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny@0.22.3
+      # cargo-deny, check-npm-licences.mjs, check-assets.mjs and their tests.
+      - run: node scripts/check.mjs licences
+
   rust:
     name: Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
