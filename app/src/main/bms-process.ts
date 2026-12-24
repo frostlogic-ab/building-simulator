@@ -1,6 +1,7 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -9,6 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
+import { backup, DatabaseSync } from 'node:sqlite'
 import type { BmsAddress, CoreAddress } from '../preload/api'
 import { LocalProgram, type Launch } from './core-process'
 
@@ -45,6 +47,16 @@ interface AddressList {
   port: number
 }
 
+/** Where the BMS keeps what it stores while it runs, in its project folder. */
+const DATA = 'data'
+const TRENDS = join(DATA, 'trends.sqlite')
+
+/** The settings that a person can change in the BMS. */
+const SETTINGS = 'control.json'
+
+/** More pages than any file has, so that the trends are copied at once and not between two writes. */
+const ALL_PAGES = 2 ** 31 - 1
+
 /** An id as in the building file. It becomes the name of a file, so nothing else may be in it. */
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
@@ -62,7 +74,8 @@ function readAddressList(text: string): AddressList {
 
 /**
  * The project folder of the BMS. Its address lists have the usual ports. When the devices have other
- * ones in this run, the BMS gets a copy with those. What it stores in the copy goes with the app.
+ * ones in this run, the BMS gets a copy with those. What it stores in the copy goes with the app,
+ * unless it is saved.
  */
 export class BmsProject {
   readonly #folder: string
@@ -104,7 +117,7 @@ export class BmsProject {
   }
 
   /** The folder to run the BMS in when the devices are at `addresses`, by their ids. */
-  at(addresses: ReadonlyMap<string, string>): string {
+  async at(addresses: ReadonlyMap<string, string>): Promise<string> {
     const lists = this.#lists().map(({ file, list }) => {
       const [host, port] = addresses.get(list.device)?.split(':') ?? []
       if (!host || !port) return { file, list, isMoved: false }
@@ -113,13 +126,40 @@ export class BmsProject {
     })
     if (!this.#copy && !lists.some(({ isMoved }) => isMoved)) return this.#folder
 
-    const copy = (this.#copy ??= this.#makeCopy())
+    const copy = (this.#copy ??= await this.#makeCopy())
     const devices = join(copy, 'devices')
     for (const file of readdirSync(devices).filter((it) => extname(it) === '.json')) {
       if (!lists.some((it) => it.file === file)) rmSync(join(devices, file))
     }
     for (const { file, list } of lists) writeFileSync(join(devices, file), JSON.stringify(list))
     return copy
+  }
+
+  /** Whether the user has changed settings in the copy that are not in the folder. */
+  hasUnsavedSettings(): boolean {
+    // Without this file the BMS only reads, and nothing can be changed.
+    if (!this.#copy || !existsSync(join(this.#copy, SETTINGS))) return false
+    const own = join(this.#folder, SETTINGS)
+    return !existsSync(own) || !readFileSync(join(this.#copy, SETTINGS)).equals(readFileSync(own))
+  }
+
+  /** Puts what the BMS has stored in the copy in the folder too. The BMS may be running. */
+  async save(settings: boolean): Promise<void> {
+    if (!this.#copy) return
+    if (settings) this.#saveSettings(this.#folder)
+    await copyTrends(this.#copy, this.#folder)
+  }
+
+  /** Puts the project, with everything that the BMS has stored, in a new folder. */
+  async saveTo(folder: string): Promise<void> {
+    copyWithoutData(this.#folder, folder)
+    this.#saveSettings(folder)
+    await copyTrends(this.#copy ?? this.#folder, folder)
+  }
+
+  #saveSettings(folder: string): void {
+    if (!this.#copy || !this.hasUnsavedSettings()) return
+    cpSync(join(this.#copy, SETTINGS), join(folder, SETTINGS))
   }
 
   removeCopy(): void {
@@ -143,11 +183,28 @@ export class BmsProject {
     }))
   }
 
-  #makeCopy(): string {
+  async #makeCopy(): Promise<string> {
     const copy = mkdtempSync(join(tmpdir(), 'building-simulator-bms-'))
-    // Without the trends, which another BMS may be writing.
-    const filter = (path: string) => !path.includes('trends.sqlite')
-    cpSync(this.#folder, copy, { recursive: true, filter })
+    copyWithoutData(this.#folder, copy)
+    await copyTrends(this.#folder, copy)
     return copy
+  }
+}
+
+function copyWithoutData(from: string, to: string): void {
+  cpSync(from, to, { recursive: true, filter: (path) => path !== join(from, DATA) })
+}
+
+/** Copies the trends from one project to another, also while a BMS writes them. */
+async function copyTrends(from: string, to: string): Promise<void> {
+  if (!existsSync(join(from, TRENDS))) return
+  mkdirSync(join(to, DATA), { recursive: true })
+  // Git must not see them, as in a folder that the BMS has made.
+  writeFileSync(join(to, DATA, '.gitignore'), '*\n')
+  const trends = new DatabaseSync(join(from, TRENDS))
+  try {
+    await backup(trends, join(to, TRENDS), { rate: ALL_PAGES })
+  } finally {
+    trends.close()
   }
 }

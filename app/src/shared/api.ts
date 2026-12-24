@@ -279,6 +279,32 @@ export type Command =
     type: 'undo'
   }
   /**
+   * Saves the building in the folder that it was opened from. Files that have not
+   * changed are left alone. The state of the run is not in them, see `save-moment`.
+   */
+  | {
+    type: 'save'
+  }
+  /**
+   * Saves the building in another folder, which must be new or empty. `save` then
+   * saves it there too. Other files that belong to it, such as the project of the BMS,
+   * stay where they are.
+   */
+  | {
+    type: 'save-as'
+    /** The complete path. */
+    folder: string
+  }
+  /**
+   * Saves the complete state of the run now, so that it can go on from there later.
+   * `bsim-core serve --moment` opens it. A file that is there already is replaced.
+   */
+  | {
+    type: 'save-moment'
+    /** The complete path. */
+    file: string
+  }
+  /**
    * Starts the program of a piece of equipment, and ends it first if it still runs.
    * It is refused when no person has allowed that program. The local API cannot
    * allow one: that is asked outside it.
@@ -376,6 +402,12 @@ export type Connection = {
   /** Where the medium normally goes. */
   to: End
   sizes?: Record<string, Quantity>
+  /**
+   * The middle of the duct or pipe from `from` to `to`: the port where it starts, each
+   * bend, and the port where it ends. It is only for the 3D view, and has no effect on
+   * the physics, which uses the `length`. Without it, the 3D view finds a way itself.
+   */
+  route?: Position[]
 }
 
 /** The layers of a wall, floor or ceiling. */
@@ -545,6 +577,12 @@ export type Model = {
   description: string | null
   /** The simulated date and time at which the run started. */
   start: string
+  /**
+   * What did not match when the run went on from a saved moment: a sentence for each
+   * room, piece of equipment and connection that starts from normal values. `null` when
+   * the run began from its start.
+   */
+  differences: string[] | null
   /** Settings for the whole building, such as the outdoor temperature. */
   settings: Record<string, Quantity>
   /** The real weather that there is to choose from. It never changes in a run. */
@@ -571,7 +609,7 @@ export type Model = {
 
 /**
  * The parts of the model that changed. Each one replaces the same part of the
- * model that was sent before. Name, description and start never change in a run.
+ * model that was sent before. Everything else never changes in a run.
  */
 export type ModelChanges = {
   settings?: Record<string, Quantity>
@@ -1100,6 +1138,11 @@ export type State = {
   held_by: string[]
   /** Whether there is a change of yours that can be undone. */
   can_undo: boolean
+  /**
+   * Whether the building has changes that are not in its files. The state, such as a
+   * setpoint, does not count.
+   */
+  has_unsaved_changes: boolean
   weather: WeatherNow
   /**
    * Your own programs that are the controllers of equipment, in the order of the

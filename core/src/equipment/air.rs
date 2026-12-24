@@ -16,6 +16,7 @@ use super::custom::CustomAtWork;
 use super::parts::PartId;
 use super::refrigeration::Refrigeration;
 use crate::model::connection::End;
+use crate::model::moment::{Owner, Restoring, SavedMoment};
 use crate::physics::air_content::Content;
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
@@ -156,6 +157,26 @@ impl AirHeat {
         for route in &mut self.routes {
             if let Some(old) = old.routes.iter().find(|old| old.id == route.id) {
                 route.flow = old.flow;
+            }
+        }
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        for junction in &self.junctions {
+            let (owner, place) = (Owner::from(&junction.place), &junction.place);
+            moment.put_value(owner, name_of(place), &junction.temperature);
+            moment.put_value(owner, name_of_content(place), &junction.content);
+        }
+    }
+
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        for junction in &mut self.junctions {
+            let place = &junction.place;
+            if let Some(temperature) = saved.read(Owner::from(place), &name_of(place)) {
+                junction.temperature = temperature;
+            }
+            if let Some(content) = saved.read(Owner::from(place), &name_of_content(place)) {
+                junction.content = content;
             }
         }
     }
@@ -413,6 +434,16 @@ impl Route {
     fn outlet(&self) -> usize {
         if self.flow < 0.0 { self.from } else { self.to }
     }
+}
+
+/// Of the air in a place, in a saved moment.
+fn name_of(place: &End) -> String {
+    format!("air at {}", place.port)
+}
+
+/// The same for what that air carries.
+fn name_of_content(place: &End) -> String {
+    format!("content at {}", place.port)
 }
 
 /// `None` when nothing flows.

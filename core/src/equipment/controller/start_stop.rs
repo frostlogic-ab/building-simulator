@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::keep;
 
 /// Starts and stops a unit, so that no fan works against closed dampers.
 pub struct StartStop {
@@ -32,6 +33,8 @@ impl StartStop {
         }
     }
 }
+
+keep!(StartStop: is_running);
 
 impl Logic for StartStop {
     fn run(&mut self, unit: &mut Unit) {

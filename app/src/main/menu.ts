@@ -9,8 +9,14 @@ const LICENCES = [
   { id: 'rust-standard-library', label: 'Licences in the Rust Standard Library' },
 ]
 
-/** The usual menu of a desktop app. Its Help menu opens the lists in the folder `licences`. */
-export function appMenu(licences: string): MenuItemConstructorOptions[] {
+/**
+ * The usual menu of a desktop app, with `file` as its File menu. Its Help menu opens the lists in the
+ * folder `licences`.
+ */
+export function appMenu(
+  file: MenuItemConstructorOptions,
+  licences: string,
+): MenuItemConstructorOptions[] {
   const lists = LICENCES.map(({ id, label }): MenuItemConstructorOptions => ({
     id: `licences-${id}`,
     label,
@@ -20,7 +26,7 @@ export function appMenu(licences: string): MenuItemConstructorOptions[] {
   }))
   return [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as const] : []),
-    { role: 'fileMenu' },
+    file,
     { role: 'editMenu' },
     { role: 'viewMenu' },
     { role: 'windowMenu' },

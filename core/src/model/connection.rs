@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Id;
+use super::room::Position;
 use super::values::{ValueSpec, Values};
 
 /// What flows through a connection.
@@ -115,6 +116,11 @@ pub struct Connection {
     pub to: End,
     #[serde(default, skip_serializing_if = "Values::is_empty")]
     pub sizes: Values,
+    /// The middle of the duct or pipe from `from` to `to`: the port where it starts, each
+    /// bend, and the port where it ends. It is only for the 3D view, and has no effect on
+    /// the physics, which uses the `length`. Without it, the 3D view finds a way itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub route: Vec<Position>,
 }
 
 /// One end of a connection.

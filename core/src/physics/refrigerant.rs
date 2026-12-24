@@ -49,10 +49,11 @@ pub use receiver::{Overfilled, Receiver};
 pub use table::{Critical, KELVIN, Phase, Refrigerant, Saturation, State};
 
 use super::balance::{HeatReport, Side};
-use super::network;
 pub use super::network::BranchId;
+use super::network::{self, state_name};
 use crate::clock::STEP;
 use crate::model::connection::End;
+use crate::model::moment::{Owner, Restoring, SavedMoment, stored};
 use compressor::Pumped;
 use equations::{Equations, Pair};
 
@@ -105,6 +106,30 @@ pub enum Place {
     /// counted from 0 in the normal direction of the refrigerant.
     Inside(BranchId, usize),
 }
+
+impl Place {
+    /// Whose state the refrigerant there is, and what its name is in a saved moment. With
+    /// another refrigerant, it is another state.
+    fn in_moment(&self, designation: &str) -> (Owner<'_>, String) {
+        match self {
+            Self::Between(end) => (end.into(), format!("{designation} at {}", end.port)),
+            Self::Inside(branch, section) => {
+                let name = format!("{designation} in {} {section}", state_name(branch));
+                (branch.into(), name)
+            }
+        }
+    }
+}
+
+/// A cell in a saved moment.
+struct SavedCell {
+    /// The volume that it had, in m³.
+    room: f64,
+    mass: f64,
+    state: State,
+}
+
+stored!(SavedCell: room, mass, state);
 
 /// Everything that is joined and has the same refrigerant.
 #[derive(Clone, Debug)]
@@ -379,13 +404,25 @@ impl Circuit {
             link.power = before.unwrap_or_default();
         }
 
-        if is_changed && is_new.contains(&false) {
+        if is_changed {
+            self.fill_again(&is_new, charge);
+        }
+        if let Some(before) = old.into_iter().find(|it| is_same(it)) {
+            self.brought = before.brought + self.stored() - before.stored();
+            self.last = before.last;
+        }
+    }
+
+    /// Fills a circuit that has been opened, until it has `charge` in all. `is_new` says of
+    /// each cell whether it was not there before.
+    fn fill_again(&mut self, is_new: &[bool], charge: f64) {
+        if is_new.contains(&false) {
             // New parts are filled from the side with the lowest pressure.
-            let known = self.cells.iter().zip(&is_new).filter(|(_, new)| !**new);
+            let known = self.cells.iter().zip(is_new).filter(|(_, new)| !**new);
             let lowest = known.map(|(it, _)| it.pressure).fold(f64::MAX, f64::min);
             let gas = self.refrigerant.saturation(lowest).gas_enthalpy;
             let gas = self.refrigerant.state(lowest, gas);
-            for (cell, is_new) in self.cells.iter_mut().zip(&is_new) {
+            for (cell, is_new) in self.cells.iter_mut().zip(is_new) {
                 if *is_new && cell.kind != CellKind::Held {
                     cell.fill(gas);
                 }
@@ -401,9 +438,63 @@ impl Circuit {
                 self.fill_with(receiver, wanted * charge / charges);
             }
         }
-        if let Some(before) = old.into_iter().find(|it| is_same(it)) {
-            self.brought = before.brought + self.stored() - before.stored();
-            self.last = before.last;
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        let designation = self.refrigerant.designation();
+        for cell in &self.cells {
+            let (owner, name) = cell.place.in_moment(designation);
+            let saved = SavedCell {
+                room: cell.volume,
+                mass: cell.mass,
+                state: cell.state,
+            };
+            moment.put_value(owner, name, &saved);
+        }
+        for branch in &self.branches {
+            let (owner, name) = (Owner::from(&branch.id), state_name(&branch.id));
+            match &branch.part {
+                Part::HeatExchanger(exchanger) => moment.put(owner, name, &**exchanger),
+                Part::Receiver(receiver) => moment.put_value(owner, name, &receiver.charge),
+                _ => {}
+            }
+        }
+    }
+
+    /// As [`Self::continue_from`]: a circuit whose volume or charge has changed is filled
+    /// again.
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        let charge = self.mass();
+        let designation = self.refrigerant.designation().to_owned();
+        let mut is_changed = false;
+        let mut is_new = Vec::with_capacity(self.cells.len());
+        for cell in &mut self.cells {
+            let (owner, name) = cell.place.in_moment(&designation);
+            let before = saved.read::<SavedCell>(owner, &name);
+            is_new.push(before.is_none());
+            is_changed |= before.as_ref().is_none_or(|it| it.room != cell.volume);
+            if let Some(SavedCell { room, mass, state }) = before {
+                cell.fill(state);
+                if room == cell.volume {
+                    // It is never quite what fills the cell.
+                    cell.mass = mass;
+                    cell.heat = mass * state.enthalpy;
+                }
+            }
+        }
+        for branch in &mut self.branches {
+            let (owner, name) = (Owner::from(&branch.id), state_name(&branch.id));
+            match &mut branch.part {
+                Part::HeatExchanger(exchanger) => saved.restore(owner, &name, &mut **exchanger),
+                Part::Receiver(receiver) => {
+                    let before = saved.read(owner, &name);
+                    is_changed |= before != Some(receiver.charge);
+                }
+                _ => {}
+            }
+        }
+        if is_changed {
+            self.fill_again(&is_new, charge);
         }
     }
 

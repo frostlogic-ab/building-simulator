@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::{keep, stored};
 
 /// Keeps the water in a coil from freezing.
 pub struct FrostProtection {
@@ -37,6 +38,9 @@ impl FrostProtection {
         }
     }
 }
+
+keep!(FrostProtection: trip);
+stored!(Trip: is_acknowledged);
 
 impl Logic for FrostProtection {
     fn run(&mut self, unit: &mut Unit) {

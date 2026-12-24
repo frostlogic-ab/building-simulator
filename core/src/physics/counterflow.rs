@@ -14,12 +14,16 @@
 //! In each layer a stream follows the efficiency method: it covers a fixed share
 //! of the way from its own temperature to that of the store.
 
+use crate::model::moment::stored;
+
 /// The temperatures of the two stores in one layer, in °C.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layer {
     pub first: f64,
     pub second: f64,
 }
+
+stored!(Layer: first, second);
 
 /// A stream where it enters the exchanger.
 #[derive(Clone, Copy, Debug)]

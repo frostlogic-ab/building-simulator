@@ -6,8 +6,18 @@
   "sizes": [],
   "settings": [],
   "connections": [
-    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
-    { "id": "network", "medium": "network", "direction": "both", "required": false }
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
   ],
   "body": [],
   "sensors": [
@@ -68,5 +78,22 @@
     { "sensor": { "id": "wind-speed" } },
     { "sensor": { "id": "sun" } }
   ],
-  "look": { "size": { "width_m": 0.3, "depth_m": 0.3, "height_m": 1.2 }, "shapes": [] }
+  "look": {
+    "size": { "width_m": 0.5, "depth_m": 0.3, "height_m": 1.2 },
+    "shapes": [
+      { "shape": "mast", "position": { "x_m": 0, "y_m": 0, "z_m": 0.6 } },
+      {
+        "shape": "anemometer",
+        "position": { "x_m": -0.17, "y_m": 0, "z_m": 1.13 }
+      },
+      {
+        "shape": "sun-sensor",
+        "position": { "x_m": 0.17, "y_m": 0, "z_m": 1.12 }
+      },
+      {
+        "shape": "weather-screen",
+        "position": { "x_m": 0.17, "y_m": 0, "z_m": 0.95 }
+      }
+    ]
+  }
 }

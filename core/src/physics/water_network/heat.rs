@@ -19,6 +19,7 @@
 
 use super::parts::Part;
 use crate::model::connection::End;
+use crate::model::moment::{Owner, Restoring, SavedMoment};
 use crate::physics::media::{WATER_DENSITY, Water, water_expansion};
 use crate::physics::network::Network;
 
@@ -85,6 +86,11 @@ impl Way {
     }
 }
 
+/// Of the water in a junction, in a saved moment.
+fn name_of(place: &End) -> String {
+    format!("water at {}", place.port)
+}
+
 impl Heat {
     pub fn new(network: &Network<Part>, temperature: f64) -> Self {
         let ends = network.solver().ends();
@@ -137,6 +143,20 @@ impl Heat {
         for (junction, place) in self.junctions.iter_mut().zip(network.junctions()) {
             if let Ok(index) = places.binary_search(place) {
                 junction.temperature = old.junctions[index].temperature;
+            }
+        }
+    }
+
+    pub fn save_in(&self, network: &Network<Part>, moment: &mut SavedMoment) {
+        for (junction, place) in self.junctions.iter().zip(network.junctions()) {
+            moment.put_value(place.into(), name_of(place), &junction.temperature);
+        }
+    }
+
+    pub fn restore_from(&mut self, network: &Network<Part>, saved: &mut Restoring) {
+        for (junction, place) in self.junctions.iter_mut().zip(network.junctions()) {
+            if let Some(temperature) = saved.read(Owner::from(place), &name_of(place)) {
+                junction.temperature = temperature;
             }
         }
     }
