@@ -1,0 +1,220 @@
+{
+  "connections": [
+    {
+      "id": "district-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "district-heating-1",
+        "port": "supply"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "district-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 10,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 4,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "district-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "district-return"
+      },
+      "to": {
+        "id": "district-heating-1",
+        "port": "return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 10,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 4,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "floor-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "shut-off-valve-1",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "bypass-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "bypass-1",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 10,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 4,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "bypass-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "bypass-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 10,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 4,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "radiator-1-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "shut-off-valve-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "radiator-1",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "radiator-1-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "radiator-1",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 13,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "radiator-2-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "shut-off-valve-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "radiator-2",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 14,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "radiator-2-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "radiator-2",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s"
+        },
+        "length": {
+          "value": 11,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    }
+  ]
+}

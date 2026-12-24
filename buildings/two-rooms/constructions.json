@@ -1,0 +1,189 @@
+{
+  "constructions": [
+    {
+      "id": "outside-wall",
+      "name": "Outside wall",
+      "layers": [
+        {
+          "material": "Gypsum board",
+          "thickness_m": 0.013,
+          "conductivity_w_mk": 0.16,
+          "density_kg_m3": 800,
+          "heat_capacity_j_kgk": 1090,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.GypsumBoard. Thickness: assumption"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.12,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "inner-wall",
+      "name": "Inner wall",
+      "layers": [
+        {
+          "material": "Gypsum board",
+          "thickness_m": 0.013,
+          "conductivity_w_mk": 0.16,
+          "density_kg_m3": 800,
+          "heat_capacity_j_kgk": 1090,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.GypsumBoard. Thickness: assumption"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.07,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Gypsum board",
+          "thickness_m": 0.013,
+          "conductivity_w_mk": 0.16,
+          "density_kg_m3": 800,
+          "heat_capacity_j_kgk": 1090,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.GypsumBoard. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "floor",
+      "name": "Floor with floating wooden panels on a concrete slab",
+      "layers": [
+        {
+          "material": "Plywood",
+          "thickness_m": 0.022,
+          "conductivity_w_mk": 0.12,
+          "density_kg_m3": 540,
+          "heat_capacity_j_kgk": 1210,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Plywood. Thickness: assumption"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.02,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.02,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "ceiling",
+      "name": "Suspended ceiling under a concrete slab",
+      "layers": [
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.02,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.02,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Plywood",
+          "thickness_m": 0.022,
+          "conductivity_w_mk": 0.12,
+          "density_kg_m3": 540,
+          "heat_capacity_j_kgk": 1210,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Plywood. Thickness: assumption"
+        }
+      ]
+    }
+  ],
+  "window_types": [
+    {
+      "id": "triple-glazed",
+      "name": "Triple-glazed window",
+      "panes": [
+        {
+          "thickness_m": 0.004,
+          "conductivity_w_mk": 1,
+          "emissivity_outside": 0.84,
+          "emissivity_inside": 0.84,
+          "source": "Thickness: Glass and Glazing Federation, Triple Glazing Guidance, April 2016: 4-16-4-16-4 unit with argon and low-emissivity coatings on surfaces 3 and 5, centre-pane U-value 0.6 W/(m²·K). Conductivity and uncoated emissivity: Modelica Buildings Library 14.0.0, HeatTransfer.Data.Glasses.Generic"
+        },
+        {
+          "thickness_m": 0.004,
+          "conductivity_w_mk": 1,
+          "emissivity_outside": 0.03,
+          "emissivity_inside": 0.84,
+          "source": "Thickness: Glass and Glazing Federation, Triple Glazing Guidance, April 2016: 4-16-4-16-4 unit with argon and low-emissivity coatings on surfaces 3 and 5, centre-pane U-value 0.6 W/(m²·K). Conductivity and uncoated emissivity: Modelica Buildings Library 14.0.0, HeatTransfer.Data.Glasses.Generic. Coated emissivity 0.03: assumption, gives a centre-pane U-value of 0.56 W/(m²·K) by hand with the EN 673 method"
+        },
+        {
+          "thickness_m": 0.004,
+          "conductivity_w_mk": 1,
+          "emissivity_outside": 0.03,
+          "emissivity_inside": 0.84,
+          "source": "Thickness: Glass and Glazing Federation, Triple Glazing Guidance, April 2016: 4-16-4-16-4 unit with argon and low-emissivity coatings on surfaces 3 and 5, centre-pane U-value 0.6 W/(m²·K). Conductivity and uncoated emissivity: Modelica Buildings Library 14.0.0, HeatTransfer.Data.Glasses.Generic. Coated emissivity 0.03: assumption, gives a centre-pane U-value of 0.56 W/(m²·K) by hand with the EN 673 method"
+        }
+      ],
+      "gaps": [
+        {
+          "thickness_m": 0.016,
+          "gas": "argon",
+          "gas_share": 0.9,
+          "source": "Thickness and gas: Glass and Glazing Federation, Triple Glazing Guidance, April 2016: 4-16-4-16-4 unit with argon and low-emissivity coatings on surfaces 3 and 5, centre-pane U-value 0.6 W/(m²·K). Share of argon: 90% as an example in the same guidance"
+        },
+        {
+          "thickness_m": 0.016,
+          "gas": "argon",
+          "gas_share": 0.9,
+          "source": "Thickness and gas: Glass and Glazing Federation, Triple Glazing Guidance, April 2016: 4-16-4-16-4 unit with argon and low-emissivity coatings on surfaces 3 and 5, centre-pane U-value 0.6 W/(m²·K). Share of argon: 90% as an example in the same guidance"
+        }
+      ],
+      "frame": {
+        "area_share": 0.25,
+        "u_value_w_m2k": 1.4,
+        "source": "U-value: Modelica Buildings Library 14.0.0, HeatTransfer.Data.GlazingSystems.TripleClearAir13ClearAir13Clear. Share of the area: assumption. g_value of the window: assumption, common for triple glazing with two coatings"
+      },
+      "g_value": 0.5
+    }
+  ]
+}
