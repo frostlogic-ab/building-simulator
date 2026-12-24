@@ -6,7 +6,7 @@ import type { Store } from '../state/store'
 import { formatNumber } from '../ui/format'
 import type { SystemId } from '../ui/systems'
 import { StreamDrawing } from './drawing'
-import { colourStream, lookOf, type Stream, streamsOf } from './streams'
+import { colourRising, colourStream, lookOf, lookOfRising, type Stream, streamsOf } from './streams'
 
 /** The systems that show each medium. */
 const SHOWN_IN: Record<Stream['medium'], readonly SystemId[]> = {
@@ -100,7 +100,9 @@ export class FlowsView {
     const joined = selected === null ? [] : installation.connectedTo(selected)
     const names = new Set(joined.map(({ name }) => name))
     for (const it of this.moving) {
-      const { flow, medium } = it.stream
+      const { flow, risesIn } = it.stream
+      // Warm air above a radiator belongs to the heating.
+      const medium = risesIn === undefined ? it.stream.medium : 'water'
       // Either the id of a connection, or it begins with that of the equipment.
       const [owner = ''] = flow.split('/')
       it.isChosen = selected === null ? SHOWN_IN[medium].includes(system) : names.has(owner)
@@ -110,21 +112,25 @@ export class FlowsView {
   private tick(seconds: number): void {
     const { building } = this.store
     if (!building) return
-    const { flows } = building
+    const { flows, roomTemperatures } = building
     const isMoving = this.equipment.isMoving
     const moved = isMoving ? seconds * (this.motion.matches ? LESS_MOTION : 1) : 0
     const share = 1 - Math.exp(-seconds * 6)
     this.moving.forEach((it, row) => {
       const { stream } = it
       const flow = flows.get(stream.flow)
-      const { speed, strength } = lookOf(stream, flow?.flow ?? 0)
+      const room = stream.risesIn === undefined ? undefined : roomTemperatures.get(stream.risesIn)
+      const { speed, strength } =
+        flow && room !== undefined ? lookOfRising(flow, room) : lookOf(stream, flow?.flow ?? 0)
       const level = flow && it.isChosen ? 1 : 0
       const near = it.isNew ? 1 : share
       it.speed += (speed - it.speed) * near
       it.strength += (strength - it.strength) * near
       it.level += (level - it.level) * near
       if (flow) {
-        colourStream(stream, flow, flows, this.wantedStart, this.wantedEnd)
+        const { wantedStart, wantedEnd } = this
+        if (room !== undefined) colourRising(flow, room, wantedStart, wantedEnd)
+        else colourStream(stream, flow, flows, wantedStart, wantedEnd)
         it.start.lerp(this.wantedStart, near)
         it.end.lerp(this.wantedEnd, near)
         it.isNew = false

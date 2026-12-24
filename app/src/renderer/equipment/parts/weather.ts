@@ -59,11 +59,12 @@ export const makeAnemometer: MakePart = ({ room }, materials) => {
     const middle = reach - cup
     const arm = cylinder(0.0025, middle, 8)
     const [x, z] = [Math.cos(angle), -Math.sin(angle)]
-    turning.add('steel', arm.rotateZ(Math.PI / 2), [(x * middle) / 2, 0, (z * middle) / 2], [
-      0,
-      angle,
-      0,
-    ])
+    turning.add(
+      'steel',
+      arm.rotateZ(Math.PI / 2),
+      [(x * middle) / 2, 0, (z * middle) / 2],
+      [0, angle, 0],
+    )
     // Half a ball, that is open towards where the wind pushes it from
     const half = sphere(cup, 24).scale(1, 1, 0.62)
     turning.add('black', half, [x * middle, 0, z * middle], [0, angle, 0])

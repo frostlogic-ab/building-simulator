@@ -4,10 +4,25 @@
   "description": "Hangs on the wall of a room. It measures the temperature and the CO₂, and holds the setpoint of the room, for others on the network to read. It moves the valves of the radiators in the room, if there are any.",
   "needs_room": true,
   "sizes": [],
-  "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
+  "settings": [
+    {
+      "id": "setpoint",
+      "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } }
+    }
+  ],
   "connections": [
-    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
-    { "id": "network", "medium": "network", "direction": "both", "required": false }
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
   ],
   "body": [],
   "sensors": [
@@ -77,5 +92,10 @@
     },
     { "sensor": { "id": "co2" } }
   ],
-  "look": { "size": { "width_m": 0.08, "depth_m": 0.02, "height_m": 0.12 }, "shapes": [] }
+  "look": {
+    "size": { "width_m": 0.08, "depth_m": 0.02, "height_m": 0.12 },
+    "shapes": [
+      { "shape": "wall-unit", "position": { "x_m": 0, "y_m": 0, "z_m": 0.06 } }
+    ]
+  }
 }
