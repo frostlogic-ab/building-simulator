@@ -98,6 +98,20 @@ export class Stage {
     this.makeShaders()
   }
 
+  /** Adds something that stays when `show` changes the content. Its shaders are made here too. */
+  add(object: Object3D): void {
+    this.scene.add(object)
+    this.fades.prepare(object)
+    this.daylight.refresh()
+    this.makeShaders()
+  }
+
+  /** Takes away what `add` has put there. It can be added again. */
+  remove(object: Object3D): void {
+    this.fades.forget(object)
+    this.scene.remove(object)
+  }
+
   /** Sets the sun for a local standard time without a time zone, as the core sends it. */
   setTime(time: string): void {
     this.sun = sunOverStockholm(time)

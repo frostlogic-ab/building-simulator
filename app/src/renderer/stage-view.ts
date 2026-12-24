@@ -1,4 +1,5 @@
 import { BuildingView, type Walls } from './building/building-view'
+import { EquipmentView } from './equipment/equipment-view'
 import { loadMaterials } from './scene/materials'
 import { Stage } from './scene/stage'
 import type { Building } from './state/building'
@@ -47,8 +48,10 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
     loadMaterials(),
   ])
   const view = new BuildingView(stage, materials)
+  const equipment = new EquipmentView(stage, materials, store)
   const panel = createPanel(view)
-  canvas.after(view.labels.element)
+  canvas.after(view.labels.element, equipment.description)
+  canvas.setAttribute('aria-describedby', equipment.description.id)
   host.append(panel)
 
   const keepRoomForPanel = () => {
@@ -63,10 +66,15 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
   keepRoomForPanel()
   new ResizeObserver(keepRoomForPanel).observe(panel)
 
-  view.update(await firstMoment(store))
+  const show = (building: Building) => {
+    view.update(building)
+    equipment.update(building)
+  }
+  show(await firstMoment(store))
   store.subscribe(() => {
-    if (store.building) view.update(store.building)
+    if (store.building) show(store.building)
   })
+  addViews(panel, stage, equipment, store)
   stage.start()
   await frames(stage, 3)
   canvas.dataset['renderer'] = stage.rendererName
@@ -123,4 +131,37 @@ function createPanel(view: BuildingView): HTMLElement {
 
   panel.append(walls)
   return panel
+}
+
+/**
+ * Adds buttons that fly to the whole building and to each air handling unit. The walls turn to
+ * glass for a unit, so that nothing stands in front of it.
+ */
+function addViews(panel: HTMLElement, stage: Stage, equipment: EquipmentView, store: Store): void {
+  const first = stage.rig.view
+  const views = document.createElement('fieldset')
+  const legend = document.createElement('legend')
+  legend.textContent = 'Look at'
+  views.append(legend)
+  const addView = (name: string, walls: string, fly: () => void) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = name
+    button.addEventListener('click', () => {
+      const labels = [...panel.querySelectorAll('label')]
+      labels.find(({ textContent }) => textContent === walls)?.click()
+      fly()
+    })
+    views.append(button)
+  }
+  addView('Whole building', FIRST_WALLS, () => {
+    stage.rig.fly(first)
+  })
+  for (const { id, name, type } of store.building?.model.equipment ?? []) {
+    if (type !== 'ahu') continue
+    addView(name, 'Glass', () => {
+      equipment.lookAt(id)
+    })
+  }
+  panel.append(views)
 }
