@@ -1,7 +1,10 @@
 import type { ClientMessage, Command } from '../../shared/api'
 
-/** What came of a command. A refused one has changed nothing, and `reason` is for the user. */
-export type Outcome = { accepted: true } | { accepted: false; reason: string }
+/**
+ * What came of a command. A refused one has changed nothing, and `reason` is for the user. `text` is
+ * the file that was asked for.
+ */
+export type Outcome = { accepted: true; text?: string } | { accepted: false; reason: string }
 
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the building is not running' }
 

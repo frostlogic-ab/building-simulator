@@ -13,12 +13,12 @@ use bsim_core::link::{self, Allower, Found, Links, Permissions};
 use bsim_core::model::{Building, Id, Problem};
 use bsim_core::points::{PointId, Points};
 use bsim_core::protocols::modbus::{self, Modbus};
-use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv};
+use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv, write_json};
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
 use bsim_core::{equipment, model};
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -399,11 +399,6 @@ fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn write_json(addresses: &(impl Serialize + ?Sized), mut out: impl Write) -> io::Result<()> {
-    serde_json::to_writer_pretty(&mut out, addresses)?;
-    writeln!(out)
-}
-
 fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) -> ExitCode {
     let (key, followers_key) = match read_keys(followers) {
         Ok(keys) => keys,
@@ -422,7 +417,7 @@ fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) 
             return ExitCode::FAILURE;
         }
     };
-    let server = match Server::start(control.clone(), key) {
+    let server = match Server::start(control.clone(), key, devices.address_lists().to_vec()) {
         Ok(server) => server,
         Err(error) => {
             eprintln!("cannot start the local API: {error}");

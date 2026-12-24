@@ -251,18 +251,18 @@ fn a_client_gets_the_project_once_and_then_only_what_changes() {
         "address": it.room.address.to_string(),
         "points": [
             {
-                "id": "room/temperature", "writable": false,
+                "id": "room/temperature", "writable": false, "table": "input", "address": ROOM,
                 "range": { "unit": "°C", "min": -50.0, "max": 100.0, "step": 0.1 },
             },
             {
-                "id": "room/setpoint", "writable": true,
+                "id": "room/setpoint", "writable": true, "table": "holding", "address": ROOM_SETPOINT,
                 "range": { "unit": "°C", "min": -50.0, "max": 100.0, "step": 0.1 },
             },
         ],
     });
     assert_eq!(told["devices"][0], expected);
     let running = &told["devices"][1]["points"][0];
-    let switch = json!({ "id": "unit/running", "writable": false });
+    let switch = json!({ "id": "unit/running", "writable": false, "table": "input", "address": 0 });
     assert_eq!(*running, switch);
     let expected = json!({
         "points": ["room/temperature"], "interval_s": 10.0, "keep_days": 30.0,
@@ -336,7 +336,7 @@ fn a_client_sees_the_last_requests_on_the_network() {
     assert_eq!(requests.len(), 5);
     let expected = json!({
         "number": 1, "time_ms": START_MS, "device": "room", "action": "read",
-        "table": "input", "address": ROOM, "count": 1, "registers": [210],
+        "table": "input", "address": ROOM, "count": 1, "registers": [210], "answered": true,
     });
     assert_eq!(requests[0], expected);
 
@@ -367,7 +367,9 @@ fn a_client_sees_the_last_requests_on_the_network() {
     client.wait_until("a problem", |state| {
         let requests = state["requests"].as_array();
         let mut requests = requests.into_iter().flatten();
-        requests.any(|it| it["problem"].is_string() && it.get("registers").is_none())
+        requests.any(|it| {
+            it["problem"].is_string() && it.get("registers").is_none() && it["answered"] == false
+        })
     });
 }
 

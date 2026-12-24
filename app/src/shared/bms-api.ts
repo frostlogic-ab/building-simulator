@@ -122,6 +122,9 @@ export type Period =
 export type Point = {
   id: PointId
   writable: boolean
+  table: Table
+  /** Its register, from 0 in each table. */
+  address: number
   /** What a number can be. A switch has none. */
   range?: Range
 }
@@ -199,6 +202,8 @@ export type Request = {
    * good answer to a read.
    */
   registers?: number[]
+  /** Whether the device answered at all. It also does that to refuse a request. */
+  answered: boolean
   /** Why it did not succeed. */
   problem?: string
 }

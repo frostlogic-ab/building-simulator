@@ -179,6 +179,8 @@ fn a_dead_controller_is_silent_on_the_network_and_works_when_it_starts_again() {
     // Not even a mistake is answered, and a write is refused.
     let mut client = tcp::connect(heater).expect("someone listens there");
     assert!(client.read_input_registers(500, 1).is_err());
+    // The app says so too.
+    assert_eq!(app.silent(), json!(["heater-1"]));
     let program = App::connect(core.api).program_where(|it| it["state"] == "gone");
     let output = program["new_output"].as_array().expect("lines");
     assert_eq!(output[0], "here I am");
@@ -193,6 +195,7 @@ fn a_dead_controller_is_silent_on_the_network_and_works_when_it_starts_again() {
     let again = app.wait_for_state("in-step");
     assert_eq!(again.get("ended"), None);
     assert!(answers(heater));
+    assert_eq!(app.silent(), json!([]));
 
     // It can be stopped too, and a wrong name is refused.
     assert_eq!(app.ask(&stop_program()), Ok(()));

@@ -242,7 +242,8 @@ impl Core {
         let allower = links.allower();
         let port = links.awaited().first().map_or(0, |it| it.1);
         let key = Key::new(KEY).expect("a good key");
-        let server = Server::start(control.clone(), key).expect("the server should start");
+        let server =
+            Server::start(control.clone(), key, Vec::new()).expect("the server should start");
         let api = server.port();
         let clock = thread::spawn(move || {
             clock.run();
@@ -420,6 +421,19 @@ impl App {
             }
         }
         panic!("this never happened");
+    }
+
+    /// The devices that do not answer, in the next state.
+    pub fn silent(&mut self) -> Value {
+        loop {
+            let Message::Text(text) = self.0.read().expect("a message") else {
+                continue;
+            };
+            let mut message: Value = serde_json::from_str(&text).expect("JSON");
+            if message["type"] == "state" {
+                return message["silent"].take();
+            }
+        }
     }
 
     #[track_caller]
