@@ -8,6 +8,10 @@ edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
+# Without this, a debug build takes seconds to read a large equipment folder.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [workspace.dependencies]
 bsim-local-api = { path = "local-api" }
 # Without the "clock" and "now" features, so that the simulation cannot read the time of the computer.
@@ -28,6 +32,8 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: files and schemas keep the order of the fields in the Rust types.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 serde_path_to_error = "0.1"
+# To know a program again that a person has allowed to start.
+sha2 = { version = "0.11", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-modbus = { version = "0.17", default-features = false, features = ["tcp"] }

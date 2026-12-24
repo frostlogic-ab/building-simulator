@@ -463,6 +463,14 @@ impl<'a> Check<'a> {
         {
             self.report("controller.program.command", "must name a program");
         }
+        if let Some(limit) = program.time_limit_s
+            && !(0.1..=3600.0).contains(&limit)
+        {
+            self.report(
+                "controller.program.time_limit_s",
+                "must be from 0.1 to 3600 seconds",
+            );
+        }
         for (index, point) in self.it.points.iter().enumerate() {
             let what = match point {
                 Point::Setpoint { .. } => "hear of a setpoint",

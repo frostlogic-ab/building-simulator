@@ -350,8 +350,7 @@ impl Controller {
 }
 
 /// Software of your own that runs as its own program. It talks to the simulator
-/// over the equipment link, which `docs/equipment-link.md` describes. The building
-/// waits for its answer in each round.
+/// over the equipment link, which `docs/equipment-link.md` describes.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Program {
@@ -361,9 +360,30 @@ pub struct Program {
     /// command, the building waits for a program that you start yourself, for
     /// example from a debugger.
     pub command: Option<Vec<String>>,
+    /// Whether the building waits for its answer in each round.
+    #[serde(default)]
+    pub timing: Timing,
+    /// The real seconds that it may take for an answer. After that it counts as
+    /// dead until it answers. Without this, the building waits for a program in
+    /// step for ever, so that you can stop at a breakpoint, and one that runs
+    /// freely has 5 seconds.
+    pub time_limit_s: Option<f64>,
     /// The equipment folder. Built-in equipment has none.
     #[serde(skip)]
     pub folder: Option<PathBuf>,
+}
+
+/// How a program and the building go together in time.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Timing {
+    /// The building stands still in each round until the program has answered. The
+    /// same program then gives the same run.
+    #[default]
+    InStep,
+    /// The building waits for nothing, as real hardware does. It uses the newest
+    /// answer. This is for a building that runs in real time.
+    FreeRunning,
 }
 
 /// One thing that the controller does.
