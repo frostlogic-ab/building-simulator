@@ -27,7 +27,7 @@ How to read these numbers:
 
 - **They do not decide the trial.** The build computer is neither an M-series Mac nor a laptop.
 - **The Intel chip misses 30 fps.** It is the small graphics part of a desktop processor. Laptops have other graphics chips, so only a run on the laptop itself can tell whether it reaches 30.
-- **The NVIDIA number varies between runs.** Two earlier runs of the same scene gave 357 and 384 fps, with 105 to 107 fps for the slowest 1%. Other programs were using 25 to 60% of the processor during the run that gave 384 fps, so close them before you measure. The Intel number was the same twice, within 0.1 fps.
+- **The NVIDIA number varies between runs.** The table has the best run. Three others of the same scene gave 357, 384 and 493 fps, with 105 to 127 fps for the slowest 1%. Other programs were using 25 to 60% of the processor during the run that gave 384 fps, so close them before you measure. The Intel number was the same twice, within 0.1 fps.
 
 ### The video
 
