@@ -18,8 +18,8 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
-    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Model, ModelChanges, PointInfo, Program,
-    RefrigerantCircuit, ServerMessage, State, WeatherNow,
+    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Model, ModelChanges,
+    PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};

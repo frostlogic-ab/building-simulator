@@ -27,8 +27,8 @@ pub use controller::{Controllers, Decision, FunctionType, Program};
 pub use custom::{Interface, PartValues, interfaces};
 pub use description::EquipmentType;
 pub use new::create;
-pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub(crate) use own::{Change, changes};
+pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub use parts::PartType;
 pub use plant::{CustomPartNow, Plant, air_parts};
 pub use refrigeration::RefrigerantName;
@@ -115,7 +115,10 @@ pub fn load(folder: &Path) -> Result<(Id, Arc<EquipmentType>), Vec<Problem>> {
 
 /// The id of the type in the file that a problem is about.
 fn type_in(problem: &Problem) -> &str {
-    problem.file.strip_suffix(&format!("/{FILE}")).unwrap_or_default()
+    problem
+        .file
+        .strip_suffix(&format!("/{FILE}"))
+        .unwrap_or_default()
 }
 
 /// Reads an equipment type from the name of its folder and the text of its file.

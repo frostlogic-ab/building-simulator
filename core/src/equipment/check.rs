@@ -148,9 +148,7 @@ impl<'a> Check<'a> {
             if part.part_type.needs_room() && !self.it.needs_room {
                 self.report(format!("body[{index}].type"), NEEDS_ROOM);
             }
-            if part.part_type == PartType::Custom
-                && self.it.program().is_none()
-            {
+            if part.part_type == PartType::Custom && self.it.program().is_none() {
                 self.report(format!("body[{index}].type"), NEEDS_PROGRAM);
             }
             let paths = part.part_type.paths().iter().map(|(name, _)| *name);
@@ -254,7 +252,11 @@ impl<'a> Check<'a> {
                     if meeting[place] == 1 && !is_inside {
                         let message = format!(
                             "\"{place}\" is not a connection of the equipment, and no other part meets there. {}",
-                            known(ends.iter().filter(|it| it.place != place).map(|it| it.place))
+                            known(
+                                ends.iter()
+                                    .filter(|it| it.place != place)
+                                    .map(|it| it.place)
+                            )
                         );
                         self.report(end.field(), message);
                     }
@@ -441,14 +443,12 @@ impl<'a> Check<'a> {
         let it = self.it;
         for (index, point) in it.points.iter().enumerate() {
             let message = match point {
-                Point::Sensor { id } => {
-                    (!it.sensors.iter().any(|it| it.id == *id)).then(|| {
-                        format!(
-                            "there is no sensor with the id \"{id}\". {}",
-                            known(it.sensors.iter().map(|it| &it.id))
-                        )
-                    })
-                }
+                Point::Sensor { id } => (!it.sensors.iter().any(|it| it.id == *id)).then(|| {
+                    format!(
+                        "there is no sensor with the id \"{id}\". {}",
+                        known(it.sensors.iter().map(|it| &it.id))
+                    )
+                }),
                 Point::Actuator { id, .. } => match it.actuators.iter().find(|it| it.id == *id) {
                     None => Some(format!(
                         "there is no actuator with the id \"{id}\". {}",

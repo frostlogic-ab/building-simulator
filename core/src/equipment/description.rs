@@ -551,6 +551,11 @@ pub enum ShapeName {
     ControllerBox,
     /// A round tank that stands.
     Tank,
+    /// The app cannot draw this one yet, nor those below. It leaves them out.
+    Frame,
+    PlateHeatExchanger,
+    ExpansionVessel,
+    HeatMeter,
 }
 
 /// One 3D shape.

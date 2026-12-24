@@ -356,6 +356,19 @@ export type Equipment = {
   settings?: Record<string, Quantity>
 }
 
+/** A mistake in a type of equipment of your own. */
+export type EquipmentProblem = {
+  /** With its folder, for example `smart-heater/equipment.json`. */
+  file: string
+  /**
+   * The path to the field, for example `body[0].sizes.power`. It is empty when the
+   * problem is the file itself.
+   */
+  field: string
+  /** What is wrong, and what can be there instead. */
+  message: string
+}
+
 /** What is on the other side of a wall, floor or ceiling. */
 export type Faces =
   /** The air outside the building. */
@@ -451,6 +464,11 @@ export type Model = {
   window_types: WindowType[]
   rooms: Room[]
   equipment: Equipment[]
+  /**
+   * Your own types of equipment, by id: the text of the `equipment.json` of each. It has
+   * no mistakes. The app has the built-in ones itself. It is left out when there are none.
+   */
+  own_equipment_types?: Record<string, string>
   connections: Connection[]
   points: PointInfo[]
   /**
@@ -470,6 +488,8 @@ export type ModelChanges = {
   window_types?: WindowType[]
   rooms?: Room[]
   equipment?: Equipment[]
+  /** All of them, also when only one has changed. */
+  own_equipment_types?: Record<string, string>
   connections?: Connection[]
   points?: PointInfo[]
   network?: AddressList[]
@@ -804,6 +824,11 @@ export type State = {
    * ids of the equipment.
    */
   programs: Program[]
+  /**
+   * What is wrong with your own types of equipment now. The building goes on with the
+   * last version of each that worked. It is left out when nothing is wrong.
+   */
+  equipment_problems?: EquipmentProblem[]
   /**
    * The devices that do not answer on the network now, because the program that is
    * their controller does not work.

@@ -69,7 +69,10 @@ pub fn interfaces(equipment: &Equipment, equipment_type: &EquipmentType) -> Vec<
         }
         Interface {
             part: part.id.clone(),
-            inputs: inputs.into_iter().map(|(it, unit)| (id(it), unit)).collect(),
+            inputs: inputs
+                .into_iter()
+                .map(|(it, unit)| (id(it), unit))
+                .collect(),
             outputs,
         }
     };

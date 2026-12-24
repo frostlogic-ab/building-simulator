@@ -613,10 +613,7 @@ impl Plant {
     /// Tells every part whose physics a program calculates what that asks for, in the next
     /// steps. `asked` finds it by the id of the equipment and of the part. It is `None`
     /// without a program that works.
-    pub fn ask_custom_parts<'a>(
-        &mut self,
-        asked: impl Fn(&Id, &Id) -> Option<&'a PartValues>,
-    ) {
+    pub fn ask_custom_parts<'a>(&mut self, asked: impl Fn(&Id, &Id) -> Option<&'a PartValues>) {
         for it in &mut self.custom {
             let flows = it.ask(asked(&it.id.equipment, &it.id.part));
             if let Some(air) = &it.air
@@ -648,7 +645,10 @@ impl Plant {
             });
             let water = it.water.as_ref().and_then(|id| {
                 let water = self.water.entering(id)?;
-                Some((water.temperature, water.flow / water_network::LITRE_PER_SECOND))
+                Some((
+                    water.temperature,
+                    water.flow / water_network::LITRE_PER_SECOND,
+                ))
             });
             let room = it.room.map(|it| self.rooms[it].room.air_temperature());
             CustomPartNow {
@@ -710,10 +710,12 @@ impl Plant {
                 water.expect("the water knows every tank")
             });
             let entering: Vec<_> = entering.collect();
-            let around = it.room.map_or_else(Surroundings::default, |room| Surroundings {
-                temperature: self.rooms[room].room.air_temperature(),
-                side: Side::Part,
-            });
+            let around = it
+                .room
+                .map_or_else(Surroundings::default, |room| Surroundings {
+                    temperature: self.rooms[room].room.air_temperature(),
+                    side: Side::Part,
+                });
             let leaving = it.tank.step(&entering, around);
             for id in &it.water {
                 self.water.set_leaving(id, leaving);

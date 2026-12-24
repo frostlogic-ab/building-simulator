@@ -127,10 +127,7 @@ pub enum Request {
     UseEquipment(OwnTypes),
     /// What the program of this equipment asks for from the next step on. It takes the place of a built-in controller, so it is no change from
     /// outside. Only the [equipment link](crate::link) sends this.
-    Decide {
-        equipment: Id,
-        decision: Decision,
-    },
+    Decide { equipment: Id, decision: Decision },
     /// How it goes with the program of this equipment, and where it takes orders.
     /// Without a program that works, the equipment has a dead controller. Only the
     /// equipment link sends this.
@@ -568,22 +565,29 @@ impl Simulation {
         let mut problems = Vec::new();
         for change in changes(building.types(), &own) {
             let mut types = building.types().clone();
-            let (id, why) = match change {
+            let (id, is_gone) = match change {
                 TypeChange::Put(id, it) => {
                     types.insert(id.clone(), it);
-                    (id, "equipment in the building cannot be like this")
+                    (id, false)
                 }
                 TypeChange::Remove(id) => {
                     types.remove(&id);
-                    (id, "the folder is gone, but equipment in the building needs it")
+                    (id, true)
                 }
             };
             match building.with_types(types) {
                 Ok(it) => building = Arc::new(it),
                 Err(reason) => {
-                    let message = format!(
-                        "{why}: {reason}. Until this is corrected, it goes on as it was"
-                    );
+                    let message = if is_gone {
+                        "the folder is gone, but equipment in the building is of this type. Put \
+                         the folder back, or remove that equipment. Until then, it goes on as it was"
+                            .to_owned()
+                    } else {
+                        format!(
+                            "equipment in the building cannot be like this: {reason}. Until this is \
+                             corrected, it goes on as it was"
+                        )
+                    };
                     problems.push(Problem::new(&file_in(id.as_str()), "", message));
                 }
             }

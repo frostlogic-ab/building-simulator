@@ -160,8 +160,8 @@ pub fn decision(
     const PARTS: &str = "parts";
 
     let mut answer = Answer::read(line, "commands")?;
-    // Equipment that has none can leave them out.
-    let commands = if actuators.is_empty() && !answer.has(ACTUATORS) {
+    // A program that calculates a part may have nothing to say about actuators.
+    let commands = if !parts.is_empty() && !answer.has(ACTUATORS) {
         Vec::new()
     } else {
         values(ACTUATORS, answer.take(ACTUATORS)?, actuators, "actuator")?

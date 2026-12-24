@@ -161,7 +161,10 @@ pub(crate) fn changes(now: &Library, found: &OwnTypes) -> Vec<Change> {
         it.own_file.is_some() && !found.types.contains_key(*id) && !found.is_wrong(id)
     });
     let gone = gone.map(|(id, _)| Change::Remove(id.clone()));
-    let put = found.types.iter().filter(|(id, it)| now.get(*id) != Some(*it));
+    let put = found
+        .types
+        .iter()
+        .filter(|(id, it)| now.get(*id) != Some(*it));
     let put = put.map(|(id, it)| Change::Put(id.clone(), Arc::clone(it)));
     gone.chain(put).collect()
 }

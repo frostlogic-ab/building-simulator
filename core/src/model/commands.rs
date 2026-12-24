@@ -195,7 +195,11 @@ impl Building {
             };
             for (values, specs, defaults) in [
                 (&mut equipment.sizes, &new.sizes, &new.defaults.sizes),
-                (&mut equipment.settings, &new.settings, &new.defaults.settings),
+                (
+                    &mut equipment.settings,
+                    &new.settings,
+                    &new.defaults.settings,
+                ),
             ] {
                 values.retain(|id, _| specs.iter().any(|it| it.id == *id));
                 add_defaults(values, defaults);
