@@ -378,8 +378,9 @@ export class BuildingView {
       const isOpen = storey.floorCut >= height
       for (const group of [storey.lid, storey.roofSnow]) fades.setHidden(group, isOpen)
     }
-    for (const group of Object.values<Group>(plant))
-      fades.setHidden(group, height <= (storeys.at(-1)?.floorCut ?? 0))
+    // It can stand on the roof, or on the ground beside the building.
+    const isPlantAbove = this.plantBase >= height
+    for (const group of Object.values<Group>(plant)) fades.setHidden(group, isPlantAbove)
   }
 
   private moveCut(seconds: number): void {
@@ -393,6 +394,12 @@ export class BuildingView {
     this.cut = isThere ? wanted : next
     this.stage.fades.cutAbove(this.cut)
     if (isThere) this.hideAbove(wanted ?? Infinity)
+  }
+
+  /** The height on which the plant space and the masts stand. */
+  private get plantBase(): number {
+    const { plant, masts } = this.plan ?? { plant: null, masts: [] }
+    return Math.min(plant?.from[1] ?? Infinity, ...masts.map(({ from }) => from[1]))
   }
 
   private get furnished(): Furnished[] {

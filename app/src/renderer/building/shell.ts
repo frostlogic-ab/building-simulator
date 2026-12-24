@@ -234,6 +234,8 @@ function addParapet(parts: Parts, snow: Parts, space: SpacePlan): void {
 }
 
 const [CORE_WALL, STEPS] = [0.12, 16]
+/** The doors of a core, and the least room beside each of them. */
+const CORE_DOOR = { width: 0.95, height: 2.1, gap: 0.15 }
 
 /** The part of a core with stairs and a lift between a floor and its ceiling. */
 function addStairs(parts: Parts, core: Block, base: number, top: number): void {
@@ -259,13 +261,20 @@ function addStairs(parts: Parts, core: Block, base: number, top: number): void {
       to: [at + (to - from) / STEPS, low + ((high - low) * (i + 1)) / STEPS, z1 - CORE_WALL],
     })
   }
-  for (const [x, material] of [
-    [x1 - 1.65, 'dark'],
-    [x1 - 0.65, 'steel'],
-  ] as const) {
-    parts.add(material, box(0.95, 2.1, 0.03), [x, low + 1.05, z1 + 0.01])
+  const height = Math.min(CORE_DOOR.height, high - low - 0.1)
+  const addCoreDoor = (material: MaterialName, x: number) => {
+    parts.add(material, box(CORE_DOOR.width, height, 0.03), [x, low + height / 2, z1 + 0.01])
   }
-  parts.add('black', box(0.1, 0.18, 0.02), [x1 - 0.09, low + 1.2, z1 + 0.01])
+  // A narrow core has only the door to the stairs, and a very narrow one has none in front.
+  const width = x1 - x0
+  if (width >= 2 * CORE_DOOR.width + 3 * CORE_DOOR.gap) {
+    const lift = x1 - CORE_DOOR.gap - CORE_DOOR.width / 2
+    addCoreDoor('dark', lift - CORE_DOOR.width - CORE_DOOR.gap)
+    addCoreDoor('steel', lift)
+    parts.add('black', box(0.1, 0.18, 0.02), [x1 - CORE_DOOR.gap / 2, low + 1.2, z1 + 0.01])
+  } else if (width >= CORE_DOOR.width + 2 * CORE_DOOR.gap) {
+    addCoreDoor('dark', middle)
+  }
 }
 
 /** Puts a part of a wall in its place. `depth` is measured from the room outwards. */

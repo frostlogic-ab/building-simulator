@@ -271,6 +271,28 @@ describe('the office', () => {
     expect(namesIn(storey?.furnished?.furniture, inner)).toEqual(new Set())
   })
 
+  it.each([
+    ['3.4 m wide, with a door to the stairs and one to the lift', 3.4, ['dark', 'steel']],
+    ['1.7 m wide, with one door', 1.7, ['dark']],
+    ['0.5 m wide, with no door in front', 0.5, []],
+  ])('has stairs %s, all within its walls', (_, width_m, doors) => {
+    const [core] = office.stairs ?? []
+    if (!core) throw new Error('The office has no stairs')
+    const it: Model = { ...office, stairs: [{ ...core, size: { ...core.size, width_m } }] }
+    const { from, to } = planOf(it).stairs[0] ?? { from: [0, 0, 0], to: [0, 0, 0] }
+    const { shell } = build(it).storeys.find(({ base }) => base === 3.6) ?? {}
+    // The thin layer in front of the core, further to both sides than the core is.
+    const front = (left: number, right: number): Block => ({
+      from: [left, 3.7, to[2] + 0.003],
+      to: [right, 6, to[2] + 0.05],
+    })
+    const isDoor = (name: MaterialName) => name === 'dark' || name === 'steel'
+    expect([...namesIn(shell, front(from[0], to[0]))].filter(isDoor).sort()).toEqual(doors)
+    for (const beside of [front(from[0] - 1, from[0] - 0.01), front(to[0] + 0.01, to[0] + 1)]) {
+      expect([...namesIn(shell, beside)].filter(isDoor)).toEqual([])
+    }
+  })
+
   it('has no house around a weather station, but a mast under it', () => {
     expect(plan.plant).toBeNull()
     expect(plan.masts).toHaveLength(1)
@@ -506,6 +528,29 @@ describe('the building on the stage', () => {
     view.setTopFloor(null)
     expect(seenIn(lid)).toContain('concrete')
     expect(seenIn(room)).toContain('steel')
+  })
+
+  it('keeps a plant space beside it when it is cut open, but not one on its roof', () => {
+    const withPlantAt = (position: { x_m: number; y_m: number; z_m: number }): Model => ({
+      ...model,
+      equipment: model.equipment.map((it) => (it.room === undefined ? { ...it, position } : it)),
+    })
+    for (const [it, isLeft] of [
+      [withPlantAt({ x_m: 6, y_m: 14, z_m: 0 }), true],
+      [model, false],
+    ] as const) {
+      const { plant } = planOf(it)
+      if (!plant) throw new Error('There is no plant space')
+      const { view, seenIn } = show(it)
+      // With its walls, roof and lamps
+      const house = away(plant, -0.3)
+      const all: Block = { from: house.from, to: [house.to[0], house.to[1] + 0.3, house.to[2]] }
+      const parts = ['plank', 'screed', 'lamp', 'frame']
+      expect([...seenIn(all)]).toEqual(expect.arrayContaining(parts))
+      view.setTopFloor(0)
+      const left = seenIn(all)
+      expect(parts.filter((name) => left.has(name as MaterialName))).toEqual(isLeft ? parts : [])
+    }
   })
 
   it('has no ceiling left on a floor whose rooms differ a little in height', () => {
