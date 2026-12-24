@@ -93,6 +93,7 @@ const dataOf = (map: DataTexture) => map.image.data as Float32Array
  */
 export class StreamDrawing {
   readonly object = new Group()
+  private meshes: Mesh[] = []
   /** Along the line of each stream: the place, and its whole length. */
   private readonly lines = numbers(POINTS, MOST)
   private readonly values = numbers(VALUES, MOST)
@@ -111,7 +112,8 @@ export class StreamDrawing {
 
   /** Draws these streams in place of those before. Gives how long each one is, in metres. */
   build(streams: readonly Stream[]): readonly number[] {
-    for (const child of this.object.children) (child as Mesh).geometry.dispose()
+    for (const { geometry } of this.meshes) geometry.dispose()
+    this.meshes = []
     this.object.clear()
     if (streams.length > MOST) console.warn(`Only the first ${String(MOST)} streams are drawn`)
     const drawn = streams.slice(0, MOST)
@@ -168,6 +170,7 @@ export class StreamDrawing {
   private add(mesh: Mesh, order: number): void {
     mesh.frustumCulled = false
     mesh.renderOrder = order
+    this.meshes.push(mesh)
     this.object.add(mesh)
   }
 
@@ -189,7 +192,7 @@ export class StreamDrawing {
       )
       .setAttribute('stream', new InstancedBufferAttribute(new Float32Array(rows), 1))
       .setAttribute('seed', new InstancedBufferAttribute(new Float32Array(seeds), 4))
-      .setIndex([0, 1, 2, 0, 2, 3]) as InstancedBufferGeometry
+      .setIndex([0, 1, 2, 0, 2, 3])
     geometry.instanceCount = rows.length
     return geometry
   }
@@ -214,7 +217,7 @@ type Read = (value: number) => Node<'vec4'>
 
 function readerOf(values: TextureNode): Read {
   const row = int(attribute<'float'>('stream', 'float').add(0.5))
-  return (value) => values.load(ivec2(value, row)) as unknown as Node<'vec4'>
+  return (value) => values.load(ivec2(value, row))
 }
 
 /** 1 where nothing solid is in front, and 0 where something is. `allowed` is in metres. */
@@ -249,7 +252,7 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   const wider = max(0, away.mul(0.0011).sub(streaks.z.div(0.7))).mul(isWater)
   material.positionNode = positionGeometry.add(normalGeometry.mul(wider))
   const share = varying(attribute<'float'>('along', 'float')) as unknown as Node<'float'>
-  const colour = mix(varying(start.rgb), varying(end.rgb), share) as unknown as Node<'vec3'>
+  const colour = mix(varying(start.rgb), varying(end.rgb), share)
   // Brighter bands that move along, of the same colour, so that it still tells the temperature.
   material.colorNode = mix(colour, vec3(1), pattern.mul(strength).mul(isWater).mul(0.3))
   const air = pattern.mul(0.45).add(0.3).mul(strength)

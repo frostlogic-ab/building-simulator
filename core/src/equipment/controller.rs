@@ -14,6 +14,7 @@ mod compressor_protection;
 mod follow;
 mod frost_protection;
 mod limit_alarm;
+mod room_heating;
 mod sequence;
 mod start_stop;
 mod thermostat;
@@ -25,12 +26,12 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::description::Function;
+use super::description::{Function, MovedBy};
 use crate::clock::{Moment, STEP};
 use crate::link;
 use crate::model::values::{Value, ValueKind};
 use crate::model::{Building, Id};
-use crate::points::{DevicePoints, Points, Refused};
+use crate::points::{DevicePoints, PointId, Points, Refused};
 
 /// What kind of logic a function is.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
@@ -87,6 +88,11 @@ pub enum FunctionType {
     /// `measured` and `setpoint` in °C, and `only-when`, a switch without which the
     /// heater is off. Writes: `heater`. Values: `band` in K.
     Thermostat,
+    /// Holds the temperature of a room with the valves of its radiators. They belong
+    /// to other equipment in the room, whose motors follow the status that it writes.
+    /// Reads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where
+    /// more gives more heat. Values: `gain` in %/K, and `integral-time` in s.
+    RoomHeating,
 }
 
 /// What a function calls something that it reads, writes or is tuned with.
@@ -114,6 +120,8 @@ pub enum Writes {
     Protection,
     /// Reports a status that is a switch.
     Report,
+    /// Reports a status that is a number in this unit.
+    ReportNumber(&'static str),
     /// Sets back a setpoint that is a switch.
     TakeBack,
 }
@@ -172,11 +180,15 @@ impl FunctionType {
                 must("low-pressure", Number("bar")),
             ],
             Self::LimitAlarm => vec![must("measured", AnyNumber), may("only-when", Switch)],
+            Self::RoomHeating => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+            ],
         }
     }
 
     pub fn writes(self) -> Vec<Role<Writes>> {
-        use Writes::{Command, Protection, Report, TakeBack};
+        use Writes::{Command, Protection, Report, ReportNumber, TakeBack};
         match self {
             Self::StartStop => vec![must("dampers", Command), must("running", Report)],
             Self::Follow => vec![must("first", Command), may("second", Command)],
@@ -197,6 +209,7 @@ impl FunctionType {
             ],
             Self::LimitAlarm => vec![must("alarm", Report)],
             Self::Thermostat => vec![must("heater", Command)],
+            Self::RoomHeating => vec![must("valve", ReportNumber("%"))],
         }
     }
 
@@ -237,6 +250,10 @@ impl FunctionType {
                 must("delay", number("s", 0.0, 86400.0)),
             ],
             Self::Thermostat => vec![must("band", number("K", 0.1, 10.0))],
+            Self::RoomHeating => vec![
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
         }
     }
 }
@@ -259,6 +276,7 @@ fn logic(function: &Function) -> Box<dyn Logic> {
         }
         FunctionType::LimitAlarm => Box::new(limit_alarm::LimitAlarm::new(function)),
         FunctionType::Thermostat => Box::new(thermostat::Thermostat::new(function)),
+        FunctionType::RoomHeating => Box::new(room_heating::RoomHeating::new(function)),
     }
 }
 
@@ -298,6 +316,15 @@ pub struct Controllers {
     built_in: Vec<Controller>,
     /// By the id of their equipment.
     programs: BTreeMap<Id, Program>,
+    wires: Vec<Wire>,
+}
+
+/// From the equipment that decides over a motor to that motor, when they are not the
+/// same equipment. A room unit moves the valves of radiators like this.
+struct Wire {
+    /// The status that the motor follows. `None` when nothing in the room has it.
+    signal: Option<PointId>,
+    motor: PointId,
 }
 
 struct Controller {
@@ -337,6 +364,7 @@ impl Controllers {
                 });
             }
         }
+        controllers.wires = wires(building);
         controllers
     }
 
@@ -396,7 +424,45 @@ impl Controllers {
                 accepted(&id, points.command(id.as_str(), value));
             }
         }
+        for Wire { signal, motor } in &self.wires {
+            let sent = signal.as_ref().and_then(|it| {
+                let points = points.device(now, &it.device)?;
+                points.get(it.point.as_str())?.measured
+            });
+            // Without a signal, nobody asks for anything.
+            let asked = sent.unwrap_or(Value::Number(0.0));
+            if let Some(mut points) = points.device(now, &motor.device) {
+                accepted(&motor.point, points.command(motor.point.as_str(), asked));
+            }
+        }
     }
+}
+
+/// Joins every motor that follows its room with the first equipment there that has
+/// the status.
+fn wires(building: &Building) -> Vec<Wire> {
+    let mut wires = Vec::new();
+    for equipment in building.equipment() {
+        for actuator in &building.type_of(equipment).actuators {
+            let MovedBy::Motor(motor) = &actuator.by else {
+                continue;
+            };
+            let Some(status) = &motor.follows_room else {
+                continue;
+            };
+            let mut others = building.equipment().iter();
+            let sender = others.find(|it| {
+                it.room.is_some()
+                    && it.room == equipment.room
+                    && building.type_of(it).can_move_motors(status)
+            });
+            wires.push(Wire {
+                signal: sender.map(|it| PointId::new(it.id.clone(), status.clone())),
+                motor: PointId::new(equipment.id.clone(), actuator.id.clone()),
+            });
+        }
+    }
+    wires
 }
 
 /// All that a function can see and do. The type of the equipment is checked, so
@@ -456,6 +522,22 @@ impl Unit<'_> {
 
     fn report(&mut self, id: &Id, is_on: bool) {
         let done = self.points.report(id.as_str(), Value::Switch(is_on));
+        accepted(id, done);
+    }
+
+    /// The range that a number can have.
+    fn range(&self, id: &Id) -> (f64, f64) {
+        match self.points.get(id.as_str()).map(|it| &it.spec.kind) {
+            Some(ValueKind::Number { min, max, .. }) => (*min, *max),
+            _ => unreachable!("{id} is not a number"),
+        }
+    }
+
+    /// Beyond its range, a status stays at the end of it.
+    fn report_number(&mut self, id: &Id, number: f64) {
+        let (min, max) = self.range(id);
+        let value = Value::Number(number.clamp(min, max));
+        let done = self.points.report(id.as_str(), value);
         accepted(id, done);
     }
 

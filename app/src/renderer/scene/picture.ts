@@ -162,7 +162,7 @@ export function createPicture(
     fadeFrame.value = frame.value % 64
     pipeline.render()
   }
-  return { draw, depth: depth.sample(screenUV).r as unknown as Node<'float'> }
+  return { draw, depth: depth.sample(screenUV).r }
 }
 
 const readOne = (picture: TextureNode): Node<'vec4'> => picture.sample(screenUV)

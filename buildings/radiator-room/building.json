@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "name": "Room with a radiator",
+  "description": "The room of one-room without ventilation. A radiator with heating water at a fixed temperature warms it, and a room unit moves the valve. A small building for tests.",
+  "start": "2026-01-12T00:00:00",
+  "random_seed": 1,
+  "settings": {
+    "outdoor-temperature": {
+      "value": -10,
+      "unit": "°C",
+      "source": "As in one-room"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C",
+      "source": "Boverket and SMHI, winter design temperatures 1991–2020, Stockholm, 1 day"
+    }
+  }
+}

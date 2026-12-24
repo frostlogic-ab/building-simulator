@@ -50,7 +50,7 @@ export class RoomColours {
   private readonly wanted = new Color()
 
   constructor(private readonly stage: Stage) {
-    this.material = createMaterial(stage.depth, this.amount as unknown as Node<'float'>)
+    this.material = createMaterial(stage.depth, this.amount)
     stage.onFrame((seconds) => {
       const share = 1 - Math.exp(-seconds * 6)
       this.amount.value += ((this.isShown ? 1 : 0) - this.amount.value) * share

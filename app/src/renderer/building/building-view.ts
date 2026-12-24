@@ -184,7 +184,7 @@ export class BuildingView {
     const isOne = isThrough || system === 'temp'
     how(front, isOne ? 'glass' : walls.front)
     for (const group of [plant, plantLamps]) how(group, isOne ? 'glass' : walls.shell)
-    for (const group of Object.values(rooms) as Group[]) {
+    for (const group of Object.values<Group>(rooms)) {
       how(group, isThrough ? 'glass' : isOne ? 'solid' : walls.shell)
     }
     for (const group of offices.flatMap(groupsOf)) {
