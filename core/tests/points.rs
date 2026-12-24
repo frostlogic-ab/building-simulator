@@ -9,7 +9,7 @@ use bsim_core::model::Id;
 use bsim_core::model::values::{Value, ValueSpec};
 use bsim_core::points::{
     Access, Activity, Actuator, Change, Decider, Kind, PointId, PointSpec, Points, Refused,
-    SafePosition, Sender, Sensor, Values,
+    SafePosition, Sender, Sensor, Values, What,
 };
 use bsim_core::random::Random;
 
@@ -537,6 +537,19 @@ fn a_refused_write_says_why_and_changes_nothing() {
 
 // The activity list.
 
+#[track_caller]
+fn point_change(activity: &Activity) -> (PointId, Change, Value, Value) {
+    match &activity.what {
+        What::Point {
+            point,
+            change,
+            old,
+            new,
+        } => (point.clone(), *change, *old, *new),
+        other => panic!("{other:?} is not a change of a point"),
+    }
+}
+
 #[test]
 fn every_accepted_write_makes_one_entry_and_the_same_value_makes_none() {
     let mut run = Run::new();
@@ -555,9 +568,10 @@ fn every_accepted_write_makes_one_entry_and_the_same_value_makes_none() {
     }
 
     let list = run.activity().iter().map(|it| {
-        assert_eq!(it.point, point(SETPOINT));
-        assert_eq!(it.change, Change::Write);
-        let values = (number(Some(it.old)), number(Some(it.new)));
+        let (id, change, old, new) = point_change(it);
+        assert_eq!(id, point(SETPOINT));
+        assert_eq!(change, Change::Write);
+        let values = (number(Some(old)), number(Some(new)));
         (it.at.seconds(), it.who.to_string(), values)
     });
     let expected = [
@@ -601,7 +615,11 @@ fn physical_changes_hand_and_protection_are_listed_once_each() {
     run.run_steps(1);
 
     let list = run.activity().iter();
-    let list: Vec<_> = list.map(|it| (it.who, it.change, it.old, it.new)).collect();
+    let list = list.map(|it| {
+        let (_, change, old, new) = point_change(it);
+        (it.who, change, old, new)
+    });
+    let list: Vec<_> = list.collect();
     let (off, on) = (Value::Switch(false), Value::Switch(true));
     let fan = Value::Number;
     assert_eq!(

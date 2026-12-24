@@ -48,6 +48,7 @@ pub struct Plant {
 }
 
 struct RoomAtWork {
+    id: Id,
     room: Room,
     /// Its number in the air. `None` when no duct ends there.
     air: Option<usize>,
@@ -207,9 +208,30 @@ impl Plant {
     /// Everything stands still. A room starts at the temperature it is heated to,
     /// and `outdoor` is the temperature outdoors, in °C.
     pub fn new(building: &Building, outdoor: f64, points: &mut Points) -> Self {
+        Self::put_together(building, None, outdoor, points)
+    }
+
+    /// Puts the building together again after a change, as [`Self::new`] does.
+    ///
+    /// Everything that was there keeps its temperatures and flows, also when it has
+    /// another size now. It is found by its id. What is new starts as in a new
+    /// building. Speeds and positions follow from the points in every step.
+    pub fn rebuilt(&self, building: &Building, outdoor: f64, points: &mut Points) -> Self {
+        Self::put_together(building, Some(self), outdoor, points)
+    }
+
+    fn put_together(
+        building: &Building,
+        before: Option<&Self>,
+        outdoor: f64,
+        points: &mut Points,
+    ) -> Self {
         let parts = parts_in(building);
         let mut air = network_of(&parts);
         air.connect(building);
+        if let Some(before) = before {
+            air.continue_from(&before.air);
+        }
 
         let mut lists = Lists::default();
         let mut moved = Vec::new();
@@ -222,6 +244,9 @@ impl Plant {
         {
             let moves = lists.add(&id, part.part_type, built, room);
             moved.push((id, moves));
+        }
+        if let Some(before) = before {
+            lists.continue_from(before);
         }
         let circuits = lists.circuits(building);
         let Lists {
@@ -269,11 +294,19 @@ impl Plant {
         let outdoors = air_of(OUTDOOR);
         let rooms = building.rooms().iter().map(|room| {
             let air = air_of(room.id.as_str());
-            let room = Room::new(building, room, start_temperature(room));
-            RoomAtWork { room, air }
+            let mut old = before.iter().flat_map(|it| &it.rooms);
+            let old = old.find(|it| it.id == room.id);
+            RoomAtWork {
+                id: room.id.clone(),
+                room: old.map_or_else(
+                    || Room::new(building, room, start_temperature(room)),
+                    |it| it.room.clone(),
+                ),
+                air,
+            }
         });
         let rooms: Vec<_> = rooms.collect();
-        for RoomAtWork { room, air } in &rooms {
+        for RoomAtWork { room, air, .. } in &rooms {
             if let Some(air) = air {
                 air_heat.set_temperature(*air, room.air_temperature());
             }
@@ -282,6 +315,9 @@ impl Plant {
             air_heat.set_temperature(outdoors, outdoor);
         }
         air_heat.settle_ducts();
+        if let Some(before) = before {
+            air_heat.continue_from(&before.air_heat);
+        }
 
         let mut plant = Self {
             air,
@@ -417,7 +453,7 @@ impl Plant {
                 circuit.source.take_back(self.coils[*last].water_out);
             }
         }
-        for (index, RoomAtWork { room, air }) in self.rooms.iter_mut().enumerate() {
+        for (index, RoomAtWork { room, air, .. }) in self.rooms.iter_mut().enumerate() {
             let heaters = self.heaters.iter().filter(|it| it.room == index);
             let supply = air.map(|it| self.air_heat.arrived(it));
             room.step(&Inputs {
@@ -604,6 +640,24 @@ impl Lists {
                 let room = room.expect("the building is checked");
                 self.heaters.push(HeaterAtWork { id, heater, room });
                 InBody::Heater(self.heaters.len() - 1)
+            }
+        }
+    }
+
+    /// Gives each part the temperatures that it had in `before`.
+    fn continue_from(&mut self, before: &Plant) {
+        for it in &mut self.wheels {
+            if let Some(old) = before.wheels.iter().find(|old| old.id == it.id) {
+                it.wheel.replace(&old.wheel);
+            }
+        }
+        for it in &mut self.coils {
+            if let Some(old) = before.coils.iter().find(|old| old.id == it.id) {
+                it.coil.replace(&old.coil);
+                it.water_out = old.water_out;
+                // The circuit may be open now. If not, it sends its water in the
+                // next step.
+                it.water_in.temperature = old.water_in.temperature;
             }
         }
     }

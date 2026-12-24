@@ -1,14 +1,16 @@
 //! The building as it runs: what happens in one step, and the commands that
 //! change it between steps.
 
+use std::mem;
 use std::sync::Arc;
 
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{Controllers, Plant};
+use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
 use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR};
 use crate::physics::balance::{Balanced, HeatReport};
-use crate::points::{Kind, PointId, PointSpec, Points, Refused, Sender};
+use crate::points::{Kind, PointId, PointSpec, Points, Refused, Sender, What};
 use crate::random::Random;
 
 /// The setting that the point `outdoor/temperature` starts from.
@@ -25,6 +27,22 @@ pub struct Simulation {
     plant: Option<Plant>,
     /// The logic inside the equipment. There is none without a plant.
     controllers: Controllers,
+    /// How to take back each change that you made, the oldest first.
+    undo: Vec<Undo>,
+}
+
+/// How to take back a change.
+enum Undo {
+    /// With the command that does the opposite.
+    Point(Command),
+    Building {
+        /// As it was before.
+        building: Arc<Building>,
+        /// What the change did.
+        changes: Vec<BuildingChange>,
+        /// The points that followed the change, with their values before it.
+        points: Vec<(PointId, Value)>,
+    },
 }
 
 /// A change from outside.
@@ -41,8 +59,17 @@ pub enum Command {
     /// Puts an actuator back in Auto.
     SetAuto { point: PointId },
     /// Changes a physical part or the weather, for example closes a hand valve.
-    /// The network can neither do this nor undo it.
+    /// The network can neither do this nor undo it. For a part of the equipment, it
+    /// is the same as [`Edit::MoveByHand`].
     ChangePhysically { point: PointId, value: Value },
+    /// Changes the building. Everything that the change is not about keeps its
+    /// temperatures, positions and timers.
+    Edit(Edit),
+    /// Takes back the last change that you made and have not taken back yet, of
+    /// the building or of a point. What it changed gets the value from before it,
+    /// also if someone else has written to it since. Temperatures carry on from
+    /// where they are.
+    Undo,
 }
 
 /// What other threads can ask of a running simulation. It is done between two
@@ -90,6 +117,7 @@ impl Simulation {
             points,
             plant,
             controllers,
+            undo: Vec::new(),
         };
         Clock::new(simulation, start, seed)
     }
@@ -103,14 +131,163 @@ impl Simulation {
     }
 
     fn change(&mut self, now: Moment, command: Command) -> Result<(), Refused> {
-        match command {
-            Command::Write { who, point, value } => self.points.write(now, who, &point, value),
-            Command::SetHand { point, value } => self.points.set_hand(now, &point, value),
-            Command::SetAuto { point } => self.points.set_auto(now, &point),
+        let undo = match command {
+            Command::Undo => {
+                self.take_back(now)?;
+                None
+            }
+            Command::Edit(edit) => self.edit(now, edit)?,
+            Command::ChangePhysically { point, value } if self.is_in_building(&point) => {
+                let PointId { device, point } = point;
+                let edit = Edit::MoveByHand {
+                    equipment: device,
+                    actuator: point,
+                    value,
+                };
+                self.edit(now, edit)?
+            }
+            command => self.change_point(now, command)?,
+        };
+        self.undo.extend(undo);
+        Ok(())
+    }
+
+    /// Whether `point` is a part of the equipment that a hand moves. The building
+    /// says where that stands.
+    fn is_in_building(&self, point: &PointId) -> bool {
+        let is_physical = self.points.spec(point).map(|it| &it.kind) == Some(&Kind::Physical);
+        let mut equipment = self.building.equipment().iter();
+        is_physical && equipment.any(|it| it.id == point.device)
+    }
+
+    /// Returns how to undo it, if it is your change and it changed something.
+    fn change_point(&mut self, now: Moment, command: Command) -> Result<Option<Undo>, Refused> {
+        let listed = self.points.activity().len();
+        let opposite: Box<dyn FnOnce(Value) -> Command> = match command {
+            Command::Write { who, point, value } => {
+                self.points.write(now, who, &point, value)?;
+                if who != Sender::You {
+                    return Ok(None);
+                }
+                Box::new(move |value| Command::Write { who, point, value })
+            }
+            Command::SetHand { point, value } => {
+                let hand = self.points.hand(&point);
+                self.points.set_hand(now, &point, value)?;
+                Box::new(move |_| match hand {
+                    Some(value) => Command::SetHand { point, value },
+                    None => Command::SetAuto { point },
+                })
+            }
+            Command::SetAuto { point } => {
+                self.points.set_auto(now, &point)?;
+                Box::new(move |value| Command::SetHand { point, value })
+            }
             Command::ChangePhysically { point, value } => {
-                self.points.change_physically(now, &point, value)
+                self.points.change_physically(now, &point, value)?;
+                Box::new(move |value| Command::ChangePhysically { point, value })
+            }
+            Command::Edit(_) | Command::Undo => unreachable!("it does not change a point"),
+        };
+        Ok(
+            match self.points.activity().get(listed).map(|it| &it.what) {
+                Some(What::Point { old, .. }) => Some(Undo::Point(opposite(*old))),
+                _ => None,
+            },
+        )
+    }
+
+    /// Returns how to undo it, if it changed something.
+    fn edit(&mut self, now: Moment, edit: Edit) -> Result<Option<Undo>, Refused> {
+        let edited = self.building.edited(edit).map_err(Refused::BadBuilding)?;
+        let Edited {
+            building,
+            mut changes,
+            setting,
+        } = edited;
+        let before = Arc::clone(&self.building);
+        if !changes.is_empty() {
+            self.put_in(Arc::new(building));
+        }
+        let mut points = Vec::new();
+        if let Some(ChangedSetting {
+            equipment,
+            setting,
+            value,
+            points: following,
+        }) = setting
+        {
+            for point in following {
+                let Ok(old) = self.points.follow_building(&point, value) else {
+                    // The type is checked, so only points that are not the
+                    // building's own can refuse it.
+                    debug_assert!(self.plant.is_none(), "{point}");
+                    continue;
+                };
+                // The setting was this already, but someone had written another
+                // value to the setpoint.
+                if changes.is_empty() && old != value {
+                    changes.push(BuildingChange::Setting {
+                        equipment: equipment.clone(),
+                        setting: setting.clone(),
+                        old,
+                        new: value,
+                    });
+                }
+                points.push((point, old));
             }
         }
+        if changes.is_empty() {
+            return Ok(None);
+        }
+        for change in &changes {
+            self.points.list(now, change.clone());
+        }
+        Ok(Some(Undo::Building {
+            building: before,
+            changes,
+            points,
+        }))
+    }
+
+    fn take_back(&mut self, now: Moment) -> Result<(), Refused> {
+        let undo = self.undo.pop().ok_or(Refused::NothingToUndo)?;
+        let listed = self.points.activity().len();
+        match undo {
+            Undo::Point(command) => {
+                self.change_point(now, command)?;
+            }
+            Undo::Building {
+                building,
+                changes,
+                points,
+            } => {
+                self.put_in(building);
+                for (point, value) in points {
+                    self.points.follow_building(&point, value)?;
+                }
+                for change in changes.into_iter().rev() {
+                    self.points.list(now, change.reversed());
+                }
+            }
+        }
+        self.points.mark_as_undo(listed);
+        Ok(())
+    }
+
+    /// Replaces the building. Everything that is in both keeps its state, which is
+    /// found by id.
+    fn put_in(&mut self, building: Arc<Building>) {
+        if let Some(plant) = &self.plant {
+            let mut points = Points::default();
+            add_weather(&building, &mut points);
+            let outdoor = outdoor_temperature(&self.points);
+            self.plant = Some(plant.rebuilt(&building, outdoor, &mut points));
+            points.continue_from(mem::take(&mut self.points));
+            self.points = points;
+            self.controllers = mem::take(&mut self.controllers).rebuilt(&building);
+        }
+        self.building = building;
     }
 }
 

@@ -11,10 +11,11 @@ use std::time::Duration;
 use bsim_core::api::{Key, SUBPROTOCOL, Server, typescript};
 use bsim_core::clock::{Control, Mode, Speed};
 use bsim_core::equipment::library;
+use bsim_core::model::commands::Edit;
 use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{Access, Actuator, Kind, PointSpec, Points, SafePosition, Sensor};
-use bsim_core::simulation::{Request, Simulation};
+use bsim_core::simulation::{self, Request, Simulation};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode};
@@ -404,6 +405,48 @@ fn hand_and_auto_and_the_activity_list() {
     let changes = activity.as_array().expect("a list").iter();
     let changes: Vec<_> = changes.map(|it| it["change"].clone()).collect();
     assert_eq!(changes, ["hand", "write", "auto"]);
+}
+
+#[test]
+fn a_change_of_the_building_reaches_the_client() {
+    let core = Core::start(unit(), Mode::Paused);
+    let mut client = core.client();
+    client.state();
+    let send = |command| {
+        let answer = Box::new(|outcome| assert_eq!(outcome, Ok(())));
+        core.control.send(Request::Change(command, answer));
+    };
+    let id = |text: &str| Id::try_from(text.to_owned()).expect("a valid id");
+    let fan = "supply-fan-pressure";
+    send(simulation::Command::Edit(Edit::Resize {
+        equipment: id("ahu-1"),
+        sizes: [(id(fan), PointValue::Number(400.0))].into(),
+    }));
+    let is_changed = |state: &Value| state["activity"] != json!([]);
+    let state = client.state_where(is_changed);
+    let changes = state["model"].as_object().expect("changes of the model");
+    assert_eq!(changes.keys().collect::<Vec<_>>(), ["equipment"]);
+    assert_eq!(changes["equipment"][0]["sizes"][fan]["value"], 400.0);
+    let entry = |old: f64, new: f64| {
+        json!({
+            "time": "2026-01-12T00:00:00",
+            "who": "You",
+            "change": "size",
+            "equipment": "ahu-1",
+            "size": fan,
+            "old": old,
+            "new": new,
+        })
+    };
+    assert_eq!(state["activity"], json!([entry(286.0, 400.0)]));
+
+    send(simulation::Command::Undo);
+    let state = client.state_where(is_changed);
+    let mut undone = entry(400.0, 286.0);
+    undone["undo"] = true.into();
+    assert_eq!(state["activity"], json!([undone]));
+    let equipment = &state["model"]["equipment"];
+    assert_eq!(equipment[0]["sizes"][fan]["value"], 286.0);
 }
 
 #[test]

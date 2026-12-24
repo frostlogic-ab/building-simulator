@@ -55,6 +55,8 @@ pub struct Fan {
     speed: f64,
     /// Of the fan, its motor and the air that leaves it, in °C.
     temperature: f64,
+    /// The heat that came with new metal since the last step, in J.
+    brought: f64,
     last: Heat,
 }
 
@@ -76,6 +78,7 @@ struct Heat {
     electricity: f64,
     air_in: f64,
     air_out: f64,
+    brought: f64,
 }
 
 impl Fan {
@@ -98,6 +101,7 @@ impl Fan {
             size,
             speed: 0.0,
             temperature,
+            brought: 0.0,
             last: Heat::default(),
         }
     }
@@ -111,8 +115,20 @@ impl Fan {
     /// # Panics
     /// If a size is not above zero, or the efficiency is above 1.
     pub fn resize(&mut self, size: FanSize) {
-        check_fan(size);
-        self.size = size;
+        let mut fan = Self::new(size, self.temperature);
+        fan.replace(self);
+        *self = fan;
+    }
+
+    /// Takes the place of `old`, and continues with its speed and temperature.
+    ///
+    /// New metal brings heat, or takes it away. The next report counts that as
+    /// heat from outside the building.
+    pub fn replace(&mut self, old: &Self) {
+        self.speed = old.speed;
+        self.temperature = old.temperature;
+        self.last = old.last;
+        self.brought = old.brought + (self.stored() - old.stored());
     }
 
     /// As a share of full speed.
@@ -169,16 +185,24 @@ impl Fan {
             electricity,
             air_in: air * air_in,
             air_out: air * self.temperature,
+            brought: self.brought / STEP.as_secs_f64(),
         };
+        self.brought = 0.0;
         self.temperature
     }
 
     /// The heat in the last step. `name` is a name that no other part has.
     pub fn heat_report(&self, name: impl Into<String>) -> HeatReport {
-        HeatReport::new(name, self.heat_capacity() * self.temperature)
+        HeatReport::new(name, self.stored())
             .heat_in(Side::Outside, self.last.electricity)
+            .heat_in(Side::Outside, self.last.brought)
             .heat_in(Side::Part, self.last.air_in)
             .heat_out(Side::Part, self.last.air_out)
+    }
+
+    /// Counted from 0 °C, in J.
+    fn stored(&self) -> f64 {
+        self.heat_capacity() * self.temperature
     }
 
     /// J/K

@@ -122,6 +122,19 @@ impl AirHeat {
         }
     }
 
+    /// Continues from `old`, the air before a change of the building. The air in
+    /// each place that was there keeps its temperature.
+    pub fn continue_from(&mut self, old: &Self) {
+        for junction in &mut self.junctions {
+            if let Some(index) = old.find(&junction.place) {
+                let old = &old.junctions[index];
+                junction.temperature = old.temperature;
+                junction.arrived.clone_from(&old.arrived);
+                junction.left = old.left;
+            }
+        }
+    }
+
     /// The number of a place, for the functions below. `None` when no air can
     /// pass there.
     pub fn find(&self, place: &End) -> Option<usize> {

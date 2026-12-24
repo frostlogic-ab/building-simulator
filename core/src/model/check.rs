@@ -7,12 +7,21 @@ use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
 use super::room::{self, Faces, Room, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, OUTDOOR, Problem};
-use crate::equipment::Library;
+use crate::equipment::{self, Library};
 
 /// Rounding in sums of decimal numbers, in metres.
 const TOLERANCE_M: f64 = 1e-9;
 
-pub(super) fn check(building: &Building, library: &Library) -> Vec<Problem> {
+/// Adds everything that is wrong with `building` to `problems`.
+pub(super) fn check_all(building: &Building, problems: &mut Vec<Problem>) {
+    problems.extend(check(building, &building.types));
+    // Only a building without mistakes can be put together.
+    if problems.is_empty() {
+        problems.extend(equipment::problems_in(building));
+    }
+}
+
+fn check(building: &Building, library: &Library) -> Vec<Problem> {
     let mut problems = Vec::new();
     let settings = Building::setting_specs();
     check_values(

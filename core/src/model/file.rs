@@ -3,7 +3,6 @@
 //! The order of rooms, equipment and connections in the files is kept, and the
 //! same building always gives the same text, so Git shows only real changes.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -19,7 +18,7 @@ use super::equipment::Equipment;
 use super::room::Room;
 use super::values::Values;
 use super::{Building, Problem, check};
-use crate::equipment::{self, Library};
+use crate::equipment::Library;
 
 /// The version of the building format that this program reads and writes.
 pub const FORMAT_VERSION: u32 = 1;
@@ -116,7 +115,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         return Err(problems);
     };
 
-    let mut building = Building {
+    let building = Building {
         name: building.name,
         description: building.description,
         start: building.start,
@@ -127,26 +126,14 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         rooms: rooms.rooms,
         equipment: equipment.equipment,
         connections: connections.connections,
-        types: BTreeMap::new(),
+        types: library.clone(),
     };
-    problems.extend(check::check(&building, library));
-    // Only a building without mistakes can be put together.
-    if problems.is_empty() {
-        building.types = types_of(&building, library);
-        problems.extend(equipment::problems_in(&building));
-    }
+    check::check_all(&building, &mut problems);
     if problems.is_empty() {
         Ok(building)
     } else {
         Err(problems)
     }
-}
-
-/// The equipment types that the building uses.
-fn types_of(building: &Building, library: &Library) -> Library {
-    let used = building.equipment.iter().map(|it| &it.type_id);
-    used.filter_map(|id| Some((id.clone(), library.get(id)?.clone())))
-        .collect()
 }
 
 /// Writes the building to `folder`, which is created if needed. Other files in
