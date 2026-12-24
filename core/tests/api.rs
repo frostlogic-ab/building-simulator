@@ -1036,6 +1036,55 @@ fn a_client_changes_the_building_and_undoes_it() {
 }
 
 #[test]
+fn a_client_connects_a_radiator_to_what_is_offered_and_replaces_it() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let radiator = json!({
+        "id": "radiator-1",
+        "name": "Radiator",
+        "type": "radiator",
+        "room": "room-1",
+        "position": { "x_m": 6, "y_m": 0.1, "z_m": 0.15 },
+    });
+    let add = json!({ "type": "add", "equipment": radiator, "connections": [] });
+    assert_eq!(client.command(add), Ok(()));
+
+    let find = json!({ "type": "find-connection-points", "equipment": "radiator-1" });
+    let answer = client.ask(find);
+    assert_eq!(answer["type"], "connection-points");
+    let ports = answer["ports"].as_array().expect("the ports");
+    assert_eq!(ports.len(), 2, "{answer}");
+    assert_eq!(ports[0]["port"], "heating-supply");
+    assert_eq!(ports[0]["medium"], "water");
+    assert_eq!(ports[0]["connected_to"], json!([]));
+    let ends = ports.iter().map(|it| {
+        assert!(it["points"][0]["length_m"].as_f64() > Some(1.0), "{it}");
+        (it["port"].as_str().expect("an id"), &it["points"][0]["at"])
+    });
+    let ends: BTreeMap<_, _> = ends.collect();
+    let connect = json!({ "type": "connect-to", "equipment": "radiator-1", "ends": ends });
+    assert_eq!(client.command(connect), Ok(()));
+    let find = json!({ "type": "find-connection-points", "equipment": "radiator-1" });
+    let answer = client.ask(find);
+    assert_eq!(
+        answer["ports"][0]["connected_to"],
+        json!([ends["heating-supply"]])
+    );
+
+    let replace = json!({
+        "type": "replace",
+        "equipment": "radiator-1",
+        "with": "radiator",
+        "sizes": { "power": 3 },
+    });
+    assert_eq!(client.command(replace), Ok(()));
+    client.assert_refused(
+        json!({ "type": "find-connection-points", "equipment": "radiator-9" }),
+        "there is no equipment with the id",
+    );
+}
+
+#[test]
 fn several_actuators_go_in_hand_together_or_not_at_all() {
     let core = Core::serve(Simulation::start(building()), Mode::Paused);
     let mut client = core.client();

@@ -44,7 +44,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check a building folder and print its problems, or "ok"
+    /// Check a building folder and print its problems, or "ok" with a warning for everything
+    /// that is not connected
     Check {
         folder: PathBuf,
         /// Also check that the building can go on from this saved moment. After "ok" comes
@@ -358,9 +359,13 @@ fn check(folder: &Path, moment: Option<&Path>, library: &Library) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let open = building.unconnected();
     match start(building, moment) {
         Ok(clock) => {
             println!("ok");
+            for problem in open {
+                println!("warning: {problem}. The equipment does nothing until it is connected");
+            }
             for difference in clock
                 .simulated()
                 .differences()

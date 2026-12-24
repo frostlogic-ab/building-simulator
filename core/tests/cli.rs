@@ -34,6 +34,40 @@ fn check_prints_ok_for_a_valid_building() {
 }
 
 #[test]
+fn check_warns_about_equipment_that_is_not_connected() {
+    let one_room = concat!(env!("CARGO_MANIFEST_DIR"), "/../buildings/one-room");
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    for file in std::fs::read_dir(one_room).expect("the folder") {
+        let file = file.expect("a file");
+        if file.path().is_file() {
+            std::fs::copy(file.path(), folder.path().join(file.file_name())).expect("a copy");
+        }
+    }
+    std::fs::write(
+        folder.path().join("connections.json"),
+        r#"{ "connections": [] }"#,
+    )
+    .expect("a file");
+    let output = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+        .arg("check")
+        .arg(folder.path())
+        .output()
+        .expect("bsim-core should start");
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut lines = text.lines();
+    assert_eq!(lines.next(), Some("ok"));
+    // Six of the air handling unit, two of the heating water and two of the valve.
+    let warnings: Vec<_> = lines.collect();
+    assert_eq!(warnings.len(), 10, "{text}");
+    assert_eq!(
+        warnings[0],
+        "warning: connections.json: connections: nothing is connected to the port \
+         \"exhaust-air\" of \"ahu-1\". The equipment does nothing until it is connected"
+    );
+}
+
+#[test]
 fn check_says_whether_a_moment_can_be_opened() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../buildings/one-room");
     let file = tempfile::NamedTempFile::new().expect("a temporary file");

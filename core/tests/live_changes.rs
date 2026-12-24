@@ -1,14 +1,16 @@
-//! Changes of `buildings/one-room` while it runs, and undoing them.
+//! Changes of `buildings/one-room` and other buildings while they run, and undoing them.
 
 mod common;
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, STEP, steps_in};
-use bsim_core::equipment::library;
+use bsim_core::equipment::description::EquipmentType;
+use bsim_core::equipment::{Library, library};
 use bsim_core::model::commands::{BuildingChange, Edit};
 use bsim_core::model::connection::{Connection, End, Medium};
 use bsim_core::model::equipment::Equipment;
@@ -42,8 +44,12 @@ fn point(text: &str) -> PointId {
 }
 
 fn one_room() -> Building {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/one-room");
-    file::load(&folder, &library()).expect("one-room should be valid")
+    load("buildings/one-room", &library())
+}
+
+fn load(folder: &str, library: &Library) -> Building {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    file::load(&root.join(folder), library).unwrap_or_else(|wrong| panic!("{wrong:#?}"))
 }
 
 // The changes.
@@ -78,6 +84,45 @@ fn add(equipment: Equipment) -> Command {
     Command::Edit(Edit::Add {
         equipment,
         connections: vec![],
+    })
+}
+
+/// `radiator-1` as it comes from the library, on the outside wall. It is not connected.
+fn radiator() -> Equipment {
+    let radiator = json!({
+        "id": "radiator-1",
+        "name": "Radiator",
+        "type": "radiator",
+        "room": "room-1",
+        "position": { "x_m": 6, "y_m": 0.1, "z_m": 0.15 },
+    });
+    serde_json::from_value(radiator).expect("equipment")
+}
+
+/// Connects ports of `radiator-1`, such as `heating-supply`, to those of others.
+fn connect_radiator(ends: &[(&str, (&str, &str))]) -> Command {
+    let ends = ends.iter().map(|(from, (to, port))| {
+        let end = End {
+            id: id(to),
+            port: id(port),
+        };
+        (id(from), end)
+    });
+    Command::Edit(Edit::ConnectTo {
+        equipment: id("radiator-1"),
+        ends: ends.collect(),
+    })
+}
+
+const TO_SUPPLY: (&str, (&str, &str)) = ("heating-supply", ("shut-off-valve-1", "outlet"));
+const TO_RETURN: (&str, (&str, &str)) = ("heating-return", ("heat-source-1", "return"));
+
+fn replace(equipment: &str, with: &str, sizes: &[(&str, f64)]) -> Command {
+    let sizes = sizes.iter();
+    Command::Edit(Edit::Replace {
+        equipment: id(equipment),
+        type_id: id(with),
+        sizes: sizes.map(|(it, to)| (id(it), Value::Number(*to))).collect(),
     })
 }
 
@@ -163,7 +208,11 @@ struct Run {
 impl Run {
     /// After `time` at work.
     fn after(time: Duration) -> Self {
-        let clock = Simulation::start(one_room());
+        Self::of(one_room(), time)
+    }
+
+    fn of(building: Building, time: Duration) -> Self {
+        let clock = Simulation::start(building);
         clock.control().set_mode(Mode::Batch);
         let mut run = Self { clock };
         run.run(time);
@@ -848,10 +897,311 @@ fn a_change_to_the_same_value_is_accepted_and_not_listed() {
     run.assert_refused(Command::Undo, "there is nothing to undo");
 }
 
+// Equipment that is not connected, and connecting it.
+
+/// It is there, with its points. Everything else has exactly the values that it has without
+/// it, also when one of its two pipes is laid.
+#[test]
+fn equipment_that_is_not_connected_does_nothing() {
+    let mut without = Run::after(HOUR);
+    let mut with = Run::after(HOUR);
+    let valve = Equipment {
+        id: id("shut-off-valve-2"),
+        ..one_room().equipment()[3].clone()
+    };
+    with.change([add(radiator()), add(valve)]);
+    without.run(STEP);
+    let assert_same = |with: &Run, without: &Run| {
+        let all = with.all_values();
+        for (id, values) in without.all_values() {
+            assert_eq!(all[&id], values, "{id}");
+        }
+        let new = all.keys().filter(|id| !without.has(id));
+        assert_eq!(
+            new.collect::<Vec<_>>(),
+            ["radiator-1/heating-valve", "shut-off-valve-2/open"]
+        );
+        let passing = |run: &Run| {
+            let all = run.clock.simulated().water_passing();
+            all.map(|(id, it)| (id.to_string(), it.flow, it.start, it.end))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(passing(with), passing(without));
+    };
+    assert_same(&with, &without);
+    let open: Vec<_> = with.building().unconnected();
+    let open: Vec<_> = open.iter().map(|it| it.message.as_str()).collect();
+    assert_eq!(
+        open,
+        [
+            "nothing is connected to the port \"heating-return\" of \"radiator-1\"",
+            "nothing is connected to the port \"heating-supply\" of \"radiator-1\"",
+            "nothing is connected to the port \"inlet\" of \"shut-off-valve-2\"",
+            "nothing is connected to the port \"outlet\" of \"shut-off-valve-2\"",
+        ]
+    );
+
+    with.change([
+        connect_radiator(&[TO_SUPPLY]),
+        Command::SetHand {
+            point: point("radiator-1/heating-valve"),
+            value: Value::Number(100.0),
+        },
+    ]);
+    without.run(STEP);
+    with.run(HOUR);
+    without.run(HOUR);
+    assert_same(&with, &without);
+    assert_balance(&mut with.clock, HOUR);
+}
+
+/// What is connected only to equipment that waits does nothing either. When the last pipe is
+/// laid, all of it works.
+#[test]
+fn equipment_works_as_soon_as_all_of_it_is_connected() {
+    let mut run = Run::after(HOUR);
+    let valve = Equipment {
+        id: id("shut-off-valve-2"),
+        ..one_room().equipment()[3].clone()
+    };
+    let flow = |run: &Run| {
+        let mut all = run.clock.simulated().water_passing();
+        let it = all.find(|(id, _)| id.to_string() == "radiator-1-heating-supply-pipe");
+        it.map(|(_, it)| it.flow)
+    };
+    let open = Command::SetHand {
+        point: point("radiator-1/heating-valve"),
+        value: Value::Number(100.0),
+    };
+    let to_valve = ("heating-supply", ("shut-off-valve-2", "outlet"));
+    run.change([
+        add(radiator()),
+        add(valve),
+        connect_radiator(&[to_valve, TO_RETURN]),
+        open,
+    ]);
+    run.run(HOUR);
+    assert_eq!(flow(&run), None);
+
+    let room = run.true_value(ROOM);
+    let mut ends = BTreeMap::new();
+    let supply = End {
+        id: id("heat-source-1"),
+        port: id("supply"),
+    };
+    ends.insert(id("inlet"), supply);
+    run.change([Command::Edit(Edit::ConnectTo {
+        equipment: id("shut-off-valve-2"),
+        ends,
+    })]);
+    run.run(HOUR);
+    assert!(flow(&run).expect("the pipe") > 0.005, "{:?}", flow(&run));
+    assert!(run.true_value(ROOM) > room + 0.5);
+    assert_balance(&mut run.clock, HOUR);
+}
+
+#[test]
+fn a_radiator_is_connected_somewhere_else_and_back() {
+    let mut run = Run::after(MINUTE);
+    run.change([add(radiator()), connect_radiator(&[TO_SUPPLY, TO_RETURN])]);
+    let connected = run.building().clone();
+    let straight = ("heating-supply", ("heat-source-1", "supply"));
+    run.change([connect_radiator(&[straight])]);
+    let supply = |building: &Building| {
+        let all = building.connections().iter();
+        let mut all = all.filter(|it| it.to.id.as_str() == "radiator-1");
+        let it = all.next().expect("a pipe").clone();
+        assert_eq!(all.next(), None);
+        it
+    };
+    let from = supply(run.building()).from;
+    assert_eq!(from.id, id("heat-source-1"));
+
+    // To what it is connected to already is no change.
+    let listed = run.activity().len();
+    run.change([connect_radiator(&[straight])]);
+    assert_eq!(run.activity().len(), listed);
+
+    run.change([Command::Undo]);
+    assert_eq!(*run.building(), connected);
+    // Both pipes were laid in one change, so they go in one.
+    run.change([Command::Undo]);
+    assert!(
+        !run.building()
+            .is_connected(run.building().equipment().last().expect("it"))
+    );
+    run.change([Command::Undo]);
+    assert_eq!(*run.building(), one_room());
+}
+
+#[test]
+fn a_connection_that_does_not_fit_is_refused() {
+    let mut run = Run::after(MINUTE);
+    run.change([add(radiator())]);
+    for (port, to, reason) in [
+        (
+            "heating-supply",
+            ("radiator-9", "heating-supply"),
+            "there is no room or equipment with the id \"radiator-9\"",
+        ),
+        (
+            "heating-supply",
+            ("radiator-1", "heating-return"),
+            "\"radiator-1\" cannot be connected to itself",
+        ),
+        (
+            "inlet",
+            ("heat-source-1", "supply"),
+            "\"radiator-1\" has no port \"inlet\"",
+        ),
+    ] {
+        run.assert_refused(connect_radiator(&[(port, to)]), reason);
+    }
+    let answer = run.send(connect_radiator(&[("heating-supply", ("room-1", "air"))]));
+    run.run(STEP);
+    assert!(answer.recv().expect("an answer").is_err());
+}
+
+// Replacing equipment.
+
+/// Every temperature of the building: of the rooms with their surfaces, of the water in the
+/// pipes, and what the sensors are in.
+fn temperatures(run: &Run) -> BTreeMap<String, f64> {
+    let simulation = run.clock.simulated();
+    let water = simulation.water_passing().flat_map(|(id, it)| {
+        [("start", it.start), ("end", it.end)].map(|(end, at)| (format!("{id} {end}"), at))
+    });
+    let rooms = simulation
+        .rooms()
+        .map(|it| (it.id.to_string(), it.temperature));
+    water.chain(rooms).collect()
+}
+
+/// The same office is run twice, and in one of them a radiator is replaced. In that step, the
+/// new one gives 1 kW more at most, which is 0.5 kJ. That warms the air of its large room by less
+/// than 0.001 K, and no other temperature may differ more than that.
+#[test]
+fn a_radiator_twice_as_large_leaves_all_other_temperatures_as_they_are() {
+    const LIMIT: f64 = 0.001;
+    const OWN_WATER: &str = "radiator-2/radiator/water end";
+    let office = load("templates/office", &library());
+    let mut run = Run::of(office.clone(), 2 * HOUR);
+    let mut without = Run::of(office.clone(), 2 * HOUR);
+    run.change([replace("radiator-2", "radiator", &[("power", 2.0)])]);
+    without.run(STEP);
+    let (now, old) = (temperatures(&run), temperatures(&without));
+    assert!(old.len() > 100, "{} temperatures", old.len());
+    assert!(now.keys().eq(old.keys()));
+    for (id, old) in &old {
+        assert_within(id, now[id], *old, LIMIT);
+    }
+    // It has kept its pipes, its place and what else it had.
+    let is_it = |it: &&Equipment| it.id.as_str() == "radiator-2";
+    let mut expected = office.equipment().iter().find(is_it).expect("it").clone();
+    expected.sizes.get_mut("power").expect("a size").value = Value::Number(2.0);
+    expected.sizes.get_mut("power").expect("a size").source = None;
+    let new = run.building().equipment().iter().find(is_it);
+    assert_eq!(new, Some(&expected));
+    assert_eq!(run.building().connections(), office.connections());
+
+    // It is at work: it takes more heat from the same water.
+    run.run(10 * MINUTE);
+    without.run(10 * MINUTE);
+    let (now, old) = (temperatures(&run), temperatures(&without));
+    assert!(now[OWN_WATER] < old[OWN_WATER] - 0.1, "{}", now[OWN_WATER]);
+}
+
+/// Another type has other sizes, and here also another id for one of its ports.
+#[test]
+fn another_type_takes_the_place_and_the_pipes() {
+    let mut library = library();
+    let other = |change: fn(&mut EquipmentType)| {
+        let mut other = EquipmentType::clone(&library["radiator"]);
+        change(&mut other);
+        Arc::new(other)
+    };
+    let convector = other(|it| {
+        it.name = "Convector".to_owned();
+        it.connections[1].id = id("return");
+        it.body[1].paths.get_mut("water").expect("a way").to = id("return");
+        it.look.above_floor_m = 0.25;
+        it.defaults.sizes.get_mut("power").expect("a size").value = Value::Number(3.0);
+    });
+    let with_cooling = other(|it| {
+        let mut extra = it.connections[0].clone();
+        extra.id = id("cooling-supply");
+        extra.line = Some(id("cooling-supply"));
+        it.connections.push(extra);
+    });
+    library.insert(id("convector"), convector);
+    library.insert(id("cooled"), with_cooling);
+    let building = load("buildings/radiator-room", &library);
+    let mut run = Run::of(building.clone(), MINUTE);
+    // What was asked of a point stays, when the new type has that point too.
+    run.change([Command::SetHand {
+        point: point("radiator-1/heating-valve"),
+        value: Value::Number(100.0),
+    }]);
+    run.run(HOUR);
+    let heat = |run: &Run| {
+        let all = temperatures(run);
+        all["heating-return-pipe start"]
+    };
+    assert!(heat(&run) > 30.0, "{} °C", heat(&run));
+    run.change([replace("radiator-1", "convector", &[])]);
+    let new = run.building().equipment()[1].clone();
+    assert_eq!(new.type_id, id("convector"));
+    assert_eq!(new.name, "Radiator");
+    assert_eq!(new.sizes["power"].value, Value::Number(3.0));
+    assert!((new.position.z_m - 0.25).abs() < 1e-9);
+    assert!(run.building().unconnected().is_empty());
+    let pipe = &run.building().connections()[1];
+    assert_eq!(pipe.id, id("heating-return-pipe"));
+    assert_eq!(pipe.from.port, id("return"));
+    run.run(HOUR);
+    assert!(heat(&run) > 30.0, "{} °C", heat(&run));
+    assert_balance(&mut run.clock, HOUR);
+    let replaced = BuildingChange::Replaced {
+        equipment: id("radiator-1"),
+        old: id("radiator"),
+        new: id("convector"),
+    };
+    assert_eq!(run.building_changes(), [(replaced, false)]);
+    assert_eq!(run.commanded("radiator-1/heating-valve"), 100.0);
+
+    // One that needs more than there is waits until that is connected.
+    run.change([replace("radiator-1", "cooled", &[])]);
+    let open = run.building().unconnected();
+    assert_eq!(open.len(), 1, "{open:?}");
+    assert!(open[0].message.contains("cooling-supply"), "{}", open[0]);
+    run.run(MINUTE);
+    run.change([Command::Undo, Command::Undo]);
+    assert_eq!(*run.building(), building);
+    run.run(HOUR);
+    assert!(heat(&run) > 30.0, "{} °C", heat(&run));
+}
+
+#[test]
+fn a_replacement_that_is_not_there_or_does_not_fit_is_refused() {
+    let mut run = Run::after(MINUTE);
+    run.assert_refused(
+        replace("ahu-1", "ahu-9", &[]),
+        "there is no equipment type with the id \"ahu-9\"",
+    );
+    run.assert_refused(
+        replace("ahu-9", "ahu", &[]),
+        "there is no equipment with the id \"ahu-9\"",
+    );
+    run.assert_refused(
+        replace("ahu-1", "ahu", &[(SUPPLY_FAN, 5000.0)]),
+        "the size \"supply-fan-pressure\": 5000 Pa is outside the range 20 to 3000 Pa",
+    );
+}
+
 // Refused commands.
 
 #[test]
-fn a_command_that_leaves_an_open_connection_is_refused() {
+fn a_command_that_cuts_off_equipment_in_use_is_refused() {
     let mut run = Run::after(MINUTE);
     run.assert_refused(
         disconnect("supply-air-duct"),
@@ -862,13 +1212,14 @@ fn a_command_that_leaves_an_open_connection_is_refused() {
         "nothing is connected to the port \"heating-supply\" of \"ahu-1\"; \
          nothing is connected to the port \"supply\" of \"heat-source-1\"",
     );
-    let mut valve = one_room().equipment()[3].clone();
-    valve.id = id("shut-off-valve-2");
+    run.change([add(radiator()), connect_radiator(&[TO_SUPPLY, TO_RETURN])]);
     run.assert_refused(
-        add(valve),
-        "nothing is connected to the port \"inlet\" of \"shut-off-valve-2\"; \
-         nothing is connected to the port \"outlet\" of \"shut-off-valve-2\"",
+        disconnect("radiator-1-heating-supply-pipe"),
+        "nothing is connected to the port \"heating-supply\" of \"radiator-1\"",
     );
+    // It can go as a whole, with its pipes.
+    run.change([remove("radiator-1")]);
+    assert_eq!(*run.building(), one_room());
 }
 
 #[test]

@@ -179,6 +179,27 @@ enum Feels {
     OutdoorHumidity,
     WindSpeed,
     Sun,
+    /// What there is in equipment that is not connected, which is always the same.
+    Nothing(f64),
+}
+
+/// What a sensor feels inside equipment that is not connected. `None` when it measures
+/// something outside the equipment, which is there all the same.
+fn nothing_of(sensor: &Sensor) -> Option<f64> {
+    match &sensor.measures {
+        Measures::Temperature { .. } => Some(START_TEMPERATURE),
+        Measures::RefrigerantPressure { .. }
+        | Measures::AirFlow { .. }
+        | Measures::WaterFlow { .. }
+        | Measures::PressureDrop { .. }
+        | Measures::Power { .. } => Some(0.0),
+        Measures::RoomTemperature
+        | Measures::RoomCo2
+        | Measures::OutdoorTemperature
+        | Measures::OutdoorHumidity
+        | Measures::WindSpeed
+        | Measures::Sun => None,
+    }
 }
 
 /// A part of a piece of equipment with what it became.
@@ -209,8 +230,10 @@ pub fn impossible_parts(building: &Building) -> Vec<Problem> {
             }
         }
     }
+    let joined = building.at_work();
+    parts.retain(|it| joined.equipment().iter().any(|at| at.id == it.id.equipment));
     if problems.is_empty()
-        && let Err(impossible) = refrigeration_of(building, &parts)
+        && let Err(impossible) = refrigeration_of(&joined, &parts)
     {
         for it in impossible {
             let BranchId::Inside {
@@ -446,23 +469,25 @@ impl Plant {
         weather: &Weather,
         points: &mut Points,
     ) -> Self {
-        let parts = parts_in(building);
+        // Equipment that is not connected has its points, but no parts that do anything.
+        let joined = building.at_work();
+        let parts = parts_in(&joined);
         let mut air = network_of(&parts);
-        air.connect(building);
+        air.connect(&joined);
         if let Some(before) = before {
             air.continue_from(&before.air);
         }
         let mut water = water_of(&parts);
-        water.connect(building);
+        water.connect(&joined);
         if let Some(before) = before {
             water.continue_from(&before.water);
         }
-        let refrigeration = refrigeration_of(building, &parts);
+        let refrigeration = refrigeration_of(&joined, &parts);
         let mut refrigeration = refrigeration.unwrap_or_else(|_| unreachable!("checked"));
         if let Some(before) = before {
             refrigeration.continue_from(&before.refrigeration);
         }
-        let warm_water = warm_water_in(building, &parts);
+        let warm_water = warm_water_in(&joined, &parts);
 
         let mut lists = Lists::default();
         let mut moved = Vec::new();
@@ -593,15 +618,26 @@ impl Plant {
             weather: *weather,
         };
         plant.feel_the_rooms();
-        plant.add_points(building, &moved, points);
+        plant.add_points(building, &joined, &moved, points);
         plant
     }
 
-    fn add_points(&mut self, building: &Building, moved: &[(PartId, InBody)], points: &mut Points) {
+    /// `joined` is the part of the `building` that is at work.
+    fn add_points(
+        &mut self,
+        building: &Building,
+        joined: &Building,
+        moved: &[(PartId, InBody)],
+        points: &mut Points,
+    ) {
         for equipment in building.equipment() {
             let equipment_type = building.type_of(equipment);
+            let is_at_work = joined.equipment().iter().any(|it| it.id == equipment.id);
             let point = |id: &Id| PointId::new(equipment.id.clone(), id.clone());
-            let feels = |sensor: &Sensor| self.feels(building, equipment, sensor);
+            let feels = |sensor: &Sensor| match nothing_of(sensor) {
+                Some(nothing) if !is_at_work => Feels::Nothing(nothing),
+                _ => self.feels(building, equipment, sensor),
+            };
             points::add(
                 equipment,
                 equipment_type,
@@ -612,7 +648,8 @@ impl Plant {
             let sensors: Vec<_> = sensors.map(|it| (point(&it.id), feels(it))).collect();
             self.sensors.extend(sensors);
             for actuator in &equipment_type.actuators {
-                let moves = actuator.moves.iter().map(|part| {
+                // Its motors move, but nothing follows them.
+                let moves = actuator.moves.iter().filter(|_| is_at_work).map(|part| {
                     let id = PartId {
                         equipment: equipment.id.clone(),
                         part: part.clone(),
@@ -715,6 +752,7 @@ impl Plant {
             Feels::OutdoorHumidity => Some(self.weather.humidity),
             Feels::WindSpeed => Some(self.weather.wind_speed),
             Feels::Sun => Some(self.weather.global_sun),
+            Feels::Nothing(value) => Some(*value),
         }
     }
 

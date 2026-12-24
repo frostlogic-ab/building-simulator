@@ -15,9 +15,10 @@ use serde_json::value::RawValue;
 use crate::clock::{Mode, Speed};
 use crate::equipment::description::Timing;
 use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
-use crate::model::connection::Connection;
+use crate::model::connection::{Connection, Direction, End, Medium};
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
+use crate::model::joining;
 use crate::model::room::{Position, Room, Stairs};
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
@@ -104,15 +105,25 @@ pub enum Command {
         setting: Id,
         value: Value,
     },
-    /// Takes equipment from the library, with the connections that it needs. It gets
-    /// the defaults of its type for the sizes and settings that it lacks.
+    /// Takes equipment from the library, with its connections. It gets the defaults of its
+    /// type for the sizes and settings that it lacks. It does nothing until everything that
+    /// it needs is connected, for example with `connect-to`.
     Add {
         equipment: Box<Equipment>,
         connections: Vec<Connection>,
     },
-    /// Puts equipment in another place. It keeps its connections and its state. Like
-    /// equipment that is added, it is refused where it would stand in a wall or outside
-    /// its room.
+    /// Puts another size or type in the place of equipment. It keeps the id, the name, the
+    /// connections that fit and what else is the same in both.
+    Replace {
+        equipment: Id,
+        /// The id of a type in the library.
+        with: Id,
+        /// Those that are not here stay as they are, or get the default of another type.
+        sizes: BTreeMap<Id, Value>,
+    },
+    /// Puts equipment in another place. It keeps its connections and its state, and its
+    /// pipes and ducts are laid again. Like equipment that is added, it is refused where it
+    /// would stand in a wall or outside its room.
     Move {
         equipment: Id,
         /// The id of the room it then stands in. Without one it stands outside the
@@ -131,6 +142,17 @@ pub enum Command {
     },
     Disconnect {
         connection: Id,
+    },
+    /// Connects ports of equipment, by their ids, and lays the pipes and ducts. This takes
+    /// the place of what was connected to them.
+    ConnectTo {
+        equipment: Id,
+        ends: BTreeMap<Id, End>,
+    },
+    /// Asks what each port of a piece of equipment can be connected to. The answer is
+    /// `connection-points`.
+    FindConnectionPoints {
+        equipment: Id,
     },
     /// Takes back your last change that is not taken back yet. It is refused when there
     /// is none, which `can_undo` in the state says.
@@ -253,6 +275,8 @@ pub enum ServerMessage {
     Refused { id: u32, reason: String },
     /// The file that the command with this id asked for.
     AddressFile { id: u32, text: String },
+    /// What the command with this id asked for: every port that must be connected, or can be.
+    ConnectionPoints { id: u32, ports: Vec<PortPoints> },
     /// The recordings that the command with this id asked for, the newest first.
     Recordings {
         id: u32,
@@ -270,6 +294,46 @@ pub enum ServerMessage {
         #[schemars(with = "Vec<Sample>")]
         samples: Vec<Json>,
     },
+}
+
+/// A port of a piece of equipment, with everything that it can be connected to.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct PortPoints {
+    pub port: Id,
+    pub medium: Medium,
+    pub direction: Direction,
+    /// Whether the equipment does nothing until this is connected.
+    pub required: bool,
+    /// What it is connected to now.
+    pub connected_to: Vec<End>,
+    /// What suits it, the best first: that is the nearest one on the same line of the
+    /// building.
+    pub points: Vec<ConnectionPoint>,
+}
+
+/// A place where a port can be connected.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct ConnectionPoint {
+    pub at: End,
+    /// Of the pipe or the duct to there, in metres.
+    pub length_m: f64,
+}
+
+impl From<joining::PortPoints> for PortPoints {
+    fn from(it: joining::PortPoints) -> Self {
+        let points = it.points.into_iter().map(|it| ConnectionPoint {
+            at: it.at,
+            length_m: it.length_m,
+        });
+        Self {
+            port: it.port,
+            medium: it.medium,
+            direction: it.direction,
+            required: it.required,
+            connected_to: it.connected_to,
+            points: points.collect(),
+        }
+    }
 }
 
 /// The building, and the points of its devices.

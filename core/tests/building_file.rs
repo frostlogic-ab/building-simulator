@@ -271,16 +271,21 @@ fn route_of_one_place() {
     );
 }
 
+/// It can wait for its connections, so the building is not broken.
 #[test]
 fn open_connection() {
-    assert_problem(
-        "connections.json",
-        |json| {
-            // The exhaust air duct.
-            json["connections"].as_array_mut().unwrap().remove(3);
-        },
-        "connections",
-        "nothing is connected to the port \"exhaust-air\" of \"ahu-1\"",
+    let folder = changed("connections.json", |json| {
+        // The exhaust air duct.
+        json["connections"].as_array_mut().unwrap().remove(3);
+    });
+    let building = load(folder.path(), &library()).expect("the building is valid");
+    let open = building.unconnected();
+    let open: Vec<_> = open.iter().map(Problem::to_string).collect();
+    assert_eq!(
+        open,
+        [
+            "connections.json: connections: nothing is connected to the port \"exhaust-air\" of \"ahu-1\""
+        ]
     );
 }
 

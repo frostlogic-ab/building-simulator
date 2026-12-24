@@ -374,14 +374,12 @@ fn check_connections(building: &Building, library: &Library, problems: &mut Vec<
         places.entry(equipment.id.as_str()).or_insert(ports);
     }
 
-    let mut connected = BTreeSet::new();
     for (index, connection) in building.connections.iter().enumerate() {
         let path = format!("connections[{index}]");
         for (field, end, refused) in [
             ("from", &connection.from, Direction::In),
             ("to", &connection.to, Direction::Out),
         ] {
-            connected.insert((end.id.as_str(), end.port.as_str()));
             problems.extend(
                 check_end(connection, end, refused, &places).map(|(part, text)| {
                     Problem::new(CONNECTIONS, format!("{path}.{field}{part}"), text)
@@ -403,21 +401,6 @@ fn check_connections(building: &Building, library: &Library, problems: &mut Vec<
             Missing::Refused,
             problems,
         );
-    }
-
-    for (place, ports) in &places {
-        for port in ports.iter().flatten().filter(|port| port.required) {
-            if !connected.contains(&(*place, port.id.as_str())) {
-                problems.push(Problem::new(
-                    CONNECTIONS,
-                    "connections",
-                    format!(
-                        "nothing is connected to the port \"{}\" of \"{place}\"",
-                        port.id
-                    ),
-                ));
-            }
-        }
     }
 }
 

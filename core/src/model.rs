@@ -12,11 +12,13 @@ pub mod construction;
 pub mod equipment;
 pub mod file;
 mod id;
+pub mod joining;
 mod location;
 pub mod moment;
 pub mod occupancy;
 mod problem;
 pub mod room;
+pub mod routing;
 pub mod values;
 pub mod weather;
 
