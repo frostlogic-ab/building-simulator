@@ -9,6 +9,7 @@ pub mod heat_source;
 pub mod heater;
 pub mod media;
 pub mod network;
+pub mod refrigerant;
 pub mod room;
 pub mod valve;
 pub mod water_network;

@@ -19,6 +19,7 @@ use crate::model::equipment::Equipment;
 use crate::model::room::Room;
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::{Building, Id};
+use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
 use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
 
 /// What a client sends: one command.
@@ -172,9 +173,83 @@ pub struct State {
     /// The points with a value that changed, each with all its values. The first
     /// state has every point.
     pub points: BTreeMap<PointId, PointValues>,
+    /// All refrigerant circuits, if anything in them changed. It is left out when
+    /// nothing did, and when there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refrigerant_circuits: Option<Vec<RefrigerantCircuit>>,
     /// What was added to the activity list, the oldest first. The first state has
     /// the whole list.
     pub activity: Vec<ActivityEntry>,
+}
+
+/// What is true in a refrigerant circuit, for the diagram and the 3D view. The network
+/// sees only what sensors measure.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct RefrigerantCircuit {
+    /// The name of the refrigerant, for example `Propane`.
+    pub refrigerant: String,
+    /// Its number in the standard ISO 817, for example `R290`.
+    pub designation: String,
+    /// Where parts meet, and then the places inside parts.
+    pub places: Vec<RefrigerantPlace>,
+    /// Through each part and each pipe.
+    pub flows: Vec<RefrigerantFlow>,
+}
+
+/// The refrigerant in one place.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct RefrigerantPlace {
+    pub at: RefrigerantAt,
+    /// kPa, counted from vacuum.
+    pub pressure: f64,
+    /// kJ/kg.
+    pub enthalpy: f64,
+    /// °C.
+    pub temperature: f64,
+    pub phase: RefrigerantPhase,
+    /// The share of the mass that is gas, from 0 to 1.
+    pub gas_share: f64,
+}
+
+/// Where that is.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum RefrigerantAt {
+    /// Where parts meet: a connection of the equipment, or a place between its parts.
+    Between { equipment: Id, place: Id },
+    /// In an evaporator, a condenser or a receiver.
+    Inside {
+        equipment: Id,
+        part: Id,
+        /// Counted from 0 in the normal direction of the refrigerant.
+        section: usize,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RefrigerantPhase {
+    Liquid,
+    /// Boiling or condensing.
+    Mixture,
+    Gas,
+    /// Above the critical pressure, where liquid and gas are one.
+    Supercritical,
+}
+
+/// The refrigerant that passes a part or a pipe.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct RefrigerantFlow {
+    pub through: RefrigerantThrough,
+    /// g/s in the normal direction. Below zero, it goes the other way.
+    pub flow: f64,
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum RefrigerantThrough {
+    Pipe { connection: Id },
+    Part { equipment: Id, part: Id },
 }
 
 /// A program of your own that is the controller of a piece of equipment.
@@ -270,6 +345,58 @@ impl Model {
             equipment: changed(&self.equipment, &old.equipment),
             connections: changed(&self.connections, &old.connections),
             points: changed(&self.points, &old.points),
+        }
+    }
+}
+
+impl RefrigerantCircuit {
+    pub fn new(circuit: &Circuit) -> Self {
+        let places = circuit.states().map(|(place, state)| RefrigerantPlace {
+            at: match place.clone() {
+                Place::Between(end) => RefrigerantAt::Between {
+                    equipment: end.id,
+                    place: end.port,
+                },
+                Place::Inside(id, section) => match id.into() {
+                    RefrigerantThrough::Part { equipment, part } => RefrigerantAt::Inside {
+                        equipment,
+                        part,
+                        section,
+                    },
+                    RefrigerantThrough::Pipe { .. } => unreachable!("a pipe has no inside"),
+                },
+            },
+            pressure: state.pressure / 1000.0,
+            enthalpy: state.enthalpy / 1000.0,
+            temperature: state.temperature,
+            phase: match state.phase {
+                Phase::Liquid => RefrigerantPhase::Liquid,
+                Phase::Mixture => RefrigerantPhase::Mixture,
+                Phase::Gas => RefrigerantPhase::Gas,
+                Phase::Supercritical => RefrigerantPhase::Supercritical,
+            },
+            gas_share: state.gas_share,
+        });
+        let flows = circuit.branches().iter().map(|it| RefrigerantFlow {
+            through: it.id.clone().into(),
+            flow: circuit.flow(&it.id).unwrap_or_default() * 1000.0,
+        });
+        Self {
+            refrigerant: circuit.refrigerant().name().to_owned(),
+            designation: circuit.refrigerant().designation().to_owned(),
+            places: places.collect(),
+            flows: flows.collect(),
+        }
+    }
+}
+
+impl From<BranchId> for RefrigerantThrough {
+    fn from(id: BranchId) -> Self {
+        match id {
+            BranchId::Connection(connection) => Self::Pipe { connection },
+            BranchId::Inside {
+                equipment, part, ..
+            } => Self::Part { equipment, part },
         }
     }
 }
