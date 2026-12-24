@@ -377,3 +377,40 @@ fn alarms_with_a_mistake_say_where_it_is() {
         assert!(problem.text.contains(expected), "{problem}");
     }
 }
+
+// Compared with another point.
+
+#[tokio::test]
+async fn a_number_can_be_too_far_from_another_one() {
+    const WATER: u16 = 0;
+    const SETPOINT: u16 = 0;
+    let device = TestDevice::start(&[(WATER, 420)], &[(SETPOINT, 450)]);
+    let points = vec![
+        number("water", "input", WATER, 0.1, "°C"),
+        number("setpoint", "holding", SETPOINT, 0.1, "°C"),
+    ];
+    let folder = project(0.7, &[("substation", device.address, points)]);
+    let cold = json!({
+        "id": "cold", "text": "The water is too cold", "priority": "high",
+        "point": "substation/water", "compared_to": "substation/setpoint",
+        "below": -8, "delay_s": 0,
+    });
+    write(folder.path(), "alarms.json", &alarms(&[cold], &[]));
+    let project = Project::load(folder.path()).expect("a project");
+    let mut poller = Poller::new(&project, SystemTime::UNIX_EPOCH);
+    let mut list = Alarms::new(&project);
+    for (water, setpoint, is_alarm) in [
+        (420, 450, false),
+        (360, 450, true),
+        // The same water is right on a milder day.
+        (360, 380, false),
+    ] {
+        device.set_input(WATER, water);
+        device.set(SETPOINT, setpoint);
+        let now = poller.next();
+        poller.poll(now).await;
+        list.update(poller.points(), now);
+        let is_active = list.list().iter().any(|it| it.state == State::Active);
+        assert_eq!(is_active, is_alarm, "{water} for {setpoint}");
+    }
+}

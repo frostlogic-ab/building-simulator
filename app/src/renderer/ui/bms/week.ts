@@ -1,4 +1,4 @@
-import type { Hours, Schedule } from '../../../shared/bms-api'
+import type { Hours, Rooms, Schedule } from '../../../shared/bms-api'
 import { formatNumber } from '../format'
 
 export const DAYS = [
@@ -123,13 +123,27 @@ export function withDayChanged(schedule: Schedule, day: Day, before?: Hours): Sc
   return old ? others : { ...others, [day]: before ?? toHours(usualHours(schedule) ?? USUAL) }
 }
 
-/** When the unit starts, in words. Days that differ from the others are named. */
-export function leadInWords(schedule: Schedule): string {
+/**
+ * When the unit starts, in words. Days that differ from the others are named. With `rooms`, the
+ * radiators warm them, and the unit only gives them fresh air.
+ */
+export function leadInWords(schedule: Schedule, rooms?: Rooms): string {
   const usual = usualHours(schedule)
   if (!usual) return 'The building is closed all week, and the unit stays stopped.'
-  const before = (hours: DayHours) => `${formatNumber(leadOf(hours), 1).replace('.0', '')} h before`
+  const inHours = (time: number) => `${formatNumber(time, 1).replace('.0', '')} h before`
+  const before = (hours: DayHours) => inHours(leadOf(hours))
   const others = openDays(schedule).filter(([, hours]) => leadOf(hours) !== leadOf(usual))
   const exceptions = others.map(([day, hours]) => `, and ${before(hours)} on ${nameOfDay(day)}`)
+  if (rooms) {
+    const isEarly = leadOf(usual) > 0 || others.length > 0
+    return [
+      isEarly
+        ? `Ventilation starts ${before(usual)} people come${exceptions.join('')}.`
+        : 'Ventilation runs in working hours.',
+      'At night the rooms may cool by the amount you set.',
+      `The radiators start to warm them ${inHours(rooms.warm_up_h)} people come.`,
+    ].join(' ')
+  }
   const isEarliest = openDays(schedule).some(([, { unitStart }]) => unitStart === 0)
   return [
     `The unit starts ${before(usual)} people come${exceptions.join('')}, so that the room is warm in time.`,

@@ -4,14 +4,16 @@
 //! its own, because in a building that only the supply air heats, the room has to be
 //! warm when people come. The unit starts early instead of running through the night
 //! with a lower setpoint: while it runs, the outdoor air costs about twice the heat
-//! that is lost through the walls and windows, also with heat recovery.
+//! that is lost through the walls and windows, also with heat recovery. Where radiators
+//! heat the rooms, the unit can start when people come, and
+//! [`rooms`](crate::control::rooms) decides when the rooms get warm.
 //!
 //! How early depends on how long the unit has been stopped, so a day after closed
 //! days can have an earlier start.
 
 use std::borrow::Cow;
 use std::fmt;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
@@ -85,7 +87,29 @@ impl Schedule {
     /// What it is at `time`, as a clock on the wall shows it.
     pub fn at(&self, time: SystemTime) -> Period {
         let (day, now) = day_and_seconds(time);
-        let hours = match day {
+        let hours = self.hours_of(day);
+        match hours {
+            Some(it) if (it.start..it.end).contains(&now) => Period::Open,
+            Some(it) if (it.unit_start..it.start).contains(&now) => Period::WarmUp,
+            _ => Period::Closed,
+        }
+    }
+
+    /// How long it is from `time`, as a clock on the wall shows it, until people come
+    /// the next time. `None` when they never do.
+    pub fn until_open(&self, time: SystemTime) -> Option<Duration> {
+        let (today, now) = day_and_seconds(time);
+        // The same day of the next week can be the first one.
+        let mut starts = (0..=7).filter_map(|later| {
+            let hours = self.hours_of((today + later) % 7)?;
+            u64::try_from(later * DAY + hours.start - now).ok()
+        });
+        starts.next().map(Duration::from_secs)
+    }
+
+    /// `day` is from 0 for Monday.
+    fn hours_of(&self, day: i64) -> Option<Hours> {
+        match day {
             0 => self.monday,
             1 => self.tuesday,
             2 => self.wednesday,
@@ -93,11 +117,6 @@ impl Schedule {
             4 => self.friday,
             5 => self.saturday,
             _ => self.sunday,
-        };
-        match hours {
-            Some(it) if (it.start..it.end).contains(&now) => Period::Open,
-            Some(it) if (it.unit_start..it.start).contains(&now) => Period::WarmUp,
-            _ => Period::Closed,
         }
     }
 }
@@ -260,6 +279,26 @@ mod tests {
         for hour in 0..7 * 24 {
             let time = SystemTime::UNIX_EPOCH + Duration::from_secs(hour * 3600);
             assert_eq!(schedule.at(time), Period::Closed);
+            assert_eq!(schedule.until_open(time), None);
+        }
+    }
+
+    #[test]
+    fn the_next_time_that_people_come_can_be_on_another_day() {
+        let hours = json!({ "unit_start": "07:00", "start": "07:00", "end": "19:00" });
+        let schedule = schedule(json!({ "monday": hours, "friday": hours }));
+        for (day, hour, expected) in [
+            (0, 5, 2),
+            (0, 7, 0),
+            // Now it is open, so the next time is on Friday.
+            (0, 8, 4 * 24 - 1),
+            (3, 23, 8),
+            (4, 20, 2 * 24 + 11),
+        ] {
+            let time =
+                SystemTime::UNIX_EPOCH + Duration::from_secs(MONDAY + (day * 24 + hour) * 3600);
+            let until = Duration::from_secs(expected * 3600);
+            assert_eq!(schedule.until_open(time), Some(until), "day {day}, {hour}");
         }
     }
 
