@@ -54,6 +54,12 @@ jobs:
       - name: ASHRAE 140
         run: node scripts/check.mjs ashrae140
         timeout-minutes: 5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      # The C compiler comes with the runners: Visual Studio on Windows, which examples/test.mjs
+      # finds by itself, and Xcode on macOS.
+      - run: node scripts/check.mjs examples
 
   app:
     name: App (${{ matrix.os }})
