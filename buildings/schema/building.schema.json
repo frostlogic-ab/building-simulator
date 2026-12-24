@@ -61,6 +61,14 @@
           "type": "null"
         }
       ]
+    },
+    "shell": {
+      "description": "How it looks from outside.",
+      "$ref": "#/$defs/Shell"
+    },
+    "surroundings": {
+      "description": "What is around it.",
+      "$ref": "#/$defs/Surroundings"
     }
   },
   "additionalProperties": false,
@@ -182,6 +190,236 @@
       "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
       "type": "string",
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Shell": {
+      "description": "The outside of the building.",
+      "type": "object",
+      "properties": {
+        "wall": {
+          "description": "What covers the outside walls. Without it, they look like the outermost layer of\ntheir construction.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallCover"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "front": {
+          "$ref": "#/$defs/Front",
+          "default": "walls"
+        },
+        "roof": {
+          "$ref": "#/$defs/Roof",
+          "default": {
+            "shape": "flat",
+            "cover": "gravel",
+            "parapet_m": 0
+          }
+        },
+        "entrance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Entrance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "WallCover": {
+      "type": "string",
+      "enum": [
+        "brick",
+        "concrete",
+        "plank",
+        "plaster",
+        "sheet-metal"
+      ]
+    },
+    "Front": {
+      "description": "The side that is taken away to look into the building.",
+      "oneOf": [
+        {
+          "description": "Like the other sides.",
+          "type": "string",
+          "const": "walls"
+        },
+        {
+          "description": "Glass from floor to ceiling, with wood panels between.",
+          "type": "string",
+          "const": "glazed"
+        }
+      ]
+    },
+    "Roof": {
+      "type": "object",
+      "properties": {
+        "shape": {
+          "description": "It is always flat when there is equipment on it.",
+          "$ref": "#/$defs/RoofShape",
+          "default": "flat"
+        },
+        "cover": {
+          "$ref": "#/$defs/RoofCover",
+          "default": "gravel"
+        },
+        "parapet_m": {
+          "description": "How high the wall goes on above the roof. Only for a flat one.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 3,
+          "default": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "RoofShape": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "flat"
+          ]
+        },
+        {
+          "description": "Highest along its middle, from west to east.",
+          "type": "string",
+          "const": "gable"
+        },
+        {
+          "description": "Highest in the north, and lower towards the south.",
+          "type": "string",
+          "const": "shed"
+        }
+      ]
+    },
+    "RoofCover": {
+      "type": "string",
+      "enum": [
+        "gravel",
+        "sedum",
+        "sheet-metal"
+      ]
+    },
+    "Entrance": {
+      "description": "Glass doors on the ground floor, below a canopy. A path leads to them.",
+      "type": "object",
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/Facade"
+        },
+        "offset_m": {
+          "description": "From the west or south end of the side.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "width_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "side",
+        "offset_m",
+        "width_m"
+      ]
+    },
+    "Facade": {
+      "type": "string",
+      "enum": [
+        "north",
+        "east",
+        "south",
+        "west"
+      ]
+    },
+    "Surroundings": {
+      "description": "What is around the building.",
+      "type": "object",
+      "properties": {
+        "trees": {
+          "$ref": "#/$defs/Trees",
+          "default": "mixed"
+        },
+        "street_lamps": {
+          "description": "Along the path to the entrance. They are on when it is dark.",
+          "type": "boolean",
+          "default": false
+        },
+        "backdrop": {
+          "$ref": "#/$defs/Backdrop",
+          "default": "open"
+        },
+        "services": {
+          "description": "What comes into the building through the ground.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Service"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "Trees": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "spruce",
+            "birch",
+            "none"
+          ]
+        },
+        {
+          "description": "Spruces and birches.",
+          "type": "string",
+          "const": "mixed"
+        }
+      ]
+    },
+    "Backdrop": {
+      "description": "What is far behind the building.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "city"
+          ]
+        },
+        {
+          "description": "Nothing but the sky.",
+          "type": "string",
+          "const": "open"
+        }
+      ]
+    },
+    "Service": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "electricity",
+            "water"
+          ]
+        },
+        {
+          "description": "A pipe there and a pipe back.",
+          "type": "string",
+          "const": "district-heating"
+        }
+      ]
     }
   }
 }

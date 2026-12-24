@@ -5,8 +5,8 @@
 //   node scripts/fetch-weather.mjs NAME LATITUDE LONGITUDE YEAR
 //   node scripts/fetch-weather.mjs Stockholm 59.3417 18.0549 2019
 //
-// Temperature, humidity and wind are measured at the nearest stations that have nearly every hour of
-// the year. The sun is from STRÅNG, SMHI's model for solar radiation, at the place itself. It has the
+// Temperature, humidity, wind and precipitation are measured at the nearest stations that have nearly
+// every hour of the year. The sun is from STRÅNG, SMHI's model for solar radiation, at the place itself. It has the
 // diffuse sun from 2017-04-18, so 2018 is the first whole year.
 //
 // Afterwards, add a new file to assets/CREDITS.md, with the credit text that this prints, and to
@@ -24,16 +24,28 @@ const STRANG_CREDIT =
 const STATIONS = 'https://opendata-download-metobs.smhi.se/api/version/1.0/parameter'
 const SUN = 'https://opendata-download-metanalys.smhi.se/api/category/strang1g/version/1'
 
-/** SMHI's numbers for what it measures and calculates, in the order of the columns. */
+/** SMHI's numbers for what it measures and calculates. */
 const MEASURED = [
   { column: 'temperature_c', name: 'temperature', parameter: 1 },
   { column: 'humidity_percent', name: 'humidity', parameter: 6 },
   { column: 'wind_speed_m_s', name: 'wind', parameter: 4 },
+  // Rain, and snow as water, in the hour before. A line between two hours would make up rain.
+  { column: 'precipitation_mm', name: 'precipitation', parameter: 7, whenMissing: 0 },
 ]
 const CALCULATED = [
   { column: 'global_sun_w_m2', name: 'global sun', parameter: 117 },
   { column: 'direct_sun_w_m2', name: 'direct sun', parameter: 118 },
   { column: 'diffuse_sun_w_m2', name: 'diffuse sun', parameter: 122 },
+]
+/** The order in the file. */
+const COLUMNS = [
+  'temperature_c',
+  'humidity_percent',
+  'wind_speed_m_s',
+  'global_sun_w_m2',
+  'direct_sun_w_m2',
+  'diffuse_sun_w_m2',
+  'precipitation_mm',
 ]
 
 /** A station further away has another climate, in km. */
@@ -60,9 +72,9 @@ for (let hour = Date.UTC(year, 0, 1); hour < Date.UTC(year + 1, 0, 1); hour += H
 }
 
 const columns = []
-for (const { column, name: what, parameter } of MEASURED) {
+for (const { column, name: what, parameter, whenMissing } of MEASURED) {
   const { station, values } = await nearestStation(what, parameter)
-  columns.push({ column, what, station, ...filled(values) })
+  columns.push({ column, what, station, ...filled(values, whenMissing) })
 }
 for (const { column, name: what, parameter } of CALCULATED) {
   const values = await calculated(parameter)
@@ -95,12 +107,13 @@ const header = {
   time: 'Swedish standard time (UTC+1) all year. Each value is for the full hour.',
   'made by': 'scripts/fetch-weather.mjs',
 }
+const inOrder = COLUMNS.map((name) => columns.find(({ column }) => column === name))
 const lines = [
   ...Object.entries(header).map(([key, value]) => `# ${key}: ${value}`),
-  ['time', ...columns.map(({ column }) => column)].join(),
+  ['time', ...COLUMNS].join(),
   ...hours.map((hour, i) => {
     const time = new Date(hour + AHEAD).toISOString().slice(0, 16)
-    return [time, ...columns.map(({ values }) => Number(values[i].toFixed(1)))].join()
+    return [time, ...inOrder.map(({ values }) => Number(values[i].toFixed(1)))].join()
   }),
 ]
 
@@ -170,11 +183,15 @@ function gaps(values) {
   return { missing, longest }
 }
 
-/** Puts a straight line where values are missing. At the ends, it holds the nearest one. */
-function filled(values) {
+/**
+ * Puts a straight line where values are missing, or `whenMissing` if there is one. At the ends, it
+ * holds the nearest value.
+ */
+function filled(values, whenMissing) {
   const known = values.flatMap((value, i) => (value === undefined ? [] : [i]))
   const all = values.map((value, i) => {
     if (value !== undefined) return value
+    if (whenMissing !== undefined) return whenMissing
     const after = known.find((it) => it > i) ?? known.at(-1)
     const before = known.findLast((it) => it < i) ?? after
     if (before === after || after < i) return values[after]

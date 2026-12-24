@@ -38,6 +38,12 @@ export type AddressList = {
   points: PointAddress[]
 }
 
+/** What is far behind the building. */
+export type Backdrop =
+  | 'city'
+  /** Nothing but the sky. */
+  | 'open'
+
 /** What a change of the building did, for the activity list. */
 export type BuildingChange =
   /** Equipment got another size. */
@@ -398,6 +404,14 @@ export type End = {
   port: Id
 }
 
+/** Glass doors on the ground floor, below a canopy. A path leads to them. */
+export type Entrance = {
+  side: Facade
+  /** From the west or south end of the side. */
+  offset_m: number
+  width_m: number
+}
+
 /** One piece of equipment. */
 export type Equipment = {
   id: Id
@@ -431,6 +445,8 @@ export type EquipmentProblem = {
   /** What is wrong, and what can be there instead. */
   message: string
 }
+
+export type Facade = 'north' | 'east' | 'south' | 'west'
 
 /** What is on the other side of a wall, floor or ceiling. */
 export type Faces =
@@ -471,6 +487,13 @@ export type Frame = {
   /** Where the values come from. */
   source?: string
 }
+
+/** The side that is taken away to look into the building. */
+export type Front =
+  /** Like the other sides. */
+  | 'walls'
+  /** Glass from floor to ceiling, with wood panels between. */
+  | 'glazed'
 
 /** The gas between two panes. */
 export type Gap = {
@@ -544,6 +567,10 @@ export type Model = {
   settings: Record<string, Quantity>
   /** The real weather that there is to choose from. It never changes in a run. */
   weather_years: WeatherYear[]
+  /** How the building looks from outside. It never changes in a run. */
+  shell: Shell
+  /** What is around the building. It never changes in a run. */
+  surroundings: Surroundings
   constructions: Construction[]
   window_types: WindowType[]
   rooms: Room[]
@@ -909,6 +936,23 @@ export type RefrigerantThrough = {
   part: Id
 }
 
+export type Roof = {
+  /** It is always flat when there is equipment on it. */
+  shape: RoofShape
+  cover: RoofCover
+  /** How high the wall goes on above the roof. Only for a flat one. */
+  parapet_m: number
+}
+
+export type RoofCover = 'gravel' | 'sedum' | 'sheet-metal'
+
+export type RoofShape =
+  | 'flat'
+  /** Highest along its middle, from west to east. */
+  | 'gable'
+  /** Highest in the north, and lower towards the south. */
+  | 'shed'
+
 export type Room = {
   id: Id
   name: string
@@ -1013,6 +1057,11 @@ export type ServerMessage =
     samples: Sample[]
   }
 
+export type Service =
+  | 'electricity' | 'water'
+  /** A pipe there and a pipe back. */
+  | 'district-heating'
+
 /** What keeps the sun out of a window. */
 export type Shading = {
   /**
@@ -1024,6 +1073,18 @@ export type Shading = {
   lets_through: number
   /** Where the values come from. */
   source?: string
+}
+
+/** The outside of the building. */
+export type Shell = {
+  /**
+   * What covers the outside walls. Without it, they look like the outermost layer of
+   * their construction.
+   */
+  wall?: WallCover
+  front: Front
+  roof: Roof
+  entrance?: Entrance
 }
 
 /** A wall, floor or ceiling as seen from its room. */
@@ -1138,6 +1199,16 @@ export type State = {
   recording?: RecordingNow
 }
 
+/** What is around the building. */
+export type Surroundings = {
+  trees: Trees
+  /** Along the path to the entrance. They are on when it is dark. */
+  street_lamps: boolean
+  backdrop: Backdrop
+  /** What comes into the building through the ground. */
+  services: Service[]
+}
+
 /** A table of Modbus registers. Each has addresses of its own. */
 export type Table =
   /** Input registers, which can only be read. */
@@ -1161,7 +1232,14 @@ export type Timing =
    */
   | 'free-running'
 
+export type Trees =
+  | 'spruce' | 'birch' | 'none'
+  /** Spruces and birches. */
+  | 'mixed'
+
 export type Value = boolean | number
+
+export type WallCover = 'brick' | 'concrete' | 'plank' | 'plaster' | 'sheet-metal'
 
 /** The weather outdoors, as it is. */
 export type WeatherNow = {
@@ -1192,6 +1270,14 @@ export type WeatherNow = {
   direct_sun: number
   /** From the rest of the sky on level ground, in W/m². */
   diffuse_sun: number
+  /** In mm in an hour. */
+  rain: number
+  /** As water, in mm in an hour. */
+  snowfall: number
+  /** How much of the sky they cover, in %. Calculated from the sun. */
+  clouds: number
+  /** How deep the snow lies on open ground, in cm. Calculated from what fell and melted. */
+  snow_depth: number
 }
 
 /** Real weather for every hour of a year, in one place. */

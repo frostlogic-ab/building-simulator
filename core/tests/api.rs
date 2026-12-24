@@ -607,6 +607,8 @@ fn a_client_gets_the_true_temperature_of_a_room_that_nothing_measures() {
     let mut client = core.client();
     let model = client.next_of(&["model"]);
     assert_eq!(model["stairs"].as_array().map(Vec::len), Some(1));
+    assert_eq!(model["shell"]["wall"], "brick");
+    assert_eq!(model["surroundings"]["backdrop"], "city");
     let first = client.state();
     for room in model["rooms"].as_array().expect("a list") {
         let id = room["id"].as_str().expect("an id");

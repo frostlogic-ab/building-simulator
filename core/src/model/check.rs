@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::connection::{Connection, Direction, End, Port};
 use super::construction::Layer;
+use super::exterior::Facade;
 use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
 use super::room::{self, Faces, Room, Side, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
@@ -38,6 +39,7 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
     problems.extend(
         problem.map(|(field, text)| Problem::new(BUILDING, format!("weather.{field}"), text)),
     );
+    check_entrance(building, &mut problems);
     check_ids(building, &mut problems);
     check_window_types(building, &mut problems);
     check_rooms(building, &mut problems);
@@ -45,6 +47,29 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
     check_own_servers(building, library, &mut problems);
     check_connections(building, library, &mut problems);
     problems
+}
+
+/// The entrance must be in the side it is on, as it is above the ground.
+fn check_entrance(building: &Building, problems: &mut Vec<Problem>) {
+    let Some(entrance) = &building.shell.entrance else {
+        return;
+    };
+    let above = |it: &&Room| it.position.z_m + it.size.height_m > TOLERANCE_M;
+    let ends = building.rooms.iter().filter(above).map(|it| {
+        let (from, length) = match entrance.side {
+            Facade::North | Facade::South => (it.position.x_m, it.size.width_m),
+            Facade::East | Facade::West => (it.position.y_m, it.size.depth_m),
+        };
+        (from, from + length)
+    });
+    let (from, to) = ends.fold((f64::INFINITY, f64::NEG_INFINITY), |all, it| {
+        (all.0.min(it.0), all.1.max(it.1))
+    });
+    let length = (to - from).max(0.0);
+    if entrance.offset_m + entrance.width_m > length + TOLERANCE_M {
+        let message = format!("must end within the side, which is {length} m long");
+        problems.push(Problem::new(BUILDING, "shell.entrance", message));
+    }
 }
 
 /// Rooms and equipment share their ids, because a connection can end at either.

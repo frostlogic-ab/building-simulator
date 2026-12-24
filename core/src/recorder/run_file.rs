@@ -468,6 +468,10 @@ fn rounded_weather(weather: WeatherNow) -> WeatherNow {
         global_sun: rounded(weather.global_sun),
         direct_sun: rounded(weather.direct_sun),
         diffuse_sun: rounded(weather.diffuse_sun),
+        rain: rounded(weather.rain),
+        snowfall: rounded(weather.snowfall),
+        clouds: rounded(weather.clouds),
+        snow_depth: rounded(weather.snow_depth),
         ..weather
     }
 }

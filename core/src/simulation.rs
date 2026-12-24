@@ -205,7 +205,7 @@ impl Simulation {
     }
 
     /// The weather, and whether it is set by hand.
-    pub(crate) fn outdoors(&self) -> &Outdoors {
+    pub fn outdoors(&self) -> &Outdoors {
         &self.outdoors
     }
 

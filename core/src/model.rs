@@ -10,6 +10,7 @@ pub mod commands;
 pub mod connection;
 pub mod construction;
 pub mod equipment;
+pub mod exterior;
 pub mod file;
 mod id;
 mod location;
@@ -28,6 +29,7 @@ use chrono::NaiveDateTime;
 use connection::Connection;
 use construction::{Construction, WindowType};
 use equipment::Equipment;
+use exterior::{Shell, Surroundings};
 use room::{Room, Stairs};
 use values::{ValueSpec, Values};
 use weather::RealWeather;
@@ -47,6 +49,8 @@ pub struct Building {
     location: Option<Location>,
     settings: Values,
     weather: Option<RealWeather>,
+    shell: Shell,
+    surroundings: Surroundings,
     constructions: Vec<Construction>,
     window_types: Vec<WindowType>,
     rooms: Vec<Room>,
@@ -90,6 +94,16 @@ impl Building {
     /// The real weather outdoors. `None` when the outdoor temperature is set by hand.
     pub fn weather(&self) -> Option<&RealWeather> {
         self.weather.as_ref()
+    }
+
+    /// How it looks from outside.
+    pub fn shell(&self) -> &Shell {
+        &self.shell
+    }
+
+    /// What is around it.
+    pub fn surroundings(&self) -> &Surroundings {
+        &self.surroundings
     }
 
     pub fn constructions(&self) -> &[Construction] {

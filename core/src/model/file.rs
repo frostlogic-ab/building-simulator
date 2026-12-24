@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::connection::Connection;
 use super::construction::{Construction, WindowType};
 use super::equipment::Equipment;
+use super::exterior::{Shell, Surroundings};
 use super::room::{Room, Stairs};
 use super::values::Values;
 use super::weather::RealWeather;
@@ -55,6 +56,14 @@ struct BuildingFile {
     /// Real weather, in place of the outdoor temperature in the settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     weather: Option<RealWeather>,
+    /// How it looks from outside.
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Shell::is_default")]
+    shell: Shell,
+    /// What is around it.
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Surroundings::is_default")]
+    surroundings: Surroundings,
 }
 
 fn check_start(start: &NaiveDateTime, _: &()) -> garde::Result {
@@ -134,6 +143,8 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         location: building.location,
         settings: building.settings,
         weather: building.weather,
+        shell: building.shell,
+        surroundings: building.surroundings,
         constructions: constructions.constructions,
         window_types: constructions.window_types,
         rooms: rooms.rooms,
@@ -173,6 +184,8 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
             location: building.location,
             settings: building.settings,
             weather: building.weather,
+            shell: building.shell,
+            surroundings: building.surroundings,
         },
     )?;
     write(

@@ -16,7 +16,7 @@ Everything in this folder may be used in the program and in marketing videos. Th
 | Snow 02: `textures/snow-colour.jpg`, `textures/snow-normal.jpg` | Snow | CC0 1.0 | https://polyhaven.com/a/snow_02 |
 | Excavated Soil Wall: `textures/soil-colour.jpg`, `textures/soil-normal.jpg` | Ground that is cut open | CC0 1.0 | https://polyhaven.com/a/excavated_soil_wall |
 | Rock Face 03: `textures/rock-colour.jpg`, `textures/rock-normal.jpg` | Rock that is cut open | CC0 1.0 | https://polyhaven.com/a/rock_face_03 |
-| Weather in Stockholm in 2019: `weather/stockholm-2019.csv` | Outdoor temperature, humidity, wind and sun | CC BY 4.0 SE | https://opendata.smhi.se, with `scripts/fetch-weather.mjs` |
+| Weather in Stockholm in 2019: `weather/stockholm-2019.csv` | Outdoor temperature, humidity, wind, sun, rain and snow | CC BY 4.0 SE | https://opendata.smhi.se, with `scripts/fetch-weather.mjs` |
 
 The textures are from Poly Haven, scaled down for the 3D design.
 
@@ -24,7 +24,7 @@ The textures are from Poly Haven, scaled down for the 3D design.
 
 The app shows this text next to the real weather. A video with real weather must have it too, for example in its description. It is the same as in the file, which the check compares.
 
-> Weather data from SMHI, CC BY 4.0 SE: temperature and humidity at Stockholm-Observatoriekullen A, wind at Stockholm-Bromma Flygplats, and sun from the STRÅNG model, 2019. Changed: the hours are in Swedish standard time, and missing ones are filled in. STRÅNG data used here are from the Swedish Meteorological and Hydrological Institute (SMHI), and were produced with support from the Swedish Radiation Protection Authority and the Swedish Environmental Agency.
+> Weather data from SMHI, CC BY 4.0 SE: temperature and humidity at Stockholm-Observatoriekullen A, wind at Stockholm-Bromma Flygplats, precipitation at Tullinge, and sun from the STRÅNG model, 2019. Changed: the hours are in Swedish standard time, and missing ones are filled in. STRÅNG data used here are from the Swedish Meteorological and Hydrological Institute (SMHI), and were produced with support from the Swedish Radiation Protection Authority and the Swedish Environmental Agency.
 
 - **The licence** is that of all open data from SMHI: https://www.smhi.se/data/om-smhis-data/villkor-for-anvandning, read on 2026-12-24. It asks to name SMHI and to say what was changed.
 - **The last sentence** is what SMHI asks of those who use its model for solar radiation: https://strang.smhi.se/extraction/, read on 2026-12-24.

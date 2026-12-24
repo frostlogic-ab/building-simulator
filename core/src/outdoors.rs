@@ -77,7 +77,7 @@ impl Outdoors {
     pub fn set_by_hand(&mut self, at: Moment, building: &Building, temperature: f64) {
         if building.weather().is_none() && self.on_the_way.is_none() {
             self.by_hand = Some(temperature);
-            self.now.temperature = temperature;
+            self.now = self.goal(building, at.date_time());
         } else {
             self.switch(at, Some(temperature));
         }
@@ -115,8 +115,10 @@ impl Outdoors {
         let real = real.map(|it| it.at(time, building.start().date()));
         match (real, self.by_hand) {
             (Some(real), None) => real,
+            // The snow that lies there fell in other weather.
             (Some(real), Some(temperature)) => Weather {
                 temperature,
+                snow_depth: Weather::usual_snow_depth(temperature),
                 ..real
             },
             (None, Some(temperature)) => by_hand(building, time, temperature),
@@ -136,6 +138,9 @@ fn by_hand(building: &Building, time: NaiveDateTime, temperature: f64) -> Weathe
         global_sun: sky.on_the_ground(),
         direct_sun: sky.direct,
         diffuse_sun: sky.diffuse,
+        // Nothing falls from a clear sky.
+        clouds: 0.0,
+        precipitation: 0.0,
         ..weather
     }
 }
