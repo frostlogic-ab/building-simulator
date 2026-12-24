@@ -18,7 +18,7 @@ use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
-use crate::model::room::{Position, Room};
+use crate::model::room::{Position, Room, Stairs};
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, Problem};
@@ -270,6 +270,9 @@ pub struct Model {
     pub constructions: Vec<Construction>,
     pub window_types: Vec<WindowType>,
     pub rooms: Vec<Room>,
+    /// They never change in a run. It is left out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stairs: Vec<Stairs>,
     pub equipment: Vec<Equipment>,
     /// Your own types of equipment, by id: the text of the `equipment.json` of each. It has
     /// no mistakes. The app has the built-in ones itself. It is left out when there are none.
@@ -439,6 +442,11 @@ pub struct State {
     /// The points with a value that changed, each with all its values. The first
     /// state has every point.
     pub points: BTreeMap<PointId, PointValues>,
+    /// The true temperature of the air in each room, in °C, whether anything measures it
+    /// or not. Only the rooms where it changed are here, and it is left out when it did
+    /// in none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub room_temperatures: Option<BTreeMap<Id, f64>>,
     /// The air and the water in every duct and pipe, and in every way through a part
     /// of the equipment. Only what changed is here, and it is left out when nothing
     /// did. The first state has all of them, and so has one with changes of the model.
@@ -554,6 +562,10 @@ pub struct Sample {
     /// All of them in every sample. It is left out when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refrigerant_circuits: Option<Vec<RefrigerantCircuit>>,
+    /// The true temperature of the air in each room, in °C. All of them in every sample.
+    /// The first recordings do not have it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub room_temperatures: Option<BTreeMap<Id, f64>>,
 }
 
 /// JSON from a recording. It is passed on as it was written.
@@ -863,6 +875,7 @@ impl Model {
             constructions: building.constructions().to_vec(),
             window_types: building.window_types().to_vec(),
             rooms: building.rooms().to_vec(),
+            stairs: building.stairs().to_vec(),
             equipment: building.equipment().to_vec(),
             own_equipment_types: {
                 let types = building.types().iter();

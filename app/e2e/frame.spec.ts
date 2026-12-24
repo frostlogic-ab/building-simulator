@@ -112,7 +112,7 @@ async function namesFromHere(count: number): Promise<string[]> {
 test('has every control within reach of the Tab key, with a name', async () => {
   await page.getByRole('button', { name: 'Everything' }).focus()
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('Shift+Tab')
-  const names = await namesFromHere(30)
+  const names = await namesFromHere(32)
   expect(names).toEqual([
     'Building',
     'BMS',
@@ -123,13 +123,15 @@ test('has every control within reach of the Tab key, with a name', async () => {
     'Network',
     'Room temperatures',
     'Building only',
-    'Open front',
     'Whole building',
     'Open office',
     'Air handling unit',
     'Room unit',
     'Heating water',
     'Heating shut-off valve',
+    'Roof',
+    'Floor 1',
+    'Front wall',
     'The building in 3D. Drag to look around, and scroll to move closer or away.',
     'Details of the building',
     'Heating water',
@@ -190,7 +192,7 @@ test('does not let the focus go behind the BMS screen', async () => {
   } finally {
     await page.getByRole('button', { name: 'Building', exact: true }).click()
   }
-  await expect(page.getByRole('radio', { name: 'Glass' })).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Front wall' })).toBeVisible()
 })
 
 test('reads a point of the trend out when the user moves to it, not for each new sample', async () => {

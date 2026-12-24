@@ -51,29 +51,34 @@ function measure(group: Object3D, ...names: MaterialName[]): Vector3 {
 }
 
 describe('the size of the room', () => {
-  const one = createBuildingModel(planOf(model), materials)
-  const two = createBuildingModel(planOf(twiceAsWide), materials)
+  const storeyOf = (it: Model) => {
+    const [storey] = createBuildingModel(planOf(it), materials).storeys
+    if (!storey) throw new Error('The building has no floor')
+    return storey
+  }
+  const one = storeyOf(model)
+  const two = storeyOf(twiceAsWide)
   // The walls at both ends are as thick as before.
   const ends = 2 * 0.096
 
   it('gives the floor its width and depth', () => {
-    const floor = measure(one.shell.shell, 'oak')
+    const floor = measure(one.shell, 'oak')
     expect(floor.x).toBeCloseTo(room.size.width_m)
     expect(floor.z).toBeCloseTo(room.size.depth_m)
   })
 
   it('makes the floor twice as wide when the room is', () => {
-    const [before, after] = [measure(one.shell.shell, 'oak'), measure(two.shell.shell, 'oak')]
+    const [before, after] = [measure(one.shell, 'oak'), measure(two.shell, 'oak')]
     expect(after.x).toBeCloseTo(2 * before.x)
     expect(after.z).toBeCloseTo(before.z)
   })
 
   it('makes the walls twice as wide when the room is, and no higher', () => {
-    const [before, after] = [measure(one.shell.shell, 'wall'), measure(two.shell.shell, 'wall')]
+    const [before, after] = [measure(one.shell, 'wall'), measure(two.shell, 'wall')]
     expect(before.x - ends).toBeCloseTo(room.size.width_m)
     expect(after.x - ends).toBeCloseTo(2 * (before.x - ends))
     expect(after.y).toBeCloseTo(before.y)
-    const [front, wideFront] = [measure(one.shell.front, 'wall'), measure(two.shell.front, 'wall')]
+    const [front, wideFront] = [measure(one.front, 'wall'), measure(two.front, 'wall')]
     expect(wideFront.x - ends).toBeCloseTo(2 * (front.x - ends))
     expect(front.y).toBeCloseTo(room.size.height_m)
   })

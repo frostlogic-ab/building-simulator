@@ -23,6 +23,8 @@ export class View {
   #screen: 'building' | 'bms' = 'building'
   #selected: Selection | null = null
   #placing: Placing | null = null
+  #topFloor: number | null = null
+  #isFrontClosed = false
   #wantsProgram = false
   readonly #listeners = new Set<() => void>()
 
@@ -95,6 +97,28 @@ export class View {
       this.#screen = 'building'
       this.#selected = null
     }
+    this.#tell()
+  }
+
+  /** The highest floor in the picture, where 0 is the lowest one. `null` is all with the roof. */
+  get topFloor(): number | null {
+    return this.#topFloor
+  }
+
+  set topFloor(floor: number | null) {
+    if (floor === this.#topFloor) return
+    this.#topFloor = floor
+    this.#tell()
+  }
+
+  /** Whether the side of the building towards the user has its wall. */
+  get isFrontClosed(): boolean {
+    return this.#isFrontClosed
+  }
+
+  set isFrontClosed(isClosed: boolean) {
+    if (isClosed === this.#isFrontClosed) return
+    this.#isFrontClosed = isClosed
     this.#tell()
   }
 

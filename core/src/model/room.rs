@@ -1,7 +1,7 @@
 //! Rooms: a box with six sides, each with its layers and windows.
 //!
 //! Coordinates are in metres and shared by the whole building: x to the east,
-//! y to the north and z up.
+//! y to the north and z up. The ground outside is at z = 0.
 
 use garde::Validate;
 use schemars::JsonSchema;
@@ -19,6 +19,12 @@ pub struct Room {
     pub id: Id,
     #[garde(length(min = 1))]
     pub name: String,
+    /// What the room is for, such as `office`, `meeting-room`, `quiet-room`, `server-room`
+    /// or `plant-room`. The 3D view furnishes the room for it, and leaves a room with a
+    /// use that it does not know empty. It has no effect on the physics. A room without
+    /// this is an office.
+    #[serde(rename = "use", skip_serializing_if = "Option::is_none")]
+    pub used_as: Option<Id>,
     /// The corner furthest to the west, south and down.
     #[garde(dive)]
     pub position: Position,
@@ -50,6 +56,19 @@ impl Room {
             ValueSpec::number("lighting-and-equipment-not-in-use", "W/m²", 0.0, 5000.0),
         ]
     }
+}
+
+/// A closed core with stairs and a lift, through one floor or more. It can stand in a
+/// room. It has no effect on the physics.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+pub struct Stairs {
+    /// The corner furthest to the west, south and down.
+    #[garde(dive)]
+    pub position: Position,
+    /// Outside measurements.
+    #[garde(dive)]
+    pub size: Size,
 }
 
 /// A point in the building.

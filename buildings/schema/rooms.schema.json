@@ -1,13 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RoomsFile",
-  "description": "The rooms of the building.",
+  "description": "The rooms of the building, and its stairs.",
   "type": "object",
   "properties": {
     "rooms": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Room"
+      }
+    },
+    "stairs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Stairs"
       }
     }
   },
@@ -25,6 +31,17 @@
         "name": {
           "type": "string",
           "minLength": 1
+        },
+        "use": {
+          "description": "What the room is for, such as `office`, `meeting-room`, `quiet-room`, `server-room`\nor `plant-room`. The 3D view furnishes the room for it, and leaves a room with a\nuse that it does not know empty. It has no effect on the physics. A room without\nthis is an office.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "position": {
           "description": "The corner furthest to the west, south and down.",
@@ -443,6 +460,25 @@
     "TimeOfDay": {
       "description": "What a clock on the wall shows, from `00:00` to `24:00`.",
       "type": "string"
+    },
+    "Stairs": {
+      "description": "A closed core with stairs and a lift, through one floor or more. It can stand in a\nroom. It has no effect on the physics.",
+      "type": "object",
+      "properties": {
+        "position": {
+          "description": "The corner furthest to the west, south and down.",
+          "$ref": "#/$defs/Position"
+        },
+        "size": {
+          "description": "Outside measurements.",
+          "$ref": "#/$defs/Size"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "size"
+      ]
     }
   }
 }

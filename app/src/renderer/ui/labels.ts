@@ -213,6 +213,8 @@ export function placeSensors(spots: readonly (Spot | null)[], area: Area): (Plac
 /** Something with a tag, and where that is in the building. */
 export interface Tagged extends Selection {
   readonly at: Vector3
+  /** The other end of the room. A tag that is wider than the room leaves out the name. */
+  readonly end?: Vector3
 }
 
 /** What the labels need to know, asked for in each frame. */
@@ -221,7 +223,7 @@ export interface Labelled {
   system(): SystemId
   selected(): Selection | null
   hovered(): Selection | null
-  /** Where the tags of the rooms and the equipment are. */
+  /** Where the tags of the rooms and the equipment in the picture are. */
   tagged(): readonly Tagged[]
   /** The sensors of a piece of equipment. */
   sensors(equipment: string): readonly SensorPlace[]
@@ -236,8 +238,9 @@ interface TagElement {
   readonly value: HTMLElement
   /** Has the colour of the temperature of a room. */
   readonly colour: HTMLElement | null
-  /** Measured again when the text changes. */
+  /** Measured again when the text changes: with the name, and without it. */
   width: number
+  shortWidth: number
 }
 
 interface SensorElement {
@@ -374,13 +377,15 @@ export class Labels {
   private showTags(building: Building, size: Size, isTextDue: boolean, taken: Box[]): void {
     const { labelled } = this
     const before = this.tags.map(keyOf).join()
-    this.tags = tagsOf(building, labelled.system(), labelled.selected(), labelled.hovered())
+    const places = new Map(labelled.tagged().map((it) => [keyOf(it), it]))
+    this.tags = tagsOf(building, labelled.system(), labelled.selected(), labelled.hovered()).filter(
+      (tag) => places.has(keyOf(tag)),
+    )
     const isNew = this.tags.map(keyOf).join() !== before
     if (isNew) this.keepOnly(this.tags)
 
-    const places = new Map(labelled.tagged().map((it) => [keyOf(it), it.at]))
     const shown = this.tags.flatMap((tag) => {
-      const [element, at] = [this.tagElement(tag), places.get(keyOf(tag))]
+      const [element, place] = [this.tagElement(tag), places.get(keyOf(tag))]
       if (isNew || isTextDue) {
         write(element, tag)
         const celsius = element.colour ? roomTemperature(building, tag.id) : undefined
@@ -388,7 +393,11 @@ export class Labels {
           element.colour.style.background = cssColour('room', celsius)
         }
       }
-      return at ? [{ element, kind: tag.kind, at, width: element.width }] : []
+      if (!place) return []
+      const isShort = tag.value !== '' && this.isNarrow(place, element.width, size)
+      element.button.classList.toggle('short', isShort)
+      const width = isShort ? element.shortWidth : element.width
+      return [{ element, kind: tag.kind, at: place.at, width }]
     })
     placeTags(shown, this.camera, size, taken).forEach((box, i) => {
       const button = shown[i]?.element.button
@@ -396,6 +405,12 @@ export class Labels {
       button.classList.toggle('no-room', !box)
       if (box) moveTo(button, box.left, box.top)
     })
+  }
+
+  private isNarrow({ at, end }: Tagged, width: number, size: Size): boolean {
+    if (!end) return false
+    const [from, to] = [spotOf(at, this.camera, size), spotOf(end, this.camera, size)]
+    return from !== null && to !== null && Math.hypot(to.x - from.x, to.y - from.y) < width
   }
 
   private tagElement(tag: Tag): TagElement {
@@ -409,7 +424,7 @@ export class Labels {
     button.addEventListener('click', () => {
       this.labelled.choose({ kind: tag.kind, id: tag.id })
     })
-    const element = { button, name, value, colour, width: 0 }
+    const element = { button, name, value, colour, width: 0, shortWidth: 0 }
     this.tagElements.set(keyOf(tag), element)
     const group = tag.kind === 'room' ? this.rooms : this.equipment
     group.append(button)
@@ -432,6 +447,9 @@ function write(element: TagElement, tag: Tag): void {
   if (isSame && element.width > 0) return
   setText(name, tag.name)
   setText(value, tag.value)
+  button.classList.add('short')
+  element.shortWidth = button.offsetWidth
+  button.classList.remove('short')
   element.width = button.offsetWidth
 }
 

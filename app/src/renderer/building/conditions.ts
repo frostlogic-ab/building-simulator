@@ -30,10 +30,15 @@ export const snowOnGround = (celsius: number): number => clamp01((3.5 - celsius)
 export const snowInAir = (celsius: number): number => clamp01((1 - celsius) / 4)
 
 /**
- * The true temperature of a room in °C, from the device that measures it. `undefined` when no
- * device in the room does.
+ * The true temperature of a room in °C. `undefined` when neither the core nor a device in the room
+ * tells it.
  */
-export function roomTemperature({ model, points }: Building, room: string): number | undefined {
+export function roomTemperature(
+  { model, points, roomTemperatures }: Building,
+  room: string,
+): number | undefined {
+  const told = roomTemperatures.get(room)
+  if (told !== undefined) return told
   for (const equipment of model.equipment) {
     if (equipment.room !== room) continue
     const value = points.get(`${equipment.id}/room-temperature`)?.true_value
