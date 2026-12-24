@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "name": "Office",
+  "poll": {
+    "interval_s": 5,
+    "timeout_s": 1,
+    "tries": 3
+  }
+}

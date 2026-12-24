@@ -1,0 +1,319 @@
+//! The office template, `templates/office`: one floor and the plant room under it.
+//!
+//! ```text
+//!   floor 2    ┌───────────────┬──────────────┬────────────┬─────────────┐ N
+//!              │ open-office-2 │ meeting-room │ quiet-room │ server-room │ ↑
+//!              └───────────────┴──────────────┴────────────┴─────────────┘
+//!   basement   ┌───────────────────────┐
+//!              │ district-heating-room │  with the substation and the unit
+//!              └───────────────────────┘
+//! ```
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use bsim_core::clock::{Clock, Mode, STEP, steps_in};
+use bsim_core::equipment::{RoomState, library};
+use bsim_core::model::file::{self, save};
+use bsim_core::model::room::Faces;
+use bsim_core::model::values::Value;
+use bsim_core::model::{Building, Id};
+use bsim_core::points::{PointId, Sender};
+use bsim_core::protocols::modbus::Modbus;
+use bsim_core::protocols::{Device, Protocol, write_json};
+use bsim_core::simulation::{Command, Request, Simulation};
+use common::assert_balance;
+use serde_json::Value as Json;
+use tempfile::TempDir;
+
+const HOUR: Duration = Duration::from_secs(3600);
+
+/// The winter design temperature of Stockholm, in °C.
+const COLD: f64 = -13.3;
+
+/// Each room with a room unit, and the setpoint that the unit has, in °C.
+const HEATED: [(&str, f64); 4] = [
+    ("open-office-2", 21.0),
+    ("meeting-room", 21.0),
+    ("quiet-room", 21.0),
+    ("district-heating-room", 15.0),
+];
+const SERVER_ROOM: &str = "server-room";
+
+fn folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/office")
+}
+
+fn office() -> Building {
+    file::load(&folder(), &library()).unwrap_or_else(|wrong| panic!("{wrong:#?}"))
+}
+
+/// The office with another start of the run.
+fn starting(start: &str) -> Building {
+    let copy = TempDir::new().expect("a temporary folder");
+    for (name, text) in files_in(&folder()) {
+        fs::write(copy.path().join(name), text).expect("a file");
+    }
+    let file = copy.path().join("building.json");
+    let text = fs::read_to_string(&file).expect("a text");
+    let mut building: Json = serde_json::from_str(&text).expect("JSON");
+    building["start"] = start.into();
+    fs::write(file, building.to_string()).expect("a file");
+    file::load(copy.path(), &library()).expect("only the start is another")
+}
+
+/// The files of a building, without the folder of its BMS.
+fn files_in(folder: &Path) -> BTreeMap<String, String> {
+    let files = fs::read_dir(folder).expect("the folder");
+    let files = files.map(|it| it.expect("a file").path());
+    let files = files.filter(|it| it.is_file()).map(|it| {
+        let name = it.file_name().expect("a name").to_string_lossy();
+        let text = fs::read_to_string(&it).expect("a text");
+        (name.into_owned(), text)
+    });
+    files.collect()
+}
+
+fn id(text: &str) -> Id {
+    text.to_owned().try_into().expect("a valid id")
+}
+
+fn point(id: &str) -> PointId {
+    id.parse().expect("a point")
+}
+
+/// The office at work, without its BMS. Every room starts at the temperature it is
+/// heated to.
+struct Run {
+    clock: Clock<Simulation>,
+}
+
+impl Run {
+    fn new(building: Building) -> Self {
+        let clock = Simulation::start(building);
+        clock.control().set_mode(Mode::Batch);
+        Self { clock }
+    }
+
+    /// On a Saturday at midnight and at −13.3 °C outdoors. Nobody comes for two days, so
+    /// only the heating warms the rooms, and what is never switched off.
+    fn on_a_cold_weekend() -> Self {
+        let mut run = Self::new(starting("2026-01-17T00:00:00"));
+        run.change(Command::ChangePhysically {
+            point: point("outdoor/temperature"),
+            value: Value::Number(COLD),
+        });
+        run
+    }
+
+    fn run(&mut self, time: Duration) {
+        let now = self.clock.control().status().now.step();
+        self.clock.run_until(now + steps_in(time));
+    }
+
+    #[track_caller]
+    fn change(&mut self, command: Command) {
+        let answer = Box::new(|outcome| assert_eq!(outcome, Ok(())));
+        self.clock.control().send(Request::Change(command, answer));
+        self.run(STEP);
+    }
+
+    /// The heating with all that brings heat: the district heating, and the unit, which
+    /// would blow in cold air without it.
+    fn switch_the_heating(&mut self, on: bool) {
+        self.change(Command::ChangePhysically {
+            point: point("substation-1/district-valve"),
+            value: Value::Switch(on),
+        });
+        self.change(Command::Write {
+            who: Sender::You,
+            point: point("ahu-1/auto"),
+            value: Value::Switch(on),
+        });
+    }
+
+    fn room(&self, id: &str) -> RoomState<'_> {
+        let mut rooms = self.clock.simulated().rooms();
+        let room = rooms.find(|it| it.id.as_str() == id);
+        room.unwrap_or_else(|| panic!("there is no room {id}"))
+    }
+}
+
+/// The outside walls and windows of a room for each m² of its floor.
+fn outside_share(building: &Building, id: &str) -> f64 {
+    let mut rooms = building.rooms().iter();
+    let room = rooms.find(|it| it.id.as_str() == id).expect("a room");
+    let (sides, size) = (&room.sides, room.size);
+    let walls = [
+        (&sides.north, size.width_m),
+        (&sides.east, size.depth_m),
+        (&sides.south, size.width_m),
+        (&sides.west, size.depth_m),
+    ];
+    let outside = walls.iter().filter(|(it, _)| it.faces == Faces::Outdoor);
+    let length: f64 = outside.map(|(_, length)| length).sum();
+    length * size.height_m / room.floor_area()
+}
+
+#[test]
+fn every_heated_room_reaches_its_setpoint_on_the_coldest_day() {
+    let mut run = Run::on_a_cold_weekend();
+    run.switch_the_heating(false);
+    run.run(8 * HOUR);
+    // The plant room is under the ground and hardly cools, so it is not among these.
+    for (id, setpoint) in &HEATED[..3] {
+        let cold = run.room(id).temperature;
+        println!("{id}: {cold:.2} °C without heating");
+        assert!(cold < setpoint - 1.0, "{id}: {cold} °C");
+    }
+
+    // Until six on Sunday morning, when there has been no sun for 14 hours.
+    run.switch_the_heating(true);
+    run.run(22 * HOUR);
+    for (id, setpoint) in HEATED {
+        let room = run.room(id);
+        println!("{id}: {:.2} °C", room.temperature);
+        // The sensor of the room unit shows 0.1 °C too much, so the room is a little
+        // colder than what is asked for.
+        let least = setpoint - 0.3;
+        assert!(room.temperature > least, "{id}: {} °C", room.temperature);
+    }
+    // Nor are they too warm. The plant room is, by a degree: it gets supply air of
+    // 19 °C, and the heat of the pump and the pipes.
+    for (id, setpoint) in &HEATED[..3] {
+        let room = run.room(id);
+        assert!(room.temperature < setpoint + 0.3, "{id}");
+    }
+}
+
+/// From midnight until eight on Sunday morning, before the sun. The order, from the
+/// room that cools most to the one that cools least, and the reason:
+///
+/// 1. The open office has outside walls and windows on three sides: 0.79 m² for each m²
+///    of floor.
+/// 2. The meeting room has them on two sides, and 0.55 m².
+/// 3. The quiet room has as much of them as the meeting room, but the server room behind
+///    one of its walls. That is warmer, and gives it heat.
+/// 4. The plant room has no windows, and soil outside its walls. What it loses at once is
+///    the warm supply air.
+/// 5. The server room has the servers, which go on and give 480 W.
+#[test]
+fn each_room_cools_at_its_own_pace_without_heating() {
+    const ORDER: [&str; 5] = [
+        "open-office-2",
+        "meeting-room",
+        "quiet-room",
+        "district-heating-room",
+        SERVER_ROOM,
+    ];
+    let building = office();
+    let [open, meeting, quiet] = [0, 1, 2].map(|it| outside_share(&building, ORDER[it]));
+    assert!((open - 0.79).abs() < 0.01 && (meeting - 0.55).abs() < 0.01);
+    assert!((meeting - quiet).abs() < 1e-9);
+
+    let mut run = Run::on_a_cold_weekend();
+    run.run(24 * HOUR);
+    let temperatures = |run: &Run| ORDER.map(|id| run.room(id).temperature);
+    let before = temperatures(&run);
+    run.switch_the_heating(false);
+    run.run(8 * HOUR);
+    let after = temperatures(&run);
+    let lost: Vec<_> = before.iter().zip(after).map(|(it, now)| it - now).collect();
+    for (id, lost) in ORDER.iter().zip(&lost) {
+        println!("{id}: {lost:.2} K colder");
+    }
+    for (pair, rooms) in lost.windows(2).zip(ORDER.windows(2)) {
+        assert!(pair[0] > pair[1] + 0.05, "{rooms:?}: {pair:?} K");
+    }
+    assert!(lost[0] > 2.0, "the open office lost {} K", lost[0]);
+
+    let from_the_servers = run.room("quiet-room").room.heat_from_next_room("east");
+    println!("the quiet room gets {from_the_servers:.0} W from the server room");
+    assert!(from_the_servers > 10.0, "{from_the_servers} W");
+}
+
+/// As the template starts: a Monday with people, sun and the weather of January 2019.
+#[test]
+fn the_heat_of_the_office_adds_up_over_a_day() {
+    assert_balance(&mut Run::new(office()).clock, 24 * HOUR);
+}
+
+#[test]
+fn each_room_gets_the_outdoor_air_it_is_planned_for() {
+    let building = office();
+    let mut run = Run::new(building.clone());
+    run.run(HOUR / 4);
+    for room in building.rooms() {
+        let air = room.settings.get(&id("outdoor-air")).map(|it| it.value);
+        let planned = match air {
+            Some(Value::Number(per_m2)) => per_m2 * room.floor_area(),
+            _ => 0.0,
+        };
+        let flow = run.room(room.id.as_str()).air_flow;
+        println!("{}: {flow:.0} l/s, planned {planned:.0} l/s", room.id);
+        assert!((flow - planned).abs() <= 0.1 * planned, "{}", room.id);
+    }
+}
+
+// The files.
+
+#[test]
+fn saving_the_office_gives_no_git_diff() {
+    let copy = TempDir::new().expect("a temporary folder");
+    save(&office(), copy.path()).expect("the office should be saved");
+    assert_eq!(files_in(copy.path()), files_in(&folder()));
+}
+
+#[test]
+fn every_number_in_the_office_has_a_source() {
+    let building = office();
+    let lists = [
+        building
+            .rooms()
+            .iter()
+            .map(|it| (&it.id, &it.settings))
+            .collect::<Vec<_>>(),
+        building
+            .equipment()
+            .iter()
+            .flat_map(|it| [(&it.id, &it.sizes), (&it.id, &it.settings)])
+            .collect(),
+        building
+            .connections()
+            .iter()
+            .map(|it| (&it.id, &it.sizes))
+            .collect(),
+    ];
+    for (owner, values) in lists.iter().flatten() {
+        for (id, quantity) in *values {
+            let is_number = matches!(quantity.value, Value::Number(_));
+            let has_source = quantity.source.is_some();
+            assert!(!is_number || has_source, "{owner}: {id} has no source");
+        }
+    }
+}
+
+/// The BMS finds the devices with these files, so they must say what the core serves.
+#[test]
+fn the_bms_has_the_address_of_every_device() {
+    let clock = Simulation::start(office());
+    let lists = Modbus::default().address_lists(&Device::all(clock.simulated()));
+    let expected = lists.iter().map(|list| {
+        let mut text = Vec::new();
+        write_json(list, &mut text).expect("JSON");
+        let text = String::from_utf8(text).expect("UTF-8");
+        (format!("{}.json", list.device), text)
+    });
+    let expected: BTreeMap<_, _> = expected.collect();
+    let mut found = files_in(&folder().join("bms/devices"));
+    // Git ignores the CSV files that are written beside them.
+    found.retain(|name, _| name.ends_with(".json"));
+    assert!(
+        found == expected,
+        "templates/office/bms/devices is out of date. Run: cargo run -p bsim-core -- addresses templates/office --out templates/office/bms/devices"
+    );
+}

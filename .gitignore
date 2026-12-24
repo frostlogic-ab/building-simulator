@@ -16,6 +16,7 @@ Thumbs.db
 
 # Written beside the JSON files that the BMS reads
 /buildings/*/bms/devices/*.csv
+/templates/*/bms/devices/*.csv
 
 # What the BMS stores while it runs, in the project folder
 /buildings/*/bms/data/
