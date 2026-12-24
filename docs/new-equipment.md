@@ -78,7 +78,17 @@ A path goes from one place to another. A place is a connection of the equipment,
 ]
 ```
 
-Here, `return` and `supply` are in `connections`, where the pipes of the building join.
+Here, `return` and `supply` are in `connections`, where the pipes of the building join:
+
+```json
+"connections": [
+  { "id": "supply", "medium": "water", "direction": "out", "line": "heating-supply" },
+  { "id": "return", "medium": "water", "direction": "in", "line": "heating-return" }
+]
+```
+
+- **After you place it, the app suggests the nearest place for each connection.** `line` says which line of the building it belongs on: `heating-supply`, `heating-return`, `district-supply` or `district-return`. Without it, the app offers every port for the same medium that the water can come from or go to.
+- **The equipment does nothing until everything is connected.** Set `"required": false` for what it can do without.
 
 ### Sensors and actuators
 
@@ -89,7 +99,7 @@ Here, `return` and `supply` are in `connections`, where the pipes of the buildin
 
 ### The look
 
-`look.size` is the box around the equipment. It can only be placed where this fits. `look.shapes` puts it together from the 3D parts of the app:
+`look.size` is the box around the equipment. It can only be placed where this fits. `look.above_floor_m` is how high it hangs, and 0 without it. `look.shapes` puts it together from the 3D parts of the app:
 
 ```json
 "look": {

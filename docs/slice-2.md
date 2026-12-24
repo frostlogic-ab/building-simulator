@@ -82,7 +82,6 @@ The spec asks for 60× with a whole building, or 8.3 ms for each step. On an Int
 These parts of slice 2 have cards of their own:
 
 - The substation, the radiators and their pipes in the 3D view, and in the list under **Look at**.
-- Connecting equipment from the library to pipes and ducts in the app.
 - The start page, where you choose a template and get a copy of your own.
 - Saving buildings and saved moments.
 - A test of every template over a week in winter and one in summer.
