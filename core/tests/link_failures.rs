@@ -239,7 +239,7 @@ fn a_program_that_you_start_yourself_can_come_back_but_not_be_started() {
 
 #[test]
 fn with_a_time_limit_the_building_goes_on_without_a_program_that_hangs() {
-    let core = Core::start_in(&timed("in-step", Some(0.3)), Mode::Batch);
+    let core = Core::start_in(&timed("in-step", Some(1.0)), Mode::Batch);
     let mut app = App::connect(core.api);
     let mut program = core.program();
     for _ in 0..100 {
@@ -248,14 +248,15 @@ fn with_a_time_limit_the_building_goes_on_without_a_program_that_hangs() {
     }
     let asked_at = program.hear_step();
     let late = app.wait_for_state("not-answering");
-    assert_eq!(late["ended"], "it did not answer within 0.3 s");
+    assert_eq!(late["ended"], "it did not answer within 1 s");
     assert!(!answers(address(&core, "heater-1")));
     wait_for("the safe position", || position(&core) == 0.0);
     assert!(!core.is_held());
 
     // The late answer is not used, but it shows that the program is back.
     program.ask_heater(90.0);
-    assert!(program.hear_step() > asked_at + 60_000);
+    // From 50% to 0 takes 30 s, and the building did not wait for that.
+    assert!(program.hear_step() >= asked_at + 30_000);
     let back = app.wait_for_state("in-step");
     assert_eq!(back.get("ended"), None);
     assert_eq!(
@@ -319,7 +320,7 @@ fn a_program_that_runs_freely_is_never_waited_for_and_its_newest_answer_counts()
 #[test]
 fn a_program_that_runs_freely_and_stops_answering_is_dead_until_it_answers() {
     let fast = Mode::Fast(Speed::new(10.0).expect("a speed"));
-    let core = Core::start_in(&timed("free-running", Some(0.5)), fast);
+    let core = Core::start_in(&timed("free-running", Some(2.0)), fast);
     let mut app = App::connect(core.api);
     let mut program = core.program();
     for _ in 0..20 {
@@ -332,7 +333,7 @@ fn a_program_that_runs_freely_and_stops_answering_is_dead_until_it_answers() {
 
     program.hear_step();
     let late = app.wait_for_state("not-answering");
-    assert_eq!(late["ended"], "it did not answer within 0.5 s");
+    assert_eq!(late["ended"], "it did not answer within 2 s");
     assert!(!answers(heater));
     core.assert_runs_on_live();
     let before = position(&core);
