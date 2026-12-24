@@ -21,14 +21,17 @@ export class Smoothing {
   #start: number | undefined
   #duration = 0
 
-  /** Takes in the newest moment, which came at the time `now`. */
-  update(building: Building, now: number): void {
+  /**
+   * Takes in the newest moment, which came at the time `now`. A recording with few samples may take
+   * longer from one to the next.
+   */
+  update(building: Building, now: number, longest = LONGEST_MOVE): void {
     const moves = new Map<PointId, Move>()
     for (const [point, { true_value: to }] of building.points) {
       if (typeof to === 'number') moves.set(point, { from: this.at(point, now) ?? to, to })
     }
     this.#moves = moves
-    this.#duration = Math.min(now - (this.#start ?? now), LONGEST_MOVE)
+    this.#duration = Math.min(now - (this.#start ?? now), longest)
     this.#start = now
   }
 

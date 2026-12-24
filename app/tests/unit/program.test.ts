@@ -87,6 +87,14 @@ describe('the state of a program', () => {
     expect(words(started('in-step'))?.note).toBe('')
   })
 
+  it('does not say what to do in a recording, which has no command', () => {
+    const inRecording = (program: Program) => programInWords(withProgram(program), HEATER, true)
+    const { launch: _, folder, ...recorded } = started('gone', { ended: 'you stopped it' })
+    expect(inRecording(recorded)?.note).toContain('you stopped it. The equipment has a dead')
+    expect(inRecording(recorded)?.note).not.toContain('built')
+    expect(inRecording(yours('waiting-to-connect'))?.note).toBe('')
+  })
+
   it('says what to do when there is nothing to start', () => {
     const { launch: _, ...unbuilt } = started('gone', { file: 'smart_heater' })
     const missing = words({
