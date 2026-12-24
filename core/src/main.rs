@@ -24,6 +24,7 @@ use bsim_core::protocols::{
     AddressBook, AddressList, CannotServe, Device, Protocol, Servers, write_csv, write_json,
 };
 use bsim_core::recorder::{Channel, Interval, Recorder};
+use bsim_core::report::{Report, Reporter};
 use bsim_core::simulation::Simulation;
 use bsim_core::{equipment, model, recorder};
 use chrono::NaiveDate;
@@ -32,6 +33,9 @@ use serde::Deserialize;
 use tokio::runtime;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
+
+/// How long "run" waits for the BMS, in real time.
+const TIME_FOR_BMS_TO_COME: Duration = Duration::from_secs(60);
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -57,8 +61,20 @@ enum Command {
         moment: Option<PathBuf>,
     },
     /// Run a building without a window, and write what happened to a file
+    ///
+    /// With --followers, its BMS runs along. The first line on standard input is then the
+    /// key that `bsim-bms run --follow` connects with, at least 32 letters, digits, "-" and
+    /// "_". The first line on standard output is the port to follow, and the next ones say
+    /// where each device is, as "serve" does. The run begins when the BMS has come, and
+    /// fails when the BMS leaves.
     Run {
         folder: PathBuf,
+        /// Go on from this saved moment, and not from the start of the building
+        #[arg(long, value_name = "FILE", conflicts_with = "weather")]
+        moment: Option<PathBuf>,
+        /// Serve the devices on the network, and wait for a BMS in each step that it asks for
+        #[arg(long)]
+        followers: bool,
         /// As fast as the computer can. The only way to run so far
         #[arg(long, required = true)]
         batch: bool,
@@ -87,8 +103,20 @@ enum Command {
         #[arg(long, value_name = "DATE", requires = "weather")]
         weather_from: Option<NaiveDate>,
         /// The CSV file to write
+        #[arg(long, value_name = "FILE", required_unless_present = "report")]
+        out: Option<PathBuf>,
+        /// Write a JSON file that says whether the heat adds up, and how warm each room was in
+        /// each hour
         #[arg(long, value_name = "FILE")]
-        out: PathBuf,
+        report: Option<PathBuf>,
+        /// With --followers, the Modbus TCP port of the first device. With 0, each gets any
+        /// port that is free
+        #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT)]
+        modbus_port: u16,
+        /// With --followers, the port of the router that all BACnet devices are behind. With
+        /// 0, it gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = bacnet::PORT)]
+        bacnet_port: u16,
     },
     /// Print how to reach each device and its points over the network
     Addresses {
@@ -244,6 +272,9 @@ fn main() -> ExitCode {
         Command::Check { folder, moment } => check(&folder, moment.as_deref(), &library),
         Command::Run {
             folder,
+            moment,
+            followers,
+            batch: _,
             days,
             record,
             interval,
@@ -251,9 +282,30 @@ fn main() -> ExitCode {
             weather,
             weather_from,
             out,
-            ..
-        } => match load(&folder, &library).and_then(|it| with_weather(it, weather, weather_from)) {
-            Some(building) => run(building, days, record, interval, link_port, &out),
+            report,
+            modbus_port,
+            bacnet_port,
+        } => match load(&folder, &library)
+            .and_then(|it| with_weather(it, weather, weather_from))
+            .map(|it| start(it, moment.as_deref()))
+        {
+            Some(Ok(clock)) => {
+                let network = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
+                let options = RunOptions {
+                    days,
+                    record,
+                    interval,
+                    link_port,
+                    out,
+                    report,
+                    network: followers.then_some(network),
+                };
+                run(clock, options)
+            }
+            Some(Err(problem)) => {
+                eprintln!("{problem}");
+                ExitCode::FAILURE
+            }
             None => ExitCode::FAILURE,
         },
         Command::Addresses {
@@ -405,16 +457,21 @@ fn start(building: Building, moment: Option<&Path>) -> Result<Clock<Simulation>,
     clock.map_err(|reason| format!("{}: {reason}", file.display()))
 }
 
-fn run(
-    building: Building,
+/// The options of "run" that are not about where it starts.
+struct RunOptions {
     days: u32,
-    chosen: Vec<Channel>,
+    record: Vec<Channel>,
     interval: Interval,
     link_port: u16,
-    out: &Path,
-) -> ExitCode {
+    out: Option<PathBuf>,
+    report: Option<PathBuf>,
+    /// `None` when no BMS runs along.
+    network: Option<(Modbus, Bacnet)>,
+}
+
+fn run(mut clock: Clock<Simulation>, options: RunOptions) -> ExitCode {
     let permissions = Permissions::of_user();
-    match link::not_allowed(&building, &permissions) {
+    match link::not_allowed(clock.simulated().building(), &permissions) {
         Ok(programs) if programs.is_empty() => {}
         Ok(programs) => {
             for (equipment, program) in programs {
@@ -429,14 +486,13 @@ fn run(
             return ExitCode::FAILURE;
         }
     }
-    let mut clock = Simulation::start(building);
     let points = clock.simulated().points();
-    let channels = if chosen.is_empty() {
+    let channels = if options.record.is_empty() {
         every_point(points).map(Channel::from).collect()
     } else {
-        chosen
+        options.record
     };
-    let mut recorder = match Recorder::new(points, channels, interval) {
+    let recorder = match Recorder::new(points, channels, options.interval) {
         Ok(recorder) => recorder,
         Err(problem) => {
             eprintln!("cannot record: {problem}. The building has these points:");
@@ -450,7 +506,7 @@ fn run(
     // After everything that can be wrong with the options. It ends the programs
     // when it is dropped.
     let control = clock.control();
-    let links = match Links::start(clock.simulated(), control, link_port, &permissions) {
+    let links = match Links::start(clock.simulated(), control, options.link_port, &permissions) {
         Ok(links) => links,
         Err(problem) => {
             eprintln!("{problem}");
@@ -461,16 +517,65 @@ fn run(
         println!("waiting for the program of {equipment} on 127.0.0.1:{port}");
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it only measures the run")]
-    let begun = Instant::now();
-    if let Err(error) = write_run(&mut clock, &mut recorder, days, out) {
-        eprintln!("cannot write {}: {error}", out.display());
-        return ExitCode::FAILURE;
-    }
-    let real = begun.elapsed().as_secs_f64();
+    let along = match options.network.map(|it| Along::start(&clock, it)) {
+        None => None,
+        Some(Ok(along)) => Some(along),
+        Some(Err(problem)) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let writes = Writes {
+        csv: options.out.as_deref().map(|it| (it, recorder)),
+        report: options.report.as_deref(),
+    };
+    let days = options.days;
+    let real = match write_run(&mut clock, writes, days, along.as_ref()) {
+        Ok(real) => real,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
     let speed = f64::from(days) * 24.0 * 3600.0 / real;
     println!("{days} simulated days in {real:.1} s ({speed:.0}x)");
     ExitCode::SUCCESS
+}
+
+/// The network and the BMS of a building in "run".
+struct Along {
+    followers: Followers,
+    _devices: Servers,
+}
+
+impl Along {
+    /// Serves the devices, says where they are, and waits until the BMS has come.
+    fn start(
+        clock: &Clock<Simulation>,
+        (modbus, bacnet): (Modbus, Bacnet),
+    ) -> Result<Self, String> {
+        let key = read_line().and_then(|it| Key::new(&it));
+        let key = key.map_err(|error| format!("no key on standard input: {error}"))?;
+        let control = clock.control();
+        let devices = Servers::start(&[&modbus, &bacnet], clock.simulated(), control.clone());
+        let devices = devices.map_err(|problem| problem.to_string())?;
+        let followers = Followers::start(control, key)
+            .map_err(|error| format!("cannot let a BMS follow the time: {error}"))?;
+        println!("{}", followers.port());
+        say_where(devices.address_lists(), &mut BTreeSet::new());
+        #[expect(clippy::disallowed_methods, reason = "it only waits for a program")]
+        let begun = Instant::now();
+        while !followers.has_come() {
+            if begun.elapsed() > TIME_FOR_BMS_TO_COME {
+                return Err("no BMS has come to follow the time".to_owned());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(Self {
+            followers,
+            _devices: devices,
+        })
+    }
 }
 
 /// Makes the saved moments of a template, and prints their files.
@@ -555,30 +660,93 @@ fn every_point(points: &Points) -> impl Iterator<Item = PointId> {
     points.map(|(device, spec, _)| PointId::new(device.clone(), spec.value.id.clone()))
 }
 
-/// The file depends only on the building and the options, so that two runs can be
-/// compared.
+/// What "run" writes.
+struct Writes<'a> {
+    csv: Option<(&'a Path, Recorder)>,
+    report: Option<&'a Path>,
+}
+
+/// Runs the building and writes the files. The CSV file depends only on the building and the
+/// options, so that two runs can be compared. Returns the real seconds that the steps took.
 fn write_run(
     clock: &mut Clock<Simulation>,
-    recorder: &mut Recorder,
+    Writes { csv, report }: Writes,
     days: u32,
-    out: &Path,
-) -> io::Result<()> {
+    along: Option<&Along>,
+) -> Result<f64, String> {
     // Before the run, so that a wrong path does not cost a long wait.
-    let mut file = BufWriter::new(File::create(out)?);
+    let create = |path: &Path| {
+        let file = File::create(path).map_err(|error| cannot_write(path, &error))?;
+        Ok::<_, String>(BufWriter::new(file))
+    };
+    let mut csv = match csv {
+        Some((path, recorder)) => Some((path, recorder, create(path)?)),
+        None => None,
+    };
+    let report = match report {
+        Some(path) => Some((path, create(path)?)),
+        None => None,
+    };
 
     let control = clock.control();
+    let first = control.status().now;
+    let end = first.step() + u64::from(days) * steps_in(DAY);
+    let mut reporter = report
+        .is_some()
+        .then(|| Reporter::new(first, clock.simulated()));
+    #[expect(clippy::disallowed_methods, reason = "it only measures the run")]
+    let begun = Instant::now();
     control.set_mode(Mode::Batch);
-    let end = u64::from(days) * steps_in(DAY);
-    let mut next = 0;
-    while next <= end {
+    loop {
+        let now = control.status().now;
+        if let Some((_, recorder, _)) = &mut csv {
+            recorder.record(now, clock.simulated().points());
+        }
+        if now.step() >= end {
+            break;
+        }
+        if along.is_some_and(|it| it.followers.has_lost_one()) {
+            return Err(format!(
+                "the BMS has left the run at {}, or did not answer in time",
+                now.date_time()
+            ));
+        }
+        let interval = csv
+            .as_ref()
+            .map(|(_, recorder, _)| recorder.interval().steps());
+        // The report needs every step. Others only stop where a sample is due.
+        let next = match (&reporter, interval) {
+            (None, Some(interval)) if along.is_none() => (now.step() / interval + 1)
+                .saturating_mul(interval)
+                .min(end),
+            _ => now.step() + 1,
+        };
         clock.run_until(next);
-        recorder.record(control.status().now, clock.simulated().points());
-        next += recorder.interval().steps();
+        if let Some(reporter) = &mut reporter {
+            reporter.record(control.status().now, clock.simulated());
+        }
     }
-    clock.run_until(end);
+    let real = begun.elapsed().as_secs_f64();
 
-    recorder.write_csv(&mut file)?;
+    if let Some((path, recorder, mut file)) = csv {
+        let written = recorder.write_csv(&mut file).and_then(|()| file.flush());
+        written.map_err(|error| cannot_write(path, &error))?;
+    }
+    if let Some((reporter, (path, file))) = reporter.zip(report) {
+        let written = write_report(&reporter.finish(real), file);
+        written.map_err(|error| cannot_write(path, &error))?;
+    }
+    Ok(real)
+}
+
+fn write_report(report: &Report, mut file: impl Write) -> io::Result<()> {
+    serde_json::to_writer_pretty(&mut file, report)?;
+    writeln!(file)?;
     file.flush()
+}
+
+fn cannot_write(path: &Path, error: &io::Error) -> String {
+    format!("cannot write {}: {error}", path.display())
 }
 
 fn addresses(
