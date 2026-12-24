@@ -3,6 +3,7 @@
   "productName": "Building Simulator",
   "version": "0.1.0",
   "description": "Desktop app for Building Simulator",
+  "author": "Georges Chitiga",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
@@ -20,7 +21,8 @@
     "format": "prettier --write .",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "test": "vitest run",
-    "e2e": "npm run build && playwright test"
+    "e2e": "npm run build && playwright test",
+    "package": "npm run build && node ../scripts/prepare-package.mjs && electron-builder --config electron-builder.config.mjs --publish never"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -29,6 +31,7 @@
     "@types/node": "^24.19.5",
     "@types/three": "0.188.0",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
