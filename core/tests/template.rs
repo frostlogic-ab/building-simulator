@@ -314,6 +314,11 @@ fn the_saved_moments_fit_their_templates() {
             let moment = SavedMoment::load(&moment).expect("a saved moment");
             let clock = Simulation::start_from(building_in(&to), &moment).expect("of its own");
             let differences = clock.simulated().differences().expect("from a moment");
+            let normal = template.normal_temperatures().iter();
+            let has_limits = normal
+                .map(|it| it.moment.as_str())
+                .any(|it| it == format!("moments/{season}.json"));
+            assert!(has_limits, "{} in {season}", template.id());
             assert!(
                 differences.is_empty(),
                 "the {season} of the template {} is out of date. Run: cargo run --release -p \
@@ -417,7 +422,7 @@ fn mistakes_in_a_template_are_found() {
         json["options"][option]["kind"][kind][field] = value;
     };
     type Change<'a> = Box<dyn Fn(&mut Json) + 'a>;
-    let changes: [(Change, &str); 7] = [
+    let changes: [(Change, &str); 11] = [
         (
             Box::new(|it| it["format_version"] = json!(9)),
             "reads version 1, not 9",
@@ -451,6 +456,30 @@ fn mistakes_in_a_template_are_found() {
                 kind(it, 0, "text", "changes", changes);
             }),
             "building.json has no field nam",
+        ),
+        (
+            Box::new(|it| it["normal_temperatures"][0]["moment"] = json!("moments/spring.json")),
+            "no saved moment \"moments/spring.json\"",
+        ),
+        (
+            Box::new(|it| {
+                let limits = json!({ "min_c": 18, "max_c": 25, "reason": "Assumption" });
+                it["normal_temperatures"][0]["rooms"]["sauna"] = limits;
+            }),
+            "there is no room \"sauna\"",
+        ),
+        (
+            Box::new(|it| {
+                let rooms = it["normal_temperatures"][0]["rooms"].as_object_mut();
+                rooms.expect("rooms").remove("quiet-room");
+            }),
+            "the room \"quiet-room\" has no limits",
+        ),
+        (
+            Box::new(|it| {
+                it["normal_temperatures"][0]["rooms"]["quiet-room"]["min_c"] = json!(90);
+            }),
+            "min_c must be below max_c",
         ),
     ];
     let right = fs::read(shop.join("template.json")).expect("a file");

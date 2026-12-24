@@ -55,6 +55,8 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 
 7. **Describe the options** in `template.json`, make the saved moments, and add a picture. See below.
 
+8. **Say what is normal** in `normal_temperatures`, and run `node tests/templates/run.mjs`. See [The test of every template](#the-test-of-every-template).
+
 ## Options
 
 `template.json` lists the options in the order in which people are asked. `buildings/schema/template.schema.json` has all of its fields. There are five kinds:
@@ -85,6 +87,25 @@ cargo run --release -p bsim-core -- make-moments templates/NAME
 It takes about a minute, and the first time also the build. `cargo test -p bsim-core --test template` fails when a moment does not fit its template any more. It cannot see that a size has changed, so do not wait for that.
 
 The picture is one of the 3D view, by day and without the panels, in 16:9.
+
+## The test of every template
+
+```
+node tests/templates/run.mjs
+```
+
+It copies each folder in `templates/` once for each of its saved moments, and runs the copies with their BMS for a week. A new template is tested without any change in the script. On GitHub it runs for every pull request, and each night on `main`. Add `--days 1` for a quick look: a room can still get too warm later in the week.
+
+It prints the energy balance, the coldest and the warmest hour of each room, and the time per step. It fails when:
+
+- the heat does not add up within 0.5%, in the building or in any part of it;
+- the BMS cannot reach a device, or leaves the run;
+- a template has no saved moment, or a room has no limits;
+- a room is outside its limits in any hour. It says in which room, when, and how warm it was.
+
+**The limits** are in `normal_temperatures` in `template.json`: for each saved moment and each room `min_c`, `max_c` and the `reason` for them. They are for the true temperature of the air, on average over each hour. Take them from what the room is made for, and not from what the last run gave. When they must be wider than that, say why and until when.
+
+**In the office, the summer limits are 46 °C** in all rooms on floor 2 until slice 6 brings the cooling. The week has the weather of 22 to 28 July 2019, up to 31 °C, and the sun shines through large windows. With the ventilation off at night and at weekends, the open office gets to 45 °C on Sunday.
 
 ## When you change one
 

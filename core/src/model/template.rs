@@ -10,6 +10,7 @@
 //! [`Template::make_moments`], which is for those who make one.
 
 mod fields;
+mod limits;
 mod options;
 
 use std::collections::BTreeMap;
@@ -33,6 +34,7 @@ use crate::link::user_folder;
 use crate::points::{Kind, PointId, Values};
 use crate::simulation::Simulation;
 use fields::Contents;
+pub use limits::{Limits, NormalTemperatures};
 pub use options::{
     Choice, Chosen, HoursPart, OptionKind, PartOfHours, PartOfWeather, Set, TemplateOption,
     WeatherPart,
@@ -83,6 +85,10 @@ struct TemplateFile {
     moment: Option<String>,
     /// What can be chosen for a copy, in the order in which people are asked.
     options: Vec<TemplateOption>,
+    /// How cold and how warm each room may get, for the test of the template. Give it for
+    /// every saved moment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    normal_temperatures: Vec<NormalTemperatures>,
 }
 
 /// The JSON Schema of `template.json`.
@@ -170,7 +176,13 @@ impl Template {
                 problems.push(Problem::new(FILE, field, OUTSIDE));
             }
         }
-        options::check(&file.options, &mut Contents::of(folder), &mut problems);
+        let mut contents = Contents::of(folder);
+        options::check(&file.options, &mut contents, &mut problems);
+        let of_options = file.options.iter().flat_map(|it| it.moments());
+        let moments = of_options.map(|(_, moment)| moment);
+        let moments: Vec<_> = moments.chain(file.moment.as_deref()).collect();
+        let normal = &file.normal_temperatures;
+        limits::check(normal, &moments, &mut contents, &mut problems);
         if problems.is_empty() {
             Ok(Self {
                 id,
@@ -209,6 +221,11 @@ impl Template {
 
     pub fn options(&self) -> &[TemplateOption] {
         &self.file.options
+    }
+
+    /// What its test compares the rooms with.
+    pub fn normal_temperatures(&self) -> &[NormalTemperatures] {
+        &self.file.normal_temperatures
     }
 
     /// Makes a building of its own in the folder `to`, which must be new or empty. An option
@@ -397,6 +414,7 @@ pub fn save_as_template(
             picture: None,
             moment: Some(START.to_owned()),
             options: vec![TemplateOption::name(building.name(), &changes)],
+            normal_temperatures: Vec::new(),
         };
         file::write_text(&new.join(FILE), &to_text(&content)).map_err(|it| it.to_string())?;
         // Nobody should find out later that it cannot be used.
