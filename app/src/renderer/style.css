@@ -425,6 +425,7 @@ abbr {
 .pace {
   color: var(--muted);
   line-height: 1.3;
+  text-wrap: balance;
 }
 
 .pace b {

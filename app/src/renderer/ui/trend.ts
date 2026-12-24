@@ -18,7 +18,10 @@ export interface Trend {
   readonly draw: () => void
 }
 
-/** Draws temperatures over the last 24 simulated hours. `midnight` gives the hour at the start. */
+/**
+ * Draws temperatures over the last 24 simulated hours. `startOfDay` gives when the run began, in
+ * seconds after midnight.
+ */
 export function createTrend(history: History, label: string, startOfDay: () => number): Trend {
   const grid = svg('g', { class: 'grid' })
   const line = svg('path', { class: 'line' })
