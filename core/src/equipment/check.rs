@@ -269,10 +269,16 @@ impl<'a> Check<'a> {
                 ),
                 Measures::Temperature { .. } => {}
                 Measures::AirFlow { part, path } => {
-                    self.air_path(&format!("{field}.measures.air-flow"), part, path);
+                    let field = format!("{field}.measures.air-flow");
+                    self.path(&field, part, path, Medium::Air);
+                }
+                Measures::WaterFlow { part, path } => {
+                    let field = format!("{field}.measures.water-flow");
+                    self.path(&field, part, path, Medium::Water);
                 }
                 Measures::PressureDrop { part, path } => {
-                    self.air_path(&format!("{field}.measures.pressure-drop"), part, path);
+                    let field = format!("{field}.measures.pressure-drop");
+                    self.path(&field, part, path, Medium::Air);
                 }
                 Measures::RoomTemperature if !it.needs_room => {
                     self.report(format!("{field}.measures"), NEEDS_ROOM);
@@ -290,16 +296,16 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn air_path(&mut self, field: &str, part: &Id, path: &Id) {
+    fn path(&mut self, field: &str, part: &Id, path: &Id, medium: Medium) {
         let Some(found) = self.part(part) else {
             self.report(format!("{field}.part"), no_part(part));
             return;
         };
         let mut paths = found.part_type.paths().iter();
-        if !paths.any(|(name, medium)| *name == path.as_str() && *medium == Medium::Air) {
+        if !paths.any(|(name, it)| *name == path.as_str() && *it == medium) {
             self.report(
                 format!("{field}.path"),
-                format!("\"{part}\" has no path \"{path}\" for air"),
+                format!("\"{part}\" has no path \"{path}\" for {medium}"),
             );
         }
     }
@@ -538,21 +544,27 @@ impl<'a> Check<'a> {
             };
             let points = &self.it.points;
             let is_switch = |id: &Id| matches!(self.kind_of(id), Some(ValueKind::Switch));
+            let is_status = |id: &Id| {
+                let mut points = points.iter();
+                points.any(|it| matches!(it, Point::Status { id: it, .. } if it == id))
+            };
             let (fits, what) = match role.needs {
-                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor"),
+                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor".to_owned()),
                 Writes::Report => (
-                    is_switch(id)
-                        && points
-                            .iter()
-                            .any(|it| matches!(it, Point::Status { id: it, .. } if it == id)),
-                    "a status that is a switch",
+                    is_switch(id) && is_status(id),
+                    "a status that is a switch".to_owned(),
+                ),
+                Writes::ReportNumber(expected) => (
+                    is_status(id)
+                        && matches!(self.kind_of(id), Some(ValueKind::Number { unit, max, .. }) if unit == expected && max > 0.0),
+                    format!("a status in {expected} that can be above zero"),
                 ),
                 Writes::TakeBack => (
                     is_switch(id)
                         && points
                             .iter()
                             .any(|it| matches!(it, Point::Setpoint { id: it, .. } if it == id)),
-                    "a setpoint that is a switch",
+                    "a setpoint that is a switch".to_owned(),
                 ),
             };
             let message = if self.kind_of(id).is_none() {
@@ -599,7 +611,9 @@ impl<'a> Check<'a> {
             FunctionType::StartStop
             | FunctionType::Follow
             | FunctionType::Sequence
-            | FunctionType::Thermostat => return,
+            | FunctionType::Thermostat
+            | FunctionType::SupplyTemperature
+            | FunctionType::HeatMeter => return,
         };
         match (number(low), number(high)) {
             (Some(low), Some(more)) if more <= low => {

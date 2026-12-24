@@ -15,9 +15,10 @@ use crate::physics::air_network::{
     Damper, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
 };
 use crate::physics::coil::{Coil, CoilSize};
-use crate::physics::heat_source::HeatSource;
+use crate::physics::heat_source::{HeatSource, SupplyCurve};
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::WATER_DENSITY;
+use crate::physics::plate_exchanger::{PlateExchanger, PlateExchangerSize};
 use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
 use crate::physics::water_network::{
     self, Exchanger, ExpansionVessel, Part as WaterPart, Pump, PumpSize, Valve, ValveKind,
@@ -82,6 +83,23 @@ pub enum PartType {
     /// the supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa
     /// between supply and return.
     HeatSource,
+    /// Heating water from a district heating network, which is hotter the colder it is
+    /// outdoors. Path: `water`, from the return to the supply. Sizes:
+    /// `highest-temperature` in °C of the supply when it is `coldest-outdoor` in °C
+    /// or colder, and `lowest-temperature` in °C when it is `mildest-outdoor` in °C
+    /// or milder, with a straight line between them; and `pressure` in kPa between
+    /// supply and return.
+    DistrictHeating,
+    /// Moves heat from one water to another through thin plates, without mixing
+    /// them. Paths: `primary`, which gives the heat, and `secondary`. Sizes: `power`
+    /// in kW at `primary-in`, `primary-out`, `secondary-in` and `secondary-out` in
+    /// °C; `primary-pressure-drop` and `secondary-pressure-drop` in kPa at the flows
+    /// that follow from those; `primary-volume` and `secondary-volume` in l of water,
+    /// and `metal-mass` in kg.
+    PlateHeatExchanger,
+    /// Lets a sensor measure the flow, and takes a little pressure. Path: `water`.
+    /// Size: `kvs`, as for `control-valve`.
+    FlowMeter,
     /// Gives heat to the room that the equipment stands in. No paths. Size: `power`
     /// in kW when it is fully on.
     ElectricHeater,
@@ -101,6 +119,9 @@ pub enum Works {
     Nothing,
     Wheel(Wheel),
     Coil(Coil),
+    PlateExchanger(Box<PlateExchanger>),
+    /// A heat source whose temperature follows the weather.
+    DistrictHeating(SupplyCurve),
     Heater(ElectricHeater),
 }
 
@@ -116,7 +137,10 @@ impl PartType {
             | Self::ShutOffValve
             | Self::BalancingValve
             | Self::ExpansionVessel
-            | Self::HeatSource => &[("water", Medium::Water)],
+            | Self::HeatSource
+            | Self::DistrictHeating
+            | Self::FlowMeter => &[("water", Medium::Water)],
+            Self::PlateHeatExchanger => &[("primary", Medium::Water), ("secondary", Medium::Water)],
             Self::ElectricHeater => &[],
         }
     }
@@ -126,6 +150,8 @@ impl PartType {
         let air_flow = || ValueSpec::number("air-flow", "l/s", 1.0, 100_000.0);
         let pressure_drop = |id| ValueSpec::number(id, "Pa", 0.1, 5000.0);
         let celsius = |id| ValueSpec::number(id, "°C", -50.0, 200.0);
+        let water_pressure_drop = |id| ValueSpec::number(id, "kPa", 0.01, 1000.0);
+        let litres = |id| ValueSpec::number(id, "l", 0.01, 10_000.0);
         match self {
             Self::Fan => vec![
                 air_flow(),
@@ -146,8 +172,8 @@ impl PartType {
                 celsius("water-in"),
                 celsius("water-out"),
                 pressure_drop("air-pressure-drop"),
-                ValueSpec::number("water-pressure-drop", "kPa", 0.01, 1000.0),
-                ValueSpec::number("water-volume", "l", 0.01, 10_000.0),
+                water_pressure_drop("water-pressure-drop"),
+                litres("water-volume"),
                 ValueSpec::number("metal-mass", "kg", 0.01, 100_000.0),
             ],
             Self::Pump => vec![
@@ -155,7 +181,7 @@ impl PartType {
                 ValueSpec::number("pressure", "kPa", 0.1, 5000.0),
                 ValueSpec::number("efficiency", "%", 1.0, 100.0),
             ],
-            Self::ControlValve | Self::ShutOffValve | Self::BalancingValve => {
+            Self::ControlValve | Self::ShutOffValve | Self::BalancingValve | Self::FlowMeter => {
                 vec![ValueSpec::number("kvs", "m³/h", 0.01, 10_000.0)]
             }
             Self::ExpansionVessel => vec![
@@ -166,6 +192,25 @@ impl PartType {
             Self::HeatSource => vec![
                 celsius("temperature"),
                 ValueSpec::number("pressure", "kPa", 0.1, 1000.0),
+            ],
+            Self::DistrictHeating => vec![
+                celsius("highest-temperature"),
+                celsius("coldest-outdoor"),
+                celsius("lowest-temperature"),
+                celsius("mildest-outdoor"),
+                ValueSpec::number("pressure", "kPa", 0.1, 1000.0),
+            ],
+            Self::PlateHeatExchanger => vec![
+                ValueSpec::number("power", "kW", 0.01, 10_000.0),
+                celsius("primary-in"),
+                celsius("primary-out"),
+                celsius("secondary-in"),
+                celsius("secondary-out"),
+                water_pressure_drop("primary-pressure-drop"),
+                water_pressure_drop("secondary-pressure-drop"),
+                litres("primary-volume"),
+                litres("secondary-volume"),
+                ValueSpec::number("metal-mass", "kg", 0.01, 100_000.0),
             ],
             Self::ElectricHeater => vec![ValueSpec::number("power", "kW", 0.01, 1000.0)],
         }
@@ -187,7 +232,13 @@ impl PartType {
             | Self::ShutOffValve
             | Self::BalancingValve
             | Self::ElectricHeater => true,
-            Self::Filter | Self::HeatingCoil | Self::ExpansionVessel | Self::HeatSource => false,
+            Self::Filter
+            | Self::HeatingCoil
+            | Self::ExpansionVessel
+            | Self::HeatSource
+            | Self::DistrictHeating
+            | Self::PlateHeatExchanger
+            | Self::FlowMeter => false,
         }
     }
 
@@ -302,6 +353,58 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             let source = HeatSource::new(size("temperature"), size("pressure") * 1000.0);
             only_water(WaterPart::HeatSource(source))
         }
+        PartType::DistrictHeating => {
+            let curve = SupplyCurve {
+                highest: size("highest-temperature"),
+                coldest_outdoor: size("coldest-outdoor"),
+                lowest: size("lowest-temperature"),
+                mildest_outdoor: size("mildest-outdoor"),
+            };
+            curve.check().map_err(|error| error.to_string())?;
+            let source = HeatSource::new(curve.lowest, size("pressure") * 1000.0);
+            Built {
+                works: Works::DistrictHeating(curve),
+                ..only_water(WaterPart::HeatSource(source))
+            }
+        }
+        PartType::PlateHeatExchanger => {
+            let kilograms = |id: &str| size(id) / 1000.0 * WATER_DENSITY;
+            let plate_size = PlateExchangerSize {
+                power: size("power") * 1000.0,
+                primary_in: size("primary-in"),
+                primary_out: size("primary-out"),
+                secondary_in: size("secondary-in"),
+                secondary_out: size("secondary-out"),
+                primary_water: kilograms("primary-volume"),
+                secondary_water: kilograms("secondary-volume"),
+                metal_mass: size("metal-mass"),
+            };
+            let exchanger =
+                PlateExchanger::new(plate_size, temperature).map_err(|error| error.to_string())?;
+            let side = |flow: f64, pressure_drop: &str, water: f64| {
+                let path = FlowCoefficient::at(flow, size(pressure_drop) * 1000.0);
+                WaterPart::Exchanger(Exchanger::new(path, water, temperature))
+            };
+            let primary = side(
+                plate_size.primary_flow(),
+                "primary-pressure-drop",
+                plate_size.primary_water,
+            );
+            let secondary = side(
+                plate_size.secondary_flow(),
+                "secondary-pressure-drop",
+                plate_size.secondary_water,
+            );
+            Built {
+                air: vec![],
+                water: vec![("primary", primary), ("secondary", secondary)],
+                works: Works::PlateExchanger(Box::new(exchanger)),
+            }
+        }
+        // As a valve that always stays open.
+        PartType::FlowMeter => valve(ValveKind::ShutOff(ShutOffValve {
+            open: from_kvs(size("kvs")),
+        })),
         PartType::ElectricHeater => Built {
             air: vec![],
             water: vec![],

@@ -16,9 +16,11 @@ use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR, Problem};
 use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
+use crate::physics::heat_source::SupplyCurve;
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
 use crate::physics::network::{Branch, BranchId};
+use crate::physics::plate_exchanger::PlateExchanger;
 use crate::physics::room::{Gains, Inputs, Outdoor, Room};
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
 use crate::points::{PointId, Points};
@@ -40,6 +42,9 @@ pub struct Plant {
     rooms: Vec<RoomAtWork>,
     wheels: Vec<WheelAtWork>,
     coils: Vec<CoilAtWork>,
+    plate_exchangers: Vec<PlateExchangerAtWork>,
+    /// Heat sources that follow the weather.
+    district_heating: Vec<(BranchId, SupplyCurve)>,
     heaters: Vec<HeaterAtWork>,
     /// Pipes and pumps in a room, with the place of the room in the list above.
     warm_water: Vec<(BranchId, usize)>,
@@ -52,6 +57,13 @@ struct RoomAtWork {
     room: Room,
     /// Its number in the air. `None` when no duct ends there.
     air: Option<usize>,
+}
+
+struct PlateExchangerAtWork {
+    id: PartId,
+    primary: BranchId,
+    secondary: BranchId,
+    exchanger: PlateExchanger,
 }
 
 struct HeaterAtWork {
@@ -79,6 +91,7 @@ enum Feels {
     AirTemperature(usize),
     WaterTemperature(usize),
     AirFlow(BranchId),
+    WaterFlow(BranchId),
     PressureDrop(BranchId),
     RoomTemperature(usize),
     HeaterPower(usize),
@@ -266,6 +279,8 @@ impl Plant {
         let Lists {
             wheels,
             coils,
+            plate_exchangers,
+            district_heating,
             heaters,
         } = lists;
 
@@ -291,7 +306,8 @@ impl Plant {
             },
             Some(InBody::Coil(coil)) => Passes::Coil(*coil),
             Some(InBody::InAir) if matches!(air.part(id), Some(Part::Fan(_))) => Passes::Fan,
-            Some(InBody::InAir | InBody::InWater | InBody::Heater(_)) | None => Passes::Nothing,
+            Some(InBody::InAir | InBody::InWater | InBody::PlateExchanger | InBody::Heater(_))
+            | None => Passes::Nothing,
         };
         let mut air_heat = AirHeat::new(&air, START_TEMPERATURE, is_space, passes);
 
@@ -337,6 +353,8 @@ impl Plant {
             rooms,
             wheels,
             coils,
+            plate_exchangers,
+            district_heating,
             heaters,
             warm_water,
             actuators: Vec::new(),
@@ -373,7 +391,9 @@ impl Plant {
                         InBody::Heater(heater) => Moves::Heater(*heater),
                         InBody::InAir => Moves::InAir(path_branch(&id, "air")),
                         InBody::InWater => Moves::InWater(path_branch(&id, "water")),
-                        InBody::Coil(_) => unreachable!("the type is checked"),
+                        InBody::Coil(_) | InBody::PlateExchanger => {
+                            unreachable!("the type is checked")
+                        }
                     }
                 });
                 self.actuators.push(ActuatorAtWork {
@@ -399,6 +419,7 @@ impl Plant {
                 Feels::WaterTemperature(self.water.find(&place).expect("checked"))
             }
             Measures::AirFlow { part, path } => Feels::AirFlow(branch(part, path)),
+            Measures::WaterFlow { part, path } => Feels::WaterFlow(branch(part, path)),
             Measures::PressureDrop { part, path } => Feels::PressureDrop(branch(part, path)),
             Measures::RoomTemperature => {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
@@ -417,6 +438,10 @@ impl Plant {
             Feels::AirTemperature(junction) => Some(self.air_heat.temperature(*junction)),
             Feels::WaterTemperature(junction) => Some(self.water.temperature(*junction)),
             Feels::AirFlow(branch) => self.air.flow(branch).map(|it| it / LITRE_PER_SECOND),
+            Feels::WaterFlow(branch) => {
+                let flow = self.water.flow(branch);
+                flow.map(|it| it / water_network::LITRE_PER_SECOND)
+            }
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
             Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),
@@ -440,6 +465,7 @@ impl Plant {
         self.follow_actuators(points);
         let outcome = self.air.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
+        self.follow_the_weather(outdoor);
         let outcome = self.water.begin_step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
         for coil in &mut self.coils {
@@ -454,6 +480,14 @@ impl Plant {
         for coil in &self.coils {
             self.water
                 .set_leaving(&coil.water, coil.water_out.temperature);
+        }
+        for it in &mut self.plate_exchangers {
+            let entering = |id: &BranchId| self.water.entering(id);
+            let primary = entering(&it.primary).expect("the water knows every exchanger");
+            let secondary = entering(&it.secondary).expect("the water knows every exchanger");
+            let (primary, secondary) = it.exchanger.step(primary, secondary);
+            self.water.set_leaving(&it.primary, primary.temperature);
+            self.water.set_leaving(&it.secondary, secondary.temperature);
         }
         self.water.end_step();
         for (index, RoomAtWork { room, air, .. }) in self.rooms.iter_mut().enumerate() {
@@ -479,6 +513,18 @@ impl Plant {
         for (point, feels) in &self.sensors {
             if let Some(value) = self.felt(feels) {
                 points.set_true(point, Value::Number(value));
+            }
+        }
+    }
+
+    /// Sets how warm the water from each district heating network is.
+    fn follow_the_weather(&mut self, outdoor: f64) {
+        for (branch, curve) in &self.district_heating {
+            match self.water.part_mut(branch) {
+                Some(water_network::Part::HeatSource(source)) => {
+                    source.supply_temperature = curve.at(outdoor);
+                }
+                other => unreachable!("{other:?} is not a heat source"),
             }
         }
     }
@@ -517,6 +563,8 @@ impl Plant {
         reports.extend(wheels.map(|it| it.wheel.heat_report(it.id.to_string())));
         let coils = self.coils.iter();
         reports.extend(coils.map(|it| it.coil.heat_report(it.id.to_string())));
+        let exchangers = self.plate_exchangers.iter();
+        reports.extend(exchangers.map(|it| it.exchanger.heat_report(it.id.to_string())));
         reports.extend(self.water.heat_reports());
         let heaters = self.heaters.iter();
         reports.extend(heaters.map(|it| it.heater.heat_report(it.id.to_string())));
@@ -559,6 +607,7 @@ enum InBody {
     InWater,
     Wheel(usize),
     Coil(usize),
+    PlateExchanger,
     Heater(usize),
 }
 
@@ -566,6 +615,8 @@ enum InBody {
 struct Lists {
     wheels: Vec<WheelAtWork>,
     coils: Vec<CoilAtWork>,
+    plate_exchangers: Vec<PlateExchangerAtWork>,
+    district_heating: Vec<(BranchId, SupplyCurve)>,
     heaters: Vec<HeaterAtWork>,
 }
 
@@ -597,6 +648,20 @@ impl Lists {
                 });
                 InBody::Coil(self.coils.len() - 1)
             }
+            Works::PlateExchanger(exchanger) => {
+                self.plate_exchangers.push(PlateExchangerAtWork {
+                    primary: path_branch(&id, "primary"),
+                    secondary: path_branch(&id, "secondary"),
+                    id,
+                    exchanger: *exchanger,
+                });
+                InBody::PlateExchanger
+            }
+            Works::DistrictHeating(curve) => {
+                self.district_heating
+                    .push((path_branch(&id, "water"), curve));
+                InBody::InWater
+            }
             Works::Heater(heater) => {
                 let room = room.expect("the building is checked");
                 self.heaters.push(HeaterAtWork { id, heater, room });
@@ -617,6 +682,12 @@ impl Lists {
                 it.coil.replace(&old.coil);
                 it.water_out = old.water_out;
                 it.water_in = old.water_in;
+            }
+        }
+        for it in &mut self.plate_exchangers {
+            let mut old = before.plate_exchangers.iter();
+            if let Some(old) = old.find(|old| old.id == it.id) {
+                it.exchanger.replace(&old.exchanger);
             }
         }
     }

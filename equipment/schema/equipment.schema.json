@@ -381,6 +381,21 @@
           "const": "heat-source"
         },
         {
+          "description": "Heating water from a district heating network, which is hotter the colder it is\noutdoors. Path: `water`, from the return to the supply. Sizes:\n`highest-temperature` in °C of the supply when it is `coldest-outdoor` in °C\nor colder, and `lowest-temperature` in °C when it is `mildest-outdoor` in °C\nor milder, with a straight line between them; and `pressure` in kPa between\nsupply and return.",
+          "type": "string",
+          "const": "district-heating"
+        },
+        {
+          "description": "Moves heat from one water to another through thin plates, without mixing\nthem. Paths: `primary`, which gives the heat, and `secondary`. Sizes: `power`\nin kW at `primary-in`, `primary-out`, `secondary-in` and `secondary-out` in\n°C; `primary-pressure-drop` and `secondary-pressure-drop` in kPa at the flows\nthat follow from those; `primary-volume` and `secondary-volume` in l of water,\nand `metal-mass` in kg.",
+          "type": "string",
+          "const": "plate-heat-exchanger"
+        },
+        {
+          "description": "Lets a sensor measure the flow, and takes a little pressure. Path: `water`.\nSize: `kvs`, as for `control-valve`.",
+          "type": "string",
+          "const": "flow-meter"
+        },
+        {
           "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
           "type": "string",
           "const": "electric-heater"
@@ -533,6 +548,32 @@
           },
           "required": [
             "air-flow"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Along a path of a part, in l/s.",
+          "type": "object",
+          "properties": {
+            "water-flow": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                },
+                "path": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part",
+                "path"
+              ]
+            }
+          },
+          "required": [
+            "water-flow"
           ],
           "additionalProperties": false
         },
@@ -907,6 +948,16 @@
           "description": "Holds a temperature with a heater that is on or off. It turns the heater off\nat the setpoint, and on again when it is more than `band` colder. Reads:\n`measured` and `setpoint` in °C, and `only-when`, a switch without which the\nheater is off. Writes: `heater`. Values: `band` in K.",
           "type": "string",
           "const": "thermostat"
+        },
+        {
+          "description": "Holds the temperature of heating water with one valve, and shuts it while no\npump takes the heat away. Reads: `measured` and `setpoint` in °C, and `pump`\nin %. Writes: `valve`, where more gives more heat. Values: `gain` in %/K,\n`integral-time` in s, and `stopped-below` in %, where the pump counts as\nstopped.",
+          "type": "string",
+          "const": "supply-temperature"
+        },
+        {
+          "description": "Measures heat from a flow of water and how much it cools, and counts it. It\nstarts again from zero when `energy` is at its largest value. Reads: `flow` in\nl/s, and `supply` and `return` in °C. Writes: `heat`, a status in kW, and\n`energy`, a status in MWh. Values: `least-flow` in l/s, below which it counts\nnothing.",
+          "type": "string",
+          "const": "heat-meter"
         }
       ]
     },
