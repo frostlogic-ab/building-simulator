@@ -52,7 +52,7 @@ impl Files {
 }
 
 async fn save_in(folder: PathBuf, control: &Control<Request>) -> Result<(), String> {
-    let building = look(control, |_, simulation| Arc::clone(simulation.building())).await?;
+    let building = look(control, |_, simulation| simulation.building_to_save()).await?;
     let saved = Arc::clone(&building);
     write(move || file::save(&building, &folder)).await?;
     // It may have changed again in the meantime. The simulation compares the two.

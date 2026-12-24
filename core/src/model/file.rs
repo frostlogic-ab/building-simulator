@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::connection::Connection;
 use super::construction::{Construction, WindowType};
 use super::equipment::Equipment;
+use super::film::Film;
 use super::room::{Room, Stairs};
 use super::values::Values;
 use super::weather::RealWeather;
@@ -29,6 +30,8 @@ pub(super) const CONSTRUCTIONS: &str = "constructions.json";
 pub(super) const ROOMS: &str = "rooms.json";
 pub(crate) const EQUIPMENT: &str = "equipment.json";
 pub(crate) const CONNECTIONS: &str = "connections.json";
+/// Only in a building with shots for the film view.
+const FILM: &str = "film.json";
 
 /// The building itself: format version, name and settings.
 #[derive(Deserialize, JsonSchema, Serialize, Validate)]
@@ -124,6 +127,11 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
     let rooms = read::<RoomsFile>(folder, ROOMS, &mut problems);
     let equipment = read::<EquipmentFile>(folder, EQUIPMENT, &mut problems);
     let connections = read::<ConnectionsFile>(folder, CONNECTIONS, &mut problems);
+    let film = if folder.join(FILM).exists() {
+        read::<Film>(folder, FILM, &mut problems)
+    } else {
+        None
+    };
     let (Some(building), Some(constructions), Some(rooms), Some(equipment), Some(connections)) =
         (building, constructions, rooms, equipment, connections)
     else {
@@ -145,6 +153,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         stairs: rooms.stairs,
         equipment: equipment.equipment,
         connections: connections.connections,
+        film,
         types: library.clone(),
     };
     check::check_all(&building, &mut problems);
@@ -175,7 +184,7 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
 }
 
 /// The name and the content of each file.
-fn texts(building: &Building) -> [(&'static str, String); 5] {
+fn texts(building: &Building) -> Vec<(&'static str, String)> {
     let building = building.clone();
     let start = BuildingFile {
         format_version: FORMAT_VERSION,
@@ -202,13 +211,15 @@ fn texts(building: &Building) -> [(&'static str, String); 5] {
     let connections = ConnectionsFile {
         connections: building.connections,
     };
-    [
+    let film = building.film.map(|it| (FILM, to_text(&it)));
+    let files = [
         (BUILDING, to_text(&start)),
         (CONSTRUCTIONS, to_text(&constructions)),
         (ROOMS, to_text(&rooms)),
         (EQUIPMENT, to_text(&equipment)),
         (CONNECTIONS, to_text(&connections)),
-    ]
+    ];
+    files.into_iter().chain(film).collect()
 }
 
 /// The JSON Schema of each file in a building folder, as file name and content.
@@ -219,6 +230,7 @@ pub fn schemas() -> Vec<(String, String)> {
         (ROOMS, schema_for!(RoomsFile)),
         (EQUIPMENT, schema_for!(EquipmentFile)),
         (CONNECTIONS, schema_for!(ConnectionsFile)),
+        (FILM, schema_for!(Film)),
     ]
     .into_iter()
     .map(|(file, schema)| (file.replace(".json", ".schema.json"), to_text(&schema)))

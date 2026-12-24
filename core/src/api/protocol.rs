@@ -18,6 +18,7 @@ use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
+use crate::model::film::Film;
 use crate::model::room::{Position, Room, Stairs};
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
@@ -135,6 +136,24 @@ pub enum Command {
     /// Takes back your last change that is not taken back yet. It is refused when there
     /// is none, which `can_undo` in the state says.
     Undo,
+    /// Gives the building other shots for the film view, in place of all that it has. They are
+    /// saved with the building. They only show it, so `undo` does not take them back.
+    SetFilm {
+        film: Film,
+    },
+    /// Keeps the complete state of the run now, with the building, so that
+    /// `return-to-moment` can put it back. It takes the place of one that was kept before.
+    /// Until then, `save` saves the building as it is now. It is refused while the run is
+    /// recorded, because time cannot go back in a recording.
+    KeepMoment,
+    /// Puts everything back as it was at the kept moment: the building, its state, the time,
+    /// the activity list and what can be undone. The next state then has `went_back`. The
+    /// mode of the clock stays, and so do the shots of the film view. A recording that was
+    /// started since ends. It is refused when no moment is kept.
+    ReturnToMoment {
+        /// Whether to keep the moment, to go back to it once more.
+        keep: bool,
+    },
     /// Saves the building in the folder that it was opened from. Files that have not
     /// changed are left alone. The state of the run is not in them, see `save-moment`.
     Save,
@@ -299,6 +318,9 @@ pub struct Model {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_equipment_types: Option<BTreeMap<Id, String>>,
     pub connections: Vec<Connection>,
+    /// The shots of the film view. It is left out when nobody has made any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub film: Option<Film>,
     pub points: Vec<PointInfo>,
     /// Where each device is on the network. One that is added keeps its address for the
     /// rest of the run.
@@ -324,6 +346,8 @@ pub struct ModelChanges {
     pub own_equipment_types: Option<BTreeMap<Id, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connections: Option<Vec<Connection>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub film: Option<Film>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<PointInfo>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -462,6 +486,11 @@ pub struct State {
     pub silent: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelChanges>,
+    /// Whether the run has gone back to a kept moment since the last such message. This one
+    /// then has everything, as the first state has, and what was told before does not count
+    /// any more. It is left out when it has not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub went_back: bool,
     /// The points with a value that changed, each with all its values. The first
     /// state has every point.
     pub points: BTreeMap<PointId, PointValues>,
@@ -907,6 +936,7 @@ impl Model {
                 Some(own.collect()).filter(|it: &BTreeMap<_, _>| !it.is_empty())
             },
             connections: building.connections().to_vec(),
+            film: building.film().cloned(),
             points,
             network,
         }
@@ -926,6 +956,7 @@ impl Model {
             own_equipment_types: changed(&self.own_equipment_types, &old.own_equipment_types)
                 .map(Option::unwrap_or_default),
             connections: changed(&self.connections, &old.connections),
+            film: changed(&self.film, &old.film).flatten(),
             points: changed(&self.points, &old.points),
             network: changed(&self.network, &old.network),
         }

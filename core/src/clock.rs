@@ -37,6 +37,12 @@ pub trait Simulated {
 
     /// Moves from `now` to one [`STEP`] later.
     fn step(&mut self, now: Moment, random: &mut Random);
+
+    /// Where the clock must go on, when the last command has put everything back to another
+    /// moment. It is asked after each command, and says so once.
+    fn take_jump(&mut self) -> Option<(Moment, Random)> {
+        None
+    }
 }
 
 /// Takes the steps, and applies the commands between them.
@@ -83,11 +89,21 @@ impl<S: Simulated> Clock<S> {
             // Commands that arrive from here on wait for the next turn. The turn
             // has already decided whether to step, so a command that was sent
             // before a hold let go can never miss the step it was meant for.
+            let mut now = turn.now;
+            let mut has_jumped = false;
             for (number, command) in turn.commands {
-                self.simulated.apply(turn.now, number, command);
+                self.simulated.apply(now, number, command);
+                if let Some((to, random)) = self.simulated.take_jump() {
+                    now = to;
+                    self.random = random;
+                    // The step is put off, because whoever holds the clock must first hear
+                    // what time it is.
+                    self.shared.jump(to);
+                    has_jumped = true;
+                }
             }
-            if turn.takes_step {
-                self.simulated.step(turn.now, &mut self.random);
+            if turn.takes_step && !has_jumped {
+                self.simulated.step(now, &mut self.random);
                 self.shared.step_taken();
             }
         }

@@ -6,6 +6,7 @@ use std::mem;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
+use garde::Validate;
 use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
@@ -15,6 +16,7 @@ use crate::equipment::{
 };
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
+use crate::model::film::Film;
 use crate::model::moment::{Difference, Restoring, SavedMoment};
 use crate::model::values::{Value, ValueSpec};
 use crate::model::weather::RealWeather;
@@ -24,7 +26,9 @@ use crate::physics::balance::{Balanced, HeatReport};
 use crate::physics::network::{BranchId, Passing};
 use crate::physics::refrigerant::Circuit;
 use crate::physics::weather;
-use crate::points::{Change, Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What};
+use crate::points::{
+    Activity, Change, Kind, Orders, PointId, PointSpec, Points, Refused, Sender, What,
+};
 use crate::random::Random;
 
 /// A building with everything that changes while it runs.
@@ -56,9 +60,24 @@ pub struct Simulation {
     equipment_problems: Vec<Problem>,
     /// Wakes those who follow the building when it is another one.
     replaced: watch::Sender<()>,
+    /// What [`Request::Return`] goes back to.
+    kept: Option<Kept>,
+    /// How often it has gone back.
+    returns: u64,
+    /// Where the clock must go on, right after that.
+    jump: Option<(Moment, Random)>,
+}
+
+/// A moment that the run can go back to, with what a saved moment does not have.
+struct Kept {
+    moment: SavedMoment,
+    building: Arc<Building>,
+    undo: Vec<Undo>,
+    activity: Vec<Activity>,
 }
 
 /// How to take back a change.
+#[derive(Clone)]
 enum Undo {
     /// With the commands that do the opposite, the last one first.
     Points(Vec<Command>),
@@ -135,6 +154,16 @@ pub enum Request {
     Look(Look),
     /// Says that this building is in its files now. Only the local API sends this.
     Saved(Arc<Building>),
+    /// Gives the building other shots for the film view. They only show the building, so this
+    /// is no change that can be undone, and it stays when the run goes back to a kept moment.
+    SetFilm { film: Film, answer: Done },
+    /// Keeps the state of the run now, with the building, to go back to it later. It takes the
+    /// place of one that was kept before.
+    Keep(Done),
+    /// Puts everything back as it was at the kept moment: the building, its state, the time,
+    /// the activity list and what can be undone. With `keep`, it can be done again. It is
+    /// refused when no moment is kept.
+    Return { keep: bool, answer: Done },
     /// Your own types of equipment as they are now. The building goes on with them. Only
     /// [`OwnEquipment`](crate::equipment::OwnEquipment) sends this.
     UseEquipment(OwnTypes),
@@ -163,6 +192,9 @@ pub enum Request {
 /// must be quick.
 pub type Answer = Box<dyn FnOnce(Result<(), Refused>) + Send>;
 
+/// The same, for what the points have no say in.
+pub type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
+
 /// Gets to see the simulation. It is called on the thread of the clock, so it
 /// must be quick.
 pub type Look = Box<dyn FnOnce(Moment, &Simulation) + Send>;
@@ -183,6 +215,11 @@ impl Simulation {
     /// If the moment belongs to another building.
     pub fn start_from(building: Building, moment: &SavedMoment) -> Result<Clock<Self>, String> {
         moment.check_is_of(&building)?;
+        let simulation = Self::at_moment(building, moment);
+        Ok(Clock::at(simulation, moment.now(), moment.random()))
+    }
+
+    fn at_moment(building: Building, moment: &SavedMoment) -> Self {
         let mut saved = Restoring::new(moment, &building);
         let outdoors = Outdoors::restored(&building, &mut saved, moment.now());
         let mut simulation = Self::at_work(building, outdoors);
@@ -193,7 +230,7 @@ impl Simulation {
         simulation.controllers.restore_from(&mut saved);
         simulation.random = moment.random();
         simulation.differences = Some(saved.differences().into());
-        Ok(Clock::at(simulation, moment.now(), moment.random()))
+        simulation
     }
 
     /// The complete state now, which [`Self::start_from`] goes on from.
@@ -245,6 +282,9 @@ impl Simulation {
             differences: None,
             equipment_problems: Vec::new(),
             replaced: watch::Sender::new(()),
+            kept: None,
+            returns: 0,
+            jump: None,
         }
     }
 
@@ -265,6 +305,31 @@ impl Simulation {
     /// The weather, and whether it is set by hand.
     pub(crate) fn outdoors(&self) -> &Outdoors {
         &self.outdoors
+    }
+
+    /// How often the run has gone back to a kept moment. Whoever remembers something of the
+    /// run must begin anew when this is another number.
+    pub fn returns(&self) -> u64 {
+        self.returns
+    }
+
+    /// The building as it belongs in its files. While a moment is kept, that is the building of
+    /// that moment, because whatever has changed since will be put back.
+    pub(crate) fn building_to_save(&self) -> Arc<Building> {
+        match &self.kept {
+            Some(kept) => self.with_film_now(&kept.building),
+            None => Arc::clone(&self.building),
+        }
+    }
+
+    /// `building` with the shots that there are now, which do not follow any other change.
+    fn with_film_now(&self, building: &Arc<Building>) -> Arc<Building> {
+        let film = self.building.film();
+        if building.film() == film {
+            Arc::clone(building)
+        } else {
+            Arc::new(building.with_film(film.cloned()))
+        }
     }
 
     /// Whether you have made a change that [`Command::Undo`] can take back.
@@ -613,7 +678,7 @@ impl Simulation {
                 orders,
                 by_hand,
             } => {
-                self.put_in(building);
+                self.put_in(self.with_film_now(&building));
                 let mut all = changes.iter();
                 if all.any(|it| matches!(it, BuildingChange::Weather { .. })) {
                     self.outdoors.switch(now, by_hand);
@@ -693,7 +758,71 @@ impl Simulation {
     }
 
     fn compare_with_saved(&mut self) {
-        self.has_unsaved_changes = !self.building.is_same_in_files(&self.saved);
+        self.has_unsaved_changes = !self.building_to_save().is_same_in_files(&self.saved);
+    }
+
+    fn set_film(&mut self, film: Film) -> Result<(), String> {
+        film.validate().map_err(|report| {
+            let reasons = report.iter().map(|(at, why)| format!("{at}: {why}"));
+            reasons.collect::<Vec<_>>().join("; ")
+        })?;
+        if self.building.film() != Some(&film) {
+            // Nothing that runs depends on it, so everything else stays as it is.
+            self.building = Arc::new(self.building.with_film(Some(film)));
+            self.compare_with_saved();
+            self.replaced.send_replace(());
+        }
+        Ok(())
+    }
+
+    fn keep(&mut self, now: Moment) {
+        self.kept = Some(Kept {
+            moment: self.save_moment(now),
+            building: Arc::clone(&self.building),
+            undo: self.undo.clone(),
+            activity: self.points.activity().to_vec(),
+        });
+    }
+
+    /// Goes back to the kept moment. The clock hears about it in [`Simulated::take_jump`].
+    fn go_back(&mut self, keep: bool) -> Result<(), String> {
+        let kept = self.kept.take().ok_or("no moment is kept")?;
+        let mut building = self.with_film_now(&kept.building);
+        // Your own equipment may be of another version by now. If the building cannot be with
+        // it, it goes on as it was, as after a change of the files.
+        if building.types() != self.building.types()
+            && let Ok(it) = building.with_types(self.building.types().clone())
+        {
+            building = Arc::new(it);
+        }
+        let Self {
+            outdoors,
+            mut points,
+            plant,
+            mut controllers,
+            random,
+            ..
+        } = Self::at_moment((*building).clone(), &kept.moment);
+        points.set_activity(kept.activity.clone());
+        controllers.keep_programs_of(mem::take(&mut self.controllers));
+        self.outdoors = outdoors;
+        self.points = points;
+        self.plant = plant;
+        self.controllers = controllers;
+        self.random = random;
+        self.undo.clone_from(&kept.undo);
+        self.returns += 1;
+        self.jump = Some((kept.moment.now(), kept.moment.random()));
+        let is_other = *building != *self.building;
+        if is_other {
+            self.building = building;
+        }
+        self.kept = keep.then_some(kept);
+        self.compare_with_saved();
+        if is_other {
+            self.replaced.send_replace(());
+        }
+        Ok(())
     }
 }
 
@@ -739,6 +868,12 @@ impl Simulated for Simulation {
                 self.saved = building;
                 self.compare_with_saved();
             }
+            Request::SetFilm { film, answer } => answer(self.set_film(film)),
+            Request::Keep(answer) => {
+                self.keep(now);
+                answer(Ok(()));
+            }
+            Request::Return { keep, answer } => answer(self.go_back(keep)),
             Request::UseEquipment(own) => self.use_equipment(own),
             // The equipment may be gone by now.
             Request::Decide {
@@ -770,6 +905,10 @@ impl Simulated for Simulation {
                 }
             }
         }
+    }
+
+    fn take_jump(&mut self) -> Option<(Moment, Random)> {
+        self.jump.take()
     }
 
     /// The physics and the equipment join here, in a fixed order: controllers,

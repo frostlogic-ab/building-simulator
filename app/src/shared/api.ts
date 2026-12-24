@@ -91,6 +91,28 @@ export type BuildingChange =
     new: RealWeather | null
   }
 
+/** A place that the camera passes. */
+export type CameraPoint = {
+  position: Position
+  /** What the camera looks at. It is sharp, and what is much closer or further away is not. */
+  target: Position
+  /** The seconds until the next point. At the last one, the camera stays for that long. */
+  duration_s: number
+}
+
+/**
+ * The text over the picture. In both parts, the id of a point in braces stands for its true
+ * value now, for example `{outdoor/temperature}`. `{ahu-1/supply-air-flow:1}` has one
+ * decimal. `{time}` is the time of the building, and `{rooms}` the mean temperature of its
+ * rooms. What is between two pairs of asterisks is bold: `**{time}**`.
+ */
+export type Caption = {
+  /** The large text. */
+  title?: string
+  /** The smaller text below it. */
+  text?: string
+}
+
 /** What kind of change it was. */
 export type Change =
   /** A write. An actuator in Hand or under protection does not follow it yet. */
@@ -277,6 +299,34 @@ export type Command =
    */
   | {
     type: 'undo'
+  }
+  /**
+   * Gives the building other shots for the film view, in place of all that it has. They are
+   * saved with the building. They only show it, so `undo` does not take them back.
+   */
+  | {
+    type: 'set-film'
+    film: Film
+  }
+  /**
+   * Keeps the complete state of the run now, with the building, so that
+   * `return-to-moment` can put it back. It takes the place of one that was kept before.
+   * Until then, `save` saves the building as it is now. It is refused while the run is
+   * recorded, because time cannot go back in a recording.
+   */
+  | {
+    type: 'keep-moment'
+  }
+  /**
+   * Puts everything back as it was at the kept moment: the building, its state, the time,
+   * the activity list and what can be undone. The next state then has `went_back`. The
+   * mode of the clock stays, and so do the shots of the film view. A recording that was
+   * started since ends. It is refused when no moment is kept.
+   */
+  | {
+    type: 'return-to-moment'
+    /** Whether to keep the moment, to go back to it once more. */
+    keep: boolean
   }
   /**
    * Saves the building in the folder that it was opened from. Files that have not
@@ -486,6 +536,11 @@ export type Faces =
 /** What kind of file. */
 export type FileFormat = 'csv' | 'json'
 
+/** The shots of the film view, in the order in which they are played. */
+export type Film = {
+  shots: Shot[]
+}
+
 /**
  * The air or the water that passes a duct, a pipe or a part, for the 3D view. It is
  * what is true. The network sees only what sensors measure.
@@ -599,6 +654,8 @@ export type Model = {
    */
   own_equipment_types?: Record<string, string>
   connections: Connection[]
+  /** The shots of the film view. It is left out when nobody has made any. */
+  film?: Film
   points: PointInfo[]
   /**
    * Where each device is on the network. One that is added keeps its address for the
@@ -620,6 +677,7 @@ export type ModelChanges = {
   /** All of them, also when only one has changed. */
   own_equipment_types?: Record<string, string>
   connections?: Connection[]
+  film?: Film
   points?: PointInfo[]
   network?: AddressList[]
 }
@@ -1078,6 +1136,81 @@ export type Shading = {
   source?: string
 }
 
+/** One shot. The building goes back to how it was before each of them. */
+export type Shot = {
+  /** Short, for the bar of the film view. */
+  name: string
+  /** Simulated seconds for each second of the film, from 1 to 600. */
+  speed: number
+  /** What is highlighted and cut open when the shot begins. */
+  view?: ShotView
+  caption?: Caption
+  /**
+   * Where the camera goes. It moves smoothly through all of them, and stands still at the
+   * first and the last one. Together they take from half a second to ten minutes.
+   */
+  camera: CameraPoint[]
+  /** What happens during the shot. With a recording, only `show` does. */
+  events?: ShotEvent[]
+}
+
+/** What an event does. All but `show` are the commands of the local API with the same name. */
+export type ShotAction =
+  /** Highlights and cuts open something else. */
+  | {
+    type: 'show'
+    view: ShotView
+  }
+  /** Changes something that only a hand can, for example a shut-off valve. */
+  | {
+    type: 'change-physically'
+    point: PointId
+    value: Value
+  }
+  /** Puts an actuator in Hand. */
+  | {
+    type: 'set-hand'
+    point: PointId
+    value: Value
+  }
+  /** Puts an actuator back in Auto. */
+  | {
+    type: 'set-auto'
+    point: PointId
+  }
+  /** Writes to a point as anyone on the network can. */
+  | {
+    type: 'write'
+    point: PointId
+    value: Value
+  }
+
+/** Something that happens at a set time in a shot. */
+export type ShotEvent = {
+  /** The seconds of the film since the shot began. */
+  at_s: number
+  action: ShotAction
+}
+
+/** What the 3D view shows of the building. */
+export type ShotView = {
+  /**
+   * The system that is highlighted, such as `air`, `heat`, `el`, `net` or `temp`, or
+   * `none` for the building alone. Without it, everything is shown, and so it is with a
+   * system that the app does not know.
+   */
+  system?: Id
+  /** The id of the equipment or the room that is opened up. */
+  inside?: Id
+  /**
+   * The highest floor in the picture, where 0 is the lowest one. Without it, all of them
+   * are there, with the roof.
+   */
+  top_floor?: number
+  /** Whether the side of the building towards the camera has its wall. */
+  front_closed?: boolean
+}
+
 /** A wall, floor or ceiling as seen from its room. */
 export type Side = {
   /** The id of a construction. */
@@ -1161,6 +1294,12 @@ export type State = {
    */
   silent: Id[]
   model?: ModelChanges
+  /**
+   * Whether the run has gone back to a kept moment since the last such message. This one
+   * then has everything, as the first state has, and what was told before does not count
+   * any more. It is left out when it has not.
+   */
+  went_back?: boolean
   /**
    * The points with a value that changed, each with all its values. The first
    * state has every point.

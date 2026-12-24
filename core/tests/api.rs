@@ -323,6 +323,67 @@ fn a_client_can_save_a_moment_and_is_told_what_does_not_match_later() {
 
 // Who may connect.
 
+/// As the film view does it: it shuts the heating in one shot, and leaves everything as it was.
+#[test]
+fn a_client_goes_back_to_a_kept_moment_and_is_told_everything_anew() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let folders = Folders {
+        building: Some(folder.path().join("home")),
+        recordings: Some(folder.path().join("recordings")),
+    };
+    let core = Core::serve_in(folders, Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let first = client.state();
+    assert_eq!(first["went_back"], Value::Null);
+    let back = json!({ "type": "return-to-moment", "keep": false });
+    client.assert_refused(back.clone(), "no moment is kept");
+
+    let record = json!({ "type": "start-recording", "interval": 1 });
+    assert_eq!(client.command(record), Ok(()));
+    let keep = json!({ "type": "keep-moment" });
+    client.assert_refused(keep.clone(), "a recording cannot go back");
+    assert_eq!(client.command(json!({ "type": "stop-recording" })), Ok(()));
+    assert_eq!(client.command(keep), Ok(()));
+
+    let point = |x: f64| json!({ "x_m": x, "y_m": 0.0, "z_m": 1.0 });
+    let film = |duration: f64| {
+        let camera =
+            json!({ "position": point(9.0), "target": point(0.0), "duration_s": duration });
+        json!({ "shots": [{ "name": "One", "speed": 60.0, "camera": [camera] }] })
+    };
+    let set = |film: Value| json!({ "type": "set-film", "film": film });
+    client.assert_refused(set(film(0.0)), "a shot takes from 0.5 to 600 seconds");
+    assert_eq!(client.command(set(film(4.0))), Ok(()));
+    let told = client.state_where(|it| it["model"]["film"] != Value::Null);
+    assert_eq!(told["model"]["film"], film(4.0));
+    assert_eq!(told["has_unsaved_changes"], true);
+
+    let shut = json!({
+        "type": "change-physically", "point": "shut-off-valve-1/open", "value": false
+    });
+    assert_eq!(client.command(shut), Ok(()));
+    client.state_where(|it| it["points"]["shut-off-valve-1/open"]["true_value"] == false);
+    core.control.set_mode(Mode::Batch);
+    client.state_where(|it| it["seconds"].as_f64() > Some(3600.0));
+    core.control.set_mode(Mode::Paused);
+    // What is saved now is the building with its shots, without what a shot has done to it.
+    assert_eq!(client.command(json!({ "type": "save" })), Ok(()));
+    let saved = file::load(&folder.path().join("home"), &library()).expect("a building");
+    assert_eq!(saved.film().map(|it| it.shots.len()), Some(1));
+    assert_eq!(saved.equipment(), building().equipment());
+
+    assert_eq!(client.command(back), Ok(()));
+    let state = client.state_where(|it| it["went_back"] == true);
+    assert_eq!(state["seconds"], first["seconds"]);
+    assert_eq!(state["points"], first["points"]);
+    assert_eq!(state["flows"], first["flows"]);
+    assert_eq!(state["room_temperatures"], first["room_temperatures"]);
+    assert_eq!(state["activity"], json!([]));
+    assert_eq!(state["can_undo"], false);
+    assert_eq!(state["has_unsaved_changes"], false);
+    assert_eq!(client.state()["went_back"], Value::Null);
+}
+
 fn try_connect(core: &Core, headers: &[(&'static str, &str)]) -> Option<StatusCode> {
     let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, core.port)).expect("a connection");
     Client::connect_over(stream, headers).err()

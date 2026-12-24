@@ -57,7 +57,10 @@ impl<C> Control<C> {
         let id = self.shared.change(|state| {
             state.holds_made += 1;
             let until = state.now.step();
-            state.holds.insert(state.holds_made, Held { name, until });
+            let told = state.jumps;
+            state
+                .holds
+                .insert(state.holds_made, Held { name, until, told });
             state.holds_made
         });
         Hold {
@@ -104,10 +107,14 @@ pub struct Hold<C> {
 
 impl<C> Hold<C> {
     /// Lets the clock run until `step` steps have been taken since the start,
-    /// and holds it there.
+    /// and holds it there. It does nothing when the clock has jumped to another moment since
+    /// the holder last waited for it: `step` is then of a time that does not count any more.
     pub fn run_until(&self, step: u64) {
         self.shared.change(|state| {
-            if let Some(held) = state.holds.get_mut(&self.id) {
+            let jumps = state.jumps;
+            if let Some(held) = state.holds.get_mut(&self.id)
+                && held.told == jumps
+            {
                 held.until = step;
             }
         });
@@ -121,9 +128,8 @@ impl<C> Hold<C> {
             if state.stopped {
                 return None;
             }
-            let until = state.holds.get(&self.id)?.until;
-            if state.now.step() >= until && !state.stepping {
-                return Some(state.now);
+            if let Some(now) = state.arrived(self.id)? {
+                return Some(now);
             }
             state = self.shared.wait(state);
         }
@@ -134,11 +140,13 @@ impl<C> Hold<C> {
         let deadline = wall_time() + time;
         let mut state = self.shared.lock();
         loop {
-            let Some(held) = state.holds.get(&self.id).filter(|_| !state.stopped) else {
+            if state.stopped {
                 return Waited::Ended;
-            };
-            if state.now.step() >= held.until && !state.stepping {
-                return Waited::Here(state.now);
+            }
+            match state.arrived(self.id) {
+                None => return Waited::Ended,
+                Some(Some(now)) => return Waited::Here(now),
+                Some(None) => {}
             }
             let left = deadline.saturating_duration_since(wall_time());
             if left.is_zero() {
@@ -187,12 +195,16 @@ struct State<C> {
     holds: BTreeMap<u64, Held>,
     /// The number of holds that were ever made.
     holds_made: u64,
+    /// How often the clock has gone to another moment without taking steps.
+    jumps: u64,
 }
 
 struct Held {
     name: String,
     /// The clock may take steps until it has taken this many.
     until: u64,
+    /// The `jumps` that the holder knows of.
+    told: u64,
 }
 
 /// What the clock does before it looks at its orders again.
@@ -208,6 +220,17 @@ impl<C> State<C> {
     fn holding(&self) -> impl Iterator<Item = &Held> {
         let step = self.now.step();
         self.holds.values().filter(move |it| it.until <= step)
+    }
+
+    /// The time, if the clock stands still where this hold stops it, and `None` when there is
+    /// no such hold. Its holder then knows what time it is.
+    fn arrived(&mut self, id: u64) -> Option<Option<Moment>> {
+        let held = self.holds.get_mut(&id)?;
+        let is_here = self.now.step() >= held.until && !self.stepping;
+        Some(is_here.then(|| {
+            held.told = self.jumps;
+            self.now
+        }))
     }
 
     /// The real time until the next step. `None` when the clock is paused or held.
@@ -230,6 +253,7 @@ impl<C> Shared<C> {
                 arrivals: 0,
                 holds: BTreeMap::new(),
                 holds_made: 0,
+                jumps: 0,
             }),
             changed: Condvar::new(),
         }
@@ -273,6 +297,19 @@ impl<C> Shared<C> {
         if someone_waits {
             self.changed.notify_all();
         }
+    }
+
+    /// Goes on from `now`, which can also be an earlier time. The step that was about to be
+    /// taken is not, and whoever holds the clock has to let it go again.
+    pub fn jump(&self, now: Moment) {
+        self.change(|state| {
+            state.now = now;
+            state.stepping = false;
+            state.jumps += 1;
+            for held in state.holds.values_mut() {
+                held.until = now.step();
+            }
+        });
     }
 
     pub fn stop(&self) {

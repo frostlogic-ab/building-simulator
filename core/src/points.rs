@@ -161,6 +161,11 @@ impl Points {
         &self.activity
     }
 
+    /// Puts back the list as it was at an earlier moment.
+    pub(crate) fn set_activity(&mut self, activity: Vec<Activity>) {
+        self.activity = activity;
+    }
+
     // Changes from outside. The clock applies them between two steps.
 
     /// Writes to a point as anyone on the network can. The last write wins.

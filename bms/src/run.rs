@@ -88,6 +88,12 @@ impl Bms {
     /// clock on the wall shows `on_the_wall` at the time `now`.
     pub async fn poll(&mut self, now: SystemTime, on_the_wall: SystemTime) {
         self.poller.poll(now).await;
+        if self.read.is_some_and(|it| now < it) {
+            // A simulated building can go back to an earlier moment. What was found and
+            // decided after that is of a future that will now be another one.
+            self.alarms.go_back(now);
+            self.control = Control::default();
+        }
         self.read = Some(now);
         self.alarms.update(self.poller.points(), now);
         // Before new decisions, because those are not written until the next poll.

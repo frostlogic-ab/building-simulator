@@ -26,6 +26,9 @@ struct Log {
     applied: Option<Sender<String>>,
     /// How long each step takes on the computer.
     work: Duration,
+    /// Where the clock goes with the command `back`.
+    back: Option<(Moment, Random)>,
+    jump: Option<(Moment, Random)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,9 +53,18 @@ impl Simulated for Log {
             number,
             text: text.clone(),
         });
+        match &*text {
+            "keep" => self.back = Some((now, Random::new(7))),
+            "back" => self.jump.clone_from(&self.back),
+            _ => {}
+        }
         if let Some(applied) = &self.applied {
             applied.send(text).expect("the test is listening");
         }
+    }
+
+    fn take_jump(&mut self) -> Option<(Moment, Random)> {
+        self.jump.take()
     }
 
     fn step(&mut self, from: Moment, random: &mut Random) {
@@ -317,6 +329,40 @@ fn a_hold_made_during_a_step_waits_for_its_end() {
         // Before the hold lets go, or another step would begin and never end.
         control.stop();
     });
+}
+
+/// The BMS had asked to be waited for at step 8, and would sleep until then.
+#[test]
+fn whoever_holds_the_clock_hears_at_once_that_it_went_back() {
+    let (mut clock, control) = clock(Mode::Batch, Log::default());
+    let bms = control.hold("BMS");
+    while_running(&mut clock, || {
+        bms.run_until(3);
+        assert_eq!(bms.wait().map(Moment::step), Some(3));
+        control.send("keep".to_owned());
+        bms.run_until(8);
+        assert_eq!(bms.wait().map(Moment::step), Some(8));
+        // Of the time before the clock went back, so it does not count.
+        control.send("back".to_owned());
+        control.send("after".to_owned());
+        wait_for("the clock is back", || control.status().now.step() == 3);
+        bms.run_until(9);
+        assert_eq!(control.status().held_by, ["BMS"]);
+        assert_eq!(bms.wait().map(Moment::step), Some(3));
+        bms.run_until(5);
+        assert_eq!(bms.wait().map(Moment::step), Some(5));
+    });
+    let events = [
+        "0", "1", "2", "3:keep", "3", "4", "5", "6", "7", "8:back", "3:after", "3", "4",
+    ];
+    assert_eq!(clock.simulated().summary(), events);
+    // The random numbers go back too.
+    let mut random = Random::new(7);
+    let last = clock.simulated().events.iter().rev().take(2).rev();
+    for event in last {
+        let expected = random.next_u64();
+        assert!(matches!(event, Event::Step { random, .. } if *random == expected));
+    }
 }
 
 #[test]

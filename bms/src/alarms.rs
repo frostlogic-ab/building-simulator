@@ -140,6 +140,17 @@ impl Alarms {
         }
     }
 
+    /// Forgets the alarms that were found after `now`, because the building has gone back to
+    /// that time. They are found anew if their cause comes again.
+    pub fn go_back(&mut self, now: SystemTime) {
+        for it in &mut self.watched {
+            if it.raised.as_ref().is_some_and(|raised| raised.since > now) {
+                it.raised = None;
+            }
+            it.opposed = None;
+        }
+    }
+
     /// A person has seen the alarm. What the device must be told about it is written
     /// at the next poll.
     ///

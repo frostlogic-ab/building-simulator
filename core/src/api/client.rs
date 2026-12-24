@@ -190,6 +190,25 @@ async fn carry_out(
             files.save_as(&folder, control).await?;
             return Ok(Answer::Done);
         }
+        Command::SetFilm { film } => {
+            ask(control, |answer| Request::SetFilm { film, answer }).await?;
+            return Ok(Answer::Done);
+        }
+        Command::KeepMoment => {
+            if recordings.now().is_some() {
+                return Err("the run is being recorded, and a recording cannot go back".to_owned());
+            }
+            ask(control, Request::Keep).await?;
+            return Ok(Answer::Done);
+        }
+        Command::ReturnToMoment { keep } => {
+            // Another client may have started one. Its file is complete up to now.
+            if recordings.now().is_some() {
+                recordings.carry_out(Command::StopRecording).await?;
+            }
+            ask(control, |answer| Request::Return { keep, answer }).await?;
+            return Ok(Answer::Done);
+        }
         Command::SaveMoment { file } => {
             save_moment(&file, control).await?;
             return Ok(Answer::Done);
@@ -256,12 +275,21 @@ async fn order(
     order: ProgramOrder,
     control: &Control<Request>,
 ) -> Result<(), String> {
-    let (answer, answered) = oneshot::channel();
-    control.send(Request::Order {
+    let request = |answer| Request::Order {
         equipment,
         order,
-        answer: Box::new(|outcome| drop(answer.send(outcome))),
-    });
+        answer,
+    };
+    ask(control, request).await
+}
+
+/// Sends the request that `make` makes, and waits for the answer.
+async fn ask(
+    control: &Control<Request>,
+    make: impl FnOnce(simulation::Done) -> Request,
+) -> Result<(), String> {
+    let (answer, answered) = oneshot::channel();
+    control.send(make(Box::new(|outcome| drop(answer.send(outcome)))));
     answered.await.map_err(|_| "the clock has ended")?
 }
 
@@ -286,6 +314,8 @@ struct Told {
     activity: usize,
     /// How much each program has said.
     programs: BTreeMap<Id, Known>,
+    /// How often the run had gone back to a kept moment.
+    returns: u64,
 }
 
 /// What is copied from the simulation between two steps. The rest of the work is
@@ -312,6 +342,8 @@ pub(crate) struct Picture {
     pub silent: Vec<Id>,
     /// What is new in the list.
     pub activity: Vec<Activity>,
+    /// How often the run has gone back to a kept moment.
+    pub returns: u64,
 }
 
 impl Follower {
@@ -355,6 +387,7 @@ impl Follower {
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
                         programs: BTreeMap::new(),
+                        returns: picture.returns,
                     });
                 }
                 Some(told) => {
@@ -369,6 +402,16 @@ impl Follower {
             }
         }
         let told = self.told.as_mut()?;
+        let went_back = told.returns != picture.returns;
+        if went_back {
+            // All of this is of a time that does not count any more.
+            told.returns = picture.returns;
+            told.values.clear();
+            told.room_temperatures.clear();
+            told.flows.clear();
+            told.refrigerant_circuits.clear();
+            told.activity = 0;
+        }
         // A device gets its address a moment after it came to the building.
         if !Arc::ptr_eq(&told.network, &network) {
             told.model.network = network.to_vec();
@@ -420,6 +463,7 @@ impl Follower {
             equipment_problems: picture.equipment_problems,
             silent,
             model: changes,
+            went_back,
             points,
             room_temperatures: (!temperatures.is_empty()).then_some(temperatures),
             flows: (!flows.is_empty()).then_some(flows),
@@ -433,11 +477,13 @@ impl Follower {
     async fn look(&self) -> Option<Picture> {
         let told = self.told.as_ref();
         let building = told.map(|told| Arc::clone(&told.building));
-        let activity = told.map_or(0, |told| told.activity);
+        let (activity, returns) = told.map_or((0, 0), |told| (told.activity, told.returns));
 
         let (show, shown) = oneshot::channel();
         self.control
             .send(Request::Look(Box::new(move |now, simulation| {
+                let is_same_run = simulation.returns() == returns;
+                let activity = if is_same_run { activity } else { 0 };
                 let picture = Picture::take(now, simulation, building.as_ref(), activity);
                 // The client may have left in the meantime.
                 drop(show.send(picture));
@@ -514,7 +560,9 @@ impl Picture {
             has_unsaved_changes: simulation.has_unsaved_changes(),
             differences: simulation.differences().cloned(),
             silent: silent.cloned().collect(),
-            activity: points.activity()[activity..].to_vec(),
+            // The list is shorter again after the run has gone back.
+            activity: points.activity().get(activity..).unwrap_or(&[]).to_vec(),
+            returns: simulation.returns(),
         }
     }
 }
