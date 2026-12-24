@@ -39,6 +39,13 @@ export function decimalsOf(range: Range | undefined): number {
   return DECIMALS[range.unit] ?? (span <= 10 ? 2 : span <= 100 ? 1 : 0)
 }
 
+/** `2019-07-22` is 22 Jul 2019. */
+export function dayInWords(day: string): string {
+  // Reading it as UTC keeps the time zone of this computer out of it.
+  const [, date, month, year] = new Date(`${day}T00:00:00Z`).toUTCString().split(/,? /)
+  return `${String(Number(date))} ${month ?? ''} ${year ?? ''}`
+}
+
 /** `switchWords` are for off and on. */
 export function formatValue(
   value: Value | undefined,

@@ -17,6 +17,7 @@ pub mod occupancy;
 mod problem;
 pub mod room;
 pub mod values;
+pub mod weather;
 
 pub(crate) use check::check_quantity;
 pub use id::Id;
@@ -29,6 +30,7 @@ use construction::{Construction, WindowType};
 use equipment::Equipment;
 use room::Room;
 use values::{ValueSpec, Values};
+use weather::RealWeather;
 
 use crate::equipment::{EquipmentType, Library};
 
@@ -44,6 +46,7 @@ pub struct Building {
     random_seed: u32,
     location: Option<Location>,
     settings: Values,
+    weather: Option<RealWeather>,
     constructions: Vec<Construction>,
     window_types: Vec<WindowType>,
     rooms: Vec<Room>,
@@ -81,6 +84,11 @@ impl Building {
     /// Settings for the whole building, such as the outdoor temperature.
     pub fn settings(&self) -> &Values {
         &self.settings
+    }
+
+    /// The real weather outdoors. `None` when the outdoor temperature is set by hand.
+    pub fn weather(&self) -> Option<&RealWeather> {
+        self.weather.as_ref()
     }
 
     pub fn constructions(&self) -> &[Construction] {

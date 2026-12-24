@@ -151,6 +151,29 @@ test('the font licence is accepted for font files only', (t) => {
   assertFails(checkAssets(t, [row('oak.jpg')], ['oak.jpg']), /not a font/)
 })
 
+test('weather may ask for credit, if the credit text is there', (t) => {
+  const file = 'weather/stockholm-2019.csv'
+  const row = (name, licence = 'CC BY 4.0 SE') =>
+    `| \`${name}\` | Weather | ${licence} | https://example.com |`
+  const weather = (header) => ({ [file]: `${header}\ntime,temperature_c\n2019-01-01T00:00,4.5\n` })
+  const header = '# licence: CC BY 4.0 SE\n# credit: Weather data from SMHI. Changed: some.'
+  const credit = '\nWeather data from SMHI. Changed: some.\n'
+  const check = (files, text = '', rows = [row(file)]) => {
+    const table = ['| What | Used for | Licence | Source |', '|---|---|---|---|', ...rows]
+    return run(t, 'check-assets.mjs', { 'CREDITS.md': `${table.join('\n')}\n${text}`, ...files })
+  }
+
+  assertPasses(check(weather(header), credit))
+  assertFails(check(weather(header)), /lacks the credit text of weather\/stockholm-2019\.csv/)
+  assertFails(check(weather('# licence: CC BY 4.0 SE'), credit), /what its credit text is/)
+  assertFails(check(weather(header.replace('4.0 SE', '3.0')), credit), /does not say itself/)
+  // Only this licence, and only for weather.
+  const strict = 'CC BY-NC 4.0'
+  assertFails(check(weather(header), credit, [row(file, strict)]), /"CC BY-NC 4\.0"/)
+  const picture = 'textures/oak.jpg'
+  assertFails(check({ [picture]: header }, credit, [row(picture)]), /"CC BY 4\.0 SE"/)
+})
+
 test('credits without the table fail', (t) => {
   assertFails(run(t, 'check-assets.mjs', { 'CREDITS.md': '# Credits\n' }), /no table/)
 })

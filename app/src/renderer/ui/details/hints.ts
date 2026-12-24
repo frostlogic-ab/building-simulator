@@ -59,6 +59,17 @@ export const peopleHint = (isMore: boolean, hasHours: boolean): Hint => ({
   watch: HOURS,
 })
 
+/** With real weather, the temperature takes its time after every change. */
+export const weatherHint = (isByHand: boolean): Hint => ({
+  text: `The outdoor temperature moves ${isByHand ? 'to what you set' : 'to the real weather'} in ten minutes.`,
+  watch: { speed: 60, system: 'temp' },
+})
+
+/** Another start date changes only the rest of the weather while the temperature is set by hand. */
+export const dayByHandHint = (): Hint => ({
+  text: 'The outdoor temperature stays where you set it. Choose “Real weather” to follow this date.',
+})
+
 export const acknowledgeHint = (): Hint => ({
   text: 'Acknowledged. The unit starts again when the water in the coil is warm, so the heating must be open.',
 })

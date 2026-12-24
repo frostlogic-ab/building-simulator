@@ -722,6 +722,26 @@
             "power"
           ],
           "additionalProperties": false
+        },
+        {
+          "description": "Of the air outdoors, in °C, wherever the equipment is.",
+          "type": "string",
+          "const": "outdoor-temperature"
+        },
+        {
+          "description": "The relative humidity of the air outdoors, in %.",
+          "type": "string",
+          "const": "outdoor-humidity"
+        },
+        {
+          "description": "Outdoors, in m/s.",
+          "type": "string",
+          "const": "wind-speed"
+        },
+        {
+          "description": "All sun on level ground, straight and from the rest of the sky, in W/m².",
+          "type": "string",
+          "const": "sun"
         }
       ]
     },

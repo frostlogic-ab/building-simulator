@@ -17,6 +17,7 @@ use super::construction::{Construction, WindowType};
 use super::equipment::Equipment;
 use super::room::Room;
 use super::values::Values;
+use super::weather::RealWeather;
 use super::{Building, Location, Problem, check};
 use crate::equipment::Library;
 
@@ -51,6 +52,9 @@ struct BuildingFile {
     #[serde(skip_serializing_if = "Option::is_none")]
     location: Option<Location>,
     settings: Values,
+    /// Real weather, in place of the outdoor temperature in the settings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    weather: Option<RealWeather>,
 }
 
 fn check_start(start: &NaiveDateTime, _: &()) -> garde::Result {
@@ -126,6 +130,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         random_seed: building.random_seed,
         location: building.location,
         settings: building.settings,
+        weather: building.weather,
         constructions: constructions.constructions,
         window_types: constructions.window_types,
         rooms: rooms.rooms,
@@ -163,6 +168,7 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
             random_seed: building.random_seed,
             location: building.location,
             settings: building.settings,
+            weather: building.weather,
         },
     )?;
     write(

@@ -22,6 +22,7 @@ use bsim_core::model::{Building, Problem, file};
 use bsim_core::physics::media::Air;
 use bsim_core::physics::room::{Gains, Inputs, Material, Outdoor, Passage, Room};
 use bsim_core::physics::sun::{Position, Sunshine};
+use bsim_core::physics::weather::years;
 use bsim_core::points::{PointId, Sender};
 use bsim_core::simulation::{Command, Request, Simulation};
 use chrono::{NaiveDate, NaiveDateTime};
@@ -282,9 +283,9 @@ fn co2_and_moisture_with_seven_people_settle_at_the_hand_calculation() {
     );
 
     // They also give off 50 g/h each, to air of 1.2 kg/m³. At −10 °C, air holds
-    // 1.76 g/kg at most, and has 80% of that. Water vapour of 0.622 g/g is all of the
+    // 1.76 g/kg at most, and has 85% of that. Water vapour of 0.622 g/g is all of the
     // pressure of 101 325 Pa, and saturated air of 0 °C has 611 Pa.
-    let water = 0.8 * 1.76 + 7.0 * 50.0 / 3600.0 / (room.air_flow * 1.2 / 1000.0);
+    let water = 0.85 * 1.76 + 7.0 * 50.0 / 3600.0 / (room.air_flow * 1.2 / 1000.0);
     let pressure = water / 1000.0 / 0.622 * 101_325.0;
     let t = room.temperature;
     let saturated = 611.2 * f64::exp(17.62 * t / (243.12 + t));
@@ -435,6 +436,54 @@ fn each_direction_has_the_sun_at_its_own_time() {
         heat(16)
     );
     assert_eq!(heat(0), [0.0; 4]);
+}
+
+#[test]
+fn real_weather_brings_its_own_sun_while_people_follow_the_clock() {
+    let building = changed(|files| {
+        // A Sunday in July, on a Monday in January.
+        files.get_mut("building.json").unwrap()["weather"] =
+            json!({ "year": "stockholm-2019", "from": "2019-07-21" });
+    });
+    let mut run = Run::new(building.expect("a valid building"));
+    run.run(12 * HOUR);
+    let sunday = NaiveDate::from_ymd_opt(2019, 7, 21).expect("a date");
+    let noon = sunday.and_hms_opt(12, 0, 0).expect("a time");
+    let year = years().values().next().expect("a year");
+    let weather = year.at(noon);
+    assert!(weather.direct_sun > 0.0 && weather.diffuse_sun > 0.0);
+    let building = four_rooms();
+    let sunshine = Sunshine::of(building.location().expect("a location"), &weather);
+    println!("{sunshine:.1?}");
+    assert!(sunshine.position.height > 50.0);
+    assert_near(
+        run.room("south-office").heat_from_sun,
+        heat_in_south(&sunshine),
+        1e-3,
+    );
+    assert_eq!(run.room("meeting-room").people, 7.0);
+}
+
+#[test]
+fn the_sky_is_clear_when_the_weather_is_set_by_hand() {
+    let mut run = Run::new(four_rooms());
+    run.run(12 * HOUR);
+    let building = four_rooms();
+    let location = building.location().expect("a location");
+    let sunshine = Sunshine::clear(location, at(1, 12, 12, 0));
+    assert_near(
+        run.room("south-office").heat_from_sun,
+        heat_in_south(&sunshine),
+        1e-3,
+    );
+}
+
+/// What `sunshine` sends into the south office, in W.
+fn heat_in_south(sunshine: &Sunshine) -> f64 {
+    let building = four_rooms();
+    let mut rooms = building.rooms().iter();
+    let south = rooms.find(|it| it.id.as_str() == "south-office");
+    Room::new(&building, south.expect("the room"), 20.0).heat_from_sun(sunshine)
 }
 
 // Air.

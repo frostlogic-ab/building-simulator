@@ -19,7 +19,7 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
     ClientMessage, ClockMode, Command, FileFormat, Flow, Model, PointInfo, Program,
-    RefrigerantCircuit, ServerMessage, State,
+    RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
@@ -147,6 +147,8 @@ async fn carry_out(
         Command::Disconnect { connection } => {
             simulation::Command::Edit(Edit::Disconnect { connection })
         }
+        Command::UseWeather { year, from } => simulation::Command::UseWeather { year, from },
+        Command::FollowWeather => simulation::Command::FollowWeather,
         Command::Undo => simulation::Command::Undo,
         Command::StartProgram { equipment } => {
             order(equipment, ProgramOrder::Start, control).await?;
@@ -238,6 +240,7 @@ struct Picture {
     points: Option<Vec<PointInfo>>,
     /// In the order of the points.
     values: Vec<Values>,
+    weather: WeatherNow,
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<(Id, link::Status)>,
@@ -325,6 +328,7 @@ impl Follower {
             true_speed: status.true_speed,
             held_by: status.held_by,
             can_undo: picture.can_undo,
+            weather: picture.weather,
             programs,
             silent: picture.silent,
             model: changes,
@@ -383,6 +387,7 @@ impl Picture {
             building: Arc::clone(simulation.building()),
             points: (!is_known).then(|| infos().collect()),
             values: points.iter().map(|(_, _, values)| values).collect(),
+            weather: WeatherNow::new(simulation.building(), simulation.outdoors()),
             flows: air.chain(water).collect(),
             refrigerant_circuits: simulation
                 .refrigerant_circuits()

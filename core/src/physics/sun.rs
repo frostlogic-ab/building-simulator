@@ -12,6 +12,7 @@ use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use crate::model::Location;
 use crate::model::construction::WindowType;
 use crate::model::room::{Shading, Window};
+use crate::physics::weather::Weather;
 
 /// The sun outside the atmosphere at its mean distance, in W/m².
 const SOLAR_CONSTANT: f64 = 1361.0;
@@ -131,6 +132,15 @@ impl Sunshine {
         diffuse: 0.0,
     };
 
+    /// What `weather` sends to `location`.
+    pub fn of(location: &Location, weather: &Weather) -> Self {
+        Self {
+            position: Position::at(location, weather.time),
+            direct: weather.direct_sun,
+            diffuse: weather.diffuse_sun,
+        }
+    }
+
     /// Without a cloud. With the weakening of the sun from Meinel and Meinel
     /// ("Applied Solar Energy", 1976), the way through the air from Kasten and Young
     /// (1989), and the light from the sky from Liu and Jordan (1960).
@@ -157,7 +167,7 @@ impl Sunshine {
     }
 
     /// On level ground, in W/m².
-    fn on_the_ground(&self) -> f64 {
+    pub fn on_the_ground(&self) -> f64 {
         self.direct * self.position.height.max(0.0).to_radians().sin() + self.diffuse
     }
 }

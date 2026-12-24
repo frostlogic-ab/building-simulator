@@ -29,6 +29,7 @@ use crate::physics::refrigerant;
 use crate::physics::room::{Gains, Inputs, Outdoor, Passage, Room};
 use crate::physics::sun::Sunshine;
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
+use crate::physics::weather::Weather;
 use crate::points::{PointId, Points};
 use chrono::NaiveDateTime;
 
@@ -38,10 +39,6 @@ const START_TEMPERATURE: f64 = 20.0;
 
 /// The setting of a room that it starts at.
 const HEAT_TO: &str = "heat-to";
-
-/// The relative humidity outdoors, as a share. Assumption, until the weather says it:
-/// about the mean over the year in Stockholm.
-const OUTDOOR_HUMIDITY: f64 = 0.8;
 
 /// Everything in a building that the physics moves.
 pub struct Plant {
@@ -67,6 +64,8 @@ pub struct Plant {
     warm_water: Vec<(BranchId, usize)>,
     actuators: Vec<ActuatorAtWork>,
     sensors: Vec<(PointId, Feels)>,
+    /// In the last step.
+    weather: Weather,
 }
 
 struct RoomAtWork {
@@ -154,6 +153,10 @@ enum Feels {
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
     CompressorPower(BranchId),
+    OutdoorTemperature,
+    OutdoorHumidity,
+    WindSpeed,
+    Sun,
 }
 
 /// A part of a piece of equipment with what it became.
@@ -340,9 +343,9 @@ impl Plant {
     /// Puts the building together, and adds the points of its equipment.
     ///
     /// Everything stands still. A room starts at the temperature it is heated to,
-    /// and `outdoor` is the temperature outdoors, in °C.
-    pub fn new(building: &Building, outdoor: f64, points: &mut Points) -> Self {
-        Self::put_together(building, None, outdoor, points)
+    /// and `weather` is that outdoors.
+    pub fn new(building: &Building, weather: &Weather, points: &mut Points) -> Self {
+        Self::put_together(building, None, weather, points)
     }
 
     /// Puts the building together again after a change, as [`Self::new`] does.
@@ -350,14 +353,14 @@ impl Plant {
     /// Everything that was there keeps its temperatures and flows, also when it has
     /// another size now. It is found by its id. What is new starts as in a new
     /// building. Speeds and positions follow from the points in every step.
-    pub fn rebuilt(&self, building: &Building, outdoor: f64, points: &mut Points) -> Self {
-        Self::put_together(building, Some(self), outdoor, points)
+    pub fn rebuilt(&self, building: &Building, weather: &Weather, points: &mut Points) -> Self {
+        Self::put_together(building, Some(self), weather, points)
     }
 
     fn put_together(
         building: &Building,
         before: Option<&Self>,
-        outdoor: f64,
+        weather: &Weather,
         points: &mut Points,
     ) -> Self {
         let parts = parts_in(building);
@@ -433,7 +436,7 @@ impl Plant {
             )
             | None => Passes::Nothing,
         };
-        let outdoor_air = Content::outdoors(outdoor, OUTDOOR_HUMIDITY);
+        let outdoor_air = Content::outdoors(weather.temperature, weather.humidity / 100.0);
         let mut air_heat = AirHeat::new(&air, START_TEMPERATURE, outdoor_air, is_space, passes);
 
         let air_of = |id: &str| {
@@ -473,7 +476,7 @@ impl Plant {
         let every_room: Vec<_> = rooms.iter().map(|it| &it.room).collect();
         let passages = Passage::all(building, &every_room);
         if let Some(outdoors) = outdoors {
-            air_heat.set_temperature(outdoors, outdoor);
+            air_heat.set_temperature(outdoors, weather.temperature);
         }
         air_heat.settle_ducts();
         if let Some(before) = before {
@@ -498,6 +501,7 @@ impl Plant {
             warm_water,
             actuators: Vec::new(),
             sensors: Vec::new(),
+            weather: *weather,
         };
         plant.feel_the_rooms();
         plant.add_points(building, &moved, points);
@@ -576,6 +580,10 @@ impl Plant {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
             }
             Measures::RoomCo2 => Feels::RoomCo2(room_of(building, equipment).expect("checked")),
+            Measures::OutdoorTemperature => Feels::OutdoorTemperature,
+            Measures::OutdoorHumidity => Feels::OutdoorHumidity,
+            Measures::WindSpeed => Feels::WindSpeed,
+            Measures::Sun => Feels::Sun,
             Measures::Power { part } => {
                 let id = id(part);
                 let heater = self.heaters.iter().position(|it| it.id == id);
@@ -608,6 +616,10 @@ impl Plant {
             Feels::CompressorPower(branch) => {
                 self.refrigeration.power(branch).map(|it| it / 1000.0)
             }
+            Feels::OutdoorTemperature => Some(self.weather.temperature),
+            Feels::OutdoorHumidity => Some(self.weather.humidity),
+            Feels::WindSpeed => Some(self.weather.wind_speed),
+            Feels::Sun => Some(self.weather.global_sun),
         }
     }
 
@@ -623,9 +635,11 @@ impl Plant {
     }
 
     /// Moves everything one step, from where the actuators are. Then it sets what
-    /// the sensors feel. `outdoor` is the temperature outdoors, in °C, and `time` is
-    /// that on the clocks of the building.
-    pub fn step(&mut self, time: NaiveDateTime, outdoor: f64, points: &mut Points) {
+    /// the sensors feel. `time` is that on the clocks of the building, which people
+    /// follow. The date of `weather` can be another.
+    pub fn step(&mut self, time: NaiveDateTime, weather: &Weather, points: &mut Points) {
+        self.weather = *weather;
+        let outdoor = weather.temperature;
         self.follow_actuators(points);
         let outcome = self.air.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
@@ -637,7 +651,7 @@ impl Plant {
             coil.water_in = water.expect("the water knows every coil");
         }
         if let Some(outdoors) = self.outdoors {
-            let content = Content::outdoors(outdoor, OUTDOOR_HUMIDITY);
+            let content = Content::outdoors(outdoor, weather.humidity / 100.0);
             self.air_heat.set_temperature(outdoors, outdoor);
             self.air_heat.set_content(outdoors, content);
         }
@@ -676,7 +690,7 @@ impl Plant {
             passage.pass(rooms.map(|it| &mut it.room));
         }
         let location = self.location.as_ref();
-        let sunshine = location.map_or(Sunshine::NONE, |it| Sunshine::clear(it, time));
+        let sunshine = location.map_or(Sunshine::NONE, |it| Sunshine::of(it, weather));
         for (index, it) in self.rooms.iter_mut().enumerate() {
             let RoomAtWork { room, air, .. } = it;
             let heaters = self.heaters.iter().filter(|it| it.room == index);
