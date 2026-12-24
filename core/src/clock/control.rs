@@ -128,12 +128,43 @@ impl<C> Hold<C> {
             state = self.shared.wait(state);
         }
     }
+
+    /// As [`Self::wait`], for `time` in real time at most.
+    pub fn wait_at_most(&self, time: Duration) -> Waited {
+        let deadline = wall_time() + time;
+        let mut state = self.shared.lock();
+        loop {
+            let Some(held) = state.holds.get(&self.id).filter(|_| !state.stopped) else {
+                return Waited::Ended;
+            };
+            if state.now.step() >= held.until && !state.stepping {
+                return Waited::Here(state.now);
+            }
+            let left = deadline.saturating_duration_since(wall_time());
+            if left.is_zero() {
+                return Waited::NotYet;
+            }
+            let waited = self.shared.changed.wait_timeout(state, left);
+            state = waited.expect(NOT_POISONED).0;
+        }
+    }
 }
 
 impl<C> Drop for Hold<C> {
     fn drop(&mut self) {
         self.shared.change(|state| state.holds.remove(&self.id));
     }
+}
+
+/// Where the clock is when someone has waited for it for a while.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Waited {
+    /// It stands still where the hold stops it.
+    Here(Moment),
+    /// It is still on its way, or paused.
+    NotYet,
+    /// The run has ended.
+    Ended,
 }
 
 /// What the clock and its controls share.

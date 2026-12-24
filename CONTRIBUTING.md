@@ -19,6 +19,7 @@ Folders that do not exist yet are added when they are first needed.
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials and fonts, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
+| `trials/` | Trials of a risky part before it is built, each a Cargo workspace of its own. Their results are in `docs/trials/` |
 
 ## Check a change
 
@@ -95,11 +96,12 @@ Run these from the root of the repository.
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
-| Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane` |
+| Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane`, or `carbon-dioxide` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
 | Run the BMS, while the building runs | `cargo run -p bsim-bms -- run buildings/one-room/bms` |
+| Allow the programs of that equipment to start, as the app asks | `cargo run -p bsim-core -- allow BUILDING --equipment FOLDER` |
 | Run the BMS in step with the simulated time. `--help` of both programs says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --follow PORT` |
 | Run the BMS for an app that connects to it. `--help` says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --api` |
 | Write the TypeScript types of the local API of the BMS again after a change to its messages | `cargo run -p bsim-bms --example write_bms_api_types` |
@@ -143,6 +145,9 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To add a built-in type,** make its folder in `equipment/` and add it to `BUILT_IN` in `core/src/equipment.rs`. The program contains a copy of the file, so it needs no folder when it runs.
 - **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. The rest of the code may not know any type of equipment by name.
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
+- **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
+- **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
+- **To test heating water in a room,** use `buildings/radiator-room`. `buildings/one-room` stays as it is, because the reference curves are made for it.
 
 ### Refrigerants
 
@@ -174,8 +179,11 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 Equipment can have a program of your own as its controller. [docs/equipment-link.md](docs/equipment-link.md) is for those who write one, and `core/src/link/message.rs` has the same messages in code. Change both together, and raise the version when an older program would no longer work.
 
 - **The program is a controller.** It sees only what is measured, and its answer is carried out at the same point of the step as that of a built-in one.
-- **The clock waits without a time limit,** so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
+- **The clock waits without a time limit,** unless the equipment sets one, so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
+- **A program that has ended or is late is a dead controller.** `Program::is_alive` in `core/src/equipment/controller.rs` decides. Then the actuators are not driven, and `Network` in `core/src/protocols.rs` gives `NoAnswer::Silent`. A new protocol must then not answer at all.
 - **Only `--equipment` brings in equipment of your own.** A building cannot start a program by itself.
+- **The core starts no program that a person has not allowed.** `core/src/link/permissions.rs` keeps that. Never add a way to allow one to the local API: any program that knows the key could then do it. The app writes the permission to the standard input of the core.
+- **Set `BSIM_USER_FOLDER`** to another folder in every test that allows a program. The permissions of the person who runs it are then left alone.
 
 ### The BMS never depends on the core
 
@@ -271,13 +279,15 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+- **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has the folders with equipment of your own, separated as in `PATH`.
+- **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 
 ### The frame
 
 `createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
 
 - **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
-- **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
+- **`View` has what the user looks at:** the chosen system and screen, and the selected room or equipment. The 3D view and the panels both follow it.
 - **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
 - **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
 - **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
@@ -286,8 +296,18 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 
 - **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
-- **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
+- **Fade a group with `stage.fades.fade(group, 'glass')`,** or everything but some of it with `fadeAllBut`. Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
+
+### Selecting and labels
+
+A click in the picture, on a tag or in the list on the right only sets `selected` in `View`. `stage-view.ts` follows it: it moves the camera, opens the equipment and fades the rest.
+
+- **`scene/pick.ts` decides what is under the pointer** from boxes, not from the shapes. Around open equipment only other equipment can be hit, so a click beside it goes back to the whole building.
+- **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown.
+- **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state.
+- **The sensors come from `equipment.json`.** `equipment/sensors.ts` finds where each one is from what it measures, so a new type of equipment needs no code for its labels.
+- **What a mouse can choose must be in the list too,** for those who use the keyboard. The tags cannot be reached with Tab.
 
 ### How the building is drawn
 

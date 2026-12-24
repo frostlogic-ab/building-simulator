@@ -47,15 +47,23 @@ struct Cycle {
     liquid_enthalpy: f64,
 }
 
-fn propane() -> Arc<Refrigerant> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/refrigerants/propane.json");
-    let text = fs::read_to_string(path).expect("the table exists");
-    Arc::new(Refrigerant::read(&text).expect("the table is right"))
+/// The text of the table of a refrigerant.
+fn table_of(name: &str) -> String {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/refrigerants");
+    fs::read_to_string(folder.join(format!("{name}.json"))).expect("the table exists")
 }
 
-fn from_coolprop() -> FromCoolProp {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/refrigerants/propane.json");
+fn refrigerant(name: &str) -> Arc<Refrigerant> {
+    Arc::new(Refrigerant::read(&table_of(name)).expect("the table is right"))
+}
+
+fn propane() -> Arc<Refrigerant> {
+    refrigerant("propane")
+}
+
+fn from_coolprop(name: &str) -> FromCoolProp {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/refrigerants");
+    let path = folder.join(format!("{name}.json"));
     let text = fs::read_to_string(path).expect("the values exist");
     serde_json::from_str(&text).expect("the values are right")
 }
@@ -226,8 +234,19 @@ fn assert_near(what: &str, found: f64, expected: f64, tolerance: f64) {
 
 #[test]
 fn the_table_agrees_with_coolprop_between_its_own_points() {
-    let refrigerant = propane();
-    let expected = from_coolprop();
+    agrees_with_coolprop("propane");
+}
+
+/// Its fixture also has states on isotherms up to 2 K from the critical one.
+#[test]
+fn a_table_agrees_with_coolprop_around_the_critical_point_too() {
+    agrees_with_coolprop("carbon-dioxide");
+}
+
+#[track_caller]
+fn agrees_with_coolprop(name: &str) {
+    let refrigerant = refrigerant(name);
+    let expected = from_coolprop(name);
     assert!(expected.saturation.len() > 50 && expected.states.len() > 500);
     // The largest difference of each value, and where it is.
     let mut worst: BTreeMap<&str, (f64, String)> = BTreeMap::new();
@@ -271,9 +290,7 @@ fn the_table_agrees_with_coolprop_between_its_own_points() {
 
 #[test]
 fn a_table_that_is_not_whole_is_refused() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/refrigerants/propane.json");
-    let text = fs::read_to_string(path).expect("the table exists");
-    let table: serde_json::Value = serde_json::from_str(&text).expect("it is JSON");
+    let table: serde_json::Value = serde_json::from_str(&table_of("propane")).expect("it is JSON");
     let refused = |change: &dyn Fn(&mut serde_json::Value)| {
         let mut table = table.clone();
         change(&mut table);
@@ -290,7 +307,7 @@ fn a_table_that_is_not_whole_is_refused() {
 /// and nothing but values from CoolProp.
 #[test]
 fn a_cycle_at_fixed_pressures_agrees_with_a_hand_calculation() {
-    let cycle = from_coolprop().cycle;
+    let cycle = from_coolprop("propane").cycle;
     let size = CompressorSize {
         displacement: 12.0 / 3600.0,
         clearance: 0.04,
@@ -757,6 +774,114 @@ fn a_receiver_can_be_too_full() {
     assert!((3.5..3.7).contains(&error.most), "{error}");
 }
 
+/// A receiver with an outlet for gas. Everything around it is held.
+fn receiver_with_gas_outlet() -> Circuit {
+    let branches = vec![
+        branch("feed", "source", "inlet", valve()),
+        branch("receiver", "inlet", "liquid", Part::Receiver(RECEIVER)),
+        branch("gas-outlet", "inlet", "gas", Part::GasOutlet),
+        branch("gas-valve", "gas", "gas-sink", valve()),
+        branch("liquid-valve", "liquid", "liquid-sink", valve()),
+    ];
+    let mut circuit = Circuit::new(propane(), branches, 20.0);
+    let near = circuit.refrigerant().saturation(12e5);
+    let mixture = 0.8 * near.liquid_enthalpy + 0.2 * near.gas_enthalpy;
+    circuit.hold(&end("source"), 12e5, mixture);
+    for sink in ["gas-sink", "liquid-sink"] {
+        circuit.hold(&end(sink), 5e5, near.gas_enthalpy);
+    }
+    circuit
+}
+
+#[test]
+fn a_gas_outlet_lets_out_gas_while_liquid_leaves_below() {
+    let mut circuit = receiver_with_gas_outlet();
+    set_opening(&mut circuit, "feed", 0.6);
+    set_opening(&mut circuit, "gas-valve", 0.3);
+    set_opening(&mut circuit, "liquid-valve", 0.2);
+    let mut balance = Balance::default();
+    balance.record(&Alone(&circuit, Heat::default()));
+    for _ in 0..steps_in(Duration::from_secs(120)) {
+        circuit.step();
+        balance.record(&Alone(&circuit, Heat::default()));
+        assert_is_possible(&circuit);
+    }
+    let inside = Place::Inside(part_id("receiver"), 0);
+    let inside = *circuit.state(&inside).expect("it exists");
+    assert_eq!(inside.phase, Phase::Mixture);
+    let near = circuit.refrigerant().saturation(inside.pressure);
+    let latent = near.gas_enthalpy - near.liquid_enthalpy;
+    let gas = (state_at(&circuit, "gas").enthalpy - near.liquid_enthalpy) / latent;
+    let liquid = (state_at(&circuit, "liquid").enthalpy - near.liquid_enthalpy) / latent;
+    println!("share of gas: {gas} above, {liquid} below");
+    assert!((gas - 1.0).abs() < 0.01 && liquid.abs() < 0.01);
+    assert!(circuit.flow(&part_id("gas-outlet")).expect("it exists") > 0.0);
+    balance
+        .check(1e-6)
+        .unwrap_or_else(|wrong| panic!("{wrong:?}"));
+}
+
+#[test]
+#[should_panic(expected = "a gas outlet must begin where one receiver begins")]
+fn a_gas_outlet_needs_a_receiver() {
+    let branches = vec![branch("gas-outlet", "inlet", "gas", Part::GasOutlet)];
+    Circuit::new(propane(), branches, 20.0);
+}
+
+/// Hot gas is cooled at a pressure that slowly rises from below the critical one to above it.
+/// Nothing condenses any more then, but the heat must not change at once.
+#[test]
+fn a_heat_exchanger_has_no_jump_at_the_critical_pressure() {
+    let refrigerant = refrigerant("carbon-dioxide");
+    let critical = refrigerant.critical().pressure;
+    let size = HeatExchangerSize {
+        around: Around::Air,
+        power: 20_000.0,
+        capacity_flow: 4000.0,
+        entering: 3.0,
+        refrigerant: 10.0,
+        pressure_drop: 50_000.0,
+        volume: 0.008,
+        metal_mass: 40.0,
+        water_mass: 0.0,
+    };
+    let cooler = HeatExchanger::new(size, &refrigerant, 20.0).expect("it can be built");
+    let branches = vec![
+        branch(
+            "cooler",
+            "hot",
+            "cooled",
+            Part::HeatExchanger(Box::new(cooler)),
+        ),
+        branch("valve", "cooled", "sink", valve()),
+    ];
+    let mut circuit = Circuit::new(Arc::clone(&refrigerant), branches, 20.0);
+    circuit.hold(
+        &end("sink"),
+        40e5,
+        refrigerant.saturation(40e5).gas_enthalpy,
+    );
+    set_opening(&mut circuit, "valve", 0.5);
+    let mut heats = Vec::new();
+    for step in 0..=80 {
+        let pressure = critical * (0.96 + 0.001 * f64::from(step));
+        let gas = refrigerant.enthalpy_at(pressure, 100.0);
+        circuit.hold(&end("hot"), pressure, gas);
+        let mut heat = 0.0;
+        for _ in 0..steps_in(Duration::from_secs(if step == 0 { 1200 } else { 60 })) {
+            heat = -blow(&mut circuit, "cooler", 4000.0, 24.0);
+            circuit.step();
+            assert_is_possible(&circuit);
+        }
+        heats.push(heat);
+    }
+    let largest = heats.windows(2).map(|it| (it[1] / it[0] - 1.0).abs());
+    let largest = largest.fold(0.0, f64::max);
+    println!("from {} to {} W, {largest} at most", heats[0], heats[80]);
+    assert!(largest < 0.03, "{heats:?}");
+    assert!((heats[80] / heats[0] - 1.0).abs() < 0.5, "{heats:?}");
+}
+
 /// The next refrigerant must need nothing but its table.
 #[test]
 fn no_part_depends_on_one_refrigerant() {
@@ -766,13 +891,11 @@ fn no_part_depends_on_one_refrigerant() {
         files.push(file.expect("it can be read").path());
     }
     assert!(files.len() > 6, "{files:?}");
-    let table: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(physics.join("../../data/refrigerants/propane.json"))
-            .expect("the table exists"),
-    )
-    .expect("it is JSON");
-    let names =
-        ["name", "designation"].map(|it| table[it].as_str().expect("a text").to_lowercase());
+    let names = ["propane", "carbon-dioxide"].map(|it| {
+        let table: serde_json::Value = serde_json::from_str(&table_of(it)).expect("it is JSON");
+        ["name", "designation"].map(|it| table[it].as_str().expect("a text").to_lowercase())
+    });
+    let names = names.concat();
     for file in files {
         let text = fs::read_to_string(&file)
             .expect("it can be read")

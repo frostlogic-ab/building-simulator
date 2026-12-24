@@ -19,6 +19,19 @@
       "max": 50.0
     },
     {
+      "point": "radiator-valve",
+      "access": "read",
+      "table": "input",
+      "register": 30002,
+      "address": 1,
+      "data_type": "int16",
+      "kind": "number",
+      "scale": 0.1,
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
       "point": "setpoint",
       "access": "read-write",
       "table": "holding",

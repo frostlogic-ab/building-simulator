@@ -1,0 +1,70 @@
+{
+  "equipment": [
+    {
+      "id": "room-unit-1",
+      "name": "Room unit",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 6.25,
+        "y_m": 7.95,
+        "z_m": 1.5
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "radiator-1",
+      "name": "Radiator",
+      "type": "radiator",
+      "room": "room-1",
+      "position": {
+        "x_m": 6.25,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.5,
+          "unit": "kW",
+          "source": "Assumption: the default of the library. The room loses about 0.5 kW at −10 °C, so there is enough to warm it again"
+        },
+        "valve-kvs": {
+          "value": 0.63,
+          "unit": "m³/h",
+          "source": "Assumption: the default of the library"
+        }
+      }
+    },
+    {
+      "id": "heat-source-1",
+      "name": "Heating water",
+      "type": "heat-source",
+      "position": {
+        "x_m": 9,
+        "y_m": 10,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "pressure": {
+          "value": 6,
+          "unit": "kPa",
+          "source": "Assumption: a little more than the valve, the radiator and the pipes take at 1.5 kW and 55/45 °C"
+        },
+        "supply-temperature": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption 7 in the spec: radiators run at 55/45 °C"
+        }
+      }
+    }
+  ]
+}

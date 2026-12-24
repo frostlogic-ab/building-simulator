@@ -90,6 +90,9 @@ pub enum Part {
     ExpansionValve(ExpansionValve),
     HeatExchanger(Box<HeatExchanger>),
     Receiver(Receiver),
+    /// An outlet for gas at the top of the receiver that begins where this branch begins. It
+    /// is as wide as the other openings of the receiver.
+    GasOutlet,
     Pipe(Pipe),
 }
 
@@ -193,6 +196,15 @@ struct Last {
     /// With what was held, in W.
     held: f64,
     brought: f64,
+    small_steps: SmallSteps,
+}
+
+/// What a step was cut into.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SmallSteps {
+    pub taken: u32,
+    /// These were too large, and were taken again in halves.
+    pub refused: u32,
 }
 
 impl Circuit {
@@ -201,7 +213,8 @@ impl Circuit {
     /// full of gas.
     ///
     /// # Panics
-    /// If two branches have the same id, or if a branch ends where it starts.
+    /// If two branches have the same id, if a branch ends where it starts, or if a gas outlet
+    /// does not begin where exactly one receiver begins.
     pub fn new(refrigerant: Arc<Refrigerant>, mut branches: Vec<Branch>, temperature: f64) -> Self {
         branches.sort_by(|a, b| a.id.cmp(&b.id));
         for pair in branches.windows(2) {
@@ -228,7 +241,8 @@ impl Circuit {
                     let kind = CellKind::Section(index, section);
                     (inside(section), exchanger.section_volume(), kind)
                 })),
-                Part::Compressor(_) | Part::ExpansionValve(_) | Part::Pipe(_) => {}
+                Part::Compressor(_) | Part::ExpansionValve(_) | Part::GasOutlet | Part::Pipe(_) => {
+                }
             }
         }
         // Already in the order of their places: the ends first, and then the branches.
@@ -241,11 +255,16 @@ impl Circuit {
         let mut ways = Vec::new();
         for (index, branch) in branches.iter().enumerate() {
             assert!(branch.from != branch.to, "{:?} goes nowhere", branch.id);
-            let mut at = find(&Place::Between(branch.from.clone()));
+            let mut at = match branch.part {
+                Part::GasOutlet => find(&Place::Inside(receiver_at(&branches, &branch.from), 0)),
+                _ => find(&Place::Between(branch.from.clone())),
+            };
             let inside = match branch.part {
                 Part::Receiver(_) => 1,
                 Part::HeatExchanger(_) => SECTIONS,
-                Part::Compressor(_) | Part::ExpansionValve(_) | Part::Pipe(_) => 0,
+                Part::Compressor(_) | Part::ExpansionValve(_) | Part::GasOutlet | Part::Pipe(_) => {
+                    0
+                }
             };
             for inside in 0..inside {
                 let next = find(&Place::Inside(branch.id.clone(), inside));
@@ -461,6 +480,11 @@ impl Circuit {
         self.inside().map(Cell::error).fold(0.0, f64::max)
     }
 
+    /// What the last step was cut into. It shows how much work the circuit is.
+    pub fn small_steps(&self) -> SmallSteps {
+        self.last.small_steps
+    }
+
     /// Whether every state is in the table.
     pub fn is_in_table(&self) -> bool {
         let mut cells = self.inside();
@@ -504,7 +528,9 @@ impl Circuit {
             let mut parts = next.min(left);
             while !self.small_step(f64::from(parts) * part, parts == 1) {
                 parts = (parts / 2).max(1);
+                self.last.small_steps.refused += 1;
             }
+            self.last.small_steps.taken += 1;
             left -= parts;
             next = (2 * parts).min(whole);
         }
@@ -655,6 +681,15 @@ impl Circuit {
                 Part::ExpansionValve(valve) => valve.width(),
                 Part::HeatExchanger(exchanger) => exchanger.opening(),
                 Part::Receiver(receiver) => receiver.opening(),
+                Part::GasOutlet => {
+                    let CellKind::Receiver(receiver) = from.kind else {
+                        unreachable!("a gas outlet begins in a receiver");
+                    };
+                    match &self.branches[receiver].part {
+                        Part::Receiver(receiver) => receiver.opening(),
+                        _ => unreachable!("the cell is a receiver"),
+                    }
+                }
                 Part::Pipe(pipe) => pipe.width(),
             };
             let drop = from.pressure - to.pressure;
@@ -665,7 +700,8 @@ impl Circuit {
             if matches!(up.kind, CellKind::Receiver(_)) {
                 let (outlet, inlet) = Receiver::leaving(&self.refrigerant, &up.state);
                 now.own_share = 0.0;
-                now.other = if drop >= 0.0 { outlet } else { inlet };
+                let is_low = drop >= 0.0 && !matches!(part, Part::GasOutlet);
+                now.other = if is_low { outlet } else { inlet };
             }
             link.now = now;
         }
@@ -794,6 +830,7 @@ impl Circuit {
             passed,
             held,
             brought,
+            ..
         } = self.last;
         HeatReport::new(part, self.stored())
             .heat_in(Side::Part, passed.entering)
@@ -857,6 +894,17 @@ impl Circuit {
 
     fn find(&self, place: &Place) -> Option<usize> {
         self.cells.binary_search_by(|it| it.place.cmp(place)).ok()
+    }
+}
+
+/// The receiver that begins at `place`.
+fn receiver_at(branches: &[Branch], place: &End) -> BranchId {
+    let mut receivers = branches
+        .iter()
+        .filter(|it| matches!(it.part, Part::Receiver(_)) && it.from == *place);
+    match (receivers.next(), receivers.next()) {
+        (Some(receiver), None) => receiver.id.clone(),
+        _ => panic!("a gas outlet must begin where one receiver begins: {place:?}"),
     }
 }
 

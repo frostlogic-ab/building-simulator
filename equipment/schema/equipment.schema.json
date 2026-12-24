@@ -25,6 +25,11 @@
       "type": "boolean",
       "default": false
     },
+    "placeable": {
+      "description": "Whether a person can take it from the library and place it in a building. It\nthen has a default for each size and setting.",
+      "type": "boolean",
+      "default": false
+    },
     "sizes": {
       "description": "What it is built for. Each building gives the values.",
       "type": "array",
@@ -392,6 +397,26 @@
           "const": "heat-source"
         },
         {
+          "description": "Heating water from a district heating network, which is hotter the colder it is\noutdoors. Path: `water`, from the return to the supply. Sizes:\n`highest-temperature` in °C of the supply when it is `coldest-outdoor` in °C\nor colder, and `lowest-temperature` in °C when it is `mildest-outdoor` in °C\nor milder, with a straight line between them; and `pressure` in kPa between\nsupply and return.",
+          "type": "string",
+          "const": "district-heating"
+        },
+        {
+          "description": "Moves heat from one water to another through thin plates, without mixing\nthem. Paths: `primary`, which gives the heat, and `secondary`. Sizes: `power`\nin kW at `primary-in`, `primary-out`, `secondary-in` and `secondary-out` in\n°C; `primary-pressure-drop` and `secondary-pressure-drop` in kPa at the flows\nthat follow from those; `primary-volume` and `secondary-volume` in l of water,\nand `metal-mass` in kg.",
+          "type": "string",
+          "const": "plate-heat-exchanger"
+        },
+        {
+          "description": "Lets a sensor measure the flow, and takes a little pressure. Path: `water`.\nSize: `kvs`, as for `control-valve`.",
+          "type": "string",
+          "const": "flow-meter"
+        },
+        {
+          "description": "Gives heat from water to the room that the equipment stands in. Path: `water`.\nSizes: `power` in kW at `water-in` and `water-out` in a room at `room`, all in\n°C; `water-pressure-drop` in kPa at the flow that follows from those;\n`exponent`, the power that the heat grows with when the water is warmer;\n`radiation`, the share of the heat in % that leaves as radiation; and\n`water-content` in l/kW and `metal-content` in kg/kW, for each kW at 75/65 °C\nin a room at 20 °C, as catalogues give it.",
+          "type": "string",
+          "const": "radiator"
+        },
+        {
           "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
           "type": "string",
           "const": "electric-heater"
@@ -589,6 +614,32 @@
           },
           "required": [
             "air-flow"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Along a path of a part, in l/s.",
+          "type": "object",
+          "properties": {
+            "water-flow": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                },
+                "path": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part",
+                "path"
+              ]
+            }
+          },
+          "required": [
+            "water-flow"
           ],
           "additionalProperties": false
         },
@@ -832,6 +883,17 @@
             }
           ]
         },
+        "follows_room": {
+          "description": "The id of a status in % that this motor is wired to, in place of a controller\nof its own. It is that of the first equipment in the same room that has such a\nstatus, for example a room unit. In a room without any, the motor is asked for\n0%.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "source": {
           "description": "Where the values come from.",
           "type": [
@@ -990,11 +1052,26 @@
           "description": "Holds a temperature with a heater that is on or off. It turns the heater off\nat the setpoint, and on again when it is more than `band` colder. Reads:\n`measured` and `setpoint` in °C, and `only-when`, a switch without which the\nheater is off. Writes: `heater`. Values: `band` in K.",
           "type": "string",
           "const": "thermostat"
+        },
+        {
+          "description": "Holds the temperature of heating water with one valve, and shuts it while no\npump takes the heat away. Reads: `measured` and `setpoint` in °C, and `pump`\nin %. Writes: `valve`, where more gives more heat. Values: `gain` in %/K,\n`integral-time` in s, and `stopped-below` in %, where the pump counts as\nstopped.",
+          "type": "string",
+          "const": "supply-temperature"
+        },
+        {
+          "description": "Measures heat from a flow of water and how much it cools, and counts it. It\nstarts again from zero when `energy` is at its largest value. Reads: `flow` in\nl/s, and `supply` and `return` in °C. Writes: `heat`, a status in kW, and\n`energy`, a status in MWh. Values: `least-flow` in l/s, below which it counts\nnothing.",
+          "type": "string",
+          "const": "heat-meter"
+        },
+        {
+          "description": "Holds the temperature of a room with the valves of its radiators. They belong\nto other equipment in the room, whose motors follow the status that it writes.\nReads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where\nmore gives more heat. Values: `gain` in %/K, and `integral-time` in s.",
+          "type": "string",
+          "const": "room-heating"
         }
       ]
     },
     "Program": {
-      "description": "Software of your own that runs as its own program. It talks to the simulator\nover the equipment link, which `docs/equipment-link.md` describes. The building\nwaits for its answer in each round.",
+      "description": "Software of your own that runs as its own program. It talks to the simulator\nover the equipment link, which `docs/equipment-link.md` describes.",
       "type": "object",
       "properties": {
         "command": {
@@ -1006,9 +1083,37 @@
           "items": {
             "type": "string"
           }
+        },
+        "timing": {
+          "description": "Whether the building waits for its answer in each round.",
+          "$ref": "#/$defs/Timing",
+          "default": "in-step"
+        },
+        "time_limit_s": {
+          "description": "The real seconds that it may take for an answer. After that it counts as\ndead until it answers. Without this, the building waits for a program in\nstep for ever, so that you can stop at a breakpoint, and one that runs\nfreely has 5 seconds.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false
+    },
+    "Timing": {
+      "description": "How a program and the building go together in time.",
+      "oneOf": [
+        {
+          "description": "The building stands still in each round until the program has answered. The\nsame program then gives the same run.",
+          "type": "string",
+          "const": "in-step"
+        },
+        {
+          "description": "The building waits for nothing, as real hardware does. It uses the newest\nanswer. This is for a building that runs in real time.",
+          "type": "string",
+          "const": "free-running"
+        }
+      ]
     },
     "Point": {
       "description": "Something the equipment offers on the network.",

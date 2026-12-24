@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import type { CoreAddress } from '../preload/api'
@@ -36,9 +36,16 @@ function appPageUrl(): string {
 function createCore(): CoreProcess {
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
+  // Until the app can open buildings. The equipment folders are separated as in `PATH`.
+  const building = process.env['BSIM_BUILDING'] ?? files.building
+  const equipment = (process.env['BSIM_EQUIPMENT'] ?? '').split(delimiter).filter(Boolean)
   return new CoreProcess(
     files.core,
-    [files.building, ...(modbusPort ? ['--modbus-port', modbusPort] : [])],
+    [
+      building,
+      ...equipment.flatMap((folder) => ['--equipment', folder]),
+      ...(modbusPort ? ['--modbus-port', modbusPort] : []),
+    ],
     app.isPackaged ? 'Install the app again.' : undefined,
   )
 }
@@ -92,6 +99,10 @@ keepOnAppPage(app, appPage)
 
 ipcMain.handle('core:start', () => addressOrNull(startCore()))
 ipcMain.handle('core:restart', () => addressOrNull(core.restart()))
+ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) => {
+  if (typeof equipment !== 'string' || typeof fingerprint !== 'string') return
+  core.allowProgram(equipment, fingerprint)
+})
 
 Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(files.licences)))
 

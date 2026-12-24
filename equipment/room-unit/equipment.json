@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "Room unit",
-  "description": "Hangs on the wall of a room. It measures the temperature and holds the setpoint of the room, for others on the network to read. It controls nothing itself.",
+  "description": "Hangs on the wall of a room. It measures the temperature and holds the setpoint of the room, for others on the network to read. It moves the valves of the radiators in the room, if there are any.",
   "needs_room": true,
   "sizes": [],
   "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
@@ -25,6 +25,29 @@
     }
   ],
   "actuators": [],
+  "controller": {
+    "interval_s": 10,
+    "functions": [
+      {
+        "id": "heating",
+        "type": "room-heating",
+        "reads": { "measured": "room-temperature", "setpoint": "setpoint" },
+        "writes": { "valve": "radiator-valve" },
+        "values": {
+          "gain": {
+            "value": 25,
+            "unit": "%/K",
+            "source": "Tuned in buildings/radiator-room with radiators from 0.75 to 4 kW: the room settles without swinging"
+          },
+          "integral-time": {
+            "value": 3600,
+            "unit": "s",
+            "source": "Tuned together with the gain. It is longer than the 23 minutes that a radiator takes to warm or cool"
+          }
+        }
+      }
+    ]
+  },
   "points": [
     { "sensor": { "id": "room-temperature" } },
     {
@@ -32,6 +55,12 @@
         "id": "setpoint",
         "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } },
         "start": { "setting": "setpoint" }
+      }
+    },
+    {
+      "status": {
+        "id": "radiator-valve",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } }
       }
     }
   ],

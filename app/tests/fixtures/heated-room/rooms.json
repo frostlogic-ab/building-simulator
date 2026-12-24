@@ -1,0 +1,45 @@
+{
+  "rooms": [
+    {
+      "id": "room-1",
+      "name": "Workshop",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 5,
+        "depth_m": 4,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "wall",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "wall",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "wall",
+          "faces": "same-temperature"
+        },
+        "east": {
+          "construction": "wall",
+          "faces": "same-temperature"
+        },
+        "south": {
+          "construction": "wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "wall",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {}
+    }
+  ]
+}

@@ -6,8 +6,11 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { CoreAddress } from '../preload/api'
 
-/** How long the core may take to end by itself, in milliseconds. */
-const TIME_TO_END = 3000
+/**
+ * How long the core may take to end by itself, in milliseconds. It gives each program of the user
+ * 3 seconds to stop and 3 more to end, and must be there to end one that does not.
+ */
+const TIME_TO_END = 8000
 
 /** How much of its error messages is kept, in characters. */
 const KEPT_ERRORS = 4000
@@ -76,6 +79,15 @@ export class CoreProcess {
   async restart(): Promise<CoreAddress> {
     await this.stop()
     return this.start()
+  }
+
+  /**
+   * Lets the program with this fingerprint run the equipment. The core remembers it. This is not in
+   * the local API, so that nothing else that reaches the core can allow a program.
+   */
+  allowProgram(equipment: string, fingerprint: string): void {
+    const message = { type: 'allow-program', equipment, fingerprint }
+    this.#child?.stdin.write(`${JSON.stringify(message)}\n`)
   }
 
   /** Waits until the core is gone. */

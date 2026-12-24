@@ -131,6 +131,10 @@ impl<'a> Check<'a> {
                 {
                     self.report(format!("{field}.{}{part}", spec.id), text);
                 }
+                if it.placeable && !values.contains_key(&spec.id) {
+                    let message = "missing, but it must be there because \"placeable\" is true";
+                    self.report(format!("{field}.{}", spec.id), message);
+                }
             }
         }
     }
@@ -289,10 +293,16 @@ impl<'a> Check<'a> {
                     }
                 }
                 Measures::AirFlow { part, path } => {
-                    self.air_path(&format!("{field}.measures.air-flow"), part, path);
+                    let field = format!("{field}.measures.air-flow");
+                    self.path(&field, part, path, Medium::Air);
+                }
+                Measures::WaterFlow { part, path } => {
+                    let field = format!("{field}.measures.water-flow");
+                    self.path(&field, part, path, Medium::Water);
                 }
                 Measures::PressureDrop { part, path } => {
-                    self.air_path(&format!("{field}.measures.pressure-drop"), part, path);
+                    let field = format!("{field}.measures.pressure-drop");
+                    self.path(&field, part, path, Medium::Air);
                 }
                 Measures::RoomTemperature if !it.needs_room => {
                     self.report(format!("{field}.measures"), NEEDS_ROOM);
@@ -310,16 +320,16 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn air_path(&mut self, field: &str, part: &Id, path: &Id) {
+    fn path(&mut self, field: &str, part: &Id, path: &Id, medium: Medium) {
         let Some(found) = self.part(part) else {
             self.report(format!("{field}.part"), no_part(part));
             return;
         };
         let mut paths = found.part_type.paths().iter();
-        if !paths.any(|(name, medium)| *name == path.as_str() && *medium == Medium::Air) {
+        if !paths.any(|(name, it)| *name == path.as_str() && *it == medium) {
             self.report(
                 format!("{field}.path"),
-                format!("\"{part}\" has no path \"{path}\" for air"),
+                format!("\"{part}\" has no path \"{path}\" for {medium}"),
             );
         }
     }
@@ -380,6 +390,17 @@ impl<'a> Check<'a> {
         {
             self.report(format!("{field}.safe_position.at"), message);
         }
+        if motor.follows_room.is_some() {
+            let field = format!("{field}.follows_room");
+            if !self.it.needs_room {
+                self.report(field, NEEDS_ROOM);
+            } else if self.it.program().is_some() {
+                self.report(
+                    field,
+                    "the program moves all motors, so none can follow the room",
+                );
+            }
+        }
     }
 
     fn points(&mut self) {
@@ -393,6 +414,14 @@ impl<'a> Check<'a> {
                     Some(actuator) if matches!(actuator.by, MovedBy::Hand { .. }) => Some(format!(
                         "\"{id}\" is moved by hand, which the network cannot see"
                     )),
+                    Some(_)
+                        if matches!(point, Point::Actuator { writable: true, .. })
+                            && self.follows_room(id) =>
+                    {
+                        Some(format!(
+                            "\"{id}\" follows the room, so \"writable\" must be false"
+                        ))
+                    }
                     Some(_) => None,
                 },
                 Point::Setpoint { kind, start, .. } => {
@@ -483,6 +512,14 @@ impl<'a> Check<'a> {
         {
             self.report("controller.program.command", "must name a program");
         }
+        if let Some(limit) = program.time_limit_s
+            && !(0.1..=3600.0).contains(&limit)
+        {
+            self.report(
+                "controller.program.time_limit_s",
+                "must be from 0.1 to 3600 seconds",
+            );
+        }
         for (index, point) in self.it.points.iter().enumerate() {
             let what = match point {
                 Point::Setpoint { .. } => "hear of a setpoint",
@@ -558,21 +595,27 @@ impl<'a> Check<'a> {
             };
             let points = &self.it.points;
             let is_switch = |id: &Id| matches!(self.kind_of(id), Some(ValueKind::Switch));
+            let is_status = |id: &Id| {
+                let mut points = points.iter();
+                points.any(|it| matches!(it, Point::Status { id: it, .. } if it == id))
+            };
             let (fits, what) = match role.needs {
-                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor"),
+                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor".to_owned()),
                 Writes::Report => (
-                    is_switch(id)
-                        && points
-                            .iter()
-                            .any(|it| matches!(it, Point::Status { id: it, .. } if it == id)),
-                    "a status that is a switch",
+                    is_switch(id) && is_status(id),
+                    "a status that is a switch".to_owned(),
+                ),
+                Writes::ReportNumber(expected) => (
+                    is_status(id)
+                        && matches!(self.kind_of(id), Some(ValueKind::Number { unit, max, .. }) if unit == expected && max > 0.0),
+                    format!("a status in {expected} that can be above zero"),
                 ),
                 Writes::TakeBack => (
                     is_switch(id)
                         && points
                             .iter()
                             .any(|it| matches!(it, Point::Setpoint { id: it, .. } if it == id)),
-                    "a setpoint that is a switch",
+                    "a setpoint that is a switch".to_owned(),
                 ),
             };
             let message = if self.kind_of(id).is_none() {
@@ -580,6 +623,8 @@ impl<'a> Check<'a> {
                 None
             } else if !fits {
                 Some(format!("\"{id}\" must be {what}"))
+            } else if role.needs == Writes::Command && self.follows_room(id) {
+                Some(format!("\"{id}\" already follows the room"))
             } else if !written.insert((role.needs, id)) {
                 Some(format!("\"{id}\" is already written by a function"))
             } else {
@@ -623,7 +668,10 @@ impl<'a> Check<'a> {
             FunctionType::StartStop
             | FunctionType::Follow
             | FunctionType::Sequence
-            | FunctionType::Thermostat => &[],
+            | FunctionType::Thermostat
+            | FunctionType::SupplyTemperature
+            | FunctionType::HeatMeter
+            | FunctionType::RoomHeating => &[],
         };
         for (low, high) in pairs {
             match (number(low), number(high)) {
@@ -667,6 +715,12 @@ impl<'a> Check<'a> {
 
     fn is_motor(&self, id: &Id) -> bool {
         self.motor_of(id).is_some()
+    }
+
+    /// Whether it is a motor that other equipment in the room decides over.
+    fn follows_room(&self, id: &Id) -> bool {
+        self.motor_of(id)
+            .is_some_and(|it| it.follows_room.is_some())
     }
 
     /// Whether it is a motor that does not know where it is.

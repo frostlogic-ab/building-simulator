@@ -1,0 +1,43 @@
+import type { Point } from '../scene/geometry'
+import type { PlacedPart, Port } from './model'
+import type { EquipmentType } from './type'
+
+/**
+ * Where a sensor is in its equipment, in the coordinates of `parts` and `ports`. It follows from
+ * what the sensor measures. `null` for one that measures the room.
+ */
+export function sensorPlace(
+  { measures }: EquipmentType['sensors'][number],
+  { body, connections }: EquipmentType,
+  parts: readonly PlacedPart[],
+  ports: Readonly<Partial<Record<string, Port>>>,
+): Point | null {
+  if (typeof measures === 'string') return null
+  const [measured] = Object.entries(measures)
+  if (!measured?.[1]) return null
+  const [quantity, { part, place }] = measured
+  const middleOf = (id: string | undefined, isGauge = false): Point | undefined => {
+    // The casing shows no part of the body, so it must not be found for no part.
+    const shown = parts.filter((it) => id !== undefined && it.part === id)
+    const placed = shown.find(({ shape }) => (shape === 'gauge') === isGauge)
+    return placed?.made.object.position.toArray()
+  }
+
+  if (part !== undefined) {
+    // A gauge on the outside shows the same pressure.
+    return (quantity === 'pressure-drop' && middleOf(part, true)) || (middleOf(part) ?? null)
+  }
+
+  const port = ports[place ?? '']?.at
+  // A pipe is too thin for a place inside it, and it is joined to more than one part.
+  if (port && connections.some(({ id, medium }) => id === place && medium === 'water')) return port
+  const next = (end: 'from' | 'to') =>
+    middleOf(
+      body.find(({ paths }) => Object.values(paths).some((path) => path?.[end] === place))?.id,
+    )
+  const [before, after] = [next('to') ?? port, next('from') ?? port]
+  if (!before || !after) return before ?? after ?? null
+  // The wheel reaches over two streams. The part after it is in the middle of only one.
+  const height = next('from')?.[1] ?? before[1]
+  return [(before[0] + after[0]) / 2, height, (before[2] + after[2]) / 2]
+}

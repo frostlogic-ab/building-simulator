@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use garde::Validate;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::controller::FunctionType;
 use super::parts::PartType;
@@ -34,6 +34,10 @@ pub struct EquipmentType {
     /// Whether it only works inside a room.
     #[serde(default)]
     pub needs_room: bool,
+    /// Whether a person can take it from the library and place it in a building. It
+    /// then has a default for each size and setting.
+    #[serde(default)]
+    pub placeable: bool,
     /// What it is built for. Each building gives the values.
     pub sizes: Vec<ValueSpec>,
     /// What a person can set on it. Each building gives the values.
@@ -68,6 +72,18 @@ impl EquipmentType {
     /// Your own program, if one is its controller.
     pub fn program(&self) -> Option<&Program> {
         self.controller.as_ref()?.program.as_ref()
+    }
+
+    /// Whether it has a status that motors of other equipment can follow: a number
+    /// from 0 to 100% with this id.
+    pub fn can_move_motors(&self, status: &Id) -> bool {
+        self.points.iter().any(|it| match it {
+            Point::Status {
+                id,
+                kind: ValueKind::Number { unit, min, max },
+            } => id == status && unit == "%" && *min >= 0.0 && *max <= 100.0,
+            _ => false,
+        })
     }
 
     /// The points that a setting decides: a setpoint that starts at it, or a part
@@ -217,6 +233,8 @@ pub enum Measures {
     Temperature { place: Id },
     /// Along a path of a part, in l/s.
     AirFlow { part: Id, path: Id },
+    /// Along a path of a part, in l/s.
+    WaterFlow { part: Id, path: Id },
     /// The air pressure lost along a path of a part, in Pa.
     PressureDrop { part: Id, path: Id },
     /// Of the air in the room that the equipment stands in, in °C.
@@ -231,7 +249,7 @@ impl Measures {
     pub fn unit(&self) -> &'static str {
         match self {
             Self::Temperature { .. } | Self::RoomTemperature => "°C",
-            Self::AirFlow { .. } => "l/s",
+            Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } => "kW",
@@ -320,6 +338,11 @@ pub struct Motor {
     /// Measures where it really is, in %.
     #[garde(dive)]
     pub position_sensor: Option<Accuracy>,
+    /// The id of a status in % that this motor is wired to, in place of a controller
+    /// of its own. It is that of the first equipment in the same room that has such a
+    /// status, for example a room unit. In a room without any, the motor is asked for
+    /// 0%.
+    pub follows_room: Option<Id>,
     /// Where the values come from.
     pub source: Option<String>,
 }
@@ -357,8 +380,7 @@ impl Controller {
 }
 
 /// Software of your own that runs as its own program. It talks to the simulator
-/// over the equipment link, which `docs/equipment-link.md` describes. The building
-/// waits for its answer in each round.
+/// over the equipment link, which `docs/equipment-link.md` describes.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Program {
@@ -368,9 +390,30 @@ pub struct Program {
     /// command, the building waits for a program that you start yourself, for
     /// example from a debugger.
     pub command: Option<Vec<String>>,
+    /// Whether the building waits for its answer in each round.
+    #[serde(default)]
+    pub timing: Timing,
+    /// The real seconds that it may take for an answer. After that it counts as
+    /// dead until it answers. Without this, the building waits for a program in
+    /// step for ever, so that you can stop at a breakpoint, and one that runs
+    /// freely has 5 seconds.
+    pub time_limit_s: Option<f64>,
     /// The equipment folder. Built-in equipment has none.
     #[serde(skip)]
     pub folder: Option<PathBuf>,
+}
+
+/// How a program and the building go together in time.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Timing {
+    /// The building stands still in each round until the program has answered. The
+    /// same program then gives the same run.
+    #[default]
+    InStep,
+    /// The building waits for nothing, as real hardware does. It uses the newest
+    /// answer. This is for a building that runs in real time.
+    FreeRunning,
 }
 
 /// One thing that the controller does.

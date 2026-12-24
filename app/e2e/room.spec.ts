@@ -26,10 +26,10 @@ test.afterAll(async () => {
 
 test('shows the room of the building file with its name and temperature', async () => {
   expect(rooms).toHaveLength(1)
-  const labels = page.locator('#room-labels p')
+  const labels = page.locator('#room-labels button')
   await expect(labels).toHaveCount(1)
   await expect(labels).toBeInViewport()
-  await expect(labels).toHaveText(/^Open office\d+\.\d °C$/)
+  await expect(labels).toHaveText(/^Open office \d+\.\d °C$/)
   await expect(labels).toContainText(rooms[0]?.name ?? '')
 })
 
@@ -55,7 +55,7 @@ test('keeps the temperature as it is in the core', async () => {
 })
 
 test('keeps the label on the room when the camera moves', async () => {
-  const label = page.locator('#room-labels p')
+  const label = page.locator('#room-labels button')
   const before = await label.boundingBox()
   await page.locator('#stage').focus()
   await page.keyboard.press('ArrowRight')
