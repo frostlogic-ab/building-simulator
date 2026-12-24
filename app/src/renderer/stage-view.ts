@@ -83,7 +83,7 @@ async function fill(host: HTMLElement, store: Store): Promise<void> {
   keepRoomForPanel()
   new ResizeObserver(keepRoomForPanel).observe(panel)
   stage.rig.flyTo(scene.bounds.clone().union(equipment.bounds), FROM, 0)
-  panel.append(createViews(stage, equipment, store))
+  addViews(panel, stage, equipment, store)
   stage.start()
   await frames(stage, 3)
   canvas.dataset['renderer'] = stage.rendererName
@@ -169,31 +169,35 @@ function createPanel(stage: Stage, scene: TestScene): HTMLElement {
   return panel
 }
 
-/** Buttons that fly to the whole building, and to each air handling unit. */
-function createViews(stage: Stage, equipment: EquipmentView, store: Store): HTMLElement {
+/**
+ * Adds buttons that fly to the whole building and to each air handling unit. The walls turn to
+ * glass for a unit, so that nothing stands in front of it.
+ */
+function addViews(panel: HTMLElement, stage: Stage, equipment: EquipmentView, store: Store): void {
   const first = stage.rig.view
   const views = document.createElement('fieldset')
   const legend = document.createElement('legend')
   legend.textContent = 'Look at'
-  const button = (name: string, fly: () => void) => {
-    const element = document.createElement('button')
-    element.type = 'button'
-    element.textContent = name
-    element.addEventListener('click', fly)
-    return element
+  views.append(legend)
+  const addView = (name: string, walls: string, fly: () => void) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = name
+    button.addEventListener('click', () => {
+      const labels = [...panel.querySelectorAll('label')]
+      labels.find(({ textContent }) => textContent === walls)?.click()
+      fly()
+    })
+    views.append(button)
   }
-  const building = button('Building', () => {
+  addView('Building', FIRST_WALLS, () => {
     stage.rig.fly(first)
   })
-  const units = (store.building?.model.equipment ?? []).filter(({ type }) => type === 'ahu')
-  views.append(
-    legend,
-    building,
-    ...units.map(({ id, name }) =>
-      button(name, () => {
-        equipment.lookAt(id)
-      }),
-    ),
-  )
-  return views
+  for (const { id, name, type } of store.building?.model.equipment ?? []) {
+    if (type !== 'ahu') continue
+    addView(name, 'Glass', () => {
+      equipment.lookAt(id)
+    })
+  }
+  panel.append(views)
 }
