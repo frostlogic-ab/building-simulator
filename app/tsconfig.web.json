@@ -10,6 +10,8 @@
     "src/shared",
     "trial/page",
     "trial/api.ts",
-    "tests/unit/scene.test.ts"
+    "tests/unit/scene.test.ts",
+    "tests/unit/ahu-model.test.ts",
+    "parts-page/page"
   ]
 }

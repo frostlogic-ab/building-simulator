@@ -6,10 +6,10 @@
       "type": "ahu",
       "position": {
         "x_m": 4,
-        "y_m": 10,
-        "z_m": 0
+        "y_m": 5.5,
+        "z_m": 3.3
       },
-      "rotation_deg": 0,
+      "rotation_deg": 180,
       "sizes": {
         "air-flow": {
           "value": 150,
@@ -105,8 +105,8 @@
       "type": "heat-source",
       "position": {
         "x_m": 9,
-        "y_m": 10,
-        "z_m": 0
+        "y_m": 5.5,
+        "z_m": 3.3
       },
       "rotation_deg": 0,
       "settings": {
@@ -128,8 +128,8 @@
       "type": "shut-off-valve",
       "position": {
         "x_m": 7,
-        "y_m": 10,
-        "z_m": 1
+        "y_m": 5.5,
+        "z_m": 4.3
       },
       "rotation_deg": 0,
       "sizes": {

@@ -1,0 +1,89 @@
+import { Group, type Mesh } from 'three/webgpu'
+import type { Equipment, Model } from '../../shared/api'
+import type { Materials } from '../scene/materials'
+import { createAhu } from './ahu'
+import { createConnections } from './connections'
+import type { EquipmentModel, Readings } from './model'
+import { createPlainBox, createShutOffValve } from './small'
+import { TYPES } from './type'
+
+type Built = Pick<Model, 'equipment' | 'connections' | 'rooms'>
+
+/**
+ * All equipment of a building in 3D, with its ducts and pipes. It stands in the coordinates of the
+ * building in metres: x to the east, y up and z to the south.
+ */
+export class Installation {
+  readonly object = new Group()
+  private models: ReadonlyMap<string, EquipmentModel> = new Map()
+  private built: Built | undefined
+
+  constructor(private readonly materials: Materials) {
+    this.object.name = 'installation'
+  }
+
+  /** Whether `model` has other equipment, sizes or connections than what is shown. */
+  differsFrom({ equipment, connections, rooms }: Built): boolean {
+    const { built } = this
+    return (
+      equipment !== built?.equipment || connections !== built.connections || rooms !== built.rooms
+    )
+  }
+
+  /** Builds everything as it is in `model`, in place of what was there. */
+  build(model: Built): void {
+    this.object.traverse((object) => {
+      if ('isMesh' in object) (object as Mesh).geometry.dispose()
+    })
+    this.object.clear()
+    const { equipment, connections, rooms } = model
+    this.built = { equipment, connections, rooms }
+    this.models = new Map(
+      equipment.flatMap((it) => {
+        const made = this.create(it, model)
+        return made ? [[it.id, made]] : []
+      }),
+    )
+    this.object.add(...[...this.models.values()].map(({ object }) => object))
+    this.object.add(createConnections(model, this.models, this.materials))
+    this.object.updateMatrixWorld(true)
+  }
+
+  get(id: string): EquipmentModel | undefined {
+    return this.models.get(id)
+  }
+
+  /** Moves everything on by so many seconds. With 0, nothing turns. */
+  update(readings: Readings, seconds: number): void {
+    for (const model of this.models.values()) model.update(readings, seconds)
+  }
+
+  /** What can be seen of the equipment that changes, in words. */
+  describe(): string {
+    return [...this.models.values()]
+      .map((model) => model.describe())
+      .filter((text) => text.includes(':'))
+      .map((text) => `${text}.`)
+      .join(' ')
+  }
+
+  private create(equipment: Equipment, model: Built): EquipmentModel | null {
+    const type = TYPES[equipment.type]
+    if (!type) return null
+    const { materials } = this
+    if (type.look.shapes.some(({ shape }) => shape === 'casing')) {
+      return createAhu(equipment, type, materials)
+    }
+    if (type.look.shapes.length > 0) {
+      return createShutOffValve(equipment, type, materials, sideOfSource(equipment, model))
+    }
+    return createPlainBox(equipment, type, materials)
+  }
+}
+
+/** On which side of a valve the equipment is that its water comes from. */
+function sideOfSource({ id, position }: Equipment, { connections, equipment }: Built): 1 | -1 {
+  const source = connections.find(({ to }) => to.id === id)?.from.id
+  const x = equipment.find((it) => it.id === source)?.position.x_m ?? position.x_m
+  return x >= position.x_m ? 1 : -1
+}

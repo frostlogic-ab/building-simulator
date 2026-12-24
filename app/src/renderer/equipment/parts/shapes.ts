@@ -1,0 +1,98 @@
+import {
+  type BufferGeometry,
+  ExtrudeGeometry,
+  LatheGeometry,
+  Matrix4,
+  Path,
+  Shape,
+  TorusGeometry,
+  Vector2,
+  Vector3,
+} from 'three/webgpu'
+import type { Point } from '../../scene/geometry'
+
+export const QUARTER = Math.PI / 2
+
+/** Turns a cylinder or a torus so that its axis is x. */
+export const ALONG_X: Point = [0, 0, QUARTER]
+export const RING_ALONG_X: Point = [0, QUARTER, 0]
+/** Turns a cylinder so that its axis is z. */
+export const ALONG_Z: Point = [QUARTER, 0, 0]
+
+/** Numbers from 0 up to `count`. */
+export const count = (count: number) => Array.from({ length: count }, (_, i) => i)
+
+/** A point of a circle around x. The angle starts at the top and goes to the front. */
+export const around = (x: number, radius: number, angle: number): Point => [
+  x,
+  Math.cos(angle) * radius,
+  Math.sin(angle) * radius,
+]
+
+/**
+ * A round shape that a lathe makes, around x. The profile is a closed line. As seen with the radius
+ * to the right and x upwards, it goes against the clock.
+ */
+export function turned(
+  profile: readonly (readonly [radius: number, x: number])[],
+  segments = 48,
+): BufferGeometry {
+  const first = profile[0]
+  const line = first ? [...profile, first] : []
+  // Each edge is a shape of its own, or the light would go round the corners.
+  const points = line.map(([radius, x]) => new Vector2(radius, x))
+  return new LatheGeometry(points, segments).rotateZ(-QUARTER)
+}
+
+/** A tube around x with walls from `inner` to `outer`. */
+export const ring = (inner: number, outer: number, length: number, segments = 48) =>
+  turned(
+    [
+      [inner, -length / 2],
+      [outer, -length / 2],
+      [outer, length / 2],
+      [inner, length / 2],
+    ],
+    segments,
+  )
+
+/** A plate across x with a round hole. `up` is where the hole is, from the middle. */
+export function plateWithHole(
+  width: number,
+  height: number,
+  thickness: number,
+  radius: number,
+  up = 0,
+): BufferGeometry {
+  const [w, h] = [width / 2, height / 2]
+  const shape = new Shape([
+    new Vector2(-w, -h),
+    new Vector2(w, -h),
+    new Vector2(w, h),
+    new Vector2(-w, h),
+  ])
+  shape.holes.push(new Path().absarc(0, up, radius, 0, Math.PI * 2, true))
+  return new ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 40 })
+    .translate(0, 0, -thickness / 2)
+    .rotateY(QUARTER)
+}
+
+/** A flat outline, given as points towards x and y, with a thickness along z. */
+export function slab(outline: readonly (readonly [number, number])[], thickness: number) {
+  const shape = new Shape(outline.map(([x, y]) => new Vector2(x, y)))
+  return new ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false }).translate(
+    0,
+    0,
+    -thickness / 2,
+  )
+}
+
+const TO_THE_FRONT = new Matrix4().makeBasis(
+  new Vector3(0, 1, 0),
+  new Vector3(0, 0, 1),
+  new Vector3(1, 0, 0),
+)
+
+/** Half a ring that joins two tubes above each other and sticks out to the front. */
+export const bend = (radius: number, thickness: number) =>
+  new TorusGeometry(radius, thickness, 8, 12, Math.PI).applyMatrix4(TO_THE_FRONT)

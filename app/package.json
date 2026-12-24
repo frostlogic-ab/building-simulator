@@ -13,6 +13,7 @@
   "scripts": {
     "postinstall": "install-electron",
     "dev": "electron-vite dev --watch",
+    "parts": "vite --config parts-page/vite.config.ts --open",
     "trial": "electron-vite preview --config trial/electron.vite.config.ts --entry out/trial/main/main.js",
     "build": "electron-vite build",
     "lint": "eslint . --max-warnings 0 && prettier --check .",

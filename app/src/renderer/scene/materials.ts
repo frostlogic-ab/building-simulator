@@ -1,4 +1,5 @@
 import {
+  CanvasTexture,
   Color,
   type ColorRepresentation,
   MeshBasicNodeMaterial,
@@ -10,6 +11,7 @@ import {
   TextureLoader,
 } from 'three/webgpu'
 import {
+  bumpMap,
   color,
   float,
   luminance,
@@ -68,6 +70,8 @@ const SURFACES = {
   felt: { color: 0x878d90, roughness: 0.98 },
   leaf: { color: 0x55794a, roughness: 0.7 },
   spruce: { color: 0x25402f, roughness: 0.95 },
+  /** The fibres of an air filter. */
+  filter: { color: 0xe8dcc6, roughness: 0.95 },
 } satisfies Record<string, Surface>
 
 interface TexturedSurface {
@@ -173,7 +177,16 @@ const LIGHTS = {
 }
 
 export type MaterialName =
-  keyof typeof SURFACES | keyof typeof TEXTURED | keyof typeof LIGHTS | 'glass'
+  | keyof typeof SURFACES
+  | keyof typeof TEXTURED
+  | keyof typeof LIGHTS
+  | 'glass'
+  /** Clear plastic, for the doors of equipment. It veils what is behind it less than glass. */
+  | 'acrylic'
+  /** The face of a heat recovery wheel. It needs the texture coordinates of the end of a cylinder. */
+  | 'honeycomb'
+  /** A small lamp with the `Color` in `userData.signal` of its mesh. */
+  | 'signal'
 
 export type Materials = Record<MaterialName, NodeMaterial>
 
@@ -181,9 +194,10 @@ export type Materials = Record<MaterialName, NodeMaterial>
 export const tileSize = (name: MaterialName): number | undefined =>
   name in TEXTURED ? TEXTURED[name as keyof typeof TEXTURED].metres : undefined
 
-export const isSeeThrough = (name: MaterialName): boolean => name === 'glass'
+export const isSeeThrough = (name: MaterialName): boolean => name === 'glass' || name === 'acrylic'
 
-export const castsShadow = (name: MaterialName): boolean => !isSeeThrough(name) && !(name in LIGHTS)
+export const castsShadow = (name: MaterialName): boolean =>
+  !isSeeThrough(name) && !(name in LIGHTS) && name !== 'signal'
 
 async function loadTile(url: string): Promise<Texture> {
   const tile = await new TextureLoader().loadAsync(url)
@@ -214,6 +228,72 @@ async function createTextured(surface: TexturedSurface): Promise<NodeMaterial> {
   return material
 }
 
+/** The opacity is a uniform, so that all kinds of glass share one shader. */
+function createGlass(opacity: number): NodeMaterial {
+  const glass = new MeshStandardNodeMaterial({
+    color: 0xcfe0e6,
+    roughness: 0.04,
+    transparent: true,
+    depthWrite: false,
+  })
+  glass.opacityNode = uniform(opacity).mul(faded.oneMinus())
+  return glass
+}
+
+/** Thin strips of metal, flat and folded in turn, rolled up to a wheel that air can pass through. */
+function drawHoneycomb(): CanvasTexture {
+  const size = 1024
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('This computer cannot draw the wheel')
+  const middle = size / 2
+  const layer = 11
+  context.fillStyle = '#6f787d'
+  context.fillRect(0, 0, size, size)
+  for (let radius = layer; radius < middle + layer; radius += layer) {
+    context.strokeStyle = '#394045'
+    context.lineWidth = 3
+    context.beginPath()
+    context.arc(middle, middle, radius, 0, Math.PI * 2)
+    context.stroke()
+    const folds = Math.round(radius * 0.52)
+    context.strokeStyle = '#e4eaed'
+    context.lineWidth = 1.8
+    context.beginPath()
+    for (let i = 0; i <= folds * 8; i++) {
+      const angle = (i / (folds * 8)) * Math.PI * 2
+      const at = radius + layer / 2 + Math.sin(angle * folds) * layer * 0.36
+      context.lineTo(middle + Math.cos(angle) * at, middle + Math.sin(angle) * at)
+    }
+    context.stroke()
+  }
+  const drawing = new CanvasTexture(canvas)
+  drawing.colorSpace = SRGBColorSpace
+  drawing.anisotropy = 16
+  return drawing
+}
+
+function createHoneycomb(): NodeMaterial {
+  const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0.75 }))
+  const drawing = drawHoneycomb()
+  material.colorNode = texture(drawing).rgb
+  material.normalNode = bumpMap(texture(drawing).r, float(0.6))
+  return material
+}
+
+const DARK = new Color(0)
+
+/** One material for lamps of all colours, so that a lamp that changes needs no new shader. */
+function createSignal(): NodeMaterial {
+  const material = canFade(new MeshBasicNodeMaterial())
+  const colour = uniform(new Color()).onObjectUpdate(
+    ({ object }) => (object?.userData['signal'] as Color | undefined) ?? DARK,
+  )
+  material.colorNode = colour.mul(0.9)
+  return material
+}
+
 /** The material library. Load it once and share it, because each material costs a shader. */
 export async function loadMaterials(): Promise<Materials> {
   const plain = Object.entries(SURFACES).map(([name, surface]) => [
@@ -231,13 +311,13 @@ export async function loadMaterials(): Promise<Materials> {
     return [name, material]
   })
 
-  const glass = new MeshStandardNodeMaterial({
-    color: 0xcfe0e6,
-    roughness: 0.04,
-    transparent: true,
-    depthWrite: false,
-  })
-  glass.opacityNode = float(0.13).mul(faded.oneMinus())
-
-  return Object.fromEntries([...plain, ...textured, ...lights, ['glass', glass]]) as Materials
+  return Object.fromEntries([
+    ...plain,
+    ...textured,
+    ...lights,
+    ['glass', createGlass(0.13)],
+    ['acrylic', createGlass(0.05)],
+    ['honeycomb', createHoneycomb()],
+    ['signal', createSignal()],
+  ]) as Materials
 }
