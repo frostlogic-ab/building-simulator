@@ -43,6 +43,10 @@ export function endInWords(
   return rooms.find((it) => it.id === id)?.name ?? words(id)
 }
 
+/** The names of equipment, for example "Radiator and Shut-off valve". */
+export const namesOf = ({ equipment }: Pick<Model, 'equipment'>, ids: readonly string[]): string =>
+  listed(ids.map((id) => equipment.find((it) => it.id === id)?.name ?? id))
+
 /** The name of a point in its equipment: `ahu-1/supply-air` gives `supply-air`. */
 export const nameIn = (point: PointId): string => point.slice(point.indexOf('/') + 1)
 

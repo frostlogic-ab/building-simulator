@@ -149,3 +149,26 @@ test('goes with its pipes when that is undone', async () => {
   await expect(page.locator('#equipment-in-3d')).not.toContainText('Radiator')
   expect(problems).toEqual([])
 })
+
+test('is not connected either when what it is connected to waits', async () => {
+  const position = { x_m: 6, y_m: 0.3, z_m: 1 }
+  const valve = { id: 'valve-new', name: 'New valve', type: 'shut-off-valve', room: 'room-1' }
+  const sizes = { diameter: { value: 15, unit: 'mm' }, kvs: { value: 4, unit: 'm³/h' } }
+  const settings = { open: { value: true } }
+  await sendToCore(page, {
+    type: 'add',
+    equipment: { ...valve, position, rotation_deg: 0, sizes, settings },
+    connections: [],
+  })
+  await page.getByRole('button', { name: 'Add equipment' }).click()
+  await page.getByRole('button', { name: /^Radiator/ }).click()
+  await page.keyboard.press('Enter')
+  const supply = connections().getByLabel('Heating supply')
+  await expect(supply.locator('option').last()).toHaveText(/^New valve .* not connected itself$/)
+  await supply.selectOption('valve-new/outlet')
+  await connections().getByRole('button', { name: 'Connect' }).click()
+  await expect(message()).toContainText('but does nothing until New valve is connected.')
+  await expect(status()).toHaveText(NOT_CONNECTED)
+  await expect(connections()).toContainText('It does nothing until New valve is connected.')
+  expect(problems).toEqual([])
+})

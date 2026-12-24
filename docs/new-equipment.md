@@ -174,7 +174,7 @@ In each `step`, the program is told what truly reaches the part, and answers wha
 
 ## 3. Place it in the building
 
-In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. Equipment that needs ducts or pipes cannot be placed in the app yet. Write it into the files of the building instead.
+In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. If it needs ducts or pipes, choose what to connect it to under **Connections** and press **Connect**. It does nothing until then.
 
 If it has a program, the app asks before it starts that. When the program or any other file in the folder changes, the app asks again. See [Permission](equipment-link.md#permission).
 

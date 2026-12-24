@@ -1,11 +1,11 @@
 import type { End, PortPoints } from '../../../shared/api'
-import { openPorts, typeOf } from '../../equipment/type'
+import { openPorts, typeOf, waitsFor } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { html, setText } from '../dom'
 import { formatNumber } from '../format'
 import type { Placement } from '../placement'
 import { type Line, Rows, type Tab } from './rows'
-import { endInWords, listed, spaced, words } from './words'
+import { endInWords, listed, namesOf, spaced, words } from './words'
 
 /** One thing that a port can be connected to. */
 export interface Choice {
@@ -38,9 +38,9 @@ export function choicesFor(
 ): PortChoices[] {
   return ports.map(({ port, required, connected_to: [current], points }) => {
     const now = current ? keyOf(current) : ''
-    const choices = points.map(({ at, length_m: length }) => ({
+    const choices = points.map(({ at, length_m: length, is_at_work: isAtWork }) => ({
       key: keyOf(at),
-      text: `${endInWords(model, at)}, ${formatNumber(length, 1)} m`,
+      text: `${endInWords(model, at)}, ${formatNumber(length, 1)} m${isAtWork ? '' : ', not connected itself'}`,
     }))
     // It may be connected to something that would not be suggested.
     if (current && !choices.some(({ key }) => key === now)) {
@@ -112,12 +112,14 @@ export function createConnectionChoices(id: string, placement: Placement): Tab {
       const open = openPorts(model, id)
       const type = typeOf(model, id)
       const hasPorts = type?.connections.some(({ required = true }) => required) ?? false
-      element.hidden = !(open.length > 0 || (hasPorts && type?.placeable === true))
-      note.hidden = open.length === 0
-      setText(
-        note,
-        `It does nothing until it is connected to ${listed(open.map((port) => spaced(port.id)))}.`,
-      )
+      const others = waitsFor(model, id)
+      element.hidden = !(others.length > 0 || (hasPorts && type?.placeable === true))
+      note.hidden = others.length === 0
+      const missing =
+        open.length > 0
+          ? `it is connected to ${listed(open.map((port) => spaced(port.id)))}`
+          : `${namesOf(model, others)} is connected`
+      setText(note, `It does nothing until ${missing}.`)
       // What runs now has nothing to do with a recording.
       list.hidden = placement.isOff
       if (placement.isOff) connect.hidden = true

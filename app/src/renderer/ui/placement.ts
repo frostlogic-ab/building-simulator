@@ -1,12 +1,12 @@
 import type { End, Equipment, PortPoints, Value } from '../../shared/api'
 import { inLibrary } from '../equipment/library'
-import { openPorts } from '../equipment/type'
+import { openPorts, waitsFor } from '../equipment/type'
 import type { Place } from '../placing/place'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import type { BmsList } from './bms-list'
 import type { Changes, Say } from './changes'
-import { endInWords, listed, spaced } from './details/words'
+import { endInWords, listed, namesOf, spaced } from './details/words'
 import type { Placing, View } from './view'
 
 /** How long the core may take to give a new device its address, in milliseconds. */
@@ -115,11 +115,13 @@ export class Placement {
     if (!building) return
     const open = this.#openPortsOf(id)
     const to = listed(Object.values(chosen).map((end) => endInWords(building.model, end)))
-    this.#say(
-      open.length > 0
-        ? `${name} still needs ${listed(open.map((port) => spaced(port.id)))}.`
-        : `${name} is connected to ${to}.`,
-    )
+    const others = waitsFor(building.model, id)
+    if (open.length > 0) {
+      this.#say(`${name} still needs ${listed(open.map((port) => spaced(port.id)))}.`)
+    } else if (others.length > 0) {
+      const names = namesOf(building.model, others)
+      this.#say(`${name} is connected to ${to}, but does nothing until ${names} is connected.`)
+    } else this.#say(`${name} is connected to ${to}.`)
   }
 
   /** Puts another size or type in its place, with the same pipes and ducts. */
@@ -130,8 +132,15 @@ export class Placement {
   ): Promise<boolean> {
     const name = this.#nameOf(id)
     const outcome = await this.#changes.make({ type: 'replace', equipment: id, with: type, sizes })
-    if (outcome.accepted) this.#say(`${name} is replaced. What fits is still connected.`)
-    return outcome.accepted
+    if (!outcome.accepted) return false
+    // Who looks at it now must see the new one.
+    await this.#until(({ model }) => {
+      const now = model.equipment.find((it) => it.id === id)
+      const hasSizes = Object.entries(sizes).every(([size, to]) => now?.sizes?.[size]?.value === to)
+      return now?.type === type && hasSizes
+    })
+    this.#say(`${name} is replaced. What fits is still connected.`)
+    return true
   }
 
   move(id: string): void {

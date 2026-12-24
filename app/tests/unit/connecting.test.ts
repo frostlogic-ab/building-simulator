@@ -19,8 +19,8 @@ describe('the choices for a port', () => {
     required: true,
     connected_to: [],
     points: [
-      { at: { id: 'shut-off-valve-1', port: 'outlet' }, length_m: 8.44 },
-      { at: { id: 'heat-source-1', port: 'supply' }, length_m: 9 },
+      { at: { id: 'shut-off-valve-1', port: 'outlet' }, length_m: 8.44, is_at_work: true },
+      { at: { id: 'heat-source-1', port: 'supply' }, length_m: 9, is_at_work: true },
     ],
   }
 
@@ -49,6 +49,25 @@ describe('the choices for a port', () => {
     expect(connected?.choices).toHaveLength(3)
     expect(none?.choices).toEqual([{ key: '', text: 'Nothing suitable in this building' }])
     expect(spare?.suggested).toBe('')
+  })
+})
+
+describe('a place that is not connected itself', () => {
+  it('says so in the choices', () => {
+    const at = { id: 'shut-off-valve-1', port: 'outlet' }
+    const [port] = choicesFor(model, [
+      {
+        port: 'heating-supply',
+        medium: 'water',
+        direction: 'in',
+        required: true,
+        connected_to: [],
+        points: [{ at, length_m: 2, is_at_work: false }],
+      },
+    ])
+    expect(port?.choices[0]?.text).toBe(
+      'Heating shut-off valve (outlet), 2.0 m, not connected itself',
+    )
   })
 })
 

@@ -1,5 +1,5 @@
 import type { ActivityEntry, PointId } from '../../../shared/api'
-import { openPorts } from '../../equipment/type'
+import { waitsFor } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
 
@@ -17,7 +17,7 @@ const SWITCHES = ['auto', 'on']
 /** How a piece of equipment is, from its points and from who switched it off. */
 export function statusOf(building: Building, equipment: string): Status {
   // It does nothing then, whatever its points say.
-  if (openPorts(building.model, equipment).length > 0) return NOT_CONNECTED
+  if (waitsFor(building.model, equipment).length > 0) return NOT_CONNECTED
   const points = pointsOf(building, equipment)
   const isOn = (name: string): boolean | undefined => {
     const point = points.find((it) => it.name === name && !it.range)

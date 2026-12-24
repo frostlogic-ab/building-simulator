@@ -208,7 +208,7 @@ describe('The library', () => {
   })
 
   it('suggests the best place for each port that is open', () => {
-    const at = (id: string, port: string) => ({ at: { id, port }, length_m: 5 })
+    const at = (id: string, port: string) => ({ at: { id, port }, length_m: 5, is_at_work: true })
     const port = (name: string, change: Partial<PortPoints>): PortPoints => ({
       port: name,
       medium: 'water',

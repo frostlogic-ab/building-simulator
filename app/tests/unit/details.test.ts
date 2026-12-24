@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { openPorts, waitsFor } from '../../src/renderer/equipment/type'
 import {
   firstMoment,
   withBms,
@@ -133,6 +134,17 @@ describe('equipment that is not connected', () => {
     expect(headline(open, 'ahu-1')).toBe('Not connected')
     // It can do without its electricity and its network.
     expect(statusOf(open, 'room-unit-1').text).toBe('In operation')
+  })
+
+  it('says so too of what is connected only to that', () => {
+    // The valve has lost its inlet, and the unit gets its water through the valve.
+    const open = without('heating-supply-pipe-1')
+    expect(openPorts(open.model, 'ahu-1')).toEqual([])
+    expect(waitsFor(open.model, 'ahu-1').sort()).toEqual(['heat-source-1', 'shut-off-valve-1'])
+    expect(statusOf(open, 'ahu-1')).toEqual({ light: 'warn', text: 'Not connected' })
+    expect(headline(open, 'ahu-1')).toBe('Not connected')
+    expect(waitsFor(open.model, 'room-unit-1')).toEqual([])
+    expect(waitsFor(building().model, 'ahu-1')).toEqual([])
   })
 })
 
