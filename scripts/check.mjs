@@ -1,0 +1,74 @@
+// Runs the checks that a change must pass, and stops at the first one that fails.
+// The CI workflow calls this script too, so a step added here runs in both places.
+//
+//   node scripts/check.mjs         all checks
+//   node scripts/check.mjs rust    only the core and the BMS
+//   node scripts/check.mjs app     only the app
+
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+
+const root = join(import.meta.dirname, '..')
+const app = join(root, 'app')
+
+const groups = {
+  rust: [
+    { name: 'Rust format', command: 'cargo fmt --all -- --check', cwd: root },
+    {
+      name: 'Rust lint',
+      command: 'cargo clippy --workspace --all-targets -- -D warnings',
+      cwd: root,
+    },
+    { name: 'Rust tests', command: 'cargo test --workspace', cwd: root },
+  ],
+  app: [
+    { name: 'App packages', command: 'npm ci', cwd: app },
+    { name: 'App lint and format', command: 'npm run lint', cwd: app },
+    { name: 'App types', command: 'npm run typecheck', cwd: app },
+    { name: 'App unit tests', command: 'npm test', cwd: app },
+    { name: 'App build', command: 'npm run build', cwd: app },
+    {
+      name: 'App end-to-end tests',
+      command: 'npx playwright test',
+      cwd: app,
+      // The CI runners have no graphics card, so the 3D view must not ask for WebGPU.
+      env: { BSIM_FORCE_WEBGL: '1' },
+    },
+  ],
+}
+
+const wanted = process.argv.slice(2)
+const unknown = wanted.filter((name) => !Object.hasOwn(groups, name))
+if (unknown.length > 0) {
+  console.error(`Unknown group: ${unknown.join(', ')}. Use: ${Object.keys(groups).join(', ')}.`)
+  process.exit(2)
+}
+
+const onGitHub = process.env.GITHUB_ACTIONS === 'true'
+const names = wanted.length > 0 ? wanted : Object.keys(groups)
+
+for (const step of names.flatMap((name) => groups[name])) {
+  console.log(
+    onGitHub ? `::group::${step.name}: ${step.command}` : `\n> ${step.name}: ${step.command}`,
+  )
+  const start = performance.now()
+  const result = spawnSync(step.command, {
+    cwd: step.cwd,
+    // CI makes the tools behave as on the runners, for example by refusing `test.only`.
+    env: { ...process.env, CI: 'true', ...step.env },
+    // npm and npx are .cmd files on Windows, which only start through a shell.
+    shell: true,
+    stdio: 'inherit',
+  })
+  if (onGitHub) console.log('::endgroup::')
+
+  if (result.status !== 0) {
+    const reason = result.error?.message ?? result.signal ?? `exit code ${result.status}`
+    const message = `${step.name} failed (${reason}): ${step.command}`
+    console.error(onGitHub ? `::error::${message}` : `\n${message}`)
+    process.exit(1)
+  }
+  console.log(`${step.name} passed in ${((performance.now() - start) / 1000).toFixed(1)} s`)
+}
+
+console.log('\nAll checks passed.')
