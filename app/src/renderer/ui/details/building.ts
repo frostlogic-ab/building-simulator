@@ -98,6 +98,7 @@ export interface MadeChange extends Change {
 }
 
 const HOW: Partial<Record<ActivityEntry['change'], string>> = {
+  release: 'released',
   hand: 'in Hand',
   auto: 'back in Auto',
   protection: 'by its protection',
@@ -199,7 +200,8 @@ export function changesFrom(building: Building, first: number, count = Infinity)
         const range = model.points.find(({ id }) => id === point)?.range
         const values = `${formatValue(old, range)} → ${formatValue(now, range)}`
         const how = point === 'outdoor/temperature' ? HOW_OUTDOORS : HOW
-        const change = [values, how[entry.change]].filter(Boolean).join(', ')
+        const priority = entry.priority && `priority ${String(entry.priority)}`
+        const change = [values, how[entry.change], priority].filter(Boolean).join(', ')
         const place = point.slice(0, point.indexOf('/'))
         const room = model.rooms.find(({ id }) => id === place)
         const name = nameIn(point)

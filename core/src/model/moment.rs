@@ -12,8 +12,8 @@
 //! Every part writes and reads its own state, with [`Keep`]. To add state to a part, see
 //! CONTRIBUTING.md.
 //!
-//! The list of changes and what can be undone are not in it. They are about the past, and
-//! no step depends on them.
+//! The list of changes, the trend logs and what can be undone are not in it. They are about
+//! the past, and no step depends on them.
 
 mod keep;
 
