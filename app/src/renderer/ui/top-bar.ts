@@ -32,8 +32,7 @@ export const createMark = (): SVGSVGElement =>
 /**
  * The name of the building, which screen to show, and what to do with the building. `takeBack` undoes
  * the last change, and `add` is the button that opens the library. `choose` opens the list of
- * buildings. It gets the name and the place of
- * this one, which is `opened`.
+ * buildings. It gets the name and the place of this one, which is `opened`.
  */
 export function createTopBar(
   store: Store,
@@ -97,12 +96,12 @@ export function createTopBar(
     if (!event.repeat && !undo.disabled) takeBack()
   })
 
-  const opened = html('span')
+  const openTo = html('span')
   const networkOpen = html(
     'button',
     { type: 'button', class: 'network-open', hidden: '' },
     html('i', { 'aria-hidden': 'true' }),
-    opened,
+    openTo,
   )
   networkOpen.addEventListener('click', () => {
     // There it can be closed.
@@ -122,7 +121,7 @@ export function createTopBar(
   store.subscribe(() => {
     const { openOn } = store
     networkOpen.hidden = openOn === undefined
-    setText(opened, openOn === undefined ? '' : 'Open to the network')
+    setText(openTo, openOn === undefined ? '' : 'Open to the network')
     networkOpen.title = `Anyone on the local network can connect to the devices at ${openOn ?? ''}`
     showName()
     unsaved.hidden = !store.building?.has_unsaved_changes
