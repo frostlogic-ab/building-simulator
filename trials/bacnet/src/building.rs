@@ -32,6 +32,9 @@ impl Building {
         // clients therefore register with the router as "foreign devices", which is the normal
         // way to use BACnet across networks, and it passes broadcasts on to them.
         let mut ip = BipTransport::new(Ipv4Addr::LOCALHOST, plan.router_port, Ipv4Addr::LOCALHOST);
+        // Without this, the port is open on every network card, and the library only drops what
+        // comes from elsewhere.
+        ip.set_share_port_by_address(true);
         ip.set_mode(BipMode::Bbmd(BbmdOptions {
             foreign_device_policy: Some(ForeignDevicePolicy {
                 allowed_sources: Some(vec![Ipv4Addr::LOCALHOST.octets()]),
