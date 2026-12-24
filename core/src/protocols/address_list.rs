@@ -120,16 +120,21 @@ pub fn write_csv<'a>(
 
 /// Text that someone chose, in quotes if a CSV file needs them.
 ///
-/// A building can come from someone else, and a spreadsheet would run text that
-/// looks like a formula. An apostrophe in front makes it plain text there.
+/// A building can come from someone else, and a spreadsheet would run a cell that
+/// looks like a formula. An apostrophe in front makes it plain text there. In many
+/// countries a spreadsheet splits at semicolons, also inside these quotes, so none
+/// is left that could start a cell of its own. The JSON has the exact text.
 fn cell(text: &str) -> String {
-    let is_formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
-    let text = if is_formula {
-        format!("'{text}")
-    } else {
-        text.to_owned()
+    let harmless = |c: char| match c {
+        ';' => ',',
+        c if c.is_control() => ' ',
+        c => c,
     };
-    if text.contains([',', '"', '\n', '\r']) {
+    let mut text: String = text.chars().map(harmless).collect();
+    if text.trim_start().starts_with(['=', '+', '-', '@']) {
+        text.insert(0, '\'');
+    }
+    if text.contains([',', '"']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
         text
@@ -148,10 +153,17 @@ mod tests {
 
     #[test]
     fn a_spreadsheet_does_not_run_a_cell() {
-        for text in ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1"] {
+        for text in ["=1+1", "+1", "-1", "@SUM(A1)", " =1"] {
             assert_eq!(cell(text), format!("'{text}"));
         }
-        assert_eq!(cell("\r=1"), "\"'\r=1\"");
+        assert_eq!(cell("\t=1"), "' =1");
         assert_eq!(cell("=A1,\"x\""), "\"'=A1,\"\"x\"\"\"");
+    }
+
+    #[test]
+    fn a_name_cannot_start_another_cell_or_row() {
+        assert_eq!(cell("Unit;=1+1"), "\"Unit,=1+1\"");
+        assert_eq!(cell("Unit\t=1+1"), "Unit =1+1");
+        assert_eq!(cell("Unit\r\n=1+1"), "Unit  =1+1");
     }
 }
