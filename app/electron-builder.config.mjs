@@ -12,8 +12,6 @@ export default {
   appId: 'se.frostlogic.building-simulator',
   copyright: 'Copyright © 2026 Georges Chitiga',
   directories: { output: 'dist' },
-  // The one that npm has downloaded, so that the licences are those of the same version.
-  electronDist: 'node_modules/electron/dist',
   // The app has no native npm packages.
   npmRebuild: false,
   // The 3D trial is also in out/, and is not part of the app.

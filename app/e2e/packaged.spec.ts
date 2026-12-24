@@ -78,7 +78,7 @@ async function expectRunningBuilding(): Promise<void> {
 /** The full names of the programs that run from the copy. */
 function runningPrograms(): string[] {
   const output = onMac
-    ? execFileSync('ps', ['-axo', 'comm='], { encoding: 'utf8' })
+    ? execFileSync('ps', ['-axww', '-o', 'comm='], { encoding: 'utf8' })
     : execFileSync(
         'powershell.exe',
         ['-NoProfile', '-Command', '(Get-CimInstance Win32_Process).ExecutablePath'],

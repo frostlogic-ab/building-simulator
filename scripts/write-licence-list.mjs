@@ -40,7 +40,11 @@ const npmPackages = JSON.parse(
 )
 const crates = shippedCrates()
 
-const npmEntries = npmPackages.map((it) => ({ ...it, texts: licenceTexts(it.folder) }))
+const npmEntries = npmPackages.map((it) => ({
+  ...it,
+  source: npmSource(it.folder),
+  texts: licenceTexts(it.folder),
+}))
 const crateEntries = crates.map((it) => ({ ...it, texts: licenceTexts(it.folder) }))
 addMissingTexts([...npmEntries, ...crateEntries])
 
@@ -109,6 +113,12 @@ function shippedCrates() {
       source: repository,
       folder: dirname(manifest_path),
     }))
+}
+
+/** Where the source code of an npm package is. Some licences ask us to say so. */
+function npmSource(folder) {
+  const { repository } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))
+  return typeof repository === 'string' ? repository : repository?.url
 }
 
 /** The licence files of a package. Some have a folder of them. */
