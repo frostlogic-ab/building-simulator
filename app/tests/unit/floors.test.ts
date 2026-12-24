@@ -454,6 +454,7 @@ describe('the building on the stage', () => {
     const fades = new Fades(() => true)
     let frame: (seconds: number) => void = () => undefined
     let content: Content | undefined
+    let times = 0
     const nothing = () => undefined
     const stage = {
       fades,
@@ -464,6 +465,7 @@ describe('the building on the stage', () => {
       },
       show: (shown: Content) => {
         content = shown
+        times += 1
       },
       setTime: nothing,
       setLamps: nothing,
@@ -485,7 +487,11 @@ describe('the building on the stage', () => {
       })
       return names
     }
-    return { view, seenIn }
+    const update = (next: Model) => {
+      view.update({ ...building, model: next })
+      return times
+    }
+    return { view, seenIn, update }
   }
 
   beforeEach(() => {
@@ -493,6 +499,26 @@ describe('the building on the stage', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('is not built again when equipment is put against the wall with the door', () => {
+    const { update } = show(model)
+    const [room] = planOf(model).rooms
+    const [side, door] = Object.entries(room?.doors ?? {})[0] ?? []
+    if (!room || !door) throw new Error('The room has no door')
+    // The view is from the north, so the west is on the right, and what is closer is further north.
+    const { x_m } = first.position
+    const at = { x_m: side === 'right' ? x_m + 0.2 : x_m + first.size.width_m - 0.2, z_m: 0 }
+    const [example] = model.equipment
+    if (!example) throw new Error('The building has no equipment')
+    const heater = { ...example, id: 'heater', type: 'electric-heater', room: first.id }
+    const position = { ...at, y_m: (door.from + door.to) / 2 }
+    const next = { ...model, equipment: [...model.equipment, { ...heater, position }] }
+    expect(planOf(next).rooms[0]?.doors).not.toEqual(room.doors)
+    expect(update(next)).toBe(1)
+    // Another size does build it again.
+    const size = { ...first.size, width_m: 9 }
+    expect(update({ ...next, rooms: [{ ...first, size }] })).toBe(2)
   })
 
   it('has its front wall only when the user closes it', () => {

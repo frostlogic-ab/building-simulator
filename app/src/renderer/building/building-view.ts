@@ -140,6 +140,15 @@ export function createBuildingModel(
   return { object: new Group().add(turned), turned, storeys, plant, surroundings }
 }
 
+/**
+ * What must be built again when it changes. A door stays where it is when equipment is put on its
+ * wall: only a building that is drawn anew, for another reason, looks for a better place for it.
+ */
+const shapeOf = (plan: Plan): string =>
+  JSON.stringify(plan, (name, value: unknown) =>
+    name === 'door' || name === 'doors' ? undefined : value,
+  )
+
 /** Keeps the building on the stage as it is in the newest state of the core. */
 export class BuildingView {
   /** The rooms that can be chosen in the picture. */
@@ -183,7 +192,7 @@ export class BuildingView {
     this.outdoors = outdoorTemperature(building) ?? this.outdoors
 
     const plan = planOf(building.model)
-    const key = JSON.stringify(plan)
+    const key = shapeOf(plan)
     const isNew = key !== this.shown?.key
     if (isNew) this.build(plan, key, footprintsOf(building.model, plan.turns))
     const inUse = isInUse(time)

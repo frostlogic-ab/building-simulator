@@ -428,7 +428,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 - **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, doors, floors, stairs and the plant space. The side from which most rooms can be seen is open, and of those the one opposite the most glass. `building-view.ts` builds everything again only when the plan has changed.
 - **The floors come from the heights of the rooms.** The ground is at 0. `floorsOf` names them, and skips the number of a floor that the file does not describe. Under a room above the ground with nothing below it, an empty storey is drawn.
-- **The file does not say where doors are.** `addDoors` puts one in each wall between two rooms, where no equipment hangs.
+- **The file does not say where doors are.** `addDoors` puts one in each wall between two rooms, where no equipment hangs. Equipment that is moved to a door later does not move the door, because the whole building would have to be built again.
 - **The furniture follows the `use` of the room,** with one set for each use in `rooms/`. To add one, write a `FurnitureSet` and add it to `rooms/index.ts`. A room with a use that has no set gets only lamps.
 - **What repeats is drawn in one go.** `Pieces` in `scene/geometry.ts` draws all pieces of the same `kind` together, for a whole floor. So give two pieces the same `kind` only when they look the same.
 - **The cut is one height,** which `Fades.cutAbove` gives to all materials. It moves down smoothly, and what is above it is then taken out of the picture. The shadows and the light inside stay as they are. `keepUncut` is for what the cut must not reach, such as trees.

@@ -155,6 +155,10 @@ function tellLive(mode: ClockMode): void {
   if (live) store.receive({ ...live, mode }, performance.now())
 }
 
+function tellRoom(celsius: number): void {
+  if (live) store.receive({ ...live, room_temperatures: { 'room-1': celsius } }, performance.now())
+}
+
 async function open(): Promise<void> {
   const opened = replay.open(FILE)
   await vi.advanceTimersByTimeAsync(10)
@@ -189,7 +193,7 @@ describe('the temperature of the rooms', () => {
   const roomAt = (seconds: number) => 20 + (seconds - FIRST) / INTERVAL / 10
 
   it('is that of the recording, also after a jump, and not that of the building that runs', async () => {
-    if (live) store.receive({ ...live, room_temperatures: { 'room-1': 5 } }, 0)
+    tellRoom(5)
     const warmer = samples.map((sample) => ({
       ...sample,
       room_temperatures: { 'room-1': roomAt(sample.seconds) },
@@ -206,7 +210,7 @@ describe('the temperature of the rooms', () => {
   })
 
   it('is left to the devices in a recording that does not have it', async () => {
-    if (live) store.receive({ ...live, room_temperatures: { 'room-1': 5 } }, 0)
+    tellRoom(5)
     await open()
     expect(building().roomTemperatures.size).toBe(0)
   })
