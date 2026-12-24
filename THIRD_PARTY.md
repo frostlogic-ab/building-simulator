@@ -12,6 +12,8 @@ No part of these is in the program or linked to it, so their licences do not hav
 | Modelica Buildings Library, Modelica Standard Library | The parts that the reference models are built from | BSD |
 | Docker | Runs OpenModelica | Apache-2.0 for the engine. Docker Desktop has its own terms |
 | cargo-deny | Checks the licences of the Rust crates | MIT or Apache-2.0 |
+| bacpypes3 | A client in the BACnet trial, `trials/bacnet/` | MIT |
+| uv | Gets Python and bacpypes3 for that trial | MIT or Apache-2.0 |
 | npm packages in `DEVELOPER_TOOLS` in `scripts/check-npm-licences.mjs`, and the packages they need | Build, lint and test the app | Mostly MIT. `app/package-lock.json` has the licence of each |
 
 Never move one of these into the program. `validation/tests/independence.test.mjs` checks that nothing in `app/`, `core/` or `bms/` refers to OpenModelica.

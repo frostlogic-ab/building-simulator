@@ -19,6 +19,7 @@ Folders that do not exist yet are added when they are first needed.
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
+| `trials/` | Programs that try out a library before the product uses it, each with its own Cargo workspace. Results are in `docs/trials/` |
 
 ## Check a change
 
