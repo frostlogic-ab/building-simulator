@@ -226,6 +226,18 @@ impl Building {
         self.look_until(time, |it, _| it.time.as_str() >= time);
     }
 
+    /// The lowest true temperature of the room that is seen before `time`. In
+    /// [`BATCH`], many minutes pass from one look to the next, so a test cannot look
+    /// at one chosen moment.
+    fn coldest_until(&mut self, time: &str) -> f64 {
+        let mut coldest = f64::INFINITY;
+        self.look_until(time, |it, _| {
+            coldest = coldest.min(it.number(ROOM, "true_value"));
+            it.time.as_str() >= time
+        });
+        coldest
+    }
+
     fn is_on(&self, point: &str) -> bool {
         self.points[point]["commanded"] == json!(true)
     }
@@ -325,9 +337,8 @@ fn at_600x_the_room_is_warm_from_sunday_evening_to_tuesday_evening() {
 fn the_room_is_warm_on_monday_after_a_closed_weekend() {
     let mut building = Building::start("2026-01-09T18:55:00");
     building.set_mode(&BATCH);
-    building.run_until("2026-01-12T02:55:00");
-    let room = building.number(ROOM, "true_value");
-    assert!(room < 18.0, "{room:.2} °C after a weekend");
+    let coldest = building.coldest_until("2026-01-12T04:00:00");
+    assert!(coldest < 18.0, "{coldest:.2} °C in a weekend");
     assert_warm_in_working_hours(&mut building, &["2026-01-12"]);
 }
 
@@ -335,9 +346,8 @@ fn the_room_is_warm_on_monday_after_a_closed_weekend() {
 fn the_room_is_warm_after_a_night() {
     let mut building = Building::start("2026-01-11T18:00:00");
     building.set_mode(&BATCH);
-    building.run_until("2026-01-12T02:55:00");
-    let room = building.number(ROOM, "true_value");
-    assert!(room < 19.5, "{room:.2} °C after a night");
+    let coldest = building.coldest_until("2026-01-12T04:00:00");
+    assert!(coldest < 19.5, "{coldest:.2} °C in a night");
     building.run_until("2026-01-12T07:00:00");
     let room = building.number(ROOM, "true_value");
     assert!((room - 21.0).abs() <= 0.5, "{room:.2} °C at 07:00");
