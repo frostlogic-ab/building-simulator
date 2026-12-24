@@ -223,6 +223,10 @@
   background: #ffb44a;
 }
 
+.protocol-dot.bacnet-ip {
+  background: #b494ff;
+}
+
 .mark-and-word {
   display: inline-flex;
   gap: 6px;

@@ -47,8 +47,8 @@ const ALL_CHANGES = 200
 const createBody = (role: 'region' | 'tabpanel') =>
   html('div', { class: 'body', role, tabindex: '0' })
 
-/** `missed` has what the BMS looks for in vain. */
-export function createBuildingPage(changer: Changes, missed: Tab): Page {
+/** `missed` has what the BMS looks for in vain, and `access` lets other computers connect. */
+export function createBuildingPage(changer: Changes, missed: Tab, access: Tab): Page {
   const rooms = html('dd')
   const outdoors = html('dd')
   const changes = html('ol')
@@ -69,6 +69,7 @@ export function createBuildingPage(changer: Changes, missed: Tab): Page {
     ...missed.elements,
     switches.element,
     weather.element,
+    ...access.elements,
     html('section', { class: 'activity' }, html('h3', {}, 'Activity'), changes, none, more),
   )
   let shown: Building['activity'] | undefined
@@ -107,6 +108,7 @@ export function createBuildingPage(changer: Changes, missed: Tab): Page {
       setText(rooms, words.rooms)
       setText(outdoors, words.outdoors)
       missed.update(building)
+      access.update(building)
       switches.update(building, buildingSwitches(building))
       weather.update(building, conditions(building))
       setText(credit, weatherCredit(building))

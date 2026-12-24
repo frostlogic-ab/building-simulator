@@ -84,7 +84,8 @@ fn type_of(schema: &Map<String, Value>, indent: &str) -> String {
             | "minLength"
             | "maxLength"
             | "minItems"
-            | "maxItems" => continue,
+            | "maxItems"
+            | "uniqueItems" => continue,
             _ => panic!("the keyword {keyword} is not known: {schema:?}"),
         };
         parts.push(part);

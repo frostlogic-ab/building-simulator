@@ -23,6 +23,9 @@ const QUEUE: usize = 256;
 /// The longest message without its address, as on BACnet/IP.
 const LONGEST: u16 = 1476;
 
+/// The numbers of the two routers, which no device has: theirs have 22 bits, and begin later than 0.
+const ROUTERS: [u32; 2] = [0, 1 << 22];
+
 type Stations = BTreeMap<MacAddr, Sender<ReceivedNpdu>>;
 
 #[derive(Default)]
@@ -37,8 +40,12 @@ impl VirtualNetwork {
     }
 
     pub fn router(self: &Arc<Self>) -> Station {
-        // No device has the number 0.
-        self.station(0, None)
+        self.station(ROUTERS[0], None)
+    }
+
+    /// The one that lets the local network in.
+    pub fn outside_router(self: &Arc<Self>) -> Station {
+        self.station(ROUTERS[1], None)
     }
 
     /// Nothing reaches the device or leaves it without passing `door`.
@@ -47,10 +54,8 @@ impl VirtualNetwork {
     }
 
     fn station(self: &Arc<Self>, number: u32, door: Option<Arc<Door>>) -> Station {
-        // A number has at most 22 bits.
-        let [_, address @ ..] = number.to_be_bytes();
         Station {
-            address: MacAddr::from_slice(&address),
+            address: address_of(number),
             network: Arc::clone(self),
             door,
         }
@@ -61,11 +66,17 @@ impl VirtualNetwork {
     }
 }
 
-/// A device, or the router.
+/// A number has at most 23 bits.
+fn address_of(number: u32) -> MacAddr {
+    let [_, address @ ..] = number.to_be_bytes();
+    MacAddr::from_slice(&address)
+}
+
+/// A device, or a router.
 pub struct Station {
     address: MacAddr,
     network: Arc<VirtualNetwork>,
-    /// The router has none.
+    /// A router has none.
     door: Option<Arc<Door>>,
 }
 
@@ -78,6 +89,13 @@ impl Station {
         }
         let is_silent = self.door.as_ref().is_some_and(|it| it.is_silent());
         Ok((!is_silent).then_some(stations))
+    }
+
+    /// Routers do not hear each other, so that nothing goes from one side of this computer to the
+    /// other.
+    fn is_heard_at(&self, address: &[u8]) -> bool {
+        let is_router = |it: &[u8]| ROUTERS.iter().any(|&number| address_of(number)[..] == *it);
+        *address != self.address[..] && !(self.door.is_none() && is_router(address))
     }
 
     fn send(&self, to: &Sender<ReceivedNpdu>, message: Bytes, is_broadcast: bool) {
@@ -129,7 +147,8 @@ impl TransportPort for Station {
     async fn send_unicast(&self, message: &[u8], address: &[u8]) -> Result<(), Error> {
         let others = self.others()?;
         // As on a real network, nobody tells the sender that there is no such station.
-        if let Some(to) = others.as_ref().and_then(|it| it.get(address)) {
+        let to = others.as_ref().and_then(|it| it.get(address));
+        if let Some(to) = to.filter(|_| self.is_heard_at(address)) {
             self.send(to, Bytes::copy_from_slice(message), false);
         }
         Ok(())
@@ -138,7 +157,7 @@ impl TransportPort for Station {
     async fn send_broadcast(&self, message: &[u8]) -> Result<(), Error> {
         let message = Bytes::copy_from_slice(message);
         for (address, to) in self.others()?.iter().flat_map(|it| it.iter()) {
-            if *address != self.address {
+            if self.is_heard_at(address) {
                 self.send(to, message.clone(), true);
             }
         }
