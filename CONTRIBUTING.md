@@ -22,24 +22,46 @@ Folders that do not exist yet are added when they are first needed.
 
 ## Check a change
 
-Set up [Rust](#core-and-bms-rust) and [Node.js](#app-electron) first. Then run this from the root of the repository before you push:
+Set up [Rust](#core-and-bms-rust), [Node.js](#app-electron) and [cargo-deny](#licences) first. Then run this from the root of the repository before you push:
 
 ```
 node scripts/check.mjs
 ```
 
-It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `rust` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
 
 | Part | Checks |
 |---|---|
+| `licences` | Licences of the Rust crates, the npm packages and the assets |
 | `rust` | Format, linter, tests |
 | `app` | `npm ci`, linter and format, types, unit tests, build, end-to-end tests |
 
-GitHub runs the same script on Windows and on macOS (Apple Silicon), for every pull request and every push to `main`. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
+GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request and every push to `main`. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
 
 The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the computers at GitHub have no graphics card. The 3D view must then use WebGL instead of WebGPU.
 
 When an end-to-end test fails on GitHub, the run has an artifact `playwright-traces-<system>` with a trace and a screenshot for each failed test. Unzip it and open a trace from `app/` with `npx playwright show-trace <path to trace.zip>`. On your own computer they are in `app/test-results/`.
+
+## Licences
+
+No GPL, AGPL or noncommercial code may be in the program, and every asset must be allowed in marketing videos. [THIRD_PARTY.md](THIRD_PARTY.md) says what is used only by developers, and what the checks cannot see.
+
+Install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) once, after Rust:
+
+```
+cargo install --locked cargo-deny@0.22.3
+```
+
+| Task | Command |
+|---|---|
+| Check the Rust crates | `cargo deny check licenses` |
+| Check the npm packages that ship with the app | `node scripts/check-npm-licences.mjs` |
+| Check the files in `assets/` | `node scripts/check-assets.mjs` |
+| Test the two scripts | `node --test scripts/tests/licences.test.mjs` |
+
+- **The accepted licences** are in `deny.toml`, for Rust and npm alike. If a package fails, use another package. Do not add a licence to the list without asking.
+- **A new npm package counts as shipped,** also in `devDependencies`. If only developers use it, add it to `DEVELOPER_TOOLS` in `scripts/check-npm-licences.mjs`.
+- **A new asset** needs a row in `assets/CREDITS.md` in the same commit. Only CC0, the Open Font License for fonts, and our own work are accepted.
 
 ## Core and BMS (Rust)
 
