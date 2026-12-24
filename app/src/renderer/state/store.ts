@@ -74,6 +74,14 @@ export class Store {
   }
 
   /**
+   * The address of this computer at which others on the local network can connect to the devices.
+   * It is of the building that runs, also while a recording is shown.
+   */
+  get openOn(): string | undefined {
+    return this.#status === 'running' ? this.live?.open_on : undefined
+  }
+
+  /**
    * Another number when what was shown before is not the past of what is shown now: after a jump in a
    * recording. It is 0 for the building that runs.
    */
@@ -135,6 +143,9 @@ export class Store {
         return
       case 'address-file':
         this.commands.answered(message.id, { accepted: true, text: message.text })
+        return
+      case 'network-interfaces':
+        this.commands.answered(message.id, { accepted: true, interfaces: message.interfaces })
         return
       case 'recordings':
       case 'recording':

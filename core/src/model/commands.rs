@@ -20,7 +20,7 @@ use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::weather::RealWeather;
 use super::{Building, Id, Problem, check};
 use crate::equipment::Library;
-use crate::equipment::description::MovedBy;
+use crate::equipment::description::{MovedBy, ProtocolName};
 use crate::points::PointId;
 
 /// One thing that a person can change in the building.
@@ -84,6 +84,12 @@ pub enum Edit {
         actuator: Id,
         value: Value,
     },
+    /// Lets equipment speak a protocol on the network, or not any more.
+    SetProtocol {
+        equipment: Id,
+        protocol: ProtocolName,
+        on: bool,
+    },
     /// Gives the building real weather.
     UseWeather(RealWeather),
 }
@@ -129,6 +135,12 @@ pub enum BuildingChange {
     },
     Disconnected {
         connection: Id,
+    },
+    /// Equipment speaks a protocol on the network from now on, or does not any more.
+    Protocol {
+        equipment: Id,
+        protocol: ProtocolName,
+        on: bool,
     },
     /// The building got other weather. `null` is weather that is set by hand.
     Weather {
@@ -178,6 +190,15 @@ impl BuildingChange {
             Self::Removed { equipment } => Self::Added { equipment },
             Self::Connected { connection } => Self::Disconnected { connection },
             Self::Disconnected { connection } => Self::Connected { connection },
+            Self::Protocol {
+                equipment,
+                protocol,
+                on,
+            } => Self::Protocol {
+                equipment,
+                protocol,
+                on: !on,
+            },
             Self::Weather { old, new } => Self::Weather { old: new, new: old },
         }
     }
@@ -384,6 +405,19 @@ impl Building {
                 setting = Some(changed);
                 changes
             }
+            Edit::SetProtocol {
+                equipment,
+                protocol,
+                on,
+            } => {
+                let is_change = building.set_protocol(&equipment, protocol, on)?;
+                let change = is_change.then_some(BuildingChange::Protocol {
+                    equipment,
+                    protocol,
+                    on,
+                });
+                change.into_iter().collect()
+            }
             Edit::UseWeather(weather) => {
                 let new = Some(weather);
                 let old = building.weather.clone();
@@ -494,6 +528,35 @@ impl Building {
             points,
         };
         Ok((change.into_iter().collect(), changed))
+    }
+
+    /// Returns whether it was not like that already.
+    fn set_protocol(
+        &mut self,
+        equipment: &Id,
+        protocol: ProtocolName,
+        on: bool,
+    ) -> Result<bool, String> {
+        let index = self.place_of(equipment)?;
+        let its_type = self.type_of(&self.equipment[index]);
+        if its_type.network.own().is_some() {
+            return Err(format!(
+                "the program of \"{equipment}\" answers on the network itself, so only that can change what it speaks"
+            ));
+        }
+        if its_type.points.is_empty() {
+            return Err(format!("\"{equipment}\" has no points on the network"));
+        }
+        let usual = its_type.usual_protocols();
+        let mut protocols = self.protocols_of(&self.equipment[index]);
+        let is_change = if on {
+            protocols.insert(protocol)
+        } else {
+            protocols.remove(&protocol)
+        };
+        // Nobody has chosen anything when it is as it would be anyway.
+        self.equipment[index].protocols = (protocols != usual).then_some(protocols);
+        Ok(is_change)
     }
 
     /// The setting that says where `actuator` stands.

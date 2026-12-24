@@ -2,6 +2,7 @@ import type { Building } from '../../state/building'
 import type { Store } from '../../state/store'
 import type { Changes } from '../changes'
 import { html, icon, setText } from '../dom'
+import type { NetworkAccess } from '../network-access'
 import type { Placement } from '../placement'
 import { isSame, type Selection, type View } from '../view'
 import { createMissedDevices } from './missed-devices'
@@ -19,14 +20,15 @@ const READABLE = 180
 
 /**
  * What the panel on the right says about the whole building, a room or a piece of equipment, and
- * what can be changed there. `placement` moves and removes equipment. `say` tells the user something
- * in a sentence.
+ * what can be changed there. `placement` moves and removes equipment. `access` lets other computers
+ * connect. `say` tells the user something in a sentence.
  */
 export function createDetails(
   store: Store,
   view: View,
   changes: Changes,
   placement: Placement,
+  access: NetworkAccess,
   say: (text: string) => void,
 ): HTMLElement {
   const trends = new Trends()
@@ -56,12 +58,12 @@ export function createDetails(
   function createPage(selection: Selection | null): Page {
     if (selection?.kind === 'equipment') {
       const program = createProgramTab(selection.id, store, say)
-      const network = createNetworkTab(selection.id, store, say)
+      const network = createNetworkTab(selection.id, store, changes, access.createSetting(), say)
       const place = createPlaceActions(selection.id, placement)
       return createEquipmentPage(selection.id, trends, select, changes, program, network, place)
     }
     if (selection) return createRoomPage(selection.id, trends, select, changes)
-    return createBuildingPage(changes, createMissedDevices(placement))
+    return createBuildingPage(changes, createMissedDevices(placement), access.createSetting())
   }
 
   function show(building: Building): void {

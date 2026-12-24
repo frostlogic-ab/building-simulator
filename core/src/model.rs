@@ -27,6 +27,8 @@ pub use id::Id;
 pub use location::Location;
 pub use problem::Problem;
 
+use std::collections::BTreeSet;
+
 use chrono::NaiveDateTime;
 use connection::Connection;
 use construction::{Construction, WindowType};
@@ -35,6 +37,7 @@ use room::{Room, Stairs};
 use values::{ValueSpec, Values};
 use weather::RealWeather;
 
+use crate::equipment::description::ProtocolName;
 use crate::equipment::{EquipmentType, Library};
 
 /// The id that stands for the air outside the building in a connection.
@@ -133,6 +136,13 @@ impl Building {
     /// If the equipment is not in this building.
     pub fn type_of(&self, equipment: &Equipment) -> &EquipmentType {
         &self.types[&equipment.type_id]
+    }
+
+    /// The protocols that a piece of equipment in this building speaks on the network. They
+    /// count for nothing when its own program answers there.
+    pub fn protocols_of(&self, equipment: &Equipment) -> BTreeSet<ProtocolName> {
+        let chosen = equipment.protocols.clone();
+        chosen.unwrap_or_else(|| self.type_of(equipment).usual_protocols())
     }
 
     /// Every type of equipment that it can have, by id.

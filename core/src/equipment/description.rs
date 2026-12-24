@@ -1,11 +1,13 @@
 //! What `equipment.json` says about a type of equipment. This is the one
 //! definition of the format: the JSON Schema is made from it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env::consts::EXE_SUFFIX;
+use std::fmt;
 use std::net::SocketAddrV4;
 use std::path::PathBuf;
 
+use clap::ValueEnum;
 use garde::Validate;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -63,8 +65,8 @@ pub struct EquipmentType {
     /// The logic inside it. Equipment without any has no controller.
     #[garde(dive)]
     pub controller: Option<Controller>,
-    /// What it normally speaks on the network. So far it answers over Modbus TCP
-    /// whatever is here.
+    /// What it normally speaks on the network. It answers over Modbus TCP too, because that is
+    /// all the BMS knows so far. A person can choose others for each piece of equipment.
     #[serde(default)]
     pub protocol: ProtocolName,
     /// Who answers for it on the network.
@@ -83,6 +85,11 @@ pub struct EquipmentType {
 }
 
 impl EquipmentType {
+    /// The protocols that equipment of this type speaks when nobody has chosen others.
+    pub fn usual_protocols(&self) -> BTreeSet<ProtocolName> {
+        [ProtocolName::ModbusTcp, self.protocol].into()
+    }
+
     /// Whether equipment of this type can go on as one of `other` without starting anew,
     /// because only its name, its look and other things that do not run are different.
     pub fn works_like(&self, other: &Self) -> bool {
@@ -503,12 +510,35 @@ pub struct Function {
 }
 
 /// A protocol that equipment can speak on the network.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Deserialize,
+    Eq,
+    JsonSchema,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+    ValueEnum,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProtocolName {
     #[default]
     ModbusTcp,
     BacnetIp,
+}
+
+impl fmt::Display for ProtocolName {
+    /// As in files and in the local API.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::ModbusTcp => "modbus-tcp",
+            Self::BacnetIp => "bacnet-ip",
+        })
+    }
 }
 
 /// Who answers for the equipment on the network.

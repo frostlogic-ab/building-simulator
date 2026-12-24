@@ -1,4 +1,5 @@
-//! Modbus TCP: each device has a port of its own, on 127.0.0.1.
+//! Modbus TCP: each device has a port of its own, on 127.0.0.1. When the devices are open to the
+//! local network, it has the same one at another address of this computer too.
 //!
 //! Every point is one register of 16 bits with a sign. Points that can only be
 //! read are input registers and the others are holding registers, both in the
@@ -17,7 +18,7 @@
 //! | 3, illegal data value | The value is out of range, or the number of registers is |
 //! | 4, device failure | The simulation has ended |
 //!
-//! A device that is silent or was removed answers nothing at all, not even with an
+//! A device that is silent, does not speak Modbus or was removed answers nothing at all, not even with an
 //! exception. The connection is closed instead. A device without power would keep its clients waiting,
 //! but a BMS that the building waits for would then slow down the time of all the rest.
 //!
@@ -40,7 +41,8 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
-use tokio::task::AbortHandle;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use tokio::time;
 use tokio_modbus::client::{Client as _, tcp};
 use tokio_modbus::server::Service;
@@ -48,10 +50,10 @@ use tokio_modbus::server::tcp::Server;
 use tokio_modbus::{ExceptionCode, Request, Response};
 
 use super::{
-    AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, Place,
-    PointAddress, Protocol, Serving, Table, shown,
+    AddressList, CannotServe, Device, DevicePoint, Followed, Network, NoAnswer, NotServed,
+    NotWritten, Place, PointAddress, Protocol, Serving, Table, shown, wait_for,
 };
-use crate::equipment::description::{ModbusPoint, ModbusServer, OwnServer};
+use crate::equipment::description::{ModbusPoint, ModbusServer, OwnServer, ProtocolName};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
 use crate::points::{Access, Readings, Refused};
@@ -59,8 +61,8 @@ use crate::points::{Access, Readings, Refused};
 /// The port of the first device. The others follow.
 pub const FIRST_PORT: u16 = 5021;
 
-/// What address lists call the protocol, and the way that a register is read.
-const PROTOCOL: &str = "modbus-tcp";
+const PROTOCOL: ProtocolName = ProtocolName::ModbusTcp;
+/// What address lists call the way that a register is read.
 const DATA_TYPE: &str = "int16";
 
 /// How many registers one request can read, and how many it can write. The
@@ -102,6 +104,8 @@ fn own_ports(devices: &[Device]) -> BTreeSet<u16> {
     servers.map(|it| it.address.port()).collect()
 }
 
+/// Those that have a port here. One that does not speak Modbus has one too. Nobody else's port
+/// then changes when it begins to, and a program that looks for it there does not have to wait.
 fn served(devices: &[Device]) -> impl Iterator<Item = &Device> {
     devices.iter().filter(|it| it.own_server.is_none())
 }
@@ -134,14 +138,20 @@ impl Default for Modbus {
 }
 
 impl Protocol for Modbus {
+    fn name(&self) -> ProtocolName {
+        PROTOCOL
+    }
+
     fn address_lists(&self, devices: &[Device]) -> Vec<AddressList> {
         let taken = own_ports(devices);
         let mut ports = self.ports(&taken);
         let lists = devices.iter().filter_map(|device| {
-            Some(match own_server(device) {
-                Some(server) => own_address_list(device, server),
-                None => Registers::of(device).address_list(device, ports.next()?),
-            })
+            if let Some(server) = own_server(device) {
+                return Some(own_address_list(device, server));
+            }
+            let port = ports.next()?;
+            let speaks = device.speaks(PROTOCOL);
+            speaks.then(|| Registers::of(device).address_list(device, port, None))
         });
         lists.collect()
     }
@@ -168,8 +178,7 @@ impl Protocol for Modbus {
                 address,
                 error,
             };
-            let listener = StdListener::bind(address).map_err(cannot_listen)?;
-            let listener = Listener::new(listener, runtime).map_err(cannot_listen)?;
+            let listener = Listener::at(address, runtime).map_err(cannot_listen)?;
             listeners.push((device, listener));
         }
         for (device, listener) in listeners {
@@ -195,14 +204,31 @@ struct Ports {
 
 struct Served {
     port: u16,
-    /// Closes the port.
-    listening: AbortHandle,
+    listening: JoinHandle<()>,
     /// Shared with the connections to it.
     registers: SharedRegisters,
+    /// The same port for others on the local network.
+    outside: Option<Outside>,
 }
 
-/// Another device can come under the same id, with other points.
-type SharedRegisters = Arc<RwLock<Arc<Registers>>>;
+/// Another device can come under the same id, with other points. There are none while the
+/// device does not speak Modbus.
+type SharedRegisters = Arc<RwLock<Option<Arc<Registers>>>>;
+
+/// A port that is open to the local network. The connections from there end when this is
+/// dropped.
+struct Outside {
+    address: Ipv4Addr,
+    listening: JoinHandle<()>,
+    _open: watch::Sender<()>,
+}
+
+/// Closes a port, and returns when that is done.
+fn close(runtime: &Handle, listening: JoinHandle<()>) {
+    listening.abort();
+    // It was stopped, and says nothing else.
+    let _ = wait_for(runtime, listening);
+}
 
 /// A port that nobody is served at yet.
 struct Listener {
@@ -211,6 +237,10 @@ struct Listener {
 }
 
 impl Listener {
+    fn at(address: SocketAddr, runtime: &Handle) -> io::Result<Self> {
+        Self::new(StdListener::bind(address)?, runtime)
+    }
+
     fn new(listener: StdListener, runtime: &Handle) -> io::Result<Self> {
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
@@ -222,14 +252,14 @@ impl Listener {
 
 impl Ports {
     fn listen(&mut self, device: &Device, Listener { port, server }: Listener) {
-        let registers = Arc::new(RwLock::new(Arc::new(Registers::of(device))));
+        let registers = SharedRegisters::default();
         let connected = Arc::clone(&registers);
-        let running = run(server, connected, self.network.clone());
-        let listening = self.runtime.spawn(running).abort_handle();
+        let running = run(server, connected, self.network.clone(), None);
         let served = Served {
             port,
-            listening,
+            listening: self.runtime.spawn(running),
             registers,
+            outside: None,
         };
         self.served.insert(device.id.clone(), served);
     }
@@ -238,43 +268,118 @@ impl Ports {
     fn next_free(&self) -> Option<Listener> {
         let is_taken = |port| port != 0 && self.served.values().any(|it| it.port == port);
         let ports = self.modbus.ports(&self.taken).filter(|&it| !is_taken(it));
-        ports.take(TRIES).find_map(|port| {
-            let listener = StdListener::bind((Ipv4Addr::LOCALHOST, port)).ok()?;
-            Listener::new(listener, &self.runtime).ok()
-        })
+        ports
+            .take(TRIES)
+            .find_map(|port| Listener::at((Ipv4Addr::LOCALHOST, port).into(), &self.runtime).ok())
+    }
+
+    /// Lets others reach the device at this address, or nobody without one.
+    fn open(&mut self, device: &Id, open_on: Option<Ipv4Addr>) -> Result<(), String> {
+        let Some(served) = self.served.get_mut(device) else {
+            return Ok(());
+        };
+        if served.outside.as_ref().map(|it| it.address) == open_on {
+            return Ok(());
+        }
+        if let Some(Outside { listening, .. }) = served.outside.take() {
+            close(&self.runtime, listening);
+        }
+        let Some(address) = open_on else {
+            return Ok(());
+        };
+        let there = SocketAddr::from((address, served.port));
+        let listener = Listener::at(there, &self.runtime).map_err(|error| {
+            if error.kind() == io::ErrorKind::AddrInUse {
+                format!("another program already uses {there}")
+            } else {
+                format!("cannot listen on {there}: {error}")
+            }
+        })?;
+        let (open, closed) = watch::channel(());
+        let registers = Arc::clone(&served.registers);
+        let running = run(
+            listener.server,
+            registers,
+            self.network.clone(),
+            Some(closed),
+        );
+        served.outside = Some(Outside {
+            address,
+            listening: self.runtime.spawn(running),
+            _open: open,
+        });
+        Ok(())
     }
 }
 
 impl Serving for Ports {
-    fn follow(&mut self, devices: &[Device]) -> Vec<AddressList> {
+    fn follow(&mut self, devices: &[Device], open_on: Option<Ipv4Addr>) -> Followed {
         self.taken = own_ports(devices);
-        let mut address_lists = Vec::new();
+        let mut followed = Followed::default();
         for device in devices {
             if let Some(server) = own_server(device) {
                 // The type of the device may have been another one until now.
-                if let Some(served) = self.served.remove(&device.id) {
-                    served.listening.abort();
+                if let Some(Served {
+                    listening, outside, ..
+                }) = self.served.remove(&device.id)
+                {
+                    let outside = outside.map(|it| it.listening);
+                    for it in [Some(listening), outside].into_iter().flatten() {
+                        close(&self.runtime, it);
+                    }
                 }
-                address_lists.push(own_address_list(device, server));
+                followed.lists.push(own_address_list(device, server));
                 continue;
             }
+            let speaks = device.speaks(PROTOCOL);
+            let not_served = |only_from_network, reason| NotServed {
+                device: device.id.clone(),
+                protocol: PROTOCOL,
+                only_from_network,
+                reason,
+            };
             if !self.served.contains_key(&device.id) {
                 let Some(listener) = self.next_free() else {
+                    if speaks {
+                        let reason = "this computer has no free port for it".to_owned();
+                        followed.not_served.push(not_served(false, reason));
+                    }
                     continue;
                 };
                 self.listen(device, listener);
             }
+            let opened = self.open(&device.id, open_on.filter(|_| speaks));
+            let network_host = open_on.filter(|_| opened.is_ok());
+            if let Err(reason) = opened {
+                followed.not_served.push(not_served(true, reason));
+            }
             let served = &self.served[&device.id];
-            let registers = Registers::of(device);
-            address_lists.push(registers.address_list(device, served.port));
+            let registers = speaks.then(|| Arc::new(Registers::of(device)));
+            if let Some(registers) = &registers {
+                let list = registers.address_list(device, served.port, network_host);
+                followed.lists.push(list);
+            }
             let shared = served.registers.write();
-            *shared.unwrap_or_else(PoisonError::into_inner) = Arc::new(registers);
+            *shared.unwrap_or_else(PoisonError::into_inner) = registers;
         }
-        address_lists
+        // Nobody finds those that were removed, but their ports are still there.
+        let is_there = |id: &Id| devices.iter().any(|it| it.id == *id);
+        let gone = self.served.keys().filter(|&id| !is_there(id)).cloned();
+        for device in gone.collect::<Vec<_>>() {
+            // Closing cannot fail.
+            let _ = self.open(&device, None);
+        }
+        followed
     }
 }
 
-async fn run(server: Server, registers: SharedRegisters, network: Network) {
+/// Serves those who connect. When `closed` has no sender any more, their connections end.
+async fn run(
+    server: Server,
+    registers: SharedRegisters,
+    network: Network,
+    closed: Option<watch::Receiver<()>>,
+) {
     let on_connected = |stream: TcpStream, client| {
         // Small answers must not wait for more to send. Without this it only
         // gets slower.
@@ -286,7 +391,14 @@ async fn run(server: Server, registers: SharedRegisters, network: Network) {
             client,
             is_over: Arc::clone(&is_over),
         };
-        let stream = Line { stream, is_over };
+        let closed = closed.clone().map(|mut it| -> Closed {
+            Box::pin(async move { while it.changed().await.is_ok() {} })
+        });
+        let stream = Line {
+            stream,
+            is_over,
+            closed,
+        };
         async move { Ok(Some((connection, stream))) }
     };
     loop {
@@ -322,7 +434,12 @@ impl Registers {
         }
     }
 
-    fn address_list(&self, device: &Device, port: u16) -> AddressList {
+    fn address_list(
+        &self,
+        device: &Device,
+        port: u16,
+        network_host: Option<Ipv4Addr>,
+    ) -> AddressList {
         let tables = [(Table::Input, &self.input), (Table::Holding, &self.holding)];
         let points = tables.into_iter().flat_map(|(table, registers)| {
             let registers = (0..).zip(registers);
@@ -333,6 +450,7 @@ impl Registers {
             name: device.name.clone(),
             protocol: PROTOCOL,
             host: Ipv4Addr::LOCALHOST,
+            network_host,
             port,
             device_number: None,
             own_server: false,
@@ -351,6 +469,7 @@ fn own_address_list(
         name: device.name.clone(),
         protocol: PROTOCOL,
         host: *address.ip(),
+        network_host: None,
         port: address.port(),
         device_number: None,
         own_server: true,
@@ -478,7 +597,12 @@ struct Connection {
 struct Line {
     stream: TcpStream,
     is_over: Arc<AtomicBool>,
+    /// For a client on the local network.
+    closed: Option<Closed>,
 }
+
+/// Is ready when the devices are not open to the local network any more.
+type Closed = Pin<Box<dyn Future<Output = ()> + Send + Sync>>;
 
 impl AsyncRead for Line {
     fn poll_read(
@@ -486,6 +610,12 @@ impl AsyncRead for Line {
         context: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
+        if let Some(closed) = &mut self.closed
+            && closed.as_mut().poll(context).is_ready()
+        {
+            self.closed = None;
+            self.is_over.store(true, Ordering::Relaxed);
+        }
         if self.is_over.load(Ordering::Relaxed) {
             return Poll::Ready(Ok(()));
         }
@@ -542,11 +672,15 @@ impl Service for Connection {
 
     fn call(&self, request: Self::Request) -> Self::Future {
         let registers = self.registers.read();
-        let registers = Arc::clone(&registers.unwrap_or_else(PoisonError::into_inner));
+        let registers = registers.unwrap_or_else(PoisonError::into_inner).clone();
         let network = self.network.clone();
         let client = self.client;
         let is_over = Arc::clone(&self.is_over);
         Box::pin(async move {
+            let Some(registers) = registers else {
+                is_over.store(true, Ordering::Relaxed);
+                return Ok(None);
+            };
             let device = registers.device.clone();
             let failure = match answer(&network, registers, client, request).await {
                 Ok(response) => return Ok(Some(response)),
