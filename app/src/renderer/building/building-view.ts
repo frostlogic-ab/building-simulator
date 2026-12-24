@@ -20,8 +20,8 @@ import {
   GROUND,
   levelAt,
   type Plan,
-  PLANT_WALL,
   planOf,
+  siteOf,
   type SpacePlan,
   toStage,
   VIEW_SIDES,
@@ -93,13 +93,6 @@ const insideStorey = ({ furnished }: FurnishedStorey): Group[] =>
 const groupsOf = (storey: FurnishedStorey): Group[] => {
   const { front, shell, lid, roofSnow } = storey
   return [front, shell, lid, roofSnow, ...insideStorey(storey)]
-}
-
-/** Where the building stands, with a plant space beside it. */
-function siteOf({ outline, plant }: Plan): Block {
-  const site = boxOf(outline)
-  if (plant) site.union(boxOf(plant).expandByVector(new Vector3(PLANT_WALL, 0, PLANT_WALL)))
-  return { from: site.min.toArray(), to: site.max.toArray() }
 }
 
 /** The outside of a room below the ground. */

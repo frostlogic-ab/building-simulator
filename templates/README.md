@@ -31,7 +31,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 
 1. **Describe the building.** Copy the folder that is most like it, and change `building.json`, `rooms.json` and `constructions.json`. The JSON Schemas are in `buildings/schema/`.
    The ground is at `z_m` 0. The `use` of a room, such as `office` or `server-room`, chooses its furniture in the 3D view: see `app/src/renderer/building/rooms/index.ts`. The list `stairs` has the stair and lift cores.
-2. **Add equipment and connect it,** in `equipment.json` and `connections.json`. Size it for the coldest day, −13.3 °C in Stockholm. Give each number a `source`, and begin it with "Assumption" when it is one.
+2. **Add equipment and connect it,** in `equipment.json` and `connections.json`. The `route` of a duct or a pipe is only for the 3D view: the port where it starts, each bend, and the port where it ends. Size it for the coldest day, −13.3 °C in Stockholm. Give each number a `source`, and begin it with "Assumption" when it is one.
 3. **Check it** until this prints "ok":
 
    ```

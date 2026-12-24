@@ -55,7 +55,7 @@ const POINTS = 96
 const VALUES = 4
 
 /** Streaks for each metre, by what the stream is. */
-const STREAKS = { duct: 26, part: 60, room: 14, outdoors: 34, pipe: 70 } as const
+const STREAKS = { duct: 26, part: 60, room: 14, outdoors: 34, pipe: 70, rising: 11 } as const
 
 /** What the shader needs of a stream at one moment. */
 export interface Shown {
@@ -206,7 +206,9 @@ export class StreamDrawing {
   }
 }
 
-function kindOf({ medium, isFull, spreads, endsAs }: Stream): keyof typeof STREAKS {
+function kindOf(stream: Stream): keyof typeof STREAKS {
+  const { medium, isFull, spreads, endsAs, risesIn } = stream
+  if (risesIn !== undefined) return 'rising'
   if (medium === 'water') return 'pipe'
   if (isFull) return 'duct'
   if (spreads === 'evenly') return 'part'

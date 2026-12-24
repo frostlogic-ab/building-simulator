@@ -1,0 +1,29 @@
+{
+  "format_version": 1,
+  "name": "Two rooms",
+  "description": "Two offices side by side with a radiator each, warmed by a small district heating substation. There is no ventilation and nobody is there. The reference curves for the heating are made for this building.",
+  "start": "2026-01-17T00:00:00",
+  "random_seed": 1,
+  "location": {
+    "latitude_deg": 59.33,
+    "longitude_deg": 18.07,
+    "utc_offset_h": 1,
+    "source": "Stockholm"
+  },
+  "settings": {
+    "outdoor-temperature": {
+      "value": -10,
+      "unit": "°C",
+      "source": "As in buildings/one-room. Used only when the weather is taken away"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C",
+      "source": "Boverket and SMHI, winter design temperatures 1991–2020, Stockholm, 1 day"
+    }
+  },
+  "weather": {
+    "year": "stockholm-2019",
+    "from": "2019-01-17"
+  }
+}
