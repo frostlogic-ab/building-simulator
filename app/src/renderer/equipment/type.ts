@@ -1,6 +1,9 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
+import districtHeating from '../../../../equipment/district-heating/equipment.json'
+import substation from '../../../../equipment/district-heating-substation/equipment.json'
 import electricHeater from '../../../../equipment/electric-heater/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
+import radiator from '../../../../equipment/radiator/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import weatherStation from '../../../../equipment/weather-station/equipment.json'
@@ -53,8 +56,11 @@ export interface EquipmentType {
 /** The built-in types that the 3D view can show, by id. */
 export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
+  'district-heating': districtHeating,
+  'district-heating-substation': substation,
   'electric-heater': electricHeater,
   'heat-source': heatSource,
+  radiator,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
   'weather-station': weatherStation,

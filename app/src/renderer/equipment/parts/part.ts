@@ -89,7 +89,7 @@ export class Turning {
   /** `fullSpeed` is how fast it turns in the picture at full speed, in radians a second. */
   constructor(
     private readonly object: Object3D,
-    private readonly axis: 'x' | 'z',
+    private readonly axis: 'x' | 'y' | 'z',
     private readonly fullSpeed: number,
   ) {}
 

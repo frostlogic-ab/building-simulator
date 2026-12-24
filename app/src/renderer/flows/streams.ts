@@ -22,6 +22,10 @@ export interface Stream {
   spreads: 'evenly' | 'outwards' | 'inwards'
   /** The opening that the medium passes, in m². It decides how fast it moves. */
   area: number
+  /** How much of the change in temperature is done at its start and at its end. All of it without this. */
+  done?: readonly [number, number]
+  /** The room whose air rises here, because what the flow heats is warmer than it. */
+  risesIn?: string
   /** The flow whose start is as warm as the end of this one: the air that leaves the room. */
   endsAs?: string
 }
@@ -53,31 +57,105 @@ export function lookOf({ medium, area }: Pick<Stream, 'medium' | 'area'>, litres
   return { speed: velocity * shown, strength: Math.min(1, 0.35 + 0.65 * share) }
 }
 
+/** How fast air rises from something that is this much warmer than it, at most, in m/s. */
+const [WARMER, RISING] = [30, 0.35]
+
+/**
+ * How the air rises in a room at `room` °C from what a flow of water heats. Warm water that stands
+ * still still heats it.
+ */
+export function lookOfRising(flow: Flow, room: number): Look {
+  const share = ((flow.start + flow.end) / 2 - room) / WARMER
+  // Less than one degree moves no air that anyone would notice.
+  if (share < 1 / WARMER) return { speed: 0, strength: 0 }
+  return { speed: RISING * Math.sqrt(Math.min(1, share)), strength: Math.min(1, 0.3 + share) }
+}
+
+/** The air at a warm surface is between both temperatures, and it cools down to that of the room. */
+export function colourRising(flow: Flow, room: number, start: Color, end: Color): void {
+  colourOf('air', ((flow.start + flow.end) / 2 + room) / 2, start)
+  colourOf('air', room, end)
+}
+
 /** The colours at the start and the end of a stream. They are written to `start` and `end`. */
 export function colourStream(
-  { medium, endsAs }: Pick<Stream, 'medium' | 'endsAs'>,
+  { medium, endsAs, done: [from, to] = [0, 1] }: Pick<Stream, 'medium' | 'endsAs' | 'done'>,
   flow: Flow,
   flows: ReadonlyMap<string, Flow>,
   start: Color,
   end: Color,
 ): void {
-  colourOf(medium, flow.start, start)
+  const after = (share: number) => flow.start + (flow.end - flow.start) * share
+  colourOf(medium, after(from), start)
   const last = endsAs === undefined ? undefined : flows.get(endsAs)
-  colourOf(medium, last ? last.start : flow.end, end)
+  colourOf(medium, last ? last.start : after(to), end)
 }
 
 const circle = (radius: number) => Math.PI * radius ** 2
 
-const ofWay = (flow: string, way: Way, area = circle(way.radius)): Stream => ({
-  flow,
-  medium: way.medium,
-  route: way.route,
-  bend: way.bend,
-  radius: way.radius,
-  isFull: !way.isOpen,
-  spreads: 'evenly',
-  area,
-})
+/** The streams of a way: one for each of its branches, or one for all of it. */
+function ofWay(flow: string, way: Way): Stream[] {
+  const { medium, bend, route, radius, branches } = way
+  const whole: Stream = {
+    flow,
+    medium,
+    route,
+    bend,
+    radius,
+    isFull: !way.isOpen,
+    spreads: 'evenly',
+    area: circle(radius),
+  }
+  if (!branches) return [whole]
+  return branches.map(({ beside, ...branch }) => ({
+    ...whole,
+    ...branch,
+    area: circle(branch.radius) * beside,
+  }))
+}
+
+/** From one plume of warm air to the next, how high it rises, and how far it stays from the ceiling. */
+const [PLUMES, RISES, UNDER_CEILING] = [0.13, 1.5, 0.25]
+
+/** The warm air that rises from what a way heats, up to the ceiling of its room. */
+function rising(flow: string, { warms }: Way, rooms: readonly RoomSize[]): Stream[] {
+  if (!warms) return []
+  const { from, to, towards } = warms
+  const [x, y, z] = [(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2]
+  const room = rooms.find(({ position: at, size }) => {
+    const [east, north, up] = [x - at.x_m, -z - at.y_m, y - at.z_m]
+    const isInside = (value: number, length: number) => value >= 0 && value <= length
+    return (
+      isInside(east, size.width_m) && isInside(north, size.depth_m) && isInside(up, size.height_m)
+    )
+  })
+  if (!room) return []
+  const high = Math.min(RISES, room.position.z_m + room.size.height_m - UNDER_CEILING - y)
+  if (high <= 0) return []
+  const length = Math.hypot(to[0] - from[0], to[2] - from[2])
+  const plumes = Math.max(2, Math.round(length / PLUMES))
+  return Array.from({ length: plumes }, (_, i): Stream => {
+    const share = (i + 0.5) / plumes
+    // It leans away from the wall, one plume more than the next.
+    const at = (up: number, out: number): Point => [
+      from[0] + (to[0] - from[0]) * share + towards[0] * out,
+      y + high * up,
+      from[2] + (to[2] - from[2]) * share + towards[2] * out,
+    ]
+    const lean = 0.8 + 0.4 * ((i * 0.618) % 1)
+    return {
+      flow,
+      medium: 'air',
+      route: [at(0.01, 0), at(0.35, 0.06 * lean), at(0.7, 0.18 * lean), at(1, 0.38 * lean)],
+      bend: 0.4,
+      radius: 0.09,
+      isFull: false,
+      spreads: 'outwards',
+      area: 1,
+      risesIn: room.id,
+    }
+  })
+}
 
 type RoomSize = Pick<Room, 'id' | 'position' | 'size'>
 
@@ -94,8 +172,11 @@ export function streamsOf(
     way.opening ? [{ flow, radius: way.radius, opening: way.opening }] : [],
   )
   return [
-    ...[...connections].map(([flow, way]) => ofWay(flow, way)),
-    ...[...parts].map(([flow, way]) => ofWay(flow, way)),
+    // Pipes that join the same port lie in each other there. The thickest one is seen.
+    ...[...connections, ...parts]
+      .flatMap(([flow, way]) => ofWay(flow, way))
+      .sort((a, b) => a.radius - b.radius),
+    ...[...parts].flatMap(([flow, way]) => rising(flow, way, rooms)),
     ...rooms.flatMap((room) =>
       throughRoom(
         room,

@@ -27,7 +27,7 @@ export interface Surroundings {
 }
 
 /** How far the ground goes on beside the building, and behind it. */
-const BESIDE = 12
+export const BESIDE = 12
 const BEHIND = 15
 /** The ground is this much lower than the floor. */
 const STEP = 0.05

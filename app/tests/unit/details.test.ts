@@ -303,6 +303,45 @@ describe('how it works', () => {
     expect(live('coil')).toEqual(['Coil return water 20.0 °C', 'Supply air 21.0 °C'])
   })
 
+  it('tells what a radiator does, and how warm its water comes and leaves', () => {
+    const place = { position: { x_m: 1, y_m: 1, z_m: 1 }, rotation_deg: 0 }
+    const radiator = { id: 'radiator-1', name: 'Radiator', type: 'radiator', ...place }
+    const flows = { 'radiator-1/radiator/water': { flow: 0.02, start: 54.6, end: 41.2 } }
+    const warm = firstMoment(
+      { ...model, equipment: [...model.equipment, radiator] },
+      { ...first, flows },
+    )
+    const [valve, panel] = howItWorks(warm, 'radiator-1')
+    expect(valve?.title).toBe('Valve')
+    expect(panel?.text).toContain('heats the room')
+    expect(panel?.live.map(({ name, value }) => `${name} ${value}`)).toEqual([
+      'Water in 54.6 °C',
+      'Water out 41.2 °C',
+    ])
+  })
+
+  it('tells how each sensor of a weather station works', () => {
+    const place = { position: { x_m: 1, y_m: 1, z_m: 9 }, rotation_deg: 0 }
+    const station = { id: 'weather-1', name: 'Weather', type: 'weather-station', ...place }
+    const point = (id: string, unit: string) => ({
+      ...model.points.find(({ kind }) => kind === 'sensor'),
+      id: `weather-1/${id}`,
+      equipment: 'weather-1',
+      range: { unit, min: 0, max: 60 },
+    })
+    const steps = howItWorks(
+      building({}, [], {
+        equipment: [...model.equipment, station],
+        points: [...model.points, point('wind-speed', 'm/s'), point('sun', 'W/m²')],
+      } as Partial<Model>),
+      'weather-1',
+    )
+    expect(steps.map(({ text }) => text)).toEqual([
+      expect.stringContaining('cups'),
+      expect.stringContaining('dome'),
+    ])
+  })
+
   it('shows each sensor of the unit once', () => {
     const shown = howItWorks(building(), 'ahu-1').flatMap(({ live }) => live.map(({ id }) => id))
     for (const { id, kind } of model.points) {

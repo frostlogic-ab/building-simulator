@@ -204,6 +204,21 @@ describe('the surroundings in a building file', () => {
   })
 })
 
+describe('the district heating in the ground', () => {
+  it('is not drawn twice when equipment brings it in', () => {
+    const { surroundings } = house
+    if (!surroundings) throw new Error('The fixture has no surroundings')
+    const services: typeof surroundings.services = ['district-heating', 'water']
+    const heated: Model = { ...house, surroundings: { ...surroundings, services } }
+    expect(planOf(heated).exterior.surroundings.services).toEqual(services)
+    const [example] = heated.equipment
+    if (!example) throw new Error('The building has no equipment')
+    const network = { ...example, id: 'network', type: 'district-heating' }
+    const withNetwork = planOf({ ...heated, equipment: [...heated.equipment, network] })
+    expect(withNetwork.exterior.surroundings.services).toEqual(['water'])
+  })
+})
+
 describe('the weather around the building', () => {
   /** Shows the house in this weather, with everything but a renderer. */
   function show(changes: Partial<WeatherNow>) {
