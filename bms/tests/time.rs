@@ -69,14 +69,9 @@ impl Follower {
         self.assert_says(&json!({ "type": "run_until", "time_ms": time_ms }));
     }
 
-    fn say(&mut self, message: &Value) {
-        let line = format!("{message}\n");
-        let sent = self.0.get_mut().write_all(line.as_bytes());
-        sent.expect("a connection");
-    }
-
     fn tell(&mut self, milliseconds: u64) {
-        self.say(&json!({ "type": "time", "time_ms": START_MS + milliseconds }));
+        let message = json!({ "type": "time", "time_ms": START_MS + milliseconds });
+        writeln!(self.0.get_mut(), "{message}").expect("a connection");
     }
 }
 
@@ -138,16 +133,21 @@ async fn without_the_building_the_time_goes_on_until_it_can_be_followed_again() 
 
 #[tokio::test]
 async fn a_building_that_says_anything_but_the_time_is_not_followed() {
+    let time = json!({ "type": "time", "time_ms": START_MS }).to_string();
     for message in [
-        json!({ "type": "time", "time_ms": START_MS, "room-temperature": 21.0 }),
-        json!({ "type": "value", "point": "room-unit-1/room-temperature", "value": 21.0 }),
+        json!({ "type": "time", "time_ms": START_MS, "room-temperature": 21.0 }).to_string(),
+        json!({ "type": "value", "point": "room-unit-1/room-temperature", "value": 21.0 })
+            .to_string(),
+        // Right, but far too long.
+        format!("{}{time}", " ".repeat(100_000)),
     ] {
         let building = Building::start();
         let port = building.port;
         let core = thread::spawn(move || {
             let stream = building.followers.recv_timeout(PATIENCE);
             let mut follower = Follower(BufReader::new(stream.expect("a follower")));
-            follower.say(&message);
+            // The BMS may leave before it has all been sent.
+            let _ = writeln!(follower.0.get_mut(), "{message}");
             follower
         });
         let clock = Clock::of_building(port, KEY.to_owned()).await;

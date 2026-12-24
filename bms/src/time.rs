@@ -26,7 +26,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::time;
 
@@ -35,6 +35,10 @@ const CONNECT_TIME: Duration = Duration::from_secs(5);
 
 /// The time between two attempts to follow the building again.
 const RETRY: Duration = Duration::from_secs(1);
+
+/// The longest message that is read, in bytes. Another program may have taken the
+/// port when the building is gone.
+const LONGEST: u64 = 1024;
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -208,12 +212,14 @@ impl Connection {
 
     async fn receive(&mut self) -> io::Result<SystemTime> {
         let mut line = String::new();
-        if self.stream.read_line(&mut line).await? == 0 {
+        let mut message = (&mut self.stream).take(LONGEST);
+        if message.read_line(&mut line).await? == 0 {
             let why = "it closed the connection";
             return Err(io::Error::new(io::ErrorKind::UnexpectedEof, why));
         }
         let FromCore::Time { time_ms } = serde_json::from_str(&line)?;
-        Ok(from_milliseconds(time_ms))
+        let time = from_milliseconds(time_ms);
+        time.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "it gave an impossible time"))
     }
 }
 
@@ -232,12 +238,13 @@ fn to_milliseconds(time: SystemTime) -> i64 {
     }
 }
 
-fn from_milliseconds(milliseconds: i64) -> SystemTime {
+/// `None` when the computer cannot count that far.
+fn from_milliseconds(milliseconds: i64) -> Option<SystemTime> {
     let distance = Duration::from_millis(milliseconds.unsigned_abs());
     if milliseconds < 0 {
-        SystemTime::UNIX_EPOCH - distance
+        SystemTime::UNIX_EPOCH.checked_sub(distance)
     } else {
-        SystemTime::UNIX_EPOCH + distance
+        SystemTime::UNIX_EPOCH.checked_add(distance)
     }
 }
 
@@ -248,7 +255,7 @@ mod tests {
     #[test]
     fn times_are_whole_milliseconds_and_never_too_early() {
         for milliseconds in [-1500, -1, 0, 1, 1_768_176_005_000] {
-            let time = from_milliseconds(milliseconds);
+            let time = from_milliseconds(milliseconds).expect("a time");
             assert_eq!(to_milliseconds(time), milliseconds);
             // The clock of Windows counts in units of 100 ns.
             let later = time + Duration::from_nanos(100);
