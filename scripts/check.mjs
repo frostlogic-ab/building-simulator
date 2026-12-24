@@ -6,91 +6,110 @@
 //   node scripts/check.mjs rust        only the core and the BMS
 //   node scripts/check.mjs app         only the app
 
-import { spawnSync } from 'node:child_process'
-import { join } from 'node:path'
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 
-const root = join(import.meta.dirname, '..')
-const app = join(root, 'app')
+const root = join(import.meta.dirname, "..");
+const app = join(root, "app");
 
 const groups = {
   licences: [
-    { name: 'Licences of Rust crates', command: 'cargo deny check licenses', cwd: root },
     {
-      name: 'Licences of npm packages',
-      command: 'node scripts/check-npm-licences.mjs',
+      name: "Licences of Rust crates",
+      command: "cargo deny check licenses",
       cwd: root,
     },
-    { name: 'Licences of assets', command: 'node scripts/check-assets.mjs', cwd: root },
     {
-      name: 'Tests of the licence checks',
-      command: 'node --test scripts/tests/licences.test.mjs',
+      name: "Licences of npm packages",
+      command: "node scripts/check-npm-licences.mjs",
+      cwd: root,
+    },
+    {
+      name: "Licences of assets",
+      command: "node scripts/check-assets.mjs",
+      cwd: root,
+    },
+    {
+      name: "Tests of the licence checks",
+      command: "node --test scripts/tests/licences.test.mjs",
       cwd: root,
     },
   ],
   rust: [
-    { name: 'Rust format', command: 'cargo fmt --all -- --check', cwd: root },
+    { name: "Rust format", command: "cargo fmt --all -- --check", cwd: root },
     {
-      name: 'Rust lint',
-      command: 'cargo clippy --workspace --all-targets -- -D warnings',
+      name: "Rust lint",
+      command: "cargo clippy --workspace --all-targets -- -D warnings",
       cwd: root,
     },
-    { name: 'Rust tests', command: 'cargo test --workspace', cwd: root },
+    { name: "Rust tests", command: "cargo test --workspace", cwd: root },
     {
-      name: 'Deviations from the reference',
-      command: 'cargo run -p bsim-core --example deviations -- --check',
+      name: "Deviations from the reference",
+      command: "cargo run -p bsim-core --example deviations -- --check",
       cwd: root,
     },
   ],
   app: [
-    { name: 'App packages', command: 'npm ci', cwd: app },
-    { name: 'App lint and format', command: 'npm run lint', cwd: app },
-    { name: 'App types', command: 'npm run typecheck', cwd: app },
-    { name: 'App unit tests', command: 'npm test', cwd: app },
-    { name: 'App build', command: 'npm run build', cwd: app },
-    // The end-to-end tests start it.
-    { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
+    { name: "App packages", command: "npm ci", cwd: app },
+    { name: "App lint and format", command: "npm run lint", cwd: app },
+    { name: "App types", command: "npm run typecheck", cwd: app },
+    { name: "App unit tests", command: "npm test", cwd: app },
+    { name: "App build", command: "npm run build", cwd: app },
+    // The end-to-end tests start both.
     {
-      name: 'App end-to-end tests',
-      command: 'npx playwright test',
+      name: "Core and BMS build",
+      command: "cargo build -p bsim-core -p bsim-bms",
+      cwd: root,
+    },
+    {
+      name: "App end-to-end tests",
+      command: "npx playwright test",
       cwd: app,
       // The CI runners have no graphics card, so the 3D view must not ask for WebGPU.
-      env: { BSIM_FORCE_WEBGL: '1' },
+      env: { BSIM_FORCE_WEBGL: "1" },
     },
   ],
-}
+};
 
-const wanted = process.argv.slice(2)
-const unknown = wanted.filter((name) => !Object.hasOwn(groups, name))
+const wanted = process.argv.slice(2);
+const unknown = wanted.filter((name) => !Object.hasOwn(groups, name));
 if (unknown.length > 0) {
-  console.error(`Unknown group: ${unknown.join(', ')}. Use: ${Object.keys(groups).join(', ')}.`)
-  process.exit(2)
+  console.error(
+    `Unknown group: ${unknown.join(", ")}. Use: ${Object.keys(groups).join(", ")}.`,
+  );
+  process.exit(2);
 }
 
-const onGitHub = process.env.GITHUB_ACTIONS === 'true'
-const names = wanted.length > 0 ? wanted : Object.keys(groups)
+const onGitHub = process.env.GITHUB_ACTIONS === "true";
+const names = wanted.length > 0 ? wanted : Object.keys(groups);
 
 for (const step of names.flatMap((name) => groups[name])) {
   console.log(
-    onGitHub ? `::group::${step.name}: ${step.command}` : `\n> ${step.name}: ${step.command}`,
-  )
-  const start = performance.now()
+    onGitHub
+      ? `::group::${step.name}: ${step.command}`
+      : `\n> ${step.name}: ${step.command}`,
+  );
+  const start = performance.now();
   const result = spawnSync(step.command, {
     cwd: step.cwd,
     // CI makes the tools behave as on the runners, for example by refusing `test.only`.
-    env: { ...process.env, CI: 'true', ...step.env },
+    env: { ...process.env, CI: "true", ...step.env },
     // npm and npx are .cmd files on Windows, which only start through a shell.
     shell: true,
-    stdio: 'inherit',
-  })
-  if (onGitHub) console.log('::endgroup::')
+    stdio: "inherit",
+  });
+  if (onGitHub) console.log("::endgroup::");
 
   if (result.status !== 0) {
-    const reason = result.error?.message ?? result.signal ?? `exit code ${result.status}`
-    const message = `${step.name} failed (${reason}): ${step.command}`
-    console.error(onGitHub ? `::error::${message}` : `\n${message}`)
-    process.exit(1)
+    const reason =
+      result.error?.message ?? result.signal ?? `exit code ${result.status}`;
+    const message = `${step.name} failed (${reason}): ${step.command}`;
+    console.error(onGitHub ? `::error::${message}` : `\n${message}`);
+    process.exit(1);
   }
-  console.log(`${step.name} passed in ${((performance.now() - start) / 1000).toFixed(1)} s`)
+  console.log(
+    `${step.name} passed in ${((performance.now() - start) / 1000).toFixed(1)} s`,
+  );
 }
 
-console.log('\nAll checks passed.')
+console.log("\nAll checks passed.");

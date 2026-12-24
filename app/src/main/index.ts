@@ -1,8 +1,9 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
-import type { CoreAddress } from '../preload/api'
-import { builtCore, CoreProcess } from './core-process'
+import type { BmsAddress, CoreAddress } from '../preload/api'
+import { BmsProcess, BmsProject } from './bms-process'
+import { builtProgram, CoreProcess } from './core-process'
 import { keepOnAppPage } from './navigation'
 import { connectWithoutOrigin } from './without-origin'
 
@@ -13,27 +14,42 @@ function appPageUrl(): string {
   return pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 }
 
+const root = join(import.meta.dirname, '../../..')
+
 function createCore(): CoreProcess {
-  const root = join(import.meta.dirname, '../../..')
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
-  return new CoreProcess(builtCore(root), [
+  return new CoreProcess(builtProgram(root, 'bsim-core'), [
     join(root, 'buildings/one-room'),
     ...(modbusPort ? ['--modbus-port', modbusPort] : []),
   ])
 }
 
-/** Tells the user why the core did not start. The page only learns that it did not. */
-async function addressOrNull(address: Promise<CoreAddress>): Promise<CoreAddress | null> {
+/** Starts the BMS with the building that runs now. */
+async function runBms(): Promise<BmsAddress> {
+  const { time, devices } = await core.forBms(bmsProject.devices())
+  const address = await bms.startWith(bmsProject.at(devices), time)
+  // Without the building it would go on with the clock of the computer, and find every device silent.
+  void core.ended.then(() => bms.stop())
+  return address
+}
+
+/**
+ * Tells the user why a program did not start. `message` says which one. The page only learns that it
+ * did not.
+ */
+async function addressOrNull(
+  address: Promise<CoreAddress>,
+  message: string,
+): Promise<CoreAddress | null> {
   try {
     return await address
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    console.error('The core did not start:', detail)
+    console.error(`${message}:`, detail)
     const [window] = BrowserWindow.getAllWindows()
     // Without a window the app is about to close.
     if (window) {
-      const message = 'The building could not start'
       void dialog.showMessageBox(window, { type: 'error', message, detail })
     }
     return null
@@ -59,28 +75,47 @@ async function createWindow(appPage: string): Promise<void> {
 
 const appPage = appPageUrl()
 const core = createCore()
+const bms = new BmsProcess(builtProgram(root, 'bsim-bms'))
+const bmsProject = new BmsProject(join(root, 'buildings/one-room/bms'))
+/** The building that the page has asked for last. The BMS waits for it. */
+let building: Promise<CoreAddress | null> = Promise.resolve(null)
 
 keepOnAppPage(app, appPage)
 
-ipcMain.handle('core:start', () => addressOrNull(core.start()))
-ipcMain.handle('core:restart', () => addressOrNull(core.restart()))
+ipcMain.handle('core:start', () => {
+  building = addressOrNull(core.start(), 'The building could not start')
+  return building
+})
+ipcMain.handle('core:restart', () => {
+  const restarted = bms.stop().then(() => core.restart())
+  building = addressOrNull(restarted, 'The building could not start')
+  return building
+})
+ipcMain.handle('bms:start', async () =>
+  (await building) ? addressOrNull(runBms(), 'The BMS could not start') : null,
+)
+ipcMain.handle('bms:stop', () => bms.stop())
 
 app.on('window-all-closed', () => {
   app.quit()
 })
 
 app.on('will-quit', (event) => {
-  if (!core.isRunning) return
+  if (!core.isRunning && !bms.isRunning) return
   event.preventDefault()
-  void core.stop().then(() => {
+  void Promise.all([bms.stop(), core.stop()]).then(() => {
     app.quit()
   })
+})
+
+app.on('quit', () => {
+  bmsProject.removeCopy()
 })
 
 app
   .whenReady()
   .then(() => {
-    connectWithoutOrigin(session.defaultSession, (port) => port === core.port)
+    connectWithoutOrigin(session.defaultSession, (port) => port === core.port || port === bms.port)
     return createWindow(appPage)
   })
   .catch((error: unknown) => {

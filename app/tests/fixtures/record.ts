@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { builtCore, CoreProcess } from '../../src/main/core-process.ts'
+import { builtProgram, CoreProcess } from '../../src/main/core-process.ts'
 import { SUBPROTOCOL, type Command } from '../../src/shared/api.ts'
 
 /** The commands, each with how long to go on after it, in milliseconds. */
@@ -24,7 +24,7 @@ const STEPS: [Command, number][] = [
 ]
 
 const root = join(import.meta.dirname, '../../..')
-const core = new CoreProcess(builtCore(root), [
+const core = new CoreProcess(builtProgram(root, 'bsim-core'), [
   join(root, 'buildings/one-room'),
   // Another building may run on this computer.
   '--modbus-port',

@@ -162,16 +162,19 @@ test('uses the controls from the keyboard', async () => {
 test('does not let the focus go behind the BMS screen', async () => {
   const stage = 'A room in 3D. Drag to look around, and scroll to move closer or away.'
   await page.getByRole('button', { name: 'BMS' }).click()
+  // Its setpoint cannot be moved before that.
+  await expect(page.getByRole('slider', { name: 'Room setpoint' })).toBeEnabled()
+  const bms = ['BMS running', 'Close the BMS', 'Overview', 'Room setpoint']
   try {
     // A part of the 3D view is still to be seen, but its panel is not.
     await setWindowWidth(1280)
     await page.getByRole('button', { name: 'Building only' }).focus()
-    expect(await namesFromHere(3)).toEqual(['Building only', stage, 'Pause'])
+    expect(await namesFromHere(7)).toEqual(['Building only', stage, ...bms, 'Pause'])
 
     // The BMS screen now covers all of it.
     await setWindowWidth(1100)
     await page.getByRole('button', { name: 'Building only' }).focus()
-    expect(await namesFromHere(2)).toEqual(['Building only', 'Pause'])
+    expect(await namesFromHere(6)).toEqual(['Building only', ...bms, 'Pause'])
   } finally {
     await page.getByRole('button', { name: 'Building', exact: true }).click()
   }

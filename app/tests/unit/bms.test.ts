@@ -1,0 +1,377 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BmsProcess, BmsProject } from '../../src/main/bms-process'
+import { BmsFeed } from '../../src/renderer/ui/bms/feed'
+import {
+  leadInWords,
+  toTime,
+  usualHours,
+  withDayChanged,
+  withEnd,
+  withLead,
+  withStart,
+} from '../../src/renderer/ui/bms/week'
+import {
+  contactMark,
+  formatMoment,
+  formatValue,
+  headline,
+  nameOf,
+  overviewRows,
+  pointName,
+} from '../../src/renderer/ui/bms/words'
+import type {
+  Alarm,
+  AlarmState,
+  ClientMessage,
+  Point,
+  Project,
+  Schedule,
+  ServerMessage,
+  State,
+} from '../../src/shared/bms-api'
+
+const celsius = { unit: '°C', min: 5, max: 35, step: 0.1 }
+const number = (id: string, writable = false): Point => ({ id, writable, range: celsius })
+
+const project: Project = {
+  name: 'One room',
+  time_zone: 'utc',
+  poll_interval_s: 5,
+  devices: [
+    {
+      id: 'ahu-1',
+      name: 'Air handling unit',
+      protocol: 'modbus-tcp',
+      address: '127.0.0.1:5021',
+      points: [
+        number('ahu-1/outdoor-air'),
+        number('ahu-1/supply-air'),
+        { id: 'ahu-1/running', writable: false },
+        { id: 'ahu-1/auto', writable: true },
+        number('ahu-1/supply-air-setpoint', true),
+      ],
+    },
+    {
+      id: 'room-unit-1',
+      name: 'Room unit',
+      protocol: 'modbus-tcp',
+      address: '127.0.0.1:5022',
+      points: [number('room-unit-1/room-temperature'), number('room-unit-1/setpoint', true)],
+    },
+  ],
+}
+
+const week: Schedule = {
+  monday: { unit_start: '03:00', start: '07:00', end: '19:00' },
+  tuesday: { unit_start: '04:00', start: '07:00', end: '19:00' },
+  wednesday: { unit_start: '04:00', start: '07:00', end: '19:00' },
+}
+
+const alarm = (id: string, state: AlarmState): Alarm => ({
+  id,
+  text: 'The room is too cold',
+  priority: 'low',
+  device: 'room-unit-1',
+  state,
+  since_ms: 0,
+})
+
+const START = Date.UTC(2026, 0, 12, 8, 41)
+
+const state = (changes: Partial<State> = {}): ServerMessage => ({
+  type: 'state',
+  time_ms: START,
+  devices: {},
+  points: {},
+  requests: [],
+  ...changes,
+})
+
+const first = state({
+  devices: { 'ahu-1': { contact: 'online' }, 'room-unit-1': { contact: 'online' } },
+  points: {
+    'ahu-1/supply-air': { contact: 'online', value: 24.12 },
+    'ahu-1/outdoor-air': { contact: 'online', value: -10 },
+    'ahu-1/running': { contact: 'online', value: true },
+    'ahu-1/auto': { contact: 'online', value: true, asked_for: true },
+    'ahu-1/supply-air-setpoint': { contact: 'online', value: 24, asked_for: 24 },
+    'room-unit-1/room-temperature': { contact: 'online', value: 20.9 },
+    'room-unit-1/setpoint': { contact: 'online', value: 21 },
+  },
+  alarms: [],
+})
+
+/** A feed of a BMS that runs, with all that it has sent. */
+function runningFeed(...messages: ServerMessage[]) {
+  const feed = new BmsFeed()
+  const sent: ClientMessage[] = []
+  feed.starting()
+  feed.connected((message) => sent.push(message))
+  for (const message of [{ type: 'project' as const, ...project }, first, ...messages]) {
+    feed.receive(message)
+  }
+  return { feed, sent }
+}
+
+function knownBy(feed: BmsFeed) {
+  if (!feed.known) throw new Error('The BMS knows nothing')
+  return feed.known
+}
+
+describe('the feed', () => {
+  it('starts with nothing, and keeps what does not change', () => {
+    expect(new BmsFeed()).toMatchObject({ status: 'starting', known: undefined, openAlarms: 0 })
+    const { feed } = runningFeed(
+      state({ points: { 'ahu-1/supply-air': { contact: 'online', value: 25 } } }),
+    )
+    const { points, devices } = knownBy(feed)
+    expect(feed.status).toBe('running')
+    expect(points['ahu-1/supply-air']?.value).toBe(25)
+    expect(points['room-unit-1/setpoint']?.value).toBe(21)
+    expect(devices['ahu-1']?.contact).toBe('online')
+  })
+
+  it('counts the alarms that nobody has acknowledged', () => {
+    const alarms = [alarm('a', 'active'), alarm('b', 'back-to-normal'), alarm('c', 'acknowledged')]
+    const { feed } = runningFeed(state({ alarms }))
+    expect(feed.openAlarms).toBe(2)
+    feed.receive(state())
+    expect(feed.openAlarms).toBe(2)
+    feed.receive(state({ alarms: [] }))
+    expect(feed.openAlarms).toBe(0)
+  })
+
+  it('keeps the last values when the BMS stops, and forgets them when another one speaks', () => {
+    const { feed } = runningFeed()
+    feed.ended('stopped')
+    expect(feed.status).toBe('stopped')
+    expect(knownBy(feed).points['room-unit-1/setpoint']?.value).toBe(21)
+
+    feed.starting()
+    feed.receive({ type: 'project', ...project })
+    expect(knownBy(feed).points['room-unit-1/setpoint']?.value).toBe(21)
+    feed.receive(state({ time_ms: null }))
+    expect(knownBy(feed)).toMatchObject({ time: null, points: {}, alarms: [] })
+  })
+
+  it('knows a BMS that has been replaced by a newer one', () => {
+    const feed = new BmsFeed()
+    const isNewest = feed.starting()
+    expect(isNewest()).toBe(true)
+    feed.starting()
+    expect(isNewest()).toBe(false)
+  })
+
+  it('tells each sender what came of its command', async () => {
+    const { feed, sent } = runningFeed()
+    const setpoint = feed.send({ type: 'set-setpoint', point: 'room-unit-1/setpoint', value: 40 })
+    const trend = feed.send({ type: 'get-trend', point: 'room-unit-1/setpoint' })
+    const [one, two] = sent.map(({ id }) => id)
+    feed.receive({ type: 'trend', id: two ?? 0, times_ms: [1], values: [21] })
+    feed.receive({ type: 'refused', id: one ?? 0, reason: 'too warm' })
+    expect(await setpoint).toEqual({ accepted: false, reason: 'too warm' })
+    expect(await trend).toMatchObject({ accepted: true, stored: { times_ms: [1], values: [21] } })
+  })
+
+  it('refuses commands when the BMS is gone', async () => {
+    const { feed } = runningFeed()
+    const refused = { accepted: false, reason: 'the BMS is not running' }
+    const waiting = feed.send({ type: 'acknowledge', alarm: 'a' })
+    feed.ended('stopped')
+    expect(await waiting).toEqual(refused)
+    expect(await feed.send({ type: 'acknowledge', alarm: 'a' })).toEqual(refused)
+  })
+})
+
+describe('the overview and the devices', () => {
+  const rowsOf = (feed: BmsFeed) =>
+    new Map(overviewRows(knownBy(feed), feed.status).map((row) => [row.name, row]))
+
+  it('shows what the BMS reads, and what it asks for', () => {
+    const rows = rowsOf(runningFeed().feed)
+    const online = { colour: 'good', text: 'Online' }
+    expect([...rows.keys()]).toEqual([
+      'AHU-1 supply air',
+      'AHU-1 outdoor air',
+      'AHU-1 running',
+      'Room unit 1 room temperature',
+    ])
+    expect(rows.get('AHU-1 supply air')).toMatchObject({
+      reads: '24.1 °C',
+      asksFor: '24.0 °C',
+      note: '',
+      mark: online,
+    })
+    expect(rows.get('AHU-1 outdoor air')).toMatchObject({ reads: '−10.0 °C', asksFor: '' })
+    // Nobody has changed it, so the BMS has no wish of its own.
+    expect(rows.get('Room unit 1 room temperature')).toMatchObject({ asksFor: '21.0 °C', note: '' })
+  })
+
+  it('says when a device has something else than the BMS wants', () => {
+    const point = 'ahu-1/supply-air-setpoint'
+    const { feed } = runningFeed(
+      state({ points: { [point]: { contact: 'online', value: 30, asked_for: 24 } } }),
+    )
+    const row = () => rowsOf(feed).get('AHU-1 supply air')
+    expect(row()).toMatchObject({ asksFor: '24.0 °C', note: 'The device has 30.0 °C' })
+    const refusal = 'illegal data value'
+    feed.receive(
+      state({ points: { [point]: { contact: 'online', value: 30, asked_for: 24, refusal } } }),
+    )
+    expect(row()?.note).toBe('Refused: illegal data value')
+  })
+
+  it('marks old values, and devices that do not answer', () => {
+    const { feed } = runningFeed(
+      state({ points: { 'ahu-1/supply-air': { contact: 'silent', value: 24 } } }),
+    )
+    const texts = () => [...rowsOf(feed).values()].map(({ mark }) => mark.text)
+    expect(texts()).toEqual(['No contact', 'Online', 'Online', 'Online'])
+    feed.ended('stopped')
+    expect(texts()).toEqual(['No contact', 'Last known', 'Last known', 'Last known'])
+    expect(contactMark('online', 'stopped', 'devices').text).toBe('Not asked')
+    expect(contactMark('silent', 'running', 'devices').text).toBe('Silent')
+    expect(contactMark('never-read', 'running', 'devices').text).toBe('Not read yet')
+  })
+
+  it('has one main value for each device', () => {
+    const known = knownBy(runningFeed().feed)
+    expect(headline(known, 'ahu-1')).toBe('24.1 °C')
+    expect(headline(known, 'room-unit-1')).toBe('20.9 °C')
+  })
+
+  it('writes names, values and times for people', () => {
+    expect([nameOf('ahu-1'), nameOf('room-unit-1')]).toEqual(['AHU-1', 'Room unit 1'])
+    expect(pointName('ahu-1/coil-return-water')).toBe('AHU-1 coil return water')
+    expect(formatValue(undefined, celsius)).toBe('–')
+    expect(formatValue(true)).toBe('On')
+    expect(formatValue(149.6, { unit: 'l/s', min: 0, max: 10_000, step: 1 })).toBe('150 l/s')
+    expect(formatMoment(START, 'utc')).toBe('Mon 12 Jan, 08:41')
+  })
+})
+
+describe('the schedule', () => {
+  it('shows the hours that most days have', () => {
+    expect(usualHours(week)).toEqual({ unitStart: 4, start: 7, end: 19 })
+    expect(usualHours({})).toBeUndefined()
+    expect(leadInWords(week)).toContain('3 h before people come, and 4 h before on Monday')
+  })
+
+  it('opens every open day at another time, and starts the unit as long before as it did', () => {
+    const later = withStart(week, 8.5)
+    expect(later.monday).toEqual({ unit_start: '04:30', start: '08:30', end: '19:00' })
+    expect(later.tuesday).toEqual({ unit_start: '05:30', start: '08:30', end: '19:00' })
+    expect(Object.keys(later)).toEqual(['monday', 'tuesday', 'wednesday'])
+    // The day before is not part of it.
+    expect(withStart(week, 1).monday).toEqual({ unit_start: '00:00', start: '01:00', end: '19:00' })
+  })
+
+  it('never makes hours that the BMS refuses', () => {
+    for (let hour = 0; hour <= 12; hour += 0.5) {
+      const changes = [withStart(week, hour), withEnd(week, hour + 12), withLead(week, hour / 2)]
+      for (const { monday, tuesday } of changes) {
+        for (const hours of [monday, tuesday]) {
+          if (!hours) throw new Error('A day is gone')
+          expect(hours.unit_start <= hours.start && hours.start < hours.end).toBe(true)
+          expect(hours.end <= '24:00').toBe(true)
+        }
+      }
+    }
+    const short = { monday: { unit_start: '10:00', start: '12:00', end: '12:30' } }
+    expect(withStart(short, 12)).toEqual(short)
+    expect(withEnd(short, 12).monday).toEqual({ unit_start: '09:30', start: '11:30', end: '12:00' })
+  })
+
+  it('starts the unit earlier, and keeps the longer time on Monday', () => {
+    const earlier = withLead(week, 3.5)
+    expect(earlier.monday?.unit_start).toBe('02:30')
+    expect(earlier.tuesday?.unit_start).toBe('03:30')
+  })
+
+  it('closes a day, and opens it again at the usual hours', () => {
+    const closed = withDayChanged(week, 'tuesday')
+    expect(Object.keys(closed)).toEqual(['monday', 'wednesday'])
+    expect(withDayChanged(week, 'sunday').sunday).toEqual(week.tuesday)
+    expect(withDayChanged({}, 'friday')).toEqual({ friday: week.tuesday })
+    expect(toTime(24)).toBe('24:00')
+  })
+})
+
+describe('BmsProject', () => {
+  let folder: string
+  let project: BmsProject
+  const list = { device: 'ahu-1', host: '127.0.0.1', port: 5021, points: [{ point: 'auto' }] }
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'bms-project-'))
+    mkdirSync(join(folder, 'devices'))
+    writeFileSync(join(folder, 'devices/ahu-1.json'), JSON.stringify(list))
+    writeFileSync(join(folder, 'devices/ahu-1.csv'), 'not for the BMS')
+    writeFileSync(join(folder, 'control.json'), 'control')
+    writeFileSync(join(folder, 'trends.sqlite'), 'trends')
+    project = new BmsProject(folder)
+  })
+  afterEach(() => {
+    project.removeCopy()
+    rmSync(folder, { recursive: true })
+  })
+  const portIn = (copy: string) =>
+    (JSON.parse(readFileSync(join(copy, 'devices/ahu-1.json'), 'utf8')) as typeof list).port
+
+  it('is the folder itself when the devices have their usual ports', () => {
+    expect(project.devices()).toEqual(['ahu-1'])
+    expect(project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(folder)
+    expect(project.at(new Map())).toBe(folder)
+  })
+
+  it('is one copy with the ports of each run when they have others', () => {
+    const copy = project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
+    expect(copy).not.toBe(folder)
+    expect(portIn(copy)).toBe(61234)
+    expect(readFileSync(join(copy, 'control.json'), 'utf8')).toBe('control')
+    expect(existsSync(join(copy, 'trends.sqlite'))).toBe(false)
+    expect(portIn(folder)).toBe(5021)
+
+    // What the user has changed in the BMS stays when the building starts again.
+    writeFileSync(join(copy, 'control.json'), 'changed')
+    expect(project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(copy)
+    expect(portIn(copy)).toBe(5021)
+    expect(readFileSync(join(copy, 'control.json'), 'utf8')).toBe('changed')
+
+    project.removeCopy()
+    expect(existsSync(copy)).toBe(false)
+  })
+})
+
+it('says why the BMS did not start', async () => {
+  vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  // `node run <options>` stands in for the BMS: it looks for a program named "run".
+  const bms = new BmsProcess(process.execPath)
+  await expect(bms.startWith('folder', { port: 1, key: 'key' })).rejects.toThrow(
+    /Cannot find module .*run/,
+  )
+  expect(bms.isRunning).toBe(false)
+  vi.restoreAllMocks()
+})
+
+it('shows nothing that comes from the core', () => {
+  const source = join(import.meta.dirname, '../../src')
+  const screens = join(source, 'renderer/ui/bms')
+  const seen = new Set<string>()
+  // The linter sees what these files import themselves. This also follows what that imports.
+  const follow = (file: string) => {
+    if (seen.has(file)) return
+    seen.add(file)
+    for (const [, path] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) {
+      follow(`${join(dirname(file), path ?? '')}.ts`)
+    }
+  }
+  follow(join(screens, 'index.ts'))
+  follow(join(screens, 'connection.ts'))
+  const files = [...seen].map((file) => relative(source, file).replaceAll('\\', '/'))
+  expect(files).toContain('shared/bms-api.ts')
+  expect(files.filter((file) => /\/state\/|\/scene\/|shared\/api\.ts/.test(file))).toEqual([])
+})
