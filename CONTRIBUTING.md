@@ -50,6 +50,9 @@ Run these from the root of the repository.
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
 | Run the BMS, while the building runs | `cargo run -p bsim-bms -- run buildings/one-room/bms` |
+| Run the BMS in step with the simulated time. `--help` of both programs says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --follow PORT` |
+| Test for a whole simulated day at 600x that the BMS polls at exactly its interval | `cargo test -p bsim-core --test followers -- --ignored for_a_day` |
+| Measure the speed that one room reaches with the BMS | `cargo test --release -p bsim-core --test followers -- --ignored --nocapture speed` |
 | Write the device list of a BMS project again after a change to points or addresses | `cargo run -p bsim-core -- addresses buildings/one-room --out buildings/one-room/bms/devices` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
@@ -107,6 +110,15 @@ A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` say
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
+
+### The clock waits for the BMS
+
+With `bsim-core serve --followers` and `bsim-bms run --follow`, the BMS gets the simulated time over a connection of its own on 127.0.0.1. The core tells the time and stands still. The BMS polls, and answers with the time of its next poll. The core then runs freely until that time.
+
+- **Nothing but the time goes this way.** Values travel over the network protocols. Both sides refuse a message with any other field.
+- **The messages are defined twice,** in `core/src/clock/followers.rs` and `bms/src/time.rs`, because the BMS may not depend on the core. Change both together. `core/tests/followers.rs` runs the two programs against each other.
+- **The BMS has a key of its own.** The key of the app would also open the local API.
+- **The core waits 5 seconds of real time at most.** Then it lets go of the BMS, which goes on with the clock of the computer and tries to follow again. A poll, with the `timeout_s` of a silent device, must stay well below that.
 
 ## App (Electron)
 

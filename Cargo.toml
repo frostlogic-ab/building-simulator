@@ -21,6 +21,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 serde_path_to_error = "0.1"
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-modbus = { version = "0.17", default-features = false, features = ["tcp"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

@@ -5,9 +5,11 @@
 //! If the computer cannot keep up, simulated time slows down.
 //!
 //! A [`Clock`] runs on one thread. Other threads reach it through a
-//! [`Control`], and can make it wait for them with a [`Hold`].
+//! [`Control`], and can make it wait for them with a [`Hold`]. The BMS is a
+//! program of its own, and does so over a connection to [`followers`].
 
 mod control;
+pub mod followers;
 mod moment;
 mod pace;
 

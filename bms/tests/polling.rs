@@ -406,6 +406,10 @@ async fn polls_are_whole_intervals_apart_in_the_time_of_the_bms() {
         .poll(start + INTERVAL * 7 + Duration::from_secs(1))
         .await;
     assert_eq!(bms.poller.next(), start + INTERVAL * 8);
+    // The clock was set back, so they count from there.
+    let earlier = start + INTERVAL * 2 + Duration::from_secs(1);
+    bms.poller.poll(earlier).await;
+    assert_eq!(bms.poller.next(), earlier + INTERVAL);
 }
 
 #[tokio::test]
