@@ -1,4 +1,6 @@
+import type { ProtocolName } from '../../../shared/api'
 import type { SystemId } from '../systems'
+import { PROTOCOLS } from './network'
 
 /** What to look for after a change, in a sentence or two. */
 export interface Hint {
@@ -72,6 +74,14 @@ export const weatherHint = (isByHand: boolean): Hint => ({
 /** Another start date changes only the rest of the weather while the temperature is set by hand. */
 export const dayByHandHint = (): Hint => ({
   text: 'The outdoor temperature stays where you set it. Choose “Real weather” to follow this date.',
+})
+
+/** So far, the BMS speaks only Modbus TCP. */
+export const protocolHint = (protocol: ProtocolName, isOn: boolean): Hint => ({
+  text: isOn
+    ? `It speaks ${PROTOCOLS[protocol]} now. Its address and its points are in this panel.`
+    : `Nothing can reach it over ${PROTOCOLS[protocol]} any more.` +
+      (protocol === 'modbus-tcp' ? ' The BMS uses that, so it loses contact with it.' : ''),
 })
 
 export const acknowledgeHint = (): Hint => ({

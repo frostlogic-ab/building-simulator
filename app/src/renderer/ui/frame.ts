@@ -9,6 +9,7 @@ import { Changes, type Say } from './changes'
 import { createDetails } from './details/panel'
 import { html } from './dom'
 import { createEquipmentProblems } from './equipment-problems'
+import { createNetworkAccess } from './network-access'
 import { createPermission } from './permission'
 import { Placement } from './placement'
 import { createProblem } from './problem'
@@ -111,6 +112,7 @@ export function createFrame(
     wasReplay = isReplay
   })
   const recordings = createRecordings(store, view, replay, () => feed.addresses, say)
+  const access = createNetworkAccess(store, say)
   const { banner, timeline } = createReplayBar(store, replay)
 
   const elements = [
@@ -126,7 +128,7 @@ export function createFrame(
     library.element,
     side,
     stage,
-    createDetails(store, view, changes, placement, say),
+    createDetails(store, view, changes, placement, access, say),
     createBmsScreen(view, feed, runBms, say),
     recordings.panel,
     banner,
@@ -136,6 +138,7 @@ export function createFrame(
     createEquipmentProblems(store),
     createProblem(store, restart),
     createPermission(store, allowProgram),
+    access.dialog,
     message,
   ]
   return {

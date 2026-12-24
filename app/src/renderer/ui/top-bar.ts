@@ -81,7 +81,24 @@ export function createTopBar(
     if (!event.repeat && !undo.disabled) takeBack()
   })
 
+  const opened = html('span')
+  const networkOpen = html(
+    'button',
+    { type: 'button', class: 'network-open', hidden: '' },
+    html('i', { 'aria-hidden': 'true' }),
+    opened,
+  )
+  networkOpen.addEventListener('click', () => {
+    // There it can be closed.
+    view.screen = 'building'
+    view.selected = null
+  })
+
   store.subscribe(() => {
+    const { openOn } = store
+    networkOpen.hidden = openOn === undefined
+    setText(opened, openOn === undefined ? '' : 'Open to the network')
+    networkOpen.title = `Anyone on the local network can connect to the devices at ${openOn ?? ''}`
     setText(name, store.building?.model.name ?? '')
     name.title = name.textContent
     undo.disabled = store.status !== 'running' || !store.building?.can_undo
@@ -103,6 +120,6 @@ export function createTopBar(
     { id: 'top' },
     html('div', { class: 'brand' }, mark, html('h1', {}, 'Building Simulator'), name),
     html('div', { class: 'choice', role: 'group', 'aria-label': 'Screen' }, building, bms),
-    html('div', { class: 'actions' }, undo, add),
+    html('div', { class: 'actions' }, networkOpen, undo, add),
   )
 }

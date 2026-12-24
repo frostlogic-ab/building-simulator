@@ -1,0 +1,90 @@
+/* Who can connect to the devices, and the question before others can */
+
+#right .access {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+#right .access .open {
+  color: var(--accent);
+}
+
+.network-access fieldset {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.network-access legend {
+  margin-bottom: 5px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.network-access label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.045);
+  cursor: pointer;
+}
+
+.network-access label:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.network-access label span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.network-access label small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.network-access input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.network-access code {
+  color: var(--muted);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 12px;
+}
+
+/* It is there on every screen for as long as others can connect. */
+.actions .network-open {
+  gap: 8px;
+  padding: 0 10px;
+  background: rgba(251, 179, 21, 0.17);
+  color: #ffd98a;
+  font-weight: 600;
+}
+
+.actions .network-open:hover {
+  background: rgba(251, 179, 21, 0.27);
+}
+
+.network-open i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--warning);
+}
+
+/* The bar has no room for all words then. The buttons keep their names. */
+@media (max-width: 1000px) {
+  .actions:has(.network-open:not([hidden])) button:not(.network-open) span {
+    display: none;
+  }
+}

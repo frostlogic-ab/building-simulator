@@ -6,7 +6,13 @@ import { howItWorks } from '../../src/renderer/ui/details/how'
 import { networkInWords } from '../../src/renderer/ui/details/network'
 import { statusOf } from '../../src/renderer/ui/details/status'
 import { roomTrend, trendOf, Trends } from '../../src/renderer/ui/details/trends'
-import type { ActivityEntry, Model, PointValues } from '../../src/shared/api'
+import type {
+  ActivityEntry,
+  AddressList,
+  Model,
+  PointValues,
+  ProtocolName,
+} from '../../src/shared/api'
 import { fogMachine } from '../fixtures/fog-machine'
 import { readRecording } from '../fixtures/recording'
 
@@ -403,16 +409,34 @@ describe('the network', () => {
     const { rows, ...device } = networkInWords(building(values), 'ahu-1', true) ?? { rows: [] }
     const address = model.network.find((it) => it.device === 'ahu-1')
     expect(device).toEqual({
-      protocol: 'modbus-tcp',
-      protocolName: 'Modbus TCP',
-      address: `127.0.0.1:${String(address?.port)}`,
+      protocols: [
+        {
+          id: 'modbus-tcp',
+          name: 'Modbus TCP',
+          isOn: true,
+          address: `127.0.0.1:${String(address?.port)}`,
+          addressForOthers: '',
+          problem: '',
+        },
+        {
+          id: 'bacnet-ip',
+          name: 'BACnet/IP',
+          isOn: false,
+          address: '',
+          addressForOthers: '',
+          problem: '',
+        },
+      ],
+      canChoose: true,
       answers: true,
       own: false,
+      shown: 'modbus-tcp',
+      placeName: 'Register',
     })
     expect(rows).toHaveLength(address?.points.length ?? 0)
     const row = (name: string) => {
       const found = rows.find((it) => it.name === name)
-      return [found?.register, found?.access, found?.value]
+      return [found?.place, found?.access, found?.value]
     }
     expect(row('Supply air')).toEqual(['30003', 'read', '24.1 °C'])
     expect(row('Heating valve')).toEqual(['30009', 'read', '22.5 %'])
@@ -427,14 +451,88 @@ describe('the network', () => {
     const own: Building = { ...building(values), model: { ...model, network } }
     const unit = networkInWords(own, 'ahu-1', true)
     expect(unit?.own).toBe(true)
+    expect(unit?.canChoose).toBe(false)
+    expect(unit?.protocols.map(({ name }) => name)).toEqual(['Modbus TCP'])
     const supplyAir = unit?.rows.find((it) => it.name === 'Supply air')
     expect(supplyAir).toEqual({
       id: 'ahu-1/supply-air',
-      register: '30003',
+      place: '30003',
       name: 'Supply air',
       access: 'read',
     })
     expect(networkInWords(own, 'room-unit-1', true)?.own).toBe(false)
+  })
+
+  /** The recording is from before the room unit spoke it. */
+  const onBacnet: AddressList = {
+    device: 'room-unit-1',
+    name: 'Room unit',
+    protocol: 'bacnet-ip',
+    host: '127.0.0.1',
+    port: 47808,
+    device_number: 1002,
+    points: [
+      {
+        point: 'room-temperature',
+        access: 'read',
+        object_type: 'analog-input',
+        instance: 1,
+        kind: 'number',
+        unit: '°C',
+        min: 0,
+        max: 50,
+      },
+    ],
+  }
+
+  it('shows the objects of a device that speaks BACnet, with the same values', () => {
+    const now: Building = {
+      ...building({ 'room-unit-1/room-temperature': { true_value: 21.4, measured: 21.3 } }),
+      model: { ...model, network: [...model.network, onBacnet] },
+    }
+    const rowOf = (chosen: ProtocolName) => {
+      const unit = networkInWords(now, 'room-unit-1', true, chosen)
+      expect(unit?.shown).toBe(chosen)
+      return unit?.rows.find((it) => it.name === 'Room temperature')
+    }
+    expect(rowOf('modbus-tcp')).toMatchObject({ place: '30001', value: '21.3 °C' })
+    expect(rowOf('bacnet-ip')).toMatchObject({ place: 'AI:1', value: '21.3 °C' })
+    // The air handling unit does not speak it.
+    expect(networkInWords(now, 'ahu-1', true, 'bacnet-ip')?.shown).toBe('modbus-tcp')
+  })
+
+  it('says where other computers find a device, and why they do not', () => {
+    const network = [...model.network, { ...onBacnet, network_host: '192.168.1.20' }]
+    const open: Building = {
+      ...building(),
+      model: { ...model, network },
+      open_on: '192.168.1.20',
+      not_served: [
+        {
+          device: 'room-unit-1',
+          protocol: 'modbus-tcp',
+          only_from_network: true,
+          reason: 'another program already uses 192.168.1.20:5022',
+        },
+      ],
+    }
+    const [modbus, bacnet] = networkInWords(open, 'room-unit-1', true)?.protocols ?? []
+    expect(modbus?.addressForOthers).toBe('')
+    expect(modbus?.problem).toBe(
+      'Other computers cannot reach it: another program already uses 192.168.1.20:5022.',
+    )
+    expect(bacnet?.addressForOthers).toBe('Device 1002 at 192.168.1.20:47808')
+  })
+
+  it('still lets the user choose when a device speaks nothing', () => {
+    const equipment = model.equipment.map((it) =>
+      it.id === 'ahu-1' ? { ...it, protocols: [] } : it,
+    )
+    const network = model.network.filter(({ device }) => device !== 'ahu-1')
+    const silenced: Building = { ...building(), model: { ...model, equipment, network } }
+    const unit = networkInWords(silenced, 'ahu-1', true)
+    expect(unit).toMatchObject({ canChoose: true, answers: false, rows: [] })
+    expect(unit?.protocols.map(({ isOn }) => isOn)).toEqual([false, false])
   })
 
   it('has nothing to say of equipment without points on the network', () => {
