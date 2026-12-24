@@ -24,13 +24,13 @@
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Control, STEP, wall_time};
+use super::{Control, Hold, STEP, wall_time};
 use crate::api::Key;
 
 /// How long the clock waits for an answer, in real time. A BMS needs a while when
@@ -60,6 +60,16 @@ enum ToFollower {
 pub struct Followers {
     address: SocketAddr,
     closed: Arc<AtomicBool>,
+    seen: Arc<Seen>,
+}
+
+/// How many followers there were.
+#[derive(Default)]
+struct Seen {
+    /// The clock waits for these, or has waited for them.
+    came: AtomicU32,
+    /// The clock went on without these.
+    lost: AtomicU32,
 }
 
 impl Followers {
@@ -72,10 +82,26 @@ impl Followers {
         let address = listener.local_addr()?;
         let closed = Arc::new(AtomicBool::new(false));
         let is_closed = Arc::clone(&closed);
+        let seen = Arc::new(Seen::default());
+        let of_thread = Arc::clone(&seen);
         thread::Builder::new()
             .name("followers".to_owned())
-            .spawn(move || accept(&listener, &control, &key, &is_closed))?;
-        Ok(Self { address, closed })
+            .spawn(move || accept(&listener, &control, &key, &is_closed, &of_thread))?;
+        Ok(Self {
+            address,
+            closed,
+            seen,
+        })
+    }
+
+    /// Whether the clock has ever waited for one.
+    pub fn has_come(&self) -> bool {
+        self.seen.came.load(Ordering::Acquire) > 0
+    }
+
+    /// Whether the clock has gone on without one that it waited for.
+    pub fn has_lost_one(&self) -> bool {
+        self.seen.lost.load(Ordering::Acquire) > 0
     }
 
     pub fn port(&self) -> u16 {
@@ -96,6 +122,7 @@ fn accept<C: Send + 'static>(
     control: &Control<C>,
     key: &Key,
     closed: &AtomicBool,
+    seen: &Arc<Seen>,
 ) {
     loop {
         let accepted = listener.accept();
@@ -103,11 +130,11 @@ fn accept<C: Send + 'static>(
             return;
         }
         let started = accepted.and_then(|(stream, _)| {
-            let (control, key) = (control.clone(), key.clone());
+            let (control, key, seen) = (control.clone(), key.clone(), Arc::clone(seen));
             let follower = thread::Builder::new().name("follower".to_owned());
             // An error means that the clock does not wait for it any more. It can
             // come back.
-            follower.spawn(move || drop(serve(stream, &control, &key)))
+            follower.spawn(move || drop(serve(stream, &control, &key, &seen)))
         });
         if started.is_err() {
             // One that failed, or too many at once. Do not spin on it.
@@ -118,7 +145,7 @@ fn accept<C: Send + 'static>(
 
 /// Serves one follower until the clock ends. The clock runs freely again when
 /// this returns, however that happens.
-fn serve<C>(mut stream: TcpStream, control: &Control<C>, key: &Key) -> io::Result<()> {
+fn serve<C>(mut stream: TcpStream, control: &Control<C>, key: &Key, seen: &Seen) -> io::Result<()> {
     // Small messages must not wait for more to send.
     stream.set_nodelay(true)?;
     match receive(&mut stream)? {
@@ -127,10 +154,21 @@ fn serve<C>(mut stream: TcpStream, control: &Control<C>, key: &Key) -> io::Resul
     }
 
     let hold = control.hold(NAME);
+    seen.came.fetch_add(1, Ordering::Release);
+    let followed = follow(&mut stream, &hold);
+    if followed.is_err() {
+        // Before the hold is dropped, so that no step comes before this is known.
+        seen.lost.fetch_add(1, Ordering::Release);
+    }
+    followed
+}
+
+/// Tells the time each time that the follower has asked for, until the clock ends.
+fn follow<C>(stream: &mut TcpStream, hold: &Hold<C>) -> io::Result<()> {
     while let Some(now) = hold.wait() {
         let time_ms = now.milliseconds();
-        send(&mut stream, &ToFollower::Time { time_ms })?;
-        let FromFollower::RunUntil { time_ms: asked } = receive(&mut stream)? else {
+        send(stream, &ToFollower::Time { time_ms })?;
+        let FromFollower::RunUntil { time_ms: asked } = receive(stream)? else {
             return Err(refused("it already said hello"));
         };
         let ahead = u64::try_from(asked.saturating_sub(time_ms)).unwrap_or(0);

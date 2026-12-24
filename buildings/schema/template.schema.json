@@ -47,6 +47,13 @@
       "items": {
         "$ref": "#/$defs/TemplateOption"
       }
+    },
+    "normal_temperatures": {
+      "description": "How cold and how warm each room may get, for the test of the template. Give it for\nevery saved moment.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NormalTemperatures"
+      }
     }
   },
   "additionalProperties": false,
@@ -434,6 +441,57 @@
           "type": "string",
           "const": "place"
         }
+      ]
+    },
+    "NormalTemperatures": {
+      "description": "The normal temperatures in the week after a saved moment.",
+      "type": "object",
+      "properties": {
+        "moment": {
+          "description": "One of the saved moments of the template, for example `moments/winter.json`.",
+          "type": "string"
+        },
+        "rooms": {
+          "description": "By the id of the room. Every room must be here.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Limits"
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "moment",
+        "rooms"
+      ]
+    },
+    "Limits": {
+      "description": "The air must be from `min_c` to `max_c`, on average over each hour.",
+      "type": "object",
+      "properties": {
+        "min_c": {
+          "description": "°C",
+          "type": "number",
+          "format": "double"
+        },
+        "max_c": {
+          "description": "°C",
+          "type": "number",
+          "format": "double"
+        },
+        "reason": {
+          "description": "Why these are the limits.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "min_c",
+        "max_c",
+        "reason"
       ]
     }
   }

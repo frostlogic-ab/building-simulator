@@ -1,0 +1,31 @@
+name: Nightly
+
+# What is on `main` each night. A pull request is only tested by itself, so two that fit alone can
+# still go wrong together.
+on:
+  schedule:
+    # UTC. GitHub may start it later.
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  templates:
+    name: Templates (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Every template through a full week from each of its saved moments.
+      - run: node scripts/check.mjs templates
