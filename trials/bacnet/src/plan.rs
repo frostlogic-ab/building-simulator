@@ -37,6 +37,8 @@ pub struct Plan {
     pub count_offset_ms: u64,
     pub lifetime_s: u32,
     pub renew_every_ms: u64,
+    /// Only for the client with `rusty-bacnet`.
+    pub by_broadcast: bool,
 }
 
 impl Plan {
@@ -59,6 +61,7 @@ impl Plan {
             count_offset_ms: 100,
             lifetime_s: 300,
             renew_every_ms: 120_000,
+            by_broadcast: false,
         }
     }
 

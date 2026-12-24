@@ -31,6 +31,10 @@ struct Arguments {
     /// what that does to the answers from the other devices. The trial then fails.
     #[arg(long)]
     silence_one: bool,
+    /// The client with rusty-bacnet sends its requests by broadcast, so that a silent device does
+    /// not hold up its requests to the others.
+    #[arg(long)]
+    by_broadcast: bool,
     #[command(subcommand)]
     part: Option<Part>,
 }
@@ -78,7 +82,10 @@ async fn run_trial(arguments: &Arguments) -> Result<bool, Failure> {
     }
 
     let start_ms = now_ms() as u64 + 10_000;
-    let plans = [1, 2, 3].map(|client| Plan::new(client, start_ms, arguments.minutes));
+    let plans = [1, 2, 3].map(|client| Plan {
+        by_broadcast: arguments.by_broadcast,
+        ..Plan::new(client, start_ms, arguments.minutes)
+    });
     let plan = &plans[0];
     let building = Building::start(plan, arguments.drop_every)
         .await

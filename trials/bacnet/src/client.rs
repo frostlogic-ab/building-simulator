@@ -65,6 +65,14 @@ pub async fn run(plan: Plan) -> Result<Record, Failure> {
     let mut stations = HashMap::new();
     for device in plan.device_instances() {
         if let Ok(station) = client.bacnet.resolve_device(device).await {
+            // The library sends one request at a time to everything behind a router, unless the
+            // request does not name the router.
+            let station = if plan.by_broadcast {
+                let (network, mac) = station.address();
+                Station::routed_via_local_broadcast(network, mac)
+            } else {
+                station
+            };
             stations.insert(device, station);
         }
     }
