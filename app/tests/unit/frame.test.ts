@@ -3,10 +3,19 @@ import type { Outcome } from '../../src/renderer/state/commands'
 import { firstMoment, type Building, type StateMessage } from '../../src/renderer/state/building'
 import { History } from '../../src/renderer/state/history'
 import { formatNumber } from '../../src/renderer/ui/format'
+import { commandOf, programsInWords, quoted } from '../../src/renderer/ui/programs'
 import { roomTemperature, systemsOf } from '../../src/renderer/ui/systems'
 import { TimeControl, timeInWords } from '../../src/renderer/ui/time'
 import { View } from '../../src/renderer/ui/view'
-import type { ClockMode, Command, Equipment, Model } from '../../src/shared/api'
+import type {
+  ClockMode,
+  Command,
+  Equipment,
+  Launch,
+  Model,
+  Program,
+  ProgramState,
+} from '../../src/shared/api'
 import { readRecording } from '../fixtures/recording'
 
 const messages = readRecording().flatMap(({ received }) => (received ? [received] : []))
@@ -21,6 +30,16 @@ function building(changes: Partial<StateMessage> = {}, modelChanges: Partial<Mod
     { ...first, ...changes } as StateMessage,
   )
 }
+
+const LIVE: ClockMode = { type: 'live' }
+
+const ownProgram = (state: ProgramState, changes: Partial<Program> = {}): Program => ({
+  equipment: 'heater-1',
+  port: 7021,
+  state,
+  timing: 'in-step',
+  ...changes,
+})
 
 const fast = (speed: number): ClockMode => ({ type: 'fast', speed })
 
@@ -82,10 +101,15 @@ describe('the time bar', () => {
   })
 
   it('says that the building waits for a program', () => {
-    const program = { equipment: 'heater-1', port: 1, state: 'waiting-for-answer' } as const
+    const program = ownProgram('waiting-for-answer')
     expect(words({ mode: { type: 'live' }, programs: [program] }).pace).toBe(
       'Waiting for your program',
     )
+    // Only a program that has never been there holds the time before it connects.
+    const starting = ownProgram('needs-permission')
+    const heldBy = (held_by: string[]) => words({ programs: [starting], held_by, mode: LIVE }).pace
+    expect(heldBy(['the program of heater-1'])).toBe('Waiting for your program')
+    expect(heldBy(['the program of heater-2'])).toBe('Real time')
   })
 
   it('shows the time and date of the building, whatever the time zone of this computer', () => {
@@ -97,6 +121,55 @@ describe('the time bar', () => {
     })
     // They would only flicker.
     expect(words({ time, mode: fast(60) }).seconds).toBe('')
+  })
+})
+
+describe('your own programs', () => {
+  const launch: Launch = {
+    path: 'C:\\Program Files\\nodejs\\node.exe',
+    arguments: ['controller.mjs', '--name', 'my heater'],
+    folder: 'C:\\own-heater',
+    fingerprint: '12ab',
+    has_changed: false,
+  }
+  const words = (program: Program) => programsInWords(building({ programs: [program] }))[0]
+
+  it('say why one does not run, and what that means', () => {
+    const gone = words(ownProgram('gone', { launch, ended: 'it ended (exit code: 1)' }))
+    expect(gone).toMatchObject({
+      status: 'Stopped',
+      light: 'bad',
+      canStart: true,
+      canStop: false,
+    })
+    expect(gone?.note).toContain('it ended (exit code: 1). The equipment has a dead controller')
+    const late = words(ownProgram('not-answering', { launch, ended: 'it did not answer' }))
+    expect(late).toMatchObject({ light: 'bad', canStart: true, canStop: true })
+    expect(words(ownProgram('free-running', { launch }))).toMatchObject({ light: 'good', note: '' })
+  })
+
+  it('cannot be started here when you start them yourself', () => {
+    expect(words(ownProgram('waiting-to-connect'))).toMatchObject({
+      status: 'Not connected',
+      place: 'You start it yourself, on 127.0.0.1:7021',
+      canStart: false,
+      canStop: false,
+    })
+  })
+
+  it('name the field that was wrong in an answer', () => {
+    const problem = { field: 'actuators.heater', message: 'must be a number in %' }
+    expect(words(ownProgram('in-step', { problem }))?.problem).toBe(
+      'Its answer was wrong. actuators.heater: must be a number in %',
+    )
+  })
+
+  it('have a command that hides nothing', () => {
+    expect(commandOf(launch)).toBe('node.exe controller.mjs --name "my heater"')
+    // This sign turns the direction of the text around.
+    expect(quoted('a\u202Eb')).toBe('a<U+202E>b')
+    expect(quoted('one\ntwo')).toBe('one<U+000A>two')
+    expect(quoted('')).toBe('""')
   })
 })
 
