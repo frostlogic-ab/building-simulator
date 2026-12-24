@@ -334,6 +334,14 @@ impl Simulation {
         }
     }
 
+    /// The state that belongs to [`Self::building_to_save`].
+    pub(crate) fn moment_to_save(&self, now: Moment) -> SavedMoment {
+        match &self.kept {
+            Some(kept) => kept.moment.clone(),
+            None => self.save_moment(now),
+        }
+    }
+
     /// `building` with the shots that there are now, which do not follow any other change.
     fn with_film_now(&self, building: &Arc<Building>) -> Arc<Building> {
         let film = self.building.film();

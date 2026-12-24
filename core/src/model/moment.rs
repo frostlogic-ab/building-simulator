@@ -33,6 +33,7 @@ use super::file::{check_start, parse, write_text};
 use super::{Building, Id, OUTDOOR, Problem};
 use crate::clock::{self, steps_in};
 use crate::physics::network::BranchId;
+use crate::points::PointId;
 use crate::random::Random;
 
 /// The version of the format that this program reads and writes.
@@ -43,6 +44,11 @@ const LONGEST_RUN: std::time::Duration = std::time::Duration::from_secs(1000 * 3
 
 /// The state of one thing, by the names of its parts.
 type State = Map<String, Json>;
+
+/// The name that the state of a point has in that of its device.
+pub(crate) fn point_state(point: &Id) -> String {
+    format!("point {point}")
+}
 
 /// A saved moment, as it is in its file.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -181,6 +187,20 @@ impl SavedMoment {
             "this moment belongs to the building \"{}\", and not to \"{id}\"",
             self.building
         ))
+    }
+
+    /// Makes it one of `building`, which is a copy of the one that it belongs to.
+    pub(super) fn give_to(&mut self, building: &Building) {
+        self.building = building.id();
+    }
+
+    /// Takes the state of a point out. The point then starts as in a new building.
+    pub(super) fn forget_point(&mut self, point: &PointId) {
+        let device = &point.device;
+        let thing = self.equipment.get_mut(device);
+        if let Some(thing) = thing.or_else(|| self.rooms.get_mut(device)) {
+            thing.state.remove(&point_state(&point.point));
+        }
     }
 
     pub(crate) fn now(&self) -> clock::Moment {

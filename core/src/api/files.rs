@@ -4,13 +4,14 @@
 //! be saved. Opening is not here: another building or another moment is another run, with a
 //! `bsim-core serve` of its own.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tokio::sync::{Mutex, oneshot};
 use tokio::task::spawn_blocking;
 
 use crate::clock::{Control, Moment};
+use crate::model::template::is_free;
 use crate::model::{Problem, file};
 use crate::simulation::{Request, Simulation};
 
@@ -26,6 +27,11 @@ impl Files {
         Self {
             folder: Mutex::new(folder),
         }
+    }
+
+    /// Where it is stored now.
+    pub async fn folder(&self) -> Option<PathBuf> {
+        self.folder.lock().await.clone()
     }
 
     /// Saves the building in its folder.
@@ -64,7 +70,7 @@ async fn save_in(folder: PathBuf, control: &Control<Request>) -> Result<(), Stri
 /// Saves the state of the run in this file.
 pub async fn save_moment(path: &str, control: &Control<Request>) -> Result<(), String> {
     let path = absolute(path)?;
-    let moment = look(control, |now, simulation| simulation.save_moment(now)).await?;
+    let moment = look(control, |now, simulation| simulation.moment_to_save(now)).await?;
     write(move || {
         if let Some(folder) = path.parent() {
             // If it cannot be made, the file cannot be written, and that says why.
@@ -76,7 +82,7 @@ pub async fn save_moment(path: &str, control: &Control<Request>) -> Result<(), S
 }
 
 /// What `see` finds in the simulation between two steps.
-async fn look<T: Send + 'static>(
+pub(super) async fn look<T: Send + 'static>(
     control: &Control<Request>,
     see: impl FnOnce(Moment, &Simulation) -> T + Send + 'static,
 ) -> Result<T, String> {
@@ -96,19 +102,11 @@ async fn write(write: impl FnOnce() -> Result<(), Problem> + Send + 'static) -> 
 }
 
 /// Nobody knows from where a relative path would count.
-fn absolute(path: &str) -> Result<PathBuf, String> {
+pub(super) fn absolute(path: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
     if path.is_absolute() {
         Ok(path)
     } else {
         Err(format!("{} is not a complete path", path.display()))
-    }
-}
-
-/// Whether nothing is there that could be overwritten.
-fn is_free(folder: &Path) -> bool {
-    match folder.read_dir() {
-        Ok(mut files) => files.next().is_none(),
-        Err(_) => !folder.exists(),
     }
 }

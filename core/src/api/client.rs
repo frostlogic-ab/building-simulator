@@ -7,6 +7,7 @@
 //! simulation ever waits for a client.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,14 +22,17 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use super::files::{Files, save_moment};
 use super::protocol::{
     ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Known, Model,
-    ModelChanges, PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
+    ModelChanges, PointInfo, Program, RefrigerantCircuit, ServerMessage, State, TemplateInfo,
+    WeatherNow,
 };
 use super::recordings::{Asked, Recordings};
+use super::templates::Templates;
 use crate::clock::{Control, Moment};
 use crate::equipment::description::ProtocolName;
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
 use crate::model::moment::Difference;
+use crate::model::template::Copied;
 use crate::model::{Building, Id};
 use crate::physics::network::BranchId;
 use crate::points::{Activity, PointId, Sender, Values};
@@ -47,6 +51,9 @@ enum Answer {
     Interfaces(Vec<NetworkInterface>),
     /// What a command about recordings asked for.
     Recorded(Asked),
+    /// The templates that there are, and what is wrong with the others.
+    Templates(Vec<TemplateInfo>, Vec<String>),
+    Copied(Copied),
 }
 
 /// Serves a client until it leaves or the clock ends.
@@ -55,6 +62,7 @@ pub async fn serve(
     control: Control<Request>,
     network: AddressBook,
     files: Arc<Files>,
+    templates: Arc<Templates>,
     recordings: Arc<Recordings>,
 ) -> Result<(), Error> {
     let mut follower = Follower::new(control.clone(), network.clone(), Arc::clone(&recordings));
@@ -90,7 +98,8 @@ pub async fn serve(
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
                     Ok(message) => {
-                        carry_out(message.command, &control, &network, &files, &recordings).await
+                        let stored = (&*files, &templates, &recordings);
+                        carry_out(message.command, &control, &network, stored).await
                     }
                     Err(error) => Err(error.to_string()),
                 };
@@ -101,6 +110,16 @@ pub async fn serve(
                         ServerMessage::NetworkInterfaces { id, interfaces }
                     }
                     Ok(Answer::Recorded(asked)) => asked.into_message(id),
+                    Ok(Answer::Templates(templates, problems)) => ServerMessage::Templates {
+                        id,
+                        templates,
+                        problems,
+                    },
+                    Ok(Answer::Copied(Copied { folder, moment })) => {
+                        let text = |it: PathBuf| it.to_string_lossy().into_owned();
+                        let (folder, moment) = (text(folder), moment.map(text));
+                        ServerMessage::TemplateCopied { id, folder, moment }
+                    }
                     Err(reason) => ServerMessage::Refused { id, reason },
                 };
                 send(&mut socket, &answer).await?;
@@ -121,8 +140,7 @@ async fn carry_out(
     command: Command,
     control: &Control<Request>,
     network: &AddressBook,
-    files: &Files,
-    recordings: &Arc<Recordings>,
+    (files, templates, recordings): (&Files, &Arc<Templates>, &Arc<Recordings>),
 ) -> Result<Answer, String> {
     let command = match command {
         Command::SetMode { mode } => {
@@ -218,6 +236,24 @@ async fn carry_out(
         }
         Command::SaveMoment { file } => {
             save_moment(&file, control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::ListTemplates => {
+            let (found, problems) = templates.list().await?;
+            return Ok(Answer::Templates(found, problems));
+        }
+        Command::CopyTemplate {
+            template,
+            folder,
+            options,
+        } => {
+            let copied = templates.copy(template, &folder, options, control).await?;
+            return Ok(Answer::Copied(copied));
+        }
+        Command::SaveAsTemplate { name } => {
+            templates
+                .save_as(name, files.folder().await, control)
+                .await?;
             return Ok(Answer::Done);
         }
         Command::WaitForProgram { equipment } => {

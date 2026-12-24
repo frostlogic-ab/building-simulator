@@ -91,6 +91,18 @@ impl TryFrom<HoursInFile> for Hours {
     }
 }
 
+impl Hours {
+    /// Whether they begin and end within `other`.
+    pub(super) fn are_within(&self, other: &Self) -> bool {
+        self.start >= other.start && self.end <= other.end
+    }
+
+    /// The start and the end, as in a file.
+    pub(super) fn as_texts(&self) -> (String, String) {
+        (self.start.into(), self.end.into())
+    }
+}
+
 impl From<Hours> for HoursInFile {
     fn from(Hours { start, end }: Hours) -> Self {
         Self { start, end }
