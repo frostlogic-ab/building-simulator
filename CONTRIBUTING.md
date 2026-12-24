@@ -173,6 +173,7 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
+- **[docs/connect.md](docs/connect.md) is for those who connect a program.** `e2e/network.spec.ts` runs its example, so it needs Python 3 but no packages.
 - **Listen on 127.0.0.1 only.** These protocols take commands from anyone who reaches them.
 
 ### The equipment link
@@ -290,6 +291,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The screens show what the BMS knows, never the truth.** They read `BmsFeed` in `src/renderer/ui/bms/feed.ts` and nothing else. The linter refuses an import of the state of the core in that folder, and `tests/unit/bms.test.ts` follows the imports of the imports.
 - **`known` stays when the BMS stops,** and so do the trends that were read, in `feed.trend`. Mark them as old wherever they are shown: `status` is then not `running`.
 - **A change of the schedule is written to `control.json`** in `buildings/one-room/bms`, also under `npm run dev`. Do not commit it by accident.
+- **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
 - **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. The end-to-end tests therefore change nothing in the repository.
 
@@ -327,6 +329,7 @@ A click in the picture, on a tag or in the list on the left only sets `selected`
 - **It is built from the point list of the equipment,** so a new type needs no code here. `points.ts` finds the setpoint of a sensor by its name: `supply-air-setpoint` belongs to `supply-air`.
 - **"Off by schedule" means that the BMS wrote Off last,** as the activity list has it. When anyone else did, it is "Off".
 - **"How it works" has a text for each kind of part,** in `how.ts`. Add one there with a new kind of part. Without the equipment.json, the points take the place of the parts.
+- **The Network tab shows what a program reads in each register,** which is never a true value. The core writes the files of the export, with the same code as `bsim-core addresses`.
 - **A chart has its past from the moment it is opened,** because `trends.ts` remembers what all charts show. `ui/chart.ts` draws it.
 
 ### How the building is drawn

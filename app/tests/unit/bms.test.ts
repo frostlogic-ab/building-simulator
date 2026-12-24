@@ -349,6 +349,8 @@ describe('the traffic', () => {
       answer: 'no answer: no contact',
       hasFailed: true,
     })
+    const late = { ...failed, problem: 'no answer within 1 s' }
+    expect(requestInWords(late, project).answer).toBe('no answer within 1 s')
     expect(requestInWords({ ...failed, answered: true }, project).answer).toBe(
       'refused: no contact',
     )

@@ -35,10 +35,14 @@ export function requestInWords(request: Request, project: Project): RequestInWor
     time: formatClock(request.time_ms, project.time_zone),
     device: nameOf(request.device),
     request: asked,
-    answer:
-      problem === undefined ? `→ ${outcome}` : `${answered ? 'refused' : 'no answer'}: ${problem}`,
+    answer: problem === undefined ? `→ ${outcome}` : failure(answered, problem),
     hasFailed: problem !== undefined,
   }
+}
+
+function failure(answered: boolean, problem: string): string {
+  if (answered) return `refused: ${problem}`
+  return problem.startsWith('no answer') ? problem : `no answer: ${problem}`
 }
 
 function listed(values: readonly string[]): string {
