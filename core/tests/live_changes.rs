@@ -12,6 +12,7 @@ use bsim_core::equipment::library;
 use bsim_core::model::commands::{BuildingChange, Edit};
 use bsim_core::model::connection::{Connection, End, Medium};
 use bsim_core::model::equipment::Equipment;
+use bsim_core::model::room::Position;
 use bsim_core::model::values::{Quantity, Value, Values as Sizes};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{
@@ -83,6 +84,16 @@ fn add(equipment: Equipment) -> Command {
 fn remove(equipment: &str) -> Command {
     Command::Edit(Edit::Remove {
         equipment: id(equipment),
+    })
+}
+
+/// Puts `heater-1` with its middle at `x` and `y`, on the floor of the room.
+fn move_heater(x_m: f64, y_m: f64, rotation_deg: f64) -> Command {
+    Command::Edit(Edit::Move {
+        equipment: id("heater-1"),
+        room: Some(id("room-1")),
+        position: Position { x_m, y_m, z_m: 0.0 },
+        rotation_deg,
     })
 }
 
@@ -482,6 +493,75 @@ fn a_heater_comes_and_goes_with_its_points() {
     };
     let removed = BuildingChange::Removed { equipment: id };
     assert_eq!(run.building_changes(), [(added, false), (removed, false)]);
+}
+
+#[test]
+fn moving_a_heater_changes_only_where_it_stands() {
+    let mut run = Run::after(HOUR);
+    run.change([add(heater())]);
+    let mut without = Run::after(HOUR);
+    without.change([add(heater())]);
+    let before = run.building().clone();
+
+    run.change([move_heater(3.0, 7.0, 180.0)]);
+    without.run(STEP);
+    let moved = run.building().equipment().last().expect("the heater");
+    assert_eq!((moved.position.x_m, moved.position.y_m), (3.0, 7.0));
+    assert_eq!(moved.rotation_deg, 180.0);
+    assert_eq!(run.all_values(), without.all_values());
+    // To where it stands already
+    run.change([move_heater(3.0, 7.0, 180.0)]);
+    run.change([Command::Undo]);
+    assert_eq!(*run.building(), before);
+
+    let equipment = id("heater-1");
+    let moved = BuildingChange::Moved { equipment };
+    assert_eq!(
+        run.building_changes()[1..],
+        [(moved.clone(), false), (moved, true)]
+    );
+}
+
+/// The room is 12.5 by 8 m, and 3 m high. The heater is 0.95 m wide, 0.34 m deep and
+/// 0.71 m high.
+#[test]
+fn equipment_is_only_placed_where_all_of_it_is_in_the_room() {
+    let heater_at = |x_m, y_m, z_m, rotation_deg| {
+        let mut heater = heater();
+        heater.position = Position { x_m, y_m, z_m };
+        heater.rotation_deg = rotation_deg;
+        add(heater)
+    };
+    let outside = "position: this is outside the room \"Open office\"";
+    let in_wall = "position: here it would stand in a wall";
+    let mut run = Run::after(MINUTE);
+    for (x, y, z, turned, reason) in [
+        (-0.1, 4.0, 0.0, 0.0, outside),
+        (6.0, 8.2, 0.0, 0.0, outside),
+        (6.0, 30.0, 0.0, 0.0, outside),
+        (6.0, 4.0, -0.5, 0.0, outside),
+        (6.0, 4.0, 3.5, 0.0, outside),
+        (0.47, 4.0, 0.0, 0.0, in_wall),
+        (12.03, 4.0, 0.0, 180.0, in_wall),
+        (6.0, 0.16, 0.0, 0.0, in_wall),
+        (6.0, 7.84, 0.0, 0.0, in_wall),
+        (0.16, 4.0, 0.0, 90.0, in_wall),
+        (0.3, 0.3, 0.0, 45.0, in_wall),
+        (
+            6.0,
+            4.0,
+            2.5,
+            0.0,
+            "position: here it would reach into the ceiling",
+        ),
+    ] {
+        run.assert_refused(heater_at(x, y, z, turned), reason);
+    }
+    // Right against the walls it fits.
+    run.change([heater_at(0.475, 0.17, 0.0, 0.0)]);
+    run.change([move_heater(0.17, 4.0, 90.0)]);
+    run.assert_refused(move_heater(0.17, 4.0, 0.0), in_wall);
+    run.assert_refused(move_heater(-3.0, 4.0, 0.0), outside);
 }
 
 #[test]

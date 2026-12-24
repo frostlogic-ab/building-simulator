@@ -34,7 +34,7 @@ export const fanSpeedHint = (): Hint => ({
 })
 
 export const setpointHint = (sensor: string): Hint => ({
-  text: `Watch the ${sensor} move towards it. The BMS can change this setpoint again.`,
+  text: `Watch the ${sensor} move towards it. Others on the network can change this setpoint again.`,
 })
 
 export const fanSizeHint = (isLarger: boolean): Hint => ({
@@ -43,6 +43,10 @@ export const fanSizeHint = (isLarger: boolean): Hint => ({
 
 export const coilSizeHint = (isLarger: boolean): Hint => ({
   text: `A ${isLarger ? 'larger' : 'smaller'} coil gives ${isLarger ? 'more' : 'less'} heat from the same water. Watch the heating valve.`,
+})
+
+export const heaterSizeHint = (isLarger: boolean): Hint => ({
+  text: `A ${isLarger ? 'larger' : 'smaller'} heater warms the room ${isLarger ? 'faster' : 'more slowly'} while its thermostat is on.`,
 })
 
 export const outdoorHint = (isColder: boolean): Hint => ({

@@ -6,6 +6,7 @@ use std::mem;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
+use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{Controllers, Plant, Program, RoomState, people_in};
@@ -37,6 +38,8 @@ pub struct Simulation {
     controllers: Controllers,
     /// How to take back each change that you made, the oldest first.
     undo: Vec<Undo>,
+    /// Wakes those who follow the building when it is another one.
+    replaced: watch::Sender<()>,
 }
 
 /// How to take back a change.
@@ -177,12 +180,19 @@ impl Simulation {
             plant,
             controllers,
             undo: Vec::new(),
+            replaced: watch::Sender::new(()),
         };
         Clock::new(simulation, start, seed)
     }
 
     pub fn building(&self) -> &Arc<Building> {
         &self.building
+    }
+
+    /// Tells each time that [`Self::building`] is another one from now on. It says only
+    /// that. Look at the simulation to see what is new.
+    pub fn when_replaced(&self) -> watch::Receiver<()> {
+        self.replaced.subscribe()
     }
 
     pub fn points(&self) -> &Points {
@@ -536,6 +546,7 @@ impl Simulation {
             self.controllers = mem::take(&mut self.controllers).rebuilt(&building);
         }
         self.building = building;
+        self.replaced.send_replace(());
     }
 }
 

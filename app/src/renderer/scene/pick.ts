@@ -105,6 +105,8 @@ export interface Choices {
   targets(): readonly Target[]
   selected(): Selection | null
   choose(selection: Selection | null): void
+  /** Whether the pointer is for something else now. */
+  isOff(): boolean
 }
 
 /**
@@ -152,7 +154,7 @@ export class Picker {
       this.hover(null)
     })
     canvas.addEventListener('click', ({ offsetX: x, offsetY: y }) => {
-      if (this.hasMoved) return
+      if (this.hasMoved || choices.isOff()) return
       const target = this.at({ x, y })
       choices.choose(target && { kind: target.kind, id: target.id })
     })
@@ -169,7 +171,7 @@ export class Picker {
     // Not only when the pointer moves, because the camera can move under it.
     if (this.pointer && !this.pressed && this.waited > INTERVAL) {
       this.waited = 0
-      this.hover(this.at(this.pointer))
+      this.hover(this.choices.isOff() ? null : this.at(this.pointer))
     }
     const targets = this.choices.targets()
     const chosen = this.choices.selected()

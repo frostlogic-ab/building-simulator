@@ -17,7 +17,7 @@ use crate::link::{self, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
-use crate::model::room::Room;
+use crate::model::room::{Position, Room};
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
 use crate::model::{Building, Id};
@@ -108,6 +108,18 @@ pub enum Command {
     Add {
         equipment: Box<Equipment>,
         connections: Vec<Connection>,
+    },
+    /// Puts equipment in another place. It keeps its connections and its state. Like
+    /// equipment that is added, it is refused where it would stand in a wall or outside
+    /// its room.
+    Move {
+        equipment: Id,
+        /// The id of the room it then stands in. Without one it stands outside the
+        /// modelled rooms.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        room: Option<Id>,
+        position: Position,
+        rotation_deg: f64,
     },
     /// Takes equipment away, together with its connections.
     Remove {
@@ -203,12 +215,13 @@ pub struct Model {
     pub equipment: Vec<Equipment>,
     pub connections: Vec<Connection>,
     pub points: Vec<PointInfo>,
-    /// Where each device is on the network. It never changes in a run.
+    /// Where each device is on the network. One that is added keeps its address for the
+    /// rest of the run.
     pub network: Vec<AddressList>,
 }
 
 /// The parts of the model that changed. Each one replaces the same part of the
-/// model that was sent before. Name, description, start and network never change in a run.
+/// model that was sent before. Name, description and start never change in a run.
 #[derive(Clone, Debug, Default, JsonSchema, PartialEq, Serialize)]
 pub struct ModelChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -225,6 +238,8 @@ pub struct ModelChanges {
     pub connections: Option<Vec<Connection>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<PointInfo>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network: Option<Vec<AddressList>>,
 }
 
 /// Real weather for every hour of a year, in one place.
@@ -607,6 +622,7 @@ impl Model {
             equipment: changed(&self.equipment, &old.equipment),
             connections: changed(&self.connections, &old.connections),
             points: changed(&self.points, &old.points),
+            network: changed(&self.network, &old.network),
         }
     }
 }

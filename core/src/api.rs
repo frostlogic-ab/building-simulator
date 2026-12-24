@@ -11,7 +11,6 @@ pub mod protocol;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
 
 use bsim_local_api::accept;
 use schemars::generate::SchemaSettings;
@@ -21,7 +20,7 @@ use tokio::runtime::{self, Runtime};
 pub use bsim_local_api::Key;
 
 use crate::clock::Control;
-use crate::protocols::AddressList;
+use crate::protocols::AddressBook;
 use crate::simulation::Request;
 use protocol::{ClientMessage, ServerMessage};
 
@@ -61,7 +60,7 @@ impl Server {
     pub fn start(
         control: Control<Request>,
         key: Key,
-        network: Vec<AddressList>,
+        network: impl Into<AddressBook>,
     ) -> io::Result<Self> {
         // One thread is plenty: it only passes on messages, and is not the one
         // that simulates.
@@ -73,8 +72,8 @@ impl Server {
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
         let listener = runtime.block_on(TcpListener::bind(address))?;
         let port = listener.local_addr()?.port();
-        let network: Arc<[AddressList]> = network.into();
-        let serve = move |socket| client::serve(socket, control.clone(), Arc::clone(&network));
+        let network = network.into();
+        let serve = move |socket| client::serve(socket, control.clone(), network.clone());
         runtime.spawn(accept(listener, key, SUBPROTOCOL, serve));
         Ok(Self {
             port,

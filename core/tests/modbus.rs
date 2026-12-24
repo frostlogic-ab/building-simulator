@@ -4,19 +4,20 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{self, Child, Output, Stdio};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use bsim_core::clock::{Clock, Control, Mode, Speed, steps_in};
 use bsim_core::equipment::{Library, library};
+use bsim_core::model::commands::Edit;
 use bsim_core::model::file;
 use bsim_core::model::values::Value;
 use bsim_core::points::{Activity, Change, PointId, Points, Sender, Values, What};
 use bsim_core::protocols::modbus::Modbus;
 use bsim_core::protocols::{Servers, Table};
-use bsim_core::simulation::{Request, Simulation};
+use bsim_core::simulation::{Command, Request, Simulation};
 use serde_json::{Value as Json, json};
 use tokio_modbus::ExceptionCode;
 use tokio_modbus::client::sync::{Context, Reader, Writer, tcp};
@@ -471,7 +472,7 @@ struct Serve(Child);
 
 impl Serve {
     fn start(modbus_port: u16) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+        let mut child = process::Command::new(env!("CARGO_BIN_EXE_bsim-core"))
             .arg("serve")
             .arg(one_room())
             .args(["--modbus-port", &modbus_port.to_string()])
@@ -545,6 +546,106 @@ fn other_addresses() -> Vec<IpAddr> {
     others
 }
 
+/// A port with free ones after it. It is below those that the system gives to anyone who
+/// asks, so that no other test gets them.
+fn free_ports(count: u16) -> u16 {
+    (0..100)
+        .map(|i| 30_000 + (process::id() % 100) as u16 * 20 + i * 20)
+        .find(|&first| {
+            let mut ports = first..first + count;
+            ports.all(|port| TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok())
+        })
+        .expect("free ports")
+}
+
+#[test]
+#[expect(clippy::disallowed_methods, reason = "the servers run in real time")]
+fn a_device_that_is_added_gets_the_next_free_port_and_keeps_it() {
+    let first = free_ports(6);
+    let mut clock = start(&library());
+    let control = clock.control();
+    control.set_mode(Mode::Paused);
+    let servers = Servers::start(&[&Modbus::new(first)], clock.simulated(), control.clone());
+    let servers = servers.expect("the servers should start");
+    let book = servers.address_book();
+    // Another program has the one after the two devices.
+    let other = TcpListener::bind((Ipv4Addr::LOCALHOST, first + 2)).expect("a free port");
+    let running = thread::spawn(move || clock.run());
+
+    let change = |command: Command| {
+        let (answer, answered) = mpsc::channel();
+        let answer = Box::new(move |outcome| answer.send(outcome).expect("a listener"));
+        control.send(Request::Change(command, answer));
+        assert_eq!(answered.recv_timeout(PATIENCE), Ok(Ok(())));
+    };
+    let heater = |id: &str, x: f64| {
+        let equipment = json!({
+            "id": id,
+            "name": "Heater",
+            "type": "electric-heater",
+            "room": "room-1",
+            "position": { "x_m": x, "y_m": 4, "z_m": 0 },
+        });
+        Command::Edit(Edit::Add {
+            equipment: serde_json::from_value(equipment).expect("equipment"),
+            connections: vec![],
+        })
+    };
+    let remove = |id: &str| {
+        let equipment = id.to_owned().try_into().expect("an id");
+        Command::Edit(Edit::Remove { equipment })
+    };
+    // It takes a moment, because the clock does not wait for it.
+    let assert_ports = |expected: &[(&str, u16)]| {
+        let end = Instant::now() + PATIENCE;
+        loop {
+            let lists = book.now();
+            let ports: Vec<_> = lists
+                .iter()
+                .map(|it| (it.device.as_str(), it.port))
+                .collect();
+            if ports == expected {
+                return;
+            }
+            assert!(Instant::now() < end, "{ports:?}, not {expected:?}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let (unit, room_unit) = (("ahu-1", first), ("room-unit-1", first + 1));
+    let (one, two) = (("heater-1", first + 3), ("heater-2", first + 4));
+    let address = |port| SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    assert_ports(&[unit, room_unit]);
+
+    change(heater("heater-1", 6.0));
+    assert_ports(&[unit, room_unit, one]);
+    let mut connected = client(address(first + 3));
+    // Its power, and its switch and setpoint.
+    let power = connected.read_input_registers(0, 1);
+    assert!(matches!(power, Ok(Ok(_))), "{power:?}");
+    let asked = connected.read_holding_registers(0, 2);
+    assert_eq!(asked.expect("an answer"), Ok(vec![1, 210]));
+
+    // Nobody answers for one that is gone, and nobody else gets its port.
+    change(remove("heater-1"));
+    assert_ports(&[unit, room_unit]);
+    assert!(connected.read_input_registers(0, 1).is_err());
+    let asked = client(address(first + 3)).read_input_registers(0, 1);
+    assert!(asked.is_err(), "{asked:?}");
+    change(heater("heater-2", 3.0));
+    assert_ports(&[unit, room_unit, two]);
+
+    // Back again, first without the other one.
+    change(Command::Undo);
+    change(Command::Undo);
+    assert_ports(&[unit, room_unit, one]);
+    let asked = client(address(first + 3)).read_holding_registers(0, 2);
+    assert_eq!(asked.expect("an answer"), Ok(vec![1, 210]));
+
+    drop(other);
+    control.stop();
+    running.join().expect("the clock should end");
+}
+
 #[test]
 fn a_busy_port_gives_a_clear_message() {
     let busy = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port");
@@ -561,7 +662,7 @@ fn a_busy_port_gives_a_clear_message() {
 }
 
 fn addresses(arguments: &[&str]) -> Output {
-    let output = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+    let output = process::Command::new(env!("CARGO_BIN_EXE_bsim-core"))
         .arg("addresses")
         .arg(one_room())
         .args(arguments)

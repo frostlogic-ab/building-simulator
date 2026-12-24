@@ -292,6 +292,46 @@ fn check_equipment(building: &Building, library: &Library, problems: &mut Vec<Pr
     }
 }
 
+/// Whether the equipment with this `index` fits in its room where it stands: all of it
+/// must be between the walls, and between the floor and the ceiling. There is nothing to
+/// check for equipment that stands in no room.
+pub(super) fn check_place(building: &Building, index: usize) -> Option<Problem> {
+    let equipment = &building.equipment[index];
+    let id = equipment.room.as_ref()?;
+    let room = building.rooms.iter().find(|it| it.id == *id)?;
+    let (at, corner) = (equipment.position, room.position);
+    let inside = [
+        (at.x_m - corner.x_m, room.size.width_m),
+        (at.y_m - corner.y_m, room.size.depth_m),
+        (at.z_m - corner.z_m, room.size.height_m),
+    ];
+    let problem = |text: String| {
+        let field = format!("equipment[{index}].position");
+        Some(Problem::new(EQUIPMENT, field, text))
+    };
+    let is_within = |(at, length)| (-TOLERANCE_M..=length + TOLERANCE_M).contains(&at);
+    if !inside.into_iter().all(is_within) {
+        return problem(format!("this is outside the room \"{}\"", room.name));
+    }
+
+    // How far it reaches from its middle, towards the east and towards the north.
+    let size = building.type_of(equipment).look.size;
+    let (sin, cos) = equipment.rotation_deg.to_radians().sin_cos();
+    let (sin, cos) = (sin.abs(), cos.abs());
+    let east = (size.width_m * cos + size.depth_m * sin) / 2.0;
+    let north = (size.width_m * sin + size.depth_m * cos) / 2.0;
+    for ((at, length), reach) in inside.into_iter().zip([east, north]) {
+        if at < reach - TOLERANCE_M || at > length - reach + TOLERANCE_M {
+            return problem("here it would stand in a wall".to_owned());
+        }
+    }
+    let (from_floor, height) = inside[2];
+    if from_floor + size.height_m > height + TOLERANCE_M {
+        return problem("here it would reach into the ceiling".to_owned());
+    }
+    None
+}
+
 fn check_connections(building: &Building, library: &Library, problems: &mut Vec<Problem>) {
     // The ports at each place, or `None` when they are unknown because the
     // equipment type is. That is already reported.

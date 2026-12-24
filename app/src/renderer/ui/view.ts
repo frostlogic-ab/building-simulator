@@ -9,11 +9,20 @@ export interface Selection {
 export const isSame = (a: Selection | null | undefined, b: Selection | null | undefined): boolean =>
   a?.kind === b?.kind && a?.id === b?.id
 
+/** Equipment that the user is about to put somewhere. */
+export interface Placing {
+  /** Its type in the library. */
+  readonly type: string
+  /** The id of the piece that is moved. A new one has none yet. */
+  readonly moving?: string
+}
+
 /** What the user has chosen to look at. The building itself knows nothing of it. */
 export class View {
   #system: SystemId = 'all'
   #screen: 'building' | 'bms' = 'building'
   #selected: Selection | null = null
+  #placing: Placing | null = null
   readonly #listeners = new Set<() => void>()
 
   /** The system that is highlighted in the building. */
@@ -23,9 +32,10 @@ export class View {
 
   /** A system goes through the whole building, so nothing is selected any more. */
   set system(system: SystemId) {
-    if (system === this.#system && !this.#selected) return
+    if (system === this.#system && !this.#selected && !this.#placing) return
     this.#system = system
     this.#selected = null
+    this.#placing = null
     this.#tell()
   }
 
@@ -36,7 +46,7 @@ export class View {
   set screen(screen: 'building' | 'bms') {
     if (screen === this.#screen) return
     this.#screen = screen
-    if (screen === 'bms') this.#selected = null
+    if (screen === 'bms') this.#selected = this.#placing = null
     this.#tell()
   }
 
@@ -48,7 +58,27 @@ export class View {
   set selected(selected: Selection | null) {
     if (isSame(selected, this.#selected)) return
     this.#selected = selected
-    if (selected) this.#screen = 'building'
+    if (selected) {
+      this.#screen = 'building'
+      this.#placing = null
+    }
+    this.#tell()
+  }
+
+  /** What follows the pointer until the user has chosen its place. `null` most of the time. */
+  get placing(): Placing | null {
+    return this.#placing
+  }
+
+  /** The whole building is then shown. Whatever else the user looks at ends it. */
+  set placing(placing: Placing | null) {
+    if (placing === this.#placing) return
+    this.#placing = placing
+    if (placing) {
+      this.#system = 'all'
+      this.#screen = 'building'
+      this.#selected = null
+    }
     this.#tell()
   }
 
