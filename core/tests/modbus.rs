@@ -50,7 +50,11 @@ const UNIT_HOLDING: [(&str, f64); 4] = [
     ("fan-speed-setpoint", 10.0),
     ("alarm-acknowledge", 1.0),
 ];
-const ROOM_INPUT: [(&str, f64); 2] = [("room-temperature", 10.0), ("radiator-valve", 10.0)];
+const ROOM_INPUT: [(&str, f64); 3] = [
+    ("room-temperature", 10.0),
+    ("radiator-valve", 10.0),
+    ("co2", 1.0),
+];
 const ROOM_HOLDING: [(&str, f64); 1] = [("setpoint", 10.0)];
 
 /// The address of the setpoint for the supply air.
@@ -334,7 +338,8 @@ fn a_client_gets_what_is_measured_and_never_what_is_true() {
     for equipment in library.values_mut() {
         let equipment = Arc::make_mut(equipment);
         for sensor in &mut equipment.sensors {
-            sensor.accuracy.offset = OFFSET;
+            // More than the last digit that it shows.
+            sensor.accuracy.offset = OFFSET.min(-2.0 * sensor.accuracy.rounding);
         }
         for actuator in &mut equipment.actuators {
             use bsim_core::equipment::description::MovedBy;
@@ -368,7 +373,7 @@ fn a_client_gets_what_is_measured_and_never_what_is_true() {
             }
         }
         // All but the four that the unit reports itself.
-        let expected = if device == "ahu-1" { 11 } else { 1 };
+        let expected = if device == "ahu-1" { 11 } else { 2 };
         assert_eq!(with_a_true_value, expected);
     }
 }
@@ -578,7 +583,7 @@ fn addresses_lists_every_point_as_csv_and_json() {
     let last = "room-unit-1,Room unit,modbus-tcp,127.0.0.1,5022,setpoint,read-write,\
                 holding,40001,0,int16,number,0.1,°C,5,35";
     assert_eq!(lines.next_back(), Some(last));
-    assert_eq!(csv.lines().count(), 1 + 22);
+    assert_eq!(csv.lines().count(), 1 + 23);
 
     let lists: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
@@ -619,7 +624,7 @@ fn addresses_writes_a_csv_and_a_json_file_for_each_device() {
 
     let all: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
-    for (i, device, rows) in [(0, "ahu-1", 19), (1, "room-unit-1", 3)] {
+    for (i, device, rows) in [(0, "ahu-1", 19), (1, "room-unit-1", 4)] {
         let read = |ending| fs::read_to_string(out.join(format!("{device}.{ending}")));
         let csv = read("csv").expect("a CSV file");
         assert_eq!(csv.lines().count(), 1 + rows);

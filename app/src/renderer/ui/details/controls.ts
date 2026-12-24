@@ -11,6 +11,7 @@ import {
   heatingHint,
   type Hint,
   outdoorHint,
+  peopleHint,
   setpointHint,
   ventilationHint,
   wheelHint,
@@ -66,6 +67,9 @@ const HEAT_SOURCES = ['heat-source', 'district-heating']
 const OUTDOORS = { min: -25, max: 30 }
 const OUTDOOR: PointId = 'outdoor/temperature'
 
+/** The m² for each person in a full meeting room. */
+const AREA_PER_SEAT = 2
+
 /** How much larger or smaller a part can be made, in percent. */
 const SIZES: Record<string, { min: number; max: number; hint: (isLarger: boolean) => Hint }> = {
   'Fan size': { min: 50, max: 180, hint: fanSizeHint },
@@ -90,13 +94,39 @@ export function equipmentControls(building: Building, id: string): Control[] {
   ]
 }
 
-/** What can be changed in a room: the temperature that its devices are asked to hold. */
+/** What can be changed in a room: the temperature that its devices are asked to hold, and people. */
 export function roomControls(building: Building, room: string): Control[] {
   const devices = building.model.equipment.filter((it) => it.room === room)
-  return devices.flatMap(({ id }) => {
+  const setpoints = devices.flatMap(({ id }) => {
     const points = pointsOf(building, id)
     return setpointsOf(points.filter(({ name }) => /^(room-temperature|setpoint)$/.test(name)))
   })
+  return [...setpoints, ...people(building, room)]
+}
+
+/** How many people work in a room. The core allows more than there are desks for. */
+function people(building: Building, id: string): Slider[] {
+  const room = building.model.rooms.find((it) => it.id === id)
+  const point = pointsOf(building, id).find(({ name }) => name === 'people')
+  const value = point?.values.true_value
+  if (!room || !point?.range || typeof value !== 'number') return []
+  const { range } = point
+  const seats = Math.ceil((room.size.width_m * room.size.depth_m) / AREA_PER_SEAT)
+  return [
+    {
+      kind: 'slider',
+      id: point.id,
+      name: 'People',
+      value,
+      min: range.min,
+      max: Math.min(range.max, Math.max(seats, Math.ceil(value))),
+      step: 1,
+      format: (it) => formatValue(it, range),
+      command: (it) => ({ type: 'change-physically', point: point.id, value: it }),
+      hint: (it) => peopleHint(it > value, room.in_use != null),
+      points: [point.id],
+    },
+  ]
 }
 
 /** What can be switched off in the whole building. */

@@ -441,7 +441,7 @@
       ]
     },
     "TimeOfDay": {
-      "description": "In minutes after midnight.",
+      "description": "What a clock on the wall shows, from `00:00` to `24:00`.",
       "type": "string"
     }
   }

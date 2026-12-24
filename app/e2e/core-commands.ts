@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { Command } from '../src/shared/api'
+import type { Command, PointId, PointValues } from '../src/shared/api'
 
 /**
  * Sends commands to the core of the app in `page`, one after the other, as another program that is
@@ -24,5 +24,23 @@ export async function sendToCore(page: Page, ...commands: Command[]): Promise<vo
       })
     })
     socket.close()
+  })()`)
+}
+
+/** The values of a point in the core of the app in `page`, asked for past the app itself. */
+export function readFromCore(page: Page, point: PointId): Promise<PointValues | undefined> {
+  return page.evaluate<PointValues | undefined>(`(async () => {
+    const { port, key } = await window.buildingSimulator.startCore()
+    const socket = new WebSocket('ws://127.0.0.1:' + port, ['building-simulator', key])
+    // The first state that the core sends has every point.
+    const state = await new Promise((resolve, reject) => {
+      socket.addEventListener('close', () => reject(new Error('The core has gone')))
+      socket.addEventListener('message', ({ data }) => {
+        const message = JSON.parse(data)
+        if (message.type === 'state') resolve(message)
+      })
+    })
+    socket.close()
+    return state.points[${JSON.stringify(point)}]
   })()`)
 }

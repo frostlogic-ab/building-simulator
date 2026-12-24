@@ -86,8 +86,8 @@ impl Orbit {
         let t = centuries;
         let sin = |degrees: f64| degrees.to_radians().sin();
         let cos = |degrees: f64| degrees.to_radians().cos();
-        let mean_longitude = 280.46646 + t * (36_000.76983 + t * 0.000_303_2);
-        let anomaly = 357.52911 + t * (35_999.05029 - t * 0.000_153_7);
+        let mean_longitude = 280.46646 + t * (36_000.769_83 + t * 0.000_303_2);
+        let anomaly = 357.52911 + t * (35_999.050_29 - t * 0.000_153_7);
         let eccentricity = 0.016_708_634 - t * 0.000_042_037;
         let center = (1.914_602 - t * 0.004_817) * sin(anomaly)
             + 0.019_993 * sin(2.0 * anomaly)

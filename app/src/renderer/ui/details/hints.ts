@@ -49,6 +49,16 @@ export const outdoorHint = (isColder: boolean): Hint => ({
   text: `It is ${isColder ? 'colder' : 'milder'} outdoors. The building now needs ${isColder ? 'more' : 'less'} heat.`,
 })
 
+/** `hasHours` is for a room that is empty outside the hours in which it is used. */
+export const peopleHint = (isMore: boolean, hasHours: boolean): Hint => ({
+  text:
+    (isMore
+      ? 'More people give more heat and more CO₂. Watch both rise in the room.'
+      : 'Fewer people give less heat and less CO₂. Watch both fall in the room.') +
+    (hasHours ? ' They are there only in the hours when the room is used.' : ''),
+  watch: HOURS,
+})
+
 export const acknowledgeHint = (): Hint => ({
   text: 'Acknowledged. The unit starts again when the water in the coil is warm, so the heating must be open.',
 })

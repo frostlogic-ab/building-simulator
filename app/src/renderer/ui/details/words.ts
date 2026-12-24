@@ -5,11 +5,21 @@ import { formatNumber } from '../format'
 export const NOTHING = '–'
 
 /** Units that need other decimals than the range of the point gives. */
-const DECIMALS: Partial<Record<string, number>> = { '°C': 1, '%': 0, kW: 1, MWh: 2 }
+const DECIMALS: Partial<Record<string, number>> = {
+  '°C': 1,
+  '%': 0,
+  kW: 1,
+  MWh: 2,
+  people: 0,
+  ppm: 0,
+}
+
+/** `room-co2` is room CO₂. */
+export const spaced = (id: string): string => id.replaceAll('-', ' ').replace(/\bco2\b/, 'CO₂')
 
 /** `heating-valve` is Heating valve. */
 export function words(id: string): string {
-  const text = id.replaceAll('-', ' ')
+  const text = spaced(id)
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
@@ -37,5 +47,7 @@ export function formatValue(
 ): string {
   if (value === undefined) return NOTHING
   if (typeof value === 'boolean') return switchWords[value ? 1 : 0]
-  return `${formatNumber(value, decimalsOf(range))} ${range?.unit ?? ''}`.trimEnd()
+  const number = formatNumber(value, decimalsOf(range))
+  const unit = range?.unit === 'people' && number === '1' ? 'person' : (range?.unit ?? '')
+  return `${number} ${unit}`.trimEnd()
 }

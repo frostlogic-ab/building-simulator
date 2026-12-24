@@ -5,7 +5,7 @@ import { roomTemperature } from '../systems'
 import { headline } from './equipment'
 import { changeOfGroup, type OneChange } from './groups'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
-import { codeOf, formatValue, nameIn, words } from './words'
+import { codeOf, formatValue, nameIn, spaced, words } from './words'
 
 const CELSIUS: Range = { unit: '°C', min: -50, max: 50 }
 
@@ -53,11 +53,13 @@ function airValues(devices: readonly Point[][]): Named[] {
     const sensor = points.find(({ name }) => name === 'room-temperature')
     if (!sensor) continue
     const setpoint = setpointsBySensor(points).get(sensor.id)
+    const co2 = points.find(({ name }) => name === 'co2')
     return [
       { name: 'Measured', value: formatValue(reported(sensor), sensor.range) },
       ...(setpoint
         ? [{ name: 'Setpoint', value: formatValue(setpoint.values.commanded, setpoint.range) }]
         : []),
+      ...(co2 ? [{ name: 'CO₂', value: formatValue(reported(co2), co2.range) }] : []),
     ]
   }
   return []
@@ -164,7 +166,10 @@ export function changesFrom(building: Building, first: number, count = Infinity)
         const range = model.points.find(({ id }) => id === point)?.range
         const values = `${formatValue(old, range)} → ${formatValue(now, range)}`
         const change = [values, HOW[entry.change]].filter(Boolean).join(', ')
-        return { what: nameOf(point.slice(0, point.indexOf('/')), nameIn(point)), change }
+        const place = point.slice(0, point.indexOf('/'))
+        const room = model.rooms.find(({ id }) => id === place)
+        const name = nameIn(point)
+        return { what: room ? `${room.name} ${spaced(name)}` : nameOf(place, name), change }
       }
     }
   }
@@ -185,5 +190,4 @@ function groupInWords(
 }
 
 /** For example "AHU-1 supply fan". */
-const nameOf = (equipment: string, part: string): string =>
-  `${codeOf(equipment)} ${part.replaceAll('-', ' ')}`
+const nameOf = (equipment: string, part: string): string => `${codeOf(equipment)} ${spaced(part)}`

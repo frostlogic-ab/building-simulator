@@ -768,7 +768,7 @@ export type Table =
   /** Holding registers, which can be read and written. */
   | 'holding'
 
-/** In minutes after midnight. */
+/** What a clock on the wall shows, from `00:00` to `24:00`. */
 export type TimeOfDay = string
 
 /** How a program and the building go together in time. */

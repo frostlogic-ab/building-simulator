@@ -505,7 +505,7 @@ fn the_project_of_one_room_has_both_devices() {
     let project = Project::load(&folder).expect("the project should be valid");
     let devices = project.devices.iter();
     let devices: Vec<_> = devices.map(|it| (&*it.id, it.points.len())).collect();
-    assert_eq!(devices, [("ahu-1", 19), ("room-unit-1", 3)]);
+    assert_eq!(devices, [("ahu-1", 19), ("room-unit-1", 4)]);
 }
 
 #[test]
