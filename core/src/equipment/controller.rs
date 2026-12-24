@@ -11,6 +11,7 @@ mod frost_protection;
 mod limit_alarm;
 mod sequence;
 mod start_stop;
+mod thermostat;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -57,6 +58,11 @@ pub enum FunctionType {
     /// Values: `below` and `above`, one or both, in the unit of `measured`, and
     /// `delay` in s.
     LimitAlarm,
+    /// Holds a temperature with a heater that is on or off. It turns the heater off
+    /// at the setpoint, and on again when it is more than `band` colder. Reads:
+    /// `measured` and `setpoint` in °C, and `only-when`, a switch without which the
+    /// heater is off. Writes: `heater`. Values: `band` in K.
+    Thermostat,
 }
 
 /// What a function calls something that it reads, writes or is tuned with.
@@ -131,7 +137,7 @@ impl FunctionType {
                 may("blocked-by", Switch),
             ],
             Self::Follow => vec![must("setpoint", Number("%")), may("only-when", Switch)],
-            Self::Sequence => vec![
+            Self::Sequence | Self::Thermostat => vec![
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
                 may("only-when", Switch),
@@ -156,6 +162,7 @@ impl FunctionType {
                 must("acknowledge", TakeBack),
             ],
             Self::LimitAlarm => vec![must("alarm", Report)],
+            Self::Thermostat => vec![must("heater", Command)],
         }
     }
 
@@ -181,6 +188,7 @@ impl FunctionType {
                 may("above", Tunes::AsMeasured),
                 must("delay", number("s", 0.0, 86400.0)),
             ],
+            Self::Thermostat => vec![must("band", number("K", 0.1, 10.0))],
         }
     }
 }
@@ -199,6 +207,7 @@ fn logic(function: &Function) -> Box<dyn Logic> {
         FunctionType::Sequence => Box::new(sequence::Sequence::new(function)),
         FunctionType::FrostProtection => Box::new(frost_protection::FrostProtection::new(function)),
         FunctionType::LimitAlarm => Box::new(limit_alarm::LimitAlarm::new(function)),
+        FunctionType::Thermostat => Box::new(thermostat::Thermostat::new(function)),
     }
 }
 

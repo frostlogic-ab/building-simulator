@@ -35,6 +35,10 @@ pub struct EquipmentType {
     pub sizes: Vec<ValueSpec>,
     /// What a person can set on it. Each building gives the values.
     pub settings: Vec<ValueSpec>,
+    /// Sizes and settings to begin with when it is taken from the library. A
+    /// building says all its values itself, also those that are the same.
+    #[serde(default)]
+    pub defaults: Defaults,
     /// Where air, water, electricity and so on enter and leave.
     pub connections: Vec<Port>,
     /// The physical parts, and how air and water pass them.
@@ -55,6 +59,16 @@ pub struct EquipmentType {
     /// Its 3D shape.
     #[garde(dive)]
     pub look: Look,
+}
+
+/// Values for some or all sizes and settings of a type.
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Defaults {
+    #[serde(default)]
+    pub sizes: Values,
+    #[serde(default)]
+    pub settings: Values,
 }
 
 /// A physical part, with the equations of its type.
@@ -179,14 +193,19 @@ pub enum Measures {
     AirFlow { part: Id, path: Id },
     /// The air pressure lost along a path of a part, in Pa.
     PressureDrop { part: Id, path: Id },
+    /// Of the air in the room that the equipment stands in, in °C.
+    RoomTemperature,
+    /// The electricity that an electric heater uses, in kW.
+    Power { part: Id },
 }
 
 impl Measures {
     pub fn unit(&self) -> &'static str {
         match self {
-            Self::Temperature { .. } => "°C",
+            Self::Temperature { .. } | Self::RoomTemperature => "°C",
             Self::AirFlow { .. } => "l/s",
             Self::PressureDrop { .. } => "Pa",
+            Self::Power { .. } => "kW",
         }
     }
 }
@@ -239,7 +258,7 @@ pub struct Actuator {
     /// Also the id of its point.
     pub id: Id,
     /// The parts that it moves, all in the same way: the speed of a fan or a
-    /// wheel, or the position of a damper or a valve.
+    /// wheel, the position of a damper or a valve, or the power of a heater.
     #[garde(length(min = 1))]
     pub moves: Vec<Id>,
     // Validated in `check`, because garde leaves the kind out of the path.

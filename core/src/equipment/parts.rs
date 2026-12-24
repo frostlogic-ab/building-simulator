@@ -13,6 +13,7 @@ use crate::physics::air_network::{
 };
 use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::heat_source::HeatSource;
+use crate::physics::heater::ElectricHeater;
 use crate::physics::media::WATER_DENSITY;
 use crate::physics::valve::{ControlValve, FlowCoefficient, ShutOffValve};
 use crate::physics::wheel::{Wheel, WheelSize};
@@ -47,6 +48,9 @@ pub enum PartType {
     /// the supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa
     /// between supply and return.
     HeatSource,
+    /// Gives heat to the room that the equipment stands in. No paths. Size: `power`
+    /// in kW when it is fully on.
+    ElectricHeater,
 }
 
 /// A part as it stands in a building, before anything has moved.
@@ -64,6 +68,7 @@ pub enum Works {
     Coil(Coil, FlowCoefficient),
     Valve(Valve),
     HeatSource(HeatSource),
+    Heater(ElectricHeater),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -91,6 +96,7 @@ impl PartType {
             Self::ControlValve | Self::ShutOffValve | Self::HeatSource => {
                 &[("water", Medium::Water)]
             }
+            Self::ElectricHeater => &[],
         }
     }
 
@@ -130,17 +136,24 @@ impl PartType {
                 celsius("temperature"),
                 ValueSpec::number("pressure", "kPa", 0.1, 1000.0),
             ],
+            Self::ElectricHeater => vec![ValueSpec::number("power", "kW", 0.01, 1000.0)],
         }
     }
 
-    /// Whether it has a speed or a position that something must set.
+    /// Whether it only works inside a room.
+    pub fn needs_room(self) -> bool {
+        self == Self::ElectricHeater
+    }
+
+    /// Whether it has a speed, a position or a power that something must set.
     pub fn is_moved(self) -> bool {
         match self {
             Self::Fan
             | Self::Damper
             | Self::HeatRecoveryWheel
             | Self::ControlValve
-            | Self::ShutOffValve => true,
+            | Self::ShutOffValve
+            | Self::ElectricHeater => true,
             Self::Filter | Self::HeatingCoil | Self::HeatSource => false,
         }
     }
@@ -222,6 +235,10 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             let source = HeatSource::new(size("temperature"), size("pressure") * 1000.0);
             only_water(Works::HeatSource(source))
         }
+        PartType::ElectricHeater => Built {
+            air: vec![],
+            works: Works::Heater(ElectricHeater::new(size("power") * 1000.0)),
+        },
     })
 }
 

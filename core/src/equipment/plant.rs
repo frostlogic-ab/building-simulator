@@ -10,6 +10,7 @@ use super::parts::{Built, PartType, Valve, Works, build};
 use super::points;
 use super::water::{self, PartId};
 use crate::model::connection::End;
+use crate::model::equipment::Equipment;
 use crate::model::file::EQUIPMENT;
 use crate::model::room as model;
 use crate::model::values::Value;
@@ -17,6 +18,7 @@ use crate::model::{Building, Id, OUTDOOR, Problem};
 use crate::physics::air_network::{AirNetwork, Branch, BranchId, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::heat_source::HeatSource;
+use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
 use crate::physics::room::{Gains, Inputs, Outdoor, Room};
 use crate::physics::valve::FlowCoefficient;
@@ -40,6 +42,7 @@ pub struct Plant {
     coils: Vec<CoilAtWork>,
     valves: Vec<ValveAtWork>,
     circuits: Vec<CircuitAtWork>,
+    heaters: Vec<HeaterAtWork>,
     actuators: Vec<ActuatorAtWork>,
     sensors: Vec<(PointId, Feels)>,
 }
@@ -67,6 +70,13 @@ struct CircuitAtWork {
     is_closed: bool,
 }
 
+struct HeaterAtWork {
+    id: PartId,
+    heater: ElectricHeater,
+    /// The room that it stands in, by its place in the list of the plant.
+    room: usize,
+}
+
 struct ActuatorAtWork {
     point: PointId,
     moves: Vec<Moves>,
@@ -77,6 +87,7 @@ enum Moves {
     InAir(BranchId),
     Wheel(usize),
     Valve(usize),
+    Heater(usize),
 }
 
 /// What a sensor feels, by its place in the lists of the plant.
@@ -85,6 +96,8 @@ enum Feels {
     WaterTemperature(WaterAt),
     AirFlow(BranchId),
     PressureDrop(BranchId),
+    RoomTemperature(usize),
+    HeaterPower(usize),
     /// Water that no heat source is joined with.
     Nothing,
 }
@@ -101,6 +114,8 @@ struct PartInPlace<'a> {
     id: PartId,
     part: &'a super::description::Part,
     built: Built,
+    /// The place in the building's list of the room that it stands in.
+    room: Option<usize>,
 }
 
 /// Every part that cannot exist, although each of its sizes is in range.
@@ -137,15 +152,24 @@ fn parts_in(building: &Building) -> Vec<PartInPlace<'_>> {
                 },
                 part,
                 built: build(part, equipment, START_TEMPERATURE).expect("the building is checked"),
+                room: room_of(building, equipment),
             });
         }
     }
     parts
 }
 
+fn room_of(building: &Building, equipment: &Equipment) -> Option<usize> {
+    let room = equipment.room.as_ref()?;
+    building.rooms().iter().position(|it| it.id == *room)
+}
+
 fn network_of(parts: &[PartInPlace]) -> AirNetwork {
     let mut branches = Vec::new();
-    for PartInPlace { id, part, built } in parts {
+    for PartInPlace {
+        id, part, built, ..
+    } in parts
+    {
         for (path, air) in &built.air {
             let (path_id, path) = part
                 .paths
@@ -189,8 +213,14 @@ impl Plant {
 
         let mut lists = Lists::default();
         let mut moved = Vec::new();
-        for PartInPlace { id, part, built } in parts {
-            let moves = lists.add(&id, part.part_type, built);
+        for PartInPlace {
+            id,
+            part,
+            built,
+            room,
+        } in parts
+        {
+            let moves = lists.add(&id, part.part_type, built, room);
             moved.push((id, moves));
         }
         let circuits = lists.circuits(building);
@@ -198,6 +228,7 @@ impl Plant {
             wheels,
             coils,
             valves,
+            heaters,
             ..
         } = lists;
 
@@ -223,7 +254,9 @@ impl Plant {
             },
             Some(InBody::Coil(coil)) => Passes::Coil(*coil),
             Some(InBody::Fan) => Passes::Fan,
-            Some(InBody::Damper | InBody::Valve(_) | InBody::Other) | None => Passes::Nothing,
+            Some(InBody::Damper | InBody::Valve(_) | InBody::Heater(_) | InBody::Other) | None => {
+                Passes::Nothing
+            }
         };
         let mut air_heat = AirHeat::new(&air, START_TEMPERATURE, is_space, passes);
 
@@ -259,6 +292,7 @@ impl Plant {
             coils,
             valves,
             circuits: circuits.0,
+            heaters,
             actuators: Vec::new(),
             sensors: Vec::new(),
         };
@@ -276,7 +310,7 @@ impl Plant {
         for equipment in building.equipment() {
             let equipment_type = building.type_of(equipment);
             let point = |id: &Id| PointId::new(equipment.id.clone(), id.clone());
-            let feels = |sensor: &Sensor| self.feels(&equipment.id, sensor, water);
+            let feels = |sensor: &Sensor| self.feels(building, equipment, sensor, water);
             points::add(
                 equipment,
                 equipment_type,
@@ -296,6 +330,7 @@ impl Plant {
                     match moves {
                         InBody::Wheel(wheel) => Moves::Wheel(*wheel),
                         InBody::Valve(valve) => Moves::Valve(*valve),
+                        InBody::Heater(heater) => Moves::Heater(*heater),
                         InBody::Fan | InBody::Damper => {
                             let path = Id::try_from("air".to_owned()).expect("a valid id");
                             Moves::InAir(branch_id(&id, &path))
@@ -311,17 +346,21 @@ impl Plant {
         }
     }
 
-    fn feels(&self, equipment: &Id, sensor: &Sensor, water: &[(End, WaterAt)]) -> Feels {
-        let branch = |part: &Id, path: &Id| {
-            let id = PartId {
-                equipment: equipment.clone(),
-                part: part.clone(),
-            };
-            branch_id(&id, path)
+    fn feels(
+        &self,
+        building: &Building,
+        equipment: &Equipment,
+        sensor: &Sensor,
+        water: &[(End, WaterAt)],
+    ) -> Feels {
+        let id = |part: &Id| PartId {
+            equipment: equipment.id.clone(),
+            part: part.clone(),
         };
+        let branch = |part: &Id, path: &Id| branch_id(&id(part), path);
         match &sensor.measures {
             Measures::Temperature { place } => {
-                let place = end(equipment, place);
+                let place = end(&equipment.id, place);
                 if let Some(junction) = self.air_heat.find(&place) {
                     return Feels::AirTemperature(junction);
                 }
@@ -330,6 +369,14 @@ impl Plant {
             }
             Measures::AirFlow { part, path } => Feels::AirFlow(branch(part, path)),
             Measures::PressureDrop { part, path } => Feels::PressureDrop(branch(part, path)),
+            Measures::RoomTemperature => {
+                Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
+            }
+            Measures::Power { part } => {
+                let id = id(part);
+                let heater = self.heaters.iter().position(|it| it.id == id);
+                Feels::HeaterPower(heater.expect("checked"))
+            }
         }
     }
 
@@ -340,6 +387,8 @@ impl Plant {
             Feels::WaterTemperature(at) => Some(self.water_temperature(*at)),
             Feels::AirFlow(branch) => self.air.flow(branch).map(|it| it / LITRE_PER_SECOND),
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
+            Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
+            Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),
             Feels::Nothing => None,
         }
     }
@@ -368,14 +417,18 @@ impl Plant {
                 circuit.source.take_back(self.coils[*last].water_out);
             }
         }
-        for RoomAtWork { room, air } in &mut self.rooms {
+        for (index, RoomAtWork { room, air }) in self.rooms.iter_mut().enumerate() {
+            let heaters = self.heaters.iter().filter(|it| it.room == index);
             let supply = air.map(|it| self.air_heat.arrived(it));
             room.step(&Inputs {
                 outdoor: Outdoor {
                     temperature: outdoor,
                 },
                 supply: supply.unwrap_or_default(),
-                gains: Gains::default(),
+                gains: Gains {
+                    heaters: heaters.map(|it| it.heater.power()).sum(),
+                    ..Gains::default()
+                },
             });
             if let Some(air) = air {
                 self.air_heat.set_temperature(*air, room.air_temperature());
@@ -399,6 +452,7 @@ impl Plant {
                 match moves {
                     Moves::Wheel(wheel) => self.wheels[*wheel].speed = share,
                     Moves::Valve(valve) => self.valves[*valve].opening = share,
+                    Moves::Heater(heater) => self.heaters[*heater].heater.set_level(share),
                     Moves::InAir(branch) => match self.air.part_mut(branch) {
                         Some(Part::Fan(fan)) => fan.set_speed(share),
                         Some(Part::Damper(damper)) => damper.set_position(share),
@@ -441,6 +495,8 @@ impl Plant {
         reports.extend(coils.map(|it| it.coil.heat_report(it.id.to_string())));
         let circuits = self.circuits.iter();
         reports.extend(circuits.map(|it| it.source.heat_report(it.id.to_string())));
+        let heaters = self.heaters.iter();
+        reports.extend(heaters.map(|it| it.heater.heat_report(it.id.to_string())));
         for (branch, _) in self.air.flows() {
             if let (
                 Part::Fan(fan),
@@ -480,6 +536,7 @@ enum InBody {
     Wheel(usize),
     Coil(usize),
     Valve(usize),
+    Heater(usize),
     Other,
 }
 
@@ -491,10 +548,17 @@ struct Lists {
     coil_paths: Vec<FlowCoefficient>,
     valves: Vec<ValveAtWork>,
     sources: Vec<(PartId, HeatSource)>,
+    heaters: Vec<HeaterAtWork>,
 }
 
 impl Lists {
-    fn add(&mut self, id: &PartId, part_type: PartType, built: Built) -> InBody {
+    fn add(
+        &mut self,
+        id: &PartId,
+        part_type: PartType,
+        built: Built,
+        room: Option<usize>,
+    ) -> InBody {
         let id = id.clone();
         match built.works {
             Works::OnlyAir => match part_type {
@@ -535,6 +599,11 @@ impl Lists {
             Works::HeatSource(source) => {
                 self.sources.push((id, source));
                 InBody::Other
+            }
+            Works::Heater(heater) => {
+                let room = room.expect("the building is checked");
+                self.heaters.push(HeaterAtWork { id, heater, room });
+                InBody::Heater(self.heaters.len() - 1)
             }
         }
     }

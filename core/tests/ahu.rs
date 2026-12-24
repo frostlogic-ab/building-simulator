@@ -250,7 +250,7 @@ fn the_network_sees_the_points_of_the_spec() {
     assert_eq!(true_value(&clock, "ahu-1/wheel"), 0.0);
     // Nothing of a valve without a motor.
     let devices: BTreeSet<_> = readings.iter().map(|(device, _)| device.as_str()).collect();
-    assert_eq!(devices, ["ahu-1"].into());
+    assert_eq!(devices, ["ahu-1", "room-unit-1"].into());
 }
 
 #[test]
