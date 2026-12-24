@@ -104,8 +104,12 @@ test('runs the building with the packed core and BMS, in the folder of the user'
   expect(existsSync(join(ownBuilding, 'building.json'))).toBe(true)
 })
 
-test('has the equipment and the licence texts with it', () => {
+test('has the equipment, the examples and the licence texts with it', () => {
   expect(existsSync(join(resources, 'equipment/ahu/equipment.json'))).toBe(true)
+  for (const example of ['python', 'c']) {
+    const file = `smart_heater/smart-heater-${example}/equipment.json`
+    expect(existsSync(join(resources, 'examples', example, file))).toBe(true)
+  }
   expect(readFileSync(join(resources, 'licences/LICENSE.txt'), 'utf8')).toContain('PolyForm')
 })
 

@@ -48,6 +48,13 @@ const changed = (page: Page) => page.getByText('it has changed since')
 const listed = (page: Page, status: string) =>
   page.getByRole('navigation').getByRole('button', { name: `Own heater ${status}` })
 
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Details' })
+/** A program that is not there any more is told about, with the way to it. */
+async function showProgram(page: Page): Promise<void> {
+  await expect(page.locator('.message')).toContainText('The program of Own heater has stopped')
+  await page.getByRole('button', { name: 'Show the program' }).click()
+}
+
 /** The number of the process of the program that was started last. */
 async function programId(): Promise<number> {
   return Number(await readFile(join(heater, 'data/process'), 'utf8'))
@@ -86,8 +93,7 @@ test('asks before the first start, remembers the answer, and leaves no program b
   await dialog.getByRole('button', { name: 'Start program' }).click()
   await expect(dialog).toBeHidden()
   await listed(page, 'In step').click()
-  const card = page.getByRole('region', { name: 'Program' })
-  await expect(card).toContainText('Holding 22 °C')
+  await expect(panel(page)).toContainText('Holding 22 °C')
   const first = await programId()
   expect(isRunning(first)).toBe(true)
   await closeApp()
@@ -128,7 +134,8 @@ test('runs the building without a program that the user does not want', async ()
   await expect(question(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(question(page)).toBeHidden()
-  const card = page.getByRole('region', { name: 'Program' })
+  await showProgram(page)
+  const card = panel(page)
   await expect(card).toContainText('you did not allow it to start')
   // The BMS of another building must not run with this one.
   await page.getByRole('button', { name: 'BMS', exact: true }).click()
@@ -141,6 +148,7 @@ test('runs the building without a program that the user does not want', async ()
   expect(await hasStarted()).toBe(false)
 
   // It asks once more when the user wants to start it after all.
+  await listed(page, 'Stopped').click()
   await card.getByRole('button', { name: 'Start program' }).click()
   await question(page).getByRole('button', { name: 'Start program' }).click()
   await expect(listed(page, 'In step')).toBeVisible()
@@ -150,11 +158,12 @@ test('says that a program has failed, shows what it printed, and starts it again
   const page = await open()
   await question(page).getByRole('button', { name: 'Start program' }).click()
   await expect(listed(page, 'In step')).toBeVisible()
-  const card = page.getByRole('region', { name: 'Program' })
-  await expect(card).toBeHidden()
+  const card = panel(page)
+  await expect(card.getByRole('tab', { name: 'Program' })).toBeHidden()
   const failed = await programId()
 
   await writeFile(join(heater, 'data/fail'), '')
+  await showProgram(page)
   await expect(card).toContainText(/it ended \(exit (code|status): 1\)/)
   await expect(card).toContainText('dead controller')
   await expect(card).toContainText('The test makes this program fail')

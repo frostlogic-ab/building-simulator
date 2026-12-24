@@ -23,7 +23,7 @@ A template is a building folder like those in `buildings/`, with the same files.
 
 These parts are not there yet: cables, the options you choose at the start (`template.json`), a saved moment for each season, camera paths and tours.
 
-The setpoint of a room is in its room unit, in `equipment.json`. The BMS reads it from there.
+The setpoint of a room is in `bms/control.json`, and the BMS writes it to the room unit. The room unit starts with the one in `equipment.json`, so give both the same value.
 
 ## How to make one
 
@@ -69,6 +69,8 @@ The setpoint of a room is in its room unit, in `equipment.json`. The BMS reads i
 | District heating room, in the basement | 9 × 12 m | 15 °C |
 
 - **The names and sizes** are from the linked design (`js/sim.js`), and the design values from section 4 of the spec.
+- **The BMS** sets the heating water by the outdoor temperature, lowers the rooms by 2 °C at night and warms them up from 04:00. The ventilation runs from 07:00 to 19:00 on workdays.
+- **There is no cooling yet.** On a sunny day, also in winter, the rooms where people work can get warmer than 22 °C.
 - **The server room** has only the heat of its servers, 480 W, until its cooling comes in slice 6. With the 6.2 kW of the design it would get far too hot before that.
 - **The stair core** stands at the back of the meeting room, as in the design. It goes from the ground to the ceiling of floor 2.
 - **Floors that are not described yet** are drawn empty, and count as equally warm: nothing passes through the slabs above and below floor 2.

@@ -2,6 +2,7 @@
 //! definition of the format: the JSON Schema is made from it.
 
 use std::collections::BTreeMap;
+use std::env::consts::EXE_SUFFIX;
 use std::path::PathBuf;
 
 use garde::Validate;
@@ -440,6 +441,24 @@ pub struct Program {
     /// The equipment folder. Built-in equipment has none.
     #[serde(skip)]
     pub folder: Option<PathBuf>,
+}
+
+impl Program {
+    /// The file in the equipment folder that a person writes to change what the program
+    /// does: `heater.py` when `python heater.py` starts it. When none of the command is
+    /// there, for example because it is not built yet, it is what the command starts.
+    /// `None` without a command.
+    pub fn file(&self) -> Option<&str> {
+        let command = self.command.as_deref()?;
+        let is_there = |name: &str| {
+            let folder = self.folder.as_deref();
+            folder.is_some_and(|it| {
+                it.join(name).is_file() || it.join(format!("{name}{EXE_SUFFIX}")).is_file()
+            })
+        };
+        let own = command.iter().find(|it| is_there(it));
+        own.or(command.first()).map(String::as_str)
+    }
 }
 
 /// How a program and the building go together in time.

@@ -19,70 +19,54 @@ You also need the app: [install it](../docs/install.md), or [start it from the c
 
 ## Start it from the app
 
-### 1. Copy the folder to your own equipment
+### 1. Place the heater
 
-Run this from the root of the repository.
+1. Start the app and choose **Add equipment**. Both heaters are under **Your own software**.
+2. Choose one. The app copies its folder to your own equipment, so that you can change it.
+3. Click the floor where it should stand.
+4. **Python:** the app asks whether the program may start. Choose **Start program**. If `python --version` (on macOS `python3 --version`) does not work in a terminal, install Python first.
+5. **C:** the program must be built first, so it is **Stopped**. Build it as below, and choose **Start program** in the tab **Program**.
 
-**Python on Windows,** in PowerShell. `python --version` must print 3.9 or newer:
+The copy is in `smart-heater-python` or `smart-heater-c`, in this folder. The tab **Program** shows its full path:
 
-```powershell
-$own = "$env:APPDATA\Building Simulator\equipment"
-New-Item -ItemType Directory -Force $own
-Copy-Item -Recurse examples\python\smart_heater\smart-heater-python $own
-```
+| System | Your own equipment |
+|---|---|
+| Windows | `%APPDATA%\Building Simulator\equipment` |
+| macOS | `~/Library/Application Support/Building Simulator/equipment` |
 
-**Python on macOS,** in Terminal. The last line is there because Python is called `python3` on a Mac:
+Without the app, `bsim-core copy-equipment examples/python/smart_heater/smart-heater-python` makes the same copy.
 
-```sh
-xcode-select --install   # Only if "python3 --version" does not work
-own="$HOME/Library/Application Support/Building Simulator/equipment"
-mkdir -p "$own"
-cp -R examples/python/smart_heater/smart-heater-python "$own"
-sed -i '' 's/"python"/"python3"/' "$own/smart-heater-python/equipment.json"
-```
+### 2. Build it, for C only
 
-**C on Windows.** Copy it in PowerShell:
-
-```powershell
-$own = "$env:APPDATA\Building Simulator\equipment"
-New-Item -ItemType Directory -Force $own
-Copy-Item -Recurse examples\c\smart_heater\smart-heater-c $own
-```
-
-Then open **Developer Command Prompt for VS 2022** from the Start menu, and build it there:
+**On Windows,** open **Developer Command Prompt for VS 2022** from the Start menu:
 
 ```bat
 cd /d "%APPDATA%\Building Simulator\equipment\smart-heater-c"
 cl smart_heater.c
 ```
 
-**C on macOS,** in Terminal:
+**On macOS,** in Terminal:
 
 ```sh
 xcode-select --install   # Only if "cc --version" does not work
-own="$HOME/Library/Application Support/Building Simulator/equipment"
-mkdir -p "$own"
-cp -R examples/c/smart_heater/smart-heater-c "$own"
-cd "$own/smart-heater-c"
+cd "$HOME/Library/Application Support/Building Simulator/equipment/smart-heater-c"
 cc -o smart_heater smart_heater.c
 ```
 
-### 2. Place the heater
+### 3. See what it does
 
-1. Start the app and choose **Add equipment**. The heater is under **Your own**.
-2. Choose it, and click the floor where it should stand.
-3. The app asks whether the program may start. Choose **Start program**.
+Under **Your programs** on the left, the heater is now **In step**. Choose it there. The tab **Program** shows each message that the program gets, each answer, and what it prints.
 
-Under **Your programs** on the left, the heater is now **In step**. Choose 600× at the bottom. The clock begins on a winter night with the ventilation off: the heater uses a little power, and the room stays at 21 °C.
+Choose 600× at the bottom. The clock begins on a winter night with the ventilation off: the heater uses a little power, and the room stays at 21 °C.
 
 ## Change the code
 
-Work in the folder that you copied, not in this one.
+Work in your own copy, not in this folder.
 
 1. Open `smart_heater.py` or `smart_heater.c` there, and change `SETPOINT` to 23. Save it.
 2. **C on Windows:** Windows cannot replace a program that runs. Choose the heater under **Your programs**, then **Stop program**.
 3. **C:** build it again with the same command.
-4. Choose the heater under **Your programs**, then **Restart program** or **Start program**.
+4. Choose the heater under **Your programs**, then **Start again** or **Start program**.
 5. The app asks again, because the program has changed. Choose **Start program**.
 
 The heater goes to full power, and the room gets warmer.
@@ -91,22 +75,18 @@ The heater goes to full power, and the room gets warmer.
 
 The app then waits for a program that you start yourself, and never asks for permission.
 
-1. In the `equipment.json` that you copied, change the line with `"program"` to this, and save it:
+1. Choose the heater under **Your programs**, then **Wait for a debugger**. The building stands still, and the app says **Waiting for your program**.
+2. Start the program in your debugger, as below. The app says **Runs in step**.
 
-   ```json
-   "program": {}
-   ```
+The program connects to port 7021. If the tab shows another port, set the environment variable `BSIM_LINK_PORT` to it before you start the program.
 
-2. Place the heater, if it is not in the building yet. Under **Your programs** it says **Not connected**. Choose it to see its port, such as `127.0.0.1:7021`.
-3. Start the program in your debugger, as below. The app says **In step**.
+When you stop the program, the heater turns off and the building goes on. Start the program again, and it carries on. To let the app start it once more, end your debugger and choose **Start program**.
 
-The program connects to port 7021. If the app shows another port, set the environment variable `BSIM_LINK_PORT` to it before you start the program.
-
-When you stop the program, the heater turns off and the building goes on. Start the program again, and it carries on. To let the app start it once more, put the old line back.
+Python writes a folder `__pycache__` beside a program that you start yourself. The app then asks for permission once more, because the folder has changed. Set the environment variable `PYTHONDONTWRITEBYTECODE` to 1 to avoid that.
 
 ## Stop at a breakpoint
 
-Stop in the function `step`. It is called once for each second of the building. While you look around, **the time of the building stands still too**, and the app says **Waiting for it**. Continue, and time goes on.
+Stop in the function `step`. It is called once for each second of the building. While you look around, **the time of the building stands still too**, and the app says **Waiting for your program**. Continue, and time goes on.
 
 **Python in Visual Studio Code,** with the Python extension from Microsoft: open the equipment folder and then `smart_heater.py`. Click to the left of the line `err = …` to set a breakpoint. Press F5 and choose **Python File**.
 
@@ -149,7 +129,7 @@ lldb ./smart_heater
 
 | You see | Do this |
 |---|---|
-| The heater is not under **Your own** | Look for `equipment.json` directly in `equipment/smart-heater-python` or `equipment/smart-heater-c`, in the `Building Simulator` folder of step 1 |
+| **Add equipment** says that your equipment folder has mistakes | It names the file and the field. Correct it there, and the message goes away |
 | **Stopped**, right after the start | Choose the heater under **Your programs**. It says why, and shows what the program printed |
 | Its output says **there is no such program** | **C:** build it first. **Python:** it is not found by the name in `equipment.json`. Write its whole path there, such as `"/opt/homebrew/bin/python3"` |
 | `No building waits for this program` | The app must run with the heater in the building, and show the same port |

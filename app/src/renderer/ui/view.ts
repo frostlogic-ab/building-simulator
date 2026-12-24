@@ -25,6 +25,7 @@ export class View {
   #placing: Placing | null = null
   #topFloor: number | null = null
   #isFrontClosed = false
+  #wantsProgram = false
   readonly #listeners = new Set<() => void>()
 
   /** The system that is highlighted in the building. */
@@ -65,6 +66,21 @@ export class View {
       this.#placing = null
     }
     this.#tell()
+  }
+
+  /** Selects a piece of equipment to look at the program that runs it. */
+  showProgram(equipment: string): void {
+    this.#wantsProgram = true
+    const before = this.#selected
+    this.selected = { kind: 'equipment', id: equipment }
+    if (isSame(before, this.#selected)) this.#tell()
+  }
+
+  /** Whether the program of what is selected was asked for. It says so once. */
+  takeProgramWish(): boolean {
+    const wants = this.#wantsProgram
+    this.#wantsProgram = false
+    return wants
   }
 
   /** What follows the pointer until the user has chosen its place. `null` most of the time. */

@@ -1,6 +1,7 @@
 import type {
   ActivityEntry,
   Flow,
+  LinkMessage,
   Model,
   PointId,
   PointValues,
@@ -15,10 +16,15 @@ export type StateMessage = Message<'state'>
 /** How many of the last lines of a program are kept. The core keeps as many. */
 const KEPT_OUTPUT = 200
 
-/** A program of your own that runs a piece of equipment, with the last lines that it printed. */
-export interface OwnProgram extends Omit<Program, 'new_output'> {
-  /** It is the same list as long as nothing new was printed. */
+/** The same for what it and the core have said to each other. */
+const KEPT_MESSAGES = 20
+
+/** A program of your own that runs a piece of equipment, with the last that it printed and said. */
+export interface OwnProgram extends Omit<Program, 'new_output' | 'new_messages'> {
+  /** The last lines. It is the same list as long as nothing new was printed. */
   readonly output: readonly string[]
+  /** The last messages both ways, the oldest first. It is the same list until there is a new one. */
+  readonly messages: readonly LinkMessage[]
 }
 
 /** The whole building at one moment. It never changes: the next moment is a new one. */
@@ -84,7 +90,7 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     roomTemperatures: temperatures
       ? new Map([...before.roomTemperatures, ...Object.entries(temperatures)])
       : before.roomTemperatures,
-    programs: programs.map((it) => withOutput(it, before.programs)),
+    programs: programs.map((it) => withNews(it, before.programs)),
     activity: added.length > 0 ? [...before.activity, ...added] : before.activity,
   }
 }
@@ -101,13 +107,15 @@ export function withBms(
   return activity.map((entry) => (bms.has(entry.who) ? { ...entry, who: 'BMS' } : entry))
 }
 
-function withOutput(
-  { new_output: added = [], ...program }: Program,
+function withNews(
+  { new_output: lines = [], new_messages: said = [], ...program }: Program,
   before: readonly OwnProgram[],
 ): OwnProgram {
-  const output = before.find((it) => it.equipment === program.equipment)?.output ?? []
+  const { output = [], messages = [] } =
+    before.find((it) => it.equipment === program.equipment) ?? {}
   return {
     ...program,
-    output: added.length > 0 ? [...output, ...added].slice(-KEPT_OUTPUT) : output,
+    output: lines.length > 0 ? [...output, ...lines].slice(-KEPT_OUTPUT) : output,
+    messages: said.length > 0 ? [...messages, ...said].slice(-KEPT_MESSAGES) : messages,
   }
 }
