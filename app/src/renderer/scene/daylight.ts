@@ -1,20 +1,27 @@
 import {
   Box3,
   type Color,
+  DataTexture,
   DirectionalLight,
+  FloatType,
   PMREMGenerator,
   type CubeRenderTarget,
   type Node,
   Scene,
   Sphere,
   Vector3,
-  Vector4,
   type WebGPURenderer,
 } from 'three/webgpu'
 import {
+  Break,
   clamp,
   cos,
   float,
+  Fn,
+  If,
+  int,
+  ivec2,
+  Loop,
   max,
   min,
   mix,
@@ -23,6 +30,7 @@ import {
   positionWorld,
   smoothstep,
   step,
+  textureLoad,
   uniform,
   vec3,
   vec4,
@@ -44,14 +52,21 @@ export interface Room {
   inside: Box3
   /** How the window area is shared between the south, east, north and west side. */
   windows: readonly [south: number, east: number, north: number, west: number]
+  /** The lamps are always on, or there are none. Without this they follow `setLamps`. */
+  lamps?: 'always-on' | 'none'
 }
+
+/** So many rooms can have the light of a room. What is in others gets the light of the sky. */
+const MOST_ROOMS = 1024
+/** What the shader knows of each room: its two corners with the lamps, and its windows. */
+const ROWS = 3
 
 /** What the daylight must know of a building. */
 export interface Lit {
   /** The part that matters: shadows are sharp in it, and the first view shows all of it. */
   bounds: Box3
-  /** The room. What is in it gets the light of the room, not that of the sky. */
-  room?: Room
+  /** What is in a room gets the light of the room, not that of the sky. */
+  rooms: readonly Room[]
   /** A space with lamps that are always on. It also gets the light of the sky. */
   workspace?: Box3
   /** Towards the viewer, level with the ground. The moon shines from there. */
@@ -68,6 +83,8 @@ const NOWHERE = new Box3(new Vector3(1, 1, 1), new Vector3(-1, -1, -1))
 const LAMP_LIGHT = [1.22, 0.96, 0.67] as const
 /** The lamps begin this far from the walls. */
 const LAMPS_FROM_WALL = 1.2
+/** The share of the light by day that a room without windows gets from the others. */
+const WITHOUT_WINDOWS = 0.4
 /** At this many metres from a window, half of its light is left. */
 const DAYLIGHT_REACH = 3
 
@@ -77,7 +94,7 @@ const LOWEST_SUN = 0.17
 /**
  * Light from the sun, the moon and the sky, and the light that they and the lamps leave in a room.
  * Both the sky and the lit room are photographed in all directions. The photo of the sky lights
- * what is outside, and the photo of the room what is inside, with one more bounce each time.
+ * what is outside, and the photo of the largest room what is inside, with one more bounce each time.
  */
 export class Daylight {
   readonly sky = new Sky()
@@ -92,11 +109,19 @@ export class Daylight {
   private readonly skyNode
   private readonly roomNode
   private readonly skyBrightness = uniform(1)
-  private readonly roomFrom = uniform(NOWHERE.min.clone())
-  private readonly roomTo = uniform(NOWHERE.max.clone())
+  /** One column for each room. */
+  private readonly rooms = new DataTexture(
+    new Float32Array(MOST_ROOMS * ROWS * 4),
+    MOST_ROOMS,
+    ROWS,
+    undefined,
+    FloatType,
+  )
+  private readonly roomCount = uniform(0, 'int')
+  /** Where the photo of the room is taken. */
+  private viewpoint: Vector3 | null = null
   private readonly workspaceFrom = uniform(NOWHERE.min.clone())
   private readonly workspaceTo = uniform(NOWHERE.max.clone())
-  private readonly windows = uniform(new Vector4())
   /** 0 when the lamps are off, 1 when they are on. */
   private readonly lamps = uniform(0)
   /** How much of the light in the room comes through the windows, from 0 to 1. */
@@ -125,14 +150,35 @@ export class Daylight {
       const inside = step(from, at).mul(step(at, to))
       return inside.x.mul(inside.y).mul(inside.z)
     }
-    const { roomFrom, roomTo, workspaceFrom, workspaceTo } = this
+    const { workspaceFrom, workspaceTo } = this
+    // Without a level of its own it would get the one of the photo.
+    const inRow = (room: Node<'int'>, row: number) =>
+      textureLoad(this.rooms, ivec2(room, row), int(0)) as unknown as Node<'vec4'>
+    const findRoom = Fn(() => {
+      const found = int(-1).toVar()
+      Loop({ start: int(0), end: this.roomCount, type: 'int' }, ({ i }) => {
+        const room = i as unknown as Node<'int'>
+        If(within(inRow(room, 0).xyz, inRow(room, 1).xyz).greaterThan(0.5), () => {
+          found.assign(room)
+          Break()
+        })
+      })
+      return found
+    })
+    const found = findRoom() as unknown as Node<'int'>
+    const room = found.greaterThan(0).select(found, int(0)) as unknown as Node<'int'>
+    const [low, high, windows] = [inRow(room, 0), inRow(room, 1), inRow(room, 2)]
+    const [roomFrom, roomTo] = [low.xyz, high.xyz]
+    const lamps = max(low.w, this.lamps).mul(high.w)
     const workLight = lampLight(workspaceFrom, workspaceTo).mul(0.6)
     scene.environmentNode = mix(
       vec3(this.skyNode)
         .mul(this.skyBrightness)
         .add(workLight.mul(within(workspaceFrom, workspaceTo))),
-      vec3(this.roomNode).mul(this.daylightAt()).add(lampLight(roomFrom, roomTo).mul(this.lamps)),
-      within(roomFrom, roomTo),
+      vec3(this.roomNode)
+        .mul(this.daylightAt(roomFrom, roomTo, windows))
+        .add(lampLight(roomFrom, roomTo).mul(lamps)),
+      step(0, float(found)),
     )
 
     this.light.castShadow = true
@@ -146,10 +192,9 @@ export class Daylight {
   }
 
   /** Gets ready to light a building. */
-  fit({ bounds, room, workspace, front = [0, 0, 1] }: Lit): void {
+  fit({ bounds, rooms, workspace, front = [0, 0, 1] }: Lit): void {
     bounds.getBoundingSphere(this.bounds)
-    const inside = room?.inside ?? NOWHERE
-    this.windows.value.set(...(room?.windows ?? [0, 0, 0, 0]))
+    this.setRooms(rooms)
     const left = new Vector3(-front[2], 0, front[0])
     this.moon
       .set(0, MOON.up, 0)
@@ -158,12 +203,10 @@ export class Daylight {
       .normalize()
     this.workspaceFrom.value.copy((workspace ?? NOWHERE).min)
     this.workspaceTo.value.copy((workspace ?? NOWHERE).max)
-    this.roomFrom.value.copy(inside.min)
-    this.roomTo.value.copy(inside.max)
     this.refresh()
   }
 
-  /** Sets how strongly the lamps of the room shine, from 0 to 1. */
+  /** Sets how strongly the lamps of the rooms shine, from 0 to 1. */
   setLamps(level: number): void {
     this.lamps.value = level
   }
@@ -209,14 +252,31 @@ export class Daylight {
    * How much brighter than its mean the light from the windows is here. The photo of the room is
    * taken in its middle, but close to a window there is more light, and far away from all less.
    */
-  private daylightAt() {
+  private daylightAt(from: Node<'vec3'>, to: Node<'vec3'>, windows: Node<'vec4'>) {
     const at = positionWorld
-    const [from, to] = [this.roomFrom, this.roomTo]
     const away = max(vec4(to.z.sub(at.z), to.x.sub(at.x), at.z.sub(from.z), at.x.sub(from.x)), 0)
     const left = vec4(1).div(away.div(DAYLIGHT_REACH).pow(2).add(1))
-    const fromWindows = left.dot(this.windows).mul(1.7).add(0.15)
-    const hasWindows = step(0.001, this.windows.dot(vec4(1)))
-    return mix(float(1), fromWindows, this.daylightShare.mul(hasWindows))
+    const fromWindows = left.dot(windows).mul(1.7).add(0.15)
+    const hasWindows = step(0.001, windows.dot(vec4(1)))
+    // Only a little daylight reaches a room without windows.
+    return mix(float(1), mix(WITHOUT_WINDOWS, fromWindows, hasWindows), this.daylightShare)
+  }
+
+  /** Tells the shader where the rooms are. The photo is taken in the middle of the largest one. */
+  private setRooms(rooms: readonly Room[]): void {
+    const data = this.rooms.image.data as Float32Array
+    const known = rooms.slice(0, MOST_ROOMS)
+    known.forEach(({ inside: { min, max }, windows, lamps }, i) => {
+      const [isOn, hasLamps] = [lamps === 'always-on' ? 1 : 0, lamps === 'none' ? 0 : 1]
+      data.set([...min.toArray(), isOn], i * 4)
+      data.set([...max.toArray(), hasLamps], (MOST_ROOMS + i) * 4)
+      data.set(windows, (2 * MOST_ROOMS + i) * 4)
+    })
+    this.rooms.needsUpdate = true
+    this.roomCount.value = known.length
+    const area = ({ min, max }: Box3) => (max.x - min.x) * (max.z - min.z)
+    const [largest] = known.toSorted((a, b) => area(b.inside) - area(a.inside))
+    this.viewpoint = largest?.inside.getCenter(new Vector3()) ?? null
   }
 
   private placeShadow(): void {
@@ -239,9 +299,8 @@ export class Daylight {
   private photograph(bounces: number): void {
     const { generator, renderer, scene, skyScene } = this
     generator.fromScene(skyScene, 0, 1, 1000, { size: 128, renderTarget: this.skyPhoto })
-    const [from, to] = [this.roomFrom.value, this.roomTo.value]
-    if (from.x > to.x) return
-    const position = from.clone().add(to).multiplyScalar(0.5)
+    const position = this.viewpoint
+    if (!position) return
     this.fades.whileSolid(() => {
       for (let bounce = 0; bounce < bounces; bounce++) {
         this.roomPhoto = generator.fromScene(scene, 0, 0.1, 1000, {

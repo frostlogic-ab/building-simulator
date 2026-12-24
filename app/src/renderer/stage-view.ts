@@ -1,5 +1,5 @@
 import { type Box3, Vector3 } from 'three/webgpu'
-import { BuildingView, type Walls } from './building/building-view'
+import { BuildingView } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
 import { FlowsView } from './flows/flows-view'
 import { RoomColours } from './flows/room-colours'
@@ -10,22 +10,16 @@ import { Picker } from './scene/pick'
 import { Stage } from './scene/stage'
 import type { Building } from './state/building'
 import type { Store } from './state/store'
+import { createCutOpen } from './ui/cut-open'
 import { html } from './ui/dom'
 import { Labels } from './ui/labels'
 import { createLookAt } from './ui/look-at'
 import { isSame, type Placing, type Selection, type View } from './ui/view'
 import './stage-view.css'
 
-const WALLS: Record<string, Walls> = {
-  Solid: { front: 'solid', shell: 'solid' },
-  'Open front': { front: 'glass', shell: 'solid' },
-  Glass: { front: 'glass', shell: 'glass' },
-}
-const FIRST_WALLS = 'Open front'
-
 /**
- * Fills `host` with the 3D stage and the building in `store`, and adds a panel to `side` to look
- * through the walls and at one thing. What the user selects there or in the picture is in `view`. The building
+ * Fills `host` with the 3D stage and the building in `store`, and adds a panel to `side` to look at one
+ * thing and to cut the building open. What the user selects there or in the picture is in `view`. The building
  * keeps out of the padding of `host`, where the bars of the app are. `place` puts equipment where the
  * user has chosen. The canvas says which renderer
  * draws in `data-renderer` as soon as the building can be seen. When 3D does not work on this
@@ -86,12 +80,30 @@ async function fill(
     if (isSame(selection, view.selected)) lookAt(selection)
     else view.selected = selection
   })
-  const walls = createWalls(rooms)
-  const panel = html('aside', { id: 'stage-panel', 'aria-label': '3D view' }, walls, list.element)
+  const cutOpen = createCutOpen(view)
+  const panel = html(
+    'aside',
+    { id: 'stage-panel', 'aria-label': '3D view' },
+    list.element,
+    cutOpen.element,
+  )
 
   const targets = () => [...rooms.rooms, ...equipment.targets]
+  const levels = new Map<string, number>()
+  /** On which floor something is: that of its room, or else where it stands. */
+  const levelOf = ({ kind, id }: Selection): number => {
+    const known = levels.get(`${kind} ${id}`)
+    if (known !== undefined) return known
+    const it = targets().find((target) => isSame(target, { kind, id }))
+    const roomId = kind === 'room' ? id : it?.room
+    const room = rooms.rooms.find((target) => target.id === roomId)
+    const level = room?.level ?? rooms.levelAt(it?.box.min.y ?? 0)
+    levels.set(`${kind} ${id}`, level)
+    return level
+  }
+  const isShown = (it: Selection) => rooms.isShown(levelOf(it))
   const picker = new Picker(canvas, stage.rig.camera, {
-    targets,
+    targets: () => targets().filter(isShown),
     selected: () => view.selected,
     choose: (selection) => {
       view.selected = selection
@@ -100,6 +112,8 @@ async function fill(
   })
   const placing = new PlacingView(stage, materials, canvas, view, {
     building: () => store.building,
+    rooms: () =>
+      (store.building?.model.rooms ?? []).filter(({ id }) => isShown({ kind: 'room', id })),
     front: () => rooms.front,
     place,
   })
@@ -109,8 +123,12 @@ async function fill(
     selected: () => view.selected,
     hovered: () => picker.hovered,
     tagged: () => [
-      ...rooms.rooms.map(({ kind, id, corner }) => ({ kind, id, at: corner })),
-      ...equipment.targets.map(({ kind, id, box }) => ({ kind, id, at: above(box) })),
+      ...rooms.rooms
+        .filter(isShown)
+        .map(({ kind, id, corner, end }) => ({ kind, id, at: corner, end })),
+      ...equipment.targets
+        .filter(isShown)
+        .map(({ kind, id, box }) => ({ kind, id, at: above(box) })),
     ],
     sensors: (id) => equipment.get(id)?.sensors ?? [],
     area: () => stage.rig.free,
@@ -144,15 +162,34 @@ async function fill(
     rooms.setSystem(system)
     equipment.setSystem(system)
     flows.show(system, unit)
-    roomColours.show(system === 'temp' && unit === null)
+    roomColours.show(system === 'temp' && unit === null, (id) => isShown({ kind: 'room', id }))
+    rooms.setFrontClosed(view.isFrontClosed)
     // One system, and what stands in no room, is always seen through the walls.
     const isOutside = equipment.targets.some((it) => it.id === unit && it.room === undefined)
-    walls.disabled = isOutside || ['air', 'heat', 'temp'].includes(system)
+    cutOpen.setLocked(isOutside || ['air', 'heat', 'temp'].includes(system))
   }
   highlight()
+  /** What is selected must be in the picture. Gives whether `view` was changed for that. */
+  const keepInPicture = (): boolean => {
+    const { selected, topFloor } = view
+    if (!selected || topFloor === null || levelOf(selected) <= topFloor) return false
+    // The one that was chosen last wins.
+    if (isSame(selected, followed)) view.selected = null
+    else {
+      const level = levelOf(selected)
+      view.topFloor = level < rooms.floors.length ? level : null
+    }
+    return true
+  }
+  let cutAt = view.topFloor
   view.subscribe(() => {
+    if (keepInPicture()) return
+    const { selected, topFloor } = view
+    const isCut = topFloor !== cutAt
+    cutAt = topFloor
+    rooms.setTopFloor(topFloor)
     highlight()
-    const { selected } = view
+    if (isCut && !selected && !followed) rooms.lookAtAll()
     const wasPlacing = isPlacing
     isPlacing = view.placing !== null
     if (isSame(selected, followed) && isPlacing === wasPlacing) return
@@ -173,6 +210,8 @@ async function fill(
   const show = (building: Building) => {
     rooms.update(building)
     equipment.update(building)
+    levels.clear()
+    cutOpen.update(rooms.floors)
     flows.update(building)
     roomColours.update(building)
     list.update(targets())
@@ -222,18 +261,4 @@ function frames(stage: Stage, count: number): Promise<void> {
       resolve()
     })
   })
-}
-
-/** Lets the user look through the walls. */
-function createWalls(view: BuildingView): HTMLFieldSetElement {
-  const walls = html('fieldset', { class: 'walls' }, html('legend', {}, 'Walls'))
-  for (const [name, looks] of Object.entries(WALLS)) {
-    const choice = html('input', { type: 'radio', name: 'walls' })
-    choice.checked = name === FIRST_WALLS
-    choice.addEventListener('change', () => {
-      view.setWalls(looks)
-    })
-    walls.append(html('label', {}, choice, name))
-  }
-  return walls
 }

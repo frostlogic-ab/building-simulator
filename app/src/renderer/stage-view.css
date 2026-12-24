@@ -60,28 +60,10 @@
 }
 
 #stage-panel {
+  display: flex;
   flex: none;
-  overflow: auto;
-  max-height: 60%;
-  padding: 0 16px 8px;
-  scrollbar-width: thin;
-  accent-color: #ffc37a;
-}
-
-#stage-panel > div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-}
-
-#stage-panel output {
-  font-variant-numeric: tabular-nums;
-}
-
-#stage-panel input[type='range'] {
-  grid-column: 1 / -1;
-  width: 100%;
-  margin: 0;
+  flex-direction: column;
+  max-height: 65%;
 }
 
 #stage-panel fieldset {
@@ -92,33 +74,19 @@
   border: 0;
 }
 
-#stage-panel fieldset:disabled {
-  opacity: 0.45;
-}
-
 #stage-panel legend {
   margin-bottom: 4px;
   padding: 0;
   font-weight: 600;
 }
 
-#stage-panel fieldset label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-#stage-panel fieldset:disabled {
-  opacity: 0.4;
-}
-
-#stage-panel .walls {
-  grid-template-columns: auto 1fr;
-  gap: 2px 14px;
-}
-
 #stage-panel .look-at {
+  flex: 0 1 auto;
   gap: 2px;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 16px;
+  scrollbar-width: thin;
 }
 
 #stage-panel .look-at button {
@@ -135,7 +103,62 @@
   background: #26364a;
 }
 
+/* The floors on top of each other, as in the building. The roof is smaller. */
+#stage-panel .cut {
+  flex: none;
+  padding: 12px 16px 4px;
+}
+
+.floors {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 7px 0 4px;
+}
+
+.floors button {
+  height: 21px;
+  padding: 0 9px;
+  border-left: 3px solid transparent;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 4%);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.floors button:first-child {
+  width: 44%;
+  margin-left: 28%;
+  border-radius: 4px 4px 0 0;
+}
+
+.floors button.in {
+  background: rgb(255 195 122 / 13%);
+  color: var(--text);
+}
+
+.floors button[aria-pressed='true'] {
+  border-left-color: var(--accent);
+}
+
+.floors button:hover {
+  background: rgb(255 195 122 / 24%);
+}
+
+.cut .switch {
+  justify-content: space-between;
+}
+
+.cut .switch:has(input:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+
 @media (max-height: 700px) {
+  .floors button {
+    height: 18px;
+  }
+
   #stage-panel .look-at button {
     padding-block: 2px;
   }

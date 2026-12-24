@@ -50,6 +50,14 @@
   pointer-events: auto;
 }
 
+/* A narrow room has only its temperature in the picture. Its name is still read out. */
+#labels .short span {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 #equipment-labels button {
   border: 1px solid var(--strong-line);
 }

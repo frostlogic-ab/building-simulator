@@ -1,4 +1,4 @@
-import { Fog, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
+import { Fog, InstancedMesh, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
 import { CameraRig } from './camera'
 import { Daylight, type Lit } from './daylight'
 import { Fades } from './fade'
@@ -90,6 +90,7 @@ export class Stage {
       this.scene.remove(object)
       object.traverse((part) => {
         if (part instanceof Mesh) (part as Mesh).geometry.dispose()
+        if (part instanceof InstancedMesh) part.dispose()
       })
     }
     this.content = content
@@ -148,7 +149,7 @@ export class Stage {
     this.sun = sunOverStockholm(time)
   }
 
-  /** Sets how strongly the lamps light the room, from 0 to 1. */
+  /** Sets how strongly the lamps light the rooms, from 0 to 1. */
   setLamps(level: number): void {
     this.daylight.setLamps(level)
   }

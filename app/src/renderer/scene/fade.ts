@@ -1,5 +1,6 @@
 import {
   EdgesGeometry,
+  InstancedMesh,
   LineBasicNodeMaterial,
   LineSegments,
   Mesh,
@@ -14,12 +15,14 @@ import {
   normalView,
   output,
   positionViewDirection,
+  positionWorld,
   screenCoordinate,
   uniform,
   vec4,
 } from 'three/tsl'
 
-export type Look = 'solid' | 'glass'
+/** `gone` fades as `glass` does, but leaves nothing in the picture except the shadow. */
+export type Look = 'solid' | 'glass' | 'gone'
 
 const SECONDS = 0.45
 
@@ -49,6 +52,24 @@ export function setDim(group: Object3D, amount: number): void {
   })
 }
 
+/** Nothing is as high as this. */
+const UNCUT = 1e5
+let cutAt = UNCUT
+
+const cut = uniform(UNCUT).onObjectUpdate(({ object }) =>
+  object?.userData['uncut'] === true ? UNCUT : cutAt,
+)
+
+/** Leaves out what is above the height where the building is cut open. */
+export const belowCut = positionWorld.y.lessThanEqual(cut)
+
+/** Keeps the group whole when the building is cut open, for example the trees around it. */
+export function keepUncut(group: Object3D): void {
+  group.traverse((object) => {
+    object.userData['uncut'] = true
+  })
+}
+
 /** Counts the frames, so that the pattern of a fade is another one each time. */
 export const fadeFrame = uniform(0)
 
@@ -57,11 +78,11 @@ export const fadeFrame = uniform(0)
  * even fade. Every solid material has this from the start, because a material that changes to
  * transparent needs a new shader, and making one freezes the picture.
  */
-export const solidMask = interleavedGradientNoise(
-  screenCoordinate.xy.add(fadeFrame.mul(5.588238)),
-).greaterThanEqual(faded)
+export const solidMask = interleavedGradientNoise(screenCoordinate.xy.add(fadeFrame.mul(5.588238)))
+  .greaterThanEqual(faded)
+  .and(belowCut)
 
-/** Glass lets the light through, but fading is only a way to look: the shadow stays. */
+/** Fading and cutting are only ways to look: the light inside stays as it is. */
 export const shadowMask = bool(true)
 
 /** How much of the glass is left out, from 0 to 1. The solid thing does not change. */
@@ -79,10 +100,12 @@ export function setFaint(group: Object3D, amount: number): void {
 const facing = normalView.dot(positionViewDirection).abs().oneMinus()
 
 const glass = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
+glass.maskNode = belowCut
 glass.colorNode = mix(color(0x3a5468), color(0xa9cfe4), facing.pow(2))
 glass.opacityNode = facing.pow(3).mul(0.3).add(0.05).mul(faded).mul(faint.oneMinus())
 
 const outline = new LineBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
+outline.maskNode = belowCut
 outline.colorNode = color(0xb9dcf0)
 outline.opacityNode = faded.mul(0.35).mul(faint.oneMinus())
 
@@ -91,9 +114,14 @@ interface Part {
   /** The glass, and its edges if it has any. */
   twins: Object3D[]
   edges: EdgesGeometry | null
-  /** 0 is solid, 1 is glass. */
+  /** 0 is solid, 1 is glass or gone. */
   amount: number
   target: number
+  /** How much of the glass is there: 1 for `glass`, 0 for `gone`. */
+  veil: number
+  veilTarget: number
+  /** Whether it is left out of the picture, whatever its look. */
+  isHidden: boolean
 }
 
 /**
@@ -110,10 +138,8 @@ export class Fades {
   prepare(group: Object3D): void {
     for (const solid of this.solidsIn(group)) {
       if (this.parts.has(solid)) continue
-      const twins: Object3D[] = [new Mesh(solid.geometry, glass)]
-      // Something round has no edges, and an empty shape cannot be drawn.
-      const sharp = new EdgesGeometry(solid.geometry, 30)
-      const edges = sharp.getAttribute('position').count > 0 ? sharp : null
+      const twins: Object3D[] = [glassOf(solid)]
+      const edges = edgesOf(solid)
       if (edges) twins.push(new LineSegments(edges, outline))
       for (const twin of twins) {
         twin.visible = false
@@ -123,13 +149,17 @@ export class Fades {
         twin.raycast = () => undefined
         solid.add(twin)
       }
-      this.parts.set(solid, { solid, twins, edges, amount: 0, target: 0 })
+      this.parts.set(solid, { solid, twins, edges, ...SOLID })
     }
   }
 
   /** Starts to fade everything in the group. It can be turned around at any time. */
   fade(group: Object3D, look: Look): void {
-    for (const part of this.partsOf(group)) part.target = look === 'glass' ? 1 : 0
+    for (const part of this.partsOf(group)) {
+      part.target = look === 'solid' ? 0 : 1
+      if (look !== 'solid') part.veilTarget = look === 'glass' ? 1 : 0
+      if (part.amount === 0) part.veil = part.veilTarget
+    }
   }
 
   /** Starts to fade everything in the group to glass, except what is in one of `kept`. */
@@ -148,6 +178,7 @@ export class Fades {
   finish(group: Object3D): void {
     for (const part of this.partsOf(group)) {
       part.amount = part.target
+      part.veil = part.veilTarget
       show(part, part.amount)
     }
   }
@@ -155,19 +186,39 @@ export class Fades {
   tick(seconds: number): void {
     const step = this.instantly() ? 1 : seconds / SECONDS
     for (const part of this.parts.values()) {
-      if (part.amount === part.target) continue
-      const left = part.target - part.amount
-      part.amount = Math.abs(left) <= step ? part.target : part.amount + Math.sign(left) * step
+      if (part.amount === part.target && part.veil === part.veilTarget) continue
+      part.amount = towards(part.amount, part.target, step)
+      part.veil = towards(part.veil, part.veilTarget, step)
       show(part, part.amount)
     }
   }
 
-  /** Runs `action` while everything is solid, for example to take a picture of the light. */
+  /** Leaves everything above this height out of the picture. `null` leaves out nothing. */
+  cutAbove(height: number | null): void {
+    cutAt = height ?? UNCUT
+  }
+
+  /**
+   * Leaves the group out of the picture at once, or puts it back. It costs nothing then, and still
+   * throws its shadow.
+   */
+  setHidden(group: Object3D, isHidden: boolean): void {
+    for (const part of this.partsOf(group)) {
+      if (part.isHidden === isHidden) continue
+      part.isHidden = isHidden
+      show(part, part.amount)
+    }
+  }
+
+  /** Runs `action` while everything is solid and nothing is cut, for example to take a picture of the light. */
   whileSolid(action: () => void): void {
-    const inGlass = [...this.parts.values()].filter((part) => part.amount > 0)
-    for (const part of inGlass) show(part, 0)
+    const changed = [...this.parts.values()].filter((part) => part.amount > 0 || part.isHidden)
+    const before = cutAt
+    cutAt = UNCUT
+    for (const part of changed) show({ ...part, isHidden: false }, 0)
     action()
-    for (const part of inGlass) show(part, part.amount)
+    cutAt = before
+    for (const part of changed) show(part, part.amount)
   }
 
   /** Runs `action` while all glass is in the picture, so that its shaders are made. */
@@ -203,9 +254,33 @@ export class Fades {
   }
 }
 
-function show({ solid, twins }: Part, amount: number): void {
-  for (const object of [solid, ...twins]) object.userData['fade'] = amount
-  for (const twin of twins) twin.visible = amount > 0
+const SOLID = { amount: 0, target: 0, veil: 1, veilTarget: 1, isHidden: false } as const
+
+function towards(value: number, target: number, step: number): number {
+  const left = target - value
+  return Math.abs(left) <= step ? target : value + Math.sign(left) * step
+}
+
+function glassOf(solid: Mesh): Mesh {
+  if (!(solid instanceof InstancedMesh)) return new Mesh(solid.geometry, glass)
+  const twin = new InstancedMesh(solid.geometry, glass, solid.count)
+  twin.instanceMatrix = solid.instanceMatrix
+  return twin
+}
+
+/** Something round has no edges, and an empty shape cannot be drawn. Neither can lines many times. */
+function edgesOf(solid: Mesh): EdgesGeometry | null {
+  if (solid instanceof InstancedMesh) return null
+  const sharp = new EdgesGeometry(solid.geometry, 30)
+  return sharp.getAttribute('position').count > 0 ? sharp : null
+}
+
+function show({ solid, twins, veil, isHidden }: Part, amount: number): void {
+  solid.userData['fade'] = amount
+  for (const twin of twins) {
+    twin.userData['fade'] = amount * veil
+    twin.visible = !isHidden && amount * veil > 0
+  }
   // Drawing a mesh of which no pixel is left would only cost time.
-  solid.layers.set(amount === 1 ? SHADOW_ONLY : 0)
+  solid.layers.set(isHidden || amount === 1 ? SHADOW_ONLY : 0)
 }

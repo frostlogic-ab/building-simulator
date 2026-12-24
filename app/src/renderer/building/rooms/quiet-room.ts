@@ -1,0 +1,22 @@
+import { bookshelf, plant, roundTable, rug, sofa } from '../furniture'
+import type { FurnitureSet } from './set'
+
+/** Sofas, books and plants. */
+export const quietRoom: FurnitureSet = {
+  hasPeople: true,
+  furnish: ({ width, depth, put, putAtWall, seat }) => {
+    const [x, z] = [width / 2, depth > 6 ? depth * 0.62 : depth / 2]
+    const long = Math.min(2.4, width - 1)
+    put(rug('cream', Math.min(4, width - 0.4), Math.min(4, depth - 0.4)), x, z)
+    put(sofa('sage', long), x, z - 1.5)
+    if (width > 4) put(sofa('rust', 1.2), Math.min(width - 0.6, x + 1.6), z + 0.7, -Math.PI / 2)
+    put(roundTable(0.45), x - 0.2, z + 0.1)
+    putAtWall(bookshelf(2.4, 2.1), 'right', 2.4, 0.36)
+    put(plant(1), 0.6, depth - 0.9, 1, 1.1)
+    put(plant(2), width - 0.5, 0.8, 2, 1.2)
+    const places = Math.max(1, Math.floor(long / 0.8))
+    return Array.from({ length: places }, (_, i) =>
+      seat(x - long / 2 + ((i + 0.5) * long) / places, z - 1.45, 0, 'sofa'),
+    )
+  },
+}
