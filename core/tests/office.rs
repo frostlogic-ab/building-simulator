@@ -314,6 +314,6 @@ fn the_bms_has_the_address_of_every_device() {
     found.retain(|name, _| name.ends_with(".json"));
     assert!(
         found == expected,
-        "templates/office/bms/devices is out of date. Run: cargo run -p bsim-core -- addresses templates/office --out templates/office/bms/devices"
+        "templates/office/bms/devices is out of date. Run: cargo run -p bsim-core -- addresses templates/office --protocol modbus-tcp --out templates/office/bms/devices"
     );
 }

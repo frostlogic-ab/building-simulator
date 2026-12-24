@@ -1,8 +1,8 @@
 # Connect a program
 
-Each device in a building has an address of its own on the network, and answers there as a real one does. Any program that speaks its protocol can connect: a script, a BMS or a test tool. So far the protocol is Modbus TCP.
+Each device in a building has an address of its own on the network, and answers there as a real one does. Any program that speaks its protocol can connect: a script, a BMS or a test tool. Every device speaks Modbus TCP. Room units speak [BACnet/IP](#over-bacnetip) too, as most do in real buildings.
 
-The devices listen on this computer only, on `127.0.0.1`. Modbus has no password, and anyone who can reach a device can control it.
+The devices listen on this computer only, on `127.0.0.1`. Neither protocol has a password, and anyone who can reach a device can control it.
 
 ## Find the addresses
 
@@ -14,7 +14,7 @@ You can get the same list without the app, from the root of the repository:
 cargo run -p bsim-core -- addresses buildings/one-room
 ```
 
-`--format json` prints it as JSON, and `--out FOLDER` writes both files for each device.
+`--format json` prints it as JSON, and `--protocol modbus-tcp` or `--protocol bacnet-ip` leaves out the other one. `--out FOLDER` writes both files for each device. Those for BACnet/IP go in the folder `bacnet-ip` in it.
 
 In `buildings/one-room`, the air handling unit is on port 5021 and the room unit on port 5022.
 
@@ -37,7 +37,34 @@ A device that you add in the app gets the next free port, and keeps it until the
 - **A device can be silent.** When its controller is a program that has stopped, it closes the connection without an answer.
 - **A program can answer by itself.** Equipment of your own can have [its own server](equipment-link.md#answer-on-the-network-yourself). It is in the address list as every other device, with `own_server` in the JSON, and **Network** says who answers. The rules above are then up to that program.
 
+## Over BACnet/IP
+
+```
+ your program -- 127.0.0.1:47808 -- router -- network 2 -- devices 1001, 1002, ...
+```
+
+**One address is enough.** A router answers at UDP port 47808, and all BACnet devices are on a network of their own behind it. If another program has that port, start with another one: `--bacnet-port` for `bsim-core serve`, or `BSIM_BACNET_PORT` for the app.
+
+**Register your program as a foreign device,** at `127.0.0.1:47808`. BACnet finds devices with broadcasts, and programs on one computer do not hear each other's. The router passes them on to those that have registered. Most BACnet tools can do this, and often call it "foreign device" or "BBMD".
+
+| Column | What it means |
+|---|---|
+| `device_number` | The number of the device. In `buildings/one-room`, the room unit is 1002 |
+| `object_type`, `instance` | The object of the point, for example `analog-input` 1. Its present value is the value, in `unit` |
+
+- **The name of a device is its id,** such as `room-unit-1`, and its description is its name in the app. The name of an object is the id of its point.
+- **`analog-value`, `binary-value` and `multi-state-value` can be written.** The other objects can only be read. A value outside `min` and `max` is refused.
+- **The last write wins,** as over Modbus. There are no priorities yet, and no change notices, so read again to see a change.
+- **All values in one answer are from the same moment.**
+- **"Overridden" in the status flags** means that an actuator is set by hand in the app or held by a protection, and does not follow the network.
+- **A silent device does not answer at all,** also not when you search for it.
+
+`tests/protocols/bacnet_client.py` in the repository is a complete example, with the Python library `bacpypes3`.
+
 ## Example in Python
+
+This one speaks Modbus TCP.
+
 
 This reads both devices of `buildings/one-room`, and asks for 22.5 °C in the room. It needs Python 3 and nothing else. Start the app first, save this as `connect.py` and run `python connect.py`.
 

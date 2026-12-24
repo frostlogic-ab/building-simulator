@@ -462,7 +462,14 @@ fn serve_says_where_a_program_must_connect() {
         .arg("--equipment")
         .arg(folders.equipment())
         // Another building may run on this computer.
-        .args(["--modbus-port", "0", "--link-port", "0"])
+        .args([
+            "--modbus-port",
+            "0",
+            "--bacnet-port",
+            "0",
+            "--link-port",
+            "0",
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

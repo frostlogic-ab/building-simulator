@@ -87,6 +87,7 @@
       }
     ]
   },
+  "protocol": "modbus-tcp",
   "points": [
     { "sensor": { "id": "power" } },
     { "sensor": { "id": "room-temperature" } },

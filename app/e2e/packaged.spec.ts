@@ -63,7 +63,7 @@ async function start(): Promise<void> {
     ),
     args: [`--user-data-dir=${join(folder, 'user')}`],
     cwd: folder,
-    env: { ...env, BSIM_MODBUS_PORT: '0' },
+    env: { ...env, BSIM_MODBUS_PORT: '0', BSIM_BACNET_PORT: '0' },
   })
   page = await app.firstWindow()
 }
