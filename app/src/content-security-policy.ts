@@ -4,9 +4,10 @@ export function contentSecurityPolicy(mode: 'development' | 'production'): strin
   return [
     "default-src 'self'",
     "script-src 'self'",
-    // The Vite dev server puts styles in <style> tags and sends changes over a WebSocket.
+    // The Vite dev server puts styles in <style> tags.
     development ? "style-src 'self' 'unsafe-inline'" : "style-src 'self'",
-    development ? "connect-src 'self' ws://127.0.0.1:*" : "connect-src 'self'",
+    // The core, on a port that is new for each start. The Vite dev server sends changes this way too.
+    "connect-src 'self' ws://127.0.0.1:*",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",

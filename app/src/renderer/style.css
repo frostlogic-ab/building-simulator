@@ -10,7 +10,20 @@ body {
 #app {
   display: grid;
   min-height: 100vh;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+}
+
+#app p {
+  margin: 0.5rem;
+}
+
+#app time {
+  font-variant-numeric: tabular-nums;
+}
+
+[role='alert'] {
+  text-align: center;
 }
 
 h1 {
