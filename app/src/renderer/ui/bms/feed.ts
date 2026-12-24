@@ -63,6 +63,7 @@ export class BmsFeed {
   readonly #trends = new Map<PointId, Stored>()
   /** Of a BMS that has just started, until it says what it knows. */
   #project: Project | undefined
+  readonly #addresses = new Set<string>()
   /** Counts the starts, so that nothing comes from a BMS that has been replaced. */
   #start = 0
   #send: ((message: ClientMessage) => void) | undefined
@@ -77,6 +78,14 @@ export class BmsFeed {
   /** `undefined` until a BMS has said something for the first time. */
   get known(): Known | undefined {
     return this.#known
+  }
+
+  /**
+   * Where the requests of the BMS came from, also of one that has stopped. The devices know it by
+   * these addresses only, like any other program on the network.
+   */
+  get addresses(): ReadonlySet<string> {
+    return this.#addresses
   }
 
   /** How many alarms nobody has acknowledged. */
@@ -161,6 +170,7 @@ export class BmsFeed {
         return
       }
       case 'state':
+        for (const { from } of message.requests) if (from) this.#addresses.add(from)
         this.#known = this.#next(message)
         this.#setStatus('running')
         return

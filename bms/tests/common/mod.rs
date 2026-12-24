@@ -56,6 +56,8 @@ pub struct State {
     /// The largest value that can be written.
     pub largest: u16,
     pub connections: usize,
+    /// Where the last connection came from.
+    pub client: Option<SocketAddr>,
     asked: Vec<Asked>,
 }
 
@@ -76,13 +78,18 @@ impl TestDevice {
             stuck: BTreeSet::new(),
             largest: u16::MAX,
             connections: 0,
+            client: None,
             asked: Vec::new(),
         }));
         let shared = Arc::clone(&state);
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let state = Arc::clone(&shared);
-                state.lock().expect("the state").connections += 1;
+                {
+                    let mut state = state.lock().expect("the state");
+                    state.connections += 1;
+                    state.client = stream.peer_addr().ok();
+                }
                 // An error means that the client is gone.
                 thread::spawn(move || drop(serve(stream, &state)));
             }

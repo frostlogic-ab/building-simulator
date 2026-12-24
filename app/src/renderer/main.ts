@@ -14,6 +14,9 @@ const { startCore, restartCore, startBms, stopBms, allowProgram } = window.build
 
 const store = new Store()
 const feed = new BmsFeed()
+feed.subscribe(() => {
+  store.knowBms(feed.addresses)
+})
 const view = new View()
 const { elements, stage, side } = createFrame(
   store,

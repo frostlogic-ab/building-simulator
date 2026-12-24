@@ -51,6 +51,18 @@ export function nextMoment(before: Building, message: StateMessage): Building {
   }
 }
 
+/**
+ * Names the BMS in the activity list. The core cannot tell it from other programs: it knows each of
+ * them by its address. `bms` has the addresses of the BMS.
+ */
+export function withBms(
+  activity: readonly ActivityEntry[],
+  bms: ReadonlySet<string>,
+): readonly ActivityEntry[] {
+  if (!activity.some(({ who }) => bms.has(who))) return activity
+  return activity.map((entry) => (bms.has(entry.who) ? { ...entry, who: 'BMS' } : entry))
+}
+
 function withOutput(
   { new_output: added = [], ...program }: Program,
   before: readonly OwnProgram[],

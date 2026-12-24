@@ -626,6 +626,118 @@ fn a_change_of_the_building_reaches_the_client() {
     assert_eq!(equipment[0]["sizes"][fan]["value"], 286.0);
 }
 
+/// The real building, so that the commands reach its equipment.
+#[test]
+fn a_client_changes_the_building_and_undoes_it() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let first = client.state();
+    assert_eq!(first["can_undo"], false);
+    let undo = || json!({ "type": "undo" });
+    client.assert_refused(undo(), "there is nothing to undo");
+
+    let quantity = |value: f64, unit: &str| json!({ "value": value, "unit": unit });
+    let heater = json!({
+        "id": "heater-1",
+        "name": "Heater",
+        "type": "electric-heater",
+        "room": "room-1",
+        "position": { "x_m": 6, "y_m": 1, "z_m": 0 },
+        "settings": { "setpoint": quantity(25.0, "°C") },
+    });
+    let duct = json!({
+        "id": "second-duct",
+        "medium": "air",
+        "from": { "id": "ahu-1", "port": "supply-air" },
+        "to": { "id": "room-1", "port": "air" },
+        "sizes": { "length": quantity(6.0, "m"), "diameter": quantity(250.0, "mm") },
+    });
+    let fans = ["ahu-1/supply-fan", "ahu-1/extract-fan"];
+    let sizes = json!({ "supply-fan-pressure": 400, "extract-fan-pressure": 344 });
+    // Each with how many entries it makes in the activity list.
+    let commands = [
+        (
+            json!({ "type": "set-hand-all", "points": fans, "value": 30 }),
+            2,
+        ),
+        (json!({ "type": "set-auto-all", "points": fans }), 2),
+        (
+            json!({ "type": "change-physically", "point": "shut-off-valve-1/open", "value": false }),
+            1,
+        ),
+        (
+            json!({ "type": "change-physically", "point": "outdoor/temperature", "value": 5 }),
+            1,
+        ),
+        (
+            json!({ "type": "resize", "equipment": "ahu-1", "sizes": sizes }),
+            2,
+        ),
+        (
+            json!({ "type": "change-setting", "equipment": "room-unit-1", "setting": "setpoint", "value": 19 }),
+            1,
+        ),
+        (
+            json!({ "type": "add", "equipment": heater, "connections": [] }),
+            1,
+        ),
+        (json!({ "type": "remove", "equipment": "heater-1" }), 1),
+        (json!({ "type": "connect", "connection": duct }), 1),
+        (
+            json!({ "type": "disconnect", "connection": "second-duct" }),
+            1,
+        ),
+    ];
+    let count = commands.len();
+    for (command, entries) in commands.clone() {
+        assert_eq!(client.command(command.clone()), Ok(()), "{command}");
+        let state = client.state_where(|state| state["activity"] != json!([]));
+        let activity = state["activity"].as_array().expect("a list");
+        assert_eq!(activity.len(), entries, "{command}");
+        assert_eq!(state["can_undo"], true);
+    }
+    // One undo takes back all that one command did.
+    for (nth, (command, entries)) in commands.into_iter().rev().enumerate() {
+        assert_eq!(client.command(undo()), Ok(()));
+        let state = client.state_where(|state| state["activity"] != json!([]));
+        let activity = state["activity"].as_array().expect("a list");
+        assert_eq!(activity.len(), entries, "{command}");
+        assert!(activity.iter().all(|it| it["undo"] == true), "{command}");
+        assert_eq!(state["can_undo"], nth + 1 < count);
+    }
+    let last = core.client().state();
+    for point in [
+        fans[0],
+        fans[1],
+        "shut-off-valve-1/open",
+        "outdoor/temperature",
+    ] {
+        assert_eq!(last["points"][point], first["points"][point], "{point}");
+    }
+    client.assert_refused(undo(), "there is nothing to undo");
+}
+
+#[test]
+fn several_actuators_go_in_hand_together_or_not_at_all() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    client.state();
+    let hand = |points: [&str; 2], value: f64| json!({ "type": "set-hand-all", "points": points, "value": value });
+    let fan = "ahu-1/supply-fan";
+    client.assert_refused(hand([fan, SETPOINT], 30.0), "is not an actuator");
+    client.assert_refused(
+        hand([fan, "ahu-1/extract-fan"], 130.0),
+        "is outside the range",
+    );
+    let auto = json!({ "type": "set-auto-all", "points": [fan, "ahu-1/no-such"] });
+    client.assert_refused(auto, "there is no such point");
+    let state = client.state();
+    assert_eq!(
+        (&state["points"], &state["activity"], &state["can_undo"]),
+        (&json!({}), &json!([]), &json!(false))
+    );
+}
+
 #[test]
 fn a_refused_command_says_why_and_changes_nothing() {
     let core = Core::start(unit(), Mode::Paused);

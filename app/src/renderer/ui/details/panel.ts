@@ -1,5 +1,6 @@
 import type { Building } from '../../state/building'
 import type { Store } from '../../state/store'
+import type { Changes } from '../changes'
 import { html, icon, setText } from '../dom'
 import { isSame, type Selection, type View } from '../view'
 import { createNetworkTab } from './network-tab'
@@ -13,10 +14,15 @@ const CLOSE = 'm4 4 8 8M12 4l-8 8'
 const READABLE = 180
 
 /**
- * What the panel on the right says about the whole building, a room or a piece of equipment. `say`
- * tells the user something in a sentence.
+ * What the panel on the right says about the whole building, a room or a piece of equipment, and
+ * what can be changed there. `say` tells the user something in a sentence.
  */
-export function createDetails(store: Store, view: View, say: (text: string) => void): HTMLElement {
+export function createDetails(
+  store: Store,
+  view: View,
+  changes: Changes,
+  say: (text: string) => void,
+): HTMLElement {
   const trends = new Trends()
   const code = html('p', { class: 'code' })
   const title = html('h2')
@@ -44,10 +50,10 @@ export function createDetails(store: Store, view: View, say: (text: string) => v
   function createPage(selection: Selection | null): Page {
     if (selection?.kind === 'equipment') {
       const network = createNetworkTab(selection.id, store, say)
-      return createEquipmentPage(selection.id, trends, select, network)
+      return createEquipmentPage(selection.id, trends, select, changes, network)
     }
-    if (selection) return createRoomPage(selection.id, trends, select)
-    return createBuildingPage()
+    if (selection) return createRoomPage(selection.id, trends, select, changes)
+    return createBuildingPage(changes)
   }
 
   function show(building: Building): void {

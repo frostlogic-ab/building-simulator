@@ -230,6 +230,10 @@ pub struct Request {
     pub number: u64,
     pub time_ms: i64,
     pub device: String,
+    /// Where it came from, for example `127.0.0.1:50354`. The device knows the BMS by
+    /// this address. It is left out when there was no connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     pub action: Action,
     pub table: Table,
     /// The first register, from 0 in each table.
@@ -409,6 +413,7 @@ impl Request {
             number,
             at,
             device,
+            from,
             request,
             answer,
             answered,
@@ -435,6 +440,7 @@ impl Request {
             number,
             time_ms: to_milliseconds(at),
             device,
+            from: from.map(|it| it.to_string()),
             action,
             table,
             address,

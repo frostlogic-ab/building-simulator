@@ -145,6 +145,74 @@ export type Command =
     point: PointId
   }
   /**
+   * Puts several actuators in Hand at the same value, for example both fans of a
+   * unit: all of them, or none when one is refused. It is undone as one change.
+   */
+  | {
+    type: 'set-hand-all'
+    points: PointId[]
+    value: Value
+  }
+  /** Puts several actuators back in Auto, in the same way. */
+  | {
+    type: 'set-auto-all'
+    points: PointId[]
+  }
+  /**
+   * Changes something that only a hand can, for example a hand valve or the outdoor
+   * temperature. The network can neither do this nor undo it.
+   */
+  | {
+    type: 'change-physically'
+    point: PointId
+    value: Value
+  }
+  /**
+   * Gives equipment other sizes, for example a larger fan. Sizes that are not here
+   * stay as they are.
+   */
+  | {
+    type: 'resize'
+    equipment: Id
+    sizes: Record<string, Value>
+  }
+  /** Changes a setting. A setpoint that starts at it gets the same value. */
+  | {
+    type: 'change-setting'
+    equipment: Id
+    setting: Id
+    value: Value
+  }
+  /**
+   * Takes equipment from the library, with the connections that it needs. It gets
+   * the defaults of its type for the sizes and settings that it lacks.
+   */
+  | {
+    type: 'add'
+    equipment: Equipment
+    connections: Connection[]
+  }
+  /** Takes equipment away, together with its connections. */
+  | {
+    type: 'remove'
+    equipment: Id
+  }
+  | {
+    type: 'connect'
+    connection: Connection
+  }
+  | {
+    type: 'disconnect'
+    connection: Id
+  }
+  /**
+   * Takes back your last change that is not taken back yet. It is refused when there
+   * is none, which `can_undo` in the state says.
+   */
+  | {
+    type: 'undo'
+  }
+  /**
    * Starts the program of a piece of equipment, and ends it first if it still runs.
    * It is refused when no person has allowed that program. The local API cannot
    * allow one: that is asked outside it.
@@ -634,6 +702,8 @@ export type State = {
   true_speed: number | null
   /** Who the clock is waiting for. */
   held_by: string[]
+  /** Whether there is a change of yours that can be undone. */
+  can_undo: boolean
   /**
    * Your own programs that are the controllers of equipment, in the order of the
    * ids of the equipment.
