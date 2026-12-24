@@ -3,15 +3,22 @@ import type { Flight } from '../scene/camera'
 import type { Room as LitRoom } from '../scene/daylight'
 import { keepUncut, type Look, setDim, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
-import { type Materials, setLight, snowCover } from '../scene/materials'
+import {
+  cityAwake,
+  hazeFrom,
+  type Materials,
+  season,
+  setLight,
+  snowCover,
+} from '../scene/materials'
 import type { Target } from '../scene/pick'
-import { Snowfall } from '../scene/snowfall'
+import { Precipitation } from '../scene/precipitation'
+import { daytime, lampsOutsideAt } from '../scene/sky'
 import type { Stage } from '../scene/stage'
-import { sunOverStockholm } from '../scene/sun'
 import type { Building } from '../state/building'
 import type { SystemId } from '../ui/systems'
 import type { Selection } from '../ui/view'
-import { isInUse, outdoorTemperature, snowInAir, snowOnGround } from './conditions'
+import { cityAwakeAt, isInUse, seasonOf, weatherLook, type WeatherLook } from './conditions'
 import { type Furnished, furnish } from './furnish'
 import {
   type Block,
@@ -20,7 +27,6 @@ import {
   GROUND,
   levelAt,
   type Plan,
-  PLANT_WALL,
   planOf,
   type SpacePlan,
   toStage,
@@ -28,7 +34,7 @@ import {
 } from './plan'
 import { createShell, type Shell, type Storey } from './shell'
 import { FURNITURE_SETS } from './rooms'
-import { createSurroundings } from './surroundings'
+import { createSurroundings, type Surroundings } from './surroundings'
 
 /** A storey with what is in its rooms. One that the building file does not describe is empty. */
 export interface FurnishedStorey extends Storey {
@@ -44,8 +50,8 @@ export interface BuildingModel {
   /** From the lowest one to the highest one. */
   storeys: FurnishedStorey[]
   plant: Omit<Shell, 'storeys'>
-  /** The ground and the trees. */
-  surroundings: Group
+  /** The ground, the trees and the city. */
+  surroundings: Surroundings
 }
 
 /** From where the building is seen first: a little from the left and from above. */
@@ -70,8 +76,6 @@ const INTO_ROOM: Point = [-0.12, 0.24, 1]
 /** What is left of the light in the room when the lamps are off. From the 3D design. */
 const LAMPS_OFF = 0.07
 
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
-
 /** A room, and where the tag with its name is: at its lower left corner in the picture. */
 export interface RoomTarget extends Target {
   readonly corner: Vector3
@@ -95,25 +99,6 @@ const groupsOf = (storey: FurnishedStorey): Group[] => {
   return [front, shell, lid, roofSnow, ...insideStorey(storey)]
 }
 
-/** Where the building stands, with a plant space beside it. */
-function siteOf({ outline, plant }: Plan): Block {
-  const site = boxOf(outline)
-  if (plant) site.union(boxOf(plant).expandByVector(new Vector3(PLANT_WALL, 0, PLANT_WALL)))
-  return { from: site.min.toArray(), to: site.max.toArray() }
-}
-
-/** The outside of a room below the ground. */
-function pitOf({ inside: { from, to }, walls, floor }: SpacePlan): Block {
-  return {
-    from: [
-      from[0] - (walls.left?.thickness ?? 0),
-      from[1] - floor.thickness,
-      from[2] - (walls.back?.thickness ?? 0),
-    ],
-    to: [to[0] + (walls.right?.thickness ?? 0), to[1], to[2]],
-  }
-}
-
 /**
  * Builds the whole picture of a building from its plan. Furniture keeps clear of `equipment`, which
  * is what stands in the rooms.
@@ -133,10 +118,9 @@ export function createBuildingModel(
   })
   const turned = new Group()
   turned.rotation.y = (plan.turns * Math.PI) / 2
-  const pits = plan.rooms.filter(({ inside }) => inside.from[1] < GROUND - 0.5).map(pitOf)
-  const surroundings = createSurroundings(siteOf(plan), GROUND, pits, materials)
-  keepUncut(surroundings)
-  turned.add(...storeys.flatMap(groupsOf), ...Object.values<Group>(plant), surroundings)
+  const surroundings = createSurroundings(plan, materials)
+  keepUncut(surroundings.object)
+  turned.add(...storeys.flatMap(groupsOf), ...Object.values<Group>(plant), surroundings.object)
   return { object: new Group().add(turned), turned, storeys, plant, surroundings }
 }
 
@@ -153,7 +137,7 @@ const shapeOf = (plan: Plan): string =>
 export class BuildingView {
   /** The rooms that can be chosen in the picture. */
   rooms: readonly RoomTarget[] = []
-  private shown: { key: string; model: BuildingModel; snowfall: Snowfall } | null = null
+  private shown: { key: string; model: BuildingModel; falling: Precipitation } | null = null
   /** The names of the floors, from the lowest one to the highest one. */
   floors: readonly string[] = []
   private plan: Plan | null = null
@@ -172,8 +156,9 @@ export class BuildingView {
   /** How strongly the lamps shine. It follows `inUse` within a moment. */
   private lamps = 0
   private snow = 1
-  private outdoors = 0
-  private daylight = 1
+  private weather: WeatherLook | null = null
+  /** How strongly the lamps outside shine, from 0 to 1. */
+  private lampsOutside = -1
 
   constructor(
     private readonly stage: Stage,
@@ -187,9 +172,14 @@ export class BuildingView {
   /** Takes in the newest state. The building is only built again when its shape has changed. */
   update(building: Building): void {
     const { time } = building
-    this.stage.setTime(time)
-    this.daylight = clamp01((sunOverStockholm(time).altitude + 8) / 14)
-    this.outdoors = outdoorTemperature(building) ?? this.outdoors
+    const weather = weatherLook(building)
+    this.weather = weather
+    this.stage.setSky(weather.time, weather.clouds)
+    const { green, leaves, autumn } = seasonOf(weather.time)
+    season.green.value = green
+    season.leaves.value = leaves
+    season.autumn.value = autumn
+    cityAwake.value = cityAwakeAt(weather.time)
 
     const plan = planOf(building.model)
     const key = shapeOf(plan)
@@ -280,7 +270,7 @@ export class BuildingView {
   private build(plan: Plan, key: string, equipment: readonly Block[]): void {
     const { stage } = this
     const isFirst = this.shown === null
-    this.shown?.snowfall.dispose()
+    this.shown?.falling.dispose()
     const model = createBuildingModel(plan, this.materials, equipment)
     const bounds = boxOf(plan.outline)
     const spaces = [...plan.rooms, ...plan.hollows]
@@ -295,17 +285,22 @@ export class BuildingView {
     const below = new Vector3(1000, 1000, 1000)
     dry.push(new Box3(middle.clone().sub(below), middle.clone().add(below).setY(GROUND)))
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const snowfall = new Snowfall(middle, dry, () => motion.matches)
-    model.turned.add(snowfall.object)
+    const falling = new Precipitation(middle, dry, () => motion.matches)
+    model.turned.add(falling.object)
 
-    this.shown = { key, model, snowfall }
-    this.snow = snowOnGround(this.outdoors)
+    this.shown = { key, model, falling }
+    this.snow = this.weather?.snowOnGround ?? 0
     this.setSnow()
+    this.lampsOutside = -1
+    const { site, lamps } = model.surroundings
+    hazeFrom.value = model.surroundings.hazeFrom
     const onStage = (block: Block) => boxOf(blockOnStage(block, plan.turns))
     const seen = onStage({ from: bounds.min.toArray(), to: bounds.max.toArray() })
     stage.show({
       object: model.object,
-      bounds: seen,
+      // Trees and lamps throw their shadows too.
+      bounds: seen.clone().union(onStage(site)),
+      lampsOutside: lamps.map((lamp) => toStage(lamp, plan.turns)),
       ...(plan.plant && { workspace: onStage(plan.plant) }),
       front: toStage([0, 0, 1], plan.turns),
       rooms: litRoomsOf(plan),
@@ -436,7 +431,7 @@ export class BuildingView {
   private setDim(amount: number): void {
     this.dim = amount
     this.stage.setSkyDim(amount)
-    if (this.shown) setDim(this.shown.model.surroundings, amount)
+    if (this.shown) setDim(this.shown.model.surroundings.object, amount)
   }
 
   private setSnow(): void {
@@ -446,6 +441,16 @@ export class BuildingView {
     for (const snow of [...storeys.map(({ roofSnow }) => roofSnow), plant.plantSnow]) {
       snow.visible = this.snow > 0.5
     }
+  }
+
+  /** What shines there is made of the same material as in the rooms, but follows the daylight. */
+  private setLampsOutside(level: number): void {
+    if (level === this.lampsOutside || !this.shown) return
+    this.lampsOutside = level
+    const { storeys, surroundings } = this.shown.model
+    for (const { shell, front } of storeys)
+      for (const group of [shell, front]) setLight(group, level)
+    setLight(surroundings.object, level)
   }
 
   private tick(seconds: number): void {
@@ -459,7 +464,8 @@ export class BuildingView {
       this.setLamps(isThere ? lamps : next)
       if (isThere) this.stage.refreshLight()
     }
-    const snow = snowOnGround(this.outdoors)
+    const { weather } = this
+    const snow = weather?.snowOnGround ?? this.snow
     if (this.snow !== snow) {
       const next = this.snow + (snow - this.snow) * (1 - Math.exp(-seconds * 5))
       this.snow = Math.abs(snow - next) < 0.01 ? snow : next
@@ -471,8 +477,13 @@ export class BuildingView {
       const next = this.dim + (dim - this.dim) * (1 - Math.exp(-seconds * 6))
       this.setDim(Math.abs(dim - next) < 0.005 ? dim : next)
     }
-    const daylight = this.daylight * (1 - this.dim)
-    this.shown.snowfall.update(seconds, snowInAir(this.outdoors), daylight)
+    this.setLampsOutside(lampsOutsideAt(daytime.value))
+    this.shown.falling.update(seconds, {
+      snow: weather?.snow ?? 0,
+      rain: weather?.rain ?? 0,
+      wind: weather?.wind ?? 0,
+      daylight: daytime.value * (1 - this.dim),
+    })
   }
 }
 

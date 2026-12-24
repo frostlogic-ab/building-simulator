@@ -1,4 +1,4 @@
-import { Fog, InstancedMesh, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
+import { InstancedMesh, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
 import { CameraRig } from './camera'
 import { Daylight, type Lit } from './daylight'
 import { Fades } from './fade'
@@ -28,11 +28,12 @@ export class Stage {
   private readonly daylight: Daylight
   private readonly resolution = new Resolution()
   private readonly picture: Picture
-  private readonly fog = new Fog(0xffffff, 40, 260)
   private readonly sizes: ResizeObserver
   private readonly listeners = new Set<(seconds: number) => void>()
   private content: Content | null = null
   private sun = sunOverStockholm('2026-01-12T12:00:00')
+  /** How much of the sky they cover, from 0 to 1. */
+  private clouds = 0
   private request = 0
   private last: number | null = null
 
@@ -46,7 +47,6 @@ export class Stage {
     this.fades = new Fades(lessMotion)
     this.rig = new CameraRig(canvas, lessMotion)
     this.daylight = new Daylight(renderer, this.scene, this.fades)
-    this.scene.fog = this.fog
     this.picture = createPicture(renderer, this.scene, this.overlay, this.rig.camera)
     this.sizes = new ResizeObserver(() => {
       this.resize()
@@ -144,9 +144,13 @@ export class Stage {
     this.daylight.sky.brightness.value = 1 - amount
   }
 
-  /** Sets the sun for a local standard time without a time zone, as the core sends it. */
-  setTime(time: string): void {
+  /**
+   * Sets the sun for a local standard time without a time zone, as the core sends it, and how much
+   * of the sky is covered by clouds, from 0 to 1.
+   */
+  setSky(time: string, clouds: number): void {
     this.sun = sunOverStockholm(time)
+    this.clouds = clouds
   }
 
   /** Sets how strongly the lamps light the rooms, from 0 to 1. */
@@ -205,8 +209,7 @@ export class Stage {
     this.rig.tick(seconds)
     this.fades.tick(seconds)
     for (const listener of this.listeners) listener(seconds)
-    this.daylight.update(this.sun, now)
-    this.fog.color.copy(this.daylight.sky.horizon.value)
+    this.daylight.update(this.sun, this.clouds, now)
     this.picture.draw(this.daylight.exposure)
   }
 

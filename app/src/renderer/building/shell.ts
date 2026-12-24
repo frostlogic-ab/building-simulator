@@ -4,6 +4,8 @@ import type { MaterialName, Materials } from '../scene/materials'
 import {
   type Block,
   type Door,
+  GROUND,
+  isOnGround,
   type Opening,
   type Plan,
   PLANT_WALL,
@@ -12,7 +14,9 @@ import {
   type ViewSide,
   type WallPlan,
 } from './plan'
-import { snowBlanket } from './surroundings'
+import { addCanopy, addCurtain, addRoofEdge, curtainsOf } from './facade'
+import { addCover, addSlopingRoof } from './roof'
+import { fill, snowBlanket } from './surfaces'
 
 /** What stands still between one floor and the next one. */
 export interface Storey {
@@ -48,30 +52,70 @@ export interface Shell {
 const COVER = 0.02
 /** How thick the dark top of a wall is, where it is cut. */
 const CAP = 0.01
-/** The wall around a roof. */
-const PARAPET = 0.3
+/** The metal on top of the wall around a roof. */
+const COPING = 0.04
+/** What covers a wall also covers the floors behind it, so little outside them that it is not seen. */
+const SKIN = 0.006
 
 /** Builds everything of the building that stands still, with the sizes in the plan. */
 export function createShell(plan: Plan, materials: Materials): Shell {
   const spaces: SpacePlan[] = [...plan.rooms, ...plan.hollows]
   const bases = [...new Set(spaces.map(({ inside }) => inside.from[1]))].sort((a, b) => a - b)
-  const storeys = bases.map((base): Omit<Storey, 'floorCut'> & { level: number | null } => {
+  const { exterior } = plan
+  const storeys = bases.map((base, i): Omit<Storey, 'floorCut'> & { level: number | null } => {
     const parts = { front: new Parts(), shell: new Parts(), lid: new Parts() }
     const roofSnow = new Parts()
     const here = spaces.filter(({ inside }) => inside.from[1] === base)
     const top = Math.max(...here.map(({ inside }) => inside.to[1]))
+    const isAbove = isAboveGround(base)
+    const isGlazed = exterior.isFrontGlazed && isAbove
     for (const space of here) {
       addFloor(parts.shell, space)
       addLid(parts.lid, space)
       for (const side of VIEW_SIDES) {
         const wall = space.walls[side]
-        if (wall) addWall(isOpened(side, wall) ? parts.front : parts.shell, space, side, wall)
+        if (!wall) continue
+        const isFront = isOpened(side, wall)
+        // Glass closes what is above the ground, and what is in the ground stays open below it.
+        if (isFront && exterior.isFrontGlazed) continue
+        addWall(isFront ? parts.front : parts.shell, space, side, wall)
+        addSkins(isFront ? [parts.front, parts.front] : [parts.shell, parts.lid], space, side, wall)
       }
       addCuts(parts.shell, space)
     }
+    const { entrance } = exterior
+    if (entrance && isOnGround(base)) {
+      addCanopy(entrance.side === 'front' ? parts.front : parts.shell, entrance, base)
+    }
     const open = here.filter(({ below }) => below === null)
-    for (const space of open) addParapet(parts.lid, roofSnow, space)
-    for (const roof of roofsOf(open)) addRoofSnow(roofSnow, roof, plan)
+    const { shape, cover, parapet } = exterior.roof
+    const isFlat = shape === 'flat' || !isAbove
+    const edge = isFlat ? parapet : 0
+    if (isGlazed) {
+      const low = Math.min(...here.map(({ inside, floor }) => inside.from[1] - floor.thickness))
+      for (const curtain of curtainsOf(here, (it) => isOpened('front', it.walls.front))) {
+        addCurtain(parts.front, curtain, { low, base, top, storey: i })
+      }
+      const roofTop = Math.max(...open.map(topOf))
+      for (const curtain of curtainsOf(open, (it) => isOpened('front', it.walls.front))) {
+        addRoofEdge(parts.front, curtain, [top - 0.02, roofTop + (edge > 0 ? edge + COPING : 0)])
+      }
+    }
+    if (edge > 0) {
+      for (const space of open) addParapet(parts, roofSnow, space, edge, isGlazed)
+    }
+    for (const roof of roofsOf(open)) {
+      if (shape !== 'flat' && isAbove) {
+        const wall = open[0]?.walls.back?.outside ?? 'concrete'
+        addSlopingRoof(parts.lid, roofSnow, roof, shape, { wall, cover, turns: plan.turns })
+        continue
+      }
+      const pieces = aroundPlant(roof, plan)
+      if (isAbove) addCover(parts.lid, cover, pieces)
+      for (const piece of pieces) {
+        roofSnow.add('snow', snowBlanket(piece, roof.from[1], ROOF_SNOW))
+      }
+    }
     for (const core of plan.stairs) addStairs(parts.shell, core, base, top)
     return {
       base,
@@ -110,17 +154,6 @@ export function createShell(plan: Plan, materials: Materials): Shell {
     plantSnow: plant.roofSnow.build(materials),
     plantLamps: plant.lamps.build(materials),
   }
-}
-
-/** Adds a block along the axes. One without a size is left out. */
-function fill(parts: Parts, material: MaterialName, { from, to }: Block): void {
-  const size = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const
-  if (Math.min(...size) < 1e-4) return
-  parts.add(material, box(...size), [
-    (from[0] + to[0]) / 2,
-    (from[1] + to[1]) / 2,
-    (from[2] + to[2]) / 2,
-  ])
 }
 
 /** The walls that are taken away to look into the building. */
@@ -212,23 +245,63 @@ function addCuts(parts: Parts, space: SpacePlan): void {
   for (const block of wallTops(space)) fill(parts, 'cut', block)
 }
 
-/** The wall around a roof, on all sides but the open one, with snow on it. */
-function addParapet(parts: Parts, snow: Parts, space: SpacePlan): void {
+/** Covers the edges of the floor and of the ceiling with what the wall between them is made of. */
+function addSkins(
+  [floorParts, lidParts]: readonly [Parts, Parts],
+  space: SpacePlan,
+  side: ViewSide,
+  wall: WallPlan,
+): void {
+  const { inside, floor } = space
+  if (!wall.isOuter || !isAboveGround(inside.from[1])) return
+  const place = placeOn(space, side)
+  const isAcross = side === 'front' || side === 'back'
+  const { x0, x1, z0, z1 } = footOf(space)
+  const along: [number, number] = isAcross ? [x0 - SKIN, x1 + SKIN] : [z0 - SKIN, z1]
+  const depth: [number, number] = [wall.thickness, wall.thickness + SKIN]
+  const base = inside.from[1]
+  // Below the ground floor is the ground.
+  const low = isOnGround(base) ? base - 0.15 : base - floor.thickness
+  fill(floorParts, wall.outside, place(along, [low, base], depth))
+  fill(lidParts, wall.outside, place(along, [inside.to[1], topOf(space)], depth))
+}
+
+/** Whether a floor at this height is on the ground or higher up. */
+const isAboveGround = (base: number) => base > GROUND - 0.5
+
+/** The wall around a flat roof, with metal and snow on it. */
+function addParapet(
+  { front, lid }: Record<'front' | 'lid', Parts>,
+  snow: Parts,
+  space: SpacePlan,
+  height: number,
+  isGlazed: boolean,
+): void {
   const { from, to } = space.inside
   const { x0, x1, z0, z1 } = footOf(space)
   const top = topOf(space)
+  const high = top + height
   for (const [side, block] of [
-    ['back', { from: [x0, top, z0], to: [x1, top + PARAPET, from[2]] }],
-    ['left', { from: [x0, top, from[2]], to: [from[0], top + PARAPET, z1] }],
-    ['right', { from: [to[0], top, from[2]], to: [x1, top + PARAPET, z1] }],
+    ['back', { from: [x0, top, z0], to: [x1, high, from[2]] }],
+    ['left', { from: [x0, top, from[2]], to: [from[0], high, z1] }],
+    ['right', { from: [to[0], top, from[2]], to: [x1, high, z1] }],
+    ['front', { from: [x0, top, to[2]], to: [x1, high, z1] }],
   ] as const) {
     const wall = space.walls[side]
-    if (!wall?.isOuter) continue
+    // A front of glass has an edge of its own.
+    if (!wall?.isOuter || (side === 'front' && isGlazed)) continue
+    const parts = side === 'front' ? front : lid
     fill(parts, wall.outside, block)
-    const { from: low, to: high } = block
+    const { from: low, to: end } = block
+    fill(parts, 'roofing', {
+      from: [low[0] - 0.03, high, low[2] - 0.03],
+      to: [end[0] + 0.03, high + COPING, end[2] + (side === 'back' ? 0.03 : 0)],
+    })
+    // The front is taken away, and its snow with it. On the metal there is some anyway.
+    if (side === 'front') continue
     fill(snow, 'snow', {
-      from: [low[0] - 0.02, high[1], low[2] - 0.02],
-      to: [high[0] + 0.02, high[1] + 0.06, high[2] + 0.02],
+      from: [low[0] - 0.02, high + COPING, low[2] - 0.02],
+      to: [end[0] + 0.02, high + COPING + 0.05, end[2] + (side === 'back' ? 0.02 : 0)],
     })
   }
 }
@@ -322,7 +395,8 @@ function addWall(parts: Parts, room: SpacePlan, side: ViewSide, wall: WallPlan):
     fill(parts, wall.outside, place(along, height, [middle, wall.thickness]))
   }
   for (const opening of wall.openings) {
-    if (wall.isOuter) addWindow(parts, opening, place, middle)
+    if (opening.isEntrance) addDoors(parts, opening, place, wall.thickness)
+    else if (wall.isOuter) addWindow(parts, opening, place, middle)
     else addPartition(parts, opening, place, middle)
   }
   if (door) addDoor(parts, door, inside.from[1], place, wall.thickness, isInGlass)
@@ -411,6 +485,39 @@ function around(
     if (top > low) pieces.push({ along: [start, end], height: [low, top] })
     return pieces
   })
+}
+
+/** From one post of the doors into the building to the next, and the height of the bar above them. */
+const [LEAF, DOOR_BAR] = [1.53, 2.3]
+
+/** Doors of glass from the floor up, as in the 3D design. */
+function addDoors(
+  parts: Parts,
+  { from, to, sill, head }: Opening,
+  place: Place,
+  thickness: number,
+): void {
+  const depth: [number, number] = [thickness * 0.55 - 0.045, thickness * 0.55 + 0.045]
+  const middle = (depth[0] + depth[1]) / 2
+  const leaves = Math.max(2, Math.round((to - from) / LEAF))
+  for (let i = 0; i <= leaves; i++) {
+    const at = from + (i * (to - from - 0.06)) / leaves
+    fill(parts, 'frame', place([at, at + 0.06], [sill, head], depth))
+  }
+  for (const [low, high] of [
+    [sill, sill + 0.08],
+    [sill + DOOR_BAR, sill + DOOR_BAR + 0.06],
+    [head - 0.06, head],
+  ] as const) {
+    if (high <= head) fill(parts, 'frame', place([from, to], [low, high], depth))
+  }
+  fill(parts, 'glass', place([from, to], [sill, head], [middle - 0.01, middle + 0.01]))
+  // The two leaves in the middle have handles.
+  const pair = from + (Math.floor(leaves / 2) * (to - from - 0.06)) / leaves
+  for (const along of [pair - 0.12, pair + 0.15]) {
+    const outside: [number, number] = [depth[1] + 0.03, depth[1] + 0.06]
+    fill(parts, 'steel', place([along, along + 0.03], [sill + 0.7, sill + 1.5], outside))
+  }
 }
 
 const FRAME_DEPTH = 0.08
@@ -518,8 +625,11 @@ function roofsOf(spaces: readonly SpacePlan[]): Block[] {
   return covered > 0.97 * areaOf(all) ? [all] : blocks
 }
 
-/** Snow on a roof, with a hole where the plant space stands. */
-function addRoofSnow(parts: Parts, { from, to }: Block, { plant }: Plan): void {
+/** How deep the snow on a roof is drawn. */
+const ROOF_SNOW = 0.14
+
+/** The pieces of a roof around the plant space, if that stands there. */
+function aroundPlant({ from, to }: Block, { plant }: Plan): Block[] {
   const top = from[1]
   const [x0, x1, z0, z1] = [from[0] + 0.06, to[0] - 0.06, from[2] + 0.06, to[2] - 0.03]
   const isOnRoof =
@@ -537,13 +647,13 @@ function addRoofSnow(parts: Parts, { from, to }: Block, { plant }: Plan): void {
         z1: Math.min(z1, plant.to[2] + 0.02),
       }
     : { x0: x1, x1, z0, z1 }
-  for (const [a, b, c, d] of [
+  const pieces = [
     [x0, hole.x0, z0, z1],
     [hole.x1, x1, z0, z1],
     [hole.x0, hole.x1, z0, hole.z0],
     [hole.x0, hole.x1, hole.z1, z1],
-  ] as const) {
-    if (b - a < 0.02 || d - c < 0.02) continue
-    parts.add('snow', snowBlanket({ from: [a, 0, c], to: [b, 0, d] }, top, 0.14))
-  }
+  ] as const
+  return pieces
+    .filter(([a, b, c, d]) => b - a >= 0.02 && d - c >= 0.02)
+    .map(([a, b, c, d]) => ({ from: [a, top, c], to: [b, top, d] }))
 }

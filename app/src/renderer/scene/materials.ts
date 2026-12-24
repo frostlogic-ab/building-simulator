@@ -5,6 +5,7 @@ import {
   MeshBasicNodeMaterial,
   DoubleSide,
   MeshStandardNodeMaterial,
+  type Node,
   type NodeMaterial,
   type Object3D,
   RepeatWrapping,
@@ -13,24 +14,42 @@ import {
   TextureLoader,
 } from 'three/webgpu'
 import {
+  attribute,
   bumpMap,
+  cameraPosition,
+  clamp,
   color,
+  distance,
   float,
+  floor,
+  Fn,
+  fract,
+  fwidth,
   luminance,
+  max,
   min,
   mix,
+  modelWorldMatrix,
+  mx_noise_float,
+  normalGeometry,
   normalLocal,
   normalMap,
   normalWorld,
+  positionGeometry,
+  positionLocal,
   positionViewDirection,
   positionWorld,
   sin,
   smoothstep,
+  step,
   texture,
   transformNormalToView,
   uniform,
+  uv,
+  varying,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl'
 import brickColour from '../../../../assets/textures/brick-colour.jpg'
 import brickNormal from '../../../../assets/textures/brick-normal.jpg'
@@ -46,7 +65,8 @@ import snowColour from '../../../../assets/textures/snow-colour.jpg'
 import snowNormal from '../../../../assets/textures/snow-normal.jpg'
 import soilColour from '../../../../assets/textures/soil-colour.jpg'
 import soilNormal from '../../../../assets/textures/soil-normal.jpg'
-import { belowCut, dimmable, faded, shadowMask, solidMask } from './fade'
+import { belowCut, dimmable, dimmed, faded, shadowMask, solidMask } from './fade'
+import { daytime, farSun, skyBehind } from './sky'
 
 interface Surface {
   color: ColorRepresentation
@@ -89,6 +109,12 @@ const SURFACES = {
   skin: { color: 0xd9a98a, roughness: 0.8 },
   brownHair: { color: 0x3a2a20, roughness: 0.95 },
   fairHair: { color: 0xc9a15f, roughness: 0.95 },
+  /** Painted sheet metal outside. Snow stays on it. */
+  roofing: { color: 0x2a2f34, roughness: 0.5, metalness: 0.4 },
+  sheetMetal: { color: 0x59646a, roughness: 0.42, metalness: 0.45 },
+  bark: { color: 0xe9e6e0, roughness: 0.9 },
+  twig: { color: 0x4a3a34, roughness: 0.95 },
+  topsoil: { color: 0x4a3a34, roughness: 1 },
 } satisfies Record<string, Surface>
 
 interface TexturedSurface {
@@ -155,6 +181,38 @@ const TEXTURED = {
     roughness: 0.6,
     bump: 0.5,
   },
+  /** A smooth white wall outside. */
+  plaster: {
+    map: concreteColour,
+    normal: concreteNormal,
+    metres: 3,
+    tint: 0xf6efe2,
+    brightness: 2.25,
+    saturation: 0.15,
+    roughness: 0.92,
+    bump: 0.14,
+  },
+  gravel: {
+    map: soilColour,
+    normal: soilNormal,
+    metres: 1.6,
+    tint: 0xd9dcdf,
+    brightness: 1.9,
+    saturation: 0.05,
+    roughness: 0.95,
+    bump: 1.1,
+  },
+  /** A roof of low plants, which are red in winter and green in summer. */
+  sedum: {
+    map: soilColour,
+    normal: soilNormal,
+    metres: 2.2,
+    tint: 0xffffff,
+    brightness: 2.1,
+    saturation: 0,
+    roughness: 1,
+    bump: 1.2,
+  },
   snow: {
     map: snowColour,
     normal: snowNormal,
@@ -206,10 +264,26 @@ const LIGHTS = {
   lamp: { color: 0xffd9a8, strength: 9, off: 0x55534f },
   pendant: { color: 0xffb35c, strength: 3.2, off: 0x6e5a3e },
   screen: { color: 0x8fc4e8, strength: 0.9, off: 0x0b0e11 },
+  /** A lamp outside, which is on when it is dark. */
+  street: { color: 0xffc27a, strength: 9, off: 0x6b675f },
 }
 
-/** How much snow lies on the ground, from 0 to 1. */
+/** How much snow lies outside, from 0 to 1. */
 export const snowCover = uniform(1)
+/** How far the year has come outside, each from 0 to 1. */
+export const season = {
+  /** How green the grass is. */
+  green: uniform(0),
+  /** How many of their leaves the trees have. */
+  leaves: uniform(0),
+  /** How yellow those are. */
+  autumn: uniform(0),
+}
+/** The share of the windows in the city with light in them at night. */
+export const cityAwake = uniform(0.38)
+/** From this height down to `HAZE_DEPTH` metres below it, the ground fades into the haze. */
+export const hazeFrom = uniform(-4.8)
+const HAZE_DEPTH = 8.2
 
 /** Sets how strongly the lamps and screens in `group` shine, from 0 to 1. They start at 1. */
 export function setLight(group: Object3D, level: number): void {
@@ -235,6 +309,10 @@ export type MaterialName =
   | 'honeycomb'
   /** A small lamp with the `Color` in `userData.signal` of its mesh. */
   | 'signal'
+  /** The leaves of a birch. Each has a random number from 0 to 1 as its first texture coordinate. */
+  | 'birchLeaf'
+  /** The houses far away. Only for the shapes of `createCity`, which has what it needs. */
+  | 'city'
 
 export type Materials = Record<MaterialName, NodeMaterial>
 
@@ -245,7 +323,7 @@ export const tileSize = (name: MaterialName): number | undefined =>
 export const isSeeThrough = (name: MaterialName): boolean => name === 'glass' || name === 'acrylic'
 
 export const castsShadow = (name: MaterialName): boolean =>
-  !isSeeThrough(name) && !(name in LIGHTS) && name !== 'signal'
+  !isSeeThrough(name) && !(name in LIGHTS) && name !== 'signal' && name !== 'city'
 
 async function loadTile(url: string): Promise<Texture> {
   const tile = await new TextureLoader().loadAsync(url)
@@ -262,6 +340,33 @@ function canFade<T extends NodeMaterial>(material: T): T {
   return material
 }
 
+const SNOW = vec3(0.86, 0.89, 0.94)
+
+/** Where snow lies on something flat, from 0 to 1. The last of it lies in patches. */
+const lyingSnow = Fn(() => {
+  const at = positionWorld
+  const rough = mx_noise_float(at.mul(0.7))
+    .mul(0.33)
+    .add(mx_noise_float(at.mul(3.1)).mul(0.13))
+  return smoothstep(0, 0.4, snowCover.mul(1.4).sub(rough.add(0.5)))
+})
+
+/** Snow on what looks up, with a ragged edge. */
+const snowOnTop = Fn(() => {
+  const at = positionWorld
+  const ragged = sin(at.x.mul(9.1).add(at.y.mul(7))).mul(sin(at.z.mul(8.3).sub(at.y.mul(5))))
+  return smoothstep(0.5, 0.85, normalWorld.y.add(ragged.mul(0.13))).mul(snowCover)
+})
+
+/** What is deep in the ground fades into the haze, as if there was no end to it. */
+function fadeInDepth(material: NodeMaterial): void {
+  const { rgb, a } = dimmable
+  const share = smoothstep(0, HAZE_DEPTH, hazeFrom.sub(positionWorld.y))
+  material.outputNode = vec4(mix(rgb, skyBehind().mul(dimmed.oneMinus()), share), a)
+}
+
+const DEEP: ReadonlySet<string> = new Set(['topsoil', 'soil', 'rock'])
+
 async function createTextured(name: string, surface: TexturedSurface): Promise<NodeMaterial> {
   const [map, normal] = await Promise.all([loadTile(surface.map), loadTile(surface.normal)])
   map.colorSpace = SRGBColorSpace
@@ -273,8 +378,25 @@ async function createTextured(name: string, surface: TexturedSurface): Promise<N
   const coloured = mix(vec3(luminance(texel)), texel, uniform(surface.saturation)).mul(tint)
   // More light than what falls on a surface cannot leave it.
   const bright = min(coloured, vec3(0.95))
-  const grass = vec3(0.17, 0.2, 0.09).mul(texel.r.add(0.6))
-  material.colorNode = name === 'ground' ? mix(grass, bright, snowCover) : bright
+  const grey = luminance(texel)
+  const patches = mx_noise_float(positionWorld.mul(0.9)).mul(0.5).add(0.5)
+  if (name === 'ground') {
+    const grass = mix(vec3(0.2, 0.18, 0.09), vec3(0.13, 0.2, 0.055), season.green)
+    const blades = grass.mul(texel.r.add(0.55)).mul(patches.mul(0.35).add(0.82))
+    material.colorNode = mix(blades, bright, lyingSnow())
+  } else if (name === 'sedum') {
+    const plants = mix(
+      vec3(0.25, 0.1, 0.06),
+      vec3(0.2, 0.27, 0.075),
+      clamp(season.green.mul(0.9).add(patches.mul(0.7)).sub(0.25), 0, 1),
+    )
+    material.colorNode = mix(plants.mul(grey.mul(2).add(0.45)), SNOW, lyingSnow())
+  } else if (name === 'gravel') {
+    material.colorNode = mix(bright, SNOW, lyingSnow())
+  } else {
+    material.colorNode = bright
+  }
+  if (DEEP.has(name)) fadeInDepth(material)
   material.normalNode = normalMap(texture(normal), vec2(bump, bump))
   return material
 }
@@ -356,6 +478,85 @@ function createSignal(): NodeMaterial {
   return material
 }
 
+/** The folded edges between the sheets of a metal wall or roof. They go up the wall or the slope. */
+function seams(): Node<'float'> {
+  const at = positionWorld
+  const along = normalWorld.x.abs().greaterThan(0.7).select(at.z, at.x)
+  const place = fract(along.div(0.52))
+  const [dark, light] = [smoothstep(0.06, 0.02, place), smoothstep(0.94, 0.98, place)]
+  return float(1).sub(dark.mul(0.45)).add(light.mul(0.35))
+}
+
+function createBirchLeaf(): NodeMaterial {
+  const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.75, side: DoubleSide }))
+  const random = uv().x
+  const summer = mix(vec3(0.16, 0.27, 0.06), vec3(0.26, 0.37, 0.1), random)
+  const autumn = mix(vec3(0.62, 0.36, 0.05), vec3(0.75, 0.52, 0.08), random)
+  material.colorNode = mix(summer, autumn, season.autumn)
+  const isThere = fract(random.mul(7.31)).lessThan(season.leaves)
+  material.maskNode = solidMask.and(isThere)
+  material.maskShadowNode = isThere
+  return material
+}
+
+/**
+ * Houses in the haze, with light in some of their windows at night. The attribute `house` has the
+ * width, height and depth, and a random number, which is below zero for a roof without windows.
+ */
+function createCity(): NodeMaterial {
+  const material = new MeshBasicNodeMaterial()
+  const house = attribute<'vec4'>('house', 'vec4')
+  const middle = modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz
+  const own = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz
+  // What stands between the user and the building would only be in the way.
+  const isInTheWay = distance(own.xz, cameraPosition.xz).lessThan(
+    distance(middle.xz, cameraPosition.xz),
+  )
+  material.positionNode = isInTheWay.select(vec3(0, -1e4, 0), positionLocal)
+
+  const size = varying(house) as unknown as Node<'vec4'>
+  // Not quite the same on the whole house otherwise, which the windows would show.
+  const seed = size.w.mul(512).round().div(512)
+  const face = varying(normalGeometry) as unknown as Node<'vec3'>
+  const at = varying(positionGeometry.mul(house.xyz)) as unknown as Node<'vec3'>
+  const along = face.x.abs().greaterThan(0.5).select(at.z, at.x)
+  const windows = vec2(along, at.y).div(vec2(2.2, 3))
+  const [cell, inside] = [floor(windows), fract(windows)]
+  // Windows smaller than a pixel turn into an even tone, or they would flicker.
+  const blur = clamp(fwidth(windows), 0.02, 0.5)
+  const edge = (value: Node<'float'>, soft: Node<'float'>, from: number, to: number) =>
+    smoothstep(soft.negate().add(from), soft.add(from), value).mul(
+      smoothstep(soft.add(to), soft.negate().add(to), value),
+    )
+  const hasWindows = step(0, seed).mul(step(face.y.abs(), 0.5))
+  const pane = edge(inside.x, blur.x, 0.3, 0.7)
+    .mul(edge(inside.y, blur.y, 0.25, 0.75))
+    .mul(hasWindows)
+
+  const height = positionWorld.y
+  const away = distance(positionWorld.xz, middle.xz)
+  const haze = smoothstep(60, 240, away).mul(0.62).add(0.26)
+  const facingSun = max(normalWorld.dot(vec3(farSun.towards)), 0)
+  const light = daytime
+    .mul(0.46)
+    .add(0.1)
+    .add(farSun.colour.mul(facingSun.mul(0.42)))
+  const plaster = mix(vec3(0.46, 0.33, 0.25), vec3(0.6, 0.53, 0.42), seed.abs())
+  const wall = mix(plaster, vec3(0.84, 0.88, 0.95), step(0.35, face.y).mul(snowCover))
+  const shown = wall.mul(light).mul(pane.mul(-0.4).add(1))
+  const number = fract(sin(cell.add(seed.mul(91)).dot(vec2(41.3, 289.1))).mul(45758.5))
+  const isLit = step(cityAwake.oneMinus(), number)
+  const lit = mix(vec3(1, 0.6, 0.27), vec3(0.95, 0.8, 0.55), fract(number.mul(57)))
+    .mul(pane.mul(isLit).mul(daytime.oneMinus()).mul(1.15))
+    .mul(haze.mul(-0.5).add(1))
+  const behind = skyBehind()
+  // The houses have no feet: the haze lies between them and the building.
+  const risen = smoothstep(-6, 9, height)
+  material.colorNode = mix(behind, mix(shown, behind, haze).add(lit), risen)
+  material.outputNode = dimmable
+  return material
+}
+
 /** The material library. Load it once and share it, because each material costs a shader. */
 export async function loadMaterials(): Promise<Materials> {
   const plain = Object.entries(SURFACES).map(([name, surface]) => [
@@ -363,12 +564,15 @@ export async function loadMaterials(): Promise<Materials> {
     canFade(new MeshStandardNodeMaterial(surface)),
   ])
 
-  const spruce = canFade(new MeshStandardNodeMaterial(SURFACES.spruce))
-  // Snow stays on what looks up, with a ragged edge.
-  const at = positionWorld
-  const ragged = sin(at.x.mul(9.1).add(at.y.mul(7))).mul(sin(at.z.mul(8.3).sub(at.y.mul(5))))
-  const snowy = smoothstep(0.5, 0.85, normalWorld.y.add(ragged.mul(0.13))).mul(snowCover)
-  spruce.colorNode = mix(color(SURFACES.spruce.color), vec3(0.93, 0.95, 0.98), snowy)
+  const outside = (['spruce', 'bark', 'twig', 'roofing', 'sheetMetal'] as const).map((name) => {
+    const material = canFade(new MeshStandardNodeMaterial(SURFACES[name]))
+    const plain = color(SURFACES[name].color)
+    const dry = name === 'sheetMetal' ? plain.mul(seams()) : plain
+    material.colorNode = mix(dry, vec3(0.93, 0.95, 0.98), snowOnTop())
+    return [name, material]
+  })
+  const topsoil = canFade(new MeshStandardNodeMaterial(SURFACES.topsoil))
+  fadeInDepth(topsoil)
 
   const textured = await Promise.all(
     Object.entries(TEXTURED).map(async ([name, surface]) => [
@@ -392,6 +596,9 @@ export async function loadMaterials(): Promise<Materials> {
     ['cutCopper', createCutCopper()],
     ['honeycomb', createHoneycomb()],
     ['signal', createSignal()],
-    ['spruce', spruce],
+    ...outside,
+    ['topsoil', topsoil],
+    ['birchLeaf', createBirchLeaf()],
+    ['city', createCity()],
   ]) as Materials
 }
