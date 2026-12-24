@@ -151,9 +151,12 @@ impl Recordings {
     }
 
     fn name_bms(&self, addresses: Vec<String>) {
-        let mut known = lock(&self.bms);
-        let new = addresses.into_iter().filter(|it| known.insert(it.clone()));
-        let new: Vec<_> = new.collect();
+        // Let go of before the other lock: `start` takes this one while it has that one.
+        let new: Vec<_> = {
+            let mut known = lock(&self.bms);
+            let new = addresses.into_iter();
+            new.filter(|it| known.insert(it.clone())).collect()
+        };
         if let Some(Current { recording, .. }) = &*lock(&self.current) {
             recording.name_bms(new);
         }

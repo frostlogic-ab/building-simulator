@@ -235,7 +235,6 @@ export class Replay {
       const isBeforeSame = samples[index + 1]?.seconds === sample.seconds
       const from = this.#changes
       while (!isBeforeSame && isDue(recording.changes[this.#changes], sample)) this.#changes += 1
-      for (const [point, values] of Object.entries(sample.points)) points.set(point, values)
       for (const { model } of recording.changes.slice(from, this.#changes)) {
         changes = { ...changes, ...model }
         const left = model.points && new Set(model.points.map(({ id }) => id))
@@ -243,6 +242,8 @@ export class Replay {
         // With a change of the model come all flows.
         flows.clear()
       }
+      // After the changes, because equipment that has come back has its values here.
+      for (const [point, values] of Object.entries(sample.points)) points.set(point, values)
       for (const [id, flow] of Object.entries(sample.flows ?? {})) flows.set(id, flow)
     })
     const activity: ActivityEntry[] = []

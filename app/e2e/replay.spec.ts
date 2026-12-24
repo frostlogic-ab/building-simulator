@@ -47,9 +47,9 @@ const shownTime = async () =>
   Date.parse(`${(await page.locator('.clock time').getAttribute('datetime')) ?? ''}Z`) / 1000
 
 /** Lets at least `seconds` of simulated time pass, and stops the time again. */
-async function letPass(seconds: number): Promise<number> {
+async function letPass(seconds: number, speed = '600×'): Promise<number> {
   const from = await shownTime()
-  await button('600×').click()
+  await button(speed).click()
   await expect.poll(shownTime, { intervals: [50] }).toBeGreaterThanOrEqual(from + seconds)
   await button('Pause').click()
   await expect(button('Pause')).toHaveAttribute('aria-pressed', 'true')
@@ -74,6 +74,8 @@ async function jumpTo(at: number): Promise<void> {
 let recordedFrom = 0
 /** When the heater came, and when the heating water was shut off. */
 let added = 0
+/** When the heater came back, after it was taken away for a few seconds. */
+let returned = 0
 let shut = 0
 
 test('records a run in which equipment is changed', async () => {
@@ -100,6 +102,14 @@ test('records a run in which equipment is changed', async () => {
     connections: [],
   }
   await sendToCore(page, heater)
+  await expect(inPicture()).toContainText('Electric heater')
+
+  await letPass(300)
+  await lookAt('Electric heater').click()
+  await panel().getByRole('button', { name: 'Remove from the building' }).click()
+  await expect(inPicture()).not.toContainText('Electric heater')
+  returned = await letPass(3, '1×')
+  await button('Undo').click()
   await expect(inPicture()).toContainText('Electric heater')
 
   shut = await letPass(300)
@@ -144,6 +154,17 @@ test('has each change at its time, whatever was shown before', async () => {
     await expect(inPicture()).toContainText('Electric heater')
     await expect(inPicture()).toContainText(`valve ${at === shut ? 'closed' : 'open'}`)
   }
+})
+
+test('has equipment that came back as it was before', async () => {
+  await jumpTo(returned - 1)
+  await expect(inPicture()).not.toContainText('Electric heater')
+  await jumpTo(returned + 1)
+  await expect(inPicture()).toContainText('Electric heater')
+  await lookAt('Electric heater').click()
+  const isOn = panel().getByRole('switch', { name: 'Switched on', exact: true })
+  await expect(isOn).toBeChecked()
+  await expect(panel().getByRole('slider', { name: 'Setpoint', exact: true })).toBeVisible()
 })
 
 test('shows a change when it plays up to it', async () => {

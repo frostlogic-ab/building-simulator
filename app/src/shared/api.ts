@@ -881,6 +881,7 @@ export type Sample = {
   programs: Program[]
   equipment_problems?: EquipmentProblem[]
   silent: Id[]
+  /** After a change of the model, all of them. */
   points: Record<string, PointValues>
   /** After a change of the model, all of them. */
   flows?: Record<string, Flow>

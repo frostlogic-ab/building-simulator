@@ -208,7 +208,7 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 A recording is one `.bsimrun` file with a run of the building. `core/src/recorder/run_file.rs` has the format, and is the only code that reads or writes it. The recordings are in `recordings` in the user's own folder: `%APPDATA%/Building Simulator`, or `BSIM_USER_FOLDER`.
 
 - **A file has the model, samples at a chosen interval, the changes of the model and the activity list.** The samples have what the 3D view and the panels show. When you add something to `State` that they show, add it to `Sample` as well.
-- **It can be read from any time.** The samples are in parts of 60. The first sample of a part has every value, and the others only what changed. To jump, read the part that has the time.
+- **It can be read from any time.** The samples are in parts of 60. The first sample of a part has every value, and so has the first one after a change of the model. The others have only what changed. To jump, read the part that has the time.
 - **A file that was cut off opens up to its last full sample.** Each sample is written out at once with a checksum.
 - **When you change the format, raise `FORMAT_VERSION`.** An app that is too old then says so.
 - **A day of the office takes about 8 MB** with a sample every 10 seconds. A test in `core/tests/run_file.rs` measures it, and allows 200 MB.

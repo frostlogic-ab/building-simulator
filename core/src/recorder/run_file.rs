@@ -7,7 +7,8 @@
 //!
 //! The samples are JSON, as in the local API, so whatever is new there is recorded too.
 //! They come in parts of [`SAMPLES_IN_PART`]. The first sample of a part has every value,
-//! and each other one only what changed, so a reader can begin at any part. The samples of
+//! and so has the first one after a change of the model. Each other one has only what
+//! changed, so a reader can begin at any part. The samples of
 //! a part are compressed as one stream, which makes them small. That stream is flushed
 //! after each one, so whatever comes later is not needed to read it. A file that was cut
 //! off therefore opens up to its last full sample.
@@ -276,9 +277,11 @@ impl<W: Write> RunWriter<W> {
         let is_first = self.in_part == 0;
         if is_first {
             self.stream.reset();
-            told.points.clear();
         }
         if is_first || has_new_model {
+            // Whoever reads it forgets what is gone from the model. Equipment that comes back
+            // can have the same values as before, and they have to be told again.
+            told.points.clear();
             told.flows.clear();
         }
         let points = told.model.points.iter().map(|it| it.id.clone());

@@ -1,7 +1,7 @@
 //! Recordings of a run: what is in the file, reading it from any time, and files that
 //! were cut off.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -72,9 +72,15 @@ struct Now {
 }
 
 impl Now {
-    fn take_in(&mut self, sample: &Json) {
-        let sample: JsonValue = serde_json::from_str(sample.text()).expect("JSON");
+    fn take_in(&mut self, run: &RunFile, sample: &Json) {
+        let sample = parse(sample);
         self.seconds = sample["seconds"].as_f64().expect("a number");
+        if run.changes().iter().any(|it| it.seconds == self.seconds) {
+            // As the app does: what is gone from the model is forgotten.
+            let left = points_at(run, self.seconds);
+            self.points.retain(|id, _| left.contains(id));
+            self.flows.clear();
+        }
         for (all, name) in [(&mut self.points, "points"), (&mut self.flows, "flows")] {
             let new = sample.get(name).and_then(JsonValue::as_object);
             all.extend(new.cloned().unwrap_or_default());
@@ -89,13 +95,30 @@ impl Now {
     }
 }
 
+fn parse(json: &Json) -> JsonValue {
+    serde_json::from_str(json.text()).expect("JSON")
+}
+
+/// The ids of the points that the model has at this time.
+fn points_at(run: &RunFile, seconds: f64) -> BTreeSet<String> {
+    let changes = run.changes().iter().filter(|it| it.seconds <= seconds);
+    let models = changes.map(|it| parse(&it.model));
+    let points = models.filter_map(|it| it.get("points").cloned());
+    let points = points
+        .last()
+        .unwrap_or_else(|| parse(run.model())["points"].clone());
+    let points = points.as_array().expect("a list").iter();
+    let ids = points.map(|it| it["id"].as_str().expect("an id").to_owned());
+    ids.collect()
+}
+
 /// Everything from the first sample on, as someone who plays the recording sees it.
 fn play(run: &RunFile) -> Vec<Now> {
     let mut now = Now::default();
     let mut all = Vec::new();
     for part in 0..run.parts().count() {
         for sample in run.read(part).expect("it can be read").expect("a part") {
-            now.take_in(&sample);
+            now.take_in(run, &sample);
             all.push(now.clone());
         }
     }
@@ -108,7 +131,7 @@ fn jump(run: &RunFile, seconds: f64) -> Now {
     let mut now = Now::default();
     for sample in run.read(part).expect("it can be read").expect("a part") {
         let mut next = now.clone();
-        next.take_in(&sample);
+        next.take_in(run, &sample);
         if next.seconds > seconds {
             break;
         }
@@ -121,6 +144,20 @@ fn jump(run: &RunFile, seconds: f64) -> Now {
 /// and 20 seconds, and the heating is closed half a minute before
 /// an hour has passed.
 fn record_two_hours(folder: &TempDir) -> PathBuf {
+    let changes = [
+        (30 * MINUTE + MINUTE / 3, resize_fan(200.0)),
+        (HOUR - MINUTE / 2, close_valve()),
+    ];
+    record(folder, 2 * HOUR, changes)
+}
+
+/// Records one room for `length`, a sample a minute. Each change comes at its time, which
+/// is not that of a sample.
+fn record<const N: usize>(
+    folder: &TempDir,
+    length: Duration,
+    changes: [(Duration, Command); N],
+) -> PathBuf {
     let path = folder.path().join("one-room.bsimrun");
     let mut clock = Simulation::start(building("buildings/one-room"));
     let network = addresses(&clock);
@@ -128,19 +165,13 @@ fn record_two_hours(folder: &TempDir) -> PathBuf {
     control.set_mode(Mode::Batch);
     let mut writer = RunWriter::new(File::create_new(&path).expect("a file"), every(60.0));
     writer.name_bms(["127.0.0.1:50000".to_owned()]);
-    let end = steps_in(2 * HOUR);
+    let end = steps_in(length);
+    let mut changes = changes.into_iter().peekable();
     let mut next = 0;
     while next <= end {
-        for (at, command) in [
-            (30 * MINUTE + MINUTE / 3, resize_fan(200.0)),
-            (HOUR - MINUTE / 2, close_valve()),
-        ] {
-            let at = steps_in(at);
-            let now = control.status().now.step();
-            if (now..next).contains(&at) {
-                clock.run_until(at);
-                change(&clock, command);
-            }
+        while let Some((at, command)) = changes.next_if(|(at, _)| steps_in(*at) < next) {
+            clock.run_until(steps_in(at));
+            change(&clock, command);
         }
         clock.run_until(next);
         let sample = writer.record(control.status().now, clock.simulated(), &network);
@@ -209,11 +240,58 @@ fn the_values_are_those_of_the_run() {
     }
 }
 
+/// Undo asks the same of the equipment as before. Its values are then as they were, and
+/// have to be in the file all the same, because a reader forgot them.
+#[test]
+fn equipment_that_comes_back_has_all_its_values_at_once() {
+    const ON: &str = "electric-heater-1/on";
+    const SETPOINT: &str = "electric-heater-1/setpoint";
+
+    let id = |text: &str| Id::try_from(text.to_owned()).expect("a valid id");
+    let heater = json!({
+        "id": "electric-heater-1",
+        "name": "Heater",
+        "type": "electric-heater",
+        "room": "room-1",
+        "position": { "x_m": 6, "y_m": 1, "z_m": 0 },
+    });
+    let add = Command::Edit(Edit::Add {
+        equipment: serde_json::from_value(heater).expect("equipment"),
+        connections: vec![],
+    });
+    let remove = Command::Edit(Edit::Remove {
+        equipment: id("electric-heater-1"),
+    });
+    let half = MINUTE / 2;
+    let changes = [
+        (5 * MINUTE + half, add),
+        (10 * MINUTE + half, remove),
+        (15 * MINUTE + half, Command::Undo),
+    ];
+    let folder = TempDir::new().expect("a temporary folder");
+    let run = RunFile::open(&record(&folder, 20 * MINUTE, changes)).expect("a recording");
+    // The first sample of the next part has every value anyway.
+    assert_eq!(run.parts().count(), 1);
+
+    let played = play(&run);
+    for now in &played {
+        let has: BTreeSet<_> = now.points.keys().cloned().collect();
+        assert_eq!(has, points_at(&run, now.seconds), "at {} s", now.seconds);
+        assert_eq!(jump(&run, now.seconds), *now);
+    }
+    let asked = |minute: usize| {
+        let asked = |point: &str| Some(played[minute].points.get(point)?["commanded"].clone());
+        [asked(ON), asked(SETPOINT)]
+    };
+    assert_eq!(asked(10)[0], Some(json!(true)));
+    assert_eq!(asked(11), [None, None]);
+    assert_eq!(asked(16), asked(10));
+}
+
 #[test]
 fn it_has_the_model_its_changes_and_the_activity_list() {
     let folder = TempDir::new().expect("a temporary folder");
     let run = RunFile::open(&record_two_hours(&folder)).expect("a recording");
-    let parse = |it: &Json| -> JsonValue { serde_json::from_str(it.text()).expect("JSON") };
     let air_flow = |model: &JsonValue| {
         let equipment = model["equipment"].as_array().expect("a list").iter();
         let unit = equipment.clone().find(|it| it["id"] == "ahu-1");

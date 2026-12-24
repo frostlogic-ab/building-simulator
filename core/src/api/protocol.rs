@@ -532,6 +532,7 @@ pub struct Sample {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub equipment_problems: Vec<EquipmentProblem>,
     pub silent: Vec<Id>,
+    /// After a change of the model, all of them.
     pub points: BTreeMap<PointId, PointValues>,
     /// After a change of the model, all of them.
     #[serde(skip_serializing_if = "Option::is_none")]

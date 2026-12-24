@@ -38,7 +38,8 @@ if (!model || !live) throw new Error('The recording has no building')
 
 const { weather } = live
 
-// Something is taken away in the middle of the first part, and comes back in the second one.
+// Something is taken away and comes back in the first part. Then it is taken away once more, and
+// comes back in the second part.
 const { type: _, ...whole } = model
 const removed = whole.equipment.find(({ id }) => id === 'room-unit-1')
 if (!removed) throw new Error('The building has no room unit')
@@ -48,16 +49,23 @@ const without: Partial<Model> = {
   points: whole.points.filter(({ id }) => !isOfRemoved(id)),
 }
 const REMOVED_AT = FIRST + 305
-const BACK_AT = FIRST + 725
+const BACK_AT = FIRST + 505
+const REMOVED_AGAIN_AT = FIRST + 555
+const BACK_AGAIN_AT = FIRST + 725
+const back: Partial<Model> = { equipment: whole.equipment, points: whole.points }
 const changes = [
   { seconds: REMOVED_AT, model: without },
-  { seconds: BACK_AT, model: { equipment: whole.equipment, points: whole.points } },
+  { seconds: BACK_AT, model: back },
+  { seconds: REMOVED_AGAIN_AT, model: without },
+  { seconds: BACK_AGAIN_AT, model: back },
 ]
-const isRemovedAt = (seconds: number) => seconds >= REMOVED_AT && seconds < BACK_AT
+/** After how many changes a time is. */
+const changesBefore = (seconds: number) => changes.filter((it) => it.seconds <= seconds).length
+const isRemovedAt = (seconds: number) => changesBefore(seconds) % 2 === 1
 
 const [entry] = messages.flatMap((it) => (it.type === 'state' ? it.activity : []))
 if (!entry) throw new Error('Nothing was changed in the recording')
-const activity = [0, REMOVED_AT, BACK_AT].map((seconds) => ({
+const activity = [0, ...changes.map(({ seconds }) => seconds)].map((seconds) => ({
   seconds,
   entries: [{ ...entry, seconds, who: seconds === 0 ? 'the BMS' : 'You' }],
 }))
@@ -65,15 +73,17 @@ const activity = [0, REMOVED_AT, BACK_AT].map((seconds) => ({
 /** The heating valve moves in every sample. */
 const valveAt = (seconds: number) => (seconds - FIRST) / INTERVAL / 2
 
-/** One sample. Only the first one of a part has every value, and one after a change its new ones. */
+/**
+ * One sample. The first one of a part has every value, and so has the first one after a change of
+ * the model, as the core writes them. Every other one has only what is new.
+ */
 function sampleAt(index: number): Sample {
   const seconds = FIRST + index * INTERVAL
   const points: Record<string, PointValues> = {}
-  const before = index % PART === 0 ? undefined : seconds - INTERVAL
+  const isWhole = index % PART === 0 || changesBefore(seconds) !== changesBefore(seconds - INTERVAL)
   for (const [id, values] of Object.entries(live?.points ?? {})) {
     if (isOfRemoved(id) && isRemovedAt(seconds)) continue
-    const isNew = before === undefined || (isOfRemoved(id) && isRemovedAt(before))
-    if (isNew) points[id] = values
+    if (isWhole) points[id] = values
   }
   const valve = live?.points[VALVE]
   if (!valve) throw new Error('The recording has no heating valve')
@@ -101,13 +111,17 @@ let commands: Command[]
 /** How long the core takes to read a part, in milliseconds. */
 let slowness: number
 let brokenPart: number | undefined
+/** What is in the file. */
+let file: { recording: Recording; samples: readonly Sample[] }
 
 function answer({ id, command }: ClientMessage): ServerMessage {
-  if (command.type === 'open-recording') return { type: 'recording', id, recording }
+  if (command.type === 'open-recording') {
+    return { type: 'recording', id, recording: file.recording }
+  }
   if (command.type === 'read-recording') {
     const { part } = command
     if (part === brokenPart) return { type: 'refused', id, reason: 'the file is gone' }
-    const found = samples.slice(part * PART, (part + 1) * PART)
+    const found = file.samples.slice(part * PART, (part + 1) * PART)
     return { type: 'recording-part', id, samples: found }
   }
   return { type: 'accepted', id }
@@ -120,6 +134,7 @@ beforeEach(() => {
   commands = []
   slowness = 0
   brokenPart = undefined
+  file = { recording, samples }
   store.commands.connected((message) => {
     commands.push(message.command)
     const delay = message.command.type === 'read-recording' ? slowness : 0
@@ -196,7 +211,7 @@ describe('a jump', () => {
     await vi.advanceTimersByTimeAsync(400)
     replay.setMode(PAUSED)
     const played = shown()
-    expect(played.seconds).toBeGreaterThan(BACK_AT)
+    expect(played.seconds).toBeGreaterThan(BACK_AGAIN_AT)
     await jump(FIRST)
     await jump(played.seconds)
     expect(shown()).toEqual(played)
@@ -257,6 +272,47 @@ describe('playing', () => {
     expect(has('room-unit-1')).toBe(false)
     expect([...building().points.keys()].some(isOfRemoved)).toBe(false)
     expect(building().activity).toHaveLength(2)
+  })
+
+  it('has all values of equipment that comes back, and not only those that are new', async () => {
+    const values = () => [...building().points.keys()].filter(isOfRemoved).sort()
+    await open()
+    replay.setMode(PAUSED)
+    const before = values()
+    expect(before).not.toEqual([])
+    await jump(BACK_AT - 10)
+    expect(values()).toEqual([])
+    replay.setMode({ type: 'live' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(building().seconds).toBeLessThan(REMOVED_AGAIN_AT)
+    expect(values()).toEqual(before)
+    await jump(BACK_AT + 5)
+    expect(values()).toEqual(before)
+  })
+
+  it('has them too when it was gone and came back while the time stood still', async () => {
+    // The clock was paused at the last sample. Undo brought it back, and that made one sample more.
+    const seconds = REMOVED_AT + 5
+    const upToThere = samples.filter((it) => it.seconds <= seconds)
+    const [first, last] = [samples[0], upToThere.at(-1)]
+    if (!first || !last) throw new Error('There are no samples')
+    file = {
+      samples: [...upToThere, { ...last, points: first.points }],
+      recording: {
+        ...recording,
+        last: seconds,
+        parts: [FIRST],
+        changes: [
+          { seconds, model: without },
+          { seconds, model: back },
+        ],
+      },
+    }
+    await open()
+    replay.setMode(PAUSED)
+    await jump(seconds)
+    expect(has('room-unit-1')).toBe(true)
+    expect([...building().points.keys()].sort()).toEqual(whole.points.map(({ id }) => id).sort())
   })
 
   it('goes as fast as it is asked to, stands still, and stops at the end', async () => {
@@ -393,6 +449,6 @@ describe('in words', () => {
 
   it('marks the changes on the timeline, and not what came before it', () => {
     const length = LAST - FIRST
-    expect(changesIn(recording)).toEqual([305 / length, 725 / length])
+    expect(changesIn(recording)).toEqual([305, 505, 555, 725].map((at) => at / length))
   })
 })
