@@ -20,6 +20,7 @@ clap.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 garde.workspace = true
+if-addrs.workspace = true
 num-complex.workspace = true
 schemars.workspace = true
 serde.workspace = true

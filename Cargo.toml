@@ -42,6 +42,8 @@ clap = { version = "4", default-features = false, features = ["derive", "error-c
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 garde = { version = "0.23", default-features = false, features = ["derive"] }
+# To let a person choose over which network card others can connect.
+if-addrs = "0.16"
 # For the time zone of the computer. chrono would need its "clock" feature for that, which the
 # simulation would then get too.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }

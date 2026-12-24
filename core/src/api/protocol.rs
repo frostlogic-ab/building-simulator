@@ -6,6 +6,7 @@
 //! [`ClientMessage`] whenever it wants, and gets one answer to each.
 
 use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use schemars::JsonSchema;
@@ -13,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::clock::{Mode, Speed};
-use crate::equipment::description::Timing;
+use crate::equipment::description::{ProtocolName, Timing};
 use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
@@ -28,7 +29,7 @@ use crate::physics::network::Passing;
 use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
 use crate::physics::weather;
 use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
-use crate::protocols::AddressList;
+use crate::protocols::{AddressList, NetworkInterface, NotServed};
 
 /// What a client sends: one command.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
@@ -175,12 +176,42 @@ pub enum Command {
         equipment: Id,
         timing: Timing,
     },
+    /// Lets a device speak a protocol on the network, or not any more. The building keeps it.
+    /// It is refused for a device with a server of its own.
+    SetProtocol {
+        equipment: Id,
+        protocol: ProtocolName,
+        on: bool,
+    },
+    /// Lets others on the local network connect to the devices, until the building is closed
+    /// or `close-network`. They can then read and change everything that is on the network.
+    /// It is never stored, and cannot be undone with `undo`. Nobody else than the devices is
+    /// opened.
+    OpenNetwork {
+        /// The address of this computer at which they can connect: one of those that
+        /// `list-network-interfaces` gives.
+        address: Ipv4Addr,
+    },
+    /// Lets only programs on this computer connect to the devices, as at the start. The
+    /// connections of the others end.
+    CloseNetwork,
+    /// Asks over which network cards others could connect. The answer is
+    /// `network-interfaces`.
+    ListNetworkInterfaces,
     /// Asks for the address list as a file, the same as `bsim-core addresses` writes.
     /// The answer is an `address-file`.
     ExportAddresses {
         /// Only this device. Without it, all of them.
         #[serde(skip_serializing_if = "Option::is_none")]
         device: Option<Id>,
+        /// Only this protocol. Without it, a file of all devices has all of them, and one of a
+        /// single device has the first that it speaks: Modbus TCP, unless that is off.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        protocol: Option<ProtocolName>,
+        /// Whether it is for a program on another computer. Only what that can reach is then
+        /// in it.
+        #[serde(default, skip_serializing_if = "is_false")]
+        for_others: bool,
         format: FileFormat,
     },
     /// Records the run in a new file, from now on. It is refused when the run is being
@@ -253,6 +284,11 @@ pub enum ServerMessage {
     Refused { id: u32, reason: String },
     /// The file that the command with this id asked for.
     AddressFile { id: u32, text: String },
+    /// The network cards that the command with this id asked for.
+    NetworkInterfaces {
+        id: u32,
+        interfaces: Vec<NetworkInterface>,
+    },
     /// The recordings that the command with this id asked for, the newest first.
     Recordings {
         id: u32,
@@ -460,6 +496,14 @@ pub struct State {
     /// their controller does not work. A device with a server of its own is here when that
     /// does not answer.
     pub silent: Vec<Id>,
+    /// The address of this computer at which others on the local network can connect to the
+    /// devices. It is left out when only programs on this computer can, as at every start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_on: Option<Ipv4Addr>,
+    /// The devices that cannot be reached over a protocol that they should speak. It is left
+    /// out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_served: Vec<NotServed>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelChanges>,
     /// The points with a value that changed, each with all its values. The first

@@ -26,9 +26,14 @@ export type ActivityEntry = {
 export type AddressList = {
   device: Id
   name: string
-  /** `modbus-tcp` or `bacnet-ip`. */
-  protocol: string
+  protocol: ProtocolName
+  /** Where programs on this computer find it. */
   host: string
+  /**
+   * Where others on the local network find it, at the same port. It is left out when they
+   * cannot.
+   */
+  network_host?: string
   port: number
   /**
    * The number of a BACnet device. They all have the same host and port, which are
@@ -83,6 +88,13 @@ export type BuildingChange =
   | {
     change: 'disconnected'
     connection: Id
+  }
+  /** Equipment speaks a protocol on the network from now on, or does not any more. */
+  | {
+    change: 'protocol'
+    equipment: Id
+    protocol: ProtocolName
+    on: boolean
   }
   /** The building got other weather. `null` is weather that is set by hand. */
   | {
@@ -341,6 +353,44 @@ export type Command =
     timing: Timing
   }
   /**
+   * Lets a device speak a protocol on the network, or not any more. The building keeps it.
+   * It is refused for a device with a server of its own.
+   */
+  | {
+    type: 'set-protocol'
+    equipment: Id
+    protocol: ProtocolName
+    on: boolean
+  }
+  /**
+   * Lets others on the local network connect to the devices, until the building is closed
+   * or `close-network`. They can then read and change everything that is on the network.
+   * It is never stored, and cannot be undone with `undo`. Nobody else than the devices is
+   * opened.
+   */
+  | {
+    type: 'open-network'
+    /**
+     * The address of this computer at which they can connect: one of those that
+     * `list-network-interfaces` gives.
+     */
+    address: string
+  }
+  /**
+   * Lets only programs on this computer connect to the devices, as at the start. The
+   * connections of the others end.
+   */
+  | {
+    type: 'close-network'
+  }
+  /**
+   * Asks over which network cards others could connect. The answer is
+   * `network-interfaces`.
+   */
+  | {
+    type: 'list-network-interfaces'
+  }
+  /**
    * Asks for the address list as a file, the same as `bsim-core addresses` writes.
    * The answer is an `address-file`.
    */
@@ -348,6 +398,16 @@ export type Command =
     type: 'export-addresses'
     /** Only this device. Without it, all of them. */
     device?: Id
+    /**
+     * Only this protocol. Without it, a file of all devices has all of them, and one of a
+     * single device has the first that it speaks: Modbus TCP, unless that is off.
+     */
+    protocol?: ProtocolName
+    /**
+     * Whether it is for a program on another computer. Only what that can reach is then
+     * in it.
+     */
+    for_others?: boolean
     format: FileFormat
   }
   /**
@@ -454,6 +514,11 @@ export type Equipment = {
   sizes?: Record<string, Quantity>
   /** What a person can set on it. */
   settings?: Record<string, Quantity>
+  /**
+   * The protocols that it speaks on the network. Without this, they are the usual ones of its
+   * type. It is not on the network when there are none.
+   */
+  protocols?: ProtocolName[]
 }
 
 /** A mistake in a type of equipment of your own. */
@@ -624,6 +689,23 @@ export type ModelChanges = {
   network?: AddressList[]
 }
 
+/** A network card of this computer, with one of its addresses. */
+export type NetworkInterface = {
+  /** As the system calls it, for example `Ethernet` or `en0`. */
+  name: string
+  address: string
+}
+
+/** A device that cannot be reached over a protocol that it should speak. */
+export type NotServed = {
+  device: Id
+  protocol: ProtocolName
+  /** Whether programs on this computer reach it, and only the others do not. */
+  only_from_network: boolean
+  /** In words for people. */
+  reason: string
+}
+
 /** A pane of glass. */
 export type Pane = {
   thickness_m: number
@@ -786,6 +868,9 @@ export type ProgramState =
   | 'not-answering'
   /** It has left, and the building goes on without it. */
   | 'gone'
+
+/** A protocol that equipment can speak on the network. */
+export type ProtocolName = 'modbus-tcp' | 'bacnet-ip'
 
 /** One size or setting. */
 export type Quantity = {
@@ -1040,6 +1125,12 @@ export type ServerMessage =
     id: number
     text: string
   }
+  /** The network cards that the command with this id asked for. */
+  | {
+    type: 'network-interfaces'
+    id: number
+    interfaces: NetworkInterface[]
+  }
   /** The recordings that the command with this id asked for, the newest first. */
   | {
     type: 'recordings'
@@ -1160,6 +1251,16 @@ export type State = {
    * does not answer.
    */
   silent: Id[]
+  /**
+   * The address of this computer at which others on the local network can connect to the
+   * devices. It is left out when only programs on this computer can, as at every start.
+   */
+  open_on?: string
+  /**
+   * The devices that cannot be reached over a protocol that they should speak. It is left
+   * out when there are none.
+   */
+  not_served?: NotServed[]
   model?: ModelChanges
   /**
    * The points with a value that changed, each with all its values. The first
