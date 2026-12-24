@@ -187,6 +187,7 @@ Run these in `app/`.
 | Task | Command |
 |---|---|
 | Start the app with hot reload | `npm run dev` |
+| Open the [3D trial](docs/trials/3d-trial.md) | `npm run trial` |
 | Build | `npm run build` |
 | Format | `npm run format` |
 | Lint and check the format | `npm run lint` |
@@ -205,6 +206,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/main/` | The main process: windows and access to the computer |
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
+| `trial/` | The 3D trial, built apart from the app |
 | `tests/unit/` | Unit tests (Vitest) |
 | `e2e/` | Tests that start the built app (Playwright) |
 

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow } from 'electron'
-import { isAppPage } from './navigation'
+import { keepOnAppPage } from './navigation'
 
 /** The Vite dev server under `npm run dev`, otherwise the built page. */
 function appPageUrl(): string {
@@ -26,18 +26,7 @@ async function createWindow(appPage: string): Promise<void> {
 
 const appPage = appPageUrl()
 
-app.on('web-contents-created', (_event, contents) => {
-  contents.on('will-frame-navigate', (event) => {
-    if (!isAppPage(event.url, appPage)) event.preventDefault()
-  })
-  contents.on('will-redirect', (event) => {
-    if (!isAppPage(event.url, appPage)) event.preventDefault()
-  })
-  contents.on('will-attach-webview', (event) => {
-    event.preventDefault()
-  })
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
-})
+keepOnAppPage(app, appPage)
 
 app.on('window-all-closed', () => {
   app.quit()

@@ -1,23 +1,5 @@
 import { defineConfig } from 'electron-vite'
-import type { Plugin } from 'vite'
-import { contentSecurityPolicy } from './src/content-security-policy'
-
-function contentSecurityPolicyPlugin(): Plugin {
-  let mode: 'development' | 'production' = 'production'
-  return {
-    name: 'content-security-policy',
-    configResolved(config) {
-      mode = config.command === 'serve' ? 'development' : 'production'
-    },
-    transformIndexHtml: () => [
-      {
-        tag: 'meta',
-        attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(mode) },
-        injectTo: 'head-prepend',
-      },
-    ],
-  }
-}
+import { contentSecurityPolicyPlugin } from './src/content-security-policy-plugin'
 
 export default defineConfig({
   main: {},

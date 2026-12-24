@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Building Simulator: 3D trial</title>
+  </head>
+  <body>
+    <canvas
+      id="view"
+      aria-label="3D view of the plant room. Drag to look around, scroll to move closer."
+    ></canvas>
+    <main id="panel">
+      <h1>3D trial</h1>
+      <p id="renderer">Starting</p>
+      <dl>
+        <div>
+          <dt>Graphics card</dt>
+          <dd id="graphics-card">Unknown</dd>
+        </div>
+        <div>
+          <dt>Frame rate</dt>
+          <dd id="frame-rate">Measuring</dd>
+        </div>
+        <div>
+          <dt>Resolution</dt>
+          <dd id="resolution"></dd>
+        </div>
+        <div>
+          <dt>Pipes with moving water</dt>
+          <dd id="pipes"></dd>
+        </div>
+      </dl>
+      <fieldset id="quality">
+        <legend>Quality</legend>
+        <label><input type="radio" name="quality" value="live" checked /><span>Live</span></label>
+        <label><input type="radio" name="quality" value="film" /><span>Film</span></label>
+      </fieldset>
+      <button id="benchmark" class="main" disabled>Run benchmark (60 s)</button>
+      <button id="export" disabled>Export 4K video (10 s)</button>
+      <button id="switch-renderer" disabled>Switch to WebGL</button>
+      <div id="status" role="status"></div>
+    </main>
+    <script type="module" src="./trial.ts"></script>
+  </body>
+</html>
