@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { firstMoment, type Building, type StateMessage } from '../../src/renderer/state/building'
+import {
+  firstMoment,
+  withBms,
+  type Building,
+  type StateMessage,
+} from '../../src/renderer/state/building'
 import { buildingInWords, lastChanges, roomInWords } from '../../src/renderer/ui/details/building'
 import { equipmentInWords, headline } from '../../src/renderer/ui/details/equipment'
 import { howItWorks } from '../../src/renderer/ui/details/how'
 import { networkInWords } from '../../src/renderer/ui/details/network'
+import { prioritiesInWords } from '../../src/renderer/ui/details/priorities'
 import { statusOf } from '../../src/renderer/ui/details/status'
 import { roomTrend, trendOf, Trends } from '../../src/renderer/ui/details/trends'
 import type { ActivityEntry, Model, PointValues } from '../../src/shared/api'
@@ -388,6 +394,46 @@ describe('a room and the whole building', () => {
   it('has a value for a list', () => {
     expect(headline(building(), 'shut-off-valve-1')).toBe('Open')
     expect(headline(building(), 'heat-source-1')).toBe('')
+  })
+})
+
+describe('who decides', () => {
+  const POINT = 'ahu-1/supply-air-setpoint'
+  const written = [
+    { priority: 8, value: 18, who: '127.0.0.1:50001' },
+    { priority: 16, value: 22, who: '127.0.0.1:50002' },
+  ]
+  const asked = (what: typeof written, points: Record<string, PointValues> = {}): Building => ({
+    ...building(points),
+    priorities: new Map([[POINT, { default: 24, written: what }]]),
+  })
+
+  it('has the strongest first, which is in force, and the default value last', () => {
+    const named = withBms(asked(written), new Set(['127.0.0.1:50002']))
+    const [point, ...others] = prioritiesInWords(named, 'ahu-1')
+    expect(others).toEqual([])
+    expect(point?.name).toBe('Supply air setpoint')
+    expect(point?.rows.map(({ id, ...row }) => row)).toEqual([
+      { priority: 8, who: '127.0.0.1:50001', value: '18.0 °C', isInForce: true },
+      { priority: 16, who: 'BMS', value: '22.0 °C', isInForce: false },
+      { who: 'Default value', value: '24.0 °C', isInForce: false },
+    ])
+  })
+
+  it('has the default value in force when nobody has written', () => {
+    const rows = prioritiesInWords(asked([]), 'ahu-1')[0]?.rows
+    expect(rows?.map(({ who, isInForce }) => [who, isInForce])).toEqual([['Default value', true]])
+  })
+
+  it('says when a protection or a hand is stronger than all of them', () => {
+    const held = { commanded: 0, decider: 'protection' as const }
+    const point = prioritiesInWords(asked(written, { [POINT]: held }), 'ahu-1')[0]
+    expect(point?.overruled).toBe('Held by its protection, so none of these counts now')
+    expect(point?.rows.some(({ isInForce }) => isInForce)).toBe(false)
+  })
+
+  it('has nothing for other equipment', () => {
+    expect(prioritiesInWords(asked(written), 'room-unit-1')).toEqual([])
   })
 })
 

@@ -84,14 +84,16 @@ impl Server {
             let log = ServedLog::new(&point, &kind, id, index, Arc::clone(&door))?;
             objects.add(Box::new(log))?;
         }
-        // The server has no clock, or it would tell the time of the computer.
-        objects.set_clock_reader(Some(Arc::<Door>::clone(&door)));
 
-        // Nobody may add and remove objects, or give the device itself another name.
+        // Nobody may add and remove objects, or give the device itself another name. Everyone
+        // may ask for notices.
         let policy = FnPolicy::new().inline().mutation(|it| {
             let object = match &it.target {
                 MutationTarget::WriteProperty(write) => write.object_identifier,
                 MutationTarget::WritePropertyMultiple(write) => write.reference.object_identifier,
+                MutationTarget::SubscribeCov(_)
+                | MutationTarget::SubscribeCovProperty(_)
+                | MutationTarget::SubscribeCovPropertyMultiple(_) => return true,
                 _ => return false,
             };
             object.object_type() != ObjectType::DEVICE
@@ -107,6 +109,13 @@ impl Server {
         let server = server.map_err(|error| error.into_parts().0)?;
         // It is the first time that anyone sets it.
         let _ = door.objects.set(Arc::clone(server.database()));
+        // The server starts without a clock, or it would tell the time of the computer.
+        let clock = Arc::<Door>::clone(&door);
+        server
+            .database()
+            .write()
+            .await
+            .set_clock_reader(Some(clock));
         let server = Arc::new(server);
         let notices = tokio::spawn(notify(Arc::clone(&server), door, ids));
         Ok(Self {

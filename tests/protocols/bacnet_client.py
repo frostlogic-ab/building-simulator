@@ -2,23 +2,25 @@
 # requires-python = ">=3.13,<3.14"
 # dependencies = ["bacpypes3==0.2.2"]
 # ///
-"""Finds every device behind the BACnet router of a building, reads all of its points and writes
-its setpoints, with a library that has nothing to do with the one in the simulator.
+"""Finds every device behind the BACnet router of a building, reads all of its points and logs and
+writes its setpoints, with a library that has nothing to do with the one in the simulator.
 
 It is started by bacnet.mjs, with the port of the router. It writes what it saw to standard output
 as JSON, and judges nothing.
 """
 
 import asyncio
+import datetime
 import json
 import socket
 import sys
 
 from bacpypes3.apdu import ErrorRejectAbortNack
+from bacpypes3.basetypes import DateTime
 from bacpypes3.ipv4.app import ForeignApplication
 from bacpypes3.local.device import DeviceObject
 from bacpypes3.pdu import IPv4Address
-from bacpypes3.primitivedata import ObjectIdentifier, Real
+from bacpypes3.primitivedata import Date, Null, ObjectIdentifier, Real, Time
 
 PROPERTIES = ["object-name", "present-value", "status-flags"]
 # Only objects with numbers have these.
@@ -40,7 +42,7 @@ async def read_points(app, address, device):
     objects = await app.read_property(address, device, "object-list")
     points = {}
     for one in objects:
-        if one == device:
+        if one == device or str(one).startswith("trend-log"):
             continue
         names = PROPERTIES + (OF_NUMBERS if str(one).startswith("analog") else [])
         answer = await app.read_property_multiple(address, [one, names])

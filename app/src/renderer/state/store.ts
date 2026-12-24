@@ -41,7 +41,7 @@ class Told {
     if (this.building) this.building = nextMoment(this.building, message)
     else if (this.model) this.building = firstMoment(this.model, message)
     else throw new Error('A state came before the model')
-    this.building = { ...this.building, activity: withBms(this.building.activity, this.bms) }
+    this.building = withBms(this.building, this.bms)
     this.smoothing.update(this.building, now, longestMove)
   }
 }
@@ -103,16 +103,16 @@ export class Store {
 
   /**
    * The BMS says that it writes from `addresses`. That can come after the core has told of a write,
-   * so it also counts for what is in the activity list already.
+   * so it also counts for what is told already.
    */
   knowBms(addresses: ReadonlySet<string>): void {
     const live = this.#live
     if (addresses.size === live.bms.size) return
     live.bms = new Set(addresses)
     if (!live.building) return
-    const activity = withBms(live.building.activity, live.bms)
-    if (activity === live.building.activity) return
-    live.building = { ...live.building, activity }
+    const building = withBms(live.building, live.bms)
+    if (building === live.building) return
+    live.building = building
     if (!this.#replay) this.#tell()
   }
 

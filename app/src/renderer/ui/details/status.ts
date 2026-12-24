@@ -59,7 +59,8 @@ export const isSwitch = ({ kind, name, range }: Point): boolean =>
 /** Whether the BMS was the last one to write Off. Anyone else does it on purpose. */
 function isOffBySchedule(activity: readonly ActivityEntry[], point: PointId): boolean {
   const last = activity.findLast(
-    (it) => it.change === 'write' && it.point === point && it.new === false,
+    (it) =>
+      (it.change === 'write' || it.change === 'release') && it.point === point && it.new === false,
   )
   return last?.who === 'BMS'
 }

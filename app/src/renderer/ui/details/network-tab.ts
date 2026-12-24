@@ -4,6 +4,7 @@ import type { Store } from '../../state/store'
 import { html, setText } from '../dom'
 import { saveFile } from '../save-file'
 import { networkInWords, type RegisterRow } from './network'
+import { createPrioritiesTable } from './priorities-table'
 import { Rows, type Tab } from './rows'
 
 const FORMATS: readonly { format: FileFormat; type: 'text/csv' | 'application/json' }[] = [
@@ -46,6 +47,7 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
   )
   const rows = new Rows(lines, createRow)
   const note = html('p', { class: 'muted' })
+  const priorities = createPrioritiesTable(id)
 
   const buttons = [
     { whose: 'This device', device: id },
@@ -73,8 +75,9 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
   const nothing = html('p', { class: 'muted' }, 'It has no points on the network.')
 
   return {
-    elements: [where, answering, table, note, files, nothing],
+    elements: [where, answering, table, note, priorities.element, files, nothing],
     update: (building: Building) => {
+      priorities.update(building)
       const shown = networkInWords(
         building,
         id,
