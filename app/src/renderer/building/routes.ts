@@ -36,18 +36,25 @@ export function direction(a: Point, b: Point): [Point, number] {
   return [[(b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length], length]
 }
 
-/** The same line without the points that lie on it or on top of each other. */
+/** The same line without the points that lie on it or on top of each other. It never goes back. */
 export function tidyRoute(route: readonly Point[]): Point[] {
-  const apart = route.filter((point, i) => {
-    const before = route[i - 1]
-    return !before || direction(before, point)[1] > 1e-4
-  })
-  return apart.filter((point, i) => {
-    const [before, after] = [apart[i - 1], apart[i + 1]]
-    if (!before || !after) return true
-    const [[a], [b]] = [direction(before, point), direction(point, after)]
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 1 - 1e-9
-  })
+  const tidy: Point[] = []
+  for (const point of route) {
+    let [before, last] = [tidy.at(-2), tidy.at(-1)]
+    if (last && direction(last, point)[1] <= 1e-4) continue
+    while (before && last && isOnLine(before, last, point)) {
+      tidy.pop()
+      ;[before, last] = [tidy.at(-2), tidy.at(-1)]
+    }
+    if (!last || direction(last, point)[1] > 1e-4) tidy.push(point)
+  }
+  return tidy
+}
+
+/** Whether the line does not turn at `b`, or goes back there. */
+function isOnLine(a: Point, b: Point, c: Point): boolean {
+  const [[p], [q]] = [direction(a, b), direction(b, c)]
+  return Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) > 1 - 1e-9
 }
 
 /** Lets a route begin at a port, also when the equipment has moved since the route was written. */

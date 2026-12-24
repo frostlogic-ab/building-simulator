@@ -8,7 +8,7 @@ import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import { html, setText } from '../ui/dom'
 import type { Placing, View } from '../ui/view'
-import { firstPlace, type Found, type Line, placeAfterStep, placeAlong } from './place'
+import { firstPlace, footprintOf, type Found, type Line, placeAfterStep, placeAlong } from './place'
 
 /** A pointer that moves further than this between down and up, in pixels, turns the camera. */
 const STILL = 5
@@ -114,7 +114,7 @@ export class PlacingView {
     const { room, position, rotation_deg } = example
     this.show(
       room === undefined
-        ? firstPlace(rooms, item.type.look.size, this.choices.front())
+        ? firstPlace(rooms, footprintOf(item.type.look), this.choices.front())
         : { place: { room, position, rotation_deg } },
     )
     // The arrow keys then move it.
@@ -153,7 +153,7 @@ export class PlacingView {
       from: [origin.x, -origin.z, origin.y],
       towards: [direction.x, -direction.z, direction.y],
     }
-    this.show(placeAlong(line, rooms, item.type.look.size, this.choices.front()))
+    this.show(placeAlong(line, rooms, footprintOf(item.type.look), this.choices.front()))
   }
 
   /** Whether the key was for this. */
@@ -180,7 +180,7 @@ export class PlacingView {
     const turned = this.choices.front()
     const place = this.found && 'place' in this.found ? this.found.place : null
     const room = rooms.find(({ id }) => id === place?.room)
-    const size = item.type.look.size
+    const size = footprintOf(item.type.look)
     if (!place || !room) {
       this.show(firstPlace(rooms, size, turned))
       return

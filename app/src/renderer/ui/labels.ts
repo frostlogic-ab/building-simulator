@@ -1,7 +1,7 @@
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
 import type { SensorPlace } from '../equipment/model'
-import { typeOf } from '../equipment/type'
+import { openPorts, typeOf } from '../equipment/type'
 import { cssColour } from '../flows/scales'
 import { type Spot, spotOf } from '../scene/camera'
 import type { Building } from '../state/building'
@@ -74,6 +74,7 @@ const KEY_POINTS: Partial<Record<SystemId, readonly string[]>> = {
 }
 
 function keyValue({ model, points }: Building, system: SystemId, equipment: string): string {
+  if (openPorts(model, equipment).length > 0) return 'Not connected'
   const keys = KEY_POINTS[system]?.map((key) => `${equipment}/${key}`) ?? []
   const point = keys.find((key) => typeof points.get(key)?.measured === 'number')
   const measured = point === undefined ? undefined : points.get(point)?.measured

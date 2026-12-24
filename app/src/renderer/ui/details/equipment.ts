@@ -1,7 +1,7 @@
 import type { Decider, PointId } from '../../../shared/api'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
-import { type Status, statusOf } from './status'
+import { NOT_CONNECTED, type Status, statusOf } from './status'
 import { codeOf, formatValue, words } from './words'
 
 /** One line of the table with what is asked for, what is true and what is measured. */
@@ -87,10 +87,12 @@ function rowsOf(points: readonly Point[]): Row[] {
 
 /** The value that says most about a piece of equipment, for a list. */
 export function headline(building: Building, equipment: string): string {
+  const status = statusOf(building, equipment)
+  if (status === NOT_CONNECTED) return status.text
   const points = pointsOf(building, equipment)
   const point = mainPoint(points)
   if (point) return formatValue(reported(point), point.range)
-  return points.some(({ kind }) => kind === 'physical') ? statusOf(building, equipment).text : ''
+  return points.some(({ kind }) => kind === 'physical') ? status.text : ''
 }
 
 /**

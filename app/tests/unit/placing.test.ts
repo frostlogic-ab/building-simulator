@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest'
 import roomsFile from '../../../buildings/one-room/rooms.json'
 import { rodsFor } from '../../src/renderer/equipment/electric-heater'
 import { createEquipment } from '../../src/renderer/equipment/installation'
-import { LIBRARY } from '../../src/renderer/equipment/library'
+import { inGroups, LIBRARY } from '../../src/renderer/equipment/library'
 import type { Readings } from '../../src/renderer/equipment/model'
 import { TYPES } from '../../src/renderer/equipment/type'
 import {
   firstPlace,
+  footprintOf,
   type Found,
   type Line,
   placeAfterStep,
@@ -15,9 +16,9 @@ import {
   placeIn,
 } from '../../src/renderer/placing/place'
 import type { Materials } from '../../src/renderer/scene/materials'
-import { nextId } from '../../src/renderer/ui/placement'
+import { nearestOf, nextId } from '../../src/renderer/ui/placement'
 import { View } from '../../src/renderer/ui/view'
-import type { Equipment, Room } from '../../src/shared/api'
+import type { Equipment, PortPoints, Room } from '../../src/shared/api'
 
 /** 12.5 m from west to east, and 8 m from south to north. */
 const rooms = roomsFile.rooms as unknown as Room[]
@@ -65,6 +66,15 @@ describe('A place for equipment', () => {
   it('never turns its back to the user, who looks through the open side', () => {
     expect(placeOf(at(6, 7.9, 180))).toMatchObject({ position: { y_m: 7.8 }, rotation_deg: 180 })
     expect(placeOf(at(6, 0.1, 0))).toMatchObject({ position: { y_m: 0.2 }, rotation_deg: 0 })
+  })
+
+  it('is above the floor for what hangs', () => {
+    const radiator = TYPES['radiator']
+    if (!radiator) throw new Error('The radiator is missing')
+    const upstairs = { ...office, position: { x_m: 0, y_m: 0, z_m: 3.6 } }
+    const found = placeIn(upstairs, { x: 6, y: 0.1 }, footprintOf(radiator.look), 180)
+    expect(placeOf(found).position).toEqual({ x_m: 6, y_m: 0.08, z_m: 3.75 })
+    expect(footprintOf(type.look).above_m).toBe(0)
   })
 
   it('is always between the walls', () => {
@@ -176,9 +186,45 @@ describe('The library', () => {
   it('says why something cannot be placed yet', () => {
     expect(LIBRARY.map(({ obstacle }) => obstacle)).toEqual([
       '',
-      'Needs pipes, which cannot be added here yet',
+      '',
       'Stands outside the rooms, where nothing can be placed yet',
     ])
+  })
+
+  it('says what each type must be connected to', () => {
+    expect(LIBRARY.map(({ needs }) => needs)).toEqual([
+      [],
+      ['heating supply', 'heating return'],
+      [],
+    ])
+  })
+
+  it('has its types in groups, by what they are made of', () => {
+    const groups = inGroups(LIBRARY).map(({ name, items }) => [name, items.map(({ id }) => id)])
+    expect(groups).toEqual([
+      ['Heating', ['electric-heater', 'radiator']],
+      ['Sensors', ['weather-station']],
+    ])
+  })
+
+  it('suggests the best place for each port that is open', () => {
+    const at = (id: string, port: string) => ({ at: { id, port }, length_m: 5 })
+    const port = (name: string, change: Partial<PortPoints>): PortPoints => ({
+      port: name,
+      medium: 'water',
+      direction: 'in',
+      required: true,
+      connected_to: [],
+      points: [at('valve-1', 'outlet'), at('source-1', 'supply')],
+      ...change,
+    })
+    const ports = [
+      port('supply', {}),
+      port('return', { connected_to: [{ id: 'source-1', port: 'return' }] }),
+      port('drain', { points: [] }),
+      port('extra', { required: false }),
+    ]
+    expect(nearestOf(ports)).toEqual({ supply: { id: 'valve-1', port: 'outlet' } })
   })
 
   it('gives new equipment the first number that is free', () => {

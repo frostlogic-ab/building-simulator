@@ -128,6 +128,26 @@ describe('a route', () => {
     ])
   })
 
+  it('does not go back along itself', () => {
+    const line = routeOnStage(
+      [
+        { x_m: 0, y_m: 0, z_m: 1 },
+        { x_m: 0, y_m: 0, z_m: 0 },
+        { x_m: 3, y_m: 0, z_m: 0 },
+        { x_m: 2, y_m: 0, z_m: 0 },
+        { x_m: 2, y_m: 0, z_m: 1 },
+      ],
+      undefined,
+      undefined,
+    )
+    expect(line.map((point) => point.map((value) => value + 0))).toEqual([
+      [0, 1, 0],
+      [0, 0, 0],
+      [2, 0, 0],
+      [2, 1, 0],
+    ])
+  })
+
   it('has insulation around a pipe that is not thin, and clips', () => {
     const straight: Point[] = [
       [0, 0, 0],

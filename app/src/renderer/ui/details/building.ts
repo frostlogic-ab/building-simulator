@@ -1,5 +1,6 @@
 import type { ActivityEntry, Range, RealWeather, Value } from '../../../shared/api'
 import { outdoorTemperature, roomTemperature as temperatureIn } from '../../building/conditions'
+import { typeIn } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { roomTemperature } from '../systems'
 import { headline } from './equipment'
@@ -110,6 +111,8 @@ const HOW_OUTDOORS: typeof HOW = { hand: 'by hand', auto: 'real weather again' }
 /** What has come of equipment when a change of it was undone. */
 const TAKEN_BACK: Partial<Record<ActivityEntry['change'], string>> = {
   added: 'put back',
+  connected: 'connected again',
+  disconnected: 'disconnected again',
   moved: 'moved back',
   removed: 'taken away again',
 }
@@ -160,6 +163,13 @@ export function changesFrom(building: Building, first: number, count = Infinity)
           what: codeOf(entry.equipment),
           change: words(entry.change),
         }
+      case 'replaced': {
+        const [old, now] = [entry.old, entry.new].map((type) => typeIn(model, type)?.name)
+        return {
+          what: codeOf(entry.equipment),
+          change: `${old ?? words(entry.old)} → ${now ?? words(entry.new)}`,
+        }
+      }
       case 'connected':
       case 'disconnected':
         return { what: words(entry.connection), change: words(entry.change) }

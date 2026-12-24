@@ -116,6 +116,20 @@ describe('the status', () => {
   })
 })
 
+describe('equipment that is not connected', () => {
+  const without = (gone: string) =>
+    building(RUNNING, [], { connections: model.connections.filter(({ id }) => id !== gone) })
+
+  it('says so first, and in a list', () => {
+    expect(statusOf(building(RUNNING), 'ahu-1').text).toBe('Running')
+    const open = without('supply-air-duct')
+    expect(statusOf(open, 'ahu-1')).toEqual({ light: 'warn', text: 'Not connected' })
+    expect(headline(open, 'ahu-1')).toBe('Not connected')
+    // It can do without its electricity and its network.
+    expect(statusOf(open, 'room-unit-1').text).toBe('In operation')
+  })
+})
+
 describe('a piece of equipment', () => {
   it('has the commanded, true and measured value of each point', () => {
     const words = equipmentInWords(
@@ -590,5 +604,14 @@ describe('the activity list', () => {
       { time: '07:30', who: 'You', what: 'Heater 1', change: 'Added, undo' },
       { time: '07:30', who: 'You', what: 'AHU-1 air flow', change: '150 l/s → 200 l/s' },
     ])
+  })
+
+  it('names the types of what was replaced', () => {
+    const replaced = { change: 'replaced', old: 'electric-heater', new: 'radiator' } as const
+    const entries: ActivityEntry[] = [{ time, who: 'You', equipment: 'heater-1', ...replaced }]
+    expect(lastChanges(building({}, entries), 1)[0]).toMatchObject({
+      what: 'Heater 1',
+      change: 'Electric heater → Radiator',
+    })
   })
 })

@@ -1,4 +1,10 @@
-import type { ClientMessage, Command, NetworkInterface, ServerMessage } from '../../shared/api'
+import type {
+  ClientMessage,
+  Command,
+  NetworkInterface,
+  PortPoints,
+  ServerMessage,
+} from '../../shared/api'
 
 /** What the core tells about recordings when it is asked. */
 export type AboutRecordings = Extract<
@@ -8,8 +14,8 @@ export type AboutRecordings = Extract<
 
 /**
  * What came of a command. A refused one has changed nothing, and `reason` is for the user. `text` is
- * the file that was asked for, `about` what was asked about recordings, and `interfaces` the network
- * cards.
+ * the file that was asked for, `about` what was asked about recordings, `interfaces` the network
+ * cards, and `ports` what equipment can be connected to.
  */
 export type Outcome =
   | {
@@ -17,6 +23,7 @@ export type Outcome =
       text?: string
       about?: AboutRecordings
       interfaces?: readonly NetworkInterface[]
+      ports?: readonly PortPoints[]
     }
   | { accepted: false; reason: string }
 

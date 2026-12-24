@@ -399,6 +399,16 @@ fn a_longer_route_gives_a_larger_pressure_loss() {
     assert!(0.01 < far && far < 0.95 * near, "{near} and {far} kg/s");
 }
 
+/// From the middle of the room, both walls are as near. Both pipes take the one towards the
+/// heating water, and not one of them the long way round.
+#[test]
+fn both_pipes_go_the_shorter_way_from_the_middle_of_a_room() {
+    let building = with_radiator((6.25, 4.0));
+    let [supply, back] = [SUPPLY, RETURN].map(|name| length_of(connection(&building, name)));
+    assert!((supply - back).abs() < 4.0, "{supply} and {back} m");
+    assert!(supply.max(back) < 16.0, "{supply} and {back} m");
+}
+
 #[test]
 fn equipment_that_moves_takes_its_pipes_along() {
     let before = with_radiator((9.0, 7.9));

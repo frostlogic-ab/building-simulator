@@ -27,6 +27,9 @@ const OUTSIDE: f64 = 0.5;
 const HANGS: f64 = 0.05;
 /// No connection is shorter than this, in metres.
 const SHORTEST: f64 = 0.1;
+/// From the middle of a room, a pipe can go to each wall that is at most this much further
+/// away than the nearest one, in metres.
+const ABOUT_AS_NEAR: f64 = 1.0;
 /// Places closer than this are the same one, in metres.
 const SAME: f64 = 0.0005;
 
@@ -192,12 +195,9 @@ impl Terminal {
     fn legs(&self, building: &Building, rings: &[Ring], other: &Self) -> Vec<Leg> {
         match self {
             Self::Equipment { place, room, hangs } => {
-                let to = |index: usize| {
+                let to = |index: usize, along: f64| {
                     let ring = &rings[index];
-                    let station = Station {
-                        ring: index,
-                        along: ring.nearest(place.out),
-                    };
+                    let station = Station { ring: index, along };
                     let wall = ring.at(station.along);
                     // It goes to the wall at the height where it can turn, and then up or
                     // down along the wall. From below, it first goes down to the floor.
@@ -214,22 +214,23 @@ impl Terminal {
                     ]);
                     Leg { station, points }
                 };
-                match room {
-                    Some(room) => vec![to(*room)],
-                    None => (0..rings.len()).map(to).collect(),
-                }
+                let rooms = room.map_or(0..rings.len(), |room| room..room + 1);
+                let walls = |index: usize| {
+                    let near = rings[index].near(place.out).into_iter();
+                    near.map(move |along| to(index, along))
+                };
+                rooms.flat_map(walls).collect()
             }
             Self::Room { room, at } => {
                 let ring = &rings[*room];
-                let station = Station {
-                    ring: *room,
-                    along: ring.nearest(*at),
+                let to = |along: f64| {
+                    let wall = ring.at(along);
+                    Leg {
+                        station: Station { ring: *room, along },
+                        points: joined([vec![*at], square(*at, wall), vec![wall]]),
+                    }
                 };
-                let wall = ring.at(station.along);
-                vec![Leg {
-                    station,
-                    points: joined([vec![*at], square(*at, wall), vec![wall]]),
-                }]
+                ring.near(*at).into_iter().map(to).collect()
             }
             Self::Outdoor => {
                 let towards = other.at();
@@ -434,18 +435,31 @@ impl Ring {
     }
 
     /// The place on it that is closest to `point`, seen from above.
-    fn nearest(&self, [x, y, _]: Point) -> f64 {
+    fn nearest(&self, point: Point) -> f64 {
+        let ways = self.to_walls(point).into_iter();
+        let nearest = ways.min_by(|a, b| a.0.total_cmp(&b.0));
+        nearest.expect("there are four walls").1
+    }
+
+    /// The same for each wall that is about as near as the nearest one.
+    fn near(&self, point: Point) -> Vec<f64> {
+        let ways = self.to_walls(point);
+        let least = ways.iter().map(|it| it.0).fold(f64::INFINITY, f64::min);
+        let near = ways.into_iter().filter(|it| it.0 <= least + ABOUT_AS_NEAR);
+        near.map(|it| it.1).collect()
+    }
+
+    /// How far it is to each wall, and the place there.
+    fn to_walls(&self, [x, y, _]: Point) -> [(f64, f64); 4] {
         let (width, depth) = (self.width(), self.depth());
         let east = x.clamp(self.west, self.east) - self.west;
         let north = y.clamp(self.south, self.north) - self.south;
-        let ways = [
+        [
             (y - self.south, east),
             (self.east - x, width + north),
             (self.north - y, 2.0 * width + depth - east),
             (x - self.west, self.around() - north),
-        ];
-        let nearest = ways.into_iter().min_by(|a, b| a.0.total_cmp(&b.0));
-        nearest.expect("there are four walls").1
+        ]
     }
 
     /// The shorter way round from one place on it to another.

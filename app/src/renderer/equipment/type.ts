@@ -32,14 +32,26 @@ export interface Shape {
   position: Position
 }
 
+/** A place where something can be connected. */
+export interface Port {
+  id: string
+  medium: string
+  direction: string
+  /** Whether the equipment does nothing until something is connected here. It does without this. */
+  required?: boolean
+  /** The line of the building that it belongs on, such as `heating-supply`. */
+  line?: string
+}
+
 /** What the 3D view uses of an equipment.json. */
 export interface EquipmentType {
+  name: string
   /** Whether a person can take it from the library and place it. */
   placeable?: boolean
   /** Whether it stands in a room. A weather station, for example, does not. */
   needs_room?: boolean
   sizes: { id: string; kind: { number?: { unit: string; min: number; max: number } } }[]
-  connections: { id: string; medium: string; direction: string; required?: boolean }[]
+  connections: Port[]
   body: BodyPart[]
   sensors: {
     id: string
@@ -49,6 +61,8 @@ export interface EquipmentType {
   actuators: { id: string; moves: string[]; by: { motor?: object; hand?: object } }[]
   look: {
     size: { width_m: number; depth_m: number; height_m: number }
+    /** How high it hangs when it is placed. It stands on the floor without this. */
+    above_floor_m?: number
     shapes: Shape[]
   }
 }
@@ -68,7 +82,6 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
 
 /** The part of an equipment.json that only the library and the types of the user need. */
 export interface Described extends EquipmentType {
-  name: string
   defaults?: { sizes?: Partial<Record<string, { value: number | boolean; unit?: string }>> }
   settings: { id: string }[]
 }
@@ -104,6 +117,21 @@ export const typeOf = (
   equipment: string | null,
 ): EquipmentType | undefined =>
   typeIn(model, model.equipment.find(({ id }) => id === equipment)?.type)
+
+/** The ports of a piece of equipment that must be connected before it does anything. */
+export function openPorts(
+  model: OwnTypes & Pick<Model, 'equipment' | 'connections'>,
+  equipment: string,
+): Port[] {
+  const ports = typeOf(model, equipment)?.connections ?? []
+  return ports.filter(
+    ({ id, required = true }) =>
+      required &&
+      !model.connections.some(({ from, to }) =>
+        [from, to].some((end) => end.id === equipment && end.port === id),
+      ),
+  )
+}
 
 /** The sizes of one part of the body in this piece of equipment. Only numbers are given. */
 export function sizesOf(part: BodyPart, equipment: Equipment): Record<string, number> {

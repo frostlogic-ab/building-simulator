@@ -751,12 +751,44 @@
 }
 
 #right .place-actions {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 8px;
 }
 
-#right .place-actions :first-child {
-  flex: 0 1 34%;
+#right .place-actions > :not([aria-expanded], :first-child) {
+  grid-column: 1 / -1;
+}
+
+#right .connections,
+#right .replace-form {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#right :is(.connections, .replace-form) .main-action {
+  text-align: center;
+}
+
+#right :is(.connections, .replace-form) label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#right :is(.connections, .replace-form) :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: #0b121b;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
 }
 
 #right .wide:hover {
