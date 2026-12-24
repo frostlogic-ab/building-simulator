@@ -63,7 +63,7 @@ impl Simulation {
     pub fn start(building: Building) -> Clock<Self> {
         let mut points = Points::default();
         add_weather(&building, &mut points);
-        let plant = Plant::new(&building, &mut points);
+        let plant = Plant::new(&building, outdoor_temperature(&points), &mut points);
         Self::on_clock(building, points, Some(plant))
     }
 
@@ -108,13 +108,21 @@ fn add_weather(building: &Building, points: &mut Points) {
         .find(|it| it.id.as_str() == OUTDOOR_TEMPERATURE)
         .expect("every building has an outdoor temperature");
     let first = building.settings()[OUTDOOR_TEMPERATURE].value;
-    let PointId { device, point } = outdoor_temperature();
+    let PointId { device, point } = outdoor_point();
     temperature.id = point;
     points.add(device, PointSpec::new(temperature, Kind::Physical), first);
 }
 
-fn outdoor_temperature() -> PointId {
+fn outdoor_point() -> PointId {
     PointId::new(id(OUTDOOR), id("temperature"))
+}
+
+/// In °C. Only for points that [`add_weather`] has been given.
+fn outdoor_temperature(points: &Points) -> f64 {
+    match points.values(&outdoor_point()).and_then(|it| it.true_value) {
+        Some(Value::Number(temperature)) => temperature,
+        _ => unreachable!("every building has an outdoor temperature"),
+    }
 }
 
 fn id(text: &str) -> Id {
@@ -136,11 +144,7 @@ impl Simulated for Simulation {
     fn step(&mut self, _: Moment, random: &mut Random) {
         self.points.move_actuators();
         if let Some(plant) = &mut self.plant {
-            let outdoor = self.points.values(&outdoor_temperature());
-            let Some(Value::Number(outdoor)) = outdoor.and_then(|it| it.true_value) else {
-                unreachable!("every building has an outdoor temperature");
-            };
-            plant.step(outdoor, &mut self.points);
+            plant.step(outdoor_temperature(&self.points), &mut self.points);
         }
         self.points.measure(random);
     }

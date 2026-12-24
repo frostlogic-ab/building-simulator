@@ -263,6 +263,30 @@ fn sensors_measure_close_to_the_truth() {
     assert_near(true_value(&clock, "ahu-1/filter-pressure-drop"), 80.0, 1.0);
 }
 
+/// Also before anything has moved, and after the unit has run and stopped.
+#[test]
+fn a_stopped_unit_feels_the_outdoors_and_the_room_in_its_ducts() {
+    #[track_caller]
+    fn assert_still(clock: &Clock<Simulation>) {
+        assert_near(true_value(clock, "ahu-1/outdoor-air"), -10.0, 0.01);
+        let room = true_value(clock, "ahu-1/extract-air");
+        assert_near(room, 20.5, 1.0);
+        assert_near(true_value(clock, "ahu-1/supply-air"), room, 0.01);
+    }
+
+    let mut clock = start(one_room());
+    assert_still(&clock);
+    run(&mut clock, HOUR);
+    assert_still(&clock);
+    hold(&clock, VALVE);
+    run(&mut clock, HOUR);
+    for actuator in ["dampers", "supply-fan", "extract-fan", "wheel"] {
+        set_hand(&clock, &format!("ahu-1/{actuator}"), 0.0);
+    }
+    run(&mut clock, HOUR);
+    assert_still(&clock);
+}
+
 // Buildings that cannot be put together.
 
 #[track_caller]

@@ -4,6 +4,9 @@
 //! direction that it flows. Where flows meet, they mix. Fans, wheels and coils
 //! change its temperature, and everything else leaves it as it is.
 //!
+//! Air that stands still in a duct takes the temperature of the room or the
+//! outdoors at its end. Inside the equipment it keeps the temperature it had.
+//!
 //! Air that flows backwards through a wheel or a coil is treated as if it flowed
 //! forwards. Its heat adds up, but the efficiency is that of the normal direction.
 
@@ -13,6 +16,10 @@ use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
 use crate::physics::media::{Air, Water};
 use crate::physics::wheel::Wheel;
+
+/// Air that flows slower than this stands still, in kg/s. It is about 1 ml/s, which
+/// carries far less than 0.1 W.
+const STILL: f64 = 1e-6;
 
 /// A wheel in a building.
 pub struct WheelAtWork {
@@ -123,7 +130,7 @@ impl AirHeat {
             .ok()
     }
 
-    /// In °C. Where the air stands still, it is that of the last air that passed.
+    /// In °C.
     pub fn temperature(&self, junction: usize) -> f64 {
         self.junctions[junction].temperature
     }
@@ -131,6 +138,21 @@ impl AirHeat {
     /// Sets the temperature of a room or the outdoors for the next step.
     pub fn set_temperature(&mut self, space: usize, temperature: f64) {
         self.junctions[space].temperature = temperature;
+    }
+
+    /// Gives still air in the ducts the temperature of the space at their end.
+    pub fn settle_ducts(&mut self) {
+        for route in &self.routes {
+            let is_duct = matches!(route.id, BranchId::Duct(_));
+            if !is_duct || route.flow.abs() >= STILL {
+                continue;
+            }
+            for (space, end) in [(route.from, route.to), (route.to, route.from)] {
+                if self.junctions[space].is_space && !self.junctions[end].is_space {
+                    self.junctions[end].temperature = self.junctions[space].temperature;
+                }
+            }
+        }
     }
 
     /// All air that arrived in the last step, mixed.
@@ -196,6 +218,7 @@ impl AirHeat {
                 self.junctions[place.unwrap_or(inlet)].is_known = true;
             }
         }
+        self.settle_ducts();
     }
 
     /// Lets the air through a branch. False when it is not known yet what enters.

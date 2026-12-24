@@ -13,7 +13,7 @@ Folders that do not exist yet are added when they are first needed.
 | `app/` | Desktop app and 3D |
 | `templates/office/`, `templates/supermarket/` | The two templates. Your own buildings are saved outside the program |
 | `buildings/` | Small test buildings, and the JSON Schemas of the building files in `buildings/schema/` |
-| `equipment/` | Equipment descriptions |
+| `equipment/` | One folder for each built-in type of equipment, and the JSON Schema of its file in `equipment/schema/` |
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials, with source and licence for each |
@@ -42,7 +42,7 @@ Run these from the root of the repository.
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
-| Write the JSON Schemas again after a change to the building model | `cargo run -p bsim-core --example write_schemas` |
+| Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
@@ -66,6 +66,13 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - Each part that holds or moves heat returns a `HeatReport` for every step, in `Simulation::heat_reports`.
 - Tests run the building with `assert_balance` from `core/tests/common/mod.rs`. It names the part that loses heat.
+
+### Equipment
+
+A type of equipment is a folder with an `equipment.json`: body, connections, sensors, actuators, controller, points and look. Built-in types and your own use the same format and the same code.
+
+- **To add a built-in type,** make its folder in `equipment/` and add it to `BUILT_IN` in `core/src/equipment.rs`. The program contains a copy of the file, so it needs no folder when it runs.
+- **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. The rest of the code may not know any type of equipment by name.
 
 ### The local API
 

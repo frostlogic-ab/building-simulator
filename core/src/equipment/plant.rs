@@ -180,8 +180,9 @@ fn end(equipment: &Id, place: &Id) -> End {
 impl Plant {
     /// Puts the building together, and adds the points of its equipment.
     ///
-    /// Everything stands still. A room starts at the temperature it is heated to.
-    pub fn new(building: &Building, points: &mut Points) -> Self {
+    /// Everything stands still. A room starts at the temperature it is heated to,
+    /// and `outdoor` is the temperature outdoors, in °C.
+    pub fn new(building: &Building, outdoor: f64, points: &mut Points) -> Self {
         let parts = parts_in(building);
         let mut air = network_of(&parts);
         air.connect(building);
@@ -244,6 +245,10 @@ impl Plant {
                 air_heat.set_temperature(*air, room.air_temperature());
             }
         }
+        if let Some(outdoors) = outdoors {
+            air_heat.set_temperature(outdoors, outdoor);
+        }
+        air_heat.settle_ducts();
 
         let mut plant = Self {
             air,

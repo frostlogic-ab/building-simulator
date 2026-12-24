@@ -114,7 +114,7 @@ The finished curves do not depend on how the temperature control is tuned: in ea
 - **Floor, ceiling and inner walls** face a space with the same temperature. The model therefore has one floor slab, whose underside is the ceiling, and half the inner walls, with this room on both sides. This only works because the ceiling is the floor seen from below and the inner walls are the same from both sides. `parameters.mjs` refuses a building where that is not so.
 - **The wheel stores no heat** in the library model. `wheel-stop.csv` proves the efficiency at each speed, not the delay of the matrix. Its efficiency at part speed is the ASHRAE curve in the library.
 - **The coil gives 3.96 kW** at its design point instead of 4 kW, because it is divided into 40 parts.
-- **Fans** are an ideal air flow. The building files have no pressures or fan power yet, so there is no fan heat.
+- **Fans** are an ideal air flow. The models leave out the fan pressures in the building files, so there is no fan heat. In our engine the supply fan adds about 0.5 °C.
 - **Ducts and pipes** lose no heat and hold no water.
 - **Frost protection** is not included.
 - **`unit-stopped.csv` has no temperatures from inside the unit.** Air and water stand still there, and the model has no heat loss through the casing.
