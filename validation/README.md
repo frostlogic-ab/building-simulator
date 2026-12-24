@@ -1,10 +1,10 @@
 # Validation
 
-Reference curves for `buildings/one-room`, made with the Modelica Buildings Library and separately from our own engine. The engine is compared with them, and [deviations.md](deviations.md) says how far it is from each.
+Reference curves for `buildings/one-room` and `buildings/two-rooms`, made with the Modelica Buildings Library and separately from our own engine. The engine is compared with them, and [deviations.md](deviations.md) says how far it is from each.
 
 | Folder or file | Content |
 |---|---|
-| `modelica/` | The models. `Building.mo` holds the building values and is written by the script |
+| `modelica/` | The models. `Building.mo` and `TwoRooms.mo` hold the values of the two buildings, and are written by the script |
 | `reference/` | The curves, as CSV files |
 | `deviations.md` | How far the engine is from the curves, and the electrical network from hand calculations. Written by `cargo run -p bsim-core --example deviations` |
 | `ashrae140/` | Rooms with sun through a year, compared with published ranges and not with curves. [Its own README](ashrae140/README.md) has the inputs and their sources |
@@ -38,7 +38,7 @@ You need Node.js 22.12 or later, and Docker running.
 | Use an installed OpenModelica instead of Docker | add `--local` |
 | Test | `node --test validation/tests/*.test.mjs` |
 
-A run takes under a minute, after a first run that downloads the image. Both commands print the largest temperature difference from the committed curves. `--check` fails above 0.01 °C.
+A run takes one to two minutes, after a first run that downloads the image. Both commands print the largest temperature difference from the committed curves. `--check` fails above 0.01 °C.
 
 `--local` needs `omc` on the `PATH` and the library, which you install once in `omc`:
 
@@ -48,9 +48,11 @@ updatePackageIndex(); installPackage(Buildings, "14.0.0", exactMatch = true);
 
 It has been tested on Linux only.
 
-**After a change in `buildings/one-room`,** the parameter test fails until you create the curves again and commit them. Then write `deviations.md` again too.
+**After a change in `buildings/one-room` or `buildings/two-rooms`,** or in the sizes that every radiator and substation has in `equipment/`, the parameter test fails until you create the curves again and commit them. Then write `deviations.md` again too.
 
 ## The curves
+
+### The first slice: `buildings/one-room`
 
 | File | Part | What happens |
 |---|---|---|
@@ -66,7 +68,7 @@ It is −10 °C outdoors in all of them except `valve-step.csv`, where the coil 
 
 Each file starts with lines that begin with `#`: what happens, model, versions and all parameters. Then comes the header, with the unit of each column in brackets. Positions and speeds are the true ones, not the commanded ones, so a comparison can use them as inputs.
 
-### Room temperature
+#### Room temperature
 
 | | Start | 6 h | 24 h | 48 h | Rough hand calculation at 6 h and 24 h (spec, section 12) |
 |---|---|---|---|---|---|
@@ -75,6 +77,43 @@ Each file starts with lines that begin with `#`: what happens, model, versions a
 | Unit stopped | 21.2 °C | 18.3 °C | 17.3 °C | 16.4 °C | 19.5 °C, 17.5 °C |
 
 The room cools faster in the first hours than the hand calculation says. The concrete of the floor and ceiling lies behind insulation, so its heat reaches the room slowly. In steady heating the coil gives 1.64 kW and the supply air is 24.0 °C, as in the hand calculation.
+
+### The heating: `buildings/two-rooms`
+
+An office and a corner office side by side, with a radiator each and a small substation. The corner office has two outside walls and the office one. Heat passes through the wall between them. There is no ventilation, and nobody is there.
+
+| File | Part | What happens |
+|---|---|---|
+| `radiator-steps.csv` | Radiator | The valve opens fully, goes to half, and closes. The room stays at 21 °C |
+| `substation-load-step.csv` | Substation | The water comes back 5 °C colder, so the load doubles |
+| `substation-pump-stop.csv` | Substation | The pump stops for 1 h, and the control valve closes |
+| `floor-heating-shut.csv` | Whole floor | The valve before the radiators closes for 24 h |
+| `floor-pump-stopped.csv` | Whole floor | The pump stops for 6 h |
+| `floor-cold-days.csv` | Whole floor | Five days of real weather with sun, 17 to 21 January 2019. The last two are compared: the coldest two days in a row of that year in Stockholm. The three before them give both models the same walls |
+
+It is −10 °C outdoors without sun in all but the last. The valves hold 21 °C in both rooms and 55 °C in the water to the building until the event at 0 s.
+
+#### Room temperature
+
+| | Start | 6 h | 24 h |
+|---|---|---|---|
+| Heating shut, office | 21.0 °C | 18.3 °C | 16.8 °C |
+| Heating shut, corner office | 21.0 °C | 17.3 °C | 15.3 °C |
+
+## The limits
+
+The limits for the first slice are in `core/tests/common/deviations.rs`. Those for the heating were chosen on 2026-12-24 **before the engine was compared with any of these curves,** and were committed first. They follow from what is known to differ between the two models.
+
+| Part | Value | Limit | Why |
+|---|---|---|---|
+| Radiator | Water back, and its water on average | 0.5 °C | Same equations. The library counts 500 J/(kg·K) for the metal and the engine 460, so it is 3% slower. That can be 0.4 °C while it warms up by 34 °C |
+| Substation, load step | Water to the building and to the network | 0.5 °C | The engine lets the heat transfer follow the flow to the power 0.7, and this model 0.8. At half load that makes about 7% in the heat transfer, or 0.35 °C in the water to the network |
+| Substation, pump stopped | Everything in the exchanger on average, and the water to the network | 0.5 °C | The heat that came in before the valve was shut must be the same |
+| Substation, pump stopped | Water to the building | 5 °C | How still water passes heat on is an assumption in both: 5% of full flow in the engine, 7.6% in the library. The water rises by 30 °C within a minute, and at those two rates the curves are up to 4.6 °C apart on the way. The library also lets heat creep along the plates, which takes away 3.7 °C in the hour after |
+| Whole floor, heating shut or pump stopped | Air in both rooms | 0.5 °C | The spec asks this of a room with the heating off |
+| Whole floor, two cold days | Air in both rooms | 1.5 °C | 0.5 °C as above, and 1 °C for the sun. The sun warms the office by up to 11 °C on these days. The engine spreads the light of the sky evenly, and leaves out the sun on walls and frames, so in ASHRAE 140 it gets up to a tenth less from the sun than other programs |
+
+The valves are where the curve says, and nothing corrects a room that drifts away. A mistake in the heat of a radiator therefore shows in the room.
 
 ## The models
 
@@ -87,6 +126,10 @@ All of the library models that were tried run in OpenModelica, so no replacement
 | Coil | `Fluid.HeatExchangers.DryCoilCounterFlow` |
 | Valves | `Fluid.Actuators.Valves.TwoWayEqualPercentage` and `TwoWayLinear` |
 | Supply air temperature control | `Controls.Continuous.LimPID` |
+| Radiator | `Fluid.HeatExchangers.Radiators.RadiatorEN442_2` |
+| Heat exchanger of the substation | `Fluid.HeatExchangers.DryCoilCounterFlow`, with water on both sides |
+| Pump | `Fluid.Movers.SpeedControlled_y` |
+| Where the sun stands, and what gets through the glass | `BoundaryConditions.SolarGeometry`, and the windows of `MixedAir` |
 
 `MixedAir` calculates the heat through every wall layer and the radiation between all surfaces. It is more detailed than our engine, which follows VDI 6007 (`ThermalZones.ReducedOrder` in the library) with more stores in each wall, so the curves also test what the engine leaves out.
 
@@ -121,6 +164,27 @@ The finished curves do not depend on how the temperature control is tuned: in ea
 - **Frost protection** is not included.
 - **`unit-stopped.csv` has no temperatures from inside the unit.** Air and water stand still there, and the model has no heat loss through the casing.
 - **A finer division of the walls** (2.5 times) moves the room temperature by less than 0.05 °C at 1, 6, 24 and 48 h.
+
+### The heating
+
+What the building files do not say, or what is left out. The rest is as above.
+
+| Value | Used | Why |
+|---|---|---|
+| **Panes in the sun** | 83% through the outer one and 61.6% through each coated one. The outer reflects 8%, the coated ones 22% outwards and 18% inwards | The building file has only the g-value of the window, 0.5. These give 0.50 with the method of EN 410. Other panes with the same g-value would share the heat differently between glass and room |
+| Sky | As warm as the air | The weather file does not say how cloudy it is |
+| Sun on walls and frames | They take up 50% | Library default. The engine leaves this out |
+| Light from the sky | Brighter around the sun (Perez) | The library has only this. The engine spreads it evenly |
+| Weather between the hours | A smooth curve, the same one as in the engine | It is an input, and not what is tested |
+| Plates of the exchanger | Heat transfer follows the flow to the power 0.8, on both sides | Default of the plate heat exchanger in the library, which itself has no mass and so cannot be used for a pump that stops |
+| Elements | 10 in a radiator, as in the engine, and 40 in the exchanger | How sharp the front of warm water is in a radiator depends on this number, and no number is right |
+| Metal of a radiator | 500 J/(kg·K) | Fixed in the library |
+| Travel time | Radiator valve 180 s, control valve 60 s, shut-off valve 30 s, pump 10 s | As in `equipment/`, but for the shut-off valve, which is an assumption |
+
+- **Pipes** lose no heat and hold no water.
+- **The pump gives no heat to the water.** In the engine that is about 2 W.
+- **With the pump stopped,** warm water does not rise by itself through the pipes. The engine leaves that out too.
+- **The control valves are tuned to be calm,** and not as in the engine. Only where they are counts, and the engine gets that from the curve.
 
 ## Licence of the library
 
