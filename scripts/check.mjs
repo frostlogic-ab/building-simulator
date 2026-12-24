@@ -20,6 +20,11 @@ const groups = {
       cwd: root,
     },
     { name: 'Rust tests', command: 'cargo test --workspace', cwd: root },
+    {
+      name: 'Deviations from the reference',
+      command: 'cargo run -p bsim-core --example deviations -- --check',
+      cwd: root,
+    },
   ],
   app: [
     { name: 'App packages', command: 'npm ci', cwd: app },

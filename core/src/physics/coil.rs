@@ -22,6 +22,11 @@ use crate::clock::STEP;
 
 const LAYERS: usize = 40;
 
+/// The coil moves in this many parts of a step. At full flow the water passes a
+/// layer in a second. In whole steps, a front of hot water would be smeared on its
+/// way and reach the outlet too early.
+const PARTS_OF_STEP: u32 = 2;
+
 /// J/(kg·K), copper. Assumption, as in the Modelica reference.
 const METAL_HEAT_CAPACITY: f64 = 385.0;
 
@@ -246,6 +251,7 @@ impl CoilBody {
         Ok(with(high))
     }
 
+    /// Returns the air and the water that leave, on average over the step.
     fn step(&self, layers: &mut [Layer; LAYERS], air: Air, water: Water) -> (Air, Water) {
         debug_assert!(air.flow >= 0.0 && water.flow >= 0.0);
         let water_share = (water.flow / self.water_flow).powf(WATER_EXPONENT);
@@ -266,7 +272,14 @@ impl CoilBody {
             temperature: air.temperature,
             efficiency: efficiency(self.air_conductance * air_share, air.capacity_flow()),
         };
-        let (water_out, air_out) = counterflow::step(layers, body, water_stream, air_stream);
+        let parts = f64::from(PARTS_OF_STEP);
+        let seconds = STEP.as_secs_f64() / parts;
+        let (mut water_out, mut air_out) = (0.0, 0.0);
+        for _ in 0..PARTS_OF_STEP {
+            let (water, air) = counterflow::step(layers, seconds, body, water_stream, air_stream);
+            water_out += water / parts;
+            air_out += air / parts;
+        }
         (
             Air {
                 temperature: air_out,
