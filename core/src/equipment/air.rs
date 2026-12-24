@@ -156,7 +156,7 @@ impl AirHeat {
     /// Gives still air in the ducts the temperature of the space at their end.
     pub fn settle_ducts(&mut self) {
         for route in &self.routes {
-            let is_duct = matches!(route.id, BranchId::Duct(_));
+            let is_duct = matches!(route.id, BranchId::Connection(_));
             if !is_duct || route.flow.abs() >= STILL {
                 continue;
             }
