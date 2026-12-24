@@ -19,7 +19,7 @@ Folders that do not exist yet are added when they are first needed.
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials, fonts and weather, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
-| `tests/` | Tests of the whole program with software from others |
+| `tests/` | Tests of the whole program: with software from others, and of [every template](templates/README.md#the-test-of-every-template) through a week in each season |
 | `tests/slice-1/` | One test for each point that the first slice must meet, with the real programs. Results are in `docs/slice-1.md` |
 | `trials/` | Trials of a risky part before it is built, each a Cargo workspace of its own. Their results are in `docs/trials/` |
 | `trials/` | Programs that try out a library before the product uses it, each with its own Cargo workspace. Results are in `docs/trials/` |
@@ -32,7 +32,7 @@ Set up [Rust](#core-and-bms-rust), [Node.js](#app-electron) and [cargo-deny](#li
 node scripts/check.mjs
 ```
 
-It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust`, `ashrae140`, `examples`, `protocols` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust`, `ashrae140`, `examples`, `protocols`, `templates` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
 
 | Part | Checks |
 |---|---|
@@ -41,9 +41,10 @@ It runs every check below in order and stops at the first one that fails, with a
 | `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
 | `protocols` | A BACnet client from another author, `bacpypes3`, against the office. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the client by itself |
+| `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. It takes about four minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
-GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
+GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. Each night, `.github/workflows/nightly.yml` runs the part `templates` on what is on `main`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
 
 The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the computers at GitHub have no graphics card. The 3D view must then use WebGL instead of WebGPU.
 
@@ -110,6 +111,8 @@ Run these from the root of the repository.
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Run it for a week with real weather, from a day in July | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 7 --weather stockholm-2019 --weather-from 2019-07-22 --out july.csv` |
+| Run it for a week and write whether the heat adds up, and how warm each room was in each hour. With `--followers`, its BMS runs along: `--help` says how | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 7 --report report.json` |
+| Run every template for a day from each saved moment, with its BMS | `node tests/templates/run.mjs --days 1` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Check that a building can go on from a saved moment, and list what does not match | `cargo run -p bsim-core -- check BUILDING --moment FILE` |
 | Test the room model through a year against ASHRAE 140 | `cargo test -p bsim-core --release --test ashrae140 -- --include-ignored` |

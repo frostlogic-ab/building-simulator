@@ -352,3 +352,37 @@ fn one_room_keeps_its_energy_balance() {
     let building = load(Path::new(ONE_ROOM), &library()).expect("one-room should be valid");
     assert_balance(&mut Simulation::start(building), HOUR);
 }
+
+#[test]
+fn a_batch_run_reports_the_heat_and_the_temperature_of_each_hour() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let file = folder.path().join("report.json");
+    let output = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+        .args(["run", ONE_ROOM, "--batch", "--days", "1", "--report"])
+        .arg(&file)
+        .output()
+        .expect("bsim-core should start");
+    assert!(output.status.success(), "{output:?}");
+
+    let text = fs::read_to_string(&file).expect("the file should be written");
+    let report: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(report["steps"], 172_800);
+    assert_eq!(report["to"], "2026-01-13T00:00:00");
+    let energy = |field: &str| report["energy"][field].as_f64().expect("a number");
+    assert_eq!(report["energy"]["wrong"], serde_json::json!([]));
+    assert!(energy("in_kwh") > 10.0);
+    let missing = energy("in_kwh") - energy("out_kwh") - energy("stored_kwh");
+    assert!((missing - energy("missing_kwh")).abs() < 1e-6, "{missing}");
+
+    let rooms = report["rooms"].as_array().expect("a list");
+    assert_eq!(rooms.len(), 1);
+    assert_eq!(rooms[0]["id"], "room-1");
+    let hours = rooms[0]["hours"].as_array().expect("a list");
+    assert_eq!(hours.len(), 24);
+    assert_eq!(hours[0]["from"], "2026-01-12T00:00:00");
+    assert_eq!(hours[23]["from"], "2026-01-12T23:00:00");
+    for hour in hours {
+        let mean = hour["mean_c"].as_f64().expect("a number");
+        assert!((20.0..22.0).contains(&mean), "{hour}");
+    }
+}

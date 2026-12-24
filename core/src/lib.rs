@@ -12,4 +12,5 @@ pub mod points;
 pub mod protocols;
 pub mod random;
 pub mod recorder;
+pub mod report;
 pub mod simulation;

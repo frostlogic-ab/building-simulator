@@ -85,7 +85,6 @@ These parts of slice 2 have cards of their own:
 - Connecting equipment from the library to pipes and ducts in the app.
 - The start page, where you choose a template and get a copy of your own.
 - Saving buildings and saved moments.
-- A test of every template over a week in winter and one in summer.
 
 ---
 

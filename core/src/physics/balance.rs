@@ -130,6 +130,16 @@ impl Balance {
         }
     }
 
+    /// What the whole building did, whether it adds up or not.
+    pub fn of_building(&self) -> Imbalance {
+        let mut building = Sum::default();
+        for total in self.parts.values() {
+            building.flows.add(total.with_outside, 1.0);
+            building.add_stored(total);
+        }
+        building.as_imbalance(None)
+    }
+
     /// Fails with every part that does not add up, and last with the whole
     /// building if that does not. `tolerance` is a share of the heat that
     /// passed, normally [`TOLERANCE`].
@@ -181,13 +191,17 @@ impl Sum {
         self.stored_size += total.stored_now.abs().max(total.stored_first.abs());
     }
 
-    fn imbalance(&self, part: Option<&String>, tolerance: f64) -> Option<Imbalance> {
-        let imbalance = Imbalance {
+    fn as_imbalance(&self, part: Option<&String>) -> Imbalance {
+        Imbalance {
             part: part.cloned(),
             heat_in: self.flows.heat_in,
             heat_out: self.flows.heat_out,
             stored: self.stored,
-        };
+        }
+    }
+
+    fn imbalance(&self, part: Option<&String>, tolerance: f64) -> Option<Imbalance> {
+        let imbalance = self.as_imbalance(part);
         let allowed = tolerance * imbalance.passed() + ROUNDING * self.stored_size;
         // Written so that a NaN does not fit.
         let fits = imbalance.missing().abs() <= allowed;
@@ -218,7 +232,7 @@ impl Imbalance {
     }
 
     /// The heat that passed, which the missing heat is compared with.
-    fn passed(&self) -> f64 {
+    pub fn passed(&self) -> f64 {
         self.heat_in.max(self.heat_out).max(self.stored.abs())
     }
 }
