@@ -57,6 +57,11 @@ pub struct WindowType {
     pub gaps: Vec<Gap>,
     #[garde(dive)]
     pub frame: Frame,
+    /// The share of the sun's heat that gets into the room through the glass, when the
+    /// sun shines straight at it (EN 410). A building with a location must have this.
+    #[garde(inner(range(min = 0.0, max = 1.0)))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g_value: Option<f64>,
 }
 
 /// A pane of glass.

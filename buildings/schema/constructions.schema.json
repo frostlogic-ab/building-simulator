@@ -134,6 +134,14 @@
         },
         "frame": {
           "$ref": "#/$defs/Frame"
+        },
+        "g_value": {
+          "description": "The share of the sun's heat that gets into the room through the glass, when the\nsun shines straight at it (EN 410). A building with a location must have this.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false,

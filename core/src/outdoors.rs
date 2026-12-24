@@ -1,13 +1,15 @@
 //! The weather outdoors now: real, or with a temperature that a person has set.
 //!
 //! A temperature that is set by hand wins over the real weather until it is let go. The
-//! rest of the weather stays real.
+//! rest of the weather stays real. Without real weather, the sky is clear over a building
+//! with a location, and there is no sun on any other.
 
 use chrono::NaiveDateTime;
 
 use crate::clock::Moment;
 use crate::model::Building;
 use crate::model::values::Value;
+use crate::physics::sun::Sunshine;
 use crate::physics::weather::Weather;
 
 /// The setting that the outdoor temperature starts from when it is set by hand.
@@ -117,8 +119,23 @@ impl Outdoors {
                 temperature,
                 ..real
             },
-            (None, Some(temperature)) => Weather::by_hand(time, temperature),
+            (None, Some(temperature)) => by_hand(building, time, temperature),
             (None, None) => unreachable!("without real weather, it is set by hand"),
         }
+    }
+}
+
+/// The weather when there is no real weather.
+fn by_hand(building: &Building, time: NaiveDateTime, temperature: f64) -> Weather {
+    let weather = Weather::by_hand(time, temperature);
+    let Some(location) = building.location() else {
+        return weather;
+    };
+    let sky = Sunshine::clear(location, time);
+    Weather {
+        global_sun: sky.on_the_ground(),
+        direct_sun: sky.direct,
+        diffuse_sun: sky.diffuse,
+        ..weather
     }
 }

@@ -152,8 +152,12 @@ describe('the controls of a unit', () => {
       equipment: 'heater-1',
       sizes: { power: 3 },
     })
-    expect(names(roomControls(building(), 'room-1'))).toEqual(['Setpoint'])
-    expect(names(roomControls(now, 'room-1'))).toEqual(['Setpoint, Room unit', 'Setpoint, Heater'])
+    expect(names(roomControls(building(), 'room-1'))).toEqual(['Setpoint', 'People'])
+    expect(names(roomControls(now, 'room-1'))).toEqual([
+      'Setpoint, Room unit',
+      'Setpoint, Heater',
+      'People',
+    ])
   })
 
   it('put both fans in Hand at the speed that they have', () => {
@@ -268,6 +272,23 @@ describe('the controls of a room and the building', () => {
     })
   })
 
+  it('have the people in a room, up to one for each 2 m²', () => {
+    const point = 'room-1/people'
+    const people = (value: number, room = {}) => {
+      const rooms = model.rooms.map((it) => ({ ...it, ...room }))
+      const now = building({ [point]: { true_value: value } }, [], { rooms })
+      return control(roomControls(now, 'room-1'), 'slider', 'People')
+    }
+    expect(people(0)).toMatchObject({ value: 0, min: 0, max: 50, step: 1 })
+    expect(people(80).max).toBe(80)
+    expect([0, 1, 7].map(people(0).format)).toEqual(['0 people', '1 person', '7 people'])
+    expect(people(0).command(7)).toEqual({ type: 'change-physically', point, value: 7 })
+    expect(people(0).hint?.(7).text).toMatch(/^More people .* rise in the room\.$/)
+    expect(people(7).hint?.(0).text).toMatch(/^Fewer people .* fall in the room\.$/)
+    const hours = { in_use: { weekday: { from: '07:00', to: '19:00' } } }
+    expect(people(0, hours).hint?.(7).text).toContain('only in the hours')
+  })
+
   it('make room for weather that was set elsewhere', () => {
     const cold = weather({ by_hand: -31.5 }, -31.5)
     const outdoor = control(conditions(cold), 'slider', 'Outdoor temperature')
@@ -351,6 +372,19 @@ describe('the activity list', () => {
       { time: '07:30', who: 'You', what: 'AHU-1 fan speed', change: '100 % → 30 %, in Hand' },
       { time: '07:30', who: 'You', what: 'AHU-1 fan size', change: '100 % → 140 %' },
     ])
+  })
+
+  it('calls a room by its name', () => {
+    const change: ActivityEntry = {
+      time,
+      who: 'You',
+      change: 'physical',
+      point: 'room-1/people',
+      old: 0,
+      new: 7,
+    }
+    const [shown] = lastChanges(building({}, [change]), 7)
+    expect(shown?.what).toBe('Open office people')
   })
 
   it('keeps changes apart that differ, or that others made', () => {

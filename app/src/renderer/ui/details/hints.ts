@@ -53,6 +53,16 @@ export const outdoorHint = (isColder: boolean): Hint => ({
   text: `It is ${isColder ? 'colder' : 'milder'} outdoors. The building now needs ${isColder ? 'more' : 'less'} heat.`,
 })
 
+/** `hasHours` is for a room that is empty outside the hours in which it is used. */
+export const peopleHint = (isMore: boolean, hasHours: boolean): Hint => ({
+  text:
+    (isMore
+      ? 'More people give more heat and more CO₂. Watch both rise in the room.'
+      : 'Fewer people give less heat and less CO₂. Watch both fall in the room.') +
+    (hasHours ? ' They are there only in the hours when the room is used.' : ''),
+  watch: HOURS,
+})
+
 /** With real weather, the temperature takes its time after every change. */
 export const weatherHint = (isByHand: boolean): Hint => ({
   text: `The outdoor temperature moves ${isByHand ? 'to what you set' : 'to the real weather'} in ten minutes.`,

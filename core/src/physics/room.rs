@@ -5,11 +5,15 @@
 //!
 //! ```text
 //! supply air ──► air ─────────┬── surface ── wall stores ── outdoor air   outside wall
-//! part of the gains ──► air   ├── surface ── wall stores                  inner wall, floor, ceiling
+//! part of the gains ──► air   ├── surface ── wall stores ── next room     inner wall, floor, ceiling
 //! the other part ─► radiation ┴── surface ───────────────── outdoor air   glass, frame
 //! ```
 //!
 //! Every surface exchanges heat with the air, and by radiation with all others.
+//!
+//! Two rooms of the building share the wall between them. Each has the stores on its
+//! own side, and a [`Passage`] lets heat through from one to the other. A wall to a
+//! space that is always as warm as the room lets none through.
 //!
 //! The air is a store of its own. It is small, so it answers within minutes,
 //! while the walls take days.
@@ -47,9 +51,10 @@ use crate::model::room::{self, Faces};
 use super::balance::{HeatReport, Side};
 use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY, Air};
 use super::radiator::HeatToRoom;
+use super::sun::{SunWindow, Sunshine};
 use surface::{Links, Surface};
 use wall::Wall;
-use window::Windows;
+use window::{Behind, Windows};
 
 pub use surface::{Material, SurfaceTemperature};
 
@@ -61,21 +66,20 @@ const OUTDOOR_RESISTANCE: f64 = 0.04;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {
     pub outdoor: Outdoor,
-    /// The air that is blown into the room. The same amount of room air leaves.
-    /// Humidity has its place in [`Air`], once it is simulated.
+    /// The air that is blown into the room. The same amount of room air leaves. What
+    /// it carries besides heat is in [`super::air_content`].
     pub supply: Air,
     pub gains: Gains,
 }
 
-/// The weather outside the room. Sun has its place here, once it is simulated.
+/// The weather outside the room. The sun is one of the [`Gains`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Outdoor {
     /// In °C.
     pub temperature: f64,
 }
 
-/// Heat given off in the room, in W. Moisture from people has its place here,
-/// once it is simulated.
+/// Heat given off in the room, in W.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Gains {
     pub people: f64,
@@ -91,17 +95,21 @@ pub struct Gains {
     /// What the current loses in the cables here. The electrical network reports the
     /// same heat.
     pub cables: f64,
+    /// What comes in through the windows: see [`Room::heat_from_sun`].
+    pub sun: f64,
 }
 
 impl Gains {
     /// The share that leaves as radiation and warms the surfaces. The rest warms
-    /// the air. Assumptions: half for people, lighting and cables, and less for things
-    /// that air flows through.
+    /// the air. Assumptions: half for people, lighting and cables, less for things
+    /// that air flows through, and nearly all for the sun, which warms the surfaces it
+    /// falls on.
     const RADIANT_PEOPLE: f64 = 0.5;
     const RADIANT_LIGHTING: f64 = 0.5;
     const RADIANT_EQUIPMENT: f64 = 0.3;
     const RADIANT_HEATERS: f64 = 0.3;
     const RADIANT_CABLES: f64 = 0.5;
+    const RADIANT_SUN: f64 = 0.9;
 
     fn total(&self) -> f64 {
         self.people
@@ -110,6 +118,7 @@ impl Gains {
             + self.heaters
             + self.radiators.total()
             + self.cables
+            + self.sun
     }
 
     fn radiant(&self) -> f64 {
@@ -119,6 +128,7 @@ impl Gains {
             + Self::RADIANT_HEATERS * self.heaters
             + self.radiators.radiant
             + Self::RADIANT_CABLES * self.cables
+            + Self::RADIANT_SUN * self.sun
     }
 }
 
@@ -133,6 +143,8 @@ pub struct Room {
     /// Heat stored in the air, in J/K.
     air_capacity: f64,
     surfaces: Vec<Surface>,
+    /// The windows that face the outdoors.
+    windows: Vec<SunWindow>,
     flows: Flows,
 }
 
@@ -146,35 +158,46 @@ struct Flows {
     cables: f64,
     other_gains: f64,
     from_outdoors: f64,
+    from_next_rooms: f64,
 }
 
 impl Room {
     /// `room` with its air and all its walls at `temperature`, in °C.
     ///
-    /// Neighbouring rooms have the same temperature as this one, also those that
-    /// are in the building.
+    /// No heat passes to other rooms by itself: see [`Passage`].
     ///
     /// # Panics
     /// If `building` lacks a construction or window type of `room`, which cannot
     /// happen with a room of that building.
     pub fn new(building: &Building, room: &room::Room, temperature: f64) -> Self {
         let mut surfaces = Vec::new();
+        let mut sun_windows = Vec::new();
         for (name, side, length, height) in room.sides.with_measures(room.size) {
-            let outdoors = side.faces == Faces::Outdoor;
+            let behind = match side.faces {
+                Faces::Outdoor => Behind::Outdoors,
+                Faces::SameTemperature => Behind::SameTemperature,
+                Faces::Room(_) => Behind::NextRoom,
+            };
             let windows = Windows::of(&side.windows, building.window_types());
             let construction = building
                 .constructions()
                 .iter()
                 .find(|it| it.id == side.construction)
                 .expect("a building has the constructions of its rooms");
-            let wall = if outdoors {
+            let wall = if behind == Behind::Outdoors {
+                sun_windows.extend(side.windows.iter().map(|window| {
+                    let mut types = building.window_types().iter();
+                    let window_type = types.find(|it| it.id == window.window_type);
+                    let window_type = window_type.expect("a building has the types of its windows");
+                    SunWindow::new(name, window, window_type)
+                }));
                 Wall::to_outdoors(&construction.layers)
             } else {
-                Wall::to_same_temperature(&construction.layers)
+                Wall::to_next_room(&construction.layers)
             };
             let wall_area = length * height - windows.area();
             surfaces.push(Surface::of_wall(name, wall_area, &wall, temperature));
-            surfaces.extend(windows.surfaces(name, outdoors, temperature));
+            surfaces.extend(windows.surfaces(name, behind, temperature));
         }
         // A side can be all window, and a window all glass.
         surfaces.retain(|it| it.area() > 0.0);
@@ -187,6 +210,7 @@ impl Room {
             radiant: temperature,
             air_capacity: volume * AIR_DENSITY * AIR_HEAT_CAPACITY,
             surfaces,
+            windows: sun_windows,
             flows: Flows::default(),
         }
     }
@@ -204,6 +228,19 @@ impl Room {
     /// Every surface that the room has.
     pub fn surfaces(&self) -> impl Iterator<Item = SurfaceTemperature> {
         self.surfaces.iter().map(Surface::temperature)
+    }
+
+    /// The heat that the sun sends in through the windows, in W.
+    pub fn heat_from_sun(&self, sunshine: &Sunshine) -> f64 {
+        self.windows.iter().map(|it| it.heat(sunshine)).sum()
+    }
+
+    /// The heat that came in through this side from the next room in the last step, in
+    /// W. Below zero, it went out. `side` is named as in [`SurfaceTemperature`].
+    pub fn heat_from_next_room(&self, side: &str) -> f64 {
+        let surfaces = self.surfaces.iter();
+        let surfaces = surfaces.filter(|it| it.temperature().side == side);
+        surfaces.map(Surface::heat_from_next_part).sum()
     }
 
     /// Moves the room one [`STEP`] ahead.
@@ -253,7 +290,9 @@ impl Room {
             surface.follow(self.air, self.radiant);
             from_outdoors += surface.heat_from_outdoors(outdoor.temperature);
         }
+        let from_next_rooms = self.surfaces.iter().map(Surface::heat_from_next_part);
         self.flows = Flows {
+            from_next_rooms: from_next_rooms.sum(),
             supply_air: supply.heat(),
             extract_air: supply_capacity * self.air,
             heaters: gains.heaters,
@@ -265,7 +304,8 @@ impl Room {
     }
 
     /// Heat in and out in the last step. The unit that gives and takes the air,
-    /// the heaters, the radiators and the cables must report the same heat.
+    /// the heaters, the radiators, the cables and the next rooms must report the same
+    /// heat.
     pub fn heat_report(&self) -> HeatReport {
         let in_walls: f64 = self.surfaces.iter().map(Surface::stored).sum();
         HeatReport::new(&self.name, self.air_capacity * self.air + in_walls)
@@ -274,7 +314,58 @@ impl Room {
             .heat_in(Side::Part, self.flows.heaters)
             .heat_in(Side::Part, self.flows.radiators)
             .heat_in(Side::Part, self.flows.cables)
+            .heat_in(Side::Part, self.flows.from_next_rooms)
             .heat_in(Side::Outside, self.flows.other_gains)
             .heat_in(Side::Outside, self.flows.from_outdoors)
+    }
+}
+
+/// The way through a wall, a floor or a ceiling from one room to the next: the wall
+/// itself, or the glass or the frames of its windows.
+#[derive(Clone, Debug)]
+pub struct Passage {
+    /// The two rooms, by their place in the list of the building.
+    pub rooms: [usize; 2],
+    /// The surface in each, by its place in the list of the room.
+    surfaces: [usize; 2],
+}
+
+impl Passage {
+    /// All of them in `building`. `rooms` are its rooms, in the same order.
+    pub fn all(building: &Building, rooms: &[&Room]) -> Vec<Self> {
+        let mut passages = Vec::new();
+        for (here, room) in building.rooms().iter().enumerate() {
+            for (surface, it) in rooms[here].surfaces.iter().enumerate() {
+                let SurfaceTemperature { side, material, .. } = it.temperature();
+                let Faces::Room(next) = &room.sides.side(side).faces else {
+                    continue;
+                };
+                let mut all = building.rooms().iter();
+                let there = all.position(|it| it.id == *next);
+                let there = there.expect("the building is checked");
+                // Both rooms describe the wall, but it is there once.
+                if there < here {
+                    continue;
+                }
+                let opposite = room::opposite(side);
+                let mut surfaces = rooms[there].surfaces.iter();
+                let other = surfaces.position(|it| {
+                    let it = it.temperature();
+                    it.side == opposite && it.material == material
+                });
+                passages.push(Self {
+                    rooms: [here, there],
+                    surfaces: [surface, other.expect("the building is checked")],
+                });
+            }
+        }
+        passages
+    }
+
+    /// Lets heat pass during the next step. Call it with [`Self::rooms`] before they
+    /// take the step.
+    pub fn pass(&self, [here, there]: [&mut Room; 2]) {
+        let [one, other] = self.surfaces;
+        here.surfaces[one].exchange(&mut there.surfaces[other]);
     }
 }
