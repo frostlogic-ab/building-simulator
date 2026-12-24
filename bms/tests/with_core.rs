@@ -283,8 +283,9 @@ fn assert_warm_in_working_hours(building: &mut Building, days: &[&str]) {
         let (mut coldest, mut warmest) = (f64::INFINITY, f64::NEG_INFINITY);
         let mut hours = [0; 12];
         building.look_until(&to, |it, _| {
-            if it.time < from {
-                return false;
+            // The first look after the end can be from any time in the evening.
+            if it.time < from || it.time > to {
+                return it.time > to;
             }
             let room = it.number(ROOM, "true_value");
             assert!((room - 21.0).abs() <= 0.5, "{room:.2} °C at {}", it.time);
@@ -307,10 +308,14 @@ fn at_600x_the_room_is_warm_from_sunday_evening_to_tuesday_evening() {
     let mut building = Building::start("2026-01-11T18:00:00");
     building.set_mode(&AT_600X);
     assert_warm_in_working_hours(&mut building, &["2026-01-12", "2026-01-13"]);
-    // It was not warm because the unit never stopped.
-    let is_stop = |it: &&Value| it["point"] == AUTO && it["new"] == false;
-    let stops: Vec<_> = building.activity.iter().filter(is_stop).collect();
-    assert_eq!(stops.len(), 2, "{stops:?}");
+    // The unit was stopped in both nights, so it had to warm the room up again.
+    for evening in ["2026-01-11T18:00", "2026-01-12T19:00"] {
+        let is_stop = |it: &Value| {
+            let time = it["time"].as_str().expect("a time");
+            time.starts_with(evening) && it["point"] == AUTO && it["new"] == false
+        };
+        assert!(building.activity.iter().any(is_stop), "it ran on {evening}");
+    }
 }
 
 /// The longest that the unit is stopped in a normal week. As fast as possible, so
