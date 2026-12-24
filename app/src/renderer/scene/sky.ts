@@ -92,6 +92,8 @@ export class Sky {
   private readonly sun = uniform(new Color())
   private readonly towardsSun = uniform(new Vector3(0, 1, 0))
   private readonly stars = uniform(0)
+  /** What the camera sees of its brightness. The light that it gives stays the same. */
+  readonly brightness = uniform(1)
 
   /** The sky as the camera sees it. */
   readonly mesh = this.createMesh(false)
@@ -159,7 +161,7 @@ export class Sky {
         this.sun.mul(sameSide.mul(exp(height.mul(5)))),
       )
       const all = height.lessThan(0).select(below, sky)
-      return asLight ? all.add(this.sun.mul(step(0.995, nearSun).mul(6))) : all
+      return asLight ? all.add(this.sun.mul(step(0.995, nearSun).mul(6))) : all.mul(this.brightness)
     })()
   }
 }

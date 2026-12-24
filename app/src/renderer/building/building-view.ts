@@ -1,6 +1,6 @@
 import { Box3, Group, type Object3D, Vector3 } from 'three/webgpu'
 import type { Flight } from '../scene/camera'
-import type { Look } from '../scene/fade'
+import { type Look, setDim, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import { type Materials, setLight, snowCover } from '../scene/materials'
 import type { Target } from '../scene/pick'
@@ -8,6 +8,7 @@ import { Snowfall } from '../scene/snowfall'
 import type { Stage } from '../scene/stage'
 import { sunOverStockholm } from '../scene/sun'
 import type { Building } from '../state/building'
+import type { SystemId } from '../ui/systems'
 import type { Selection } from '../ui/view'
 import { isInUse, outdoorTemperature, snowInAir, snowOnGround } from './conditions'
 import { createOffice, type Office } from './office'
@@ -37,10 +38,18 @@ export interface BuildingModel {
   turned: Group
   shell: Shell
   offices: Office[]
+  /** The ground and the trees. */
+  surroundings: Group
 }
 
 /** From where the building is seen first: a little from the left and from above. */
 const HOME: Point = [-0.3, 0.11, 1]
+
+/** How much darker everything around the building is while one of its systems is looked at. */
+const DIMMED = 0.8
+
+/** The furniture has many edges, which would hide the air that passes it. */
+const FURNITURE_FAINT = 0.75
 
 /** From where a room is seen, through its open side. */
 const INTO_ROOM: Point = [-0.12, 0.24, 1]
@@ -73,9 +82,10 @@ export function createBuildingModel(plan: Plan, materials: Materials): BuildingM
   const floor = Math.min(...plan.rooms.map(({ inside }) => inside.from[1]))
   const turned = new Group()
   turned.rotation.y = (plan.turns * Math.PI) / 2
-  turned.add(...groupsOf(shell), createSurroundings(siteOf(plan), floor, materials))
+  const surroundings = createSurroundings(siteOf(plan), floor, materials)
+  turned.add(...groupsOf(shell), surroundings)
   for (const office of offices) turned.add(...groupsOf(office))
-  return { object: new Group().add(turned), turned, shell, offices }
+  return { object: new Group().add(turned), turned, shell, offices, surroundings }
 }
 
 /** Keeps the building on the stage as it is in the newest state of the core. */
@@ -85,6 +95,8 @@ export class BuildingView {
   private shown: { key: string; model: BuildingModel; snowfall: Snowfall } | null = null
   private walls: Walls = { front: 'glass', shell: 'solid' }
   private open: Selection['kind'] | null = null
+  private system: SystemId = 'all'
+  private dim = 0
   private whole = new Box3()
   private turns = 0
   private inUse = false
@@ -129,6 +141,13 @@ export class BuildingView {
    */
   setOpen(open: Selection['kind'] | null): void {
     this.open = open
+    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
+  /** Lets what does not belong to the system fade like glass, and dims what is outside. */
+  setSystem(system: SystemId): void {
+    if (system === this.system) return
+    this.system = system
     this.fade(this.stage.fades.fade.bind(this.stage.fades))
   }
 
@@ -182,6 +201,7 @@ export class BuildingView {
       ...(main && { room: { inside: onStage(main.inside), windows: windowsOf(main, plan.turns) } }),
     })
     this.fade(stage.fades.set.bind(stage.fades))
+    this.setDim(this.dim)
     this.turns = plan.turns
     this.whole = seen.clone().expandByScalar(0.5)
     this.rooms = plan.rooms.map(({ id, name, inside, walls }) => {
@@ -203,15 +223,19 @@ export class BuildingView {
 
   private fade(how: (group: Object3D, look: Look) => void): void {
     if (!this.shown) return
-    const { open, walls } = this
+    const { open, system, walls, isThrough } = this
     const { shell, offices } = this.shown.model
-    const { front, ...others } = shell
-    how(front, open ? 'glass' : walls.front)
-    for (const group of Object.values(others)) {
-      how(group, open === 'equipment' ? 'glass' : walls.shell)
+    const { front, plant, plantLamps, ...rooms } = shell
+    // For the temperature of the rooms, the rooms themselves stay.
+    const isOne = isThrough || system === 'temp'
+    how(front, isOne || open ? 'glass' : walls.front)
+    for (const group of [plant, plantLamps]) how(group, isOne ? 'glass' : walls.shell)
+    for (const group of Object.values<Group>(rooms)) {
+      how(group, isThrough ? 'glass' : isOne ? 'solid' : walls.shell)
     }
     for (const group of offices.flatMap(groupsOf)) {
-      how(group, open === 'equipment' ? 'glass' : 'solid')
+      how(group, isThrough ? 'glass' : 'solid')
+      setFaint(group, FURNITURE_FAINT)
     }
   }
 
@@ -226,6 +250,17 @@ export class BuildingView {
     this.lamps = level
     for (const { lights } of this.shown?.model.offices ?? []) setLight(lights, level)
     this.stage.setLamps(LAMPS_OFF + (1 - LAMPS_OFF) * level)
+  }
+
+  /** Whether equipment, or a system that goes through the whole building, is looked at. */
+  private get isThrough(): boolean {
+    return this.open === 'equipment' || this.system === 'air' || this.system === 'heat'
+  }
+
+  private setDim(amount: number): void {
+    this.dim = amount
+    this.stage.setSkyDim(amount)
+    if (this.shown) setDim(this.shown.model.surroundings, amount)
   }
 
   private setSnow(): void {
@@ -251,7 +286,13 @@ export class BuildingView {
       this.setSnow()
       if (this.snow === snow) this.stage.refreshLight()
     }
-    this.shown.snowfall.update(seconds, snowInAir(this.outdoors), this.daylight)
+    const dim = this.isThrough || this.system === 'temp' ? DIMMED : 0
+    if (this.dim !== dim) {
+      const next = this.dim + (dim - this.dim) * (1 - Math.exp(-seconds * 6))
+      this.setDim(Math.abs(dim - next) < 0.005 ? dim : next)
+    }
+    const daylight = this.daylight * (1 - this.dim)
+    this.shown.snowfall.update(seconds, snowInAir(this.outdoors), daylight)
   }
 }
 

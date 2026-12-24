@@ -3,6 +3,7 @@ import {
   Color,
   type ColorRepresentation,
   MeshBasicNodeMaterial,
+  DoubleSide,
   MeshStandardNodeMaterial,
   type NodeMaterial,
   type Object3D,
@@ -18,12 +19,15 @@ import {
   luminance,
   min,
   mix,
+  normalLocal,
   normalMap,
   normalWorld,
+  positionViewDirection,
   positionWorld,
   sin,
   smoothstep,
   texture,
+  transformNormalToView,
   uniform,
   vec2,
   vec3,
@@ -42,7 +46,7 @@ import snowColour from '../../../../assets/textures/snow-colour.jpg'
 import snowNormal from '../../../../assets/textures/snow-normal.jpg'
 import soilColour from '../../../../assets/textures/soil-colour.jpg'
 import soilNormal from '../../../../assets/textures/soil-normal.jpg'
-import { faded, shadowMask, solidMask } from './fade'
+import { dimmable, faded, shadowMask, solidMask } from './fade'
 
 interface Surface {
   color: ColorRepresentation
@@ -223,6 +227,8 @@ export type MaterialName =
   | keyof typeof TEXTURED
   | keyof typeof LIGHTS
   | 'glass'
+  /** A pipe that is cut open on the side of the viewer, so that the water in it can be seen. */
+  | 'cutCopper'
   /** Clear plastic, for the doors of equipment. It veils what is behind it less than glass. */
   | 'acrylic'
   /** The face of a heat recovery wheel. It needs the texture coordinates of the end of a cylinder. */
@@ -252,6 +258,7 @@ async function loadTile(url: string): Promise<Texture> {
 function canFade<T extends NodeMaterial>(material: T): T {
   material.maskNode = solidMask
   material.maskShadowNode = shadowMask
+  material.outputNode = dimmable
   return material
 }
 
@@ -328,6 +335,16 @@ function createHoneycomb(): NodeMaterial {
 
 const DARK = new Color(0)
 
+/** From wherever it is seen, only the far half of the pipe is there, with a bit of its sides. */
+function createCutCopper(): NodeMaterial {
+  const material = canFade(
+    new MeshStandardNodeMaterial({ ...SURFACES.copper, side: DoubleSide, roughness: 0.34 }),
+  )
+  const facing = transformNormalToView(normalLocal).normalize().dot(positionViewDirection)
+  material.maskNode = solidMask.and(facing.lessThan(0.45))
+  return material
+}
+
 /** One material for lamps of all colours, so that a lamp that changes needs no new shader. */
 function createSignal(): NodeMaterial {
   const material = canFade(new MeshBasicNodeMaterial())
@@ -371,6 +388,7 @@ export async function loadMaterials(): Promise<Materials> {
     ...lights,
     ['glass', createGlass(0.13)],
     ['acrylic', createGlass(0.05)],
+    ['cutCopper', createCutCopper()],
     ['honeycomb', createHoneycomb()],
     ['signal', createSignal()],
     ['spruce', spruce],

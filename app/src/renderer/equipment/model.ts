@@ -20,6 +20,18 @@ export interface Port {
   towards: Point
 }
 
+/** The middle of the way that air or water takes, from where it normally comes to where it goes. */
+export interface Way {
+  medium: 'air' | 'water'
+  route: readonly Point[]
+  /** Of the duct or the pipe, or how far from the middle the air is. */
+  radius: number
+  /** From the middle to the inside of a bend. */
+  bend: number
+  /** Whether it is inside equipment, where no duct or pipe is around it. */
+  isOpen: boolean
+}
+
 /** Where a sensor is in the building. */
 export interface SensorPlace {
   /** Its id in equipment.json. */
@@ -36,6 +48,8 @@ export interface EquipmentModel {
   readonly bounds: Box3
   /** By the id of the connection in equipment.json. */
   readonly ports: Readonly<Partial<Record<string, Port>>>
+  /** The ways through its parts, by part and path, such as `coil/water`. */
+  readonly ways: Readonly<Record<string, Way>>
   readonly sensors: readonly SensorPlace[]
   /** What closes it, if it can be opened. Without that, its inside can be seen. */
   readonly doors: Object3D | undefined
@@ -83,7 +97,7 @@ function statusOf(id: string, readings: Readings): Status {
 
 /**
  * Stands the equipment in its place in the building. `local` has the ports as seen from the middle
- * of its underside, with x to the right, y up and z to the front.
+ * of its underside, with x to the right, y up and z to the front, and so has `ways`.
  */
 export function standInPlace(
   equipment: Equipment,
@@ -91,6 +105,7 @@ export function standInPlace(
   object: Group,
   parts: readonly PlacedPart[],
   local: Readonly<Record<string, Port>>,
+  ways: Readonly<Record<string, Way>> = {},
 ): EquipmentModel {
   const { id, name, position, rotation_deg: turned } = equipment
   object.name = id
@@ -110,6 +125,15 @@ export function standInPlace(
       },
     ]),
   )
+  const waysInPlace = Object.fromEntries(
+    Object.entries(ways).map(([id, way]) => [
+      id,
+      {
+        ...way,
+        route: way.route.map((at) => tidy(new Vector3(...at).applyMatrix4(object.matrixWorld))),
+      },
+    ]),
+  )
   const bounds = new Box3().setFromObject(object)
   return {
     id,
@@ -117,6 +141,7 @@ export function standInPlace(
     object,
     bounds,
     ports,
+    ways: waysInPlace,
     sensors: type.sensors.map((sensor) => {
       const at = sensorPlace(sensor, type, parts, local)
       return {

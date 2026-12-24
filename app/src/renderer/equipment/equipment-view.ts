@@ -1,10 +1,13 @@
-import { Vector3 } from 'three/webgpu'
+import { type Object3D, Vector3 } from 'three/webgpu'
+import { setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { Target } from '../scene/pick'
 import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
+import { holdsTime } from '../ui/programs'
+import { equipmentIn, type SystemId } from '../ui/systems'
 import { Installation } from './installation'
 import type { EquipmentModel, Readings } from './model'
 
@@ -15,6 +18,9 @@ const CLOSEST = 1.4
 /** The room for the values of the sensors on both sides, in CSS pixels. */
 const BESIDE = 150
 
+/** How much of its glass is left out where the equipment is not what the user looks at. */
+const EQUIPMENT_FAINT = 0.6
+
 /** Keeps the equipment on the stage as it is in the building: what there is, and how it moves. */
 export class EquipmentView {
   readonly installation: Installation
@@ -23,6 +29,7 @@ export class EquipmentView {
   /** What can be chosen in the picture. */
   targets: readonly Target[] = []
   private selected: string | null = null
+  private system: SystemId = 'all'
 
   constructor(
     private readonly stage: Stage,
@@ -53,6 +60,8 @@ export class EquipmentView {
       box: bounds,
       room: rooms.get(id),
     }))
+    // Equipment has many parts inside each other.
+    for (const { object } of installation.all) setFaint(object, EQUIPMENT_FAINT)
     this.fade()
     stage.fades.finish(installation.object)
   }
@@ -65,6 +74,19 @@ export class EquipmentView {
   select(id: string | null): void {
     this.selected = id
     this.fade()
+  }
+
+  /** Lets what does not belong to the system fade like glass, while nothing is selected. */
+  setSystem(system: SystemId): void {
+    if (system === this.system) return
+    this.system = system
+    this.fade()
+  }
+
+  /** Whether anything in the building can move now. */
+  get isMoving(): boolean {
+    const { building, status } = this.store
+    return building !== undefined && status === 'running' && !standsStill(building)
   }
 
   /** Flies to a piece of equipment, and looks at its front. */
@@ -83,15 +105,32 @@ export class EquipmentView {
     const { fades } = this.stage
     const model = selected === null ? undefined : installation.get(selected)
     if (!model) {
-      fades.fade(installation.object, 'solid')
+      fades.fadeAllBut(this.inSystem(), installation.object)
       return
     }
     fades.fadeAllBut(installation.connectedTo(model.id), installation.object)
     if (model.doors) fades.fade(model.doors, 'glass')
   }
 
+  /** What stays solid while the user looks at the system. */
+  private inSystem(): Object3D[] {
+    const { installation, system } = this
+    const { building } = this.store
+    if (system === 'temp') return []
+    if (!building || (system !== 'air' && system !== 'heat')) return [installation.object]
+    const belongs = new Set(equipmentIn(building, system))
+    const equipment = installation.all.filter(({ id }) => belongs.has(id))
+    // Glass ducts show the air in them. The pipes are cut open for that.
+    const pipes = building.model.connections.filter(({ medium }) => medium === 'water')
+    const drawn = installation.connections?.object.children ?? []
+    return [
+      ...equipment.map(({ object }) => object),
+      ...(system === 'heat' ? drawn.filter(({ name }) => pipes.some(({ id }) => id === name)) : []),
+    ]
+  }
+
   private tick(seconds: number): void {
-    const { building, status } = this.store
+    const { building } = this.store
     if (!building) return
     const now = performance.now()
     const readings: Readings = {
@@ -101,17 +140,14 @@ export class EquipmentView {
         return (values?.true_value ?? values?.measured) === true
       },
     }
-    const isMoving = status === 'running' && !standsStill(building)
-    this.installation.update(readings, isMoving ? seconds : 0)
+    this.installation.update(readings, this.isMoving ? seconds : 0)
     const text = this.installation.describe()
     if (this.description.textContent !== text) this.description.textContent = text
   }
 }
 
 /** While the time of the building stands still, so does everything in it. */
-function standsStill({ mode, programs }: Building): boolean {
+function standsStill({ mode, programs, held_by: heldBy }: Building): boolean {
   if (mode.type === 'paused' || mode.type === 'step') return true
-  return programs.some(
-    ({ state }) => state === 'waiting-to-connect' || state === 'waiting-for-answer',
-  )
+  return programs.some((program) => holdsTime(program, heldBy))
 }
