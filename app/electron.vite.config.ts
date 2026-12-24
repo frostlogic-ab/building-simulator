@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import { contentSecurityPolicyPlugin } from './src/content-security-policy-plugin'
 
@@ -13,7 +14,16 @@ export default defineConfig({
   },
   renderer: {
     // Listen on this computer only.
-    server: { host: '127.0.0.1' },
+    server: {
+      host: '127.0.0.1',
+      // The textures are outside the folder of the app.
+      fs: { allow: [import.meta.dirname, join(import.meta.dirname, '../assets')] },
+    },
+    build: {
+      // The content security policy allows files of the app, not images inside the code.
+      assetsInlineLimit: 0,
+      chunkSizeWarningLimit: 2000,
+    },
     plugins: [contentSecurityPolicyPlugin()],
   },
 })
