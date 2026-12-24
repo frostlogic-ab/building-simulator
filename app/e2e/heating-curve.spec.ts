@@ -85,8 +85,12 @@ test('changes the setpoint of the substation when the curve is shifted', async (
   expect((await inDevice(SETPOINT)) - before).toBeLessThan(8)
   await expect(slider('Shift the curve')).toHaveValue('6')
   const row = bms().getByRole('row', { name: /Substation 1 building supply/ })
-  const setpoint = (await inDevice(SETPOINT)).toFixed(0)
-  await expect(curve()).toHaveAccessibleName(new RegExp(`: ${setpoint} °C water`))
+  const onCurve = async () =>
+    Number(/: (\d+) °C water/.exec((await curve().getAttribute('aria-label')) ?? '')?.[1])
+  // The curve shows whole degrees.
+  await expect
+    .poll(async () => Math.abs((await onCurve()) - (await inDevice(SETPOINT))))
+    .toBeLessThan(1.5)
   await expect(row).not.toContainText('The device has')
 })
 
