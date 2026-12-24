@@ -63,6 +63,25 @@ jobs:
         run: node scripts/check.mjs protocols
         timeout-minutes: 5
 
+  templates:
+    name: Templates (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Every template through a week from each of its saved moments. If this takes more than 20
+      # minutes, run a day here, with `--days 1`, and leave the weeks to nightly.yml.
+      - run: node scripts/check.mjs templates
+
   app:
     name: App (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
