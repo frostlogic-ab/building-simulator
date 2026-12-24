@@ -306,7 +306,10 @@ export type Faces =
   | 'outdoor'
   /** A space outside the model that always has the same temperature as this room. */
   | 'same-temperature'
-  /** Another room, by id. */
+  /**
+   * Another room, by id. The opposite side of that room faces this one. It has the
+   * same size and windows, and the same layers in the other order.
+   */
   | {
     room: Id
   }
@@ -335,6 +338,14 @@ export type Gap = {
 }
 
 export type Gas = 'air' | 'argon' | 'krypton'
+
+/** The hours of one day. */
+export type Hours = {
+  /** When people come, for example `07:00`. */
+  start: TimeOfDay
+  /** When they leave. */
+  end: TimeOfDay
+}
 
 /** A stable name in lowercase words joined by hyphens, for example "room-1". It never changes once it is given. */
 export type Id = string
@@ -628,6 +639,11 @@ export type Room = {
    * out those that do not apply to it.
    */
   settings: Record<string, Quantity>
+  /**
+   * When people are in the room, and its lighting and equipment run. A room without
+   * this is empty.
+   */
+  in_use?: Week
 }
 
 /** What the core sends. */
@@ -657,6 +673,19 @@ export type ServerMessage =
     id: number
     text: string
   }
+
+/** What keeps the sun out of a window. */
+export type Shading = {
+  /**
+   * How far a roof or a ledge stands out from the wall, right above a window in a
+   * wall. It is much wider than the window.
+   */
+  overhang_m: number
+  /** The share of the sun's heat that a blind, a curtain or a film lets through. */
+  lets_through: number
+  /** Where the values come from. */
+  source?: string
+}
 
 /** A wall, floor or ceiling as seen from its room. */
 export type Side = {
@@ -739,6 +768,9 @@ export type Table =
   /** Holding registers, which can be read and written. */
   | 'holding'
 
+/** In minutes after midnight. */
+export type TimeOfDay = string
+
 /** How a program and the building go together in time. */
 export type Timing =
   /**
@@ -753,6 +785,17 @@ export type Timing =
   | 'free-running'
 
 export type Value = boolean | number
+
+/** The hours at which a room is in use. A day that is left out is closed. */
+export type Week = {
+  monday?: Hours
+  tuesday?: Hours
+  wednesday?: Hours
+  thursday?: Hours
+  friday?: Hours
+  saturday?: Hours
+  sunday?: Hours
+}
 
 /**
  * A window in a side.
@@ -770,6 +813,8 @@ export type Window = {
   width_m: number
   /** Outer measure of the frame. */
   height_m: number
+  /** What keeps the sun out. */
+  shading?: Shading
 }
 
 /** A kind of window: panes of glass with a gas gap between each pair, in a frame. */
@@ -781,6 +826,11 @@ export type WindowType = {
   /** From the outside to the room, one fewer than the panes. */
   gaps: Gap[]
   frame: Frame
+  /**
+   * The share of the sun's heat that gets into the room through the glass, when the
+   * sun shines straight at it (EN 410). A building with a location must have this.
+   */
+  g_value?: number
 }
 
 /** What is wrong with something that a program said. */

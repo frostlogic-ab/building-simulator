@@ -31,6 +31,17 @@
       "format": "uint32",
       "minimum": 0
     },
+    "location": {
+      "description": "Where the building stands. Without a location, the sun never shines on it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Location"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "settings": {
       "type": "object",
       "additionalProperties": false,
@@ -50,6 +61,46 @@
     "settings"
   ],
   "$defs": {
+    "Location": {
+      "description": "Where a building stands, for the way of the sun over it.",
+      "type": "object",
+      "properties": {
+        "latitude_deg": {
+          "description": "North of the equator. Below zero in the south.",
+          "type": "number",
+          "format": "double",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude_deg": {
+          "description": "East of Greenwich. Below zero in the west.",
+          "type": "number",
+          "format": "double",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "utc_offset_h": {
+          "description": "How far the clocks of the building are ahead of UTC, without summer time.",
+          "type": "number",
+          "format": "double",
+          "minimum": -12,
+          "maximum": 14
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "latitude_deg",
+        "longitude_deg",
+        "utc_offset_h"
+      ]
+    },
     "Quantity": {
       "description": "One size or setting.",
       "type": "object",

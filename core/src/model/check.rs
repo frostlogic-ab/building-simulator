@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::connection::{Connection, Direction, End, Port};
+use super::construction::Layer;
 use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
-use super::room::{self, Faces, Room, Window};
+use super::room::{self, Faces, Room, Side, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, OUTDOOR, Problem};
 use crate::equipment::{self, Library};
@@ -95,6 +96,13 @@ fn check_window_types(building: &Building, problems: &mut Vec<Problem>) {
                 format!("there must be one gap between each pair of panes, but there are {panes} panes and {gaps} gaps"),
             ));
         }
+        if building.location.is_some() && window.g_value.is_none() {
+            problems.push(Problem::new(
+                CONSTRUCTIONS,
+                format!("window_types[{index}].g_value"),
+                "missing: the building has a location, so the sun shines on it",
+            ));
+        }
     }
 }
 
@@ -123,10 +131,13 @@ fn check_rooms(building: &Building, problems: &mut Vec<Problem>) {
             if let Faces::Room(id) = &side.faces {
                 let message = if *id == room.id {
                     Some("a room cannot face itself".to_owned())
-                } else if !building.rooms.iter().any(|it| it.id == *id) {
-                    Some(no_room(id))
                 } else {
-                    None
+                    match building.rooms.iter().find(|it| it.id == *id) {
+                        Some(other) => {
+                            check_shared_side(building, room, (name, side), other, (length, height))
+                        }
+                        None => Some(no_room(id)),
+                    }
                 };
                 problems.extend(
                     message.map(|text| Problem::new(ROOMS, format!("{path}.faces.room"), text)),
@@ -135,6 +146,61 @@ fn check_rooms(building: &Building, problems: &mut Vec<Problem>) {
             check_windows(building, &path, &side.windows, (length, height), problems);
         }
     }
+}
+
+/// What is wrong with a side between two rooms. Both rooms describe it, and it must be
+/// the same wall, or heat that leaves one room does not enter the other.
+fn check_shared_side(
+    building: &Building,
+    room: &Room,
+    (name, side): (&str, &Side),
+    other: &Room,
+    size: (f64, f64),
+) -> Option<String> {
+    let opposite = room::opposite(name);
+    let place = format!("the {opposite} side of \"{}\"", other.id);
+    let mut sides = other.sides.with_measures(other.size).into_iter();
+    let (_, its_side, length, height) = sides.find(|it| it.0 == opposite).expect("six sides");
+    if its_side.faces != Faces::Room(room.id.clone()) {
+        return Some(format!("{place} does not face \"{}\"", room.id));
+    }
+    let differs = |a: f64, b: f64| (a - b).abs() > TOLERANCE_M;
+    if differs(length, size.0) || differs(height, size.1) {
+        return Some(format!(
+            "{place} is {length} × {height} m, but this one is {} × {} m",
+            size.0, size.1
+        ));
+    }
+    let measures = |windows: &[Window]| -> Vec<_> {
+        let windows = windows.iter();
+        let windows = windows.map(|it| {
+            let place = [it.offset_m, it.sill_m, it.width_m, it.height_m];
+            (it.window_type.clone(), place)
+        });
+        windows.collect()
+    };
+    if measures(&side.windows) != measures(&its_side.windows) {
+        return Some(format!("{place} has other windows"));
+    }
+    let layers = |id: &Id| {
+        let mut all = building.constructions.iter();
+        all.find(|it| it.id == *id).map(|it| &it.layers)
+    };
+    // One that does not exist is reported on its own.
+    let (here, there) = (layers(&side.construction)?, layers(&its_side.construction)?);
+    let measures = |it: &Layer| {
+        [
+            it.thickness_m,
+            it.conductivity_w_mk,
+            it.density_kg_m3,
+            it.heat_capacity_j_kgk,
+        ]
+    };
+    let is_same = here
+        .iter()
+        .map(measures)
+        .eq(there.iter().rev().map(measures));
+    (!is_same).then(|| format!("{place} does not have the same layers in the other order"))
 }
 
 fn check_windows(

@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "name": "Four rooms",
+  "description": "Two offices, a meeting room and an office above them, with sun and people. One air handling unit serves all four. A small building for tests of rooms that share walls and air.",
+  "start": "2026-01-12T00:00:00",
+  "random_seed": 1,
+  "location": {
+    "latitude_deg": 59.33,
+    "longitude_deg": 18.07,
+    "utc_offset_h": 1,
+    "source": "Stockholm"
+  },
+  "settings": {
+    "outdoor-temperature": {
+      "value": -10,
+      "unit": "°C",
+      "source": "As in buildings/one-room"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C",
+      "source": "Boverket and SMHI, winter design temperatures 1991–2020, Stockholm, 1 day"
+    }
+  }
+}

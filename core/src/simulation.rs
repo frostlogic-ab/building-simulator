@@ -6,10 +6,10 @@ use std::mem;
 use std::sync::Arc;
 
 use crate::clock::{Clock, Moment, Simulated};
-use crate::equipment::{Controllers, Plant, Program};
+use crate::equipment::{Controllers, Plant, Program, RoomState, people_in};
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
-use crate::model::values::Value;
+use crate::model::values::{Value, ValueSpec};
 use crate::model::{Building, Id, OUTDOOR};
 use crate::physics::balance::{Balanced, HeatReport};
 use crate::physics::refrigerant::Circuit;
@@ -134,6 +134,7 @@ impl Simulation {
     pub fn start(building: Building) -> Clock<Self> {
         let mut points = Points::default();
         add_weather(&building, &mut points);
+        add_people(&building, &mut points);
         let plant = Plant::new(&building, outdoor_temperature(&points), &mut points);
         Self::on_clock(building, points, Some(plant))
     }
@@ -172,6 +173,11 @@ impl Simulation {
     /// Whether you have made a change that [`Command::Undo`] can take back.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
+    }
+
+    /// What is true in every room, in the order of the building.
+    pub fn rooms(&self) -> impl Iterator<Item = RoomState<'_>> {
+        self.plant.iter().flat_map(Plant::rooms)
     }
 
     /// The refrigerant circuits, with the true state in every place.
@@ -393,6 +399,7 @@ impl Simulation {
         if let Some(plant) = &self.plant {
             let mut points = Points::default();
             add_weather(&building, &mut points);
+            add_people(&building, &mut points);
             let outdoor = outdoor_temperature(&self.points);
             self.plant = Some(plant.rebuilt(&building, outdoor, &mut points));
             points.continue_from(mem::take(&mut self.points));
@@ -413,6 +420,17 @@ fn add_weather(building: &Building, points: &mut Points) {
     let PointId { device, point } = outdoor_point();
     temperature.id = point;
     points.add(device, PointSpec::new(temperature, Kind::Physical), first);
+}
+
+/// How many people work in each room is set by hand. The network can only see what
+/// they do to the air.
+fn add_people(building: &Building, points: &mut Points) {
+    for room in building.rooms() {
+        let PointId { device, point } = people_in(&room.id);
+        let people = ValueSpec::number(point.as_str(), "people", 0.0, room.most_people());
+        let first = Value::Number(room.planned_people());
+        points.add(device, PointSpec::new(people, Kind::Physical), first);
+    }
 }
 
 fn outdoor_point() -> PointId {
@@ -476,7 +494,8 @@ impl Simulated for Simulation {
         self.controllers.run(now, &mut self.points);
         self.points.move_actuators();
         if let Some(plant) = &mut self.plant {
-            plant.step(outdoor_temperature(&self.points), &mut self.points);
+            let outdoor = outdoor_temperature(&self.points);
+            plant.step(now.date_time(), outdoor, &mut self.points);
         }
         self.points.measure(random);
     }

@@ -675,6 +675,11 @@
           "const": "room-temperature"
         },
         {
+          "description": "Of the air in the room that the equipment stands in, in ppm.",
+          "type": "string",
+          "const": "room-co2"
+        },
+        {
           "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
           "type": "object",
           "properties": {
