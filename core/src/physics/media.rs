@@ -12,6 +12,17 @@ pub const WATER_DENSITY: f64 = 995.6;
 /// J/(kg·K).
 pub const WATER_HEAT_CAPACITY: f64 = 4184.0;
 
+/// How much more room water takes at `temperature` than at 20 °C, as a share. The
+/// rest of the program leaves this out: only an expansion vessel feels it.
+///
+/// With the density of water from McCutcheon, Martin and Barnwell (1993), for 0 to
+/// 100 °C.
+pub fn water_expansion(temperature: f64) -> f64 {
+    let density =
+        |t: f64| 1.0 - (t + 288.9414) * (t - 3.9863).powi(2) / (508_929.2 * (t + 68.12963));
+    density(20.0) / density(temperature.clamp(0.0, 150.0)) - 1.0
+}
+
 /// Air on its way from one part to the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Air {

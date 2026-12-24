@@ -81,7 +81,8 @@ pub struct Gains {
     pub lighting: f64,
     /// Office equipment, such as computers.
     pub equipment: f64,
-    /// Heaters are parts of the building, and report the same heat themselves.
+    /// Heaters, and pipes and pumps with warm water. They are parts of the building,
+    /// and report the same heat themselves.
     pub heaters: f64,
     /// What the current loses in the cables here. The electrical network reports the
     /// same heat.

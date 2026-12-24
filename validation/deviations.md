@@ -9,7 +9,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **Largest** is the largest difference in either direction, and **when** is its time in the curve. **Average** is the mean size of the difference over the time of the case.
 - **The limit** is for the largest difference. It is 0.5 °C, which the spec asks of the room over 48 h with the heating off. A wider one has a number that leads to its reason.
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
-- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, and valves of exactly the assumed pressures instead of the nearest common size.
+- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 
 ### Room
@@ -41,7 +41,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 | [Steady heating for 24 h](reference/unit-steady-heating.csv) | Room air | 0.26 °C | 0 s | 0.24 °C | 0.5 °C | Pass |
 | [Steady heating for 24 h](reference/unit-steady-heating.csv) | Air after the wheel | 0.19 °C | 0 s | 0.18 °C | 0.5 °C | Pass |
 | [Steady heating for 24 h](reference/unit-steady-heating.csv) | Supply air | 0.19 °C | 0 s | 0.18 °C | 0.5 °C | Pass |
-| [Steady heating for 24 h](reference/unit-steady-heating.csv) | Return water | 0.12 °C | 24.0 h | 0.11 °C | 0.5 °C | Pass |
+| [Steady heating for 24 h](reference/unit-steady-heating.csv) | Return water | 0.13 °C | 24.0 h | 0.11 °C | 0.5 °C | Pass |
 | [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Room air | 0.26 °C | 0 s | 0.09 °C | 0.5 °C | Pass |
 | [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Air after the wheel | 0.20 °C | 300 s | 0.06 °C | 0.5 °C | Pass |
 | [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Supply air | 0.23 °C | 300 s | 0.07 °C | 0.5 °C | Pass |
@@ -50,11 +50,11 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 | [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Room air | 0.38 °C | 120 s | 0.33 °C | 0.5 °C | Pass |
 | [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Air after the wheel | 7.67 °C | 60 s | 0.78 °C | 8.0 °C (2) | Pass |
 | [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Supply air | 10.85 °C | 60 s | 1.27 °C | 11.0 °C (2) | Pass |
-| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Return water | 4.14 °C | 60 s | 0.82 °C | 4.5 °C (3) | Pass |
+| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Return water | 4.13 °C | 60 s | 0.82 °C | 4.5 °C (3) | Pass |
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Room air | 0.28 °C | 10.0 min | 0.21 °C | 0.5 °C | Pass |
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Air after the wheel | 0.00 °C | 10.0 min | 0.00 °C | 0.5 °C | Pass |
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Supply air | 0.22 °C | 10.0 min | 0.22 °C | 0.5 °C | Pass |
-| [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Return water | 0.35 °C | 10.0 min | 0.35 °C | 0.5 °C | Pass |
+| [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Return water | 0.36 °C | 10.0 min | 0.36 °C | 0.5 °C | Pass |
 
 ### Why some limits are wider
 

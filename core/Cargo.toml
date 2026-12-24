@@ -33,6 +33,10 @@ name = "air_network"
 harness = false
 
 [[bench]]
+name = "water_network"
+harness = false
+
+[[bench]]
 name = "electric_network"
 harness = false
 
