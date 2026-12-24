@@ -25,7 +25,6 @@ import {
 import { roomTemperature } from '../building/conditions'
 import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
-import type { SystemId } from '../ui/systems'
 import { colourOf } from './scales'
 
 /** How much of the colour is on the closest and on the farthest things in a room. */
@@ -60,8 +59,8 @@ export class RoomColours {
     })
   }
 
-  setSystem(system: SystemId): void {
-    this.isShown = system === 'temp'
+  show(isShown: boolean): void {
+    this.isShown = isShown
   }
 
   update(building: Building): void {

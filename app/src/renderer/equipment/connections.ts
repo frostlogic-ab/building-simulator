@@ -60,33 +60,35 @@ export interface ConnectionWay extends Way {
 }
 
 export interface Connections {
-  /** The ducts and the pipes, each in a group of their own. */
   object: Group
-  ducts: Group
-  pipes: Group
   /** By the id of the connection. */
   ways: ReadonlyMap<string, ConnectionWay>
 }
 
-/** Draws the ducts and the water pipes between the equipment, the rooms and the outdoors. */
+/**
+ * Draws the ducts and the water pipes between the equipment, the rooms and the outdoors. Each
+ * connection is a group with its id as its name, so that it can fade by itself.
+ */
 export function createConnections(
   { connections, rooms }: Pick<Model, 'connections' | 'rooms'>,
   equipment: ReadonlyMap<string, EquipmentModel>,
   materials: Materials,
 ): Connections {
-  const [ducts, pipes] = [new Parts(), new Parts()]
+  const group = new Group()
+  group.name = 'connections'
   const ways = new Map<string, ConnectionWay>()
   const portAt = ({ id, port }: End): Port | undefined => equipment.get(id)?.ports[port]
 
   for (const connection of connections) {
-    const { medium, from, to } = connection
+    const { id, medium, from, to } = connection
+    const parts = new Parts()
     const [start, end] = [portAt(from), portAt(to)]
     if (medium === 'water' && start && end) {
       const radius = sizeOf(connection, 'diameter', 16) / 2000 + 0.001
       const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
       if (a && b) {
-        const route = addPipe(pipes, { port: start, model: a }, { port: end, model: b }, radius)
-        ways.set(connection.id, { medium, route, radius, bend: PIPE_BEND, isOpen: false })
+        const route = addPipe(parts, { port: start, model: a }, { port: end, model: b }, radius)
+        ways.set(id, { medium, route, radius, bend: PIPE_BEND, isOpen: false })
       }
     }
     const port = start ?? end
@@ -94,14 +96,14 @@ export function createConnections(
       const radius = sizeOf(connection, 'diameter', 250) / 2000
       const [unit, other] = start ? [from, to] : [to, from]
       const model = equipment.get(unit.id)
-      const room = rooms.find(({ id }) => id === other.id)
+      const room = rooms.find((it) => it.id === other.id)
       if (!model) continue
       const isOutlet = start !== undefined
       const { route, towards } = room
-        ? addDuctToRoom(ducts, port, model, room, radius, isOutlet)
-        : addDuctOutdoors(ducts, port, model, radius, isOutlet)
+        ? addDuctToRoom(parts, port, model, room, radius, isOutlet)
+        : addDuctOutdoors(parts, port, model, radius, isOutlet)
       const at = route.at(-1) ?? port.at
-      ways.set(connection.id, {
+      ways.set(id, {
         medium,
         route: isOutlet ? route : route.toReversed(),
         radius,
@@ -110,13 +112,11 @@ export function createConnections(
         opening: { room: room?.id ?? null, at, towards, isOutlet },
       })
     }
+    const drawn = parts.build(materials)
+    drawn.name = id
+    group.add(drawn)
   }
-  const groups = { ducts: ducts.build(materials), pipes: pipes.build(materials) }
-  groups.ducts.name = 'ducts'
-  groups.pipes.name = 'pipes'
-  const object = new Group().add(groups.ducts, groups.pipes)
-  object.name = 'connections'
-  return { object, ...groups, ways }
+  return { object: group, ways }
 }
 
 /** Whether another duct leaves the unit on the same side, above this one. */

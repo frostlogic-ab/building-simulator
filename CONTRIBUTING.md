@@ -255,6 +255,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
 | `src/renderer/building/` | The building in 3D, drawn from the building file |
 | `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
+| `src/renderer/flows/` | The air and the water that move, and the colours of temperatures |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `trial/` | The 3D trial, built apart from the app |
@@ -279,7 +280,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 `createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
 
 - **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
-- **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
+- **`View` has what the user looks at:** the chosen system and screen, and the selected room or equipment. The 3D view and the panels both follow it.
 - **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
 - **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
 - **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
@@ -288,8 +289,18 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 
 - **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
-- **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
+- **Fade a group with `stage.fades.fade(group, 'glass')`,** or everything but some of it with `fadeAllBut`. Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
+
+### Selecting and labels
+
+A click in the picture, on a tag or in the list on the right only sets `selected` in `View`. `stage-view.ts` follows it: it moves the camera, opens the equipment and fades the rest.
+
+- **`scene/pick.ts` decides what is under the pointer** from boxes, not from the shapes. Around open equipment only other equipment can be hit, so a click beside it goes back to the whole building.
+- **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown.
+- **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state.
+- **The sensors come from `equipment.json`.** `equipment/sensors.ts` finds where each one is from what it measures, so a new type of equipment needs no code for its labels.
+- **What a mouse can choose must be in the list too,** for those who use the keyboard. The tags cannot be reached with Tab.
 
 ### How the building is drawn
 
@@ -300,6 +311,15 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
 - **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The core has no lamps or people yet, so they follow the clock: weekdays from 07 to 19. Change `isInUse` when the core has them.
 - **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
+
+### Air, water and temperatures in 3D
+
+**The 3D view never shows an effect that the engine did not calculate.** The core sends what truly passes each duct, pipe and part in `flows` of its state, and `src/renderer/flows/` draws only that.
+
+- **Speed and strength** come from the flow, and the colour from the temperature: see `lookOf` and `colourStream` in `streams.ts`. Never add a movement or a colour of your own, not even while a valve closes.
+- **The lines** along which air and water move come from the connections in the model. What draws a duct, a pipe or a part also gives the middle of it as a `Way`.
+- **In a room** the core mixes all air. The streams there show how much air passes and how warm it is, and not where exactly it goes.
+- **The colours** are in `scales.ts`, for the 3D view and the legend alike. The streams are drawn after the light and the exposure, so they look the same at night. `tests/unit/flows.test.ts` simulates three forms of colour blindness, and fails when two temperatures of a scale can no longer be told apart.
 
 ### Equipment in 3D
 

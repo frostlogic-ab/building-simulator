@@ -1,12 +1,17 @@
+import { type Box3, Vector3 } from 'three/webgpu'
 import { BuildingView, type Walls } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
 import { FlowsView } from './flows/flows-view'
 import { RoomColours } from './flows/room-colours'
 import { loadMaterials } from './scene/materials'
+import { Picker } from './scene/pick'
 import { Stage } from './scene/stage'
 import type { Building } from './state/building'
 import type { Store } from './state/store'
-import type { View } from './ui/view'
+import { html } from './ui/dom'
+import { Labels } from './ui/labels'
+import { createLookAt } from './ui/look-at'
+import { isSame, type Selection, type View } from './ui/view'
 import './stage-view.css'
 
 const WALLS: Record<string, Walls> = {
@@ -18,9 +23,10 @@ const FIRST_WALLS = 'Open front'
 
 /**
  * Fills `host` with the 3D stage and the building in `store`, and adds a panel to look through the
- * walls. What `view` has chosen is highlighted, and the rest fades. The building keeps out of the padding of `host`, where the bars of the app are. The canvas
- * says which renderer draws in `data-renderer` as soon as the building can be seen. When 3D does not
- * work on this computer, a message says so.
+ * walls and at one thing. What the user selects there or in the picture is in `view`. The building
+ * keeps out of the padding of `host`, where the bars of the app are. The canvas says which renderer
+ * draws in `data-renderer` as soon as the building can be seen. When 3D does not work on this
+ * computer, a message says so.
  */
 export async function showStage(host: HTMLElement, store: Store, view: View): Promise<void> {
   try {
@@ -35,7 +41,7 @@ export async function showStage(host: HTMLElement, store: Store, view: View): Pr
   }
 }
 
-async function fill(host: HTMLElement, store: Store, chosen: View): Promise<void> {
+async function fill(host: HTMLElement, store: Store, view: View): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
   canvas.setAttribute('role', 'img')
@@ -50,13 +56,49 @@ async function fill(host: HTMLElement, store: Store, chosen: View): Promise<void
     Stage.create(canvas, { forceWebGL }),
     loadMaterials(),
   ])
-  const view = new BuildingView(stage, materials)
+  const rooms = new BuildingView(stage, materials)
   const equipment = new EquipmentView(stage, materials, store)
   const flows = new FlowsView(stage, equipment, store)
   const roomColours = new RoomColours(stage)
-  const { panel, walls } = createPanel(view)
+
+  const lookAt = (selection: Selection | null) => {
+    if (!selection) rooms.lookAtAll()
+    else if (selection.kind === 'room') rooms.lookInto(selection.id)
+    else equipment.lookAt(selection.id)
+  }
+  const list = createLookAt(view, (selection) => {
+    // The user may have looked away since it was chosen.
+    if (isSame(selection, view.selected)) lookAt(selection)
+    else view.selected = selection
+  })
+  const walls = createWalls(rooms)
+  const panel = html('aside', { id: 'stage-panel', 'aria-label': '3D view' }, walls, list.element)
+
+  const targets = () => [...rooms.rooms, ...equipment.targets]
+  const picker = new Picker(canvas, stage.rig.camera, {
+    targets,
+    selected: () => view.selected,
+    choose: (selection) => {
+      view.selected = selection
+    },
+  })
+  const labels = new Labels(stage.rig.camera, {
+    building: () => store.building,
+    system: () => view.system,
+    selected: () => view.selected,
+    hovered: () => picker.hovered,
+    tagged: () => [
+      ...rooms.rooms.map(({ kind, id, corner }) => ({ kind, id, at: corner })),
+      ...equipment.targets.map(({ kind, id, box }) => ({ kind, id, at: above(box) })),
+    ],
+    sensors: (id) => equipment.get(id)?.sensors ?? [],
+    area: () => stage.rig.free,
+    choose: (selection) => {
+      view.selected = selection
+    },
+  })
   const descriptions = [equipment.description, flows.description]
-  canvas.after(view.labels.element, ...descriptions)
+  canvas.after(picker.element, labels.element, ...descriptions)
   canvas.setAttribute('aria-describedby', descriptions.map(({ id }) => id).join(' '))
   host.append(panel)
 
@@ -72,29 +114,60 @@ async function fill(host: HTMLElement, store: Store, chosen: View): Promise<void
   keepRoomForPanel()
   new ResizeObserver(keepRoomForPanel).observe(panel)
 
+  let followed = view.selected
+  const highlight = () => {
+    const { selected, system } = view
+    const unit = selected?.kind === 'equipment' ? selected.id : null
+    rooms.setSystem(system)
+    equipment.setSystem(system)
+    flows.show(system, unit)
+    roomColours.show(system === 'temp' && unit === null)
+    // One system, and what stands in no room, is always seen through the walls.
+    const isOutside = equipment.targets.some((it) => it.id === unit && it.room === undefined)
+    walls.disabled = isOutside || ['air', 'heat', 'temp'].includes(system)
+  }
+  highlight()
+  view.subscribe(() => {
+    highlight()
+    const { selected } = view
+    if (isSame(selected, followed)) return
+    followed = selected
+    // Equipment in a room hangs or stands there, so its room stays.
+    const isInRoom = equipment.targets.some((it) => isSame(it, selected) && it.room !== undefined)
+    rooms.setOpen(isInRoom ? 'room' : (selected?.kind ?? null))
+    equipment.select(selected?.kind === 'equipment' ? selected.id : null)
+    lookAt(selected)
+  })
+  addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) view.selected = null
+  })
+
   const show = (building: Building) => {
-    view.update(building)
+    rooms.update(building)
     equipment.update(building)
     flows.update(building)
     roomColours.update(building)
+    list.update(targets())
+    // What was selected may have been taken away.
+    if (!targets().some((target) => isSame(target, view.selected))) view.selected = null
   }
   show(await firstMoment(store))
   store.subscribe(() => {
     if (store.building) show(store.building)
   })
-  const showSystem = () => {
-    const { system } = chosen
-    for (const it of [view, equipment, flows, roomColours]) it.setSystem(system)
-    // One system is always seen through the walls.
-    walls.disabled = system === 'air' || system === 'heat' || system === 'temp'
-  }
-  showSystem()
-  chosen.subscribe(showSystem)
-  addViews(panel, stage, equipment, store)
+  // After the camera has moved
+  stage.onFrame((seconds) => {
+    picker.tick(seconds)
+    labels.tick(seconds)
+  })
   stage.start()
   await frames(stage, 3)
   canvas.dataset['renderer'] = stage.rendererName
 }
+
+/** Where the tag of a piece of equipment is. */
+const above = ({ min, max }: Box3): Vector3 =>
+  new Vector3((min.x + max.x) / 2, max.y + 0.15, (min.z + max.z) / 2)
 
 /** Waits until the core has sent the building. */
 function firstMoment(store: Store): Promise<Building> {
@@ -123,61 +196,16 @@ function frames(stage: Stage, count: number): Promise<void> {
   })
 }
 
-function createPanel(view: BuildingView): { panel: HTMLElement; walls: HTMLFieldSetElement } {
-  const panel = document.createElement('aside')
-  panel.id = 'stage-panel'
-  panel.setAttribute('aria-label', '3D view')
-
-  const walls = document.createElement('fieldset')
-  const legend = document.createElement('legend')
-  legend.textContent = 'Walls'
-  walls.append(legend)
+/** Lets the user look through the walls. */
+function createWalls(view: BuildingView): HTMLFieldSetElement {
+  const walls = html('fieldset', {}, html('legend', {}, 'Walls'))
   for (const [name, looks] of Object.entries(WALLS)) {
-    const choice = document.createElement('input')
-    choice.type = 'radio'
-    choice.name = 'walls'
+    const choice = html('input', { type: 'radio', name: 'walls' })
     choice.checked = name === FIRST_WALLS
     choice.addEventListener('change', () => {
       view.setWalls(looks)
     })
-    const choiceLabel = document.createElement('label')
-    choiceLabel.append(choice, name)
-    walls.append(choiceLabel)
+    walls.append(html('label', {}, choice, name))
   }
-
-  panel.append(walls)
-  return { panel, walls }
-}
-
-/**
- * Adds buttons that fly to the whole building and to each air handling unit. The walls turn to
- * glass for a unit, so that nothing stands in front of it.
- */
-function addViews(panel: HTMLElement, stage: Stage, equipment: EquipmentView, store: Store): void {
-  const first = stage.rig.view
-  const views = document.createElement('fieldset')
-  const legend = document.createElement('legend')
-  legend.textContent = 'Look at'
-  views.append(legend)
-  const addView = (name: string, walls: string, fly: () => void) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = name
-    button.addEventListener('click', () => {
-      const labels = [...panel.querySelectorAll('label')]
-      labels.find(({ textContent }) => textContent === walls)?.click()
-      fly()
-    })
-    views.append(button)
-  }
-  addView('Whole building', FIRST_WALLS, () => {
-    stage.rig.fly(first)
-  })
-  for (const { id, name, type } of store.building?.model.equipment ?? []) {
-    if (type !== 'ahu') continue
-    addView(name, 'Glass', () => {
-      equipment.lookAt(id)
-    })
-  }
-  panel.append(views)
+  return walls
 }

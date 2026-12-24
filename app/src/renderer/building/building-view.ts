@@ -1,12 +1,15 @@
 import { Box3, Group, type Object3D, Vector3 } from 'three/webgpu'
+import type { Flight } from '../scene/camera'
 import { type Look, setDim, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import { type Materials, setLight, snowCover } from '../scene/materials'
+import type { Target } from '../scene/pick'
 import { Snowfall } from '../scene/snowfall'
 import type { Stage } from '../scene/stage'
 import { sunOverStockholm } from '../scene/sun'
 import type { Building } from '../state/building'
 import type { SystemId } from '../ui/systems'
+import type { Selection } from '../ui/view'
 import { isInUse, outdoorTemperature, snowInAir, snowOnGround } from './conditions'
 import { createOffice, type Office } from './office'
 import {
@@ -18,7 +21,6 @@ import {
   toStage,
   VIEW_SIDES,
 } from './plan'
-import { RoomLabels } from './room-labels'
 import { createShell, type Shell } from './shell'
 import { createSurroundings } from './surroundings'
 
@@ -49,10 +51,18 @@ const DIMMED = 0.8
 /** The furniture has many edges, which would hide the air that passes it. */
 const FURNITURE_FAINT = 0.75
 
+/** From where a room is seen, through its open side. */
+const INTO_ROOM: Point = [-0.12, 0.24, 1]
+
 /** What is left of the light in the room when the lamps are off. From the 3D design. */
 const LAMPS_OFF = 0.07
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
+
+/** A room, and where the tag with its name is: at its lower left corner in the picture. */
+export interface RoomTarget extends Target {
+  readonly corner: Vector3
+}
 
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
 
@@ -80,11 +90,15 @@ export function createBuildingModel(plan: Plan, materials: Materials): BuildingM
 
 /** Keeps the building on the stage as it is in the newest state of the core. */
 export class BuildingView {
-  readonly labels = new RoomLabels()
+  /** The rooms that can be chosen in the picture. */
+  rooms: readonly RoomTarget[] = []
   private shown: { key: string; model: BuildingModel; snowfall: Snowfall } | null = null
   private walls: Walls = { front: 'glass', shell: 'solid' }
+  private open: Selection['kind'] | null = null
   private system: SystemId = 'all'
   private dim = 0
+  private whole = new Box3()
+  private turns = 0
   private inUse = false
   /** How strongly the lamps shine. It follows `inUse` within a moment. */
   private lamps = 0
@@ -114,7 +128,6 @@ export class BuildingView {
     if (isNew) this.build(plan, key)
     const inUse = isInUse(time)
     if (isNew || inUse !== this.inUse) this.setInUse(inUse, isNew)
-    this.labels.update(building)
   }
 
   setWalls(walls: Walls): void {
@@ -122,12 +135,31 @@ export class BuildingView {
     this.fade(this.stage.fades.fade.bind(this.stage.fades))
   }
 
+  /**
+   * Turns to glass what is in front of a room, or everything around equipment that stands in none.
+   * With `null`, the walls are as the user wants them.
+   */
+  setOpen(open: Selection['kind'] | null): void {
+    this.open = open
+    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
   /** Lets what does not belong to the system fade like glass, and dims what is outside. */
   setSystem(system: SystemId): void {
     if (system === this.system) return
     this.system = system
-    this.labels.setColoured(system === 'temp')
     this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
+  /** Flies to where the whole building is in the picture. */
+  lookAtAll(flight?: Flight): void {
+    this.stage.rig.flyTo(this.whole, toStage(HOME, this.turns), flight)
+  }
+
+  /** Flies to a room, and looks into it. */
+  lookInto(id: string): void {
+    const room = this.rooms.find((it) => it.id === id)
+    if (room) this.stage.rig.flyTo(room.box, toStage(INTO_ROOM, this.turns))
   }
 
   private build(plan: Plan, key: string): void {
@@ -170,19 +202,33 @@ export class BuildingView {
     })
     this.fade(stage.fades.set.bind(stage.fades))
     this.setDim(this.dim)
-    this.labels.show(plan)
-    if (isFirst) stage.rig.flyTo(seen.clone().expandByScalar(0.5), toStage(HOME, plan.turns), 0)
+    this.turns = plan.turns
+    this.whole = seen.clone().expandByScalar(0.5)
+    this.rooms = plan.rooms.map(({ id, name, inside, walls }) => {
+      const corner: Point = [
+        inside.from[0] + 0.15,
+        inside.from[1] + 0.1,
+        inside.to[2] + (walls.front?.thickness ?? 0),
+      ]
+      return {
+        kind: 'room',
+        id,
+        name,
+        box: onStage(inside),
+        corner: new Vector3(...toStage(corner, plan.turns)),
+      }
+    })
+    if (isFirst) this.lookAtAll({ seconds: 0 })
   }
 
   private fade(how: (group: Object3D, look: Look) => void): void {
     if (!this.shown) return
+    const { open, system, walls, isThrough } = this
     const { shell, offices } = this.shown.model
     const { front, plant, plantLamps, ...rooms } = shell
-    const { system, walls } = this
-    // Air and water pass the whole building. For its temperature, the room itself stays.
-    const isThrough = system === 'air' || system === 'heat'
+    // For the temperature of the rooms, the rooms themselves stay.
     const isOne = isThrough || system === 'temp'
-    how(front, isOne ? 'glass' : walls.front)
+    how(front, isOne || open ? 'glass' : walls.front)
     for (const group of [plant, plantLamps]) how(group, isOne ? 'glass' : walls.shell)
     for (const group of Object.values<Group>(rooms)) {
       how(group, isThrough ? 'glass' : isOne ? 'solid' : walls.shell)
@@ -204,6 +250,11 @@ export class BuildingView {
     this.lamps = level
     for (const { lights } of this.shown?.model.offices ?? []) setLight(lights, level)
     this.stage.setLamps(LAMPS_OFF + (1 - LAMPS_OFF) * level)
+  }
+
+  /** Whether equipment, or a system that goes through the whole building, is looked at. */
+  private get isThrough(): boolean {
+    return this.open === 'equipment' || this.system === 'air' || this.system === 'heat'
   }
 
   private setDim(amount: number): void {
@@ -235,15 +286,13 @@ export class BuildingView {
       this.setSnow()
       if (this.snow === snow) this.stage.refreshLight()
     }
-    const dim =
-      this.system === 'air' || this.system === 'heat' || this.system === 'temp' ? DIMMED : 0
+    const dim = this.isThrough || this.system === 'temp' ? DIMMED : 0
     if (this.dim !== dim) {
       const next = this.dim + (dim - this.dim) * (1 - Math.exp(-seconds * 6))
       this.setDim(Math.abs(dim - next) < 0.005 ? dim : next)
     }
     const daylight = this.daylight * (1 - this.dim)
     this.shown.snowfall.update(seconds, snowInAir(this.outdoors), daylight)
-    this.labels.follow(this.stage.rig.camera)
   }
 }
 

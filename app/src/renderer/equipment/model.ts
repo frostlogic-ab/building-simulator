@@ -1,7 +1,9 @@
 import { Box3, type Group, type Object3D, Vector3 } from 'three/webgpu'
 import type { Equipment, PointId } from '../../shared/api'
 import type { Point } from '../scene/geometry'
+import { DOORS } from './parts/casing'
 import type { Part, PartState, Status } from './parts/part'
+import { sensorPlace } from './sensors'
 import type { EquipmentType, Shape } from './type'
 
 /** The true state of the building, which the 3D view shows. */
@@ -30,6 +32,13 @@ export interface Way {
   isOpen: boolean
 }
 
+/** Where a sensor is in the building. */
+export interface SensorPlace {
+  /** Its id in equipment.json. */
+  readonly id: string
+  readonly at: Vector3
+}
+
 /** One piece of equipment in 3D, where it stands in the building. */
 export interface EquipmentModel {
   readonly id: string
@@ -41,6 +50,9 @@ export interface EquipmentModel {
   readonly ports: Readonly<Partial<Record<string, Port>>>
   /** The ways through its parts, by part and path, such as `coil/water`. */
   readonly ways: Readonly<Record<string, Way>>
+  readonly sensors: readonly SensorPlace[]
+  /** What closes it, if it can be opened. Without that, its inside can be seen. */
+  readonly doors: Object3D | undefined
   /** Moves it on to the state in `readings`, so many seconds after the last time. */
   update(readings: Readings, seconds: number): void
   /** What can be seen of its state, in words. */
@@ -122,13 +134,24 @@ export function standInPlace(
       },
     ]),
   )
+  const bounds = new Box3().setFromObject(object)
   return {
     id,
     name,
     object,
-    bounds: new Box3().setFromObject(object),
+    bounds,
     ports,
     ways: waysInPlace,
+    sensors: type.sensors.map((sensor) => {
+      const at = sensorPlace(sensor, type, parts, local)
+      return {
+        id: sensor.id,
+        at: at
+          ? new Vector3(...at).applyMatrix4(object.matrixWorld)
+          : bounds.getCenter(new Vector3()),
+      }
+    }),
+    doors: object.getObjectByName(DOORS),
     update: (readings, seconds) => {
       const status = statusOf(id, readings)
       for (const part of parts) {

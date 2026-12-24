@@ -27,6 +27,8 @@ interface Moving {
   start: Color
   end: Color
   isNew: boolean
+  /** Whether it belongs to what the user looks at. */
+  isChosen: boolean
 }
 
 /** Keeps the streams of air and water on the stage as the core has calculated them. */
@@ -37,6 +39,7 @@ export class FlowsView {
   private readonly motion = matchMedia('(prefers-reduced-motion: reduce)')
   private moving: Moving[] = []
   private system: SystemId = 'all'
+  private selected: string | null = null
   private built: EquipmentView['installation']['connections']
   private readonly wantedStart = new Color()
   private readonly wantedEnd = new Color()
@@ -71,13 +74,31 @@ export class FlowsView {
       start: new Color(),
       end: new Color(),
       isNew: true,
+      isChosen: false,
     }))
+    this.choose()
     this.tick(0)
     this.stage.addOver(this.drawing.object)
   }
 
-  setSystem(system: SystemId): void {
+  /** Shows the streams of the system, or of the equipment with the id `selected`. */
+  show(system: SystemId, selected: string | null): void {
     this.system = system
+    this.selected = selected
+    this.choose()
+  }
+
+  private choose(): void {
+    const { selected, system } = this
+    const { installation } = this.equipment
+    const joined = selected === null ? [] : installation.connectedTo(selected)
+    const names = new Set(joined.map(({ name }) => name))
+    for (const it of this.moving) {
+      const { flow, medium } = it.stream
+      // Either the id of a connection, or it begins with that of the equipment.
+      const [owner = ''] = flow.split('/')
+      it.isChosen = selected === null ? SHOWN_IN[medium].includes(system) : names.has(owner)
+    }
   }
 
   private tick(seconds: number): void {
@@ -91,7 +112,7 @@ export class FlowsView {
       const { stream } = it
       const flow = flows.get(stream.flow)
       const { speed, strength } = lookOf(stream, flow?.flow ?? 0)
-      const level = flow && SHOWN_IN[stream.medium].includes(this.system) ? 1 : 0
+      const level = flow && it.isChosen ? 1 : 0
       const near = it.isNew ? 1 : share
       it.speed += (speed - it.speed) * near
       it.strength += (strength - it.strength) * near
@@ -111,7 +132,7 @@ export class FlowsView {
 
   private describe({ flows }: Building): void {
     const text = this.moving
-      .filter(({ stream }) => stream.isFull && SHOWN_IN[stream.medium].includes(this.system))
+      .filter(({ stream, isChosen }) => stream.isFull && isChosen)
       .map(({ stream: { flow, medium }, start, strength }) => {
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`

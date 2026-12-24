@@ -1,6 +1,6 @@
 import { Matrix4, Vector3 } from 'three/webgpu'
 import type { Equipment } from '../../shared/api'
-import { cylinder, Parts, roundedBox } from '../scene/geometry'
+import { box, cylinder, Parts, roundedBox } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import { type EquipmentModel, type PlacedPart, type Port, standInPlace, type Way } from './model'
 import { partNamed } from './parts'
@@ -78,6 +78,9 @@ export function createShutOffValve(
   return standInPlace(equipment, type, group, parts, ports, ways)
 }
 
+/** What is thinner than this hangs on a wall, and has no frame to stand on. */
+const THIN = 0.05
+
 /** Equipment without shapes is a plain box. Its pipes leave through the top. */
 export function createPlainBox(
   equipment: Equipment,
@@ -86,8 +89,13 @@ export function createPlainBox(
 ): EquipmentModel {
   const { width_m: w, height_m: h, depth_m: d } = type.look.size
   const still = new Parts()
-  still.add('casing', roundedBox(w, h - 0.03, d, 0.012), [0, h / 2 + 0.005, 0])
-  still.add('frame', roundedBox(w - 0.03, 0.03, d - 0.03, 0.004), [0, 0.015, 0])
+  if (d < THIN) {
+    still.add('white', roundedBox(w, h, d, 0.004), [0, h / 2, 0])
+    still.add('black', box(w * 0.7, h * 0.35, 0.002), [0, h * 0.66, d / 2 + 0.0005])
+  } else {
+    still.add('casing', roundedBox(w, h - 0.03, d, 0.012), [0, h / 2 + 0.005, 0])
+    still.add('frame', roundedBox(w - 0.03, 0.03, d - 0.03, 0.004), [0, 0.015, 0])
+  }
   const water = type.connections.filter(({ medium }) => medium === 'water')
   const ports = Object.fromEntries(
     water.map(({ id }, i): [string, Port] => {

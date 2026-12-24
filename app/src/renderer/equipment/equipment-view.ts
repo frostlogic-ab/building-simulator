@@ -1,17 +1,21 @@
-import { Box3, type Object3D, Vector3 } from 'three/webgpu'
-import { type Look, setFaint } from '../scene/fade'
+import { type Object3D, Vector3 } from 'three/webgpu'
+import { setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
+import type { Target } from '../scene/pick'
 import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
-import type { SystemId } from '../ui/systems'
+import { equipmentIn, type SystemId } from '../ui/systems'
 import { Installation } from './installation'
-import type { Readings } from './model'
-import { TYPES } from './type'
+import type { EquipmentModel, Readings } from './model'
 
 /** From where a piece of equipment is looked at: to the right, up and to its front. */
 const VIEW = [-0.22, 0.27, 1] as const
+/** Something as small as a room unit still has some of its surroundings in the picture. */
+const CLOSEST = 1.4
+/** The room for the values of the sensors on both sides, in CSS pixels. */
+const BESIDE = 150
 
 /** How much of its glass is left out where the equipment is not what the user looks at. */
 const EQUIPMENT_FAINT = 0.6
@@ -21,7 +25,9 @@ export class EquipmentView {
   readonly installation: Installation
   /** Says in words what can be seen, for those who cannot see it. */
   readonly description = document.createElement('p')
-
+  /** What can be chosen in the picture. */
+  targets: readonly Target[] = []
+  private selected: string | null = null
   private system: SystemId = 'all'
 
   constructor(
@@ -45,14 +51,35 @@ export class EquipmentView {
     installation.build(model)
     this.tick(0)
     stage.add(installation.object)
-    this.fade(stage.fades.set.bind(stage.fades))
+    const rooms = new Map(model.equipment.map(({ id, room }) => [id, room]))
+    this.targets = installation.all.map(({ id, name, bounds }) => ({
+      kind: 'equipment',
+      id,
+      name,
+      box: bounds,
+      room: rooms.get(id),
+    }))
+    // Equipment has many parts inside each other.
+    for (const { object } of installation.all) setFaint(object, EQUIPMENT_FAINT)
+    this.fade()
+    stage.fades.finish(installation.object)
   }
 
-  /** Lets what does not belong to the system fade like glass. */
+  get(id: string): EquipmentModel | undefined {
+    return this.installation.get(id)
+  }
+
+  /** Opens a piece of equipment, and turns all to glass that is not connected to it. */
+  select(id: string | null): void {
+    this.selected = id
+    this.fade()
+  }
+
+  /** Lets what does not belong to the system fade like glass, while nothing is selected. */
   setSystem(system: SystemId): void {
     if (system === this.system) return
     this.system = system
-    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+    this.fade()
   }
 
   /** Whether anything in the building can move now. */
@@ -61,38 +88,44 @@ export class EquipmentView {
     return building !== undefined && status === 'running' && !standsStill(building)
   }
 
-  private fade(how: (group: Object3D, look: Look) => void): void {
-    const { system, installation } = this
-    const { connections } = installation
-    const medium = ({ air: 'air', heat: 'water' } as Partial<Record<SystemId, string>>)[system]
-    const isOne = medium !== undefined || system === 'temp'
-    for (const { id, type } of this.store.building?.model.equipment ?? []) {
-      const object = installation.get(id)?.object
-      const belongs = TYPES[type]?.connections.some((it) => it.medium === medium) ?? false
-      if (!object) continue
-      how(object, isOne && !belongs ? 'glass' : 'solid')
-      // It has many parts inside each other.
-      setFaint(object, EQUIPMENT_FAINT)
-    }
-    if (!connections) return
-    // Glass ducts show the air in them. The pipes are cut open for that.
-    how(connections.ducts, isOne ? 'glass' : 'solid')
-    how(connections.pipes, isOne && system !== 'heat' ? 'glass' : 'solid')
-  }
-
-  /** The space that all equipment takes on the stage. */
-  get bounds(): Box3 {
-    return new Box3().setFromObject(this.installation.object)
-  }
-
   /** Flies to a piece of equipment, and looks at its front. */
   lookAt(id: string): void {
     const model = this.installation.get(id)
     if (!model) return
-    const { object } = model
+    const { object, bounds, sensors } = model
     object.updateWorldMatrix(true, false)
     const direction: Point = new Vector3(...VIEW).transformDirection(object.matrixWorld).toArray()
-    this.stage.rig.flyTo(new Box3().setFromObject(object), direction)
+    const beside = sensors.length > 0 ? BESIDE : 0
+    this.stage.rig.flyTo(bounds, direction, { beside, closest: CLOSEST })
+  }
+
+  private fade(): void {
+    const { installation, selected } = this
+    const { fades } = this.stage
+    const model = selected === null ? undefined : installation.get(selected)
+    if (!model) {
+      fades.fadeAllBut(this.inSystem(), installation.object)
+      return
+    }
+    fades.fadeAllBut(installation.connectedTo(model.id), installation.object)
+    if (model.doors) fades.fade(model.doors, 'glass')
+  }
+
+  /** What stays solid while the user looks at the system. */
+  private inSystem(): Object3D[] {
+    const { installation, system } = this
+    const { building } = this.store
+    if (system === 'temp') return []
+    if (!building || (system !== 'air' && system !== 'heat')) return [installation.object]
+    const belongs = new Set(equipmentIn(building, system))
+    const equipment = installation.all.filter(({ id }) => belongs.has(id))
+    // Glass ducts show the air in them. The pipes are cut open for that.
+    const pipes = building.model.connections.filter(({ medium }) => medium === 'water')
+    const drawn = installation.connections?.object.children ?? []
+    return [
+      ...equipment.map(({ object }) => object),
+      ...(system === 'heat' ? drawn.filter(({ name }) => pipes.some(({ id }) => id === name)) : []),
+    ]
   }
 
   private tick(seconds: number): void {

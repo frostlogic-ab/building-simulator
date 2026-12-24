@@ -3,7 +3,7 @@ import type { Outcome } from '../../src/renderer/state/commands'
 import { firstMoment, type Building, type StateMessage } from '../../src/renderer/state/building'
 import { History } from '../../src/renderer/state/history'
 import { formatNumber } from '../../src/renderer/ui/format'
-import { roomTemperature, systemsOf } from '../../src/renderer/ui/systems'
+import { equipmentIn, roomTemperature, systemsOf } from '../../src/renderer/ui/systems'
 import { TimeControl, timeInWords } from '../../src/renderer/ui/time'
 import { View } from '../../src/renderer/ui/view'
 import type { ClockMode, Command, Equipment, Model } from '../../src/shared/api'
@@ -23,6 +23,14 @@ function building(changes: Partial<StateMessage> = {}, modelChanges: Partial<Mod
 }
 
 const fast = (speed: number): ClockMode => ({ type: 'fast', speed })
+
+it('knows which equipment belongs to a system', () => {
+  const now = building()
+  expect(equipmentIn(now, 'air')).toEqual(['ahu-1'])
+  expect(equipmentIn(now, 'heat')).toEqual(['ahu-1', 'heat-source-1', 'shut-off-valve-1'])
+  expect(equipmentIn(now, 'net')).toEqual(['ahu-1', 'room-unit-1'])
+  expect(equipmentIn(now, 'all')).toEqual([])
+})
 
 describe('the time bar', () => {
   const words = (changes: Partial<StateMessage>) => timeInWords(building(changes))
@@ -243,6 +251,25 @@ describe('the view', () => {
     view.screen = 'bms'
     expect(view).toMatchObject({ system: 'air', screen: 'bms' })
     expect(listener).toHaveBeenCalledTimes(2)
+  })
+
+  it('looks at one thing in the building, until a system or the BMS is chosen', () => {
+    const view = new View()
+    const unit = { kind: 'equipment', id: 'ahu-1' } as const
+    view.screen = 'bms'
+    view.selected = unit
+    expect(view).toMatchObject({ screen: 'building', selected: unit })
+    const listener = vi.fn()
+    view.subscribe(listener)
+    view.selected = { ...unit }
+    expect(listener).not.toHaveBeenCalled()
+    // Also the system that was chosen before
+    view.system = 'all'
+    expect(view.selected).toBeNull()
+    view.selected = unit
+    view.screen = 'bms'
+    expect(view.selected).toBeNull()
+    expect(listener).toHaveBeenCalledTimes(3)
   })
 })
 

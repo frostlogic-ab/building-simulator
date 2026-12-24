@@ -32,7 +32,9 @@ export function createSystemsList(store: Store, view: View): HTMLElement {
   }
 
   function showChoice(): void {
-    for (const [id, { button }] of rows) setPressed(button, id === view.system)
+    for (const [id, { button }] of rows) {
+      setPressed(button, id === view.system && !view.selected)
+    }
   }
 
   function showSystems(): void {

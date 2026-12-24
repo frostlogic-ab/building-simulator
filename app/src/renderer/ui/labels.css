@@ -1,0 +1,129 @@
+/* What is written in the picture, as in the 3D design. */
+#labels,
+#brackets {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#labels svg,
+#brackets svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Corners around what is chosen and what is under the pointer */
+
+#brackets path {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+#brackets .selected {
+  stroke: var(--accent);
+}
+
+#brackets .hovered {
+  stroke: rgba(255, 255, 255, 0.6);
+}
+
+/* Names */
+
+#room-labels button,
+#equipment-labels button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: rgba(11, 18, 28, 0.8);
+  font-size: 11.5px;
+  line-height: 17px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+#equipment-labels button {
+  border: 1px solid var(--strong-line);
+}
+
+#labels button:hover {
+  background: #1c2b3d;
+}
+
+/* Hidden this way, its width can still be measured. */
+#labels .no-room {
+  visibility: hidden;
+}
+
+#labels button span {
+  color: #c6d3de;
+}
+
+/* The colour of the temperature, as in the legend */
+#labels button i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+#labels b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#labels b:empty {
+  display: none;
+}
+
+/* The values of the sensors, with a line to where each one is measured */
+
+#sensor-labels {
+  padding: 0;
+  list-style: none;
+}
+
+#sensor-labels li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 128px;
+  height: 44px;
+  padding: 4px 9px 5px;
+  border: 1px solid var(--strong-line);
+  border-radius: 5px;
+  background: rgba(11, 18, 28, 0.86);
+}
+
+#sensor-labels span {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+#sensor-labels b {
+  display: block;
+  font-size: 16px;
+  line-height: 19px;
+}
+
+#labels path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.5);
+}
+
+#labels circle {
+  fill: #fff;
+  stroke: rgba(10, 16, 24, 0.8);
+  stroke-width: 2;
+}

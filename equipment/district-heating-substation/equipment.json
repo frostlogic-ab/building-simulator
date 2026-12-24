@@ -1,0 +1,474 @@
+{
+  "format_version": 1,
+  "name": "District heating substation",
+  "description": "Takes heat from the district heating network and gives it to the heating water of the building, without mixing the two waters. Its controller holds the temperature of the water to the building, and a meter counts the heat.",
+  "sizes": [
+    { "id": "heating-power", "kind": { "number": { "unit": "kW", "min": 1, "max": 5000 } } },
+    {
+      "id": "district-water-in",
+      "kind": { "number": { "unit": "°C", "min": 40, "max": 120 } }
+    },
+    {
+      "id": "district-water-out",
+      "kind": { "number": { "unit": "°C", "min": 10, "max": 110 } }
+    },
+    {
+      "id": "building-water-in",
+      "kind": { "number": { "unit": "°C", "min": 5, "max": 100 } }
+    },
+    {
+      "id": "building-water-out",
+      "kind": { "number": { "unit": "°C", "min": 10, "max": 110 } }
+    },
+    {
+      "id": "exchanger-water-volume",
+      "kind": { "number": { "unit": "l", "min": 0.1, "max": 500 } }
+    },
+    {
+      "id": "exchanger-metal-mass",
+      "kind": { "number": { "unit": "kg", "min": 0.5, "max": 2000 } }
+    },
+    {
+      "id": "control-valve-kvs",
+      "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 200 } }
+    },
+    {
+      "id": "shut-off-valve-kvs",
+      "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 1000 } }
+    },
+    {
+      "id": "heat-meter-kvs",
+      "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 1000 } }
+    },
+    { "id": "pump-flow", "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 200 } } },
+    {
+      "id": "pump-pressure",
+      "kind": { "number": { "unit": "kPa", "min": 1, "max": 500 } }
+    },
+    { "id": "vessel-volume", "kind": { "number": { "unit": "l", "min": 1, "max": 10000 } } },
+    {
+      "id": "vessel-pre-charge",
+      "kind": { "number": { "unit": "kPa", "min": 0, "max": 600 } }
+    },
+    {
+      "id": "vessel-pressure",
+      "kind": { "number": { "unit": "kPa", "min": 0, "max": 600 } }
+    }
+  ],
+  "settings": [
+    { "id": "district-valve-open", "kind": "switch" },
+    {
+      "id": "supply-setpoint",
+      "kind": { "number": { "unit": "°C", "min": 15, "max": 80 } }
+    },
+    {
+      "id": "pump-speed-setpoint",
+      "kind": { "number": { "unit": "%", "min": 0, "max": 100 } }
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "heating-power": {
+        "value": 40,
+        "unit": "kW",
+        "source": "Assumption: about 27 W/m² for the 1,500 m² of the office template"
+      },
+      "district-water-in": {
+        "value": 100,
+        "unit": "°C",
+        "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+      },
+      "district-water-out": {
+        "value": 48,
+        "unit": "°C",
+        "source": "F:101 (2021), section 5.4.1: at most 3 °C above the water that comes back from the building"
+      },
+      "building-water-in": {
+        "value": 45,
+        "unit": "°C",
+        "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, asks for 45 °C or less with 60 °C water in a new building"
+      },
+      "building-water-out": {
+        "value": 55,
+        "unit": "°C",
+        "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, has 40 to 60 °C for new buildings"
+      },
+      "exchanger-water-volume": {
+        "value": 1,
+        "unit": "l",
+        "source": "Assumption: on each side, about 1 m² of plates with 2 mm of water between them. F:101 does not say"
+      },
+      "exchanger-metal-mass": {
+        "value": 7,
+        "unit": "kg",
+        "source": "Assumption: about 1 m² of plates of 0.4 mm steel, with the end plates. F:101 does not say"
+      },
+      "control-valve-kvs": {
+        "value": 1,
+        "unit": "m³/h",
+        "source": "Gives 40 kW at the 0.1 MPa that a network has at least, and then takes 64% of it when open. F:101 (2021), section 5.2.3, asks for at least 50%"
+      },
+      "shut-off-valve-kvs": {
+        "value": 10,
+        "unit": "m³/h",
+        "source": "Assumption: a ball valve that takes almost no pressure"
+      },
+      "heat-meter-kvs": {
+        "value": 3,
+        "unit": "m³/h",
+        "source": "Energiföretagen Sverige, F:104 Energimätare för termisk energi, version 2.1, September 2021, section 5.2: at most 0.25 bar at the permanent flow, here 1.5 m³/h"
+      },
+      "pump-flow": { "value": 0.96, "unit": "l/s", "source": "40 kW at 55/45 °C" },
+      "pump-pressure": {
+        "value": 40,
+        "unit": "kPa",
+        "source": "Assumption: the heat exchanger takes 10 kPa, and the rest of the building 30 kPa"
+      },
+      "vessel-volume": {
+        "value": 35,
+        "unit": "l",
+        "source": "Assumption: for about 500 l of heating water, which takes 7 l more room at 60 °C than at 20 °C. F:101 (2021), section 6.2.2, says only that the vessel must take this up"
+      },
+      "vessel-pre-charge": {
+        "value": 100,
+        "unit": "kPa",
+        "source": "Assumption: the weight of 10 m of water, from the basement to the top floor"
+      },
+      "vessel-pressure": {
+        "value": 150,
+        "unit": "kPa",
+        "source": "Assumption: 50 kPa above the pre-charge, so that no air comes in at the top"
+      }
+    },
+    "settings": {
+      "district-valve-open": { "value": true },
+      "supply-setpoint": {
+        "value": 55,
+        "unit": "°C",
+        "source": "Assumption from the spec (section 4): radiators at 55/45 °C on the coldest day"
+      },
+      "pump-speed-setpoint": {
+        "value": 100,
+        "unit": "%",
+        "source": "The pump gives the flow that it is built for at full speed"
+      }
+    }
+  },
+  "connections": [
+    { "id": "district-supply", "medium": "water", "direction": "in" },
+    { "id": "district-return", "medium": "water", "direction": "out" },
+    { "id": "building-supply", "medium": "water", "direction": "out" },
+    { "id": "building-return", "medium": "water", "direction": "in" },
+    {
+      "id": "to-hot-water-exchanger",
+      "medium": "water",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "from-hot-water-exchanger",
+      "medium": "water",
+      "direction": "in",
+      "required": false
+    },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [
+    {
+      "id": "district-valve",
+      "type": "shut-off-valve",
+      "paths": { "water": { "from": "district-supply", "to": "to-hot-water-exchanger" } },
+      "sizes": { "kvs": { "size": "shut-off-valve-kvs" } }
+    },
+    {
+      "id": "heat-exchanger",
+      "type": "plate-heat-exchanger",
+      "paths": {
+        "primary": { "from": "to-hot-water-exchanger", "to": "before-control-valve" },
+        "secondary": { "from": "after-pump", "to": "building-supply" }
+      },
+      "sizes": {
+        "power": { "size": "heating-power" },
+        "primary-in": { "size": "district-water-in" },
+        "primary-out": { "size": "district-water-out" },
+        "secondary-in": { "size": "building-water-in" },
+        "secondary-out": { "size": "building-water-out" },
+        "primary-pressure-drop": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Assumption. F:101 (2021), section 5.1: less than 25 kPa"
+        },
+        "secondary-pressure-drop": {
+          "value": 10,
+          "unit": "kPa",
+          "source": "Assumption. F:101 (2021), section 5.1: less than 15 kPa"
+        },
+        "primary-volume": { "size": "exchanger-water-volume" },
+        "secondary-volume": { "size": "exchanger-water-volume" },
+        "metal-mass": { "size": "exchanger-metal-mass" }
+      }
+    },
+    {
+      "id": "control-valve",
+      "type": "control-valve",
+      "paths": {
+        "water": { "from": "before-control-valve", "to": "from-hot-water-exchanger" }
+      },
+      "sizes": { "kvs": { "size": "control-valve-kvs" } }
+    },
+    {
+      "id": "heat-meter",
+      "type": "flow-meter",
+      "paths": { "water": { "from": "from-hot-water-exchanger", "to": "district-return" } },
+      "sizes": { "kvs": { "size": "heat-meter-kvs" } }
+    },
+    {
+      "id": "pump",
+      "type": "pump",
+      "paths": { "water": { "from": "building-return", "to": "after-pump" } },
+      "sizes": {
+        "water-flow": { "size": "pump-flow" },
+        "pressure": { "size": "pump-pressure" },
+        "efficiency": {
+          "value": 40,
+          "unit": "%",
+          "source": "Assumption: a small pump with its motor"
+        }
+      }
+    },
+    {
+      "id": "expansion-vessel",
+      "type": "expansion-vessel",
+      "paths": { "water": { "from": "building-return", "to": "inside-vessel" } },
+      "sizes": {
+        "volume": { "size": "vessel-volume" },
+        "pre-charge": { "size": "vessel-pre-charge" },
+        "pressure": { "size": "vessel-pressure" }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "district-supply",
+      "measures": { "temperature": { "place": "district-supply" } },
+      "range": { "unit": "°C", "min": 0, "max": 150 },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.02,
+        "offset": 0.05,
+        "rounding": 0.01,
+        "source": "Assumption: one of the pair of the heat meter. Within class 2 of Directive 2014/32/EU, annex VI (MI-004), section 7.2: 0.5% + 3 · 3 K / difference"
+      }
+    },
+    {
+      "id": "district-return",
+      "measures": { "temperature": { "place": "district-return" } },
+      "range": { "unit": "°C", "min": 0, "max": 150 },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.02,
+        "offset": -0.05,
+        "rounding": 0.01,
+        "source": "As district-supply"
+      }
+    },
+    {
+      "id": "building-supply",
+      "measures": { "temperature": { "place": "building-supply" } },
+      "range": { "unit": "°C", "min": 0, "max": 150 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.05,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the water. F:101 (2021), section 5.2.2: at most 0.8 °C wrong"
+      }
+    },
+    {
+      "id": "building-return",
+      "measures": { "temperature": { "place": "building-return" } },
+      "range": { "unit": "°C", "min": 0, "max": 150 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.05,
+        "offset": -0.2,
+        "rounding": 0.1,
+        "source": "As building-supply"
+      }
+    },
+    {
+      "id": "district-flow",
+      "measures": { "water-flow": { "part": "heat-meter", "path": "water" } },
+      "range": { "unit": "l/s", "min": 0, "max": 100 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0.0002,
+        "offset": 0.0004,
+        "rounding": 0.0001,
+        "source": "Assumption: the flow sensor of the heat meter. Within class 2 of Directive 2014/32/EU, annex VI (MI-004), section 7.1: 2% + 0.02% · permanent flow / flow, and at most 5%"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "district-valve",
+      "moves": ["district-valve"],
+      "by": { "hand": { "setting": "district-valve-open" } }
+    },
+    {
+      "id": "control-valve",
+      "moves": ["control-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 60,
+          "safe_position": "stay",
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: common for a small heating valve. F:101 (2021), section 5.2.4, asks only the valve for hot water to shut without power"
+        }
+      }
+    },
+    {
+      "id": "pump",
+      "moves": ["pump"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a pump with its own speed control, as F:101 (2021), section 6.2.1, asks for"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "pump-speed",
+        "type": "follow",
+        "reads": { "setpoint": "pump-speed-setpoint" },
+        "writes": { "first": "pump" }
+      },
+      {
+        "id": "supply-temperature",
+        "type": "supply-temperature",
+        "reads": {
+          "measured": "building-supply",
+          "setpoint": "supply-setpoint",
+          "pump": "pump"
+        },
+        "writes": { "valve": "control-valve" },
+        "values": {
+          "gain": {
+            "value": 3,
+            "unit": "%/K",
+            "source": "Tuned on buildings/district-heating: steps of load, setpoint and weather settle in minutes, at 0.1 to 0.6 MPa from the network. Some water must always flow in the building, as with the bypass there"
+          },
+          "integral-time": { "value": 25, "unit": "s", "source": "Tuned as gain" },
+          "stopped-below": {
+            "value": 5,
+            "unit": "%",
+            "source": "Assumption: moves almost no water. F:101 (2021), section 5.2.3: the valve must be shut when the pump has stopped"
+          }
+        }
+      },
+      {
+        "id": "heat-meter",
+        "type": "heat-meter",
+        "reads": {
+          "flow": "district-flow",
+          "supply": "district-supply",
+          "return": "district-return"
+        },
+        "writes": { "heat": "heat", "energy": "energy" },
+        "values": {
+          "least-flow": {
+            "value": 0.002,
+            "unit": "l/s",
+            "source": "Assumption: a flow sensor for 1.5 m³/h does not notice less"
+          }
+        }
+      }
+    ]
+  },
+  "points": [
+    { "sensor": { "id": "district-supply" } },
+    { "sensor": { "id": "district-return" } },
+    { "sensor": { "id": "building-supply" } },
+    { "sensor": { "id": "building-return" } },
+    { "actuator": { "id": "control-valve" } },
+    { "actuator": { "id": "pump" } },
+    {
+      "status": {
+        "id": "heat",
+        "kind": { "number": { "unit": "kW", "min": 0, "max": 3000 } }
+      }
+    },
+    {
+      "status": {
+        "id": "energy",
+        "kind": { "number": { "unit": "MWh", "min": 0, "max": 3000 } }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "supply-setpoint",
+        "kind": { "number": { "unit": "°C", "min": 15, "max": 80 } },
+        "start": { "setting": "supply-setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "pump-speed-setpoint",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        "start": { "setting": "pump-speed-setpoint" }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 4, "depth_m": 1.4, "height_m": 2.1 },
+    "shapes": [
+      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 1 } },
+      {
+        "shape": "plate-heat-exchanger",
+        "part": "heat-exchanger",
+        "position": { "x_m": -1, "y_m": 0, "z_m": 0.95 }
+      },
+      {
+        "shape": "valve",
+        "part": "control-valve",
+        "position": { "x_m": -1.6, "y_m": -0.2, "z_m": 0.42 }
+      },
+      {
+        "shape": "valve",
+        "part": "district-valve",
+        "position": { "x_m": -1.72, "y_m": -0.2, "z_m": 1.72 }
+      },
+      {
+        "shape": "heat-meter",
+        "part": "heat-meter",
+        "position": { "x_m": -1.6, "y_m": -0.3, "z_m": 1.15 }
+      },
+      { "shape": "pump", "part": "pump", "position": { "x_m": 0.45, "y_m": -0.05, "z_m": 0.75 } },
+      {
+        "shape": "expansion-vessel",
+        "part": "expansion-vessel",
+        "position": { "x_m": 1.5, "y_m": 0.12, "z_m": 0.68 }
+      },
+      { "shape": "controller-box", "position": { "x_m": 0.45, "y_m": 0.42, "z_m": 1.62 } }
+    ]
+  }
+}

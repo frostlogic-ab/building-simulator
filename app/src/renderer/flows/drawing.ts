@@ -263,7 +263,7 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   const colour = mix(varying(start.rgb), varying(end.rgb), share)
   // Brighter bands that move along, of the same colour, so that it still tells the temperature.
   material.colorNode = mix(colour, vec3(1), pattern.mul(strength).mul(isWater).mul(0.3))
-  const air = pattern.mul(0.45).add(0.3).mul(strength)
+  const air = pattern.mul(0.4).add(0.42).mul(strength)
   const water = float(0.92)
   material.opacityNode = mix(air, water, isWater)
     .mul(level)

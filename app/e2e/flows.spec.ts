@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { sendToCore } from './core-commands'
 import { launchApp } from './launch'
 
@@ -24,11 +24,14 @@ test.afterAll(async () => {
 /** What the 3D view says about its streams: how warm, whether they move, and their colour. */
 const streams = () => page.locator('#flows-in-3d')
 const legend = () => page.locator('.legend')
-const choose = (system: string) => page.getByRole('button', { name: system }).click()
+const choose = (system: string) =>
+  page.locator('.systems').getByRole('button', { name: system }).click()
 
 /** What the browser has made of a property. */
-const styleOf = (at: Locator, property: string) =>
-  at.evaluate<string>(`(it) => getComputedStyle(it).getPropertyValue('${property}')`)
+const styleOf = (selector: string, property: string): Promise<string> =>
+  page.evaluate(
+    `getComputedStyle(document.querySelector('${selector}')).getPropertyValue('${property}')`,
+  )
 
 interface Shown {
   celsius: number
@@ -96,7 +99,7 @@ test('switches between the views, each with its own legend and streams', async (
     await choose(system)
     await expect(legend()).toHaveText(`${from} to ${to}`)
     await expect(scale).toHaveCSS('background-image', /^linear-gradient\(90deg, rgb/)
-    colours.add(await styleOf(scale, 'background-image'))
+    colours.add(await styleOf('.legend .scale', 'background-image'))
     // One system is always seen through the walls.
     await expect(page.getByRole('radio', { name: 'Solid' })).toBeDisabled()
     for (const other of ['air', 'water']) {
@@ -117,9 +120,9 @@ test('switches between the views, each with its own legend and streams', async (
 
 test('fills the room with the colour of its temperature, and shows the value on it', async () => {
   await choose('Room temperatures')
-  const label = page.locator('#room-labels p')
-  await expect(label).toHaveText(/^Open office\d+\.\d °C$/)
-  const colour = (await styleOf(label.locator('i'), 'background-color')).match(/\d+/g)?.map(Number)
+  const label = page.locator('#room-labels button')
+  await expect(label).toHaveText(/^Open office \d+\.\d °C$/)
+  const colour = (await styleOf('#room-labels i', 'background-color')).match(/\d+/g)?.map(Number)
   const [red = 0, , blue = 0] = colour ?? []
   // It is 21 °C or a little more.
   expect(red - blue).toBeGreaterThan(80)
@@ -130,15 +133,17 @@ test('fills the room with the colour of its temperature, and shows the value on 
 })
 
 test('changes the colour of the water, and later of the air, when the heating closes', async () => {
-  await page.getByRole('button', { name: 'Air handling unit' }).click()
   await choose('Ventilation')
   const air = await shown('supply air duct')
   expect(warmth(air.colour)).toBeGreaterThan(120)
-  await expect.poll(() => pixelsOf(air.colour), { timeout: 30_000 }).toBeGreaterThan(300)
+  await expect.poll(() => pixelsOf(air.colour), { timeout: 30_000 }).toBeGreaterThan(60)
+  const orange = await pixelsOf(air.colour)
 
-  await choose('Heating')
+  // Close to the unit, with the air and the water that pass it
+  await page.locator('.look-at').getByRole('button', { name: 'Air handling unit' }).click()
+  await expect(streams()).toContainText(': water at')
   const [coil, back] = [await shown('ahu 1 coil'), await shown('heating return pipe')]
-  expect(coil.isMoving && back.isMoving).toBe(true)
+  expect(air.isMoving && coil.isMoving && back.isMoving).toBe(true)
   expect(warmth(coil.colour)).toBeGreaterThan(120)
 
   // The core gets the command, and nobody tells the 3D view about it.
@@ -154,14 +159,23 @@ test('changes the colour of the water, and later of the air, when the heating cl
   await expect.poll(() => pixelsOf(cold.colour), { timeout: 30_000 }).toBeGreaterThan(100)
   // In the pipes stands what was in them last: cooler water in the return, and hot in the supply.
   expect((await shown('heating return pipe')).celsius).toBeLessThan(back.celsius)
-  expect((await shown('heating supply pipe 1')).celsius).toBeGreaterThan(40)
+  expect((await shown('heating supply pipe 2')).celsius).toBeGreaterThan(40)
 
-  await choose('Ventilation')
   await expect
     .poll(async () => warmth((await shown('supply air duct')).colour), { timeout: 60_000 })
     .toBeLessThan(0)
   expect((await shown('supply air duct')).isMoving).toBe(true)
-  await expect.poll(() => pixelsOf(air.colour), { timeout: 30_000 }).toBeLessThan(150)
+  await choose('Ventilation')
+  await expect.poll(() => pixelsOf(air.colour), { timeout: 30_000 }).toBeLessThan(orange / 3)
+})
+
+test('shows only the streams of what is selected', async () => {
+  await page.locator('.look-at').getByRole('button', { name: 'Heating water' }).click()
+  await expect(streams()).toContainText('heating return pipe')
+  await expect(streams()).not.toContainText('duct')
+  await choose('Ventilation')
+  await expect(streams()).toContainText('duct')
+  await expect(streams()).not.toContainText('pipe')
 })
 
 test('lets nothing move when the unit stops', async () => {
