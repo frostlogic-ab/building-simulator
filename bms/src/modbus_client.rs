@@ -53,9 +53,14 @@ pub struct Exchange {
     /// The time of the poll that it belongs to.
     pub at: SystemTime,
     pub device: String,
+    /// Where on this computer it came from. The device knows the BMS by this address.
+    /// `None` when there was no connection.
+    pub from: Option<SocketAddr>,
     pub request: Asked,
     /// The registers that the device answered with, or why there are none.
     pub answer: Result<Vec<u16>, String>,
+    /// Whether the device answered at all. It also does that to say no.
+    pub answered: bool,
 }
 
 /// What a device was asked.
@@ -121,14 +126,16 @@ impl Poller {
         join_all(polls.map(|(device, client)| client.poll(device, now))).await;
 
         for (device, client) in self.points.devices().iter().zip(&mut self.clients) {
-            for (request, answer) in client.said.drain(..) {
+            for said in client.said.drain(..) {
                 self.exchanged += 1;
                 self.exchanges.push_back(Exchange {
                     number: self.exchanged,
                     at: now,
                     device: device.config().id.clone(),
-                    request,
-                    answer,
+                    from: said.from,
+                    request: said.request,
+                    answer: said.answer,
+                    answered: said.answered,
                 });
             }
         }
@@ -144,8 +151,18 @@ struct Client {
     groups: Vec<Group>,
     /// `None` when it has to connect first.
     connection: Option<Context>,
-    /// Each request of this poll with its answer.
-    said: Vec<(Asked, Result<Vec<u16>, String>)>,
+    /// This end of the last connection.
+    from: Option<SocketAddr>,
+    /// Each request of this poll.
+    said: Vec<Said>,
+}
+
+/// A request with its answer, as in [`Exchange`].
+struct Said {
+    from: Option<SocketAddr>,
+    request: Asked,
+    answer: Result<Vec<u16>, String>,
+    answered: bool,
 }
 
 /// Neighbouring registers, which are read with one request.
@@ -174,6 +191,7 @@ impl Client {
             timeout,
             groups: groups(&device.points),
             connection: None,
+            from: None,
             said: Vec::new(),
         }
     }
@@ -312,7 +330,12 @@ impl Client {
             Err(Failed::NoAnswer(why) | Failed::Broken(why)) => Err(why.clone()),
             Err(Failed::Refused(code)) => Err(code.to_string()),
         };
-        self.said.push((asked, said));
+        self.said.push(Said {
+            from: self.from,
+            request: asked,
+            answer: said,
+            answered: matches!(answer, Ok(_) | Err(Failed::Refused(_))),
+        });
         answer
     }
 
@@ -329,7 +352,8 @@ impl Client {
         answer.map_err(Failed::Refused)
     }
 
-    async fn connect(&self) -> Result<Context, Failed> {
+    async fn connect(&mut self) -> Result<Context, Failed> {
+        self.from = None;
         let stream = time::timeout(self.timeout, TcpStream::connect(self.address)).await;
         let stream = stream.map_err(|_| self.no_answer())?;
         let stream =
@@ -337,6 +361,7 @@ impl Client {
         // Small requests must not wait for more to send. Without this it only gets
         // slower.
         let _ = stream.set_nodelay(true);
+        self.from = stream.local_addr().ok();
         Ok(tcp::attach(stream))
     }
 

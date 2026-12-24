@@ -328,6 +328,88 @@
   border: 0;
 }
 
+/* Network */
+
+#right .address {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+#right .address .protocol-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  border-radius: 5px;
+}
+
+#right .address > div {
+  flex: 1;
+  min-width: 0;
+}
+
+#right .address b {
+  font-weight: 600;
+}
+
+#right code {
+  color: var(--muted);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+#right .address code {
+  display: block;
+}
+
+#right .contact {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+#right .registers :is(th, td) {
+  padding-left: 0;
+  font-size: 12.5px;
+}
+
+#right .registers :is(th, td):nth-child(-n + 2) {
+  padding-right: 10px;
+  text-align: left;
+}
+
+#right .registers em {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-style: normal;
+}
+
+#right .registers .write {
+  color: var(--accent);
+}
+
+#right .export > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#right .export button {
+  padding: 7px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+
+#right .export button:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
 /* Activity */
 
 #right .activity {
@@ -362,4 +444,109 @@
   color: var(--muted);
   text-align: right;
   overflow-wrap: anywhere;
+}
+
+#right .more {
+  margin-top: 6px;
+  color: var(--accent);
+}
+
+#right .more:hover {
+  text-decoration: underline;
+}
+
+/* What can be changed */
+
+#right .controls {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+#right .controls h3 {
+  margin-bottom: 3px;
+}
+
+/* As in the BMS, which has the rest of it. */
+#right .switch {
+  gap: 12px;
+  justify-content: space-between;
+}
+
+#right .switch small {
+  display: block;
+  line-height: 15px;
+}
+
+#right .switch small:empty {
+  display: none;
+}
+
+#right .switch:has(small:not(:empty)) {
+  min-height: 41px;
+}
+
+#right .slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 2px;
+  padding: 5px 0;
+}
+
+#right .slider output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#right .slider input {
+  grid-column: 1 / 3;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+#right .slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--share, 0%), #3a4a5b var(--share, 0%));
+}
+
+#right .slider input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 0 0 3px #15202e;
+  appearance: none;
+}
+
+#right .hand-or-auto {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+}
+
+#right .hand-or-auto button {
+  padding: 3px 12px;
+}
+
+#right .wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 34px;
+  margin-bottom: 8px;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#right .wide:hover {
+  background: rgba(255, 255, 255, 0.15);
 }

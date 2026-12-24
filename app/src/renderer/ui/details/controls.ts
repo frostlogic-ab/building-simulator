@@ -1,0 +1,359 @@
+import type { Command, Equipment, PointId, Range, Value } from '../../../shared/api'
+import { TYPES } from '../../equipment/type'
+import type { Building } from '../../state/building'
+import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
+import {
+  acknowledgeHint,
+  coilSizeHint,
+  fanModeHint,
+  fanSizeHint,
+  fanSpeedHint,
+  heatingHint,
+  type Hint,
+  outdoorHint,
+  setpointHint,
+  ventilationHint,
+  wheelHint,
+} from './hints'
+import { type Point, pointsOf, setpointsBySensor } from './points'
+import { isSwitch, statusOf } from './status'
+import { formatValue, words } from './words'
+
+interface Common<Asked> {
+  /** Stays the same as long as it is the same control. */
+  readonly id: string
+  readonly name: string
+  /** What it asks of the core. */
+  readonly command: (asked: Asked) => Command
+  /** What to look for afterwards. */
+  readonly hint?: (asked: Asked) => Hint
+  /** The points that need no other place in the panel, because this shows them. */
+  readonly points?: readonly PointId[]
+}
+
+export interface Switch extends Common<boolean> {
+  readonly kind: 'switch'
+  readonly isOn: boolean
+  /** A line below the name. */
+  readonly note?: string
+}
+
+export interface Slider extends Common<number> {
+  readonly kind: 'slider'
+  readonly value: number
+  readonly min: number
+  readonly max: number
+  readonly step: number
+  readonly format: (value: number) => string
+}
+
+/** Auto or Hand. `isHand` is what is asked for. */
+export interface HandOrAuto extends Common<boolean> {
+  readonly kind: 'hand'
+  readonly isHand: boolean
+}
+
+export interface Action extends Common<undefined> {
+  readonly kind: 'action'
+}
+
+export type Control = Switch | Slider | HandOrAuto | Action
+
+/** Hot water from outside the building comes from these parts. */
+const HEAT_SOURCES = ['heat-source', 'district-heating']
+
+/** The outdoor temperatures to choose from, in °C. The points of the core allow more. */
+const OUTDOORS = { min: -25, max: 30 }
+const OUTDOOR: PointId = 'outdoor/temperature'
+
+/** How much larger or smaller a part can be made, in percent. */
+const SIZES: Record<string, { min: number; max: number; hint: (isLarger: boolean) => Hint }> = {
+  'Fan size': { min: 50, max: 180, hint: fanSizeHint },
+  'Heating coil size': { min: 20, max: 200, hint: coilSizeHint },
+}
+
+/** What can be changed on a piece of equipment. It comes from its points and its parts. */
+export function equipmentControls(building: Building, id: string): Control[] {
+  const points = pointsOf(building, id)
+  const equipment = building.model.equipment.find((it) => it.id === id)
+  if (!equipment) return []
+  return [
+    ...acknowledge(points),
+    ...points
+      .filter(isSwitch)
+      .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
+    ...fanControls(building, id),
+    ...setpointsOf(points),
+    ...sizeControls(building, equipment),
+    ...wheels(building, id),
+    ...handValves(building, equipment),
+  ]
+}
+
+/** What can be changed in a room: the temperature that its devices are asked to hold. */
+export function roomControls(building: Building, room: string): Control[] {
+  const devices = building.model.equipment.filter((it) => it.room === room)
+  return devices.flatMap(({ id }) => {
+    const points = pointsOf(building, id)
+    return setpointsOf(points.filter(({ name }) => /^(room-temperature|setpoint)$/.test(name)))
+  })
+}
+
+/** What can be switched off in the whole building. */
+export function buildingSwitches(building: Building): Switch[] {
+  const { equipment } = building.model
+  const heating = equipment.filter(isHeatSource).flatMap((source) => {
+    const valves = handValves(building, source)
+    const warm = source.settings?.['supply-temperature']
+    const open = warm ? `${formatValue(warm.value, celsius)} coming in` : 'Valve open'
+    return valves.map((valve) => ({
+      ...valve,
+      id: `${source.id} ${valve.id}`,
+      name: valves.length > 1 ? `${source.name}, ${valve.name}` : source.name,
+      note: valve.isOn ? open : 'Valve shut',
+    }))
+  })
+  const units = equipment.flatMap(({ id, name }) => {
+    const points = pointsOf(building, id)
+    const flow = points.find((it) => it.name === 'air-flow')
+    const air = flow?.values.true_value
+    return points.filter(isSwitch).map((point) => {
+      const control = onOff(point, points, name)
+      const blows = control.isOn && typeof air === 'number' && air >= 1
+      return {
+        ...control,
+        note: blows ? `${formatValue(air, flow?.range)} of air` : statusOf(building, id).text,
+      }
+    })
+  })
+  return [...heating, ...units]
+}
+
+/** The weather. It is set by hand. */
+export function conditions(building: Building): Slider[] {
+  const value = building.points.get(OUTDOOR)?.true_value
+  if (typeof value !== 'number') return []
+  return [
+    {
+      kind: 'slider',
+      id: OUTDOOR,
+      name: 'Outdoor temperature',
+      value,
+      min: Math.min(OUTDOORS.min, Math.floor(value)),
+      max: Math.max(OUTDOORS.max, Math.ceil(value)),
+      step: 1,
+      format: (it) => formatValue(it, celsius),
+      command: (it) => ({ type: 'change-physically', point: OUTDOOR, value: it }),
+      hint: (it) => outdoorHint(it < value),
+    },
+  ]
+}
+
+const celsius: Range = { unit: '°C', min: -50, max: 50 }
+
+const isHeatSource = ({ type }: Equipment): boolean =>
+  HEAT_SOURCES.includes(type) ||
+  (TYPES[type]?.body.some((part) => HEAT_SOURCES.includes(part.type)) ?? false)
+
+const hasRunning = (points: readonly Point[]) => points.some(({ name }) => name === 'running')
+
+function onOff({ id, values }: Point, points: readonly Point[], name: string): Switch {
+  const movesAir = points.some((it) => it.name === 'air-flow')
+  return {
+    kind: 'switch',
+    id,
+    name,
+    isOn: values.commanded === true,
+    command: (value) => ({ type: 'write', point: id, value }),
+    ...(movesAir && { hint: ventilationHint }),
+    points: [id],
+  }
+}
+
+/** Only while the protection holds the unit. It is not a switch: the unit takes it back. */
+function acknowledge(points: readonly Point[]): Action[] {
+  const button = points.find(({ name }) => name === 'alarm-acknowledge')
+  const alarm = points.find(({ name }) => name === 'frost-alarm')
+  if (!button || alarm?.values.measured !== true) return []
+  return [
+    {
+      kind: 'action',
+      id: button.id,
+      name: 'Acknowledge frost protection and restart',
+      command: () => ({ type: 'write', point: button.id, value: true }),
+      hint: acknowledgeHint,
+      points: [button.id],
+    },
+  ]
+}
+
+/** One control for all fans of a unit. One fan alone would push or pull air through the walls. */
+function fanControls(building: Building, equipment: string): Control[] {
+  const points = moversOf(building, equipment, 'fan')
+  const fans = points.flatMap((id) => building.points.get(id) ?? [])
+  const [first] = fans
+  if (!first || fans.length < points.length) return []
+  const isHand = isInHand(building, points)
+  const speed = typeof first.commanded === 'number' ? first.commanded : 0
+  const mode: HandOrAuto = {
+    kind: 'hand',
+    id: `${equipment} fan-control`,
+    name: 'Fan control',
+    isHand,
+    // They go on at the speed that they have.
+    command: (hand) =>
+      hand
+        ? { type: 'set-hand-all', points, value: Math.round(speed) }
+        : { type: 'set-auto-all', points },
+    hint: fanModeHint,
+  }
+  if (!isHand) return [mode]
+  return [
+    mode,
+    {
+      kind: 'slider',
+      id: `${equipment} fan-speed`,
+      name: 'Fan speed',
+      value: speed,
+      min: 0,
+      max: 100,
+      step: 1,
+      format: percent,
+      command: (value) => ({ type: 'set-hand-all', points, value }),
+      hint: fanSpeedHint,
+    },
+  ]
+}
+
+const percent = (value: number): string => `${String(Math.round(value))} %`
+
+/**
+ * Whether a person has put them in Hand. While the protection decides, only the activity list still
+ * says so.
+ */
+function isInHand({ points, activity }: Building, actuators: readonly PointId[]): boolean {
+  return actuators.every((id) => {
+    const decider = points.get(id)?.decider
+    if (decider !== 'protection') return decider === 'hand'
+    const last = activity.findLast(
+      (it) => (it.change === 'hand' || it.change === 'auto') && it.point === id,
+    )
+    return last?.change === 'hand'
+  })
+}
+
+/** Each number that is asked for and also measured. */
+function setpointsOf(points: readonly Point[]): Slider[] {
+  return [...setpointsBySensor(points)].flatMap(([sensorId, { id, name, range, values }]) => {
+    const value = values.commanded
+    const sensor = points.find((it) => it.id === sensorId)
+    if (typeof value !== 'number' || !range || !sensor) return []
+    const { min, max } = range
+    return {
+      kind: 'slider' as const,
+      id,
+      name: words(name),
+      value,
+      min,
+      max,
+      step: stepOf(range),
+      format: (it: number) => formatValue(it, range),
+      command: (it: number): Command => ({ type: 'write', point: id, value: it }),
+      hint: () => setpointHint(sensor.name.replaceAll('-', ' ')),
+    }
+  })
+}
+
+/** Steps that are easy to hit, and that a person would choose. */
+function stepOf({ unit, min, max }: Range): number {
+  if (unit === '°C') return 0.5
+  const span = max - min
+  return span <= 10 ? 0.1 : span <= 200 ? 1 : 10 ** Math.floor(Math.log10(span / 50))
+}
+
+function sizeControls(building: Building, { id, sizes = {} }: Equipment): Slider[] {
+  return sizeGroups(building, id).flatMap((group): Slider[] => {
+    const limits = SIZES[group.name]
+    const [first = ''] = group.sizes
+    const value = percentOf(building, id, first, sizes[first]?.value)
+    if (!limits || value === undefined) return []
+    return [
+      {
+        kind: 'slider',
+        id: `${id} ${group.name}`,
+        name: group.name,
+        value,
+        min: Math.min(limits.min, Math.floor(value)),
+        max: Math.max(limits.max, Math.ceil(value)),
+        step: 5,
+        format: percent,
+        command: (it) => ({
+          type: 'resize',
+          equipment: id,
+          sizes: Object.fromEntries(
+            group.sizes.map((size): [string, Value] => [
+              size,
+              rounded(((sizeAtStart(building, id, size) ?? 0) * it) / 100),
+            ]),
+          ),
+        }),
+        hint: (it) => limits.hint(it > value),
+      },
+    ]
+  })
+}
+
+/** So that 286 × 1.4 is not 400.40000000000003. */
+const rounded = (value: number): number => Number(value.toPrecision(8))
+
+/** A wheel that stands still is in Hand at 0%. */
+function wheels(building: Building, equipment: string): Switch[] {
+  const points = moversOf(building, equipment, 'heat-recovery-wheel')
+  if (points.length === 0) return []
+  const isStopped = isInHand(building, points) && points.every((id) => handOf(building, id) === 0)
+  return [
+    {
+      kind: 'switch',
+      id: `${equipment} wheel`,
+      name: 'Heat recovery wheel',
+      isOn: !isStopped,
+      command: (on) =>
+        on ? { type: 'set-auto-all', points } : { type: 'set-hand-all', points, value: 0 },
+      hint: wheelHint,
+    },
+  ]
+}
+
+/** The value that an actuator was last given in Hand. */
+const handOf = ({ activity }: Building, point: PointId): Value | undefined => {
+  const last = activity.findLast((it) => it.change === 'hand' && it.point === point)
+  return last?.change === 'hand' ? last.new : undefined
+}
+
+/** The hand valves of a piece of equipment, and those in the pipes to it. */
+function handValves(building: Building, equipment: Equipment): Switch[] {
+  const { model } = building
+  const pipes = model.connections.filter(({ medium }) => medium === 'water')
+  const joined = (id: string) =>
+    pipes.flatMap(({ from, to }) => (from.id === id ? to.id : to.id === id ? from.id : []))
+  const feedsHeat = (valve: Equipment) =>
+    [valve, ...model.equipment.filter(({ id }) => joined(valve.id).includes(id))].some(isHeatSource)
+  const neighbours = joined(equipment.id)
+  return model.equipment
+    .filter(({ id }) => id === equipment.id || neighbours.includes(id))
+    .flatMap((it) => {
+      const isOwn = it.id === equipment.id
+      const valves = pointsOf(building, it.id).filter(
+        ({ kind, range }) => kind === 'physical' && !range,
+      )
+      return valves.map(({ id, name, values }): Switch => ({
+        kind: 'switch',
+        id,
+        name: !isOwn ? it.name : name === 'open' ? 'Valve open' : words(name),
+        isOn: values.true_value === true,
+        command: (value) => ({ type: 'change-physically', point: id, value }),
+        ...(feedsHeat(it) && { hint: heatingHint }),
+        points: [id],
+      }))
+    })
+}

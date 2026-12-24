@@ -194,6 +194,20 @@ impl Points {
         self.change(now, Sender::You, id, |point| point.set_hand(value))
     }
 
+    /// Whether [`Self::set_hand`] would take this value.
+    pub(crate) fn check_hand(&self, id: &PointId, value: Value) -> Result<(), Refused> {
+        self.check_actuator(id)?;
+        self.point(id)?.check(value)
+    }
+
+    /// Whether it can be put in Hand and Auto.
+    pub(crate) fn check_actuator(&self, id: &PointId) -> Result<(), Refused> {
+        match self.point(id)?.spec().kind {
+            Kind::Actuator(_) => Ok(()),
+            _ => Err(Refused::NotAnActuator),
+        }
+    }
+
     /// Puts an actuator back in Auto. It follows the last value that was
     /// commanded there, also if that came while it was in Hand.
     pub fn set_auto(&mut self, now: Moment, id: &PointId) -> Result<(), Refused> {

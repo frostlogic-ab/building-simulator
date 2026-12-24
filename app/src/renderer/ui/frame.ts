@@ -1,6 +1,7 @@
 import type { Store } from '../state/store'
 import type { BmsFeed } from './bms/feed'
 import { createBmsScreen } from './bms-screen'
+import { Changes, type Say } from './changes'
 import { createDetails } from './details/panel'
 import { html } from './dom'
 import { createPermission } from './permission'
@@ -11,8 +12,9 @@ import { createTimeBar } from './time-bar'
 import { createTopBar } from './top-bar'
 import type { View } from './view'
 
-/** How long a message stays, in milliseconds. */
+/** How long a message stays, in milliseconds. One with a button stays longer. */
 const MESSAGE_TIME = 6000
+const ACTION_TIME = 12_000
 
 /**
  * The frame around the 3D view: a bar at the top, the systems on the left, details on the right and
@@ -32,13 +34,25 @@ export function createFrame(
   const side = html('div', { id: 'left' })
   const message = html('div', { class: 'message', role: 'status' })
   let timer: ReturnType<typeof setTimeout> | undefined
-  const say = (text: string) => {
-    message.textContent = text
+  const say: Say = (text, action) => {
+    message.replaceChildren(html('span', {}, text))
+    if (action) {
+      const button = html('button', { type: 'button', class: 'main-action' }, action.name)
+      button.addEventListener('click', () => {
+        message.replaceChildren()
+        action.run()
+      })
+      message.append(button)
+    }
     clearTimeout(timer)
-    timer = setTimeout(() => {
-      message.textContent = ''
-    }, MESSAGE_TIME)
+    timer = setTimeout(fade, action ? ACTION_TIME : MESSAGE_TIME)
   }
+  function fade(): void {
+    // Whoever is about to press the button still needs it.
+    if (message.matches(':hover, :focus-within')) timer = setTimeout(fade, 1000)
+    else message.replaceChildren()
+  }
+  const changes = new Changes(store, view, say)
 
   // A click with the mouse does not move the focus to the button. The space bar then still pauses,
   // also right after a click on a speed.
@@ -54,10 +68,12 @@ export function createFrame(
   side.append(systems)
 
   const elements = [
-    createTopBar(store, view, feed),
+    createTopBar(store, view, feed, () => {
+      void changes.undo()
+    }),
     side,
     stage,
-    createDetails(store, view),
+    createDetails(store, view, changes, say),
     programs.card,
     createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {

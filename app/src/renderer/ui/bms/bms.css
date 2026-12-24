@@ -459,3 +459,44 @@
 #bms .trend {
   height: 300px;
 }
+
+/* Traffic */
+
+.traffic {
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.traffic li {
+  display: grid;
+  grid-template-columns: 56px 8px 78px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.traffic time {
+  color: var(--muted);
+}
+
+.traffic .protocol-dot {
+  margin: 0;
+}
+
+.traffic b {
+  font-weight: 600;
+}
+
+.traffic code {
+  color: #c6d3de;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.traffic .failed {
+  color: #ff9d8f;
+}

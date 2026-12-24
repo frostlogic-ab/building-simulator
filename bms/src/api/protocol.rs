@@ -115,6 +115,9 @@ pub struct Device {
 pub struct Point {
     pub id: PointId,
     pub writable: bool,
+    pub table: Table,
+    /// Its register, from 0 in each table.
+    pub address: u16,
     /// What a number can be. A switch has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<Range>,
@@ -227,6 +230,10 @@ pub struct Request {
     pub number: u64,
     pub time_ms: i64,
     pub device: String,
+    /// Where it came from, for example `127.0.0.1:50354`. The device knows the BMS by
+    /// this address. It is left out when there was no connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     pub action: Action,
     pub table: Table,
     /// The first register, from 0 in each table.
@@ -237,6 +244,8 @@ pub struct Request {
     /// good answer to a read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub registers: Option<Vec<u16>>,
+    /// Whether the device answered at all. It also does that to refuse a request.
+    pub answered: bool,
     /// Why it did not succeed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
@@ -279,6 +288,8 @@ impl Device {
         let points = device.points.iter().map(|point| Point {
             id: id(device, point),
             writable: point.access == Access::ReadWrite,
+            table: point.table,
+            address: point.address,
             range: (point.kind == Kind::Number).then(|| Range {
                 unit: point.unit.clone(),
                 min: point.min,
@@ -402,8 +413,10 @@ impl Request {
             number,
             at,
             device,
+            from,
             request,
             answer,
+            answered,
         } = exchange.clone();
         let (registers, problem) = match answer {
             Ok(registers) => (Some(registers), None),
@@ -427,11 +440,13 @@ impl Request {
             number,
             time_ms: to_milliseconds(at),
             device,
+            from: from.map(|it| it.to_string()),
             action,
             table,
             address,
             count,
             registers,
+            answered,
             problem,
         }
     }

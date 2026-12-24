@@ -773,7 +773,20 @@ pre {
 
 .message {
   bottom: calc(var(--bottom-height) + 16px);
+  display: flex;
+  gap: 14px;
+  align-items: center;
   padding: 10px 14px;
+}
+
+.message button {
+  flex: none;
+}
+
+/* Over the 3D view, so that it does not cover the panel with what the user just changed. */
+#bms[hidden] ~ .message {
+  left: calc(var(--left-width) + (100vw - var(--left-width) - var(--right-width)) / 2);
+  max-width: min(560px, 100vw - var(--left-width) - var(--right-width) - 32px);
 }
 
 .problem {

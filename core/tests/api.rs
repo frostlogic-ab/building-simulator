@@ -16,6 +16,8 @@ use bsim_core::model::commands::Edit;
 use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{Access, Actuator, Kind, PointId, PointSpec, Points, SafePosition, Sensor};
+use bsim_core::protocols::modbus::Modbus;
+use bsim_core::protocols::{Device, Protocol};
 use bsim_core::simulation::{self, Request, Simulation};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -95,7 +97,9 @@ impl Core {
         let control = clock.control();
         control.set_mode(mode);
         let key = Key::new(KEY).expect("a good key");
-        let server = Server::start(control.clone(), key).expect("the server should start");
+        // Nothing listens there, but the addresses are those of `bsim-core addresses`.
+        let network = Modbus::default().address_lists(&Device::all(clock.simulated()));
+        let server = Server::start(control.clone(), key, network).expect("the server should start");
         let port = server.port();
         let clock = thread::spawn(move || {
             clock.run();
@@ -314,6 +318,62 @@ fn a_client_gets_the_model_once_and_then_only_what_changes() {
         "only the point that changed"
     );
     assert_eq!(client.state()["points"], json!({}));
+}
+
+#[test]
+fn a_client_is_told_where_each_device_is_on_the_network() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let model = client.next();
+    let network = model["network"].as_array().expect("a list");
+    let devices: Vec<_> = network
+        .iter()
+        .map(|it| (&it["device"], &it["port"]))
+        .collect();
+    let (unit, room_unit) = (json!("ahu-1"), json!("room-unit-1"));
+    assert_eq!(devices, [(&unit, &json!(5021)), (&room_unit, &json!(5022))]);
+    assert_eq!(network[1]["points"][0]["register"], 30001);
+    assert_eq!(client.state()["silent"], json!([]));
+}
+
+/// What `bsim-core addresses` prints.
+fn printed_addresses(format: &str) -> String {
+    let mut program = Command::new(env!("CARGO_BIN_EXE_bsim-core"));
+    program.arg("addresses").arg(one_room());
+    let output = program.args(["--format", format]).output();
+    let output = output.expect("bsim-core should run");
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).expect("UTF-8")
+}
+
+#[test]
+fn the_exported_addresses_are_those_that_the_program_prints() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let mut export = |command: Value| {
+        client.send(json!({ "id": 7, "command": command }).to_string());
+        let answer = client.next_of(&["address-file", "refused"]);
+        assert_eq!(answer["id"], 7);
+        answer["text"].as_str().map(str::to_owned)
+    };
+    for format in ["csv", "json"] {
+        let all = export(json!({ "type": "export-addresses", "format": format }));
+        assert_eq!(all, Some(printed_addresses(format)));
+    }
+
+    let one = |device: &str, format: &str| json!({ "type": "export-addresses", "device": device, "format": format });
+    let csv = export(one("room-unit-1", "csv")).expect("a file");
+    let printed = printed_addresses("csv");
+    let of_device = printed.lines().filter(|it| !it.starts_with("ahu-1,"));
+    assert_eq!(
+        csv.lines().collect::<Vec<_>>(),
+        of_device.collect::<Vec<_>>()
+    );
+    let list = export(one("room-unit-1", "json")).expect("a file");
+    let list: Value = serde_json::from_str(&list).expect("JSON");
+    let printed: Value = serde_json::from_str(&printed_addresses("json")).expect("JSON");
+    assert_eq!(list, printed[1]);
+    assert_eq!(export(one("heating-valve-1", "csv")), None);
 }
 
 /// `one-room` with a closed refrigerant circuit in a box, whose compressor a hand has set
@@ -635,6 +695,118 @@ fn a_change_of_the_building_reaches_the_client() {
     assert_eq!(state["activity"], json!([undone]));
     let equipment = &state["model"]["equipment"];
     assert_eq!(equipment[0]["sizes"][fan]["value"], 286.0);
+}
+
+/// The real building, so that the commands reach its equipment.
+#[test]
+fn a_client_changes_the_building_and_undoes_it() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    let first = client.state();
+    assert_eq!(first["can_undo"], false);
+    let undo = || json!({ "type": "undo" });
+    client.assert_refused(undo(), "there is nothing to undo");
+
+    let quantity = |value: f64, unit: &str| json!({ "value": value, "unit": unit });
+    let heater = json!({
+        "id": "heater-1",
+        "name": "Heater",
+        "type": "electric-heater",
+        "room": "room-1",
+        "position": { "x_m": 6, "y_m": 1, "z_m": 0 },
+        "settings": { "setpoint": quantity(25.0, "°C") },
+    });
+    let duct = json!({
+        "id": "second-duct",
+        "medium": "air",
+        "from": { "id": "ahu-1", "port": "supply-air" },
+        "to": { "id": "room-1", "port": "air" },
+        "sizes": { "length": quantity(6.0, "m"), "diameter": quantity(250.0, "mm") },
+    });
+    let fans = ["ahu-1/supply-fan", "ahu-1/extract-fan"];
+    let sizes = json!({ "supply-fan-pressure": 400, "extract-fan-pressure": 344 });
+    // Each with how many entries it makes in the activity list.
+    let commands = [
+        (
+            json!({ "type": "set-hand-all", "points": fans, "value": 30 }),
+            2,
+        ),
+        (json!({ "type": "set-auto-all", "points": fans }), 2),
+        (
+            json!({ "type": "change-physically", "point": "shut-off-valve-1/open", "value": false }),
+            1,
+        ),
+        (
+            json!({ "type": "change-physically", "point": "outdoor/temperature", "value": 5 }),
+            1,
+        ),
+        (
+            json!({ "type": "resize", "equipment": "ahu-1", "sizes": sizes }),
+            2,
+        ),
+        (
+            json!({ "type": "change-setting", "equipment": "room-unit-1", "setting": "setpoint", "value": 19 }),
+            1,
+        ),
+        (
+            json!({ "type": "add", "equipment": heater, "connections": [] }),
+            1,
+        ),
+        (json!({ "type": "remove", "equipment": "heater-1" }), 1),
+        (json!({ "type": "connect", "connection": duct }), 1),
+        (
+            json!({ "type": "disconnect", "connection": "second-duct" }),
+            1,
+        ),
+    ];
+    let count = commands.len();
+    for (command, entries) in commands.clone() {
+        assert_eq!(client.command(command.clone()), Ok(()), "{command}");
+        let state = client.state_where(|state| state["activity"] != json!([]));
+        let activity = state["activity"].as_array().expect("a list");
+        assert_eq!(activity.len(), entries, "{command}");
+        assert_eq!(state["can_undo"], true);
+    }
+    // One undo takes back all that one command did.
+    for (nth, (command, entries)) in commands.into_iter().rev().enumerate() {
+        assert_eq!(client.command(undo()), Ok(()));
+        let state = client.state_where(|state| state["activity"] != json!([]));
+        let activity = state["activity"].as_array().expect("a list");
+        assert_eq!(activity.len(), entries, "{command}");
+        assert!(activity.iter().all(|it| it["undo"] == true), "{command}");
+        assert_eq!(state["can_undo"], nth + 1 < count);
+    }
+    let last = core.client().state();
+    for point in [
+        fans[0],
+        fans[1],
+        "shut-off-valve-1/open",
+        "outdoor/temperature",
+    ] {
+        assert_eq!(last["points"][point], first["points"][point], "{point}");
+    }
+    client.assert_refused(undo(), "there is nothing to undo");
+}
+
+#[test]
+fn several_actuators_go_in_hand_together_or_not_at_all() {
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    client.state();
+    let hand = |points: [&str; 2], value: f64| json!({ "type": "set-hand-all", "points": points, "value": value });
+    let fan = "ahu-1/supply-fan";
+    client.assert_refused(hand([fan, SETPOINT], 30.0), "is not an actuator");
+    client.assert_refused(
+        hand([fan, "ahu-1/extract-fan"], 130.0),
+        "is outside the range",
+    );
+    let auto = json!({ "type": "set-auto-all", "points": [fan, "ahu-1/no-such"] });
+    client.assert_refused(auto, "there is no such point");
+    let state = client.state();
+    assert_eq!(
+        (&state["points"], &state["activity"], &state["can_undo"]),
+        (&json!({}), &json!([]), &json!(false))
+    );
 }
 
 #[test]

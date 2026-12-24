@@ -3,6 +3,7 @@ import { outdoorTemperature, roomTemperature as temperatureIn } from '../../buil
 import type { Building } from '../../state/building'
 import { roomTemperature } from '../systems'
 import { headline } from './equipment'
+import { changeOfGroup, type OneChange } from './groups'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
 import { codeOf, formatValue, nameIn, words } from './words'
 
@@ -86,6 +87,13 @@ export interface Change {
   readonly change: string
 }
 
+/** The same, for a message about it. */
+export interface MadeChange extends Change {
+  readonly isUndo: boolean
+  /** As `change`, without that it was undone. */
+  readonly values: string
+}
+
 const HOW: Partial<Record<ActivityEntry['change'], string>> = {
   hand: 'in Hand',
   auto: 'back in Auto',
@@ -94,15 +102,35 @@ const HOW: Partial<Record<ActivityEntry['change'], string>> = {
 }
 
 /** The last changes, the newest first. */
-export function lastChanges({ activity, model }: Building, count: number): Change[] {
-  return activity
-    .slice(-count)
-    .reverse()
-    .map((entry) => {
-      const { time, who, undo } = entry
-      const { what, change } = inWords(entry)
-      return { time: time.slice(11, 16), who, what, change: undo ? `${change}, undo` : change }
+export const lastChanges = (building: Building, count: number): Change[] =>
+  changesFrom(building, 0, count).map(({ time, who, what, change }) => ({
+    time,
+    who,
+    what,
+    change,
+  }))
+
+/** The changes after the `first` entries of the activity list, the newest first. */
+export function changesFrom(building: Building, first: number, count = Infinity): MadeChange[] {
+  const { activity, model } = building
+  const changes: MadeChange[] = []
+  let last = activity.length - 1
+  while (last >= first && changes.length < count) {
+    const entry = activity[last]
+    if (!entry) break
+    const group = changeOfGroup(building, last)
+    last -= group?.count ?? 1
+    const { what, change: values } = group ? groupInWords(entry, group) : inWords(entry)
+    changes.push({
+      time: entry.time.slice(11, 16),
+      who: entry.who,
+      what,
+      change: entry.undo ? `${values}, undo` : values,
+      isUndo: entry.undo === true,
+      values,
     })
+  }
+  return changes
 
   function inWords(entry: ActivityEntry): Pick<Change, 'what' | 'change'> {
     switch (entry.change) {
@@ -117,6 +145,11 @@ export function lastChanges({ activity, model }: Building, count: number): Chang
         const id = entry.change === 'size' ? entry.size : entry.setting
         const found = model.equipment.find((it) => it.id === entry.equipment)
         const unit = (found?.sizes?.[id] ?? found?.settings?.[id])?.unit
+        // A hand valve goes by its own name.
+        if (id === 'open' && found) {
+          const show = (value: Value) => formatValue(value, undefined, ['Shut', 'Open'])
+          return { what: found.name, change: `${show(entry.old)} → ${show(entry.new)}` }
+        }
         const show = (value: Value) =>
           typeof value === 'number'
             ? `${String(value)} ${unit ?? ''}`.trimEnd()
@@ -134,6 +167,20 @@ export function lastChanges({ activity, model }: Building, count: number): Chang
         return { what: nameOf(point.slice(0, point.indexOf('/')), nameIn(point)), change }
       }
     }
+  }
+}
+
+const PERCENT: Range = { unit: '%', min: 0, max: 100 }
+
+/** What one change did to several parts that belong together, such as both fans. */
+function groupInWords(
+  { change }: ActivityEntry,
+  { equipment, name, old, new: now }: OneChange,
+): Pick<Change, 'what' | 'change'> {
+  const values = `${formatValue(old, PERCENT)} → ${formatValue(now, PERCENT)}`
+  return {
+    what: `${codeOf(equipment)} ${name.toLowerCase()}`,
+    change: [values, HOW[change]].filter(Boolean).join(', '),
   }
 }
 

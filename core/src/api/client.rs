@@ -18,22 +18,34 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
-    ClientMessage, ClockMode, Command, Flow, Model, PointInfo, Program, RefrigerantCircuit,
-    ServerMessage, State,
+    ClientMessage, ClockMode, Command, FileFormat, Flow, Model, PointInfo, Program,
+    RefrigerantCircuit, ServerMessage, State,
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
+use crate::model::commands::Edit;
 use crate::model::{Building, Id};
 use crate::physics::network::BranchId;
 use crate::points::{Activity, PointId, Sender, Values};
+use crate::protocols::{AddressList, write_csv, write_json};
 use crate::simulation::{self, Request, Simulation};
 
 /// The time between two states: 20 a second.
 const STATE_INTERVAL: Duration = Duration::from_millis(50);
 
+/// What came of a command that was not refused.
+enum Answer {
+    Done,
+    File(String),
+}
+
 /// Serves a client until it leaves or the clock ends.
-pub async fn serve(mut socket: Socket, control: Control<Request>) -> Result<(), Error> {
-    let mut follower = Follower::new(control.clone());
+pub async fn serve(
+    mut socket: Socket,
+    control: Control<Request>,
+    network: Arc<[AddressList]>,
+) -> Result<(), Error> {
+    let mut follower = Follower::new(control.clone(), Arc::clone(&network));
     // Before the loop, so that the model comes before the answer to any command.
     let Some(news) = follower.news().await else {
         return Ok(());
@@ -65,11 +77,12 @@ pub async fn serve(mut socket: Socket, control: Control<Request>) -> Result<(), 
                     return close(&mut socket, "send JSON with an id and a command").await;
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
-                    Ok(message) => carry_out(message.command, &control).await,
+                    Ok(message) => carry_out(message.command, &control, &network).await,
                     Err(error) => Err(error.to_string()),
                 };
                 let answer = match done {
-                    Ok(()) => ServerMessage::Accepted { id },
+                    Ok(Answer::Done) => ServerMessage::Accepted { id },
+                    Ok(Answer::File(text)) => ServerMessage::AddressFile { id, text },
                     Err(reason) => ServerMessage::Refused { id, reason },
                 };
                 send(&mut socket, &answer).await?;
@@ -86,11 +99,15 @@ async fn send_all(socket: &mut Socket, messages: &[ServerMessage]) -> Result<(),
 }
 
 /// Waits until the command is applied. The error says why it was refused.
-async fn carry_out(command: Command, control: &Control<Request>) -> Result<(), String> {
+async fn carry_out(
+    command: Command,
+    control: &Control<Request>,
+    network: &[AddressList],
+) -> Result<Answer, String> {
     let command = match command {
         Command::SetMode { mode } => {
             control.set_mode(mode.try_into()?);
-            return Ok(());
+            return Ok(Answer::Done);
         }
         Command::Write { point, value } => simulation::Command::Write {
             who: Sender::You,
@@ -99,11 +116,48 @@ async fn carry_out(command: Command, control: &Control<Request>) -> Result<(), S
         },
         Command::SetHand { point, value } => simulation::Command::SetHand { point, value },
         Command::SetAuto { point } => simulation::Command::SetAuto { point },
+        Command::SetHandAll { points, value } => simulation::Command::SetHandAll { points, value },
+        Command::SetAutoAll { points } => simulation::Command::SetAutoAll { points },
+        Command::ChangePhysically { point, value } => {
+            simulation::Command::ChangePhysically { point, value }
+        }
+        Command::Resize { equipment, sizes } => {
+            simulation::Command::Edit(Edit::Resize { equipment, sizes })
+        }
+        Command::ChangeSetting {
+            equipment,
+            setting,
+            value,
+        } => simulation::Command::Edit(Edit::ChangeSetting {
+            equipment,
+            setting,
+            value,
+        }),
+        Command::Add {
+            equipment,
+            connections,
+        } => simulation::Command::Edit(Edit::Add {
+            equipment: *equipment,
+            connections,
+        }),
+        Command::Remove { equipment } => simulation::Command::Edit(Edit::Remove { equipment }),
+        Command::Connect { connection } => simulation::Command::Edit(Edit::Connect {
+            connection: *connection,
+        }),
+        Command::Disconnect { connection } => {
+            simulation::Command::Edit(Edit::Disconnect { connection })
+        }
+        Command::Undo => simulation::Command::Undo,
         Command::StartProgram { equipment } => {
-            return order(equipment, ProgramOrder::Start, control).await;
+            order(equipment, ProgramOrder::Start, control).await?;
+            return Ok(Answer::Done);
         }
         Command::StopProgram { equipment } => {
-            return order(equipment, ProgramOrder::Stop, control).await;
+            order(equipment, ProgramOrder::Stop, control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::ExportAddresses { device, format } => {
+            return address_file(network, device.as_ref(), format).map(Answer::File);
         }
     };
     let (answer, answered) = oneshot::channel();
@@ -111,7 +165,33 @@ async fn carry_out(command: Command, control: &Control<Request>) -> Result<(), S
     let answer = Box::new(|outcome| drop(answer.send(outcome)));
     control.send(Request::Change(command, answer));
     let outcome = answered.await.map_err(|_| "the clock has ended")?;
-    outcome.map_err(|refused| refused.to_string())
+    outcome.map_err(|refused| refused.to_string())?;
+    Ok(Answer::Done)
+}
+
+/// What `bsim-core addresses` writes for `device`, or for all of them.
+fn address_file(
+    network: &[AddressList],
+    device: Option<&Id>,
+    format: FileFormat,
+) -> Result<String, String> {
+    let mut file = Vec::new();
+    let written = match device {
+        None => match format {
+            FileFormat::Csv => write_csv(network, &mut file),
+            FileFormat::Json => write_json(network, &mut file),
+        },
+        Some(device) => {
+            let list = network.iter().find(|it| it.device == *device);
+            let list = list.ok_or_else(|| format!("{device} is not on the network"))?;
+            match format {
+                FileFormat::Csv => write_csv([list], &mut file),
+                FileFormat::Json => write_json(list, &mut file),
+            }
+        }
+    };
+    written.map_err(|error| error.to_string())?;
+    String::from_utf8(file).map_err(|error| error.to_string())
 }
 
 /// Waits until the program has been started or stopped.
@@ -132,6 +212,7 @@ async fn order(
 /// Knows what the client was told, and finds out what is new.
 struct Follower {
     control: Control<Request>,
+    network: Arc<[AddressList]>,
     told: Option<Told>,
 }
 
@@ -160,14 +241,18 @@ struct Picture {
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<(Id, link::Status)>,
+    can_undo: bool,
+    /// The devices that do not answer.
+    silent: Vec<Id>,
     /// What is new in the list.
     activity: Vec<Activity>,
 }
 
 impl Follower {
-    fn new(control: Control<Request>) -> Self {
+    fn new(control: Control<Request>, network: Arc<[AddressList]>) -> Self {
         Self {
             control,
+            network,
             told: None,
         }
     }
@@ -181,7 +266,7 @@ impl Follower {
         let mut changes = None;
 
         if let Some(points) = picture.points {
-            let model = Model::new(&picture.building, points);
+            let model = Model::new(&picture.building, points, self.network.to_vec());
             match &mut self.told {
                 None => {
                     messages.push(ServerMessage::Model(Box::new(model.clone())));
@@ -239,7 +324,9 @@ impl Follower {
             mode: ClockMode::from(status.mode),
             true_speed: status.true_speed,
             held_by: status.held_by,
+            can_undo: picture.can_undo,
             programs,
+            silent: picture.silent,
             model: changes,
             points,
             flows: (!flows.is_empty()).then_some(flows),
@@ -289,6 +376,8 @@ impl Picture {
         let air = air.map(|(id, passing)| (id.clone(), Flow::of_air(passing)));
         let water = simulation.water_passing();
         let water = water.map(|(id, passing)| (id.clone(), Flow::of_water(passing)));
+        let devices = simulation.building().equipment().iter().map(|it| &it.id);
+        let silent = devices.filter(|id| simulation.is_silent(id));
         Self {
             now,
             building: Arc::clone(simulation.building()),
@@ -301,6 +390,8 @@ impl Picture {
                 .map(RefrigerantCircuit::new)
                 .collect(),
             programs: programs.collect(),
+            can_undo: simulation.can_undo(),
+            silent: silent.cloned().collect(),
             activity: points.activity()[activity..].to_vec(),
         }
     }

@@ -4,6 +4,9 @@
 /** The client offers this subprotocol, and the key as a second one. */
 export const SUBPROTOCOL = 'building-simulator'
 
+/** What the network may do with a point. */
+export type Access = 'read' | 'read-write'
+
 /** One accepted change of a point or of the building. */
 export type ActivityEntry = {
   /** The simulated date and time. */
@@ -18,6 +21,17 @@ export type ActivityEntry = {
   old: Value
   new: Value
 } | BuildingChange)
+
+/** What someone needs to connect a program to a device. */
+export type AddressList = {
+  device: Id
+  name: string
+  /** For example `modbus-tcp`. */
+  protocol: string
+  host: string
+  port: number
+  points: PointAddress[]
+}
 
 /** What a change of the building did, for the activity list. */
 export type BuildingChange =
@@ -131,6 +145,74 @@ export type Command =
     point: PointId
   }
   /**
+   * Puts several actuators in Hand at the same value, for example both fans of a
+   * unit: all of them, or none when one is refused. It is undone as one change.
+   */
+  | {
+    type: 'set-hand-all'
+    points: PointId[]
+    value: Value
+  }
+  /** Puts several actuators back in Auto, in the same way. */
+  | {
+    type: 'set-auto-all'
+    points: PointId[]
+  }
+  /**
+   * Changes something that only a hand can, for example a hand valve or the outdoor
+   * temperature. The network can neither do this nor undo it.
+   */
+  | {
+    type: 'change-physically'
+    point: PointId
+    value: Value
+  }
+  /**
+   * Gives equipment other sizes, for example a larger fan. Sizes that are not here
+   * stay as they are.
+   */
+  | {
+    type: 'resize'
+    equipment: Id
+    sizes: Record<string, Value>
+  }
+  /** Changes a setting. A setpoint that starts at it gets the same value. */
+  | {
+    type: 'change-setting'
+    equipment: Id
+    setting: Id
+    value: Value
+  }
+  /**
+   * Takes equipment from the library, with the connections that it needs. It gets
+   * the defaults of its type for the sizes and settings that it lacks.
+   */
+  | {
+    type: 'add'
+    equipment: Equipment
+    connections: Connection[]
+  }
+  /** Takes equipment away, together with its connections. */
+  | {
+    type: 'remove'
+    equipment: Id
+  }
+  | {
+    type: 'connect'
+    connection: Connection
+  }
+  | {
+    type: 'disconnect'
+    connection: Id
+  }
+  /**
+   * Takes back your last change that is not taken back yet. It is refused when there
+   * is none, which `can_undo` in the state says.
+   */
+  | {
+    type: 'undo'
+  }
+  /**
    * Starts the program of a piece of equipment, and ends it first if it still runs.
    * It is refused when no person has allowed that program. The local API cannot
    * allow one: that is asked outside it.
@@ -146,6 +228,16 @@ export type Command =
   | {
     type: 'stop-program'
     equipment: Id
+  }
+  /**
+   * Asks for the address list as a file, the same as `bsim-core addresses` writes.
+   * The answer is an `address-file`.
+   */
+  | {
+    type: 'export-addresses'
+    /** Only this device. Without it, all of them. */
+    device?: Id
+    format: FileFormat
   }
 
 /**
@@ -218,6 +310,9 @@ export type Faces =
   | {
     room: Id
   }
+
+/** What kind of file. */
+export type FileFormat = 'csv' | 'json'
 
 /**
  * The air or the water that passes a duct, a pipe or a part, for the 3D view. It is
@@ -300,11 +395,13 @@ export type Model = {
   equipment: Equipment[]
   connections: Connection[]
   points: PointInfo[]
+  /** Where each device is on the network. It never changes in a run. */
+  network: AddressList[]
 }
 
 /**
  * The parts of the model that changed. Each one replaces the same part of the
- * model that was sent before. Name, description and start never change in a run.
+ * model that was sent before. Name, description, start and network never change in a run.
  */
 export type ModelChanges = {
   settings?: Record<string, Quantity>
@@ -327,6 +424,32 @@ export type Pane = {
   emissivity_inside: number
   /** Where the values come from. */
   source?: string
+}
+
+/**
+ * Where a point is, and how to understand what is read there. So far this has
+ * what Modbus needs.
+ */
+export type PointAddress = {
+  point: Id
+  access: Access
+  table: Table
+  /** The number that people and most programs use, from 30001 or 40001. */
+  register: number
+  /** The number that is sent, from 0 in each table. */
+  address: number
+  /** How the 16 bits are to be read. */
+  data_type: string
+  /** `number` or `switch`. A switch is 0 for off and 1 for on. */
+  kind: string
+  /** The value is what the register holds times this. */
+  scale: number
+  /** A switch has none. */
+  unit: string | null
+  /** The smallest value, in `unit`. */
+  min: number
+  /** The largest value, in `unit`. */
+  max: number
 }
 
 /** Which point of which device, for example "ahu-1/heating-valve". */
@@ -541,6 +664,12 @@ export type ServerMessage =
     id: number
     reason: string
   }
+  /** The file that the command with this id asked for. */
+  | {
+    type: 'address-file'
+    id: number
+    text: string
+  }
 
 /** A wall, floor or ceiling as seen from its room. */
 export type Side = {
@@ -586,11 +715,18 @@ export type State = {
   true_speed: number | null
   /** Who the clock is waiting for. */
   held_by: string[]
+  /** Whether there is a change of yours that can be undone. */
+  can_undo: boolean
   /**
    * Your own programs that are the controllers of equipment, in the order of the
    * ids of the equipment.
    */
   programs: Program[]
+  /**
+   * The devices that do not answer on the network now, because the program that is
+   * their controller does not work.
+   */
+  silent: Id[]
   model?: ModelChanges
   /**
    * The points with a value that changed, each with all its values. The first
@@ -617,6 +753,13 @@ export type State = {
    */
   activity: ActivityEntry[]
 }
+
+/** A table of Modbus registers. Each has addresses of its own. */
+export type Table =
+  /** Input registers, which can only be read. */
+  | 'input'
+  /** Holding registers, which can be read and written. */
+  | 'holding'
 
 /** How a program and the building go together in time. */
 export type Timing =

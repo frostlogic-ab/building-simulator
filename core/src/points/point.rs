@@ -239,7 +239,8 @@ impl Point {
         }
     }
 
-    fn check(&self, value: Value) -> Result<(), Refused> {
+    /// Whether it is a value that the point can have.
+    pub fn check(&self, value: Value) -> Result<(), Refused> {
         let problem = self.spec.value.kind.problem_with(value);
         problem.map_or(Ok(()), |text| Err(Refused::BadValue(text)))
     }

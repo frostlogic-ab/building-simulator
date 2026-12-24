@@ -24,6 +24,7 @@ use crate::physics::media::{AIR_DENSITY, WATER_DENSITY};
 use crate::physics::network::Passing;
 use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
 use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
+use crate::protocols::AddressList;
 
 /// What a client sends: one command.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
@@ -38,21 +39,98 @@ pub struct ClientMessage {
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Command {
     /// Sets how the clock moves.
-    SetMode { mode: ClockMode },
+    SetMode {
+        mode: ClockMode,
+    },
     /// Writes to a point as anyone on the network can. An actuator in Hand
     /// remembers the value, and follows it when it is back in Auto.
-    Write { point: PointId, value: Value },
+    Write {
+        point: PointId,
+        value: Value,
+    },
     /// Puts an actuator in Hand. It stays at the value until it is back in Auto.
-    SetHand { point: PointId, value: Value },
+    SetHand {
+        point: PointId,
+        value: Value,
+    },
     /// Puts an actuator back in Auto.
-    SetAuto { point: PointId },
+    SetAuto {
+        point: PointId,
+    },
+    /// Puts several actuators in Hand at the same value, for example both fans of a
+    /// unit: all of them, or none when one is refused. It is undone as one change.
+    SetHandAll {
+        points: Vec<PointId>,
+        value: Value,
+    },
+    /// Puts several actuators back in Auto, in the same way.
+    SetAutoAll {
+        points: Vec<PointId>,
+    },
+    /// Changes something that only a hand can, for example a hand valve or the outdoor
+    /// temperature. The network can neither do this nor undo it.
+    ChangePhysically {
+        point: PointId,
+        value: Value,
+    },
+    /// Gives equipment other sizes, for example a larger fan. Sizes that are not here
+    /// stay as they are.
+    Resize {
+        equipment: Id,
+        sizes: BTreeMap<Id, Value>,
+    },
+    /// Changes a setting. A setpoint that starts at it gets the same value.
+    ChangeSetting {
+        equipment: Id,
+        setting: Id,
+        value: Value,
+    },
+    /// Takes equipment from the library, with the connections that it needs. It gets
+    /// the defaults of its type for the sizes and settings that it lacks.
+    Add {
+        equipment: Box<Equipment>,
+        connections: Vec<Connection>,
+    },
+    /// Takes equipment away, together with its connections.
+    Remove {
+        equipment: Id,
+    },
+    Connect {
+        connection: Box<Connection>,
+    },
+    Disconnect {
+        connection: Id,
+    },
+    /// Takes back your last change that is not taken back yet. It is refused when there
+    /// is none, which `can_undo` in the state says.
+    Undo,
     /// Starts the program of a piece of equipment, and ends it first if it still runs.
     /// It is refused when no person has allowed that program. The local API cannot
     /// allow one: that is asked outside it.
-    StartProgram { equipment: Id },
+    StartProgram {
+        equipment: Id,
+    },
     /// Ends the program of a piece of equipment, or answers the question about it with
     /// no.
-    StopProgram { equipment: Id },
+    StopProgram {
+        equipment: Id,
+    },
+    /// Asks for the address list as a file, the same as `bsim-core addresses` writes.
+    /// The answer is an `address-file`.
+    ExportAddresses {
+        /// Only this device. Without it, all of them.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        device: Option<Id>,
+        format: FileFormat,
+    },
+}
+
+/// What kind of file.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum FileFormat {
+    Csv,
+    Json,
 }
 
 /// How the clock moves.
@@ -86,6 +164,8 @@ pub enum ServerMessage {
     Accepted { id: u32 },
     /// The command with this id was refused, and changed nothing.
     Refused { id: u32, reason: String },
+    /// The file that the command with this id asked for.
+    AddressFile { id: u32, text: String },
 }
 
 /// The building, and the points of its devices.
@@ -103,10 +183,12 @@ pub struct Model {
     pub equipment: Vec<Equipment>,
     pub connections: Vec<Connection>,
     pub points: Vec<PointInfo>,
+    /// Where each device is on the network. It never changes in a run.
+    pub network: Vec<AddressList>,
 }
 
 /// The parts of the model that changed. Each one replaces the same part of the
-/// model that was sent before. Name, description and start never change in a run.
+/// model that was sent before. Name, description, start and network never change in a run.
 #[derive(Clone, Debug, Default, JsonSchema, PartialEq, Serialize)]
 pub struct ModelChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -175,9 +257,14 @@ pub struct State {
     pub true_speed: Option<f64>,
     /// Who the clock is waiting for.
     pub held_by: Vec<String>,
+    /// Whether there is a change of yours that can be undone.
+    pub can_undo: bool,
     /// Your own programs that are the controllers of equipment, in the order of the
     /// ids of the equipment.
     pub programs: Vec<Program>,
+    /// The devices that do not answer on the network now, because the program that is
+    /// their controller does not work.
+    pub silent: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelChanges>,
     /// The points with a value that changed, each with all its values. The first
@@ -397,7 +484,7 @@ fn is_false(it: &bool) -> bool {
 }
 
 impl Model {
-    pub fn new(building: &Building, points: Vec<PointInfo>) -> Self {
+    pub fn new(building: &Building, points: Vec<PointInfo>, network: Vec<AddressList>) -> Self {
         Self {
             name: building.name().to_owned(),
             description: building.description().map(str::to_owned),
@@ -409,6 +496,7 @@ impl Model {
             equipment: building.equipment().to_vec(),
             connections: building.connections().to_vec(),
             points,
+            network,
         }
     }
 
@@ -593,7 +681,7 @@ mod tests {
     fn only_the_parts_of_the_model_that_changed_are_sent() {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/one-room");
         let building = file::load(&folder, &library()).expect("one-room should be valid");
-        let old = Model::new(&building, Vec::new());
+        let old = Model::new(&building, Vec::new(), Vec::new());
         assert_eq!(old.changes_since(&old), ModelChanges::default());
 
         let mut new = old.clone();
