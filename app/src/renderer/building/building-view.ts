@@ -1,0 +1,202 @@
+import { Box3, Group, type Object3D, Vector3 } from 'three/webgpu'
+import type { Look } from '../scene/fade'
+import type { Point } from '../scene/geometry'
+import { type Materials, setLight, snowCover } from '../scene/materials'
+import { Snowfall } from '../scene/snowfall'
+import type { Stage } from '../scene/stage'
+import { sunOverStockholm } from '../scene/sun'
+import type { Building } from '../state/building'
+import { isInUse, outdoorTemperature, snowInAir, snowOnGround } from './conditions'
+import { createOffice, type Office } from './office'
+import { type Block, blockOnStage, type Plan, planOf, toStage, VIEW_SIDES } from './plan'
+import { RoomLabels } from './room-labels'
+import { createShell, type Shell } from './shell'
+import { createSurroundings, type Surroundings } from './surroundings'
+
+/** How the walls look: those on the open side, and all others with the roof. */
+export interface Walls {
+  front: Look
+  shell: Look
+}
+
+/** Everything that is drawn of one building. */
+export interface BuildingModel {
+  object: Group
+  shell: Shell
+  offices: Office[]
+  surroundings: Surroundings
+}
+
+/** From where the building is seen first: a little from the left and from above. */
+const HOME: Point = [-0.3, 0.2, 1]
+
+/** What is left of the light in the room when the lamps are off. From the 3D design. */
+const LAMPS_OFF = 0.07
+
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
+
+const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
+
+const groupsOf = (parts: Shell | Office | Surroundings): Group[] => Object.values(parts) as Group[]
+
+/** Builds the whole picture of a building from its plan. */
+export function createBuildingModel(plan: Plan, materials: Materials): BuildingModel {
+  const shell = createShell(plan, materials)
+  const offices = plan.rooms.map((room) => createOffice(room, materials))
+  const floor = Math.min(...plan.rooms.map(({ inside }) => inside.from[1]))
+  const surroundings = createSurroundings(plan.outline, floor, materials)
+  const object = new Group()
+  object.rotation.y = (plan.turns * Math.PI) / 2
+  object.add(...groupsOf(shell), ...groupsOf(surroundings))
+  for (const office of offices) object.add(...groupsOf(office))
+  return { object, shell, offices, surroundings }
+}
+
+/** Keeps the building on the stage as it is in the newest state of the core. */
+export class BuildingView {
+  readonly labels = new RoomLabels()
+  private shown: { key: string; model: BuildingModel; snowfall: Snowfall } | null = null
+  private walls: Walls = { front: 'glass', shell: 'solid' }
+  private inUse = false
+  /** How strongly the lamps shine. It follows `inUse` within a moment. */
+  private lamps = 0
+  private snow = 1
+  private outdoors = 0
+  private daylight = 1
+
+  constructor(
+    private readonly stage: Stage,
+    private readonly materials: Materials,
+  ) {
+    stage.onFrame((seconds) => {
+      this.tick(seconds)
+    })
+  }
+
+  /** Takes in the newest state. The building is only built again when its shape has changed. */
+  update(building: Building): void {
+    const { time } = building
+    this.stage.setTime(time)
+    this.daylight = clamp01((sunOverStockholm(time).altitude + 8) / 14)
+    this.outdoors = outdoorTemperature(building) ?? this.outdoors
+
+    const plan = planOf(building.model)
+    const key = JSON.stringify(plan)
+    const isNew = key !== this.shown?.key
+    if (isNew) this.build(plan, key)
+    const inUse = isInUse(time)
+    if (isNew || inUse !== this.inUse) this.setInUse(inUse, isNew)
+    this.labels.update(building)
+  }
+
+  setWalls(walls: Walls): void {
+    this.walls = walls
+    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
+  private build(plan: Plan, key: string): void {
+    const { stage } = this
+    const isFirst = this.shown === null
+    this.shown?.snowfall.dispose()
+    const model = createBuildingModel(plan, this.materials)
+    const bounds = boxOf(plan.outline)
+    const dry = plan.rooms.map(({ inside }) => boxOf(inside).expandByScalar(0.4))
+    if (plan.plant) {
+      const plant = boxOf(plan.plant).expandByScalar(0.4)
+      dry.push(plant)
+      bounds.union(plant)
+    }
+    const middle = bounds.getCenter(new Vector3()).setY(plan.outline.from[1])
+    // Nothing falls below the ground in front of where it is cut.
+    const below = new Vector3(1000, 1000, 1000)
+    dry.push(
+      new Box3(middle.clone().sub(below), middle.clone().add(below).setY(plan.outline.from[1])),
+    )
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const snowfall = new Snowfall(middle, dry, () => motion.matches)
+    model.object.add(snowfall.object)
+
+    this.shown = { key, model, snowfall }
+    this.snow = snowOnGround(this.outdoors)
+    this.setSnow()
+    const onStage = (block: Block) => boxOf(blockOnStage(block, plan.turns))
+    const seen = onStage({ from: bounds.min.toArray(), to: bounds.max.toArray() })
+    // The light inside is that of one room, so the largest one gets it.
+    const size = ({ inside: { from, to } }: Plan['rooms'][number]) =>
+      (to[0] - from[0]) * (to[2] - from[2])
+    const main = plan.rooms.toSorted((a, b) => size(b) - size(a))[0]
+    stage.show({
+      object: model.object,
+      bounds: seen,
+      front: toStage([0, 0, 1], plan.turns),
+      ...(main && { room: { inside: onStage(main.inside), windows: windowsOf(main, plan.turns) } }),
+    })
+    this.fade(stage.fades.set.bind(stage.fades))
+    this.labels.show(plan)
+    if (isFirst) stage.rig.flyTo(seen, toStage(HOME, plan.turns), 0)
+  }
+
+  private fade(how: (group: Object3D, look: Look) => void): void {
+    if (!this.shown) return
+    const { front, ...others } = this.shown.model.shell
+    how(front, this.walls.front)
+    for (const group of Object.values(others)) how(group, this.walls.shell)
+  }
+
+  private setInUse(inUse: boolean, atOnce: boolean): void {
+    this.inUse = inUse
+    for (const { people } of this.shown?.model.offices ?? []) people.visible = inUse
+    if (atOnce) this.setLamps(inUse ? 1 : 0)
+    this.stage.refreshLight()
+  }
+
+  private setLamps(level: number): void {
+    this.lamps = level
+    for (const { lights } of this.shown?.model.offices ?? []) setLight(lights, level)
+    this.stage.setLamps(LAMPS_OFF + (1 - LAMPS_OFF) * level)
+  }
+
+  private setSnow(): void {
+    if (!this.shown) return
+    snowCover.value = this.snow
+    const { shell, surroundings } = this.shown.model
+    shell.roofSnow.visible = surroundings.treeSnow.visible = this.snow > 0.5
+  }
+
+  private tick(seconds: number): void {
+    if (!this.shown) return
+    const lamps = this.inUse ? 1 : 0
+    if (this.lamps !== lamps) {
+      const next = this.lamps + (lamps - this.lamps) * (1 - Math.exp(-seconds * 9))
+      const isThere = Math.abs(lamps - next) < 0.01
+      this.setLamps(isThere ? lamps : next)
+      if (isThere) this.stage.refreshLight()
+    }
+    const snow = snowOnGround(this.outdoors)
+    if (this.snow !== snow) {
+      const next = this.snow + (snow - this.snow) * (1 - Math.exp(-seconds * 5))
+      this.snow = Math.abs(snow - next) < 0.01 ? snow : next
+      this.setSnow()
+      if (this.snow === snow) this.stage.refreshLight()
+    }
+    this.shown.snowfall.update(seconds, snowInAir(this.outdoors), this.daylight)
+    this.labels.follow(this.stage.rig.camera)
+  }
+}
+
+/** How the window area of a room is shared between the south, east, north and west side. */
+function windowsOf(
+  { walls }: Plan['rooms'][number],
+  turns: number,
+): [number, number, number, number] {
+  const shares: [number, number, number, number] = [0, 0, 0, 0]
+  VIEW_SIDES.forEach((side, i) => {
+    const area = (walls[side]?.openings ?? []).reduce(
+      (sum, { from, to, sill, head }) => sum + (to - from) * (head - sill),
+      0,
+    )
+    shares[(i + turns) % 4] = area
+  })
+  const total = shares.reduce((sum, area) => sum + area, 0)
+  return total === 0 ? shares : (shares.map((area) => area / total) as typeof shares)
+}

@@ -47,4 +47,4 @@ restart.addEventListener('click', () => {
 
 void connect(store, window.buildingSimulator.startCore)
 
-void showStage(document.body)
+void showStage(document.body, store)

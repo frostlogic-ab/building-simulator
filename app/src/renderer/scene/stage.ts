@@ -1,7 +1,8 @@
 import { type Box3, Fog, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
 import { CameraRig } from './camera'
-import { Daylight } from './daylight'
+import { Daylight, type Room } from './daylight'
 import { Fades } from './fade'
+import type { Point } from './geometry'
 import { createPicture } from './picture'
 import { Resolution } from './resolution'
 import { sunOverStockholm } from './sun'
@@ -12,7 +13,9 @@ export interface Content {
   /** The part that matters: shadows are sharp in it, and the first view shows all of it. */
   bounds: Box3
   /** The inside of the room. What is in it gets the light of the room, not that of the sky. */
-  room?: Box3
+  room?: Room
+  /** Towards the viewer, level with the ground. The moon shines from there. */
+  front?: Point
 }
 
 export interface StageOptions {
@@ -98,13 +101,18 @@ export class Stage {
     this.content = content
     this.scene.add(content.object)
     this.fades.prepare(content.object)
-    this.daylight.fit(content.bounds, content.room)
+    this.daylight.fit(content.bounds, content.room, content.front)
     this.makeShaders()
   }
 
   /** Sets the sun for a local standard time without a time zone, as the core sends it. */
   setTime(time: string): void {
     this.sun = sunOverStockholm(time)
+  }
+
+  /** Sets how strongly the lamps light the room, from 0 to 1. */
+  setLamps(level: number): void {
+    this.daylight.setLamps(level)
   }
 
   /** Call this when something that throws a shadow or gives light has moved or changed. */
