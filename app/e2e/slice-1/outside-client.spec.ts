@@ -20,6 +20,17 @@ const PORT = 10_000 + Math.floor(Math.random() * 10_000)
 /** Where the pictures for docs/slice-1.md go, if anyone wants them. */
 const pictures = process.env['BSIM_PICTURES']
 
+/** The table "Points on the network" in spec section 12. Later slices may add more. */
+const POINTS = {
+  'ahu-1': [
+    ...['outdoor-air', 'after-wheel', 'supply-air', 'extract-air', 'coil-return-water'],
+    ...['air-flow', 'supply-fan', 'extract-fan', 'heating-valve', 'dampers'],
+    ...['filter-pressure-drop', 'running', 'frost-alarm', 'low-air-flow-alarm', 'filter-alarm'],
+    ...['auto', 'supply-air-setpoint', 'fan-speed-setpoint', 'alarm-acknowledge'],
+  ],
+  'room-unit-1': ['room-temperature', 'setpoint'],
+}
+
 let app: ElectronApplication
 let page: Page
 let folder: string
@@ -67,8 +78,8 @@ test('shows what an unrelated Modbus program writes in 3D, in the panel and in t
   // It reads both devices, and gets what the panel shows.
   const unit = await client.read('ahu-1')
   const room = await client.read('room-unit-1')
-  expect(Object.keys(unit)).toHaveLength(19)
-  expect(Object.keys(room)).toHaveLength(3)
+  expect(Object.keys(unit)).toEqual(expect.arrayContaining(POINTS['ahu-1']))
+  expect(Object.keys(room)).toEqual(expect.arrayContaining(POINTS['room-unit-1']))
   await lookAt('Room unit')
   const measured = page.locator('#sensor-labels li').first().locator('b')
   await expect(measured).toHaveText(`${room['room-temperature']?.toFixed(1) ?? ''} °C`)

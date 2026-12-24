@@ -1,9 +1,10 @@
 // Runs tests that exist elsewhere in the repository, and gives what they have measured.
 
 import { spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
-import { root } from './building.mts'
+import { root, temporaryFolder } from './building.mts'
 
 /** scripts/slice-1.mjs reads this from the diagnostics of a test, for its table. */
 export function report(t: TestContext, test: string, ...measured: string[]): void {
@@ -18,7 +19,11 @@ interface Result {
   output: string
 }
 
-export function run(command: string, cwd = root, env: Record<string, string> = {}): Promise<Result> {
+export function run(
+  command: string,
+  cwd = root,
+  env: Record<string, string> = {},
+): Promise<Result> {
   return new Promise((resolve, reject) => {
     // npx is a .cmd file on Windows, which only starts through a shell.
     const child = spawn(command, { cwd, env: { ...process.env, ...env }, shell: true })
@@ -75,18 +80,18 @@ export async function appTest(
   title: string,
   config = 'playwright.config.ts',
 ): Promise<void> {
-  const { code, stdout, output } = await run(
-    `npx playwright test ${file} --config ${config} --grep "${title}" --reporter json`,
+  const results = join(temporaryFolder(), 'results.json')
+  const { code, output } = await run(
+    `npx playwright test ${file} --config ${config} --grep "${title}" --reporter list,json`,
     join(root, 'app'),
+    { PLAYWRIGHT_JSON_OUTPUT_FILE: results },
   )
-  const start = stdout.indexOf('{')
-  if (start < 0) throw new Error(output)
-  const specs = ({ suites = [], specs = [] }: Suite): NonNullable<Suite['specs']> => [
+  if (!existsSync(results)) throw new Error(output)
+  const specsIn = ({ suites = [], specs = [] }: Suite): NonNullable<Suite['specs']> => [
     ...specs,
     ...suites.flatMap(specsIn),
   ]
-  const specsIn = (suite: Suite) => specs(suite)
-  const [spec, ...others] = specs(JSON.parse(stdout.slice(start)) as Suite)
+  const [spec, ...others] = specsIn(JSON.parse(readFileSync(results, 'utf8')) as Suite)
   const annotations = spec?.tests.flatMap((it) => it.annotations) ?? []
   const measured = annotations.filter(({ type }) => type === 'measured')
   const isSkipped = spec?.tests.some(({ status }) => status === 'skipped')

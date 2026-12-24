@@ -10,12 +10,7 @@ const ROOM = 'room-unit-1/room-temperature'
 // where whole days are tested.
 test('3. The BMS holds the room at 21 ± 0.5 °C in working hours, at 1×', async (t) => {
   await Promise.all([
-    cargoTest(
-      t,
-      'bsim-bms',
-      'with_core',
-      'ten_minutes_at_1x_give_the_same_setpoints_as_at_600x',
-    ),
+    cargoTest(t, 'bsim-bms', 'with_core', 'ten_minutes_at_1x_give_the_same_setpoints_as_at_600x'),
     tenMinutesAtWork().then((measured) => {
       report(t, 'tests/slice-1/03-room-at-1x.test.mts', measured)
     }),

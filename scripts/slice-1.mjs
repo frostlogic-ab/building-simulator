@@ -33,9 +33,9 @@ const files = readdirSync(folder)
   .filter((file) => file.endsWith('.test.mts'))
   .filter((file) => wanted.length === 0 || wanted.includes(pointOf(file)))
   .sort()
-const missing = (wanted.length > 0 ? wanted : Array.from({ length: POINTS }, (_, i) => i + 1)).filter(
-  (point) => !files.some((file) => pointOf(file) === point),
-)
+const missing = (
+  wanted.length > 0 ? wanted : Array.from({ length: POINTS }, (_, i) => i + 1)
+).filter((point) => !files.some((file) => pointOf(file) === point))
 if (missing.length > 0) {
   console.error(`There is no test for point ${missing.join(', ')}.`)
   process.exit(1)
@@ -100,7 +100,8 @@ const table = [
   '|---|---|---|---|',
   ...rows.map((row) => {
     const measured = row.measured.map(cell).join('<br>') || '–'
-    const tests = row.tests.map((it) => `\`${cell(it)}\``).join('<br>') || `\`tests/slice-1/${row.file}\``
+    const tests =
+      row.tests.map((it) => `\`${cell(it)}\``).join('<br>') || `\`tests/slice-1/${row.file}\``
     return `| ${cell(row.title ?? row.file)} | ${measured} | ${tests} | ${isGood(row) ? 'Pass' : '**Fail**'} |`
   }),
 ].join('\n')

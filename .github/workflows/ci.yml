@@ -74,3 +74,42 @@ jobs:
           name: playwright-traces-${{ matrix.os }}
           path: app/test-results/
           if-no-files-found: ignore
+
+  slice-1:
+    name: Slice 1 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny@0.22.3
+      # For the Modbus client. uv gets the Python version that tests/slice-1/client.py asks for.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.13
+      - run: npm ci
+        working-directory: app
+      # The ten points of spec section 12. The table is also on the page of the run.
+      - run: node scripts/slice-1.mjs
+        env:
+          CI: 'true'
+          # The computers at GitHub have no graphics card.
+          BSIM_FORCE_WEBGL: '1'
+      - name: Upload the Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-slice-1-${{ matrix.os }}
+          path: app/test-results/
+          if-no-files-found: ignore

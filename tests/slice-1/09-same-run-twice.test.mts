@@ -23,7 +23,10 @@ test('9. The same 30 simulated days give identical data twice', async (t) => {
   const all = join(folder, 'all.csv')
   await days(1, all)
   const [header = ''] = readFileSync(all, 'utf8').split('\n', 1)
-  const points = header.split(',').slice(1).map((title) => title.replace(/ \[.*/, ''))
+  const points = header
+    .split(',')
+    .slice(1)
+    .map((title) => title.replace(/ \[.*/, ''))
   const channels = [...points, ...sensors.map((it) => `${it}:measured`)]
 
   const files = ['first.csv', 'second.csv'].map((name) => join(folder, name))

@@ -19,6 +19,7 @@ Folders that do not exist yet are added when they are first needed.
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials, fonts and weather, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
+| `tests/slice-1/` | One test for each point that the first slice must meet, with the real programs. Results are in `docs/slice-1.md` |
 | `trials/` | Trials of a risky part before it is built, each a Cargo workspace of its own. Their results are in `docs/trials/` |
 | `trials/` | Programs that try out a library before the product uses it, each with its own Cargo workspace. Results are in `docs/trials/` |
 
@@ -43,6 +44,20 @@ GitHub runs the same script on Windows and on macOS (Apple Silicon), and the lic
 The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the computers at GitHub have no graphics card. The 3D view must then use WebGL instead of WebGPU.
 
 When an end-to-end test fails on GitHub, the run has an artifact `playwright-traces-<system>` with a trace and a screenshot for each failed test. Unzip it and open a trace from `app/` with `npx playwright show-trace <path to trace.zip>`. On your own computer they are in `app/test-results/`.
+
+### The first slice
+
+[docs/slice-1.md](docs/slice-1.md) shows that the first slice does what section 12 of the spec asks. Run its tests after a change to the physics, a controller, the BMS or how the app follows the core:
+
+```
+node scripts/slice-1.mjs
+```
+
+It also needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and `pymodbus` by itself, and `npm ci` in `app/`. It takes about eleven minutes, because one point is about real time, and ends with a table of the ten points. Add numbers to run only those points, such as `node scripts/slice-1.mjs 5 8`. GitHub runs it for every pull request, and shows the table on the page of the run.
+
+- **Each point has a file in `tests/slice-1/`.** Some run the building themselves, with `Building` in `building.mts`. The others run a test that exists elsewhere, and take what it prints after `measured: ` or, in the app, its annotations of the type `measured`. A test that is renamed or measures nothing fails there.
+- **`client.py` is the outside program.** It may use nothing of ours but the address list that the core exports.
+- **Its test in the app** is in `app/e2e/slice-1/`, which the other end-to-end tests leave out, because it needs uv.
 
 ## Licences
 
