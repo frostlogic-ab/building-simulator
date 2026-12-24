@@ -88,19 +88,28 @@ pub struct Gains {
     /// Radiators, which know themselves how much is radiation. They report the same
     /// heat.
     pub radiators: HeatToRoom,
+    /// What the current loses in the cables here. The electrical network reports the
+    /// same heat.
+    pub cables: f64,
 }
 
 impl Gains {
     /// The share that leaves as radiation and warms the surfaces. The rest warms
-    /// the air. Assumptions: half for people and lighting, and less for things
+    /// the air. Assumptions: half for people, lighting and cables, and less for things
     /// that air flows through.
     const RADIANT_PEOPLE: f64 = 0.5;
     const RADIANT_LIGHTING: f64 = 0.5;
     const RADIANT_EQUIPMENT: f64 = 0.3;
     const RADIANT_HEATERS: f64 = 0.3;
+    const RADIANT_CABLES: f64 = 0.5;
 
     fn total(&self) -> f64 {
-        self.people + self.lighting + self.equipment + self.heaters + self.radiators.total()
+        self.people
+            + self.lighting
+            + self.equipment
+            + self.heaters
+            + self.radiators.total()
+            + self.cables
     }
 
     fn radiant(&self) -> f64 {
@@ -109,6 +118,7 @@ impl Gains {
             + Self::RADIANT_EQUIPMENT * self.equipment
             + Self::RADIANT_HEATERS * self.heaters
             + self.radiators.radiant
+            + Self::RADIANT_CABLES * self.cables
     }
 }
 
@@ -133,6 +143,7 @@ struct Flows {
     extract_air: f64,
     heaters: f64,
     radiators: f64,
+    cables: f64,
     other_gains: f64,
     from_outdoors: f64,
 }
@@ -247,13 +258,14 @@ impl Room {
             extract_air: supply_capacity * self.air,
             heaters: gains.heaters,
             radiators: gains.radiators.total(),
-            other_gains: gains.total() - gains.heaters - gains.radiators.total(),
+            cables: gains.cables,
+            other_gains: gains.total() - gains.heaters - gains.radiators.total() - gains.cables,
             from_outdoors,
         };
     }
 
-    /// Heat in and out in the last step. The unit that gives and takes the air
-    /// and the heaters and radiators must report the same heat.
+    /// Heat in and out in the last step. The unit that gives and takes the air,
+    /// the heaters, the radiators and the cables must report the same heat.
     pub fn heat_report(&self) -> HeatReport {
         let in_walls: f64 = self.surfaces.iter().map(Surface::stored).sum();
         HeatReport::new(&self.name, self.air_capacity * self.air + in_walls)
@@ -261,6 +273,7 @@ impl Room {
             .heat_out(Side::Part, self.flows.extract_air)
             .heat_in(Side::Part, self.flows.heaters)
             .heat_in(Side::Part, self.flows.radiators)
+            .heat_in(Side::Part, self.flows.cables)
             .heat_in(Side::Outside, self.flows.other_gains)
             .heat_in(Side::Outside, self.flows.from_outdoors)
     }

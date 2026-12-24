@@ -34,6 +34,7 @@ const COLD_AND_STILL: Inputs = Inputs {
         lighting: 0.0,
         equipment: 0.0,
         heaters: 0.0,
+        cables: 0.0,
     },
 };
 
@@ -48,6 +49,7 @@ const IN_USE: Inputs = Inputs {
         lighting: 600.0,
         equipment: 650.0,
         heaters: 500.0,
+        cables: 0.0,
     },
     ..COLD_AND_STILL
 };

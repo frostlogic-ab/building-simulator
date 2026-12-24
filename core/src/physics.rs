@@ -4,6 +4,7 @@ pub mod air_network;
 pub mod balance;
 pub mod coil;
 mod counterflow;
+pub mod electric_network;
 pub mod heat_source;
 pub mod heater;
 pub mod media;
