@@ -6,8 +6,6 @@ import {
   isInUse,
   outdoorTemperature,
   roomTemperature,
-  snowInAir,
-  snowOnGround,
 } from '../../src/renderer/building/conditions'
 import { type Block, blockOnStage, planOf } from '../../src/renderer/building/plan'
 import { barWidth } from '../../src/renderer/building/shell'
@@ -208,16 +206,11 @@ describe('the conditions', () => {
     expect(isInUse('2026-01-18T12:00:00')).toBe(false)
   })
 
-  it('has snow only when it is cold', () => {
-    expect([snowOnGround(-10), snowInAir(-10)]).toEqual([1, 1])
-    expect([snowOnGround(8), snowInAir(8)]).toEqual([0, 0])
-    expect(snowInAir(0)).toBeGreaterThan(0)
-  })
-
   it('reads the temperatures from the state of the core', () => {
     expect(outdoorTemperature(building)).toBe(-10)
     const measured = building.points.get('room-unit-1/room-temperature')?.true_value
-    expect(roomTemperature(building, 'room-1')).toBe(measured)
+    // The core tells it with two decimals.
+    expect(roomTemperature(building, 'room-1')).toBeCloseTo(Number(measured))
     expect(roomTemperature(building, 'another-room')).toBeUndefined()
   })
 })

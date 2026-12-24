@@ -17,7 +17,7 @@ export function curtainsOf(
   const curtains: Curtain[] = []
   const reach = (space: SpacePlan, side: ViewSide) => space.walls[side]?.thickness ?? 0
   const all = spaces
-    .filter((space) => space.walls.front?.isOuter && isOpen(space))
+    .filter((space) => space.walls.front?.isFacade && isOpen(space))
     .map((space) => ({
       from: space.inside.from[0] - reach(space, 'left'),
       to: space.inside.to[0] + reach(space, 'right'),

@@ -209,8 +209,10 @@ function addStrata(parts: Parts, land: Land): void {
           const along = placeIn(places, u)
           const [x, z] = at(along)
           const heights = layers(heightAt(x, z), along)
-          // Under the building begins what is as deep as its floor.
-          const height = Math.min(heights[v === 1 ? i : i + 1] ?? LOWEST, under(along))
+          const [layer, floor] = [v === 1 ? i : i + 1, under(along)]
+          // Nothing grows under the building, so the soil begins right below its floor.
+          const isCovered = floor < Infinity && layer < names.indexOf('rock')
+          const height = isCovered ? floor : Math.min(heights[layer] ?? LOWEST, floor)
           return [x, height, z]
         },
         { normal },

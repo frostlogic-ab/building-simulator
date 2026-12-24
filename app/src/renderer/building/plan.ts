@@ -50,6 +50,8 @@ export interface WallPlan {
   thickness: number
   /** Whether the outdoors or the ground is behind it. */
   isOuter: boolean
+  /** Whether it is seen from outside, so that what covers the building is on it. */
+  isFacade: boolean
   /** Whether another room of the file is behind it. Such a wall is never opened. */
   isBetweenRooms: boolean
   inside: MaterialName
@@ -233,7 +235,8 @@ export function planOf(model: Model): Plan {
   const planned = model.rooms.map((room, index) => {
     const before = new Set(model.rooms.slice(0, index).map(({ id }) => id))
     const cover = shell.wall && WALL_COVERS[shell.wall]
-    return planRoom(room, turns, before, constructions, frames, floors, cover)
+    const coverOf = (side: Compass) => (isInFront(room, side, model.rooms) ? cover : undefined)
+    return planRoom(room, turns, before, constructions, frames, floors, coverOf)
   })
   addDoors(planned, model, turns)
   const front = COMPASS[turns] ?? 'south'
@@ -296,7 +299,7 @@ function addEntrance(
     const { inside } = space
     const wall = space.walls[view]
     const isThere = inside.from[axis] < to - 0.1 && inside.to[axis] > from + 0.1
-    if (!wall?.isOuter || !isOnGround(inside.from[1]) || !isThere) return []
+    if (!wall?.isFacade || !isOnGround(inside.from[1]) || !isThere) return []
     const at = isFar ? inside.to[across] + wall.thickness : inside.from[across] - wall.thickness
     return [{ inside, wall, at }]
   })
@@ -399,11 +402,11 @@ function hollowUnder(room: RoomPlan, rooms: readonly RoomPlan[]): SpacePlan[] {
   // It has no inner walls, so it goes on to where the next room begins.
   const inner = (side: ViewSide) => {
     const wall = walls[side]
-    return wall && !wall.isOuter ? wall.thickness : 0
+    return wall && !wall.isFacade ? wall.thickness : 0
   }
   const outer = (side: ViewSide): WallPlan | null => {
     const wall = walls[side]
-    if (!wall?.isOuter) return null
+    if (!wall?.isFacade) return null
     const down = inside.from[1] - GROUND
     const openings = wall.openings
       .map((it) => ({ ...it, sill: it.sill - down, head: it.head - down }))
@@ -589,7 +592,7 @@ function planRoom(
   constructions: ReadonlyMap<string, Construction>,
   frames: ReadonlyMap<string, number>,
   floors: readonly FloorPlan[],
-  cover: MaterialName | undefined,
+  coverOf: (side: Compass) => MaterialName | undefined,
 ): RoomPlan {
   const { position: at, size, sides, settings } = room
   const inside = blockOf(at, size, turns)
@@ -606,15 +609,16 @@ function planRoom(
     const side = sides[compass]
     if (typeof side.faces === 'object' && before.has(side.faces.room)) return null
     const layers = layersOf(side)
+    // The file can say of an outer wall that it is as warm behind it, to leave it out of the sums.
+    const cover = isAboveGround ? coverOf(compass) : undefined
     return {
       thickness: thicknessOf(side),
       isOuter: side.faces === 'outdoor',
+      isFacade: side.faces === 'outdoor' || cover !== undefined,
       isBetweenRooms: typeof side.faces === 'object',
       inside: lookOf(layers.at(0)?.material, 'wall'),
       outside:
-        side.faces === 'outdoor' && isAboveGround && cover
-          ? cover
-          : lookOf(layers.at(-1)?.material, side.faces === 'outdoor' ? 'concrete' : 'wall'),
+        cover ?? lookOf(layers.at(-1)?.material, side.faces === 'outdoor' ? 'concrete' : 'wall'),
       openings: openings(room, compass, view, turns, frames),
       door: null,
     }

@@ -76,6 +76,7 @@ export function createShell(plan: Plan, materials: Materials): Shell {
         const wall = space.walls[side]
         if (!wall) continue
         const isFront = isOpened(side, wall)
+        if (isFront && isAbove) addCorners(parts.front, space, exterior.isFrontGlazed)
         // Glass closes what is above the ground, and what is in the ground stays open below it.
         if (isFront && exterior.isFrontGlazed) continue
         addWall(isFront ? parts.front : parts.shell, space, side, wall)
@@ -253,7 +254,7 @@ function addSkins(
   wall: WallPlan,
 ): void {
   const { inside, floor } = space
-  if (!wall.isOuter || !isAboveGround(inside.from[1])) return
+  if (!wall.isFacade || !isAboveGround(inside.from[1])) return
   const place = placeOn(space, side)
   const isAcross = side === 'front' || side === 'back'
   const { x0, x1, z0, z1 } = footOf(space)
@@ -264,6 +265,29 @@ function addSkins(
   const low = isOnGround(base) ? base - 0.15 : base - floor.thickness
   fill(floorParts, wall.outside, place(along, [low, base], depth))
   fill(lidParts, wall.outside, place(along, [inside.to[1], topOf(space)], depth))
+  if (isAcross) return
+  // The wall at the back ends here, and its plaster would be seen.
+  fill(floorParts, wall.outside, place([z0, inside.from[2]], [base, inside.to[1]], depth))
+}
+
+/** Closes the ends of a front beside the walls that meet it there. */
+function addCorners(parts: Parts, space: SpacePlan, isGlazed: boolean): void {
+  const { from, to } = space.inside
+  const { x0, x1, z1 } = footOf(space)
+  const [low, high] = [from[1], to[1]]
+  for (const [side, inner, outer] of [
+    ['left', from[0], x0 - SKIN],
+    ['right', to[0], x1 + SKIN],
+  ] as const) {
+    const wall = space.walls[side]
+    if (!wall?.isFacade) continue
+    // A front of glass leaves the whole corner open, and the other one only shows its plaster.
+    const reach = isGlazed ? inner : outer + Math.sign(inner - outer) * SKIN
+    fill(parts, wall.outside, {
+      from: [Math.min(reach, outer), low, to[2] + CAP],
+      to: [Math.max(reach, outer), high, z1],
+    })
+  }
 }
 
 /** Whether a floor at this height is on the ground or higher up. */
@@ -289,7 +313,7 @@ function addParapet(
   ] as const) {
     const wall = space.walls[side]
     // A front of glass has an edge of its own.
-    if (!wall?.isOuter || (side === 'front' && isGlazed)) continue
+    if (!wall?.isFacade || (side === 'front' && isGlazed)) continue
     const parts = side === 'front' ? front : lid
     fill(parts, wall.outside, block)
     const { from: low, to: end } = block

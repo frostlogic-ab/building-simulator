@@ -66,7 +66,7 @@ export class Precipitation {
     this.sprites.snow.visible = snow > 0 || seconds === 0
     this.sprites.rain.visible = rain > 0 || seconds === 0
     this.strength.snow.value = snow * 0.85
-    this.strength.rain.value = rain * 0.34
+    this.strength.rain.value = rain * 0.6
     this.brightness.value = 0.25 + 0.75 * daylight
     const passed = seconds * (this.lessMotion() ? 0.3 : 1)
     this.time.value += passed
@@ -111,13 +111,13 @@ export class Precipitation {
 
     const material = new SpriteNodeMaterial({ transparent: true, depthWrite: false })
     material.positionNode = at
-    material.scaleNode = isSnow ? size.mul(0.045) : vec2(0.016, size.mul(0.42))
+    material.scaleNode = isSnow ? size.mul(0.06) : vec2(0.028, size.mul(0.9))
     if (!isSnow) material.rotationNode = this.slant.negate()
     material.colorNode = vec3(0.9, 0.94, 1).mul(this.brightness)
     const place = uv().sub(0.5)
     const shape = isSnow
       ? smoothstep(0.5, 0.1, length(place))
-      : smoothstep(0.5, 0.15, place.x.abs()).mul(smoothstep(0.5, 0, place.y.abs()))
+      : smoothstep(0.5, 0.3, place.x.abs()).mul(smoothstep(0.5, 0, place.y.abs()))
     material.opacityNode = min(shape.mul(seen).mul(this.strength[kind]), 1)
 
     const sprite = new Sprite(material)
