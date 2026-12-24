@@ -123,6 +123,21 @@ async function addressOrNull(
   }
 }
 
+/** Gives the devices of the BMS after `change`. When that failed, the user hears why. */
+function changeBmsProject(
+  change: (bmsProject: BmsProject) => void,
+  message: string,
+): string[] | null {
+  // Not every building has a BMS.
+  if (!bmsProject) return null
+  try {
+    change(bmsProject)
+  } catch (error) {
+    showProblem(message, error instanceof Error ? error.message : String(error))
+  }
+  return bmsProject.devices()
+}
+
 function showProblem(message: string, detail: string): void {
   console.error(`${message}:`, detail)
   const window = appWindow
@@ -250,6 +265,17 @@ ipcMain.handle('bms:start', async () => {
   return isRunning ? addressOrNull(runBms(bmsProject), 'The BMS could not start') : null
 })
 ipcMain.handle('bms:stop', () => bms.stop())
+ipcMain.handle('bms:devices', () => bmsProject?.devices() ?? null)
+ipcMain.handle('bms:add-device', (_, addressList: unknown) =>
+  changeBmsProject((it) => {
+    it.add(String(addressList))
+  }, 'The device could not be added to the BMS'),
+)
+ipcMain.handle('bms:remove-device', (_, device: unknown) =>
+  changeBmsProject((it) => {
+    it.remove(String(device))
+  }, 'The device could not be taken out of the BMS'),
+)
 ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) => {
   if (typeof equipment !== 'string' || typeof fingerprint !== 'string') return
   core.allowProgram(equipment, fingerprint)

@@ -6,6 +6,7 @@ use std::mem;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
+use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{Controllers, Plant, Program};
@@ -48,6 +49,8 @@ pub struct Simulation {
     /// What did not match when the run started from a saved moment. `None` when it did not
     /// start from one.
     differences: Option<Arc<[Difference]>>,
+    /// Wakes those who follow the building when it is another one.
+    replaced: watch::Sender<()>,
 }
 
 /// How to take back a change.
@@ -234,11 +237,18 @@ impl Simulation {
             random,
             has_unsaved_changes: false,
             differences: None,
+            replaced: watch::Sender::new(()),
         }
     }
 
     pub fn building(&self) -> &Arc<Building> {
         &self.building
+    }
+
+    /// Tells each time that [`Self::building`] is another one from now on. It says only
+    /// that. Look at the simulation to see what is new.
+    pub fn when_replaced(&self) -> watch::Receiver<()> {
+        self.replaced.subscribe()
     }
 
     pub fn points(&self) -> &Points {
@@ -599,6 +609,7 @@ impl Simulation {
         }
         self.building = building;
         self.compare_with_saved();
+        self.replaced.send_replace(());
     }
 
     fn compare_with_saved(&mut self) {

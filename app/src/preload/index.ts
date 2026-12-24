@@ -13,6 +13,11 @@ const api: BuildingSimulatorApi = {
       listener()
     })
   },
+  bmsDevices: () => ipcRenderer.invoke('bms:devices') as Promise<readonly string[] | null>,
+  addToBms: (addressList) =>
+    ipcRenderer.invoke('bms:add-device', addressList) as Promise<readonly string[] | null>,
+  removeFromBms: (device) =>
+    ipcRenderer.invoke('bms:remove-device', device) as Promise<readonly string[] | null>,
   allowProgram: (equipment, fingerprint) => {
     ipcRenderer.send('core:allow-program', equipment, fingerprint)
   },

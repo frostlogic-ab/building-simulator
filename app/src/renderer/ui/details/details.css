@@ -583,6 +583,29 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+#right .missed-by-bms:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#right .missed-by-bms .note,
+#right .unknown-to-bms {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-bottom: 12px;
+}
+
+#right .place-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#right .place-actions :first-child {
+  flex: 0 1 34%;
+}
+
 #right .wide:hover {
   background: rgba(255, 255, 255, 0.15);
 }

@@ -114,6 +114,48 @@ describe('the controls of a unit', () => {
     })
   })
 
+  it('give an electric heater its size in kW, and its room both setpoints', () => {
+    const range = { unit: '°C', min: 5, max: 35 }
+    const heater = {
+      id: 'heater-1',
+      name: 'Heater',
+      type: 'electric-heater',
+      room: 'room-1',
+      position: { x_m: 6, y_m: 4, z_m: 0 },
+      rotation_deg: 0,
+      sizes: { power: { value: 2, unit: 'kW' } },
+    }
+    const { model: before } = building()
+    const now = building(
+      {
+        'heater-1/on': { commanded: true },
+        'heater-1/setpoint': { commanded: 21 },
+        'heater-1/room-temperature': { true_value: 21, measured: 21 },
+      },
+      [],
+      {
+        equipment: [...before.equipment, heater],
+        points: [
+          ...before.points,
+          { id: 'heater-1/room-temperature', kind: 'sensor', writable: false, range },
+          { id: 'heater-1/on', kind: 'setpoint', writable: true },
+          { id: 'heater-1/setpoint', kind: 'setpoint', writable: true, range },
+        ],
+      },
+    )
+    const controls = equipmentControls(now, 'heater-1')
+    expect(names(controls)).toEqual(['Switched on', 'Setpoint', 'Size'])
+    const size = control(controls, 'slider', 'Size')
+    expect([size.value, size.min, size.max, size.format(2.5)]).toEqual([2, 0.5, 6, '2.5 kW'])
+    expect(size.command(3)).toEqual({
+      type: 'resize',
+      equipment: 'heater-1',
+      sizes: { power: 3 },
+    })
+    expect(names(roomControls(building(), 'room-1'))).toEqual(['Setpoint'])
+    expect(names(roomControls(now, 'room-1'))).toEqual(['Setpoint, Room unit', 'Setpoint, Heater'])
+  })
+
   it('put both fans in Hand at the speed that they have', () => {
     const auto = { commanded: 64.4, true_value: 64, measured: 64 }
     const now = building({ 'ahu-1/supply-fan': auto, 'ahu-1/extract-fan': auto })

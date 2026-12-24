@@ -482,7 +482,8 @@ impl Point {
     }
 }
 
-/// The 3D shape, inside and outside. The simulation does not use it.
+/// The 3D shape, inside and outside. The simulation does not use it, but equipment can only
+/// be placed where its box fits in the room.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
 #[garde(allow_unvalidated)]
 #[serde(deny_unknown_fields)]

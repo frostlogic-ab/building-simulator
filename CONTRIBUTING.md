@@ -172,6 +172,7 @@ To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its l
 ### Changing the building while it runs
 
 - **To add a command** that changes the building, add it to `Edit` in `core/src/model/commands.rs`. It makes a new building, which is checked as a loaded one is. Undo then works by itself.
+- **Equipment that is added or moved must fit in its room.** `check_place` in `core/src/model/check.rs` uses `look.size` from the `equipment.json`, so that box must be around all of its 3D model. A building that is loaded is not checked for this, so that older ones still open.
 - **After a change, the networks are built again** and everything that was there keeps its state, found by id. A new kind of part that holds heat or anything else from step to step must take it over in `Lists::continue_from` in `core/src/equipment/plant.rs`, or in `continue_from` of its network.
 
 ### Saved buildings and moments
@@ -199,6 +200,7 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 
 `bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work.
 
+- **The servers follow the building.** A device that is added gets the next free port, and keeps it for the rest of the run. One that is removed stays silent there, because a closed port would slow down the BMS, and so the building. `AddressBook` in `core/src/protocols.rs` says where each device is now.
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
 - **[docs/connect.md](docs/connect.md) is for those who connect a program.** `e2e/network.spec.ts` runs its example, so it needs Python 3 but no packages.
@@ -293,6 +295,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/building/` | The building in 3D, drawn from the building file |
 | `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/flows/` | The air and the water that move, and the colours of temperatures |
+| `src/renderer/placing/` | Choosing where equipment is to stand |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `src/renderer/ui/bms/` | The screens of the BMS, and what the BMS tells the page |
@@ -335,6 +338,7 @@ The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it
 - **A change of the schedule is written to `control.json`** in `buildings/one-room/bms`, also under `npm run dev`. Do not commit it by accident.
 - **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
+- **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. Under `npm run dev` that is `buildings/one-room/bms/devices` too. Do not commit it by accident.
 - **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. Its settings and trends are put in the building when that is saved, and its trends also when a moment is. The end-to-end tests therefore change nothing in the repository.
 
 ### The frame
@@ -363,6 +367,15 @@ A click in the picture, on a tag or in the list on the left only sets `selected`
 - **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state.
 - **The sensors come from `equipment.json`.** `equipment/sensors.ts` finds where each one is from what it measures, so a new type of equipment needs no code for its labels.
 - **What a mouse can choose must be in the list too,** for those who use the keyboard. The tags cannot be reached with Tab.
+
+### Placing equipment
+
+The library in `ui/add-equipment.ts` has every type in `equipment/` that is `placeable`. A type that needs ducts or pipes, or that does not stand in a room, is shown but cannot be chosen yet. A click there sets `placing` in `View`, and anything else that the user looks at ends it.
+
+- **`placing/place.ts` decides where equipment would stand,** as plain numbers in the coordinates of the building file. Close to a wall it gets its back against it, and it never reaches into one. The core checks the place again.
+- **`placing/placing-view.ts` follows the pointer and the arrow keys.** The model is the same as in the building, drawn by `scene/guide.ts`.
+- **`ui/placement.ts` sends the commands** to add, move and remove, and offers to tell the BMS. The page of the building lists the devices that the BMS looks for in vain, whatever has taken them away.
+- **To show a new type in 3D,** add it to `TYPES` in `equipment/type.ts`, and to `createEquipment` in `equipment/installation.ts` if it needs more than a plain box.
 
 ### The details panel
 

@@ -15,6 +15,7 @@
     "tests/unit/flows.test.ts",
     "tests/unit/labels.test.ts",
     "tests/unit/pick.test.ts",
+    "tests/unit/placing.test.ts",
     "tests/unit/scene.test.ts",
     "parts-page/page"
   ]

@@ -1,17 +1,21 @@
+import type { Place } from '../placing/place'
 import type { Store } from '../state/store'
+import { createAddEquipment } from './add-equipment'
 import type { BmsFeed } from './bms/feed'
+import { BmsList, type BmsProject } from './bms-list'
 import { createBmsScreen } from './bms-screen'
 import { Changes, type Say } from './changes'
 import { createDetails } from './details/panel'
 import { createDifferences } from './differences'
 import { html } from './dom'
 import { createPermission } from './permission'
+import { Placement } from './placement'
 import { createProblem } from './problem'
 import { createPrograms } from './programs-panel'
 import { createSystemsList } from './systems-list'
 import { createTimeBar } from './time-bar'
-import { createTopBar } from './top-bar'
-import type { View } from './view'
+import { createAddButton, createTopBar } from './top-bar'
+import type { Placing, View } from './view'
 
 /** How long a message stays, in milliseconds. One with a button stays longer. */
 const MESSAGE_TIME = 6000
@@ -21,7 +25,7 @@ const ACTION_TIME = 12_000
  * The frame around the 3D view: a bar at the top, the systems on the left, details on the right and
  * time at the bottom. The 3D view belongs in `stage`, which fills the window behind them. Its padding
  * is the room that they take. What it has to set goes in `side`, below the systems. `runBms` starts
- * or stops the BMS.
+ * or stops the BMS, and `bmsProject` has its devices. `place` puts equipment where the user has chosen.
  */
 export function createFrame(
   store: Store,
@@ -30,7 +34,13 @@ export function createFrame(
   allowProgram: (equipment: string, fingerprint: string) => void,
   feed: BmsFeed,
   runBms: (on: boolean) => Promise<void>,
-): { elements: HTMLElement[]; stage: HTMLElement; side: HTMLElement } {
+  bmsProject: BmsProject,
+): {
+  elements: HTMLElement[]
+  stage: HTMLElement
+  side: HTMLElement
+  place: (placing: Placing, place: Place) => void
+} {
   const stage = html('main', { id: 'view' })
   const side = html('div', { id: 'left' })
   const message = html('div', { class: 'message', role: 'status' })
@@ -54,6 +64,24 @@ export function createFrame(
     else message.replaceChildren()
   }
   const changes = new Changes(store, view, say)
+  const bms = new BmsList(bmsProject, async () => {
+    // One that the user has stopped reads its project when it starts.
+    if (feed.status !== 'running' && feed.status !== 'starting') return
+    await runBms(false)
+    await runBms(true)
+  })
+  let isBmsRunning = false
+  feed.subscribe(() => {
+    // The folder of the project is there at the latest when a BMS runs.
+    const wasRunning = isBmsRunning
+    isBmsRunning = feed.status === 'running'
+    if (isBmsRunning && !wasRunning) void bms.load()
+  })
+  const placement = new Placement(store, view, changes, bms, say)
+  view.subscribe(() => {
+    // What to do now is said in the same place.
+    if (view.placing) message.replaceChildren()
+  })
 
   // A click with the mouse does not move the focus to the button. The space bar then still pauses,
   // also right after a click on a speed.
@@ -68,13 +96,24 @@ export function createFrame(
   systems.append(programs.list)
   side.append(systems)
 
+  const addButton = createAddButton()
+  const library = createAddEquipment(view, addButton)
+  addButton.addEventListener('click', library.toggle)
+
   const elements = [
-    createTopBar(store, view, feed, () => {
-      void changes.undo()
-    }),
+    createTopBar(
+      store,
+      view,
+      feed,
+      () => {
+        void changes.undo()
+      },
+      addButton,
+    ),
+    library.element,
     side,
     stage,
-    createDetails(store, view, changes, say),
+    createDetails(store, view, changes, placement, say),
     programs.card,
     createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {
@@ -85,5 +124,10 @@ export function createFrame(
     createPermission(store, allowProgram),
     message,
   ]
-  return { elements, stage, side }
+  return {
+    elements,
+    stage,
+    side,
+    place: (placing, place) => void placement.place(placing, place),
+  }
 }

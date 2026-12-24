@@ -57,6 +57,21 @@ const SETTINGS = 'control.json'
 /** More pages than any file has, so that the trends are copied at once and not between two writes. */
 const ALL_PAGES = 2 ** 31 - 1
 
+/** An id as in the building file. It becomes the name of a file, so nothing else may be in it. */
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+/** Where the other files of a project name the points of its devices. */
+const NAMING_POINTS = ['control.json', 'alarms.json', 'trends.json']
+
+function readAddressList(text: string): AddressList {
+  const list = JSON.parse(text) as Partial<AddressList> | null
+  const { device, host, port } = list ?? {}
+  if (typeof device !== 'string' || !ID.test(device) || host !== '127.0.0.1' || !port) {
+    throw new Error('This is not the address list of a device in this building.')
+  }
+  return { device, host, port }
+}
+
 /**
  * The project folder of the BMS. Its address lists have the usual ports. When the devices have other
  * ones in this run, the BMS gets a copy with those. What it stores in the copy goes with the app,
@@ -73,6 +88,23 @@ export class BmsProject {
   /** The ids of the devices that the BMS knows. */
   devices(): string[] {
     return this.#lists().map(({ list }) => list.device)
+  }
+
+  /** Adds a device, or replaces its addresses. `text` is its address list, as the core exports it. */
+  add(text: string): void {
+    const { device } = readAddressList(text)
+    writeFileSync(this.#fileOf(device), text)
+  }
+
+  /** Takes a device out, unless the BMS needs it for something else. */
+  remove(device: string): void {
+    if (!this.devices().includes(device)) return
+    const user = NAMING_POINTS.find((name) => {
+      const file = join(this.#folder, name)
+      return existsSync(file) && readFileSync(file, 'utf8').includes(`"${device}/`)
+    })
+    if (user) throw new Error(`${user} of the BMS project uses a point of ${device}.`)
+    rmSync(this.#fileOf(device))
   }
 
   /** How long the BMS needs at most until it has read the devices once more, in milliseconds. */
@@ -95,9 +127,11 @@ export class BmsProject {
     if (!this.#copy && !lists.some(({ isMoved }) => isMoved)) return this.#folder
 
     const copy = (this.#copy ??= await this.#makeCopy())
-    for (const { file, list } of lists) {
-      writeFileSync(join(copy, 'devices', file), JSON.stringify(list))
+    const devices = join(copy, 'devices')
+    for (const file of readdirSync(devices)) {
+      if (!lists.some((it) => it.file === file)) rmSync(join(devices, file))
     }
+    for (const { file, list } of lists) writeFileSync(join(devices, file), JSON.stringify(list))
     return copy
   }
 
@@ -131,6 +165,13 @@ export class BmsProject {
   removeCopy(): void {
     if (this.#copy) rmSync(this.#copy, { recursive: true, force: true, maxRetries: 5 })
     this.#copy = undefined
+  }
+
+  /** The file of a device that the project has already, or that of a new one. */
+  #fileOf(device: string): string {
+    const known = ID.test(device) && this.#lists().find(({ list }) => list.device === device)?.file
+    if (!known && !ID.test(device)) throw new Error(`"${device}" is not the id of a device.`)
+    return join(this.#folder, 'devices', known || `${device}.json`)
   }
 
   #lists(): { file: string; list: AddressList }[] {

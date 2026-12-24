@@ -29,6 +29,16 @@ export interface BuildingSimulatorApi {
   readonly startBms: () => Promise<BmsAddress | 'absent' | null>
   /** Ends the BMS. The building goes on without it. */
   readonly stopBms: () => Promise<void>
+  /** The ids of the devices in the project of the BMS, or `null` when the building has no BMS. */
+  readonly bmsDevices: () => Promise<readonly string[] | null>
+  /**
+   * Adds a device to the project of the BMS, which reads it at its next start. `addressList` is what
+   * the core exports for the device as JSON. Gives the devices after that. When the device is not
+   * among them, the app has told the user why.
+   */
+  readonly addToBms: (addressList: string) => Promise<readonly string[] | null>
+  /** Takes a device out of the project of the BMS, in the same way. */
+  readonly removeFromBms: (device: string) => Promise<readonly string[] | null>
   /**
    * Calls `listener` when the app has ended the BMS and it is to start again, because the building
    * is saved in another folder.
