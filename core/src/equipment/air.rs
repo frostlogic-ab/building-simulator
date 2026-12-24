@@ -1,8 +1,8 @@
 //! The temperature of the air on its way through the air network.
 //!
 //! In each step the air is followed from the rooms and the outdoors, in the
-//! direction that it flows. Where flows meet, they mix. Fans, wheels and coils
-//! change its temperature, and everything else leaves it as it is.
+//! direction that it flows. Where flows meet, they mix. Fans, wheels, coils,
+//! evaporators and condensers change its temperature, and everything else leaves it as it is.
 //!
 //! Air that stands still in a duct takes the temperature of the room or the
 //! outdoors at its end. Inside the equipment it keeps the temperature it had.
@@ -11,10 +11,12 @@
 //! forwards. Its heat adds up, but the efficiency is that of the normal direction.
 
 use super::parts::PartId;
+use super::refrigeration::Refrigeration;
 use crate::model::connection::End;
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
 use crate::physics::media::{Air, Water};
+use crate::physics::refrigerant::Stream;
 use crate::physics::wheel::Wheel;
 
 /// Air that flows slower than this stands still, in kg/s. It is about 1 ml/s, which
@@ -85,6 +87,8 @@ pub enum Passes {
     WheelSupply(usize),
     WheelExtract(usize),
     Coil(usize),
+    /// An evaporator or a condenser, by its place in the [`Refrigeration`].
+    Refrigerant(usize),
 }
 
 impl AirHeat {
@@ -189,12 +193,13 @@ impl AirHeat {
     }
 
     /// Follows the air for one step, after the network has found its flows. Moves
-    /// the fans, the wheels and the coils on the way.
+    /// the fans, the wheels and the coils on the way. Refrigerant only gets its heat.
     pub fn step(
         &mut self,
         network: &mut AirNetwork,
         wheels: &mut [WheelAtWork],
         coils: &mut [CoilAtWork],
+        refrigeration: &mut Refrigeration,
     ) {
         for (route, (_, flow)) in self.routes.iter_mut().zip(network.flows()) {
             route.flow = flow;
@@ -217,7 +222,7 @@ impl AirHeat {
             let mut is_stuck = true;
             for index in waits..self.routes.len() {
                 if !self.routes[index].is_done {
-                    is_stuck &= !self.pass(index, network, wheels, coils);
+                    is_stuck &= !self.pass(index, network, wheels, coils, refrigeration);
                 }
             }
             if is_stuck {
@@ -243,6 +248,7 @@ impl AirHeat {
         network: &mut AirNetwork,
         wheels: &mut [WheelAtWork],
         coils: &mut [CoilAtWork],
+        refrigeration: &mut Refrigeration,
     ) -> bool {
         let Some(air) = self.entering(index) else {
             return false;
@@ -269,6 +275,16 @@ impl AirHeat {
                 let (air, water) = coil.step(air, *water_in);
                 *water_out = water;
                 air
+            }
+            Passes::Refrigerant(exchanger) => {
+                let stream = Stream {
+                    capacity_flow: air.capacity_flow(),
+                    temperature: air.temperature,
+                };
+                Air {
+                    temperature: refrigeration.pass(exchanger, stream),
+                    ..air
+                }
             }
             Passes::WheelSupply(wheel) | Passes::WheelExtract(wheel) => {
                 let other = self.other_half(index).expect("a wheel has two halves");
