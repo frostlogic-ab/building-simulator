@@ -112,11 +112,7 @@ test('shuts the heating, and shows it in 3D within a second at 1x', async () => 
   await toggle('Heating water').click()
   await expect(seen).toContainText('Heating shut-off valve: valve closed')
   const took = await page.evaluate<number>('window.times.seen - window.times.click')
-  // tests/slice-1/ shows this.
-  test.info().annotations.push({
-    type: 'measured',
-    description: `${took.toFixed(0)} ms from the click to the picture with the shut valve`,
-  })
+  test.info().annotations.push({ type: 'from click to 3D', description: `${took.toFixed(0)} ms` })
   console.log(`From the click to the 3D view: ${took.toFixed(0)} ms`)
   expect(took).toBeGreaterThan(0)
   expect(took).toBeLessThan(1000)

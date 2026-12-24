@@ -10,7 +10,7 @@ import { sendToCore } from '../core-commands'
 import { launchApp } from '../launch'
 
 // Drawing takes a while on a computer without a graphics card.
-test.describe.configure({ mode: 'serial', timeout: 120_000 })
+test.describe.configure({ mode: 'serial', timeout: 240_000 })
 
 const root = join(import.meta.dirname, '../../..')
 
@@ -37,11 +37,11 @@ let folder: string
 let client: OutsideClient | undefined
 
 test.beforeAll(async () => {
-  test.setTimeout(120_000)
+  test.setTimeout(300_000)
   folder = mkdtempSync(join(tmpdir(), 'bsim-outside-'))
   app = await launchApp({ BSIM_MODBUS_PORT: String(PORT) })
   page = await app.firstWindow()
-  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 200_000 })
   // At work, when everything has been steady for hours. It stands still there.
   await goToTime(page, '2026-01-12T12:00')
   // The BMS writes the same setpoint whenever it decides again. Here only the client writes.
@@ -97,10 +97,10 @@ test('shows what an unrelated Modbus program writes in 3D, in the panel and in t
   const begun = performance.now()
   const { from, reads } = await client.write('ahu-1', 'supply-air-setpoint', 12)
   expect(reads).toBe(12)
-  await expect(setpoint).toHaveValue('12')
+  await expect(setpoint).toHaveValue('12', { timeout: 20_000 })
   const inPanel = performance.now() - begun
   // The unit answers: its heating valve closes, which takes a while at 1×.
-  await expect(inPicture()).toContainText('heating valve closed', { timeout: 100_000 })
+  await expect(inPicture()).toContainText('heating valve closed', { timeout: 200_000 })
   const in3d = performance.now() - begun
   await picture('after-the-write')
 

@@ -74,15 +74,10 @@ interface Suite {
  * Runs one end-to-end test of the app. What it has measured is in its annotations with the type
  * `measured`.
  */
-export async function appTest(
-  t: TestContext,
-  file: string,
-  title: string,
-  config = 'playwright.config.ts',
-): Promise<void> {
+export async function appTest(t: TestContext, file: string, title: string): Promise<void> {
   const results = join(temporaryFolder(), 'results.json')
   const { code, output } = await run(
-    `npx playwright test ${file} --config ${config} --grep "${title}" --reporter list,json`,
+    `npx playwright test ${file} --config e2e/slice-1/playwright.config.ts --grep "${title}" --reporter list,json`,
     join(root, 'app'),
     { PLAYWRIGHT_JSON_OUTPUT_FILE: results },
   )
