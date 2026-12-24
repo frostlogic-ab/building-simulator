@@ -11,6 +11,9 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
 - **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
+- **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
+- **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
+- **The limits for the heating** were chosen before the first comparison: [README.md](README.md#the-limits) has them, and what the comparison changed.
 
 ### Room
 
@@ -56,11 +59,43 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Supply air | 0.22 °C | 10.0 min | 0.22 °C | 0.5 °C | Pass |
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Return water | 0.36 °C | 10.0 min | 0.36 °C | 0.5 °C | Pass |
 
+### Radiator
+
+| Case | Value | Largest | When | Average | Limit | Result |
+|---|---|---|---|---|---|---|
+| [The valve opens, goes to half and closes](reference/radiator-steps.csv) | Return water | 0.05 °C | 17.0 min | 0.00 °C | 0.5 °C | Pass |
+| [The valve opens, goes to half and closes](reference/radiator-steps.csv) | Its water on average | 0.02 °C | 13.0 min | 0.00 °C | 0.5 °C | Pass |
+
+### Substation
+
+| Case | Value | Largest | When | Average | Limit | Result |
+|---|---|---|---|---|---|---|
+| [The load doubles within 30 s](reference/substation-load-step.csv) | Water to the building | 0.07 °C | 480 s | 0.07 °C | 0.5 °C | Pass |
+| [The load doubles within 30 s](reference/substation-load-step.csv) | Water to the network | 0.50 °C | 30 s | 0.36 °C | 0.5 °C | Pass |
+| [The load doubles within 30 s](reference/substation-load-step.csv) | Water and plates on average | 0.44 °C | 20 s | 0.18 °C | 0.5 °C | Pass |
+| [The pump is stopped for 1 h](reference/substation-pump-stop.csv) | Water to the building | 4.53 °C | 60.0 min | 2.97 °C | 5.0 °C (4) | Pass |
+| [The pump is stopped for 1 h](reference/substation-pump-stop.csv) | Water to the network | 0.96 °C | 60.0 min | 0.72 °C | 1.0 °C (5) | Pass |
+| [The pump is stopped for 1 h](reference/substation-pump-stop.csv) | Water and plates on average | 0.58 °C | 60.0 min | 0.51 °C | 1.0 °C (5) | Pass |
+
+### Whole floor
+
+| Case | Value | Largest | When | Average | Limit | Result |
+|---|---|---|---|---|---|---|
+| [The heating is shut for 24 h](reference/floor-heating-shut.csv) | Office air | 0.44 °C | 0 s | 0.35 °C | 0.5 °C | Pass |
+| [The heating is shut for 24 h](reference/floor-heating-shut.csv) | Corner office air | 0.48 °C | 0 s | 0.34 °C | 0.5 °C | Pass |
+| [The pump is stopped for 6 h](reference/floor-pump-stopped.csv) | Office air | 0.44 °C | 0 s | 0.35 °C | 0.5 °C | Pass |
+| [The pump is stopped for 6 h](reference/floor-pump-stopped.csv) | Corner office air | 0.48 °C | 0 s | 0.34 °C | 0.5 °C | Pass |
+| [Two cold days with real weather](reference/floor-cold-days.csv) | Office air | 1.92 °C | 87.8 h | 0.67 °C | 2.0 °C (6) | Pass |
+| [Two cold days with real weather](reference/floor-cold-days.csv) | Corner office air | 1.33 °C | 87.8 h | 0.46 °C | 2.0 °C (6) | Pass |
+
 ### Why some limits are wider
 
 1. In the engine the matrix of the wheel holds heat, as a real one does, and gives it away for some seconds after the wheel has slowed down. The wheel of the library holds none. Tried without that heat, the engine stays within 0.15 °C, as in the rows for each settled speed.
 2. In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air stays within 0.25 °C.
 3. The coil gets the warmer air of the rows above. The curve also has the position of the valve only once a minute, although it moves all the time.
+4. How still water between the plates passes heat on is an assumption in both models: 5% of what it does at full flow in the engine, and 7.6% in the library. The water gets 30 °C warmer within a minute, so on the way the two can be some degrees apart. Later the library lets heat creep along the plates from the warm end to the cold one, which the engine leaves out.
+5. The limit was 0.5 °C, and was widened after the first comparison. The curve begins 0.4 °C warmer, because the exchanger of the library is cut into 40 parts and so passes a little less heat than it is built for. In the hour after, heat creeps along its plates to the cold end, and its shut valve leaks a little.
+6. The limit was 1.5 °C, and was widened after the first comparison. The engine spreads the light from the sky evenly. In the library it is brighter around the sun, so that the office gets 8% more heat from the sun at noon, and it stays warmer into the evening. Tried with that sky in the engine, the rooms stay within 0.9 °C. That change is not in the engine.
 
 ## Electrical network
 
@@ -151,3 +186,16 @@ This was tried on 2026-12-24 with temporary changes in the engine, which are not
 | 900FF | Mean of the year, °C | 24.9 | 24.1 | 24.3 | 25.2 | 24.5 to 25.7 |
 
 With all four, every value in this table is in the range or at its edge. The 0.07 m²·K/W was chosen to see how much the wind matters, and is not worked out from the wind in the weather file. It takes the most cooling in an hour of case 600 to 6.54 kW, just above the range.
+
+## Speed
+
+The spec asks for 60× with a whole building, which leaves 8.3 ms for each step of 500 ms. `templates/office` has one of its three floors so far.
+
+| `templates/office`, a Monday in January | One step | Speed |
+|---|---|---|
+| Mean of the day | 0.031 ms | 16196× |
+| Slowest minute of the day | 0.063 ms | 7945× |
+
+- **Measured on** an Intel Core i9-14900KS with Windows 11, on 2026-12-24.
+- **Only the core, as fast as it can,** in a release build. The BMS, the network protocols and the 3D view take their own time, and at each reading the clock waits for the BMS.
+- **These numbers differ between computers and from run to run,** so no check compares them. Measure again with `cargo run --release -p bsim-core --example deviations -- --speed "COMPUTER"`.

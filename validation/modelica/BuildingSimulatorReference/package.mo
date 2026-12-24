@@ -1,4 +1,4 @@
-package BuildingSimulatorReference "Reference models of buildings/one-room, built on the Modelica Buildings Library"
+package BuildingSimulatorReference "Reference models of buildings/one-room and buildings/two-rooms, built on the Modelica Buildings Library"
   package Air = Buildings.Media.Air "Density 1.2 kg/m3 at all temperatures";
   package Water = Buildings.Media.Water;
 
