@@ -43,9 +43,14 @@ export abstract class LocalProgram {
   #ended: Promise<void> = Promise.resolve()
   #address: Promise<CoreAddress> | undefined
   #port: number | undefined
+  /** The one that was asked to end. */
+  #stopping: ChildProcessWithoutNullStreams | undefined
+  readonly #failed: ((reason: string) => void) | undefined
 
-  constructor(program: string) {
+  /** `failed` hears why a program that had started has ended, unless it was asked to. */
+  constructor(program: string, failed?: (reason: string) => void) {
     this.#program = program
+    this.#failed = failed
   }
 
   /** `key` is the one for the page. */
@@ -91,6 +96,7 @@ export abstract class LocalProgram {
   async stop(): Promise<void> {
     const child = this.#child
     if (!child) return
+    this.#stopping = child
     // It ends when its standard input is closed. That also happens when the app crashes.
     child.stdin.end()
     const timer = setTimeout(() => child.kill('SIGKILL'), TIME_TO_END)
@@ -133,17 +139,19 @@ export abstract class LocalProgram {
       child.on('error', (error) => {
         errors += error.message
       })
-      // After `exit`, when all of its error messages have come. Does nothing when it had started.
+      let hasStarted = false
+      // After `exit`, when all of its error messages have come.
       child.on('close', (code, signal) => {
-        reject(
-          new Error(errors.trim() || `The program ended with ${signal ?? `code ${String(code)}`}`),
-        )
+        const reason = errors.trim() || `The program ended with ${signal ?? `code ${String(code)}`}`
+        if (!hasStarted) reject(new Error(reason))
+        else if (this.#stopping !== child) this.#failed?.(reason)
       })
       // The first line is the port. The rest is read too, so that the program never waits for it.
       createInterface(child.stdout)
         .once('line', (line) => {
           const port = Number(line)
           this.#port = port
+          hasStarted = true
           resolve({ port, key })
         })
         .on('line', (line) => {

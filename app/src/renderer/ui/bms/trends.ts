@@ -1,11 +1,10 @@
 import type { PointId } from '../../../shared/bms-api'
-import { html } from '../dom'
+import { html, setText } from '../dom'
 import { createTrend, type Trend } from '../trend'
 import type { Known, Stored } from './feed'
 import type { Context, Screen } from './screen'
 import { findPoint, formatValue, onTheWall, pointName } from './words'
 
-const DAY_MS = 24 * 3600 * 1000
 /** The shortest time between two requests for the stored values, in milliseconds of real time. */
 const PAUSE = 500
 
@@ -24,20 +23,20 @@ export function createTrends({ feed }: Context, { project }: Known): Screen {
     ...trends.points.map((id) => html('option', { value: id }, pointName(id))),
   )
   const place = html('div')
-  const none = html('p', { class: 'muted' }, 'Nothing is stored yet.')
+  const none = html('p', { class: 'muted' })
   const history: { samples: { seconds: number; value: number }[] } = { samples: [] }
   let trend: Trend
+  /** What `trend` shows. */
+  let shown: Stored | undefined
   /** The time of the newest value that was asked for, in intervals. */
   let asked: number | undefined
   let isPausing = false
-  /** Counts the choices, so that an answer for the point before this one is left out. */
-  let chosen = 0
 
   function choose(): void {
     const id: PointId = choice.value
     const range = findPoint(project, id)?.range
-    chosen += 1
     asked = undefined
+    shown = undefined
     history.samples = []
     trend = createTrend(history, `${pointName(id)}, last 24 hours`, () => 0, {
       format: (value) => formatValue(value, range),
@@ -45,26 +44,28 @@ export function createTrends({ feed }: Context, { project }: Known): Screen {
       longestGap: interval * 2.5,
     })
     place.replaceChildren(trend.element)
-    showIfAny()
   }
 
-  function showIfAny(): void {
-    place.hidden = history.samples.length === 0
+  /** Shows what was read last, also when the BMS has stopped since. */
+  function show(): void {
+    const stored = feed.trend(choice.value)
+    place.hidden = !stored || stored.times_ms.length === 0
     none.hidden = !place.hidden
+    if (stored) setText(none, 'Nothing is stored yet.')
+    else if (feed.status === 'running') setText(none, 'Reading the stored values.')
+    else setText(none, 'The BMS must run to show the stored values of this point.')
+    if (!stored || stored === shown) return
+    shown = stored
+    history.samples = stored.times_ms.map((time, index) => ({
+      seconds: onTheWall(time, zone),
+      value: stored.values[index] ?? NaN,
+    }))
     trend.draw()
   }
 
-  function take({ times_ms: times, values }: Stored): void {
-    history.samples = times.map((time, index) => ({
-      seconds: onTheWall(time, zone),
-      value: values[index] ?? NaN,
-    }))
-    showIfAny()
-  }
-
   function update({ time }: Known): void {
-    choice.disabled = feed.status !== 'running'
-    if (choice.disabled || time === null || isPausing) return
+    show()
+    if (feed.status !== 'running' || time === null || isPausing) return
     const now = Math.floor(time / 1000 / interval)
     if (now === asked) return
     asked = now
@@ -72,14 +73,9 @@ export function createTrends({ feed }: Context, { project }: Known): Screen {
     setTimeout(() => {
       isPausing = false
       // Time may have gone on, and stands still now.
-      if (feed.known && place.checkVisibility()) update(feed.known)
+      if (feed.known && element.checkVisibility()) update(feed.known)
     }, PAUSE)
-    const choiceThen = chosen
-    void feed
-      .send({ type: 'get-trend', point: choice.value, from_ms: time - DAY_MS })
-      .then((outcome) => {
-        if (outcome.accepted && outcome.stored && choiceThen === chosen) take(outcome.stored)
-      })
+    void feed.loadTrend(choice.value).then(show)
   }
 
   choice.addEventListener('change', () => {
@@ -89,14 +85,12 @@ export function createTrends({ feed }: Context, { project }: Known): Screen {
   })
   choose()
 
-  return {
-    element: html(
-      'div',
-      {},
-      html('label', { class: 'choose-point' }, 'Point ', choice),
-      none,
-      place,
-    ),
-    update,
-  }
+  const element = html(
+    'div',
+    {},
+    html('label', { class: 'choose-point' }, 'Point ', choice),
+    none,
+    place,
+  )
+  return { element, update }
 }

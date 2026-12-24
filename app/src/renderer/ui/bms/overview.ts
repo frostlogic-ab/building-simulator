@@ -1,5 +1,6 @@
+import type { PointId } from '../../../shared/bms-api'
 import { html, setText } from '../dom'
-import { createMark, createSlider } from './controls'
+import { createMark, createSlider, type Slider } from './controls'
 import type { Known } from './feed'
 import type { Context, Screen } from './screen'
 import { findPoint, formatValue, nameOf, overviewRows, wanted } from './words'
@@ -42,24 +43,29 @@ export function createOverview({ feed, send }: Context, first: Known): Screen {
     return [{ point, colour, value, tile }]
   })
 
-  const setpoint = first.control && findPoint(first.project, first.control.room_setpoint)
-  const range = setpoint?.range
-  const slider =
-    setpoint && range
-      ? createSlider(
-          'Room setpoint',
-          { ...range, step: Math.max(range.step, STEP) },
-          (value) => formatValue(value, range),
-          (value) => send({ type: 'set-setpoint', point: setpoint.id, value }, 'The room setpoint'),
-        )
-      : undefined
+  // The BMS only tells which point it is after its first reading.
+  const place = html('div')
+  let setpoint: { id: PointId; slider: Slider } | undefined
+  function findSetpoint({ project, control }: Known): typeof setpoint {
+    const point = control && findPoint(project, control.room_setpoint)
+    if (!point?.range) return undefined
+    const { id, range } = point
+    const slider = createSlider(
+      'Room setpoint',
+      { ...range, step: Math.max(range.step, STEP) },
+      (value) => formatValue(value, range),
+      (value) => send({ type: 'set-setpoint', point: id, value }, 'The room setpoint'),
+    )
+    place.replaceChildren(slider.element)
+    return { id, slider }
+  }
 
   const element = html('div', {}, html('h3', {}, 'Building'), table)
   if (rooms.length > 0) {
     const tiles = html('ul', { class: 'room-tiles' }, ...rooms.map(({ tile }) => tile))
     element.append(html('h3', {}, 'Rooms'), tiles)
   }
-  if (slider) element.append(slider.element)
+  element.append(place)
 
   return {
     element,
@@ -79,9 +85,10 @@ export function createOverview({ feed, send }: Context, first: Known): Screen {
         const share = Math.min(Math.max(Number(now) / WARMEST, 0), 1)
         colour.style.backgroundPosition = `${String(share * 100)}% 0`
       }
+      setpoint ??= findSetpoint(known)
       if (!setpoint) return
       const now = wanted(known.points[setpoint.id])
-      slider?.show(typeof now === 'number' ? now : undefined, feed.status === 'running')
+      setpoint.slider.show(typeof now === 'number' ? now : undefined, feed.status === 'running')
     },
   }
 }

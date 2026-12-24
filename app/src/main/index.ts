@@ -45,15 +45,16 @@ async function addressOrNull(
   try {
     return await address
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    console.error(`${message}:`, detail)
-    const [window] = BrowserWindow.getAllWindows()
-    // Without a window the app is about to close.
-    if (window) {
-      void dialog.showMessageBox(window, { type: 'error', message, detail })
-    }
+    showProblem(message, error instanceof Error ? error.message : String(error))
     return null
   }
+}
+
+function showProblem(message: string, detail: string): void {
+  console.error(`${message}:`, detail)
+  const [window] = BrowserWindow.getAllWindows()
+  // Without a window the app is about to close.
+  if (window) void dialog.showMessageBox(window, { type: 'error', message, detail })
 }
 
 async function createWindow(appPage: string): Promise<void> {
@@ -75,7 +76,11 @@ async function createWindow(appPage: string): Promise<void> {
 
 const appPage = appPageUrl()
 const core = createCore()
-const bms = new BmsProcess(builtProgram(root, 'bsim-bms'))
+// It has a port before it has read all of its files, so it can still find a problem in them then.
+const bms = new BmsProcess(builtProgram(root, 'bsim-bms'), (reason) => {
+  // The page says so when the building is gone.
+  if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
+})
 const bmsProject = new BmsProject(join(root, 'buildings/one-room/bms'))
 /** The building that the page has asked for last. The BMS waits for it. */
 let building: Promise<CoreAddress | null> = Promise.resolve(null)

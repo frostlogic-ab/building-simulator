@@ -23,6 +23,19 @@ export interface DayHours {
 /** The shortest time that the building can be open, in hours. */
 const SHORTEST = 0.5
 
+/** From one time that a person can choose to the next, in hours. */
+export const STEP = 0.5
+const NOON = 12
+const MIDNIGHT = 24
+/** The longest time that a person can let the unit run before people come, in hours. */
+const LONGEST_LEAD = 6
+
+/** The lowest and the highest value that a person can choose. */
+export interface Limits {
+  readonly min: number
+  readonly max: number
+}
+
 /** For a day that opens while the whole week is closed. */
 const USUAL: DayHours = { unitStart: 4, start: 7, end: 19 }
 
@@ -53,21 +66,44 @@ export function usualHours(schedule: Schedule): DayHours | undefined {
 /** How long the unit runs before people come, in hours. */
 export const leadOf = ({ unitStart, start }: DayHours): number => start - unitStart
 
+/**
+ * Between which hours each part of the week can be moved. A change within them takes nothing away
+ * from another part of any day, so moving it back gives the old week. A unit that runs for 4 hours
+ * before people come cannot do that when they come at 01:00, as it cannot start on the day before.
+ */
+export function limitsOf(schedule: Schedule): { start: Limits; end: Limits; lead: Limits } {
+  const days = openDays(schedule).map(([, hours]) => hours)
+  const usual = usualHours(schedule)
+  /** How much longer than usual the unit runs before people come. */
+  const more = (hours: DayHours) => leadOf(hours) - (usual ? leadOf(usual) : 0)
+  return {
+    start: inSteps(
+      Math.max(0, ...days.map(leadOf)),
+      Math.min(NOON, ...days.map(({ end }) => end - SHORTEST)),
+    ),
+    end: inSteps(Math.max(NOON, ...days.map(({ start }) => start + SHORTEST)), MIDNIGHT),
+    lead: inSteps(
+      Math.max(0, ...days.map((hours) => -more(hours))),
+      Math.min(LONGEST_LEAD, ...days.map((hours) => hours.start - more(hours))),
+    ),
+  }
+}
+
 /** Opens every open day at `start`. The unit still starts as long before that as it did. */
 export function withStart(schedule: Schedule, start: number): Schedule {
+  const opened = within(limitsOf(schedule).start, start)
   return changed(schedule, (hours) => ({
-    unitStart: start - leadOf(hours),
-    start,
-    end: Math.max(hours.end, start + SHORTEST),
+    unitStart: opened - leadOf(hours),
+    start: opened,
+    // It only moves when the hours of the days differ very much.
+    end: Math.max(hours.end, opened + SHORTEST),
   }))
 }
 
 /** Closes every open day at `end`. */
 export function withEnd(schedule: Schedule, end: number): Schedule {
-  return changed(schedule, (hours) => {
-    const start = Math.min(hours.start, end - SHORTEST)
-    return { unitStart: start - leadOf(hours), start, end }
-  })
+  const closed = within(limitsOf(schedule).end, end)
+  return changed(schedule, (hours) => ({ ...hours, end: closed }))
 }
 
 /**
@@ -77,17 +113,14 @@ export function withEnd(schedule: Schedule, end: number): Schedule {
 export function withLead(schedule: Schedule, lead: number): Schedule {
   const usual = usualHours(schedule)
   if (!usual) return schedule
-  const more = lead - leadOf(usual)
-  return changed(schedule, (hours) => ({
-    ...hours,
-    unitStart: Math.min(hours.unitStart - more, hours.start),
-  }))
+  const more = within(limitsOf(schedule).lead, lead) - leadOf(usual)
+  return changed(schedule, (hours) => ({ ...hours, unitStart: hours.unitStart - more }))
 }
 
-/** Closes the building on a day, or opens it at the usual hours. */
-export function withDayChanged(schedule: Schedule, day: Day): Schedule {
+/** Closes the building on a day, or opens it at the hours `before`, or else at the usual ones. */
+export function withDayChanged(schedule: Schedule, day: Day, before?: Hours): Schedule {
   const { [day]: old, ...others } = schedule
-  return old ? others : { ...others, [day]: toHours(usualHours(schedule) ?? USUAL) }
+  return old ? others : { ...others, [day]: before ?? toHours(usualHours(schedule) ?? USUAL) }
 }
 
 /** When the unit starts, in words. Days that differ from the others are named. */
@@ -97,7 +130,12 @@ export function leadInWords(schedule: Schedule): string {
   const before = (hours: DayHours) => `${formatNumber(leadOf(hours), 1).replace('.0', '')} h before`
   const others = openDays(schedule).filter(([, hours]) => leadOf(hours) !== leadOf(usual))
   const exceptions = others.map(([day, hours]) => `, and ${before(hours)} on ${nameOfDay(day)}`)
-  return `The unit starts ${before(usual)} people come${exceptions.join('')}, so that the room is warm in time. It is stopped when the building is closed.`
+  const isEarliest = openDays(schedule).some(([, { unitStart }]) => unitStart === 0)
+  return [
+    `The unit starts ${before(usual)} people come${exceptions.join('')}, so that the room is warm in time.`,
+    ...(isEarliest ? ['It cannot start before midnight.'] : []),
+    'It is stopped when the building is closed.',
+  ].join(' ')
 }
 
 /** 7.5 is "07:30". */
@@ -106,6 +144,13 @@ export function toTime(hours: number): string {
   const two = (value: number) => String(value).padStart(2, '0')
   return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`
 }
+
+const inSteps = (min: number, max: number): Limits => ({
+  min: Math.ceil(min / STEP) * STEP,
+  max: Math.floor(max / STEP) * STEP,
+})
+
+const within = ({ min, max }: Limits, value: number): number => Math.max(min, Math.min(max, value))
 
 function toNumber(time: string): number {
   const [hours, minutes] = time.split(':').map(Number)

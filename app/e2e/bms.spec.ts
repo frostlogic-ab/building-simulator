@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { ClockMode, Command, PointValues } from '../src/shared/api'
 import { launchApp } from './launch'
@@ -143,6 +146,15 @@ test('stops the BMS while the unit carries on, and starts it again', async () =>
   await expect(bms().getByRole('row', { name: /supply air .*°C .*Last known/ })).toBeVisible()
   await expect(bms().getByRole('slider', { name: 'Room setpoint' })).toBeDisabled()
 
+  // The trends stay too, also those that nobody had looked at.
+  await open('Trends')
+  for (const point of ['AHU-1 supply air', 'AHU-1 heating valve']) {
+    await bms().getByLabel('Point').selectOption(point)
+    await expect(bms().getByRole('img', { name: `${point}, last 24 hours` })).toBeVisible()
+  }
+  await expect(bms().getByText(/^Last known values, from/)).toBeVisible()
+  await open('Overview')
+
   // The schedule would stop the unit in the evening, but nobody follows it any more.
   const { points } = await inCore(
     [{ type: 'set-mode', mode: { type: 'batch' } }],
@@ -156,4 +168,68 @@ test('stops the BMS while the unit carries on, and starts it again', async () =>
   await expect(power()).toBeChecked()
   await expect(bms().getByRole('row', { name: /supply air .*°C .*Online/ })).toBeVisible()
   await inCore([], "value('ahu-1/running') === false")
+})
+
+test('offers the setpoint also when the BMS tells late how it controls the room', async () => {
+  let isFirst = true
+  await page.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((data) => {
+      const message = JSON.parse(String(data)) as { type: string; control?: unknown }
+      const { control, ...others } = message
+      if (message.type !== 'state' || !control || !isFirst) {
+        socket.send(data)
+        return
+      }
+      isFirst = false
+      socket.send(JSON.stringify(others))
+      setTimeout(() => {
+        socket.send(JSON.stringify({ ...others, control }))
+      }, 1000)
+    })
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'BMS' }).click()
+  await expect(bms().getByRole('row', { name: /supply air .*°C/ })).toBeVisible()
+  expect(isFirst).toBe(false)
+  await expect(bms().getByRole('slider', { name: 'Room setpoint' })).toBeEnabled()
+})
+
+test('says why the BMS has ended when it finds a mistake after its start', async () => {
+  // The app keeps its copy of the BMS project here, because the devices have free ports.
+  const folder = mkdtempSync(join(tmpdir(), 'bsim-e2e-'))
+  const other = await launchApp({ TEMP: folder, TMP: folder, TMPDIR: folder })
+  try {
+    const window = await other.firstWindow()
+    await window.getByRole('button', { name: 'BMS' }).click()
+    const running = window.getByRole('switch', { name: 'BMS running' })
+    await expect(running).toBeChecked()
+    await expect(running).toBeEnabled({ timeout: 15_000 })
+    // Keeps what the window of the system would say. Nobody is there to close it.
+    await other.evaluate(({ dialog }) => {
+      dialog.showMessageBox = (...args: unknown[]) => {
+        Object.assign(globalThis, { shown: args.at(-1) })
+        return Promise.resolve({ response: 0, checkboxChecked: false })
+      }
+    })
+    const shown = () => other.evaluate(() => (globalThis as { shown?: unknown }).shown)
+
+    await running.click()
+    await expect(running).not.toBeChecked()
+    await expect(running).toBeEnabled()
+    expect(await shown()).toBeUndefined()
+
+    const copy = readdirSync(folder).find((name) => name.startsWith('building-simulator-bms-'))
+    const file = join(folder, copy ?? '', 'control.json')
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/"gain": \d+/, '"gain": 0'))
+    await running.click()
+    await expect.poll(shown).toMatchObject({
+      message: 'The BMS has stopped unexpectedly',
+      detail: expect.stringContaining('gain'),
+    })
+    await expect(running).not.toBeChecked()
+  } finally {
+    await other.close()
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  }
 })

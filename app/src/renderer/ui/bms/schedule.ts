@@ -8,7 +8,9 @@ import {
   hoursOf,
   leadInWords,
   leadOf,
+  limitsOf,
   nameOfDay,
+  STEP,
   toTime,
   usualHours,
   withDayChanged,
@@ -19,12 +21,13 @@ import {
 } from './week'
 import { PERIODS } from './words'
 
-const HALF_HOURS = 0.5
 const DAY = 24
 
 /** When the building is open in each day of the week, and when the unit runs for that. */
 export function createSchedule({ feed, send }: Context): Screen {
   let schedule: Schedule = {}
+  /** The hours of the days that were closed here, so that a second click brings them back. */
+  const before: Schedule = {}
   const change = (changed: Schedule) => {
     // The next change may come before the BMS has told of this one.
     schedule = changed
@@ -34,7 +37,10 @@ export function createSchedule({ feed, send }: Context): Screen {
   const days = DAYS.map((day) => {
     const button = html('button', { type: 'button' }, day.charAt(0).toUpperCase() + day.slice(1, 3))
     button.addEventListener('click', () => {
-      void change(withDayChanged(schedule, day))
+      const changed = withDayChanged(schedule, day, before[day])
+      const { [day]: old } = schedule
+      if (old) before[day] = old
+      void change(changed)
     })
     const early = html('i', { class: 'early' })
     const open = html('i')
@@ -52,15 +58,16 @@ export function createSchedule({ feed, send }: Context): Screen {
     html('div', { class: 'hours', 'aria-hidden': 'true' }, ...scale),
   )
 
-  const start = createSlider('Start', { min: 0, max: 12, step: HALF_HOURS }, toTime, (value) =>
+  const first = limitsOf(schedule)
+  const start = createSlider('Start', { ...first.start, step: STEP }, toTime, (value) =>
     change(withStart(schedule, value)),
   )
-  const stop = createSlider('Stop', { min: 12, max: DAY, step: HALF_HOURS }, toTime, (value) =>
+  const stop = createSlider('Stop', { ...first.end, step: STEP }, toTime, (value) =>
     change(withEnd(schedule, value)),
   )
   const lead = createSlider(
     'Unit starts earlier by',
-    { min: 0, max: 6, step: HALF_HOURS },
+    { ...first.lead, step: STEP },
     (value) => `${formatNumber(value, 1)} h`,
     (value) => change(withLead(schedule, value)),
   )
@@ -99,9 +106,10 @@ export function createSchedule({ feed, send }: Context): Screen {
         place(open, hours?.start, hours?.end)
       }
       const usual = usualHours(schedule)
-      start.show(usual?.start, isEnabled)
-      stop.show(usual?.end, isEnabled)
-      lead.show(usual && leadOf(usual), isEnabled)
+      const limits = limitsOf(schedule)
+      start.show(usual?.start, isEnabled, limits.start)
+      stop.show(usual?.end, isEnabled, limits.end)
+      lead.show(usual && leadOf(usual), isEnabled, limits.lead)
       setText(explanation, leadInWords(schedule))
     },
   }

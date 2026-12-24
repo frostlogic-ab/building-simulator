@@ -27,12 +27,17 @@ const RUNNING: Record<Status, string> = {
   failed: 'Stopped',
 }
 
+/** How long a BMS may take to give its stored values before it is stopped, in milliseconds. */
+const TIME_TO_LOAD = 1000
+
 const EXPLANATIONS: Record<Status, string> = {
   starting: 'The BMS starts.',
   running: 'Shows only what the network tells it',
   stopped: 'Stopped. Equipment carries on with its last settings.',
   failed: 'The BMS could not start.',
 }
+
+const sleep = (time: number) => new Promise((resolve) => setTimeout(resolve, time))
 
 /** A BMS that starts again tells the same. The user then keeps the screen as it is. */
 const isSame = (a: Known['project'] | undefined, b: Known['project']): boolean =>
@@ -69,7 +74,12 @@ export function createBms(
   power.addEventListener('change', () => {
     isChanging = true
     power.disabled = true
-    void run(power.checked).finally(() => {
+    const change = async (on: boolean) => {
+      // The trends are then still there when it has stopped.
+      if (!on) await Promise.race([feed.loadAllTrends(), sleep(TIME_TO_LOAD)])
+      await run(on)
+    }
+    void change(power.checked).finally(() => {
       isChanging = false
       show()
     })

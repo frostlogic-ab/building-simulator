@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BmsProcess, BmsProject } from '../../src/main/bms-process'
+import { LocalProgram } from '../../src/main/core-process'
 import { BmsFeed } from '../../src/renderer/ui/bms/feed'
 import {
   leadInWords,
+  limitsOf,
   toTime,
   usualHours,
   withDayChanged,
@@ -176,6 +178,45 @@ describe('the feed', () => {
     expect(await trend).toMatchObject({ accepted: true, stored: { times_ms: [1], values: [21] } })
   })
 
+  it('answers a command also when another BMS starts before the old one has', async () => {
+    const { feed } = runningFeed()
+    const waiting = feed.send({ type: 'acknowledge', alarm: 'a' })
+    feed.starting()
+    expect(await waiting).toMatchObject({ accepted: false })
+  })
+
+  it('keeps the trends that it has read when the BMS stops, until another one speaks', async () => {
+    const stored = ['room-unit-1/setpoint', 'ahu-1/supply-air']
+    const { feed, sent } = runningFeed(
+      {
+        type: 'project',
+        ...project,
+        trends: { points: stored, interval_s: 60, keep_days: 30 },
+      },
+      state(),
+    )
+    const loaded = feed.loadAllTrends()
+    expect(sent.map(({ command }) => command)).toEqual(
+      stored.map((point) => ({ type: 'get-trend', point, from_ms: START - 24 * 3600 * 1000 })),
+    )
+    for (const { id } of sent) {
+      feed.receive({ type: 'trend', id, times_ms: [START], values: [id] })
+    }
+    await loaded
+    feed.ended('stopped')
+    expect(stored.map((point) => feed.trend(point)?.values)).toEqual([[1], [2]])
+
+    // What cannot be read any more takes nothing away.
+    await feed.loadTrend('ahu-1/supply-air')
+    expect(feed.trend('ahu-1/supply-air')?.values).toEqual([2])
+    expect(feed.trend('ahu-1/outdoor-air')).toBeUndefined()
+
+    feed.starting()
+    feed.receive({ type: 'project', ...project })
+    feed.receive(state())
+    expect(feed.trend('ahu-1/supply-air')).toBeUndefined()
+  })
+
   it('refuses commands when the BMS is gone', async () => {
     const { feed } = runningFeed()
     const refused = { accepted: false, reason: 'the BMS is not running' }
@@ -265,8 +306,6 @@ describe('the schedule', () => {
     expect(later.monday).toEqual({ unit_start: '04:30', start: '08:30', end: '19:00' })
     expect(later.tuesday).toEqual({ unit_start: '05:30', start: '08:30', end: '19:00' })
     expect(Object.keys(later)).toEqual(['monday', 'tuesday', 'wednesday'])
-    // The day before is not part of it.
-    expect(withStart(week, 1).monday).toEqual({ unit_start: '00:00', start: '01:00', end: '19:00' })
   })
 
   it('never makes hours that the BMS refuses', () => {
@@ -282,7 +321,27 @@ describe('the schedule', () => {
     }
     const short = { monday: { unit_start: '10:00', start: '12:00', end: '12:30' } }
     expect(withStart(short, 12)).toEqual(short)
-    expect(withEnd(short, 12).monday).toEqual({ unit_start: '09:30', start: '11:30', end: '12:00' })
+    expect(withEnd(short, 12)).toEqual(short)
+  })
+
+  it('gives the old week back when a slider is moved to its end and back', () => {
+    const changes = [
+      { change: withStart, back: 7 },
+      { change: withEnd, back: 19 },
+      { change: withLead, back: 3 },
+    ]
+    for (const { change, back } of changes) {
+      for (const end of [0, 1, 24]) expect(change(change(week, end), back)).toEqual(week)
+    }
+    // A unit that runs for four hours before people come cannot start on the day before.
+    expect(limitsOf(week)).toMatchObject({ start: { min: 4, max: 12 }, lead: { min: 0, max: 6 } })
+    const early = withStart(week, 0)
+    expect(early.monday).toEqual({ unit_start: '00:00', start: '04:00', end: '19:00' })
+    expect(leadInWords(early)).toContain('It cannot start before midnight.')
+    expect(limitsOf(early).lead.max).toBe(3)
+    // One day with less time than the others.
+    const uneven = { ...week, monday: { unit_start: '06:00', start: '07:00', end: '19:00' } }
+    expect(withLead(withLead(uneven, 0), 3)).toEqual(uneven)
   })
 
   it('starts the unit earlier, and keeps the longer time on Monday', () => {
@@ -295,6 +354,7 @@ describe('the schedule', () => {
     const closed = withDayChanged(week, 'tuesday')
     expect(Object.keys(closed)).toEqual(['monday', 'wednesday'])
     expect(withDayChanged(week, 'sunday').sunday).toEqual(week.tuesday)
+    expect(withDayChanged(withDayChanged(week, 'monday'), 'monday', week.monday)).toEqual(week)
     expect(withDayChanged({}, 'friday')).toEqual({ friday: week.tuesday })
     expect(toTime(24)).toBe('24:00')
   })
@@ -355,6 +415,47 @@ it('says why the BMS did not start', async () => {
   )
   expect(bms.isRunning).toBe(false)
   vi.restoreAllMocks()
+})
+
+describe('a program that ends after it has started', () => {
+  beforeEach(() => {
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** Runs `script` in the place of the BMS. */
+  class Script extends LocalProgram {
+    readonly #script: string
+    constructor(script: string, failed: (reason: string) => void) {
+      super(process.execPath, failed)
+      this.#script = script
+    }
+    protected prepare(key: string) {
+      return { options: ['-e', this.#script], input: [key] }
+    }
+  }
+
+  it('says why, although it had a port already', async () => {
+    const failed = vi.fn()
+    const script = "console.log(1); console.error('gain must be more than 0'); process.exitCode = 1"
+    await expect(new Script(script, failed).start()).resolves.toMatchObject({ port: 1 })
+    await vi.waitFor(() => {
+      expect(failed).toHaveBeenCalledWith('gain must be more than 0')
+    })
+  })
+
+  it('says nothing when it was asked to end', async () => {
+    const failed = vi.fn()
+    const program = new Script('console.log(1); process.stdin.resume()', failed)
+    await program.start()
+    await program.stop()
+    // Longer than its last messages need.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(program.isRunning).toBe(false)
+    expect(failed).not.toHaveBeenCalled()
+  })
 })
 
 it('shows nothing that comes from the core', () => {

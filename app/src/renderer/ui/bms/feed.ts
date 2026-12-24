@@ -42,12 +42,17 @@ export interface Stored {
 /** What came of a command. A refused one has changed nothing, and `reason` is for the user. */
 export type Outcome = { accepted: true; stored?: Stored } | { accepted: false; reason: string }
 
+/** How far back the trends go: 24 hours. */
+const TREND_SPAN = 24 * 3600 * 1000
+
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the BMS is not running' }
 
 /** What the BMS tells the page. Its screens show this and nothing else. */
 export class BmsFeed {
   #status: Status = 'starting'
   #known: Known | undefined
+  /** What was read last from the stored values of each point. */
+  readonly #trends = new Map<PointId, Stored>()
   /** Of a BMS that has just started, until it says what it knows. */
   #project: Project | undefined
   /** Counts the starts, so that nothing comes from a BMS that has been replaced. */
@@ -71,6 +76,31 @@ export class BmsFeed {
     return this.#known?.alarms.filter(({ state }) => state !== 'acknowledged').length ?? 0
   }
 
+  /**
+   * The last 24 hours of a point, as `loadTrend` read them last. It stays when the BMS stops.
+   * `undefined` when they were not read yet.
+   */
+  trend(point: PointId): Stored | undefined {
+    return this.#trends.get(point)
+  }
+
+  /** Reads the stored values of a point for `trend`. */
+  async loadTrend(point: PointId): Promise<void> {
+    const start = this.#start
+    const time = this.#known?.time
+    if (time == null) return
+    const outcome = await this.send({ type: 'get-trend', point, from_ms: time - TREND_SPAN })
+    if (outcome.accepted && outcome.stored && start === this.#start) {
+      this.#trends.set(point, outcome.stored)
+    }
+  }
+
+  /** Reads the stored values of all points, to have them when the BMS has stopped. */
+  async loadAllTrends(): Promise<void> {
+    const points = this.#known?.project.trends?.points ?? []
+    await Promise.all(points.map((point) => this.loadTrend(point)))
+  }
+
   /** Calls `listener` after each change, up to 20 times a second. Gives back how to stop that. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener)
@@ -91,6 +121,7 @@ export class BmsFeed {
   /** A new BMS starts. Gives how to ask whether it is still the newest one. */
   starting(): () => boolean {
     const start = ++this.#start
+    this.#disconnect()
     this.#setStatus('starting')
     return () => start === this.#start
   }
@@ -102,10 +133,15 @@ export class BmsFeed {
 
   /** The BMS has ended, or could not start. */
   ended(status: 'stopped' | 'failed'): void {
+    this.#disconnect()
+    this.#setStatus(status)
+  }
+
+  /** Nobody is left to answer the commands that still wait. */
+  #disconnect(): void {
     this.#send = undefined
     for (const resolve of this.#waiting.values()) resolve(NOT_RUNNING)
     this.#waiting.clear()
-    this.#setStatus(status)
   }
 
   /** Takes in a message of the BMS. */
@@ -136,6 +172,7 @@ export class BmsFeed {
     if (project) {
       // The first state of a BMS has everything. What another one knew does not count any more.
       this.#project = undefined
+      this.#trends.clear()
       return { project, time, devices, points, control, alarms: alarms ?? [] }
     }
     const old = this.#known
