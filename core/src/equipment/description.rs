@@ -7,6 +7,7 @@ use garde::Validate;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use super::controller::FunctionType;
 use super::parts::PartType;
 use crate::model::Id;
 use crate::model::connection::Port;
@@ -300,11 +301,11 @@ pub struct Controller {
 #[serde(deny_unknown_fields)]
 pub struct Function {
     pub id: Id,
-    /// What kind of logic it is, for example `limit-alarm`.
     #[serde(rename = "type")]
-    pub function_type: Id,
+    pub function_type: FunctionType,
     /// What it looks at: the id of a sensor, actuator, setpoint or status for
-    /// each thing that its type needs to know.
+    /// each thing that its type needs to know. Of an actuator, it sees the
+    /// measured position.
     pub reads: BTreeMap<Id, Id>,
     /// What it decides: the id of an actuator, setpoint or status for each result
     /// that its type has.

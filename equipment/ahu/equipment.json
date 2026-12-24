@@ -329,25 +329,48 @@
       {
         "id": "start-and-stop",
         "type": "start-stop",
-        "reads": { "on": "auto", "damper-position": "dampers" },
-        "writes": { "dampers": "dampers", "running": "running" }
+        "reads": {
+          "on": "auto",
+          "blocked-by": "frost-alarm",
+          "damper-position": "dampers",
+          "supply-fan": "supply-fan",
+          "extract-fan": "extract-fan"
+        },
+        "writes": { "dampers": "dampers", "running": "running" },
+        "values": {
+          "open-above": { "value": 90, "unit": "%", "source": "Assumption: takes almost no pressure" },
+          "stopped-below": { "value": 5, "unit": "%", "source": "Assumption: moves almost no air" }
+        }
       },
       {
         "id": "fan-speed",
         "type": "follow",
-        "reads": { "setpoint": "fan-speed-setpoint" },
+        "reads": { "setpoint": "fan-speed-setpoint", "only-when": "running" },
         "writes": { "first": "supply-fan", "second": "extract-fan" }
       },
       {
         "id": "supply-air-temperature",
         "type": "sequence",
-        "reads": { "measured": "supply-air", "setpoint": "supply-air-setpoint" },
-        "writes": { "first": "wheel", "second": "heating-valve" }
+        "reads": {
+          "measured": "supply-air",
+          "setpoint": "supply-air-setpoint",
+          "only-when": "running"
+        },
+        "writes": { "first": "wheel", "second": "heating-valve" },
+        "values": {
+          "first-gain": {
+            "value": 4,
+            "unit": "%/K",
+            "source": "Tuned on buildings/one-room: setpoint steps settle from −10 to 12 °C outdoors and from 30% fan speed"
+          },
+          "second-gain": { "value": 4, "unit": "%/K", "source": "Tuned as first-gain" },
+          "integral-time": { "value": 90, "unit": "s", "source": "Tuned as first-gain" }
+        }
       },
       {
         "id": "frost-protection",
         "type": "frost-protection",
-        "reads": { "measured": "coil-return-water", "acknowledge": "alarm-acknowledge" },
+        "reads": { "measured": "coil-return-water" },
         "writes": {
           "open": "heating-valve",
           "stop-supply-fan": "supply-fan",

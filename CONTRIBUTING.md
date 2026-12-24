@@ -73,6 +73,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 
 - **To add a built-in type,** make its folder in `equipment/` and add it to `BUILT_IN` in `core/src/equipment.rs`. The program contains a copy of the file, so it needs no folder when it runs.
 - **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. The rest of the code may not know any type of equipment by name.
+- **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
 
 ### The local API
 

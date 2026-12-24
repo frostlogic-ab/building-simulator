@@ -84,6 +84,20 @@ fn set_hand(clock: &Clock<Simulation>, id: &str, percent: f64) {
         point: point(id),
         value: Value::Number(percent),
     };
+    send(clock, id, command);
+}
+
+fn switch_off(clock: &Clock<Simulation>) {
+    let id = "ahu-1/auto";
+    let command = Command::Write {
+        who: Sender::Bms,
+        point: point(id),
+        value: Value::Switch(false),
+    };
+    send(clock, id, command);
+}
+
+fn send(clock: &Clock<Simulation>, id: &str, command: Command) {
     let name = id.to_owned();
     let answer = Box::new(move |outcome: Result<(), _>| {
         outcome.unwrap_or_else(|refused| panic!("{name}: {refused}"));
@@ -276,6 +290,7 @@ fn a_stopped_unit_feels_the_outdoors_and_the_room_in_its_ducts() {
 
     let mut clock = start(one_room());
     assert_still(&clock);
+    switch_off(&clock);
     run(&mut clock, HOUR);
     assert_still(&clock);
     hold(&clock, VALVE);
@@ -655,6 +670,79 @@ fn references_to_nothing_are_named() {
         |json| json["look"]["shapes"][1]["part"] = json!("door"),
         "look.shapes[1].part",
         "there is no part with the id \"door\"",
+    );
+}
+
+#[test]
+fn a_controller_that_cannot_work_is_named() {
+    // The functions in the file: start and stop, fan speed, temperature, frost
+    // protection, low air flow, dirty filter.
+    assert_problem(
+        |json| json["controller"]["functions"][1]["type"] = json!("magic"),
+        "controller.functions[1].type",
+        "unknown variant `magic`, expected one of `start-stop`",
+    );
+    assert_problem(
+        |json| {
+            let reads = &mut json["controller"]["functions"][3]["reads"];
+            reads.as_object_mut().unwrap().remove("measured");
+        },
+        "controller.functions[3].reads.measured",
+        "missing",
+    );
+    assert_problem(
+        |json| json["controller"]["functions"][1]["reads"]["speed"] = json!("auto"),
+        "controller.functions[1].reads.speed",
+        "Known: setpoint, only-when",
+    );
+    assert_problem(
+        |json| json["controller"]["functions"][3]["reads"]["measured"] = json!("air-flow"),
+        "controller.functions[3].reads.measured",
+        "\"air-flow\" is in l/s, but this must be in °C",
+    );
+    assert_problem(
+        |json| json["controller"]["functions"][0]["reads"]["on"] = json!("supply-air"),
+        "controller.functions[0].reads.on",
+        "\"supply-air\" is a number, but this must be a switch",
+    );
+    assert_problem(
+        |json| json["actuators"][0]["by"]["motor"]["position_sensor"] = json!(null),
+        "controller.functions[0].reads.damper-position",
+        "\"dampers\" has no position sensor",
+    );
+    assert_problem(
+        |json| json["controller"]["functions"][3]["writes"]["alarm"] = json!("auto"),
+        "controller.functions[3].writes.alarm",
+        "\"auto\" must be a status that is a switch",
+    );
+    assert_problem(
+        |json| json["controller"]["functions"][2]["writes"]["first"] = json!("supply-fan"),
+        "controller.functions[2].writes.first",
+        "\"supply-fan\" is already written by a function",
+    );
+    assert_problem(
+        |json| {
+            let values = &mut json["controller"]["functions"][4]["values"];
+            values["below"]["unit"] = json!("Pa");
+        },
+        "controller.functions[4].values.below.unit",
+        "must be \"l/s\"",
+    );
+    assert_problem(
+        |json| {
+            let values = &mut json["controller"]["functions"][5]["values"];
+            values.as_object_mut().unwrap().remove("above");
+        },
+        "controller.functions[5].values",
+        "must have \"below\", \"above\" or both",
+    );
+    assert_problem(
+        |json| {
+            let values = &mut json["controller"]["functions"][3]["values"];
+            values["release-above"]["value"] = json!(5);
+        },
+        "controller.functions[3].values.release-above",
+        "must be more than 7",
     );
 }
 

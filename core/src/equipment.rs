@@ -8,6 +8,7 @@
 
 mod air;
 mod check;
+mod controller;
 pub mod description;
 mod parts;
 mod plant;
@@ -19,6 +20,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
+pub use controller::{Controllers, FunctionType};
 pub use description::EquipmentType;
 pub use parts::PartType;
 pub use plant::{Plant, air_parts};

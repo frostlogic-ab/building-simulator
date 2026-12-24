@@ -718,11 +718,10 @@
           "$ref": "#/$defs/Id"
         },
         "type": {
-          "description": "What kind of logic it is, for example `limit-alarm`.",
-          "$ref": "#/$defs/Id"
+          "$ref": "#/$defs/FunctionType"
         },
         "reads": {
-          "description": "What it looks at: the id of a sensor, actuator, setpoint or status for\neach thing that its type needs to know.",
+          "description": "What it looks at: the id of a sensor, actuator, setpoint or status for\neach thing that its type needs to know. Of an actuator, it sees the\nmeasured position.",
           "type": "object",
           "additionalProperties": false,
           "patternProperties": {
@@ -759,6 +758,36 @@
         "type",
         "reads",
         "writes"
+      ]
+    },
+    "FunctionType": {
+      "description": "What kind of logic a function is.",
+      "oneOf": [
+        {
+          "description": "Starts and stops a unit in the right order: the dampers open before the fans\nmay start, and close when the fans have stopped. Reads: `on`,\n`damper-position`, `supply-fan` and, if there is one, `extract-fan`, and\n`blocked-by`, an alarm that keeps the unit stopped. Writes: `dampers`, and\n`running`, which tells the other functions that the fans may turn. Values:\n`open-above` in %, where the dampers count as open, and `stopped-below` in %,\nwhere a fan counts as stopped.",
+          "type": "string",
+          "const": "start-stop"
+        },
+        {
+          "description": "Sends a setpoint in % on to motors. Reads: `setpoint`, and `only-when`, a\nswitch without which it asks for 0%. Writes: `first`, and `second` if there\nis one.",
+          "type": "string",
+          "const": "follow"
+        },
+        {
+          "description": "Holds a temperature with two motors in sequence. The second one starts when\nthe first one gives all it can. Reads: `measured` and `setpoint` in °C, and\n`only-when`, a switch without which it asks for 0%. Writes: `first` and\n`second`, where more gives more heat. Values: `first-gain` and `second-gain`\nin %/K, and `integral-time` in s.",
+          "type": "string",
+          "const": "sequence"
+        },
+        {
+          "description": "Keeps the water in a coil from freezing. When it gets colder than\n`trip-below`, it takes over the motors, and wins over Hand and the network.\nIt lets go when someone has acknowledged it and the water is warmer than\n`release-above`. Reads: `measured` in °C. Writes: `open`, `close`,\n`stop-supply-fan`, and `stop-extract-fan` if there is one; `alarm`; and\n`acknowledge`, a switch that it sets back when it has seen it. Values:\n`trip-below` and `release-above` in °C.",
+          "type": "string",
+          "const": "frost-protection"
+        },
+        {
+          "description": "Reports a value that has been out of its limits for some time, and stops\nwhen it has been within them for as long. Reads: `measured`, and\n`only-when`, a switch without which there is no alarm. Writes: `alarm`.\nValues: `below` and `above`, one or both, in the unit of `measured`, and\n`delay` in s.",
+          "type": "string",
+          "const": "limit-alarm"
+        }
       ]
     },
     "Quantity": {
