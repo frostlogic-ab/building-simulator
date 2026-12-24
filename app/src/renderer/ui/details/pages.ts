@@ -1,0 +1,390 @@
+import type { Building } from '../../state/building'
+import { type Chart, createChart } from '../chart'
+import { html, setText } from '../dom'
+import type { Selection } from '../view'
+import { buildingInWords, lastChanges, roomInWords } from './building'
+import { equipmentInWords, type Fact, type Row } from './equipment'
+import { howItWorks, type Step } from './how'
+import { roomTrend, type Trend, trendOf, type Trends } from './trends'
+
+export interface Heading {
+  /** Empty for what has none. */
+  readonly code: string
+  readonly title: string
+  readonly place: string
+  /** What the page is about, for those who listen. */
+  readonly name: string
+}
+
+/** What the panel shows about one thing. */
+export interface Page {
+  readonly elements: readonly HTMLElement[]
+  /** The part that scrolls. */
+  readonly body: HTMLElement
+  /** Shows the newest values. Gives nothing when the thing is not in the building any more. */
+  update(building: Building): Heading | undefined
+}
+
+type Select = (selection: Selection) => void
+
+/** How many changes the activity list shows. */
+const CHANGES = 7
+
+/** The part of a page that scrolls. The keyboard can scroll it too. */
+const createBody = (role: 'region' | 'tabpanel') =>
+  html('div', { class: 'body', role, tabindex: '0' })
+
+export function createBuildingPage(): Page {
+  const rooms = html('dd')
+  const outdoors = html('dd')
+  const changes = html('ol')
+  const none = html('p', { class: 'muted' }, 'Changes that you or the BMS make are listed here.')
+  const body = createBody('region')
+  body.append(
+    html(
+      'dl',
+      { class: 'big' },
+      html('div', {}, html('dt', {}, 'Rooms'), rooms),
+      html('div', {}, html('dt', {}, 'Outdoors'), outdoors),
+    ),
+    html('section', { class: 'activity' }, html('h3', {}, 'Activity'), changes, none),
+  )
+  let shown: Building['activity'] | undefined
+
+  return {
+    elements: [body],
+    body,
+    update: (building) => {
+      const words = buildingInWords(building)
+      setText(rooms, words.rooms)
+      setText(outdoors, words.outdoors)
+      if (building.activity !== shown) {
+        shown = building.activity
+        const last = lastChanges(building, CHANGES)
+        none.hidden = last.length > 0
+        changes.replaceChildren(
+          ...last.map(({ time, what, change, who }) =>
+            html(
+              'li',
+              {},
+              html('span', { class: 'muted' }, time),
+              html('div', {}, html('b', {}, what), html('small', {}, change)),
+              html('span', { class: 'who' }, who),
+            ),
+          ),
+        )
+      }
+      return { code: '', title: 'Building', place: words.description, name: 'the building' }
+    },
+  }
+}
+
+export function createRoomPage(id: string, trends: Trends, select: Select): Page {
+  const temperature = html('dd')
+  const big = html('div', {}, html('dt', {}, 'Temperature'), temperature)
+  const chart = createTrendBox(trends)
+  const values = createValues()
+  const list = html('div', { class: 'list' })
+  const inRoom = html('section', {}, html('h3', {}, 'In this room'), list)
+  const rows = new Rows(list, (key) =>
+    createLink(() => {
+      select({ kind: 'equipment', id: key })
+    }),
+  )
+  const body = createBody('region')
+  body.append(html('dl', { class: 'big' }, big), chart.element, values.element, inRoom)
+
+  return {
+    elements: [body],
+    body,
+    update: (building) => {
+      const words = roomInWords(building, id)
+      if (!words) return undefined
+      setText(temperature, words.temperature)
+      chart.update(building, roomTrend(building, id), words.name)
+      values.update(words.values.map((it) => ({ ...it, id: it.name })))
+      inRoom.hidden = words.equipment.length === 0
+      rows.update(words.equipment, (link, it) => {
+        link.update(it.name, it.code, it.value)
+      })
+      return { code: '', title: words.name, place: words.area, name: words.name }
+    },
+  }
+}
+
+export function createEquipmentPage(id: string, trends: Trends, select: Select): Page {
+  const light = html('i', { 'aria-hidden': 'true' })
+  const statusText = html('span')
+  const status = html('p', { class: 'status' }, light, statusText)
+
+  const body = createBody('tabpanel')
+  body.id = 'details-body'
+  const live = createLiveTab(id, trends, select)
+  const how = createHowTab(id)
+  const tabs = [
+    { name: 'Live', content: live },
+    { name: 'How it works', content: how },
+  ].map(({ name, content }) => ({
+    content,
+    button: html('button', { type: 'button', role: 'tab', 'aria-controls': body.id }, name),
+  }))
+  let chosen = tabs[0]
+  let newest: Building | undefined
+
+  function choose(tab: (typeof tabs)[number]): void {
+    chosen = tab
+    for (const it of tabs) {
+      it.button.setAttribute('aria-selected', String(it === tab))
+      it.button.tabIndex = it === tab ? 0 : -1
+    }
+    body.replaceChildren(...tab.content.elements)
+    body.scrollTop = 0
+    if (newest) tab.content.update(newest)
+  }
+  const bar = html(
+    'div',
+    { class: 'tabs', role: 'tablist', 'aria-label': 'Details' },
+    ...tabs.map(({ button }) => button),
+  )
+  tabs.forEach((tab, index) => {
+    tab.button.addEventListener('click', () => {
+      choose(tab)
+    })
+    tab.button.addEventListener('keydown', ({ key }) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[key]
+      const next = step && tabs[(index + step + tabs.length) % tabs.length]
+      if (!next) return
+      choose(next)
+      next.button.focus()
+    })
+  })
+  if (chosen) choose(chosen)
+
+  return {
+    elements: [status, bar, body],
+    body,
+    update: (building) => {
+      newest = building
+      const words = equipmentInWords(building, id)
+      if (!words) return undefined
+      light.className = words.status.light
+      setText(statusText, words.status.text)
+      chosen?.content.update(building)
+      return { code: words.code, title: words.name, place: words.place, name: words.name }
+    },
+  }
+}
+
+interface Tab {
+  readonly elements: readonly HTMLElement[]
+  update(building: Building): void
+}
+
+function createLiveTab(id: string, trends: Trends, select: Select): Tab {
+  const chart = createTrendBox(trends)
+  const lines = html('tbody')
+  const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
+  const table = html(
+    'table',
+    {},
+    html(
+      'thead',
+      {},
+      html('tr', {}, html('td', {}, html('span', { class: 'visually-hidden' }, 'Value')), ...heads),
+    ),
+    lines,
+  )
+  const rows = new Rows(lines, createRow)
+  const facts = createValues()
+  const nothing = html('p', { class: 'muted' }, 'It measures nothing, and has no controls.')
+  let room: string | undefined
+  const link = createLink(() => {
+    if (room !== undefined) select({ kind: 'room', id: room })
+  })
+  const place = html('div', { class: 'list' }, link.element)
+
+  return {
+    elements: [chart.element, table, facts.element, nothing, place],
+    update: (building) => {
+      const words = equipmentInWords(building, id)
+      if (!words) return
+      chart.update(building, trendOf(building, id), words.name)
+      rows.update(words.rows, (row, it) => {
+        row.update(it)
+      })
+      table.hidden = words.rows.length === 0
+      facts.update(words.facts)
+      nothing.hidden = words.rows.length + words.facts.length > 0
+      room = building.model.equipment.find((it) => it.id === id)?.room
+      const inRoom = room === undefined ? undefined : roomInWords(building, room)
+      place.hidden = !inRoom
+      if (inRoom) link.update(inRoom.name, 'Show the room', inRoom.temperature)
+    },
+  }
+}
+
+function createHowTab(id: string): Tab {
+  const list = html('ol', { class: 'how' })
+  const nothing = html('p', { class: 'muted' }, 'There is nothing to tell about it yet.')
+  const steps = new Rows(list, createStep)
+  return {
+    elements: [list, nothing],
+    update: (building) => {
+      const shown = howItWorks(building, id)
+      nothing.hidden = shown.length > 0
+      steps.update(shown, (step, it) => {
+        step.update(it)
+      })
+    },
+  }
+}
+
+/** A line of a list on the page, which stays there while its values change. */
+interface Line {
+  readonly element: HTMLElement
+}
+
+/** Keeps one line in `parent` for each item, and makes them again only when the items differ. */
+class Rows<Made extends Line> {
+  #lines: Made[] = []
+  #shown = ''
+  readonly #parent: HTMLElement
+  readonly #create: (id: string) => Made
+
+  constructor(parent: HTMLElement, create: (id: string) => Made) {
+    this.#parent = parent
+    this.#create = create
+  }
+
+  update<Item extends { readonly id: string }>(
+    items: readonly Item[],
+    show: (line: Made, item: Item) => void,
+  ): void {
+    const key = JSON.stringify(items.map(({ id }) => id))
+    if (key !== this.#shown) {
+      this.#shown = key
+      this.#lines = items.map(({ id }) => this.#create(id))
+      this.#parent.replaceChildren(...this.#lines.map(({ element }) => element))
+    }
+    items.forEach((item, index) => {
+      const line = this.#lines[index]
+      if (line) show(line, item)
+    })
+  }
+}
+
+function createRow(): Line & { update: (row: Row) => void } {
+  const name = html('span')
+  const decider = html('small')
+  const cells = [html('td'), html('td'), html('td')] as const
+  const element = html('tr', {}, html('th', { scope: 'row' }, name, decider), ...cells)
+  return {
+    element,
+    update: (row) => {
+      setText(name, row.name)
+      setText(decider, row.decider)
+      setText(cells[0], row.commanded)
+      setText(cells[1], row.true)
+      setText(cells[2], row.measured)
+    },
+  }
+}
+
+/** Names with one value each. */
+function createValues(): { element: HTMLElement; update: (facts: readonly Fact[]) => void } {
+  const element = html('dl', { class: 'values' })
+  const rows = new Rows(element, () => {
+    const [name, value] = [html('dt'), html('dd')]
+    return { element: html('div', {}, name, value), name, value }
+  })
+  return {
+    element,
+    update: (facts) => {
+      element.hidden = facts.length === 0
+      rows.update(facts, (row, fact) => {
+        setText(row.name, fact.name)
+        setText(row.value, fact.value)
+      })
+    },
+  }
+}
+
+/** A button that goes to a room or a piece of equipment. */
+function createLink(go: () => void) {
+  const [name, note, value] = [html('span'), html('small'), html('b')]
+  const element = html('button', { type: 'button' }, name, ' ', note, ' ', value)
+  element.addEventListener('click', go)
+  return {
+    element,
+    update: (...texts: [name: string, note: string, value: string]) => {
+      setText(name, texts[0])
+      setText(note, texts[1])
+      setText(value, texts[2])
+    },
+  }
+}
+
+function createStep(): Line & { update: (step: Step) => void } {
+  const [title, text] = [html('h3'), html('p')]
+  const live = createValues()
+  return {
+    element: html('li', {}, title, text, live.element),
+    update: (step) => {
+      setText(title, step.title)
+      setText(text, step.text)
+      // Three versions of one value have the same point.
+      live.update(step.live.map((it) => ({ ...it, id: `${it.id} ${it.name}` })))
+    },
+  }
+}
+
+/** The chart with its title, and what each line is. */
+function createTrendBox(trends: Trends) {
+  const title = html('h3')
+  const keys = html('p', { class: 'keys muted', 'aria-hidden': 'true' })
+  const element = html('section', { class: 'trend-box' }, html('div', {}, title, keys))
+  let chart: Chart | undefined
+  let shown = ''
+  let startOfDay = 0
+  /** The simulated time that the chart shows. */
+  let drawnAt: number | undefined
+
+  return {
+    element,
+    update: (building: Building, trend: Trend | undefined, name: string) => {
+      element.hidden = !trend
+      const [hour = 0, minute = 0] = building.model.start.slice(11, 16).split(':').map(Number)
+      startOfDay = hour * 3600 + minute * 60
+      const key = JSON.stringify(trend)
+      if (key === shown) {
+        if (building.seconds !== drawnAt) chart?.draw()
+        drawnAt = building.seconds
+        return
+      }
+      shown = key
+      drawnAt = building.seconds
+      chart?.element.remove()
+      chart = undefined
+      if (!trend) return
+      setText(title, `${trend.title}, last 24 hours`)
+      const series = trend.lines.map((line) => ({
+        name: line.name,
+        samples: () => trends.samplesOf(line),
+        dashed: line.name === 'Commanded',
+      }))
+      keys.replaceChildren(
+        ...series.map((it) =>
+          html('span', {}, html('i', { class: it.dashed ? 'key dashed' : 'key' }), it.name),
+        ),
+      )
+      chart = createChart(series, {
+        label: `${name}: ${trend.title.toLowerCase()}, last 24 hours`,
+        unit: trend.unit,
+        decimals: trend.decimals,
+        startOfDay: () => startOfDay,
+      })
+      element.append(chart.element)
+      chart.draw()
+    },
+  }
+}

@@ -46,7 +46,7 @@ async function freePicture(): Promise<Buffer> {
   }>(`(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect()
     const [x, y] = [box('nav').right, box('header').bottom]
-    return { x, y, width: box('#stage-panel').left - x, height: box('footer').top - y }
+    return { x, y, width: box('#right').left - x, height: box('footer').top - y }
   })()`)
   return page.screenshot({ clip })
 }
@@ -78,7 +78,7 @@ async function brightness(left: number, top: number, right: number, bottom: numb
 }
 
 /** The snow beside the building, and the inside of the room. */
-const SNOW = [0.02, 0.8, 0.14, 0.92] as const
+const SNOW = [0.02, 0.76, 0.1, 0.82] as const
 const ROOM = [0.32, 0.66, 0.6, 0.8] as const
 
 test('draws with WebGL when it is asked to', async () => {
@@ -87,9 +87,9 @@ test('draws with WebGL when it is asked to', async () => {
 
 test('has bright snow at noon, a lit room when it gets dark, and lamps off at night', async () => {
   await goToTime(page, '2026-01-12T12:00')
-  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeGreaterThan(110)
+  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeGreaterThan(130)
   await goToTime(page, '2026-01-12T17:30')
-  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeLessThan(90)
+  await expect.poll(() => brightness(...SNOW), { timeout: 30_000 }).toBeLessThan(105)
   const lit = await brightness(...ROOM)
   expect(lit).toBeGreaterThan((await brightness(...SNOW)) + 20)
   await goToTime(page, '2026-01-12T20:00')
