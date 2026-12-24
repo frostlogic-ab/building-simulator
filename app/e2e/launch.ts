@@ -21,5 +21,19 @@ export async function launchApp(extra: Record<string, string> = {}): Promise<Ele
   delete env['ELECTRON_RENDERER_URL']
   delete env['ELECTRON_RUN_AS_NODE']
   // Other tests, or an app that is open, may use the usual ports.
-  return _electron.launch({ args: [appFolder], env: { ...env, BSIM_MODBUS_PORT: '0', ...extra } })
+  const app = await _electron.launch({
+    args: [appFolder],
+    env: { ...env, BSIM_MODBUS_PORT: '0', ...extra },
+  })
+  const close = app.close.bind(app)
+  app.close = async () => {
+    // The app asks what to do with changes that are not saved, and nobody is there to answer.
+    await app
+      .evaluate(({ dialog }) => {
+        dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false })
+      })
+      .catch(() => undefined)
+    await close()
+  }
+  return app
 }

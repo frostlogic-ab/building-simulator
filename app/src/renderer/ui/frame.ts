@@ -3,6 +3,7 @@ import type { BmsFeed } from './bms/feed'
 import { createBmsScreen } from './bms-screen'
 import { Changes, type Say } from './changes'
 import { createDetails } from './details/panel'
+import { createDifferences } from './differences'
 import { html } from './dom'
 import { createPermission } from './permission'
 import { createProblem } from './problem'
@@ -79,6 +80,7 @@ export function createFrame(
     createTimeBar(store, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),
+    createDifferences(store),
     createProblem(store, restart),
     createPermission(store, allowProgram),
     message,

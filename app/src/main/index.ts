@@ -1,11 +1,14 @@
-import { existsSync } from 'node:fs'
+import { cpSync, existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import type { BmsAddress, CoreAddress } from '../preload/api'
 import { BmsProcess, BmsProject } from './bms-process'
+import { checkBuilding } from './core-link'
 import { builtProgram, CoreProcess } from './core-process'
+import { fileMenu } from './file-menu'
+import { Files } from './files'
 import { keepOnAppPage } from './navigation'
 import { connectWithoutOrigin } from './without-origin'
 
@@ -17,25 +20,40 @@ function appPageUrl(): string {
 }
 
 const root = join(import.meta.dirname, '../../..')
-/** Until the app can open buildings. */
-const buildingFolder = process.env['BSIM_BUILDING'] ?? join(root, 'buildings/one-room')
+/** The folder of the building that is open. */
+let buildingFolder = process.env['BSIM_BUILDING'] ?? join(root, 'buildings/one-room')
 
-function createCore(): CoreProcess {
-  // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
-  const modbusPort = process.env['BSIM_MODBUS_PORT']
+/** What the core is started with, to run the building in `folder`, from `moment` if there is one. */
+function coreOptions(folder: string, moment?: string): string[] {
   // The folders are separated as in `PATH`.
   const equipment = (process.env['BSIM_EQUIPMENT'] ?? '').split(delimiter).filter(Boolean)
-  return new CoreProcess(builtProgram(root, 'bsim-core'), [
-    buildingFolder,
-    ...equipment.flatMap((folder) => ['--equipment', folder]),
-    ...(modbusPort ? ['--modbus-port', modbusPort] : []),
-  ])
+  return [
+    folder,
+    ...equipment.flatMap((it) => ['--equipment', it]),
+    ...(moment ? ['--moment', moment] : []),
+  ]
+}
+
+function createCore(): CoreProcess {
+  return new CoreProcess(builtProgram(root, 'bsim-core'), serveOptions(buildingFolder))
+}
+
+function serveOptions(folder: string, moment?: string): string[] {
+  // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
+  const modbusPort = process.env['BSIM_MODBUS_PORT']
+  return [...coreOptions(folder, moment), ...(modbusPort ? ['--modbus-port', modbusPort] : [])]
+}
+
+/** Not every building has a BMS. */
+function bmsProjectIn(folder: string): BmsProject | undefined {
+  const bmsFolder = join(folder, 'bms')
+  return existsSync(bmsFolder) ? new BmsProject(bmsFolder) : undefined
 }
 
 /** Starts the BMS with the building that runs now. */
 async function runBms(bmsProject: BmsProject): Promise<BmsAddress> {
   const { time, devices } = await core.forBms(bmsProject.devices())
-  const address = await bms.startWith(bmsProject.at(devices), time)
+  const address = await bms.startWith(await bmsProject.at(devices), time)
   void stopAfterReading(core.ended, bms.ended, bmsProject)
   return address
 }
@@ -73,7 +91,7 @@ async function addressOrNull(
 
 function showProblem(message: string, detail: string): void {
   console.error(`${message}:`, detail)
-  const [window] = BrowserWindow.getAllWindows()
+  const window = appWindow
   // Without a window the app is about to close.
   if (window) void dialog.showMessageBox(window, { type: 'error', message, detail })
 }
@@ -92,29 +110,101 @@ async function createWindow(appPage: string): Promise<void> {
       nodeIntegration: false,
     },
   })
+  appWindow = window
+  window.on('closed', () => {
+    appWindow = undefined
+  })
+  let mayClose = false
+  let isAsking = false
+  window.on('close', (event) => {
+    if (mayClose) return
+    event.preventDefault()
+    if (isAsking) return
+    isAsking = true
+    void files.mayClose(window).then((answer) => {
+      isAsking = false
+      mayClose = answer
+      if (answer) window.close()
+    })
+  })
   await window.loadURL(appPage)
 }
 
+/** Runs another building, or another moment. The page then starts anew, and asks for the core. */
+async function changeBuilding(folder: string, moment?: string): Promise<void> {
+  changed = Promise.all([bms.stop(), core.stop()]).then(() => {
+    bmsProject?.removeCopy()
+    buildingFolder = folder
+    core.options = serveOptions(folder, moment)
+    bmsProject = bmsProjectIn(folder)
+  })
+  // Before the core is gone, so that the page does not say that the building has stopped.
+  appWindow?.webContents.reload()
+  await changed
+}
+
+/** Goes on in `folder`, where the core has saved the building. The rest of its files follow here. */
+async function moveBuilding(folder: string): Promise<void> {
+  const before = buildingFolder
+  const hadBms = bms.isRunning
+  await bms.stop()
+  try {
+    const moments = join(before, 'moments')
+    if (existsSync(moments)) cpSync(moments, join(folder, 'moments'), { recursive: true })
+    await bmsProject?.saveTo(join(folder, 'bms'))
+    bmsProject?.removeCopy()
+  } finally {
+    buildingFolder = folder
+    core.options = serveOptions(folder)
+    bmsProject = bmsProjectIn(folder)
+    if (hadBms) appWindow?.webContents.send('bms:moved')
+  }
+}
+
 const appPage = appPageUrl()
+let appWindow: BrowserWindow | undefined
 const core = createCore()
 // It has a port before it has read all of its files, so it can still find a problem in them then.
 const bms = new BmsProcess(builtProgram(root, 'bsim-bms'), (reason) => {
   // The page says so when the building is gone.
   if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
 })
-const bmsFolder = join(buildingFolder, 'bms')
-/** Not every building has a BMS. */
-const bmsProject = existsSync(bmsFolder) ? new BmsProject(bmsFolder) : undefined
+let bmsProject = bmsProjectIn(buildingFolder)
+/** Settles when the building that the user has opened can start. */
+let changed: Promise<void> = Promise.resolve()
 /** The building that the page has asked for last. The BMS waits for it. */
 let building: Promise<CoreAddress | null> = Promise.resolve(null)
+
+const files = new Files(
+  {
+    get folder() {
+      return buildingFolder
+    },
+    core: async () => (core.isRunning ? building : null),
+    hasUnsavedSettings: () => bmsProject?.hasUnsavedSettings() ?? false,
+    saveBms: async (settings) => bmsProject?.save(settings),
+    check: (folder, moment) =>
+      checkBuilding(builtProgram(root, 'bsim-core'), coreOptions(folder, moment)),
+    change: changeBuilding,
+    moveTo: moveBuilding,
+  },
+  () => appWindow,
+  join(app.getPath('documents'), 'Building Simulator'),
+  showProblem,
+)
 
 keepOnAppPage(app, appPage)
 
 ipcMain.handle('core:start', () => {
-  building = addressOrNull(core.start(), 'The building could not start')
+  building = addressOrNull(
+    changed.then(() => core.start()),
+    'The building could not start',
+  )
   return building
 })
 ipcMain.handle('core:restart', () => {
+  // It begins from its start, also when a moment was opened.
+  core.options = serveOptions(buildingFolder)
   const restarted = bms.stop().then(() => core.restart())
   building = addressOrNull(restarted, 'The building could not start')
   return building
@@ -128,6 +218,16 @@ ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) =
   if (typeof equipment !== 'string' || typeof fingerprint !== 'string') return
   core.allowProgram(equipment, fingerprint)
 })
+
+Menu.setApplicationMenu(
+  Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as const] : []),
+    fileMenu(files),
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+  ]),
+)
 
 app.on('window-all-closed', () => {
   app.quit()

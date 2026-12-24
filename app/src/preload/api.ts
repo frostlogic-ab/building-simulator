@@ -30,6 +30,11 @@ export interface BuildingSimulatorApi {
   /** Ends the BMS. The building goes on without it. */
   readonly stopBms: () => Promise<void>
   /**
+   * Calls `listener` when the app has ended the BMS and it is to start again, because the building
+   * is saved in another folder.
+   */
+  readonly onBmsMoved: (listener: () => void) => void
+  /**
    * Lets the program of a piece of equipment start, and remembers that. Call it only when the user
    * has said so. `fingerprint` tells which program they were shown.
    */

@@ -189,20 +189,23 @@ export interface ForBms {
 
 /** Runs `bsim-core serve`, which lets a BMS follow its time. */
 export class CoreProcess extends LocalProgram {
-  readonly #options: readonly string[]
+  /**
+   * What comes after `serve`: the folder of the building, and what else the core should know. A change
+   * counts from the next start.
+   */
+  options: readonly string[]
   #timeKey = ''
   protected override readonly timeToEnd = TIME_FOR_CORE_TO_END
 
-  /** `options` come after `serve`: the folder of the building, and what else it should know. */
   constructor(program: string, options: readonly string[]) {
     super(program)
-    this.#options = options
+    this.options = options
   }
 
   protected prepare(key: string): Launch {
     this.#timeKey = newKey()
     return {
-      options: ['serve', ...this.#options, '--followers'],
+      options: ['serve', ...this.options, '--followers'],
       input: [key, this.#timeKey],
     }
   }

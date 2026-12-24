@@ -10,7 +10,8 @@ import './style.css'
 const root = document.querySelector('#app')
 if (!root) throw new Error('index.html has no #app element')
 
-const { startCore, restartCore, startBms, stopBms, allowProgram } = window.buildingSimulator
+const { startCore, restartCore, startBms, stopBms, onBmsMoved, allowProgram } =
+  window.buildingSimulator
 
 const store = new Store()
 const feed = new BmsFeed()
@@ -33,5 +34,9 @@ root.replaceChildren(...elements)
 
 void connect(store, startCore)
 void connectBms(feed, startBms)
+
+onBmsMoved(() => {
+  void connectBms(feed, startBms)
+})
 
 void showStage(stage, store, view, side)
