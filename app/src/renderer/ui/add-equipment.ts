@@ -52,6 +52,7 @@ export function createAddEquipment(
     drawing = DRAWINGS[id] ?? BOX,
     choose = place,
   ): HTMLButtonElement => {
+    const more = obstacle || needsInWords(needs)
     const item = html(
       'button',
       { type: 'button' },
@@ -62,8 +63,7 @@ export function createAddEquipment(
         html('b', {}, name),
         ' ',
         html('small', {}, summary),
-        ' ',
-        html('small', {}, obstacle || needsInWords(needs)),
+        ...(more ? [' ', html('small', {}, more)] : []),
       ),
     )
     item.disabled = obstacle !== ''

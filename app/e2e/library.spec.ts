@@ -1,3 +1,5 @@
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { Command } from '../src/shared/api'
@@ -14,11 +16,15 @@ const NOT_CONNECTED = 'Not connected'
 
 let app: ElectronApplication
 let page: Page
+/** A copy without a BMS, which would start the ventilation at three. */
+let building: string
 const problems: string[] = []
 
 test.beforeAll(async () => {
   test.setTimeout(120_000)
-  app = await launchApp({ BSIM_BUILDING: ONE_ROOM })
+  building = join(mkdtempSync(join(tmpdir(), 'bsim-library-')), 'one-room')
+  cpSync(ONE_ROOM, building, { recursive: true, filter: (path) => path !== join(ONE_ROOM, 'bms') })
+  app = await launchApp({ BSIM_BUILDING: building })
   page = await app.firstWindow()
   page.on('pageerror', (error) => problems.push(error.message))
   await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
@@ -34,6 +40,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await app.close()
+  rmSync(join(building, '..'), { recursive: true, force: true, maxRetries: 5 })
 })
 
 const panel = () => page.getByRole('complementary', { name: 'Details' })
