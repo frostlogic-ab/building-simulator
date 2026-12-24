@@ -7,6 +7,7 @@ import type {
   Protocol,
   Quality,
   Range,
+  RoomsMode,
   TimeZone,
   Value,
 } from '../../../shared/bms-api'
@@ -33,9 +34,11 @@ export interface Row {
 /** The points that say most about a device, by name, each with the one that asks for it. */
 const HEADLINES: readonly { point: string; setpoint?: string }[] = [
   { point: 'supply-air', setpoint: 'supply-air-setpoint' },
+  { point: 'building-supply', setpoint: 'supply-setpoint' },
   { point: 'room-temperature', setpoint: 'setpoint' },
   { point: 'air-flow' },
   { point: 'outdoor-air' },
+  { point: 'outdoor-temperature' },
   { point: 'running', setpoint: 'auto' },
 ]
 
@@ -45,6 +48,12 @@ export const PERIODS: Record<Period, string> = {
   open: 'Open now',
   closed: 'Closed now, and the unit is stopped',
   'warm-up': 'Closed now, but the unit runs to be ready in time',
+}
+
+export const ROOMS_MODES: Record<RoomsMode, string> = {
+  day: 'The rooms have their setpoints of the day.',
+  night: 'The rooms may cool for the night.',
+  'warm-up': 'The rooms are heated to be warm in time.',
 }
 
 export const NOTHING = '–'
@@ -78,12 +87,16 @@ export function formatValue(value: Value | undefined, range?: Range): string {
 export const wanted = (state: PointState | undefined): Value | undefined =>
   state?.asked_for ?? state?.value
 
-/** The main values of all devices, and what the BMS asks for. */
-export function overviewRows({ project, points }: Known, status: Status): Row[] {
+/**
+ * The main values of all devices, and what the BMS asks for. The rooms that it holds are left out,
+ * because they have tiles of their own.
+ */
+export function overviewRows({ project, points, control }: Known, status: Status): Row[] {
+  const inTiles = new Set(control?.rooms?.rooms.map(({ temperature }) => temperature))
   return project.devices.flatMap(({ id: device, points: list }) =>
     HEADLINES.flatMap(({ point, setpoint }): Row[] => {
       const read = list.find(({ id }) => id === `${device}/${point}`)
-      if (!read) return []
+      if (!read || inTiles.has(read.id)) return []
       const state = points[read.id]
       const asked = list.find(({ id }) => setpoint && id === `${device}/${setpoint}`)
       return [
