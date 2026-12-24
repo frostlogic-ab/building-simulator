@@ -210,6 +210,7 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 - **The servers follow the building.** A device that is added gets the next free port, and keeps it for the rest of the run. One that is removed stays silent there, because a closed port would slow down the BMS, and so the building. `AddressBook` in `core/src/protocols.rs` says where each device is now.
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
+- **A program can answer in place of the simulator,** with `network` in its `equipment.json`. The device then has an `own_server`, and no port is opened for it. For a new protocol, add its server to `OwnServer` in `core/src/equipment/description.rs`. The compiler then says what is missing: its rules in `check.rs`, its address list, and how `core/src/protocols/own.rs` asks whether it answers. When such a program has stopped, its port is closed, which slows down the BMS on Windows. Keep `timeout_s` of the BMS short.
 - **[docs/connect.md](docs/connect.md) is for those who connect a program.** `e2e/network.spec.ts` runs its example, so it needs Python 3 but no packages.
 - **Listen on 127.0.0.1 only.** These protocols take commands from anyone who reaches them.
 

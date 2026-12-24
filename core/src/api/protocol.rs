@@ -373,7 +373,8 @@ pub struct State {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub equipment_problems: Vec<EquipmentProblem>,
     /// The devices that do not answer on the network now, because the program that is
-    /// their controller does not work.
+    /// their controller does not work. A device with a server of its own is here when that
+    /// does not answer.
     pub silent: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelChanges>,

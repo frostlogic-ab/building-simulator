@@ -7,7 +7,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::net::{Ipv4Addr, TcpStream};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::LazyLock;
@@ -143,6 +143,34 @@ impl Building {
         Self::start_in(folder, start, Some(&equipment))
     }
 
+    /// The same with the heater from the examples that is a Modbus server by itself.
+    /// Gives the port where that is, too.
+    fn start_with_modbus_heater(start: &str) -> (Self, u16) {
+        const NAME: &str = "smart-heater-modbus";
+        let folder = tempfile::tempdir().expect("a folder");
+        let example = repository().join("examples/python/smart_heater_modbus");
+        let equipment = folder.path().join(NAME);
+        fs::create_dir(&equipment).expect("a folder");
+        // Another building with the example may run on this computer.
+        let port = free_port();
+        for file in fs::read_dir(example.join(NAME)).expect("the example") {
+            let path = file.expect("a file").path();
+            if path.is_dir() {
+                // What Python has kept of an earlier run.
+                continue;
+            }
+            let mut text = fs::read_to_string(&path).expect("text");
+            text = text.replace("5101", &port.to_string());
+            if cfg!(not(windows)) {
+                // As the README says for macOS.
+                text = text.replace("\"python\"", "\"python3\"");
+            }
+            let to = equipment.join(path.file_name().expect("a name"));
+            fs::write(to, text).expect("a copy");
+        }
+        (Self::start_in(folder, start, Some(&equipment)), port)
+    }
+
     /// With one heater of the type in the folder `heater`, if there is one.
     fn start_in(folder: TempDir, start: &str, heater: Option<&Path>) -> Self {
         let one_room = repository().join("buildings/one-room");
@@ -165,8 +193,9 @@ impl Building {
             core.env("BSIM_USER_FOLDER", folder.path().join("user"));
             core
         };
-        if heater.is_some() {
-            add_own_heater(folder.path());
+        if let Some(heater) = heater {
+            let type_id = heater.file_name().expect("a name");
+            add_own_heater(folder.path(), &type_id.to_string_lossy());
             let run = |command: &str, options: &[&str]| {
                 let output = core()
                     .arg(command)
@@ -309,15 +338,21 @@ impl Building {
     }
 }
 
-/// Puts a heater of the type `own-heater` in the room of the building in `folder`.
-fn add_own_heater(folder: &Path) {
+/// A port that nobody listens at.
+fn free_port() -> u16 {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    listener.local_addr().expect("an address").port()
+}
+
+/// Puts a heater of this type in the room of the building in `folder`.
+fn add_own_heater(folder: &Path, type_id: &str) {
     let file = folder.join("equipment.json");
     let mut list = read_json(&file);
     let equipment = list["equipment"].as_array_mut().expect("a list");
     equipment.push(json!({
         "id": "heater-1",
         "name": "Own heater",
-        "type": "own-heater",
+        "type": type_id,
         "room": "room-1",
         "position": { "x_m": 6, "y_m": 1, "z_m": 0 },
         "sizes": { "power": { "value": 2, "unit": "kW" } },
@@ -630,6 +665,71 @@ fn a_device_whose_program_ends_is_silent_and_the_others_carry_on() {
     bms.wait_until("online again", |state| {
         state["devices"]["heater-1"]["contact"] == "online"
     });
+}
+
+/// The BMS talks to the program itself: the simulator opens no port for the heater, and
+/// knows nothing of its setpoint.
+#[test]
+fn the_bms_reads_and_writes_a_program_that_is_a_modbus_server_by_itself() {
+    const HEATER: &str = "heater-1/heater";
+    const HEATER_SETPOINT: &str = "heater-1/setpoint";
+    const MEASURED: &str = "heater-1/room-temperature";
+    let (mut building, port) = Building::start_with_modbus_heater("2026-01-12T08:00:00");
+    let mut bms = Client::connect(building.bms_port);
+    let contact = |state: &Value| state["devices"]["heater-1"]["contact"].clone();
+    building.set_mode(&AT_600X);
+
+    // It reads what only the program knows.
+    bms.wait_until("online", |state| {
+        contact(state) == "online" && state["points"][HEATER_SETPOINT]["value"] == 21.0
+    });
+    let device = bms.state["devices"]["heater-1"].clone();
+    assert!(!building.points.contains_key(HEATER_SETPOINT));
+    building.run_until("2026-01-12T08:10:00");
+    let before = building.number(ROOM, "true_value");
+    assert!((before - 21.0).abs() < 0.5, "{before:.2} °C, {device}");
+
+    // It writes there, and the building reacts.
+    let warmer = json!({ "type": "set-setpoint", "point": HEATER_SETPOINT, "value": 26.0 });
+    bms.command(&warmer).expect("accepted");
+    bms.wait_until("written", |state| {
+        state["points"][HEATER_SETPOINT]["value"] == 26.0
+    });
+    building.look_until("the heater is on", |it, _| {
+        it.number(HEATER, "true_value") == 100.0
+    });
+    let written_at = building.time.clone();
+    assert!(written_at.as_str() < "2026-01-12T12:00:00", "{written_at}");
+    building.look_until("the room is warmer", |it, _| {
+        it.number(ROOM, "true_value") > before + 1.0
+    });
+    println!("{before:.2} °C, and 1 °C more at {}", building.time);
+    // The BMS sees that too, in the registers of the program.
+    bms.wait_until("warmer", |state| {
+        state["points"][MEASURED]["value"].as_f64() > Some(before + 0.8)
+    });
+    // The simulator never saw the write.
+    let is_seen = |it: &Value| it["point"] == HEATER_SETPOINT;
+    assert!(!building.activity.iter().any(is_seen));
+
+    // Without the program, nobody answers for the heater.
+    building.command(&json!({ "type": "stop-program", "equipment": "heater-1" }));
+    bms.wait_until("silent", |state| contact(state) == "silent");
+    let alarm = Client::alarm(&bms.state, "contact/heater-1");
+    assert_eq!(alarm["state"], "active");
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).expect("the port is free");
+    building.look_until("the app knows it too", |_, state| {
+        state["silent"] == json!(["heater-1"])
+    });
+    building.look_until("the heater is off", |it, _| {
+        it.number(HEATER, "true_value") == 0.0
+    });
+    for device in ["ahu-1", "room-unit-1"] {
+        assert_eq!(bms.state["devices"][device]["contact"], "online");
+    }
+
+    building.command(&json!({ "type": "start-program", "equipment": "heater-1" }));
+    bms.wait_until("online again", |state| contact(state) == "online");
 }
 
 /// 08:39 on that day, in milliseconds since 1970.

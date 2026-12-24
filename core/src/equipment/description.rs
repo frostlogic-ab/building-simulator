@@ -2,6 +2,7 @@
 //! definition of the format: the JSON Schema is made from it.
 
 use std::collections::BTreeMap;
+use std::net::SocketAddrV4;
 use std::path::PathBuf;
 
 use garde::Validate;
@@ -17,6 +18,7 @@ use crate::model::connection::Port;
 use crate::model::equipment::Equipment;
 use crate::model::room::Position;
 use crate::model::values::{Quantity, Value, ValueKind, ValueSpec, Values};
+use crate::protocols::Table;
 
 /// A type of equipment: what it is made of, and what a building must know to use
 /// it. Built-in equipment and your own have the same description.
@@ -60,8 +62,12 @@ pub struct EquipmentType {
     /// The logic inside it. Equipment without any has no controller.
     #[garde(dive)]
     pub controller: Option<Controller>,
+    /// Who answers for it on the network.
+    #[serde(default)]
+    pub network: Network,
     /// What it offers on the network, in the order of its point list. A sensor or
-    /// an actuator that is not here is known only to its own controller.
+    /// an actuator that is not here is known only to its own controller. There are none
+    /// when its own program answers on the network.
     pub points: Vec<Point>,
     /// Its 3D shape.
     #[garde(dive)]
@@ -80,6 +86,7 @@ impl EquipmentType {
             description: None,
             placeable: false,
             defaults: Defaults::default(),
+            network: Network::Simulator,
             look: Look {
                 size: LookSize {
                     width_m: 1.0,
@@ -472,6 +479,67 @@ pub struct Function {
     /// How it is tuned.
     #[serde(default)]
     pub values: Values,
+}
+
+/// Who answers for the equipment on the network.
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Network {
+    /// The simulator offers its `points`.
+    #[default]
+    Simulator,
+    /// Its own program has a server of its own, as the real product will. The simulator
+    /// opens no port for it, and only tells others where it is.
+    Own(OwnServer),
+}
+
+impl Network {
+    /// The server of its own program, if that answers.
+    pub fn own(&self) -> Option<&OwnServer> {
+        match self {
+            Self::Simulator => None,
+            Self::Own(server) => Some(server),
+        }
+    }
+}
+
+/// How to reach the server of a program of your own, by the protocol that it speaks.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum OwnServer {
+    ModbusTcp(ModbusServer),
+}
+
+/// A Modbus TCP server in a program of your own.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ModbusServer {
+    /// Where the program listens, for example `127.0.0.1:5101`. It must be on this
+    /// computer. The simulator does not tell the program, so it must know this itself.
+    pub address: SocketAddrV4,
+    /// What it offers there.
+    pub points: Vec<ModbusPoint>,
+}
+
+/// A register of 16 bits with a sign.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ModbusPoint {
+    pub id: Id,
+    pub table: Table,
+    /// The number that is sent, from 0 in each table.
+    pub address: u16,
+    pub kind: ValueKind,
+    /// The value is what the register holds times this.
+    #[serde(default = "one")]
+    pub scale: f64,
+    /// Whether the network may write it. Only a holding register can be written.
+    #[serde(default)]
+    pub writable: bool,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 /// Something the equipment offers on the network.
