@@ -45,6 +45,7 @@ Run these from the root of the repository.
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
+| Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
@@ -101,6 +102,14 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
 - **Listen on 127.0.0.1 only.** These protocols take commands from anyone who reaches them.
+
+### The equipment link
+
+Equipment can have a program of your own as its controller. [docs/equipment-link.md](docs/equipment-link.md) is for those who write one, and `core/src/link/message.rs` has the same messages in code. Change both together, and raise the version when an older program would no longer work.
+
+- **The program is a controller.** It sees only what is measured, and its answer is carried out at the same point of the step as that of a built-in one.
+- **The clock waits without a time limit,** so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
+- **Only `--equipment` brings in equipment of your own.** A building cannot start a program by itself.
 
 ### The BMS never depends on the core
 

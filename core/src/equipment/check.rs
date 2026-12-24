@@ -8,7 +8,8 @@ use garde::Validate;
 
 use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
-    Actuator, EquipmentType, Function, Given, Measures, Motor, MovedBy, Part, Point, SafePosition,
+    Actuator, Controller, EquipmentType, Function, Given, Measures, Motor, MovedBy, Part, Point,
+    SafePosition,
 };
 use super::parts::PartType;
 use crate::clock::STEP;
@@ -391,6 +392,7 @@ impl<'a> Check<'a> {
         let Some(controller) = &it.controller else {
             return;
         };
+        self.program(controller);
         if (controller.interval_s / STEP.as_secs_f64()).fract() != 0.0 {
             self.report(
                 "controller.interval_s",
@@ -436,6 +438,39 @@ impl<'a> Check<'a> {
             self.reads(&format!("{field}.reads"), function);
             self.writes(&format!("{field}.writes"), function, &mut written);
             self.tuning(&format!("{field}.values"), function);
+        }
+    }
+
+    /// A program takes the place of all functions, and is told only what is
+    /// measured.
+    fn program(&mut self, controller: &Controller) {
+        let Some(program) = &controller.program else {
+            if controller.functions.is_empty() {
+                self.report("controller", "must have \"functions\" or a \"program\"");
+            }
+            return;
+        };
+        if !controller.functions.is_empty() {
+            self.report(
+                "controller.functions",
+                "must be left out, because the program takes their place",
+            );
+        }
+        if let Some(command) = &program.command
+            && command.first().is_none_or(String::is_empty)
+        {
+            self.report("controller.program.command", "must name a program");
+        }
+        for (index, point) in self.it.points.iter().enumerate() {
+            let what = match point {
+                Point::Setpoint { .. } => "hear of a setpoint",
+                Point::Status { .. } => "report a status",
+                Point::Sensor { .. } | Point::Actuator { .. } => continue,
+            };
+            self.report(
+                point_field(index, point, "id"),
+                format!("a program cannot {what} over the equipment link"),
+            );
         }
     }
 

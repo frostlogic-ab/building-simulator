@@ -2,6 +2,7 @@
 //! definition of the format: the JSON Schema is made from it.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use garde::Validate;
 use schemars::JsonSchema;
@@ -9,6 +10,7 @@ use serde::Deserialize;
 
 use super::controller::FunctionType;
 use super::parts::PartType;
+use crate::clock::STEP;
 use crate::model::Id;
 use crate::model::connection::Port;
 use crate::model::equipment::Equipment;
@@ -62,6 +64,11 @@ pub struct EquipmentType {
 }
 
 impl EquipmentType {
+    /// Your own program, if one is its controller.
+    pub fn program(&self) -> Option<&Program> {
+        self.controller.as_ref()?.program.as_ref()
+    }
+
     /// The points that a setting decides: a setpoint that starts at it, or a part
     /// that a hand moves.
     pub fn points_set_by(&self, setting: &Id) -> impl Iterator<Item = &Id> {
@@ -319,8 +326,9 @@ pub enum SafePosition {
     At(f64),
 }
 
-/// The logic inside the equipment, as functions that work side by side. It sees
-/// only what is measured, and moves only what has a motor.
+/// The logic inside the equipment: built-in functions that work side by side, or
+/// your own program in their place. It sees only what is measured, and moves only
+/// what has a motor.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
 #[garde(allow_unvalidated)]
 #[serde(deny_unknown_fields)]
@@ -328,7 +336,34 @@ pub struct Controller {
     /// The simulated seconds from one round to the next, in whole steps of 0.5.
     #[garde(range(min = 0.5, max = 3600.0))]
     pub interval_s: f64,
+    #[serde(default)]
     pub functions: Vec<Function>,
+    /// Your own program, in place of functions.
+    pub program: Option<Program>,
+}
+
+impl Controller {
+    /// The number of steps from one round to the next.
+    pub fn interval_steps(&self) -> u64 {
+        (self.interval_s / STEP.as_secs_f64()) as u64
+    }
+}
+
+/// Software of your own that runs as its own program. It talks to the simulator
+/// over the equipment link, which `docs/equipment-link.md` describes. The building
+/// waits for its answer in each round.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Program {
+    /// How the simulator starts it: the program, and then each of its arguments. A
+    /// program that lies in the equipment folder is taken from there, and any other
+    /// is found as in a terminal. It runs in the equipment folder. Without a
+    /// command, the building waits for a program that you start yourself, for
+    /// example from a debugger.
+    pub command: Option<Vec<String>>,
+    /// The equipment folder. Built-in equipment has none.
+    #[serde(skip)]
+    pub folder: Option<PathBuf>,
 }
 
 /// One thing that the controller does.

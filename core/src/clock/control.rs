@@ -76,6 +76,11 @@ impl<C> Control<C> {
         }
     }
 
+    /// Whether the run has ended for good.
+    pub fn has_ended(&self) -> bool {
+        self.shared.lock().stopped
+    }
+
     /// Ends the run for good, after the step that is being taken, if any.
     pub fn stop(&self) {
         self.shared.stop();

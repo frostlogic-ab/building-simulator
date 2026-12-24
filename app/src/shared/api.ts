@@ -331,6 +331,33 @@ export type Position = {
   z_m: number
 }
 
+/** A program of your own that is the controller of a piece of equipment. */
+export type Program = {
+  equipment: Id
+  /** The port on 127.0.0.1 where the simulator waits for it. */
+  port: number
+  state: ProgramState
+  /** The last thing that was wrong with what it said, since it connected. */
+  problem?: Wrong
+}
+
+/**
+ * What a program is doing. In both waiting states, the time of the building
+ * stands still: it is waiting for your program.
+ */
+export type ProgramState =
+  /** The building waits until your program has connected. */
+  | 'waiting-to-connect'
+  /**
+   * The building has waited for an answer for more than a moment, for example
+   * because your program stands at a breakpoint.
+   */
+  | 'waiting-for-answer'
+  /** It answers in every round. */
+  | 'in-step'
+  /** It has left, and the building goes on without it. */
+  | 'gone'
+
 /** One size or setting. */
 export type Quantity = {
   value: Value
@@ -428,6 +455,11 @@ export type State = {
   true_speed: number | null
   /** Who the clock is waiting for. */
   held_by: string[]
+  /**
+   * Your own programs that are the controllers of equipment, in the order of the
+   * ids of the equipment.
+   */
+  programs: Program[]
   model?: ModelChanges
   /**
    * The points with a value that changed, each with all its values. The first
@@ -470,4 +502,14 @@ export type WindowType = {
   /** From the outside to the room, one fewer than the panes. */
   gaps: Gap[]
   frame: Frame
+}
+
+/** What is wrong with something that a program said. */
+export type Wrong = {
+  /**
+   * The field, for example `actuators.heater`. It is left out when the whole
+   * message is wrong.
+   */
+  field?: string
+  message: string
 }

@@ -1,11 +1,13 @@
 //! The building as it runs: what happens in one step, and the commands that
 //! change it between steps.
 
+use std::collections::BTreeMap;
 use std::mem;
 use std::sync::Arc;
 
 use crate::clock::{Clock, Moment, Simulated};
-use crate::equipment::{Controllers, Plant};
+use crate::equipment::{Controllers, Plant, Program};
+use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
 use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR};
@@ -89,6 +91,16 @@ pub enum Request {
     /// Shows the simulation as it is. It can change nothing, so a run is the
     /// same however many look at it.
     Look(Look),
+    /// What the program of this equipment asks of its actuators from the next step
+    /// on. It takes the place of a built-in controller, so it is no change from
+    /// outside. Only the [equipment link](crate::link) sends this.
+    Decide {
+        equipment: Id,
+        commands: Vec<(Id, Value)>,
+    },
+    /// How it goes with the program of this equipment, for those who look. The
+    /// simulation does not use it. Only the equipment link sends this.
+    Report { equipment: Id, status: link::Status },
 }
 
 /// Gets the outcome of a command. It is called on the thread of the clock, so it
@@ -137,6 +149,11 @@ impl Simulation {
 
     pub fn points(&self) -> &Points {
         &self.points
+    }
+
+    /// The programs of your own that are the controllers of equipment, by its id.
+    pub(crate) fn programs(&self) -> &BTreeMap<Id, Program> {
+        self.controllers.programs()
     }
 
     fn change(&mut self, now: Moment, command: Command) -> Result<(), Refused> {
@@ -350,6 +367,20 @@ impl Simulated for Simulation {
         match request {
             Request::Change(command, answer) => answer(self.change(now, command)),
             Request::Look(look) => look(now, self),
+            // The equipment may be gone by now.
+            Request::Decide {
+                equipment,
+                commands,
+            } => {
+                if let Some(program) = self.controllers.program_mut(&equipment) {
+                    program.commands = commands;
+                }
+            }
+            Request::Report { equipment, status } => {
+                if let Some(program) = self.controllers.program_mut(&equipment) {
+                    program.status = Some(status);
+                }
+            }
         }
     }
 
