@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "bms"]
+members = ["core", "bms", "local-api"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [workspace.dependencies]
+bsim-local-api = { path = "local-api" }
 # Without the "clock" and "now" features, so that the simulation cannot read the time of the computer.
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }

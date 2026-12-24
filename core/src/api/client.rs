@@ -9,16 +9,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
-use serde::Deserialize;
-use serde::de::IgnoredAny;
-use tokio::net::TcpStream;
+use bsim_local_api::{Socket, close, id_of, send};
+use futures_util::StreamExt;
 use tokio::select;
 use tokio::sync::oneshot;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
-use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::protocol::CloseFrame;
-use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
@@ -33,10 +28,7 @@ use crate::simulation::{self, Request, Simulation};
 const STATE_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Serves a client until it leaves or the clock ends.
-pub async fn serve(
-    mut socket: WebSocketStream<TcpStream>,
-    control: Control<Request>,
-) -> Result<(), Error> {
+pub async fn serve(mut socket: Socket, control: Control<Request>) -> Result<(), Error> {
     let mut follower = Follower::new(control.clone());
     // Before the loop, so that the model comes before the answer to any command.
     let Some(news) = follower.news().await else {
@@ -82,44 +74,11 @@ pub async fn serve(
     }
 }
 
-async fn send_all(
-    socket: &mut WebSocketStream<TcpStream>,
-    messages: &[ServerMessage],
-) -> Result<(), Error> {
+async fn send_all(socket: &mut Socket, messages: &[ServerMessage]) -> Result<(), Error> {
     for message in messages {
         send(socket, message).await?;
     }
     Ok(())
-}
-
-async fn send(
-    socket: &mut WebSocketStream<TcpStream>,
-    message: &ServerMessage,
-) -> Result<(), Error> {
-    let text = serde_json::to_string(message).expect("every message fits in JSON");
-    socket.send(Message::text(text)).await
-}
-
-/// Ends the connection with a client that does not follow the protocol.
-async fn close(socket: &mut WebSocketStream<TcpStream>, reason: &'static str) -> Result<(), Error> {
-    let frame = CloseFrame {
-        code: CloseCode::Policy,
-        reason: reason.into(),
-    };
-    socket.close(Some(frame)).await
-}
-
-/// The id of a message, also when its command makes no sense. Without one there
-/// is nothing to answer to.
-fn id_of(text: &str) -> Option<u32> {
-    #[derive(Deserialize)]
-    struct AnyMessage {
-        id: u32,
-        #[serde(rename = "command")]
-        _command: IgnoredAny,
-    }
-    let message: AnyMessage = serde_json::from_str(text).ok()?;
-    Some(message.id)
 }
 
 /// Waits until the command is applied. The error says why it was refused.

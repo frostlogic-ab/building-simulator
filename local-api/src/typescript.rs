@@ -6,31 +6,18 @@
 
 use std::fmt::Write;
 
-use schemars::generate::SchemaSettings;
+use schemars::SchemaGenerator;
 use serde_json::{Map, Value};
 
-use super::SUBPROTOCOL;
-use super::protocol::{ClientMessage, ServerMessage};
-
-const HEADER: &str = "\
-// Made from core/src/api/protocol.rs. Do not change it here. To write it again:
-// cargo run -p bsim-core --example write_api_types
-";
-
-/// The content of `app/src/shared/api.ts`.
+/// All types that `generator` was asked for, after `header`, which is a comment
+/// that says where they come from. `subprotocol` is what a client offers.
 ///
 /// # Panics
 /// If a message has a type that this module does not know.
-pub fn typescript() -> String {
-    // A field that serde may leave out is optional.
-    let settings = SchemaSettings::draft2020_12().for_serialize();
-    let mut generator = settings.into_generator();
-    generator.subschema_for::<ClientMessage>();
-    generator.subschema_for::<ServerMessage>();
-
-    let mut text = HEADER.to_owned();
+pub fn typescript(header: &str, subprotocol: &str, mut generator: SchemaGenerator) -> String {
+    let mut text = header.to_owned();
     text += "\n/** The client offers this subprotocol, and the key as a second one. */\n";
-    writeln!(text, "export const SUBPROTOCOL = '{SUBPROTOCOL}'").expect("a String takes any text");
+    writeln!(text, "export const SUBPROTOCOL = '{subprotocol}'").expect("a String takes any text");
     let mut definitions: Vec<_> = generator.take_definitions(true).into_iter().collect();
     definitions.sort_by(|a, b| a.0.cmp(&b.0));
     for (name, schema) in definitions {

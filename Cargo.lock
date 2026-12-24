@@ -61,6 +61,7 @@ dependencies = [
 name = "bsim-core"
 version = "0.1.0"
 dependencies = [
+ "bsim-local-api",
  "chrono",
  "clap",
  "futures-util",
@@ -72,6 +73,18 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-modbus",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "bsim-local-api"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
  "tokio-tungstenite",
 ]
 
