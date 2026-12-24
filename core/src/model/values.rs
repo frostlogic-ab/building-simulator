@@ -51,15 +51,47 @@ pub struct ValueSpec {
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ValueKind {
-    Number { unit: String, min: f64, max: f64 },
+    Number {
+        unit: String,
+        min: f64,
+        max: f64,
+        /// What 1, 2 and so on mean, for a choice such as Off, Auto and Boost. `min` is
+        /// then 1, `max` is how many there are, and there is nothing between them.
+        #[serde(default)]
+        states: Vec<String>,
+    },
     Switch,
 }
 
 impl ValueKind {
+    /// Any number in this range.
+    pub fn number(unit: &str, min: f64, max: f64) -> Self {
+        Self::Number {
+            unit: unit.to_owned(),
+            min,
+            max,
+            states: Vec::new(),
+        }
+    }
+
+    /// What 1, 2 and so on mean. Empty when it is not a choice between states.
+    pub fn states(&self) -> &[String] {
+        match self {
+            Self::Number { states, .. } => states,
+            Self::Switch => &[],
+        }
+    }
+
     /// Why this cannot be `value`. `None` when it can.
     pub fn problem_with(&self, value: Value) -> Option<String> {
         match (self, value) {
-            (Self::Number { unit, min, max }, Value::Number(number)) => {
+            (Self::Number { states, .. }, Value::Number(number))
+                if !states.is_empty() && number.fract() != 0.0 =>
+            {
+                let known = states.join(", ");
+                Some(format!("must be a whole number, one for each of: {known}"))
+            }
+            (Self::Number { unit, min, max, .. }, Value::Number(number)) => {
                 let fits = (*min..=*max).contains(&number);
                 (!fits)
                     .then(|| format!("{number} {unit} is outside the range {min} to {max} {unit}"))
@@ -77,12 +109,7 @@ impl ValueSpec {
     /// # Panics
     /// If `id` is not a valid id.
     pub fn number(id: &str, unit: &str, min: f64, max: f64) -> Self {
-        let kind = ValueKind::Number {
-            unit: unit.to_owned(),
-            min,
-            max,
-        };
-        Self::new(id, kind)
+        Self::new(id, ValueKind::number(unit, min, max))
     }
 
     /// # Panics

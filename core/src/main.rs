@@ -15,9 +15,10 @@ use bsim_core::model::weather::RealWeather;
 use bsim_core::model::{Building, Id, Problem};
 use bsim_core::physics::weather;
 use bsim_core::points::{PointId, Points};
+use bsim_core::protocols::bacnet::{self, Bacnet};
 use bsim_core::protocols::modbus::{self, Modbus};
 use bsim_core::protocols::{
-    AddressBook, AddressList, Device, Protocol, Servers, write_csv, write_json,
+    AddressBook, AddressList, CannotServe, Device, Protocol, Servers, write_csv, write_json,
 };
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
@@ -83,12 +84,19 @@ enum Command {
         folder: PathBuf,
         #[arg(long, value_enum, default_value_t = Format::Csv)]
         format: Format,
-        /// Write a CSV and a JSON file for each device to this folder instead
+        /// Only those of this protocol
+        #[arg(long, value_enum, value_name = "PROTOCOL")]
+        protocol: Option<ProtocolName>,
+        /// Write a CSV and a JSON file for each device to this folder instead. Those for
+        /// BACnet/IP go in the folder "bacnet-ip" in it
         #[arg(long, value_name = "FOLDER", conflicts_with = "format")]
         out: Option<PathBuf>,
         /// The Modbus TCP port of the first device. The others follow
         #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT, value_parser = value_parser!(u16).range(1..))]
         modbus_port: u16,
+        /// The BACnet/IP port of the router that all BACnet devices are behind
+        #[arg(long, value_name = "PORT", default_value_t = bacnet::PORT, value_parser = value_parser!(u16).range(1..))]
+        bacnet_port: u16,
     },
     /// Run a building in real time for an app that connects to it
     ///
@@ -98,7 +106,7 @@ enum Command {
     /// ends when standard input is closed, which also happens when the app is gone.
     ///
     /// Each device also has an address of its own on the network, for any program.
-    /// The next lines on standard output say where, one for each device. After them
+    /// The next lines on standard output say where, one for each device and protocol. After them
     /// comes one for each piece of equipment that waits for a program that you start
     /// yourself, for example from a debugger. When a device is added to the building
     /// while it runs, a line for it follows later.
@@ -119,6 +127,10 @@ enum Command {
         /// each gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT)]
         modbus_port: u16,
+        /// The BACnet/IP port of the router that all BACnet devices are behind. With 0,
+        /// it gets any port that is free
+        #[arg(long, value_name = "PORT", default_value_t = bacnet::PORT)]
+        bacnet_port: u16,
         /// The port for the first program that you start yourself. The others
         /// follow. With 0, each gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
@@ -156,6 +168,12 @@ enum Command {
 enum FromApp {
     /// A person allows the program with this fingerprint.
     AllowProgram { equipment: Id, fingerprint: String },
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum ProtocolName {
+    ModbusTcp,
+    BacnetIp,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -201,19 +219,35 @@ fn main() -> ExitCode {
         Command::Addresses {
             folder,
             format,
+            protocol,
             out,
             modbus_port,
+            bacnet_port,
         } => match load(&folder, &library) {
-            Some(building) => addresses(building, format, out.as_deref(), modbus_port),
+            Some(building) => {
+                let protocols: [(ProtocolName, &dyn Protocol); 2] = [
+                    (ProtocolName::ModbusTcp, &Modbus::new(modbus_port)),
+                    (ProtocolName::BacnetIp, &Bacnet::new(bacnet_port)),
+                ];
+                let chosen = protocols
+                    .iter()
+                    .filter(|(name, _)| protocol.is_none_or(|it| it == *name));
+                let chosen: Vec<_> = chosen.map(|&(_, it)| it).collect();
+                addresses(building, format, out.as_deref(), &chosen)
+            }
             None => ExitCode::FAILURE,
         },
         Command::Serve {
             folder,
             followers,
             modbus_port,
+            bacnet_port,
             link_port,
         } => match load(&folder, &library) {
-            Some(building) => serve(building, own, followers, modbus_port, link_port),
+            Some(building) => {
+                let protocols = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
+                serve(building, own, followers, protocols, link_port)
+            }
             None => ExitCode::FAILURE,
         },
         Command::Allow { folder, yes } => match load(&folder, &library) {
@@ -444,9 +478,15 @@ fn write_run(
     file.flush()
 }
 
-fn addresses(building: Building, format: Format, out: Option<&Path>, modbus_port: u16) -> ExitCode {
+fn addresses(
+    building: Building,
+    format: Format,
+    out: Option<&Path>,
+    protocols: &[&dyn Protocol],
+) -> ExitCode {
     let devices = Device::all(Simulation::start(building).simulated());
-    let lists = Modbus::new(modbus_port).address_lists(&devices);
+    let lists = protocols.iter().flat_map(|it| it.address_lists(&devices));
+    let lists: Vec<_> = lists.collect();
     let written = match (out, format) {
         (Some(out), _) => write_address_files(&lists, out),
         (None, Format::Csv) => write_csv(&lists, io::stdout().lock()),
@@ -459,9 +499,15 @@ fn addresses(building: Building, format: Format, out: Option<&Path>, modbus_port
     ExitCode::SUCCESS
 }
 
+/// Those for Modbus TCP lie in the folder itself, because that is where a BMS project has them.
 fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     for list in lists {
+        let folder = match list.protocol {
+            "modbus-tcp" => folder.to_owned(),
+            protocol => folder.join(protocol),
+        };
+        fs::create_dir_all(&folder)?;
         let file = |ending| File::create(folder.join(format!("{}.{ending}", list.device)));
         write_csv([list], file("csv")?)?;
         write_json(list, file("json")?)?;
@@ -473,7 +519,7 @@ fn serve(
     building: Building,
     own: OwnEquipment,
     followers: bool,
-    modbus_port: u16,
+    (modbus, bacnet): (Modbus, Bacnet),
     link_port: u16,
 ) -> ExitCode {
     let (key, followers_key) = match read_keys(followers) {
@@ -485,11 +531,14 @@ fn serve(
     };
     let mut clock = Simulation::start(building);
     let control = clock.control();
-    let modbus = Modbus::new(modbus_port);
-    let devices = match Servers::start(&[&modbus], clock.simulated(), control.clone()) {
+    let devices = match Servers::start(&[&modbus, &bacnet], clock.simulated(), control.clone()) {
         Ok(devices) => devices,
         Err(problem) => {
-            eprintln!("{problem}. Use --modbus-port to choose other ports");
+            let option = match problem {
+                CannotServe::NoRouter { .. } => "--bacnet-port to choose another port",
+                _ => "--modbus-port to choose other ports",
+            };
+            eprintln!("{problem}. Use {option}");
             return ExitCode::FAILURE;
         }
     };
@@ -551,9 +600,13 @@ fn say_where(lists: &[AddressList], said: &mut BTreeSet<String>) {
             protocol,
             host,
             port,
+            device_number,
             ..
         } = list;
-        let line = format!("{device} {protocol} {host}:{port}");
+        let mut line = format!("{device} {protocol} {host}:{port}");
+        if let Some(number) = device_number {
+            line.push_str(&format!(" device {number}"));
+        }
         if !said.contains(&line) {
             // An app that only wanted the first line may not listen any more.
             let _ = writeln!(io::stdout(), "{line}");

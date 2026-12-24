@@ -7,7 +7,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+bacnet-network.workspace = true
+bacnet-npdu.workspace = true
+bacnet-objects.workspace = true
+bacnet-server.workspace = true
+bacnet-transport.workspace = true
+bacnet-types.workspace = true
 bsim-local-api.workspace = true
+bytes.workspace = true
 chrono.workspace = true
 clap.workspace = true
 futures-util.workspace = true
@@ -23,6 +30,11 @@ tokio-modbus = { workspace = true, features = ["tcp-server"] }
 tokio-tungstenite.workspace = true
 
 [dev-dependencies]
+bacnet-client.workspace = true
+bacnet-encoding.workspace = true
+bacnet-services.workspace = true
+bacnet-transport.workspace = true
+bacnet-types.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

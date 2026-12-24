@@ -15,7 +15,19 @@ publish = false
 opt-level = 3
 
 [workspace.dependencies]
+# rusty-bacnet, at exactly the version of docs/trials/bacnet-trial.md. Run that trial again before
+# taking another one, because each new version may break the last.
+bacnet-client = "=0.16.0"
+bacnet-encoding = "=0.16.0"
+bacnet-network = "=0.16.0"
+bacnet-npdu = "=0.16.0"
+bacnet-objects = "=0.16.0"
+bacnet-server = "=0.16.0"
+bacnet-services = "=0.16.0"
+bacnet-transport = "=0.16.0"
+bacnet-types = "=0.16.0"
 bsim-local-api = { path = "local-api" }
+bytes = "1"
 # Without the "clock" and "now" features, so that the simulation cannot read the time of the computer.
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }

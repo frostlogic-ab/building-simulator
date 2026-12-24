@@ -61,6 +61,7 @@
     }
   ],
   "actuators": [],
+  "protocol": "modbus-tcp",
   "points": [
     { "sensor": { "id": "outdoor-temperature" } },
     { "sensor": { "id": "outdoor-humidity" } },

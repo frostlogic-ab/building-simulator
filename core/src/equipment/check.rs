@@ -109,12 +109,22 @@ impl<'a> Check<'a> {
     }
 
     fn range(&mut self, field: String, kind: &ValueKind) {
-        if let ValueKind::Number { min, max, .. } = kind
-            && min >= max
-        {
+        let ValueKind::Number {
+            min, max, states, ..
+        } = kind
+        else {
+            return;
+        };
+        if min >= max {
             self.report(
                 format!("{field}.max"),
                 format!("must be more than the smallest value, {min}"),
+            );
+        } else if !states.is_empty() && (*min, *max) != (1.0, states.len() as f64) {
+            let count = states.len();
+            self.report(
+                format!("{field}.states"),
+                format!("has {count} states, so min must be 1 and max must be {count}"),
             );
         }
     }
@@ -839,11 +849,7 @@ fn ends(equipment: &EquipmentType) -> Vec<PathEnd<'_>> {
 
 /// What an actuator and a hand valve can be asked for.
 pub fn percent() -> ValueKind {
-    ValueKind::Number {
-        unit: "%".to_owned(),
-        min: 0.0,
-        max: 100.0,
-    }
+    ValueKind::number("%", 0.0, 100.0)
 }
 
 /// Why not every value of the kind `given` fits where `expected` is needed.
@@ -857,11 +863,12 @@ fn misfit(given: &ValueKind, expected: &ValueKind) -> Option<String> {
             Some(format!("is a switch, but this must be a number in {unit}"))
         }
         (
-            ValueKind::Number { unit, min, max },
+            ValueKind::Number { unit, min, max, .. },
             ValueKind::Number {
                 unit: expected_unit,
                 min: smallest,
                 max: largest,
+                ..
             },
         ) => {
             if unit != expected_unit {

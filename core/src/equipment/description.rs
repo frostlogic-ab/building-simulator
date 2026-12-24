@@ -60,6 +60,10 @@ pub struct EquipmentType {
     /// The logic inside it. Equipment without any has no controller.
     #[garde(dive)]
     pub controller: Option<Controller>,
+    /// What it normally speaks on the network. So far it answers over Modbus TCP
+    /// whatever is here.
+    #[serde(default)]
+    pub protocol: ProtocolName,
     /// What it offers on the network, in the order of its point list. A sensor or
     /// an actuator that is not here is known only to its own controller.
     pub points: Vec<Point>,
@@ -80,6 +84,7 @@ impl EquipmentType {
             description: None,
             placeable: false,
             defaults: Defaults::default(),
+            protocol: ProtocolName::default(),
             look: Look {
                 size: LookSize {
                     width_m: 1.0,
@@ -105,7 +110,7 @@ impl EquipmentType {
         self.points.iter().any(|it| match it {
             Point::Status {
                 id,
-                kind: ValueKind::Number { unit, min, max },
+                kind: ValueKind::Number { unit, min, max, .. },
             } => id == status && unit == "%" && *min >= 0.0 && *max <= 100.0,
             _ => false,
         })
@@ -307,11 +312,7 @@ pub struct Range {
 
 impl Range {
     pub fn kind(&self) -> ValueKind {
-        ValueKind::Number {
-            unit: self.unit.clone(),
-            min: self.min,
-            max: self.max,
-        }
+        ValueKind::number(&self.unit, self.min, self.max)
     }
 }
 
@@ -472,6 +473,15 @@ pub struct Function {
     /// How it is tuned.
     #[serde(default)]
     pub values: Values,
+}
+
+/// A protocol that equipment can speak on the network.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProtocolName {
+    #[default]
+    ModbusTcp,
+    BacnetIp,
 }
 
 /// Something the equipment offers on the network.

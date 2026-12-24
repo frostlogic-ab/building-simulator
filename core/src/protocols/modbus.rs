@@ -43,8 +43,8 @@ use tokio_modbus::server::tcp::Server;
 use tokio_modbus::{ExceptionCode, Request, Response};
 
 use super::{
-    AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, PointAddress,
-    Protocol, Serving, Table,
+    AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, Place,
+    PointAddress, Protocol, Serving, Table, shown,
 };
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
@@ -262,6 +262,7 @@ impl Registers {
             protocol: "modbus-tcp",
             host: Ipv4Addr::LOCALHOST,
             port,
+            device_number: None,
             points: points.collect(),
         }
     }
@@ -270,6 +271,8 @@ impl Registers {
 impl Register {
     fn new(point: DevicePoint) -> Self {
         let decimals = match point.kind {
+            // Its number says which of them it is.
+            ValueKind::Number { ref states, .. } if !states.is_empty() => 0,
             ValueKind::Number { min, max, .. } => decimals(min, max),
             ValueKind::Switch => 0,
         };
@@ -277,36 +280,24 @@ impl Register {
     }
 
     fn point_address(&self, table: Table, address: u16) -> PointAddress {
-        let (kind, unit, min, max) = PointAddress::describe(&self.point.kind);
-        let point: &Id = &self.point.id.point;
         let first = match table {
             Table::Input => 30001,
             Table::Holding => 40001,
         };
-        PointAddress {
-            point: point.clone(),
-            access: self.point.access,
+        let place = Place::Register {
             table,
             register: first + u32::from(address),
             address,
             data_type: "int16",
-            kind,
             scale: self.shifted(1.0, -self.decimals),
-            unit,
-            min,
-            max,
-        }
+        };
+        PointAddress::new(&self.point, place)
     }
 
     /// `None` when the device has no such point any more.
     fn read(&self, readings: &Readings<'_>) -> Option<u16> {
         let reading = readings.get(&self.point.id)?;
-        let value = match self.point.access {
-            // An actuator without a sensor can only tell what it is asked for.
-            Access::Read => reading.measured.or(reading.commanded),
-            Access::ReadWrite => reading.commanded,
-        };
-        Some(self.encode(value?))
+        Some(self.encode(shown(&reading)?))
     }
 
     fn encode(&self, value: Value) -> u16 {
@@ -562,10 +553,9 @@ mod tests {
     use crate::points::PointId;
 
     fn register(min: f64, max: f64) -> Register {
-        let unit = "l/s".to_owned();
         Register::new(DevicePoint {
             id: "ahu-1/air-flow".parse::<PointId>().expect("a point"),
-            kind: ValueKind::Number { unit, min, max },
+            kind: ValueKind::number("l/s", min, max),
             access: Access::ReadWrite,
         })
     }
