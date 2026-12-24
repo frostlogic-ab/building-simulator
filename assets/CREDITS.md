@@ -8,3 +8,4 @@ Everything in this folder may be used in the program and in marketing videos. `n
 
 | What | Used for | Licence | Source |
 |---|---|---|---|
+| Familjen Grotesk: `fonts/familjen-grotesk-latin-wght-normal.woff2`, `fonts/familjen-grotesk-latin-ext-wght-normal.woff2`, `fonts/OFL.txt` | Typeface of the app | OFL 1.1 | https://github.com/Familjen-Sthlm/Familjen-Grotesk |
