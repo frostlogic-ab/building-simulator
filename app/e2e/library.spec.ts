@@ -94,7 +94,7 @@ test('suggests the nearest place for each port, and lets the user choose another
   await supply.selectOption('shut-off-valve-1/outlet')
   await connections().getByRole('button', { name: 'Connect' }).click()
   await expect(message()).toHaveText(
-    'Radiator is connected to Heating shut-off valve, outlet and Heating water, return.',
+    'Radiator is connected to Heating shut-off valve (outlet) and Heating water (return).',
   )
   await expect(status()).not.toHaveText(NOT_CONNECTED)
   await expect(supply).toHaveValue('shut-off-valve-1/outlet')

@@ -135,12 +135,12 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
   await add.click()
   const library = page.getByRole('region', { name: 'Add equipment' })
   await expect(library.locator('.items button')).toHaveText([
-    /^Electric heater 2 kW, thermostat Needs no pipes or ducts$/,
+    /^Electric heater 2 kW, thermostat$/,
     /^Radiator 1.5 kW Connect to heating supply and heating return$/,
     /^Weather station\s+Stands outside the rooms/,
-    /^Smart heater \(C\) Example, 2 kW Needs no pipes or ducts$/,
-    /^Smart heater \(Modbus\) Example, 2 kW Needs no pipes or ducts$/,
-    /^Smart heater \(Python\) Example, 2 kW Needs no pipes or ducts$/,
+    /^Smart heater \(C\) Example, 2 kW$/,
+    /^Smart heater \(Modbus\) Example, 2 kW$/,
+    /^Smart heater \(Python\) Example, 2 kW$/,
   ])
   await expect(library.getByRole('group', { name: 'Heating' }).getByRole('button')).toHaveCount(2)
   await expect(library.getByRole('button', { name: 'Weather station' })).toBeDisabled()

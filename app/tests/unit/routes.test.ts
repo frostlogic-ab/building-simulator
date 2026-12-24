@@ -128,6 +128,43 @@ describe('a route', () => {
     ])
   })
 
+  it('begins at the port without a new corner, when that is beside the route', () => {
+    const route = [
+      { x_m: 1, y_m: 0.1, z_m: 0.15 },
+      { x_m: 1, y_m: 0.1, z_m: 0.01 },
+      { x_m: 1, y_m: 0.01, z_m: 0.01 },
+      { x_m: 5, y_m: 0.01, z_m: 0.01 },
+    ]
+    const port = { at: [0.9, 0.6, -0.12], towards: [0, -1, 0] } as const
+    expect(routeOnStage(route, port, undefined)).toEqual([
+      [0.9, 0.6, -0.12],
+      [0.9, 0.01, -0.12],
+      [0.9, 0.01, -0.01],
+      [5, 0.01, -0.01],
+    ])
+    // Out of its side, it goes straight at first.
+    const aside = { at: [0.7, 0.6, -0.1], towards: [1, 0, 0] } as const
+    expect(routeOnStage(route, aside, undefined).slice(0, 3)).toEqual([
+      [0.7, 0.6, -0.1],
+      [0.85, 0.6, -0.1],
+      [0.85, 0.01, -0.1],
+    ])
+  })
+
+  it('reaches both of its ends when it is straight', () => {
+    const straight = [
+      { x_m: 0, y_m: 0, z_m: 0 },
+      { x_m: 3, y_m: 0, z_m: 0 },
+    ]
+    const port = { at: [0, 0.2, 0], towards: [1, 0, 0] } as const
+    const line = routeOnStage(straight, port, undefined)
+    expect(line.map((point) => point.map((value) => value + 0))).toEqual([
+      [0, 0.2, 0],
+      [3, 0.2, 0],
+      [3, 0, 0],
+    ])
+  })
+
   it('does not go back along itself', () => {
     const line = routeOnStage(
       [

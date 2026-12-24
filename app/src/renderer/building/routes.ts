@@ -57,13 +57,38 @@ function isOnLine(a: Point, b: Point, c: Point): boolean {
   return Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) > 1 - 1e-9
 }
 
-/** Lets a route begin at a port, also when the equipment has moved since the route was written. */
+/**
+ * Lets a route begin at a port. The route only knows about where that is, so its first pieces are
+ * moved sideways, as far as the next bend each way. That makes no corner that was not there.
+ */
 function beginAt(route: readonly Point[], port: Port | undefined): Point[] {
-  const [first, next, ...others] = route
+  const [first, next] = route
   if (!port || !first || !next) return [...route]
-  if (direction(first, port.at)[1] < SAME) return [port.at, next, ...others]
-  const out = add(port.at, port.towards, OUT)
-  return [port.at, out, [out[0], next[1], out[2]], [next[0], next[1], out[2]], next, ...others]
+  const [towards] = direction(first, next)
+  const leaves = port.towards.reduce((sum, it, axis) => sum + it * (towards[axis] ?? 0), 0)
+  // It first goes straight out of equipment that it would leave at another side.
+  return leaves > 0.9
+    ? movedTo(route, port.at)
+    : [port.at, ...movedTo(route, add(port.at, port.towards, OUT))]
+}
+
+/** The same route from another place, with all its pieces still along the axes. */
+function movedTo(route: readonly Point[], start: Point): Point[] {
+  const moved = route.map(([x, y, z]): Vector => [x, y, z])
+  const [first, last] = [route[0], route.at(-1)]
+  if (!first || !last) return moved
+  for (const axis of [0, 1, 2] as const) {
+    const bend = route.findIndex((point) => Math.abs(point[axis] - first[axis]) > SAME)
+    for (const point of moved.slice(0, bend < 0 ? undefined : bend)) point[axis] = start[axis]
+  }
+  // Where it never bends that way, it does so at its end.
+  for (const axis of [0, 1, 2] as const) {
+    const end: Vector = [...(moved.at(-1) ?? last)]
+    if (Math.abs(end[axis] - last[axis]) < 1e-6) continue
+    end[axis] = last[axis]
+    moved.push(end)
+  }
+  return moved
 }
 
 /**

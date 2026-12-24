@@ -30,8 +30,8 @@ describe('the choices for a port', () => {
       id: 'heating-supply',
       name: 'Heating supply',
       choices: [
-        { key: 'shut-off-valve-1/outlet', text: 'Heating shut-off valve, outlet, 8.4 m' },
-        { key: 'heat-source-1/supply', text: 'Heating water, supply, 9.0 m' },
+        { key: 'shut-off-valve-1/outlet', text: 'Heating shut-off valve (outlet), 8.4 m' },
+        { key: 'heat-source-1/supply', text: 'Heating water (supply), 9.0 m' },
       ],
       now: '',
       suggested: 'shut-off-valve-1/outlet',

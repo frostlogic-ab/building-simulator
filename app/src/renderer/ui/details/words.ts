@@ -33,13 +33,13 @@ export function codeOf(equipment: string): string {
 export const listed = (names: readonly string[]): string =>
   [names.slice(0, -1).join(', '), names.at(-1) ?? ''].filter(Boolean).join(' and ')
 
-/** What a pipe or a duct ends at, for example "Shut-off valve, outlet". */
+/** What a pipe or a duct ends at, for example "Shut-off valve (outlet)". */
 export function endInWords(
   { equipment, rooms }: Pick<Model, 'equipment' | 'rooms'>,
   { id, port }: End,
 ): string {
   const found = equipment.find((it) => it.id === id)
-  if (found) return `${found.name}, ${spaced(port)}`
+  if (found) return `${found.name} (${spaced(port)})`
   return rooms.find((it) => it.id === id)?.name ?? words(id)
 }
 

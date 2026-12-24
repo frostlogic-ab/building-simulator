@@ -767,6 +767,10 @@
   margin-bottom: 12px;
 }
 
+#right :is(.connections .connections, .replace-form .replace-form) {
+  margin: 0;
+}
+
 #right :is(.connections, .replace-form) .main-action {
   text-align: center;
 }

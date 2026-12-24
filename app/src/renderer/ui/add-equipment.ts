@@ -190,9 +190,9 @@ export function createAddEquipment(
   }
 }
 
-/** For example "Connect to heating supply and heating return". */
+/** For example "Connect to heating supply and heating return". Empty when it needs nothing. */
 const needsInWords = (needs: readonly string[]): string =>
-  needs.length > 0 ? `Connect to ${listed(needs)}` : 'Needs no pipes or ducts'
+  needs.length > 0 ? `Connect to ${listed(needs)}` : ''
 
 /** Waits until the building knows this type of the user's own. Gives whether it does. */
 function untilFound(store: Store, type: string): Promise<boolean> {
