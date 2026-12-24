@@ -112,6 +112,15 @@ impl<'a> DevicePoints<'a> {
         Reading::inside(self.points.get(point)?)
     }
 
+    /// What Hand or Auto asks an actuator for, also while a protection has taken it
+    /// over. `None` when it is not an actuator.
+    pub fn asked(&self, point: &str) -> Option<Value> {
+        let point = self.points.get(point)?;
+        let is_actuator = matches!(point.spec().kind, Kind::Actuator(_));
+        let orders = point.orders().filter(|_| is_actuator)?;
+        Some(orders.without_protection())
+    }
+
     /// Asks an actuator for `value`. It follows in Auto, without protection.
     pub fn command(&mut self, point: &str, value: Value) -> Result<(), Refused> {
         self.point(point)?.command(value)

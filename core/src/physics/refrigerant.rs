@@ -157,6 +157,8 @@ struct Link {
     branch: usize,
     /// kg/s, on average over the last step.
     flow: f64,
+    /// The electricity, in W on average over the last step.
+    power: f64,
 
     // The present small step.
     now: Flow,
@@ -188,8 +190,6 @@ struct Passed {
 #[derive(Clone, Copy, Debug, Default)]
 struct Last {
     passed: Passed,
-    /// The electricity of all compressors, in W.
-    power: f64,
     /// With what was held, in W.
     held: f64,
     brought: f64,
@@ -262,6 +262,7 @@ impl Circuit {
             pair: equations.pair(from, to),
             branch,
             flow: 0.0,
+            power: 0.0,
             now: Flow::default(),
         });
         let links = links.collect();
@@ -355,6 +356,8 @@ impl Circuit {
             let id = &self.branches[link.branch].id;
             let before = old.iter().find_map(|it| it.flow(id));
             link.flow = before.unwrap_or_default();
+            let before = old.iter().find_map(|it| it.power_of(id));
+            link.power = before.unwrap_or_default();
         }
 
         if is_changed && is_new.contains(&false) {
@@ -437,7 +440,14 @@ impl Circuit {
 
     /// The electricity that all compressors used in the last step, in W.
     pub fn power(&self) -> f64 {
-        self.last.power
+        self.links.iter().map(|it| it.power).sum()
+    }
+
+    /// The electricity that a compressor used in the last step, in W.
+    pub fn power_of(&self, id: &BranchId) -> Option<f64> {
+        let mut links = self.links.iter();
+        let link = links.find(|it| self.branches[it.branch].id == *id)?;
+        Some(link.power)
     }
 
     /// The refrigerant in it, in kg, without what is held.
@@ -476,6 +486,7 @@ impl Circuit {
     pub fn step(&mut self) {
         for link in &mut self.links {
             link.flow = 0.0;
+            link.power = 0.0;
         }
         self.last = Last {
             passed: std::mem::take(&mut self.passed),
@@ -589,7 +600,7 @@ impl Circuit {
         for link in &mut self.links {
             let Flow { flow, work, .. } = link.now;
             link.flow += flow * share;
-            self.last.power += flow * work * share;
+            link.power += flow * work * share;
             let (up, _) = link.ends();
             let carried = flow * link.now.carried(states[up].enthalpy);
             if self.cells[link.from].kind == CellKind::Held {
@@ -781,14 +792,13 @@ impl Circuit {
     pub fn heat_report(&self, part: impl Into<String>) -> HeatReport {
         let Last {
             passed,
-            power,
             held,
             brought,
         } = self.last;
         HeatReport::new(part, self.stored())
             .heat_in(Side::Part, passed.entering)
             .heat_out(Side::Part, passed.leaving)
-            .heat_in(Side::Outside, power)
+            .heat_in(Side::Outside, self.power())
             .heat_in(Side::Outside, held)
             .heat_in(Side::Outside, brought)
     }

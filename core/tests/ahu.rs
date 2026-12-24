@@ -603,7 +603,7 @@ fn references_to_nothing_are_named() {
     assert_problem(
         |json| json["sensors"][0]["measures"]["temperature"]["place"] = json!("roof"),
         "sensors[0].measures.temperature.place",
-        "no air or water passes a place with the id \"roof\"",
+        "no air, water or refrigerant passes a place with the id \"roof\"",
     );
     assert_problem(
         |json| json["sensors"][5]["measures"]["air-flow"]["path"] = json!("water"),

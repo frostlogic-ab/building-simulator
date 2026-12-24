@@ -374,6 +374,75 @@ export type Range = {
   max: number
 }
 
+/** Where that is. */
+export type RefrigerantAt =
+  /** Where parts meet: a connection of the equipment, or a place between its parts. */
+  | {
+    type: 'between'
+    equipment: Id
+    place: Id
+  }
+  /** In an evaporator, a condenser or a receiver. */
+  | {
+    type: 'inside'
+    equipment: Id
+    part: Id
+    /** Counted from 0 in the normal direction of the refrigerant. */
+    section: number
+  }
+
+/**
+ * What is true in a refrigerant circuit, for the diagram and the 3D view. The network
+ * sees only what sensors measure.
+ */
+export type RefrigerantCircuit = {
+  /** The name of the refrigerant, for example `Propane`. */
+  refrigerant: string
+  /** Its number in the standard ISO 817, for example `R290`. */
+  designation: string
+  /** Where parts meet, and then the places inside parts. */
+  places: RefrigerantPlace[]
+  /** Through each part and each pipe. */
+  flows: RefrigerantFlow[]
+}
+
+/** The refrigerant that passes a part or a pipe. */
+export type RefrigerantFlow = {
+  through: RefrigerantThrough
+  /** g/s in the normal direction. Below zero, it goes the other way. */
+  flow: number
+}
+
+export type RefrigerantPhase =
+  | 'liquid' | 'gas'
+  /** Boiling or condensing. */
+  | 'mixture'
+  /** Above the critical pressure, where liquid and gas are one. */
+  | 'supercritical'
+
+/** The refrigerant in one place. */
+export type RefrigerantPlace = {
+  at: RefrigerantAt
+  /** kPa, counted from vacuum. */
+  pressure: number
+  /** kJ/kg. */
+  enthalpy: number
+  /** °C. */
+  temperature: number
+  phase: RefrigerantPhase
+  /** The share of the mass that is gas, from 0 to 1. */
+  gas_share: number
+}
+
+export type RefrigerantThrough = {
+  type: 'pipe'
+  connection: Id
+} | {
+  type: 'part'
+  equipment: Id
+  part: Id
+}
+
 export type Room = {
   id: Id
   name: string
@@ -466,6 +535,11 @@ export type State = {
    * state has every point.
    */
   points: Record<string, PointValues>
+  /**
+   * All refrigerant circuits, if anything in them changed. It is left out when
+   * nothing did, and when there are none.
+   */
+  refrigerant_circuits?: RefrigerantCircuit[]
   /**
    * What was added to the activity list, the oldest first. The first state has
    * the whole list.
