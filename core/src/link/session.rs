@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::convert::Infallible;
-use std::io;
+use std::io::{self, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -38,6 +38,10 @@ const FREE_TIME_LIMIT: Duration = Duration::from_secs(5);
 /// How many messages a program that runs freely can have before it, without an
 /// answer to the first. Then it gets no more until it answers.
 const MOST_UNANSWERED: usize = 100;
+
+/// How long a program with a time limit may at least take until it connects. To start
+/// is more work than to answer.
+const TIME_TO_START: Duration = Duration::from_secs(10);
 
 const YOU_START_IT: &str = "you start this program yourself, so the simulator cannot";
 const YOU_STOPPED_IT: &str = "you stopped it";
@@ -196,6 +200,7 @@ impl Session {
             was_ready: false,
             status: Status {
                 port,
+                timing: program.timing,
                 state: ProgramState::WaitingToConnect,
                 launch: None,
                 ended: None,
@@ -378,11 +383,9 @@ impl Session {
                     if fingerprint == program.fingerprint
                         && let Err(error) = self.permissions.allow(program)
                     {
-                        let equipment = &self.wanted.equipment;
-                        eprintln!(
-                            "the permission for the program of {equipment} counts only \
-                             until the building is closed: {error}"
-                        );
+                        self.tell_people(&format!(
+                            "your permission counts only until the building is closed: {error}"
+                        ));
                     }
                     return Ok(());
                 }
@@ -416,10 +419,11 @@ impl Session {
         mut process: Option<&mut Process>,
         state: ProgramState,
     ) -> Result<TcpStream, Over> {
-        let deadline = match (&process, self.program.timing) {
-            (Some(_), Timing::InStep) => self.time_limit.map(|it| wall_time() + it),
+        let limit = match (&process, self.program.timing) {
+            (Some(_), Timing::InStep) => self.time_limit.map(|it| it.max(TIME_TO_START)),
             _ => None,
         };
+        let deadline = limit.map(|it| (it, wall_time() + it));
         loop {
             // It has to come first, or a program that connects and ends at once
             // would never be heard.
@@ -430,8 +434,8 @@ impl Session {
             if has_ended {
                 return Err(Over::Gone("it ended".to_owned()));
             }
-            if deadline.is_some_and(|it| wall_time() >= it) {
-                return Err(Over::Gone(self.too_late("did not connect")));
+            if let Some((limit, _)) = deadline.filter(|(_, it)| wall_time() >= *it) {
+                return Err(Over::Gone(too_late("did not connect", limit)));
             }
             self.take_order()?;
             self.is_in_building()?;
@@ -441,7 +445,7 @@ impl Session {
     }
 
     /// Talks to one program until it is over.
-    fn talk(&mut self, stream: TcpStream, mut process: Option<&mut Process>) -> Over {
+    fn talk(&mut self, stream: TcpStream, process: Option<&mut Process>) -> Over {
         let mut connection = match Connection::new(stream) {
             Ok(connection) => connection,
             Err(error) => return error.into(),
@@ -449,7 +453,7 @@ impl Session {
         let Err(over) = self
             .greet(&mut connection)
             .and_then(|()| match self.program.timing {
-                Timing::InStep => self.keep_in_step(&mut connection, process.as_deref_mut()),
+                Timing::InStep => self.keep_in_step(&mut connection, process),
                 Timing::FreeRunning => self.run_freely(&mut connection),
             });
         let is_there = self.status.state != ProgramState::NotAnswering;
@@ -471,13 +475,13 @@ impl Session {
         };
         connection.say(&hello)?;
         let limit = self.time_limit.filter(|_| self.is_in_step());
-        let deadline = limit.map(|it| wall_time() + it);
+        let deadline = limit.map(|it| (it, wall_time() + it));
         let answer = loop {
             if let Some(answer) = self.hear(connection)? {
                 break answer;
             }
-            if deadline.is_some_and(|it| wall_time() >= it) {
-                return Err(Over::Gone(self.too_late("did not answer")));
+            if let Some((limit, _)) = deadline.filter(|(_, it)| wall_time() >= *it) {
+                return Err(Over::Gone(too_late("did not answer", limit)));
             }
         };
         if let Err(wrong) = message::ready(&answer) {
@@ -605,8 +609,8 @@ impl Session {
                 self.set_state(ProgramState::NotAnswering);
             } else if self.time_limit.is_some_and(|it| waited >= it) {
                 is_late = true;
-                self.hold = None;
                 self.stop_waiting();
+                self.hold = None;
             } else if waited >= NOTICEABLE {
                 self.set_state(ProgramState::WaitingForAnswer);
             }
@@ -758,7 +762,8 @@ impl Session {
 
     /// The program is dead, as far as the building is concerned, until it answers.
     fn stop_waiting(&mut self) {
-        let why = self.too_late("did not answer");
+        let limit = self.time_limit.unwrap_or(FREE_TIME_LIMIT);
+        let why = too_late("did not answer", limit);
         self.tell_people(&why);
         self.status.ended = Some(why);
         self.set_state(ProgramState::NotAnswering);
@@ -767,23 +772,24 @@ impl Session {
     /// Lets the building go on without the program.
     fn leave(&mut self, why: impl Into<String>) {
         let why = why.into();
-        self.hold = None;
         if self.status.ended.as_ref() != Some(&why) {
             self.tell_people(&why);
             self.status.ended = Some(why);
             self.is_reported = false;
         }
+        // First this, so that not one step is taken with a controller that is gone.
         self.set_state(ProgramState::Gone);
+        self.hold = None;
     }
 
     /// For those who run the simulator without the app.
     fn tell_people(&self, why: &str) {
-        eprintln!("the program of {}: {why}", self.wanted.equipment);
-    }
-
-    fn too_late(&self, what: &str) -> String {
-        let limit = self.time_limit.unwrap_or(FREE_TIME_LIMIT).as_secs_f64();
-        format!("it {what} within {limit} s")
+        // Nobody may be left to read it.
+        let _ = writeln!(
+            io::stderr(),
+            "the program of {}: {why}",
+            self.wanted.equipment
+        );
     }
 
     /// Tells the program and the people what is wrong with its answer.
@@ -856,6 +862,10 @@ impl Session {
             }
         }
     }
+}
+
+fn too_late(what: &str, limit: Duration) -> String {
+    format!("it {what} within {} s", limit.as_secs_f64())
 }
 
 /// Lets the program finish what it does. It may still be busy with a step, and

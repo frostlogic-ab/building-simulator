@@ -11,7 +11,8 @@ use sha2::{Digest, Sha256};
 use crate::equipment::description;
 
 /// A folder in the equipment folder where a program may write. What is in it does
-/// not count as a part of the program, unless its command names it.
+/// not count as a part of the program. A file that its command names always does,
+/// because that is how a script is started.
 const DATA: &str = "data";
 
 /// Where a program is, how it is started, and what tells it from any other.
@@ -131,7 +132,10 @@ fn fingerprint(
 /// Every file below `folder`, always in the same order.
 fn add_folder(root: &Path, folder: &Path, add: &mut impl FnMut(&[u8])) -> io::Result<()> {
     let about = |path: &Path, error: io::Error| {
-        io::Error::new(error.kind(), format!("cannot read {}: {error}", path.display()))
+        io::Error::new(
+            error.kind(),
+            format!("cannot read {}: {error}", path.display()),
+        )
     };
     let entries = fs::read_dir(folder).and_then(Iterator::collect::<io::Result<Vec<_>>>);
     let mut entries = entries.map_err(|error| about(folder, error))?;

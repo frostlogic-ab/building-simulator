@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use garde::Validate;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::controller::FunctionType;
 use super::parts::PartType;
@@ -381,7 +381,7 @@ pub struct Program {
 }
 
 /// How a program and the building go together in time.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Timing {
     /// The building stands still in each round until the program has answered. The

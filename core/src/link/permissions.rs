@@ -70,7 +70,9 @@ impl Permissions {
 
     pub fn is_allowed(&self, program: &Found) -> bool {
         let allowed = self.lock();
-        allowed.iter().any(|it| it.fingerprint == program.fingerprint)
+        allowed
+            .iter()
+            .any(|it| it.fingerprint == program.fingerprint)
     }
 
     /// Whether another program in the same equipment folder was allowed before, so

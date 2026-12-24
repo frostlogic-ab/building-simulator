@@ -51,6 +51,7 @@ pub use output::Output;
 pub use permissions::{FOLDER_VARIABLE, Permissions};
 
 use crate::clock::Control;
+use crate::equipment::description::Timing;
 use crate::model::{Building, Id};
 use crate::simulation::{Request, Simulation};
 use session::Session;
@@ -72,6 +73,7 @@ pub const TIME_TO_END: Duration = Duration::from_secs(3);
 pub struct Status {
     /// Where the simulator waits for it on 127.0.0.1.
     pub port: u16,
+    pub timing: Timing,
     pub state: ProgramState,
     /// What the simulator starts. `None` when you start the program yourself.
     pub launch: Option<Launch>,

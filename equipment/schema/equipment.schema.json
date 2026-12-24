@@ -994,7 +994,7 @@
       ]
     },
     "Program": {
-      "description": "Software of your own that runs as its own program. It talks to the simulator\nover the equipment link, which `docs/equipment-link.md` describes. The building\nwaits for its answer in each round.",
+      "description": "Software of your own that runs as its own program. It talks to the simulator\nover the equipment link, which `docs/equipment-link.md` describes.",
       "type": "object",
       "properties": {
         "command": {
@@ -1006,9 +1006,37 @@
           "items": {
             "type": "string"
           }
+        },
+        "timing": {
+          "description": "Whether the building waits for its answer in each round.",
+          "$ref": "#/$defs/Timing",
+          "default": "in-step"
+        },
+        "time_limit_s": {
+          "description": "The real seconds that it may take for an answer. After that it counts as\ndead until it answers. Without this, the building waits for a program in\nstep for ever, so that you can stop at a breakpoint, and one that runs\nfreely has 5 seconds.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false
+    },
+    "Timing": {
+      "description": "How a program and the building go together in time.",
+      "oneOf": [
+        {
+          "description": "The building stands still in each round until the program has answered. The\nsame program then gives the same run.",
+          "type": "string",
+          "const": "in-step"
+        },
+        {
+          "description": "The building waits for nothing, as real hardware does. It uses the newest\nanswer. This is for a building that runs in real time.",
+          "type": "string",
+          "const": "free-running"
+        }
+      ]
     },
     "Point": {
       "description": "Something the equipment offers on the network.",

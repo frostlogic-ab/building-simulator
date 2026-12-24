@@ -29,7 +29,10 @@ impl Output {
         let lines = self.lock();
         let new = usize::try_from(lines.count.saturating_sub(count)).unwrap_or(KEPT);
         let known = lines.kept.len().saturating_sub(new);
-        (lines.kept.iter().skip(known).cloned().collect(), lines.count)
+        (
+            lines.kept.iter().skip(known).cloned().collect(),
+            lines.count,
+        )
     }
 
     /// Keeps all that comes from `source` until it ends, on a thread of its own. It
@@ -77,7 +80,10 @@ mod tests {
         for number in 0..3 {
             output.add(number.to_string());
         }
-        assert_eq!(output.since(0), (vec!["0".into(), "1".into(), "2".into()], 3));
+        assert_eq!(
+            output.since(0),
+            (vec!["0".into(), "1".into(), "2".into()], 3)
+        );
         assert_eq!(output.since(2), (vec!["2".into()], 3));
         assert_eq!(output.since(3), (vec![], 3));
 
