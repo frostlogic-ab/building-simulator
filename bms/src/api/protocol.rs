@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::alarms;
 use crate::config::{self, Access, ControlSettings, Kind, PointId, Priority, Protocol, Table};
+use crate::control::heating_curve::CurvePoint;
+use crate::control::rooms::Mode;
 use crate::modbus_client::{self, Asked, Poller};
 use crate::points::{Quality, Value};
 use crate::schedule::{Period, Schedule};
@@ -39,6 +41,13 @@ pub enum Command {
     /// Replaces the whole week. It is stored in `control.json`, and counts from the
     /// next reading.
     SetSchedule { schedule: Schedule },
+    /// Makes the heating water this much warmer at every outdoor temperature than the
+    /// curve says. It is stored in `control.json`, as the next two are.
+    ShiftHeatingCurve { shift_k: f64 },
+    /// Makes the setpoint of every room this much higher than its own one.
+    ShiftRooms { shift_k: f64 },
+    /// Lets the rooms be this much colder while nobody is there.
+    SetNightSetback { setback_k: f64 },
     /// A person has seen the alarm with this id. If its device wants to know, it is
     /// written there at the next reading.
     Acknowledge { alarm: String },
@@ -191,19 +200,69 @@ pub struct PointState {
     pub refusal: Option<String>,
 }
 
-/// How the BMS holds a room at its temperature.
+/// How the BMS holds the rooms at their temperature.
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct Control {
     pub schedule: Schedule,
     /// What the schedule says now.
     pub period: Period,
-    pub room_temperature: PointId,
-    /// What the room should be. This is the one to change.
-    pub room_setpoint: PointId,
+    /// The one room of the unit. It is left out when there are `rooms`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub room_temperature: Option<PointId>,
+    /// What that room should be. This is the one to change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub room_setpoint: Option<PointId>,
     pub unit_on: PointId,
     pub unit_running: PointId,
     /// What the BMS adjusts.
     pub supply_air_setpoint: PointId,
+    /// How warm the heating water is. It is left out when the BMS does not decide that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heating_curve: Option<HeatingCurve>,
+    /// The rooms whose setpoints the BMS decides. They are left out when there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rooms: Option<Rooms>,
+}
+
+/// How the BMS sets the heating water by the outdoor temperature.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct HeatingCurve {
+    /// Where the outdoor temperature is read.
+    pub outdoor_temperature: PointId,
+    /// What the BMS adjusts.
+    pub supply_setpoint: PointId,
+    /// How much warmer the water is than the settings say, in K.
+    pub shift_k: f64,
+    /// The corners of the curve as it counts, with its shift and within its limits, from
+    /// the coldest outdoor temperature to the mildest. Beyond them it goes on level.
+    pub line: Vec<CurvePoint>,
+    /// Where on the curve the BMS is. It stays there while the weather station is
+    /// silent. It is left out until that has answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<CurvePoint>,
+}
+
+/// How warm the BMS wants the rooms.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Rooms {
+    pub mode: Mode,
+    /// How much higher every setpoint is than that of the room itself, in K.
+    pub shift_k: f64,
+    /// How much colder the rooms may be while nobody is there, in K.
+    pub night_setback_k: f64,
+    /// How long before people come the rooms get the setpoints of the day.
+    pub warm_up_h: f64,
+    pub rooms: Vec<Room>,
+}
+
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Room {
+    pub name: String,
+    pub temperature: PointId,
+    /// What the BMS adjusts.
+    pub setpoint: PointId,
+    /// If people work there. A room without them is as warm at night as by day.
+    pub occupied: bool,
 }
 
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
@@ -264,6 +323,8 @@ pub(crate) struct Look<'a> {
     pub poller: &'a Poller,
     pub alarms: Vec<alarms::Alarm>,
     pub control: Option<(&'a ControlSettings, Period)>,
+    pub rooms: Option<Mode>,
+    pub place_on_curve: Option<CurvePoint>,
 }
 
 impl Project {
@@ -343,18 +404,9 @@ impl State {
             time_ms: look.read.map(to_milliseconds),
             devices: states.collect(),
             points: points.collect(),
-            control: look.control.map(|(settings, period)| {
-                let it = &settings.supply_air;
-                Control {
-                    schedule: settings.schedule.clone(),
-                    period,
-                    room_temperature: it.room_temperature.clone(),
-                    room_setpoint: it.room_setpoint.clone(),
-                    unit_on: it.unit_on.clone(),
-                    unit_running: it.unit_running.clone(),
-                    supply_air_setpoint: it.supply_air_setpoint.clone(),
-                }
-            }),
+            control: look
+                .control
+                .map(|(settings, period)| Control::new(settings, period, look)),
             alarms: Some(look.alarms.iter().map(Alarm::new).collect()),
             requests: look.poller.exchanges().map(Request::new).collect(),
         }
@@ -378,6 +430,47 @@ impl State {
             control: self.control.clone().filter(|_| self.control != old.control),
             alarms: self.alarms.clone().filter(|_| self.alarms != old.alarms),
             requests: requests.cloned().collect(),
+        }
+    }
+}
+
+impl Control {
+    fn new(settings: &ControlSettings, period: Period, look: &Look) -> Self {
+        let it = &settings.supply_air;
+        // With rooms, the unit has no room of its own.
+        let own_room = it.rooms.first().filter(|_| settings.rooms.is_none());
+        let heating_curve = settings.heating_curve.as_ref().map(|it| HeatingCurve {
+            outdoor_temperature: it.outdoor_temperature.clone(),
+            supply_setpoint: it.supply_setpoint.clone(),
+            shift_k: it.curve.shift,
+            line: it.curve.line(),
+            now: look.place_on_curve,
+        });
+        let rooms = settings.rooms.as_ref().zip(look.rooms);
+        let rooms = rooms.map(|(it, mode)| Rooms {
+            mode,
+            shift_k: it.shift,
+            night_setback_k: it.night_setback,
+            warm_up_h: it.warm_up.as_secs_f64() / 3600.0,
+            rooms: { it.rooms.iter() }
+                .map(|it| Room {
+                    name: it.name.clone(),
+                    temperature: it.temperature.clone(),
+                    setpoint: it.setpoint.clone(),
+                    occupied: it.is_occupied,
+                })
+                .collect(),
+        });
+        Self {
+            schedule: settings.schedule.clone(),
+            period,
+            room_temperature: own_room.map(|it| it.temperature.clone()),
+            room_setpoint: own_room.map(|it| it.setpoint.clone()),
+            unit_on: it.unit_on.clone(),
+            unit_running: it.unit_running.clone(),
+            supply_air_setpoint: it.supply_air_setpoint.clone(),
+            heating_curve,
+            rooms,
         }
     }
 }

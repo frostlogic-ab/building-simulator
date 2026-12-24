@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clock::{Mode, Speed};
 use crate::equipment::description::Timing;
-use crate::link::{self, ProgramState, Status, Wrong};
+use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
@@ -144,6 +144,19 @@ pub enum Command {
     /// no.
     StopProgram {
         equipment: Id,
+    },
+    /// Ends the program of a piece of equipment, and waits for one that a person starts,
+    /// for example from a debugger. `port` in the state says where it must connect. A
+    /// building that runs in step stands still until then. `start-program` lets the
+    /// simulator start it again.
+    WaitForProgram {
+        equipment: Id,
+    },
+    /// Sets whether the building waits for a program in each round, until the building is
+    /// closed. The program goes on as it is, and its `equipment.json` stays.
+    SetProgramTiming {
+        equipment: Id,
+        timing: Timing,
     },
     /// Asks for the address list as a file, the same as `bsim-core addresses` writes.
     /// The answer is an `address-file`.
@@ -514,8 +527,20 @@ pub struct Program {
     /// The port on 127.0.0.1 where the simulator waits for it.
     pub port: u16,
     pub state: ProgramState,
+    /// How it runs now, which can differ from what its `equipment.json` says.
     pub timing: Timing,
-    /// What the simulator starts. It is left out when you start the program yourself.
+    /// Whether the simulator waits for a program that you start yourself, for example from
+    /// a debugger.
+    pub is_yours: bool,
+    /// The file that you change, for example `heater.py`. It is left out when its
+    /// `equipment.json` has no command.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// The equipment folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// What the simulator starts. It is left out when its `equipment.json` has no command,
+    /// and as long as the program has not been found.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub launch: Option<Launch>,
     /// Why it does not run or answer, for example `you stopped it`.
@@ -528,6 +553,13 @@ pub struct Program {
     /// all that is kept: the last 200 lines. It is left out when there is nothing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub new_output: Vec<String>,
+    /// What the simulator and the program have said to each other since the last such
+    /// message, the oldest first. The last 20 are kept, so some are left out when there are
+    /// more. It is left out when there is nothing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub new_messages: Vec<LinkMessage>,
+    /// How many messages there have ever been, both ways.
+    pub message_count: u64,
 }
 
 /// How a program is started.
@@ -545,26 +577,48 @@ pub struct Launch {
     pub has_changed: bool,
 }
 
+/// How much a client has been told of what a program says.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Known {
+    /// The lines that it has printed.
+    lines: u64,
+    /// The messages, both ways.
+    messages: u64,
+}
+
 impl Program {
-    pub fn new(equipment: Id, status: Status, new_output: Vec<String>) -> Self {
+    /// `known` is what the client has been told of the program, and becomes all of it.
+    pub fn new(equipment: Id, status: Status, known: &mut Known) -> Self {
         let Status {
             port,
             timing,
             state,
+            is_yours,
+            file,
+            folder,
             launch,
             ended,
             problem,
-            output: _,
+            output,
+            messages,
         } = status;
+        let (new_output, new_messages);
+        (new_output, known.lines) = output.since(known.lines);
+        (new_messages, known.messages) = messages.since(known.messages);
         Self {
             equipment,
             port,
             state,
             timing,
+            is_yours,
+            file,
+            folder: folder.map(|it| it.display().to_string()),
             launch: launch.map(Launch::from),
             ended,
             problem,
             new_output,
+            new_messages,
+            message_count: known.messages,
         }
     }
 }

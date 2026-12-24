@@ -19,9 +19,11 @@ import {
   withStart,
   type DayHours,
 } from './week'
-import { PERIODS } from './words'
+import { PERIODS, ROOMS_MODES } from './words'
 
 const DAY = 24
+/** How much colder a person can let the rooms get at night, in °C. */
+const LARGEST_SETBACK = 6
 
 /** When the building is open in each day of the week, and when the unit runs for that. */
 export function createSchedule({ feed, send }: Context): Screen {
@@ -72,6 +74,13 @@ export function createSchedule({ feed, send }: Context): Screen {
     (value) => change(withLead(schedule, value)),
   )
 
+  const setback = createSlider(
+    'Lower at night by',
+    { min: 0, max: LARGEST_SETBACK, step: STEP },
+    (value) => `${formatNumber(value, 1)} °C`,
+    (value) => send({ type: 'set-night-setback', setback_k: value }, 'The night setback'),
+  )
+
   const period = html('p', { class: 'muted' })
   const explanation = html('p', { class: 'muted' })
   const planned = html(
@@ -83,6 +92,7 @@ export function createSchedule({ feed, send }: Context): Screen {
     start.element,
     stop.element,
     lead.element,
+    setback.element,
     explanation,
   )
   const none = html('p', { class: 'muted' }, 'This BMS only reads, so it has no schedule.')
@@ -96,7 +106,9 @@ export function createSchedule({ feed, send }: Context): Screen {
       schedule = control.schedule
       const isEnabled = feed.status === 'running'
       period.hidden = !isEnabled
-      setText(period, PERIODS[control.period])
+      const { rooms } = control
+      const mode = rooms ? `. ${ROOMS_MODES[rooms.mode]}` : ''
+      setText(period, `${PERIODS[control.period]}${mode}`)
       for (const { day, button, early, open } of days) {
         const hours = hoursOf(schedule, day)
         button.disabled = !isEnabled
@@ -110,7 +122,9 @@ export function createSchedule({ feed, send }: Context): Screen {
       start.show(usual?.start, isEnabled, limits.start)
       stop.show(usual?.end, isEnabled, limits.end)
       lead.show(usual && leadOf(usual), isEnabled, limits.lead)
-      setText(explanation, leadInWords(schedule))
+      setback.element.hidden = !rooms
+      setback.show(rooms?.night_setback_k, isEnabled)
+      setText(explanation, leadInWords(schedule, rooms))
     },
   }
 }

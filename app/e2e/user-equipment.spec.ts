@@ -40,7 +40,12 @@ test.afterAll(async () => {
 
 const addButton = () => page.getByRole('button', { name: 'Add equipment' })
 const library = () => page.getByRole('region', { name: 'Add equipment' })
-const own = () => library().getByRole('group', { name: 'Your own' }).getByRole('button')
+/** Those that are the user's, and not an example that they can choose. */
+const own = () =>
+  library()
+    .getByRole('group', { name: 'Your own software' })
+    .getByRole('button')
+    .filter({ hasNotText: 'Example, ' })
 const mistakes = () => page.locator('.equipment-problems')
 const inPicture = () => page.locator('#equipment-in-3d')
 const lookAt = (name: string) => page.locator('.look-at').getByRole('button', { name, exact: true })
@@ -49,7 +54,7 @@ const panel = () => page.getByRole('complementary', { name: 'Details' })
 /** Puts it in the middle of the room, with the keyboard. */
 async function place(name: RegExp): Promise<void> {
   await addButton().click()
-  await library().getByRole('button', { name }).click()
+  await own().filter({ hasText: name }).click()
   await expect(page.locator('#placing')).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.locator('#placing')).toBeHidden()

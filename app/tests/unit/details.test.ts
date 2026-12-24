@@ -100,7 +100,10 @@ describe('the status', () => {
       port: 1,
       state: 'gone' as const,
       timing: 'in-step' as const,
+      is_yours: false,
+      message_count: 0,
       output: [],
+      messages: [],
     }
     const now = { ...building(RUNNING), programs: [program] }
     expect(statusOf(now, 'ahu-1')).toEqual({ light: 'bad', text: 'Program stopped' })

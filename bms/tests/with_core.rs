@@ -100,7 +100,8 @@ impl Drop for Program {
     }
 }
 
-/// `buildings/one-room` with its BMS, each as a program of its own.
+/// A building with its BMS, each as a program of its own. It is `buildings/one-room`,
+/// unless the test says something else.
 struct Building {
     /// `None` until it is started.
     bms: Option<Program>,
@@ -124,6 +125,14 @@ impl Building {
     fn start(start: &str) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         Self::start_in(folder, start, None)
+    }
+
+    /// `templates/office` with the real weather that begins on the day `from`.
+    fn start_office(start: &str, from: &str) -> Self {
+        let folder = tempfile::tempdir().expect("a folder");
+        Self::start_copy(folder, "templates/office", start, None, |building| {
+            building["weather"]["from"] = json!(from);
+        })
     }
 
     /// The same with an electric heater, whose controller is a program that fails
@@ -173,17 +182,31 @@ impl Building {
 
     /// With one heater of the type in the folder `heater`, if there is one.
     fn start_in(folder: TempDir, start: &str, heater: Option<&Path>) -> Self {
-        let one_room = repository().join("buildings/one-room");
-        copy_folder(&one_room, folder.path());
+        Self::start_copy(folder, "buildings/one-room", start, heater, |building| {
+            let outdoors = &building["settings"]["outdoor-temperature"]["value"];
+            assert_eq!(outdoors, -10);
+        })
+    }
+
+    /// Runs a copy of the building in `original`, after `change` of its
+    /// `building.json`.
+    fn start_copy(
+        folder: TempDir,
+        original: &str,
+        start: &str,
+        heater: Option<&Path>,
+        change: impl FnOnce(&mut Value),
+    ) -> Self {
+        let original = repository().join(original);
+        copy_folder(&original, folder.path());
         let file = folder.path().join("building.json");
         let mut building = read_json(&file);
-        let outdoors = &building["settings"]["outdoor-temperature"]["value"];
-        assert_eq!(outdoors, -10);
         building["start"] = json!(start);
+        change(&mut building);
         write_json(&file, &building);
         let project = folder.path().join("bms");
-        copy_folder(&one_room.join("bms"), &project);
-        copy_folder(&one_room.join("bms/devices"), &project.join("devices"));
+        copy_folder(&original.join("bms"), &project);
+        copy_folder(&original.join("bms/devices"), &project.join("devices"));
         let core = || {
             let mut core = Command::new(&*CORE);
             if let Some(heater) = heater {
@@ -228,7 +251,10 @@ impl Building {
         let app = connect(line().parse().expect("the port of the local API"));
         let followers = line();
 
-        for _ in 0..2 + usize::from(heater.is_some()) {
+        let devices = fs::read_dir(project.join("devices")).expect("a folder");
+        let lists = devices.map(|it| it.expect("a file").path());
+        let lists = lists.filter(|it| it.extension().is_some_and(|it| it == "json"));
+        for _ in 0..lists.count() {
             // For example `ahu-1 modbus-tcp 127.0.0.1:5021`.
             let line = line();
             let (device, address) = line.split_once(" modbus-tcp ").expect("a device");
@@ -438,6 +464,57 @@ fn at_600x_the_room_is_warm_from_sunday_evening_to_tuesday_evening() {
             time.starts_with(evening) && it["point"] == AUTO && it["new"] == false
         };
         assert!(building.activity.iter().any(is_stop), "it ran on {evening}");
+    }
+}
+
+/// The rooms of the office where people work. Each has a radiator.
+const OFFICE_ROOMS: [&str; 3] = ["room-unit-1", "room-unit-2", "room-unit-3"];
+
+/// Tuesday and Wednesday have the weather of 21 and 22 January 2019 in Stockholm: from
+/// −9 to 1 °C, and mostly clouds. In sunshine the rooms get warmer than this even with
+/// the radiators shut, until the office gets its cooling.
+///
+/// It starts on Monday, because the supply air goes on from what held the rooms on the
+/// day before.
+#[test]
+#[ignore = "takes some minutes"]
+fn every_occupied_room_of_the_office_is_warm_on_two_winter_workdays() {
+    let mut building = Building::start_office("2026-01-12T00:00:00", "2019-01-20");
+    building.set_mode(&BATCH);
+    building.run_until("2026-01-12T19:00:00");
+    for day in ["2026-01-13", "2026-01-14"] {
+        let (from, to) = (format!("{day}T07:00:00"), format!("{day}T19:00:00"));
+        // At night the rooms may cool, or the heating before seven shows nothing.
+        let mut coldest = f64::INFINITY;
+        building.look_until(&from, |it, _| {
+            let room = it.number("room-unit-1/room-temperature", "true_value");
+            coldest = coldest.min(room);
+            it.time >= from
+        });
+        assert!(coldest < 20.0, "{coldest:.2} °C in the night before {day}");
+
+        let mut range = [(f64::INFINITY, f64::NEG_INFINITY); OFFICE_ROOMS.len()];
+        let mut looks = 0;
+        building.look_until(&to, |it, _| {
+            if it.time > to {
+                return true;
+            }
+            looks += 1;
+            for (room, (low, high)) in OFFICE_ROOMS.iter().zip(&mut range) {
+                let point = format!("{room}/room-temperature");
+                let now = it.number(&point, "true_value");
+                (*low, *high) = (low.min(now), high.max(now));
+                assert!(
+                    (now - 21.0).abs() <= 0.5,
+                    "{room}: {now:.2} °C at {}",
+                    it.time
+                );
+            }
+            it.time >= to
+        });
+        println!("{day}: {range:.2?} °C in {looks} looks");
+        // It has not only looked at the start and the end.
+        assert!(looks > 100, "{looks} looks");
     }
 }
 

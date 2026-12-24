@@ -55,6 +55,24 @@ export type Command =
     schedule: Schedule
   }
   /**
+   * Makes the heating water this much warmer at every outdoor temperature than the
+   * curve says. It is stored in `control.json`, as the next two are.
+   */
+  | {
+    type: 'shift-heating-curve'
+    shift_k: number
+  }
+  /** Makes the setpoint of every room this much higher than its own one. */
+  | {
+    type: 'shift-rooms'
+    shift_k: number
+  }
+  /** Lets the rooms be this much colder while nobody is there. */
+  | {
+    type: 'set-night-setback'
+    setback_k: number
+  }
+  /**
    * A person has seen the alarm with this id. If its device wants to know, it is
    * written there at the next reading.
    */
@@ -72,18 +90,29 @@ export type Command =
     to_ms?: number
   }
 
-/** How the BMS holds a room at its temperature. */
+/** How the BMS holds the rooms at their temperature. */
 export type Control = {
   schedule: Schedule
   /** What the schedule says now. */
   period: Period
-  room_temperature: PointId
-  /** What the room should be. This is the one to change. */
-  room_setpoint: PointId
+  /** The one room of the unit. It is left out when there are `rooms`. */
+  room_temperature?: PointId
+  /** What that room should be. This is the one to change. */
+  room_setpoint?: PointId
   unit_on: PointId
   unit_running: PointId
   /** What the BMS adjusts. */
   supply_air_setpoint: PointId
+  /** How warm the heating water is. It is left out when the BMS does not decide that. */
+  heating_curve?: HeatingCurve
+  /** The rooms whose setpoints the BMS decides. They are left out when there are none. */
+  rooms?: Rooms
+}
+
+/** How warm the water has to be at one outdoor temperature. */
+export type CurvePoint = {
+  outdoor_c: number
+  supply_c: number
 }
 
 export type Device = {
@@ -99,6 +128,26 @@ export type DeviceState = {
   contact: Quality
   /** What went wrong at the last reading. */
   problem?: string
+}
+
+/** How the BMS sets the heating water by the outdoor temperature. */
+export type HeatingCurve = {
+  /** Where the outdoor temperature is read. */
+  outdoor_temperature: PointId
+  /** What the BMS adjusts. */
+  supply_setpoint: PointId
+  /** How much warmer the water is than the settings say, in K. */
+  shift_k: number
+  /**
+   * The corners of the curve as it counts, with its shift and within its limits, from
+   * the coldest outdoor temperature to the mildest. Beyond them it goes on level.
+   */
+  line: CurvePoint[]
+  /**
+   * Where on the curve the BMS is. It stays there while the weather station is
+   * silent. It is left out until that has answered.
+   */
+  now?: CurvePoint
 }
 
 /** The hours of one day. Each time is on a clock on the wall, from `00:00` to `24:00`. */
@@ -212,6 +261,35 @@ export type Request = {
   /** Why it did not succeed. */
   problem?: string
 }
+
+export type Room = {
+  name: string
+  temperature: PointId
+  /** What the BMS adjusts. */
+  setpoint: PointId
+  /** If people work there. A room without them is as warm at night as by day. */
+  occupied: boolean
+}
+
+/** How warm the BMS wants the rooms. */
+export type Rooms = {
+  mode: RoomsMode
+  /** How much higher every setpoint is than that of the room itself, in K. */
+  shift_k: number
+  /** How much colder the rooms may be while nobody is there, in K. */
+  night_setback_k: number
+  /** How long before people come the rooms get the setpoints of the day. */
+  warm_up_h: number
+  rooms: Room[]
+}
+
+/** Which setpoints the rooms have now. */
+export type RoomsMode =
+  | 'day'
+  /** Nobody is there, and the rooms may be colder. */
+  | 'night'
+  /** Nobody is there yet, but the rooms have the setpoints of the day. */
+  | 'warm-up'
 
 /** The hours of a week. A day that is left out is closed. */
 export type Schedule = {

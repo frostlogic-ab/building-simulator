@@ -291,6 +291,25 @@ export type Command =
     equipment: Id
   }
   /**
+   * Ends the program of a piece of equipment, and waits for one that a person starts,
+   * for example from a debugger. `port` in the state says where it must connect. A
+   * building that runs in step stands still until then. `start-program` lets the
+   * simulator start it again.
+   */
+  | {
+    type: 'wait-for-program'
+    equipment: Id
+  }
+  /**
+   * Sets whether the building waits for a program in each round, until the building is
+   * closed. The program goes on as it is, and its `equipment.json` stays.
+   */
+  | {
+    type: 'set-program-timing'
+    equipment: Id
+    timing: Timing
+  }
+  /**
    * Asks for the address list as a file, the same as `bsim-core addresses` writes.
    * The answer is an `address-file`.
    */
@@ -463,6 +482,16 @@ export type Layer = {
   source?: string
 }
 
+/** One message on the equipment link. */
+export type LinkMessage = {
+  from: Speaker
+  /**
+   * The line as it was sent. The end of a long one is left out, and it then ends
+   * with `…`.
+   */
+  text: string
+}
+
 /** What flows through a connection. */
 export type Medium = 'air' | 'water' | 'refrigerant' | 'electricity' | 'heat' | 'network'
 
@@ -601,8 +630,24 @@ export type Program = {
   /** The port on 127.0.0.1 where the simulator waits for it. */
   port: number
   state: ProgramState
+  /** How it runs now, which can differ from what its `equipment.json` says. */
   timing: Timing
-  /** What the simulator starts. It is left out when you start the program yourself. */
+  /**
+   * Whether the simulator waits for a program that you start yourself, for example from
+   * a debugger.
+   */
+  is_yours: boolean
+  /**
+   * The file that you change, for example `heater.py`. It is left out when its
+   * `equipment.json` has no command.
+   */
+  file?: string
+  /** The equipment folder. */
+  folder?: string
+  /**
+   * What the simulator starts. It is left out when its `equipment.json` has no command,
+   * and as long as the program has not been found.
+   */
   launch?: Launch
   /** Why it does not run or answer, for example `you stopped it`. */
   ended?: string
@@ -613,6 +658,14 @@ export type Program = {
    * all that is kept: the last 200 lines. It is left out when there is nothing.
    */
   new_output?: string[]
+  /**
+   * What the simulator and the program have said to each other since the last such
+   * message, the oldest first. The last 20 are kept, so some are left out when there are
+   * more. It is left out when there is nothing.
+   */
+  new_messages?: LinkMessage[]
+  /** How many messages there have ever been, both ways. */
+  message_count: number
 }
 
 /**
@@ -832,6 +885,9 @@ export type Size = {
   depth_m: number
   height_m: number
 }
+
+/** Who said it. */
+export type Speaker = 'simulator' | 'program'
 
 /** The building between two steps. */
 export type State = {
