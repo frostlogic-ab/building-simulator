@@ -291,7 +291,8 @@ fn others_find_it_in_the_address_list_as_they_find_every_device() {
     let lists: Value = serde_json::from_slice(&lists).expect("JSON");
     let lists = lists.as_array().expect("a list");
     let ports: Vec<_> = lists.iter().map(|it| it["port"].clone()).collect();
-    assert_eq!(ports, [5021, 5023, 5022]);
+    // The last is the room unit again, over BACnet.
+    assert_eq!(ports, [5021, 5023, 5022, 47808]);
     let fields = |it: &Value| -> Vec<String> {
         let fields = it.as_object().expect("fields").keys();
         fields.cloned().collect()
