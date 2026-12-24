@@ -127,21 +127,23 @@ export class FlowsView {
       this.drawing.show(row, it)
     })
     this.drawing.update()
-    this.describe(building)
+    this.describe(building, isMoving)
   }
 
-  private describe({ flows }: Building): void {
-    const text = this.moving
+  /** With `isMoving` false, time stands still, and so does what flows. */
+  private describe({ flows }: Building, isMoving: boolean): void {
+    const streams = this.moving
       .filter(({ stream, isChosen }) => stream.isFull && isChosen)
       .map(({ stream: { flow, medium }, start, strength }) => {
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`
-        const moves = strength > 0.01 ? 'moving' : 'standing still'
+        const moves = isMoving && strength > 0.01 ? 'moving' : 'standing still'
         // A part has the medium at the end of its name.
         const name = flow.split('/').slice(0, 2).join(' ').replaceAll('-', ' ')
         return `${name}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
       })
       .join(' ')
+    const text = streams && !isMoving ? `Time stands still. ${streams}` : streams
     if (this.description.textContent !== text) this.description.textContent = text
   }
 }

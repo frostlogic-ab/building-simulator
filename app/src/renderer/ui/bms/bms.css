@@ -278,14 +278,13 @@
   white-space: nowrap;
 }
 
-/* A small piece of the whole scale. The program moves the scale to the colour of the value. */
-.room-tiles .scale-room {
+/* Has the colour of the temperature, as in the 3D view */
+.room-tiles .room-colour {
   display: inline-block;
   width: 8px;
   height: 8px;
   margin-right: 6px;
   border-radius: 2px;
-  background-size: 1000px 100%;
 }
 
 /* Sliders */

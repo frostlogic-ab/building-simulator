@@ -124,6 +124,17 @@ test('switches between the views, each with its own legend and streams', async (
   await expect(page.getByRole('radio', { name: 'Solid' })).toBeEnabled()
 })
 
+test('says that nothing moves while time stands still', async () => {
+  await expect(streams()).toContainText('supply air duct: air at 24 °C, moving')
+  await sendToCore(page, { type: 'set-mode', mode: { type: 'paused' } })
+  await expect(streams()).toContainText('Time stands still.')
+  await expect(streams()).toContainText('supply air duct: air at 24 °C, standing still')
+  await expect(streams()).not.toContainText(', moving')
+  await sendToCore(page, { type: 'set-mode', mode: { type: 'fast', speed: 60 } })
+  await expect(streams()).not.toContainText('Time stands still.')
+  await expect(streams()).toContainText('supply air duct: air at 24 °C, moving')
+})
+
 test('fills the room with the colour of its temperature, and shows the value on it', async () => {
   await choose('Room temperatures')
   const label = page.locator('#room-labels button')
