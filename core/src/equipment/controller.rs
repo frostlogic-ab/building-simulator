@@ -14,10 +14,12 @@
 mod compressor_protection;
 mod follow;
 mod frost_protection;
+mod heat_meter;
 mod limit_alarm;
 mod room_heating;
 mod sequence;
 mod start_stop;
+mod supply_temperature;
 mod thermostat;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,6 +91,18 @@ pub enum FunctionType {
     /// `measured` and `setpoint` in °C, and `only-when`, a switch without which the
     /// heater is off. Writes: `heater`. Values: `band` in K.
     Thermostat,
+    /// Holds the temperature of heating water with one valve, and shuts it while no
+    /// pump takes the heat away. Reads: `measured` and `setpoint` in °C, and `pump`
+    /// in %. Writes: `valve`, where more gives more heat. Values: `gain` in %/K,
+    /// `integral-time` in s, and `stopped-below` in %, where the pump counts as
+    /// stopped.
+    SupplyTemperature,
+    /// Measures heat from a flow of water and how much it cools, and counts it. It
+    /// starts again from zero when `energy` is at its largest value. Reads: `flow` in
+    /// l/s, and `supply` and `return` in °C. Writes: `heat`, a status in kW, and
+    /// `energy`, a status in MWh. Values: `least-flow` in l/s, below which it counts
+    /// nothing.
+    HeatMeter,
     /// Holds the temperature of a room with the valves of its radiators. They belong
     /// to other equipment in the room, whose motors follow the status that it writes.
     /// Reads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where
@@ -181,6 +195,16 @@ impl FunctionType {
                 must("low-pressure", Number("bar")),
             ],
             Self::LimitAlarm => vec![must("measured", AnyNumber), may("only-when", Switch)],
+            Self::SupplyTemperature => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                must("pump", Number("%")),
+            ],
+            Self::HeatMeter => vec![
+                must("flow", Number("l/s")),
+                must("supply", Number("°C")),
+                must("return", Number("°C")),
+            ],
             Self::RoomHeating => vec![
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
@@ -210,6 +234,11 @@ impl FunctionType {
             ],
             Self::LimitAlarm => vec![must("alarm", Report)],
             Self::Thermostat => vec![must("heater", Command)],
+            Self::SupplyTemperature => vec![must("valve", Command)],
+            Self::HeatMeter => vec![
+                must("heat", ReportNumber("kW")),
+                must("energy", ReportNumber("MWh")),
+            ],
             Self::RoomHeating => vec![must("valve", ReportNumber("%"))],
         }
     }
@@ -251,6 +280,12 @@ impl FunctionType {
                 must("delay", number("s", 0.0, 86400.0)),
             ],
             Self::Thermostat => vec![must("band", number("K", 0.1, 10.0))],
+            Self::SupplyTemperature => vec![
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                must("stopped-below", number("%", 1.0, 100.0)),
+            ],
+            Self::HeatMeter => vec![must("least-flow", number("l/s", 0.0, 100.0))],
             Self::RoomHeating => vec![
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
@@ -277,6 +312,10 @@ fn logic(function: &Function) -> Box<dyn Logic> {
         }
         FunctionType::LimitAlarm => Box::new(limit_alarm::LimitAlarm::new(function)),
         FunctionType::Thermostat => Box::new(thermostat::Thermostat::new(function)),
+        FunctionType::SupplyTemperature => {
+            Box::new(supply_temperature::SupplyTemperature::new(function))
+        }
+        FunctionType::HeatMeter => Box::new(heat_meter::HeatMeter::new(function)),
         FunctionType::RoomHeating => Box::new(room_heating::RoomHeating::new(function)),
     }
 }
@@ -577,6 +616,10 @@ impl Unit<'_> {
             Some(ValueKind::Number { min, max, .. }) => (*min, *max),
             _ => unreachable!("{id} is not a number"),
         }
+    }
+
+    fn largest(&self, id: &Id) -> f64 {
+        self.range(id).1
     }
 
     /// Beyond its range, a status stays at the end of it.

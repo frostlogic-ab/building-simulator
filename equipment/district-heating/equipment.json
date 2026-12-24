@@ -1,0 +1,70 @@
+{
+  "format_version": 1,
+  "name": "District heating",
+  "description": "Hot water from the district heating network in the street. It is hottest when it is coldest outdoors, and has a fixed pressure between supply and return.",
+  "sizes": [],
+  "settings": [
+    {
+      "id": "highest-temperature",
+      "kind": { "number": { "unit": "°C", "min": 40, "max": 120 } }
+    },
+    { "id": "coldest-outdoor", "kind": { "number": { "unit": "°C", "min": -50, "max": 30 } } },
+    {
+      "id": "lowest-temperature",
+      "kind": { "number": { "unit": "°C", "min": 40, "max": 120 } }
+    },
+    { "id": "mildest-outdoor", "kind": { "number": { "unit": "°C", "min": -50, "max": 30 } } },
+    { "id": "pressure", "kind": { "number": { "unit": "kPa", "min": 1, "max": 1000 } } }
+  ],
+  "defaults": {
+    "settings": {
+      "highest-temperature": {
+        "value": 100,
+        "unit": "°C",
+        "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C in a conventional network. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+      },
+      "coldest-outdoor": {
+        "value": -13.3,
+        "unit": "°C",
+        "source": "Assumption: the winter design temperature of Stockholm (Boverket and SMHI, 1991–2020, 1 day). F:101 (2021), section 3.2, says only that the supply is hottest when it is coldest"
+      },
+      "lowest-temperature": {
+        "value": 65,
+        "unit": "°C",
+        "source": "Svensk Fjärrvärme, district heating substation handbook: 65–100 °C over the year. Read only as a search extract. F:101 (2021), section 3.2, gives no number: it depends on the network"
+      },
+      "mildest-outdoor": {
+        "value": 15,
+        "unit": "°C",
+        "source": "Assumption, as in the design of the 3D view. F:101 (2021), section 3.2, says that the supply falls in a straight line to a break point and is constant above it, and that the break point depends on the network"
+      },
+      "pressure": {
+        "value": 200,
+        "unit": "kPa",
+        "source": "Assumption, within the 0.1–0.6 MPa of F:101 (2021), table 1 and section 3.5"
+      }
+    }
+  },
+  "connections": [
+    { "id": "supply", "medium": "water", "direction": "out" },
+    { "id": "return", "medium": "water", "direction": "in" }
+  ],
+  "body": [
+    {
+      "id": "network",
+      "type": "district-heating",
+      "paths": { "water": { "from": "return", "to": "supply" } },
+      "sizes": {
+        "highest-temperature": { "setting": "highest-temperature" },
+        "coldest-outdoor": { "setting": "coldest-outdoor" },
+        "lowest-temperature": { "setting": "lowest-temperature" },
+        "mildest-outdoor": { "setting": "mildest-outdoor" },
+        "pressure": { "setting": "pressure" }
+      }
+    }
+  ],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": { "size": { "width_m": 0.4, "depth_m": 0.2, "height_m": 0.4 }, "shapes": [] }
+}

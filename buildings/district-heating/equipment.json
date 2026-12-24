@@ -1,0 +1,253 @@
+{
+  "equipment": [
+    {
+      "id": "ahu-1",
+      "name": "Air handling unit",
+      "type": "ahu",
+      "position": {
+        "x_m": 4,
+        "y_m": 27,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 1500,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for 1,000 m²"
+        },
+        "coil-air-in": {
+          "value": 0,
+          "unit": "°C",
+          "source": "Assumption: air after a wheel that recovers little"
+        },
+        "coil-metal-mass": {
+          "value": 40,
+          "unit": "kg",
+          "source": "Assumption: as much for each l/s of air as in buildings/one-room"
+        },
+        "coil-power": {
+          "value": 40,
+          "unit": "kW",
+          "source": "Lifts 1,500 l/s from 0 to 22 °C, and is all that the substation is built for"
+        },
+        "coil-water-in": {
+          "value": 55,
+          "unit": "°C",
+          "source": "The supply temperature of substation-1"
+        },
+        "coil-water-out": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption: as the radiators in the spec (section 4)"
+        },
+        "coil-water-volume": {
+          "value": 10,
+          "unit": "l",
+          "source": "Assumption: as much for each l/s of air as in buildings/one-room"
+        },
+        "extract-fan-pressure": {
+          "value": 246,
+          "unit": "Pa",
+          "source": "Assumption: as in buildings/one-room, since the air is as fast"
+        },
+        "heat-recovery": {
+          "value": 40,
+          "unit": "%",
+          "source": "Assumption: low, so that the substation has a load"
+        },
+        "heating-valve-kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: 12 kPa at 40 kW and 55/45 °C"
+        },
+        "supply-fan-pressure": {
+          "value": 286,
+          "unit": "Pa",
+          "source": "Assumption: as in buildings/one-room, since the air is as fast"
+        }
+      },
+      "settings": {
+        "fan-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The fans give 1,500 l/s at full speed"
+        },
+        "supply-air-setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "district-heating-1",
+      "name": "District heating",
+      "type": "district-heating",
+      "position": {
+        "x_m": 16,
+        "y_m": 27,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "coldest-outdoor": {
+          "value": -13.3,
+          "unit": "°C",
+          "source": "Assumption: the winter design temperature of Stockholm (Boverket and SMHI, 1991–2020, 1 day). F:101 (2021), section 3.2, says only that the supply is hottest when it is coldest"
+        },
+        "highest-temperature": {
+          "value": 100,
+          "unit": "°C",
+          "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C in a conventional network. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+        },
+        "lowest-temperature": {
+          "value": 65,
+          "unit": "°C",
+          "source": "Svensk Fjärrvärme, district heating substation handbook: 65–100 °C over the year. Read only as a search extract. F:101 (2021), section 3.2, gives no number: it depends on the network"
+        },
+        "mildest-outdoor": {
+          "value": 15,
+          "unit": "°C",
+          "source": "Assumption, as in the design of the 3D view. F:101 (2021), section 3.2, says that the supply falls in a straight line to a break point and is constant above it, and that the break point depends on the network"
+        },
+        "pressure": {
+          "value": 200,
+          "unit": "kPa",
+          "source": "Assumption, within the 0.1–0.6 MPa of F:101 (2021), table 1 and section 3.5"
+        }
+      }
+    },
+    {
+      "id": "substation-1",
+      "name": "District heating substation",
+      "type": "district-heating-substation",
+      "position": {
+        "x_m": 12,
+        "y_m": 27,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "building-water-in": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, asks for 45 °C or less with 60 °C water in a new building"
+        },
+        "building-water-out": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, has 40 to 60 °C for new buildings"
+        },
+        "control-valve-kvs": {
+          "value": 1,
+          "unit": "m³/h",
+          "source": "Gives 40 kW at the 0.1 MPa that a network has at least, and then takes 64% of it when open. F:101 (2021), section 5.2.3, asks for at least 50%"
+        },
+        "district-water-in": {
+          "value": 100,
+          "unit": "°C",
+          "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+        },
+        "district-water-out": {
+          "value": 48,
+          "unit": "°C",
+          "source": "F:101 (2021), section 5.4.1: at most 3 °C above the water that comes back from the building"
+        },
+        "exchanger-metal-mass": {
+          "value": 7,
+          "unit": "kg",
+          "source": "Assumption: about 1 m² of plates of 0.4 mm steel, with the end plates. F:101 does not say"
+        },
+        "exchanger-water-volume": {
+          "value": 1,
+          "unit": "l",
+          "source": "Assumption: on each side, about 1 m² of plates with 2 mm of water between them. F:101 does not say"
+        },
+        "heat-meter-kvs": {
+          "value": 3,
+          "unit": "m³/h",
+          "source": "Energiföretagen Sverige, F:104 Energimätare för termisk energi, version 2.1, September 2021, section 5.2: at most 0.25 bar at the permanent flow, here 1.5 m³/h"
+        },
+        "heating-power": {
+          "value": 40,
+          "unit": "kW",
+          "source": "All that the coil of ahu-1 is built for"
+        },
+        "pump-flow": {
+          "value": 0.96,
+          "unit": "l/s",
+          "source": "40 kW at 55/45 °C"
+        },
+        "pump-pressure": {
+          "value": 40,
+          "unit": "kPa",
+          "source": "Assumption: the heat exchanger takes 10 kPa, and the rest of the building 30 kPa"
+        },
+        "shut-off-valve-kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        },
+        "vessel-pre-charge": {
+          "value": 100,
+          "unit": "kPa",
+          "source": "Assumption: the weight of 10 m of water, from the basement to the top floor"
+        },
+        "vessel-pressure": {
+          "value": 150,
+          "unit": "kPa",
+          "source": "Assumption: 50 kPa above the pre-charge, so that no air comes in at the top"
+        },
+        "vessel-volume": {
+          "value": 35,
+          "unit": "l",
+          "source": "Assumption: for about 500 l of heating water, which takes 7 l more room at 60 °C than at 20 °C. F:101 (2021), section 6.2.2, says only that the vessel must take this up"
+        }
+      },
+      "settings": {
+        "district-valve-open": {
+          "value": true
+        },
+        "pump-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The pump gives the flow that it is built for at full speed"
+        },
+        "supply-setpoint": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C on the coldest day"
+        }
+      }
+    },
+    {
+      "id": "bypass-1",
+      "name": "Bypass",
+      "type": "shut-off-valve",
+      "position": {
+        "x_m": 6,
+        "y_m": 27,
+        "z_m": 1
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 1,
+          "unit": "m³/h",
+          "source": "Assumption: lets about a sixth of the water past the coil, so that the pump never works against a shut valve"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    }
+  ]
+}
