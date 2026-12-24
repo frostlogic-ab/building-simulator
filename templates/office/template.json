@@ -1,0 +1,152 @@
+{
+  "format_version": 1,
+  "name": "Office",
+  "description": "A Swedish office in Stockholm, with radiators and ventilation that get their heat from the district heating network. So far one floor and the plant room in the basement.",
+  "version": 1,
+  "picture": "picture.jpg",
+  "options": [
+    {
+      "id": "name",
+      "name": "Name",
+      "kind": {
+        "text": {
+          "default": "Office",
+          "changes": [
+            { "file": "building.json", "field": "name" },
+            { "file": "bms/project.json", "field": "name" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "description": "The place and the year of the weather outdoors",
+      "kind": {
+        "weather": {
+          "default": "stockholm-2019",
+          "changes": [
+            { "file": "building.json", "field": "weather.year", "part": "year" },
+            { "file": "building.json", "field": "weather.from", "part": "day" },
+            { "file": "building.json", "field": "location.latitude_deg", "part": "latitude" },
+            { "file": "building.json", "field": "location.longitude_deg", "part": "longitude" },
+            { "file": "building.json", "field": "location.source", "part": "place" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "season",
+      "name": "Season",
+      "description": "The time of year that the building starts in",
+      "kind": {
+        "choice": {
+          "default": "winter",
+          "choices": [
+            {
+              "id": "winter",
+              "name": "Winter",
+              "moment": "moments/winter.json",
+              "changes": [
+                { "file": "building.json", "field": "start", "value": "2026-01-12T00:00:00" },
+                { "file": "building.json", "field": "weather.from", "value": "2019-01-14" }
+              ]
+            },
+            {
+              "id": "summer",
+              "name": "Summer",
+              "moment": "moments/summer.json",
+              "changes": [
+                { "file": "building.json", "field": "start", "value": "2026-07-13T00:00:00" },
+                { "file": "building.json", "field": "weather.from", "value": "2019-07-15" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "insulation",
+      "name": "Insulation",
+      "description": "How thick the insulation is in the outside walls, and around the basement",
+      "kind": {
+        "choice": {
+          "default": "normal",
+          "choices": [
+            {
+              "id": "less",
+              "name": "Less: 100 mm in the walls",
+              "changes": [
+                { "file": "constructions.json", "field": "constructions[outside-wall].layers[1].thickness_m", "value": 0.1 },
+                { "file": "constructions.json", "field": "constructions[basement-wall].layers[1].thickness_m", "value": 0.05 },
+                { "file": "constructions.json", "field": "constructions[basement-floor].layers[1].thickness_m", "value": 0.05 }
+              ]
+            },
+            {
+              "id": "normal",
+              "name": "Normal: 150 mm in the walls",
+              "changes": [
+                { "file": "constructions.json", "field": "constructions[outside-wall].layers[1].thickness_m", "value": 0.15 },
+                { "file": "constructions.json", "field": "constructions[basement-wall].layers[1].thickness_m", "value": 0.1 },
+                { "file": "constructions.json", "field": "constructions[basement-floor].layers[1].thickness_m", "value": 0.1 }
+              ]
+            },
+            {
+              "id": "better",
+              "name": "Better: 300 mm in the walls",
+              "changes": [
+                { "file": "constructions.json", "field": "constructions[outside-wall].layers[1].thickness_m", "value": 0.3 },
+                { "file": "constructions.json", "field": "constructions[basement-wall].layers[1].thickness_m", "value": 0.2 },
+                { "file": "constructions.json", "field": "constructions[basement-floor].layers[1].thickness_m", "value": 0.2 }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "opening-hours",
+      "name": "Opening hours",
+      "description": "When people are there on workdays. The ventilation runs at the same time",
+      "kind": {
+        "hours": {
+          "default": { "start": "07:00", "end": "19:00" },
+          "within": { "start": "05:00", "end": "23:00" },
+          "changes": [
+            { "file": "rooms.json", "field": "rooms[open-office-2].in_use.*.start", "part": "start" },
+            { "file": "rooms.json", "field": "rooms[open-office-2].in_use.*.end", "part": "end" },
+            { "file": "rooms.json", "field": "rooms[meeting-room].in_use.*.start", "part": "start" },
+            { "file": "rooms.json", "field": "rooms[meeting-room].in_use.*.end", "part": "end" },
+            { "file": "rooms.json", "field": "rooms[quiet-room].in_use.*.start", "part": "start" },
+            { "file": "rooms.json", "field": "rooms[quiet-room].in_use.*.end", "part": "end" },
+            { "file": "bms/control.json", "field": "schedule.*.unit_start", "part": "start" },
+            { "file": "bms/control.json", "field": "schedule.*.start", "part": "start" },
+            { "file": "bms/control.json", "field": "schedule.*.end", "part": "end" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "people",
+      "name": "Number of people",
+      "description": "How many work here. The ventilation is made for about 30",
+      "kind": {
+        "people": {
+          "default": 18,
+          "min": 3,
+          "max": 60,
+          "changes": [
+            { "file": "rooms.json", "field": "rooms[*].settings.area-per-person.value" }
+          ]
+        }
+      },
+      "also": [
+        {
+          "file": "rooms.json",
+          "field": "rooms[*].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        }
+      ]
+    }
+  ]
+}

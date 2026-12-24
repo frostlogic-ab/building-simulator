@@ -73,6 +73,17 @@
         }
       ]
     },
+    "template": {
+      "description": "The template that this building was copied from. It says only where the building\ncomes from: a newer version of the template does not change it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TemplateVersion"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "shell": {
       "description": "How it looks from outside.",
       "$ref": "#/$defs/Shell"
@@ -200,6 +211,26 @@
       "required": [
         "year",
         "from"
+      ]
+    },
+    "TemplateVersion": {
+      "description": "Which template a building was copied from.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The name of its folder.",
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
       ]
     },
     "Shell": {

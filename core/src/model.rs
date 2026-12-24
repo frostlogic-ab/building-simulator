@@ -18,6 +18,8 @@ pub mod moment;
 pub mod occupancy;
 mod problem;
 pub mod room;
+pub mod template;
+pub mod upgrade;
 pub mod values;
 pub mod weather;
 
@@ -34,6 +36,7 @@ use construction::{Construction, WindowType};
 use equipment::Equipment;
 use exterior::{Shell, Surroundings};
 use room::{Room, Stairs};
+use template::TemplateVersion;
 use values::{ValueSpec, Values};
 use weather::RealWeather;
 
@@ -55,6 +58,7 @@ pub struct Building {
     location: Option<Location>,
     settings: Values,
     weather: Option<RealWeather>,
+    template: Option<TemplateVersion>,
     shell: Shell,
     surroundings: Surroundings,
     constructions: Vec<Construction>,
@@ -106,6 +110,11 @@ impl Building {
     /// The real weather outdoors. `None` when the outdoor temperature is set by hand.
     pub fn weather(&self) -> Option<&RealWeather> {
         self.weather.as_ref()
+    }
+
+    /// The template that it was copied from.
+    pub fn template(&self) -> Option<&TemplateVersion> {
+        self.template.as_ref()
     }
 
     /// How it looks from outside.

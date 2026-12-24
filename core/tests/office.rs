@@ -66,11 +66,13 @@ fn starting(start: &str) -> Building {
     file::load(copy.path(), &library()).expect("only the start is another")
 }
 
-/// The files of a building, without the folder of its BMS.
+/// The files of a building, without the folder of its BMS and what is about the template.
 fn files_in(folder: &Path) -> BTreeMap<String, String> {
     let files = fs::read_dir(folder).expect("the folder");
     let files = files.map(|it| it.expect("a file").path());
-    let files = files.filter(|it| it.is_file()).map(|it| {
+    let is_of_template = |it: &Path| it.ends_with("template.json") || it.ends_with("picture.jpg");
+    let files = files.filter(|it| it.is_file() && !is_of_template(it));
+    let files = files.map(|it| {
         let name = it.file_name().expect("a name").to_string_lossy();
         let text = fs::read_to_string(&it).expect("a text");
         (name.into_owned(), text)

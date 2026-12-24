@@ -101,6 +101,7 @@ Run these from the root of the repository.
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
+| Make the saved moments of a template again after a change to it: see [templates/README.md](templates/README.md) | `cargo run --release -p bsim-core -- make-moments templates/office` |
 | Run it from a saved moment | `cargo run -p bsim-core -- serve BUILDING --moment FILE` |
 | Print how to reach each device over the network. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Make a folder for a new type of equipment of your own, which every building and the app then find | `cargo run -p bsim-core -- new-equipment "Smart heater"` |
@@ -213,6 +214,14 @@ A building is saved by `core/src/model/file.rs`, and holds what someone has buil
 - **When the building has other weather than the moment,** the weather goes over from one to the other as after a change in a run. See `Outdoors::restored`.
 - **Raise `FORMAT_VERSION`** in `moment.rs` when an older moment can no longer be read correctly. A moment of another version is refused.
 - **Opening is no command of the local API.** Another building or moment is another run, with a `bsim-core serve` of its own.
+
+### Templates and older buildings
+
+[templates/README.md](templates/README.md) says what a template is and how to make one. `core/src/model/template.rs` copies them, and saves a building as one.
+
+- **The code may not know a template by name,** and neither its rooms nor its equipment. A test in `core/tests/template.rs` searches for the names. What a new template needs is a new kind of option, or something in the shared library.
+- **When the format of the building files changes,** raise `FORMAT_VERSION` in `core/src/model/file.rs`, and add an `Upgrade` from the version before to `UPGRADES` in `core/src/model/upgrade.rs`. A field that may be left out needs no new version.
+- **An older building is converted when it is read,** and its files stay as they are. When it is saved, the old ones are kept in a folder beside the new ones, such as `version-1`.
 
 ### The local API
 
