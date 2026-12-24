@@ -1,4 +1,3 @@
-import { SPAN, type History, type Sample } from '../state/history'
 import { html, svg } from './dom'
 import { formatTemperature } from './format'
 
@@ -11,6 +10,20 @@ const SMALLEST_RANGE = 4
 /** How far one press on an arrow key goes, in pixels. */
 const KEY_STEP = 12
 const HOUR = 3600
+/** How far back it goes: 24 hours. */
+const SPAN = 24 * HOUR
+
+interface Sample {
+  readonly seconds: number
+  readonly value: number
+}
+
+interface Options {
+  /** How a value is written. */
+  readonly format?: (value: number) => string
+  /** The line is broken where there is nothing for longer than this, in seconds. */
+  readonly longestGap?: number
+}
 
 export interface Trend {
   readonly element: HTMLElement
@@ -19,10 +32,16 @@ export interface Trend {
 }
 
 /**
- * Draws temperatures over the last 24 simulated hours. `startOfDay` gives when the run began, in
- * seconds after midnight.
+ * Draws values over the last 24 simulated hours, the oldest first. They are temperatures unless
+ * `format` says otherwise. `startOfDay` gives when the time of the samples began, in seconds after
+ * midnight.
  */
-export function createTrend(history: History, label: string, startOfDay: () => number): Trend {
+export function createTrend(
+  history: { readonly samples: readonly Sample[] },
+  label: string,
+  startOfDay: () => number,
+  { format = formatTemperature, longestGap = Infinity }: Options = {},
+): Trend {
   const grid = svg('g', { class: 'grid' })
   const line = svg('path', { class: 'line' })
   const cross = svg('line', { class: 'cross' })
@@ -82,10 +101,11 @@ export function createTrend(history: History, label: string, startOfDay: () => n
         return [svg('text', position, timeOfDay(time))]
       }),
     )
-    const corners = samples.map(
-      ({ seconds, value }) => `${x(seconds).toFixed(1)} ${y(value).toFixed(1)}`,
-    )
-    line.setAttribute('d', `M${corners.join('L')}`)
+    const corners = samples.map(({ seconds, value }, index) => {
+      const isBroken = seconds - (samples[index - 1]?.seconds ?? -Infinity) > longestGap
+      return `${index === 0 || isBroken ? 'M' : 'L'}${x(seconds).toFixed(1)} ${y(value).toFixed(1)}`
+    })
+    line.setAttribute('d', corners.join(''))
 
     const target = pointer
     const shown =
@@ -109,10 +129,7 @@ export function createTrend(history: History, label: string, startOfDay: () => n
   }
 
   function showTip({ seconds, value }: Sample, at: number, width: number): void {
-    tip.replaceChildren(
-      html('b', {}, timeOfDay(seconds + startOfDay())),
-      ` ${formatTemperature(value)}`,
-    )
+    tip.replaceChildren(html('b', {}, timeOfDay(seconds + startOfDay())), ` ${format(value)}`)
     const left = Math.min(Math.max(at - tip.offsetWidth / 2, 0), width - tip.offsetWidth)
     tip.style.left = `${String(left)}px`
   }

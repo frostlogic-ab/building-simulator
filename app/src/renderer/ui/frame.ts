@@ -1,4 +1,5 @@
 import type { Store } from '../state/store'
+import type { BmsFeed } from './bms/feed'
 import { createBmsScreen } from './bms-screen'
 import { createDetails } from './details/panel'
 import { html } from './dom'
@@ -16,13 +17,16 @@ const MESSAGE_TIME = 6000
 /**
  * The frame around the 3D view: a bar at the top, the systems on the left, details on the right and
  * time at the bottom. The 3D view belongs in `stage`, which fills the window behind them. Its padding
- * is the room that they take. What it has to set goes in `side`, below the systems.
+ * is the room that they take. What it has to set goes in `side`, below the systems. `runBms` starts
+ * or stops the BMS.
  */
 export function createFrame(
   store: Store,
   view: View,
   restart: () => void,
   allowProgram: (equipment: string, fingerprint: string) => void,
+  feed: BmsFeed,
+  runBms: (on: boolean) => Promise<void>,
 ): { elements: HTMLElement[]; stage: HTMLElement; side: HTMLElement } {
   const stage = html('main', { id: 'view' })
   const side = html('div', { id: 'left' })
@@ -50,12 +54,12 @@ export function createFrame(
   side.append(systems)
 
   const elements = [
-    createTopBar(store, view),
+    createTopBar(store, view, feed),
     side,
     stage,
     createDetails(store, view),
     programs.card,
-    createBmsScreen(view),
+    createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),

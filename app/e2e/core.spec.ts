@@ -19,8 +19,8 @@ const run = (program: string, ...args: string[]) =>
 /** The process id of the app. That of `app.process()` can be of a shell around it. */
 const pidOf = (app: ElectronApplication) => app.evaluate(() => process.pid)
 
-/** The process id of the only core that this app runs. */
-async function coreOf(app: ElectronApplication): Promise<number> {
+/** The process ids of the programs with this name that this app runs. */
+async function programsOf(app: ElectronApplication, name: string): Promise<number[]> {
   const parent = String(await pidOf(app))
   const output =
     process.platform === 'win32'
@@ -28,12 +28,26 @@ async function coreOf(app: ElectronApplication): Promise<number> {
           'powershell.exe',
           '-NoProfile',
           '-Command',
-          `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${parent} and Name='bsim-core.exe'").ProcessId; exit 0`,
+          `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${parent} and Name='${name}.exe'").ProcessId; exit 0`,
         )
-      : run('sh', '-c', `pgrep -P ${parent} -x bsim-core || true`)
-  const cores = output.split(/\s+/).filter(Boolean).map(Number)
+      : run('sh', '-c', `pgrep -P ${parent} -x ${name} || true`)
+  return output.split(/\s+/).filter(Boolean).map(Number)
+}
+
+/** The process id of the only core that this app runs. */
+async function coreOf(app: ElectronApplication): Promise<number> {
+  const cores = await programsOf(app, 'bsim-core')
   expect(cores).toHaveLength(1)
   return cores[0] ?? NaN
+}
+
+/** The process id of the only BMS that this app runs, once it does. */
+async function bmsOf(app: ElectronApplication): Promise<number> {
+  let programs: number[] = []
+  await expect
+    .poll(async () => (programs = await programsOf(app, 'bsim-bms')), { timeout: 15_000 })
+    .toHaveLength(1)
+  return programs[0] ?? NaN
 }
 
 function isRunning(pid: number): boolean {
@@ -53,9 +67,10 @@ async function expectChangingTime(page: Page): Promise<void> {
   await expect(time).not.toHaveText(before)
 }
 
-test('runs the building, starts it again after a crash, and leaves no core behind', async () => {
+test('runs the building, starts it again after a crash, and leaves no program behind', async () => {
   const app = await launchApp()
   const cores: number[] = []
+  const systems: number[] = []
   try {
     const page = await app.firstWindow()
     await expect(page.getByText('One room', { exact: true })).toBeVisible()
@@ -64,28 +79,36 @@ test('runs the building, starts it again after a crash, and leaves no core behin
 
     const core = await coreOf(app)
     cores.push(core)
+    const bms = await bmsOf(app)
+    systems.push(bms)
     process.kill(core)
     await expect(page.getByRole('alert')).toContainText(STOPPED)
+    // Without the building it would go on with the time of this computer.
+    await expect.poll(() => isRunning(bms)).toBe(false)
 
     await page.getByRole('button', { name: 'Start again' }).click()
     await expect(page.getByRole('alert')).toBeEmpty()
     await expectChangingTime(page)
     cores.push(await coreOf(app))
     expect(cores[1]).not.toBe(core)
+    systems.push(await bmsOf(app))
+    expect(systems[1]).not.toBe(bms)
+    await page.getByRole('button', { name: 'BMS' }).click()
+    await expect(page.getByRole('row', { name: /Online/ }).first()).toBeVisible()
   } finally {
     await app.close()
   }
-  expect(cores.filter(isRunning)).toEqual([])
+  expect([...cores, ...systems].filter(isRunning)).toEqual([])
 })
 
-test('leaves no core behind when the app itself is killed', async () => {
+test('leaves no program behind when the app itself is killed', async () => {
   const app = await launchApp()
   await expectChangingTime(await app.firstWindow())
-  const core = await coreOf(app)
+  const programs = [await coreOf(app), await bmsOf(app)]
   const ended = once(app.process(), 'exit')
   process.kill(await pidOf(app), 'SIGKILL')
   await ended
-  await expect.poll(() => isRunning(core)).toBe(false)
+  await expect.poll(() => programs.filter(isRunning)).toEqual([])
 })
 
 test('says why the building cannot start, and starts it when it can', async () => {

@@ -145,6 +145,28 @@ abbr {
   color: var(--text);
 }
 
+/* How many alarms are open */
+.count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--bad);
+  color: #250604;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.count:empty {
+  display: none;
+}
+
+.choice .count {
+  margin-left: 6px;
+}
+
 .main-action {
   padding: 5px 11px;
   border-radius: 6px;
@@ -542,17 +564,11 @@ abbr {
   right: 0;
   bottom: var(--bottom-height);
   z-index: 4;
+  display: flex;
+  flex-direction: column;
   width: min(720px, 54vw);
-  padding: 14px 16px;
   border-left: 1px solid var(--line);
   background: #0f1925;
-}
-
-#bms h2 {
-  margin-bottom: 4px;
-  font-size: 19px;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
 }
 
 /* Your own programs */

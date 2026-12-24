@@ -15,6 +15,12 @@ test.beforeAll(async () => {
   page = await app.firstWindow()
   page.on('pageerror', (error) => problems.push(error.message))
   await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
+  // The BMS would stop the unit for the night. Without it, only the tests decide.
+  await page.evaluate(`(async () => {
+    await window.buildingSimulator.startBms()
+    await window.buildingSimulator.stopBms()
+  })()`)
+  await sendToCore(page, { type: 'write', point: 'ahu-1/auto', value: true })
 })
 
 test.afterAll(async () => {
