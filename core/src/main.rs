@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -6,14 +6,14 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bsim_core::api::{Folders, Key, Server};
+use bsim_core::api::{Folders, Key, Server, Templates};
 use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::description::ProtocolName;
 use bsim_core::equipment::{Library, OwnEquipment};
 use bsim_core::link::{self, Allower, Found, Links, Permissions};
 use bsim_core::model::moment::SavedMoment;
-use bsim_core::model::template::{self, Template};
+use bsim_core::model::template::{self, Chosen, Template};
 use bsim_core::model::weather::RealWeather;
 use bsim_core::model::{Building, Id, Problem};
 use bsim_core::physics::weather;
@@ -29,6 +29,7 @@ use bsim_core::{equipment, model, recorder};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
 use serde::Deserialize;
+use serde_json::json;
 use tokio::runtime;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -151,6 +152,32 @@ enum Command {
         link_port: u16,
         /// A folder with templates that the app can copy, besides those in the folder
         /// "templates" of your own folder
+        #[arg(long, value_name = "FOLDER")]
+        templates: Option<PathBuf>,
+    },
+    /// Print the templates that there are, and what can be chosen for a copy, as JSON
+    ///
+    /// It is what the local API answers to "list-templates", for when no building runs.
+    Templates {
+        /// A folder with templates, besides those in the folder "templates" of your own
+        /// folder
+        #[arg(long, value_name = "FOLDER")]
+        templates: Option<PathBuf>,
+    },
+    /// Make a building of your own from a template
+    ///
+    /// Prints its folder and the saved moment to open it from, as JSON.
+    CopyTemplate {
+        /// The "id" that "templates" prints
+        #[arg(value_parser = id)]
+        template: Id,
+        /// The folder for the building, which must be new or empty
+        folder: PathBuf,
+        /// What to choose, as JSON by the ids of the options, for example
+        /// '{"name":"My office","people":25}'. The others keep their default
+        #[arg(long, value_name = "JSON", value_parser = options, default_value = "{}")]
+        options: Options,
+        /// As for "templates"
         #[arg(long, value_name = "FOLDER")]
         templates: Option<PathBuf>,
     },
@@ -297,6 +324,26 @@ fn main() -> ExitCode {
             }
             None => ExitCode::FAILURE,
         },
+        Command::Templates { templates } => {
+            let (templates, problems) = all_templates(templates).list_now();
+            println!(
+                "{}",
+                json!({ "templates": templates, "problems": problems })
+            );
+            ExitCode::SUCCESS
+        }
+        Command::CopyTemplate {
+            template,
+            folder,
+            options,
+            templates,
+        } => copy_template(
+            &all_templates(templates),
+            &template,
+            &folder,
+            &options,
+            &library,
+        ),
         Command::MakeMoments { folder, days } => make_moments(&folder, days, &library),
         Command::Allow { folder, yes } => match load(&folder, &library) {
             Some(building) => allow(&building, yes),
@@ -352,6 +399,41 @@ fn new_equipment(
         println!("Use --equipment with this folder to give it to a building.");
     }
     ExitCode::SUCCESS
+}
+
+type Options = BTreeMap<Id, Chosen>;
+
+fn options(json: &str) -> Result<Options, String> {
+    serde_json::from_str(json).map_err(|error| error.to_string())
+}
+
+/// Those in this folder, and those of the user.
+fn all_templates(folder: Option<PathBuf>) -> Templates {
+    let folder = folder.and_then(|it| std::path::absolute(it).ok());
+    Templates::new(folder, template::folder_of_user())
+}
+
+/// Makes a building from a template, and prints where it is.
+fn copy_template(
+    templates: &Templates,
+    id: &Id,
+    folder: &Path,
+    options: &Options,
+    library: &Library,
+) -> ExitCode {
+    match templates.copy_now(id, folder, options, library) {
+        Ok(copied) => {
+            println!(
+                "{}",
+                json!({ "folder": copied.folder, "moment": copied.moment })
+            );
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn id(text: &str) -> Result<Id, String> {
