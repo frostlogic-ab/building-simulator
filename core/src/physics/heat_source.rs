@@ -3,6 +3,7 @@
 
 use super::balance::{HeatReport, Side};
 use super::media::Water;
+use super::network::Loss;
 use super::valve::FlowCoefficient;
 
 /// District heating, for example.
@@ -18,6 +19,10 @@ pub struct HeatSource {
 }
 
 impl HeatSource {
+    /// How much less pressure it gives for each kg/s, in Pa. It is next to nothing,
+    /// but a network needs a curve that falls.
+    const SLOPE: f64 = 1.0;
+
     pub fn new(supply_temperature: f64, pressure: f64) -> Self {
         Self {
             supply_temperature,
@@ -29,11 +34,24 @@ impl HeatSource {
 
     /// The water that it sends through `path`: everything from supply to return.
     pub fn send(&mut self, path: FlowCoefficient) -> Water {
+        self.send_flow(path.flow(self.pressure))
+    }
+
+    /// Sends this much water, in kg/s.
+    pub(super) fn send_flow(&mut self, flow: f64) -> Water {
         self.sent = Water {
-            flow: path.flow(self.pressure),
+            flow,
             temperature: self.supply_temperature,
         };
         self.sent
+    }
+
+    /// As a branch from the return to the supply.
+    pub(super) fn loss(&self, flow: f64) -> Loss {
+        Loss {
+            pressure: Self::SLOPE * flow - self.pressure,
+            slope: Self::SLOPE,
+        }
     }
 
     /// Takes the same water back, later in the same step.

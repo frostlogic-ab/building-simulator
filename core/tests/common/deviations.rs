@@ -209,7 +209,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **Largest** is the largest difference in either direction, and **when** is its time in the curve. **Average** is the mean size of the difference over the time of the case.
 - **The limit** is for the largest difference. It is 0.5 °C, which the spec asks of the room over 48 h with the heating off. A wider one has a number that leads to its reason.
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
-- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, and valves of exactly the assumed pressures instead of the nearest common size.
+- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 ";
 
@@ -665,11 +665,17 @@ fn point(id: &str) -> PointId {
     id.parse().expect("a point")
 }
 
+/// In m.
+const SHORTEST_PIPE: f64 = 0.01;
+
 /// By how much the pressures are lower in [`without_fan_heat`].
 const LESS_PRESSURE: f64 = 100.0;
 
 /// `one-room` as the reference has it: without fan heat and frost protection, and
 /// with the metal and the valves of its coil.
+///
+/// Its pipes lose no heat and hold no water, and their pressure is that of the coil
+/// already. The shortest pipe that a building can have comes close to that.
 ///
 /// Every pressure in the air, also that of the fans, is a hundredth of the real
 /// one. The air then flows as before, and the fans give a hundredth of their heat.
@@ -758,6 +764,8 @@ fn without_fan_heat() -> Building {
             // The velocity follows the square of the diameter.
             let wider = LESS_PRESSURE.powf(-0.25);
             less(&mut it["sizes"]["diameter"]["value"], wider);
+        } else if it["medium"] == "water" {
+            it["sizes"]["length"]["value"] = json!(SHORTEST_PIPE);
         }
     }
     write(&folder, "connections.json", &connections);

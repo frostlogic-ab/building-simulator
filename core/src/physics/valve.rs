@@ -32,6 +32,11 @@ impl FlowCoefficient {
         self.0 * pressure.max(0.0).sqrt()
     }
 
+    /// The pressure drop at a flow of 1 kg/s, in Pa.
+    pub(super) fn per_square_flow(self) -> f64 {
+        self.0.powi(-2)
+    }
+
     fn share(self, share: f64) -> Self {
         Self(self.0 * share)
     }
@@ -64,8 +69,8 @@ impl ControlValve {
     }
 }
 
-/// A valve that is meant to be open or shut. On the way, the flow follows the
-/// opening.
+/// A valve that is meant to be open or shut, such as most hand valves. On the way,
+/// the flow follows the opening.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShutOffValve {
     /// When fully open.
@@ -75,5 +80,23 @@ pub struct ShutOffValve {
 impl ShutOffValve {
     pub fn at(&self, opening: f64) -> FlowCoefficient {
         self.open.share(opening.clamp(0.0, 1.0))
+    }
+}
+
+/// A valve that a hand sets once, so that each part of a network gets its share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BalancingValve {
+    /// When fully open.
+    pub open: FlowCoefficient,
+}
+
+impl BalancingValve {
+    /// Between a straight line and the curve of a control valve. Assumption: half
+    /// open lets a third through, as common ones do.
+    const EXPONENT: f64 = 1.6;
+
+    pub fn at(&self, opening: f64) -> FlowCoefficient {
+        self.open
+            .share(opening.clamp(0.0, 1.0).powf(Self::EXPONENT))
     }
 }

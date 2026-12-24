@@ -2,22 +2,13 @@
 //!
 //! Flows are in kg/s and pressures in Pa. Every size must be above zero.
 
-use std::f64::consts::PI;
-
-use super::solver::Loss;
 use crate::clock::STEP;
 use crate::physics::balance::{HeatReport, Side};
+use crate::physics::media::AIR_HEAT_CAPACITY;
+use crate::physics::network::Loss;
+use crate::physics::network::losses::{AIR, above_zero, circle, share};
 
-/// The density of air at all temperatures, in kg/m³, as in the reference model.
-pub(super) const DENSITY: f64 = 1.2;
-/// J/(kg·K)
-const HEAT_CAPACITY: f64 = 1006.0;
-/// At 18 °C, in Pa·s.
-const VISCOSITY: f64 = 1.8e-5;
-
-/// Losses below this many Pa rise in a straight line with the flow, as they do in
-/// slow air. A curve that is flat at zero flow would have no single solution.
-const SLOW: f64 = 0.01;
+pub use crate::physics::network::losses::ImpellerSize as FanSize;
 
 /// Something that air flows through.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,11 +35,7 @@ impl Part {
     }
 }
 
-/// A fan with its motor, which stands in the air stream.
-///
-/// Its curves have the shape of a fan with backward-curved blades. They move with
-/// the speed as the fan laws say: flow with the speed, pressure with its square and
-/// power with its cube.
+/// A fan with its motor, which stands in the air stream. [`FanSize`] has its curves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fan {
     size: FanSize,
@@ -58,18 +45,6 @@ pub struct Fan {
     /// The heat that came with new metal since the last step, in J.
     brought: f64,
     last: Heat,
-}
-
-/// What a fan is built for, at full speed.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FanSize {
-    /// kg/s
-    pub flow: f64,
-    /// The pressure it gives at that flow, in Pa.
-    pub pressure: f64,
-    /// The share of the electricity that becomes pressure at that flow, the best it
-    /// can do. Fan, motor and drive together.
-    pub efficiency: f64,
 }
 
 /// What passed through a fan in the last step, in W.
@@ -82,9 +57,6 @@ struct Heat {
 }
 
 impl Fan {
-    /// The pressure against closed dampers, as a share of the pressure it is built
-    /// for. Assumption: normal for backward-curved blades.
-    const SHUT_OFF: f64 = 1.5;
     /// The weight of a fan with its motor, in kg for each kg/s it is built for.
     /// Assumption: about 4.5 kg at 150 l/s.
     const WEIGHT: f64 = 25.0;
@@ -96,7 +68,7 @@ impl Fan {
     /// # Panics
     /// If a size is not above zero, or the efficiency is above 1.
     pub fn new(size: FanSize, temperature: f64) -> Self {
-        check_fan(size);
+        size.check();
         Self {
             size,
             speed: 0.0,
@@ -149,21 +121,7 @@ impl Fan {
 
     /// The electricity it uses at `flow`, in W.
     pub fn power(&self, flow: f64) -> f64 {
-        if self.speed == 0.0 {
-            return 0.0;
-        }
-        let FanSize {
-            flow: rated,
-            pressure,
-            efficiency,
-        } = self.size;
-        // Beyond this flow the fan gives no pressure, and the air pushes it.
-        let most = (Self::SHUT_OFF / (Self::SHUT_OFF - 1.0)).sqrt();
-        let flow = (flow / (self.speed * rated)).clamp(0.0, most);
-        // Half the power against closed dampers, and most at the flow it is built
-        // for. The efficiency is then at its best there too.
-        let share = 0.5 + flow - 0.5 * flow * flow;
-        self.speed.powi(3) * share * pressure * rated / DENSITY / efficiency
+        self.size.power(&AIR, self.speed, flow)
     }
 
     /// Moves its temperature for one step, and returns that of the air behind it.
@@ -177,7 +135,7 @@ impl Fan {
     /// as long as it runs.
     pub fn step(&mut self, flow: f64, air_in: f64) -> f64 {
         let electricity = self.power(flow);
-        let air = flow.abs() * HEAT_CAPACITY;
+        let air = flow.abs() * AIR_HEAT_CAPACITY;
         let metal = self.heat_capacity() / STEP.as_secs_f64();
         let heat = metal * self.temperature + electricity + air * air_in;
         self.temperature = heat / (metal + air);
@@ -211,23 +169,8 @@ impl Fan {
     }
 
     fn loss(&self, flow: f64) -> Loss {
-        let FanSize {
-            flow: rated,
-            pressure,
-            ..
-        } = self.size;
-        let inside = square_loss((Self::SHUT_OFF - 1.0) * pressure / (rated * rated), flow);
-        Loss {
-            pressure: inside.pressure - Self::SHUT_OFF * pressure * self.speed * self.speed,
-            ..inside
-        }
+        self.size.loss(&AIR, self.speed, flow)
     }
-}
-
-fn check_fan(size: FanSize) {
-    above_zero(size.flow);
-    above_zero(size.pressure);
-    share(above_zero(size.efficiency));
 }
 
 /// A damper with opposed blades.
@@ -295,7 +238,10 @@ impl Damper {
     }
 
     fn loss(&self, flow: f64) -> Loss {
-        square_loss(per_square_flow(self.loss_coefficient(), self.area), flow)
+        AIR.square_loss(
+            AIR.per_square_flow(self.loss_coefficient(), self.area),
+            flow,
+        )
     }
 }
 
@@ -320,7 +266,7 @@ impl Filter {
     fn loss(&self, flow: f64) -> Loss {
         let creeping = Self::CREEPING * self.0.pressure / self.0.flow;
         let square = (1.0 - Self::CREEPING) * self.0.per_square_flow();
-        let mut loss = square_loss(square, flow);
+        let mut loss = AIR.square_loss(square, flow);
         loss.pressure += creeping * flow;
         loss.slope += creeping;
         loss
@@ -351,7 +297,7 @@ impl Resistance {
     }
 
     fn loss(&self, flow: f64) -> Loss {
-        square_loss(self.per_square_flow(), flow)
+        AIR.square_loss(self.per_square_flow(), flow)
     }
 }
 
@@ -377,7 +323,7 @@ impl AirTerminal {
     }
 
     fn loss(&self, flow: f64) -> Loss {
-        square_loss(per_square_flow(Self::LOSS_COEFFICIENT, self.area), flow)
+        AIR.square_loss(AIR.per_square_flow(Self::LOSS_COEFFICIENT, self.area), flow)
     }
 }
 
@@ -415,7 +361,7 @@ impl Duct {
     }
 
     fn loss(&self, flow: f64) -> Loss {
-        let mut sum = self.friction(flow);
+        let mut sum = AIR.friction(self.length, self.diameter, Self::ROUGHNESS, flow);
         for terminal in &self.terminals {
             let loss = terminal.loss(flow);
             sum.pressure += loss.pressure;
@@ -423,74 +369,4 @@ impl Duct {
         }
         sum
     }
-
-    fn friction(&self, flow: f64) -> Loss {
-        let area = circle(self.diameter);
-        let square = per_square_flow(self.length / self.diameter, area);
-        // The flow at which the Reynolds number is 1.
-        let one = VISCOSITY * area / self.diameter;
-        let reynolds = flow.abs() / one;
-        if reynolds < 100.0 {
-            // The friction factor is 64 / Reynolds number here.
-            let slope = square * 64.0 * one;
-            return Loss {
-                pressure: slope * flow,
-                slope,
-            };
-        }
-        let (factor, change) = friction_factor(reynolds, Self::ROUGHNESS / self.diameter);
-        Loss {
-            pressure: square * factor * flow * flow.abs(),
-            slope: square * factor * flow.abs() * (2.0 + change),
-        }
-    }
-}
-
-/// The friction factor (Darcy) in a round duct, slow or fast, with Churchill's
-/// equation from 1977. Second, by how many percent it changes when the Reynolds
-/// number rises by one percent.
-fn friction_factor(reynolds: f64, roughness: f64) -> (f64, f64) {
-    let slow = (8.0 / reynolds).powi(12);
-    let smooth = (7.0 / reynolds).powf(0.9);
-    let wall = smooth + 0.27 * roughness;
-    let fast = (-2.457 * wall.ln()).powi(16);
-    let between = (37530.0 / reynolds).powi(16);
-    let turbulent = (fast + between).powf(-1.5);
-    let sum = slow + turbulent;
-
-    let fast_change = 16.0 * fast * 0.9 * smooth / (wall * -wall.ln());
-    let between_change = -16.0 * between;
-    let turbulent_change = -1.5 * turbulent * (fast_change + between_change) / (fast + between);
-    let change = (-12.0 * slow + turbulent_change) / (12.0 * sum);
-    (8.0 * sum.powf(1.0 / 12.0), change)
-}
-
-/// A loss of `factor` · flow², in the direction of the flow.
-fn square_loss(factor: f64, flow: f64) -> Loss {
-    let size = (flow * flow + SLOW / factor).sqrt();
-    Loss {
-        pressure: factor * flow * size,
-        slope: factor * (size + flow * flow / size),
-    }
-}
-
-/// The loss at 1 kg/s through an opening of `area`, from its loss coefficient.
-fn per_square_flow(loss_coefficient: f64, area: f64) -> f64 {
-    loss_coefficient / (2.0 * DENSITY * area * area)
-}
-
-fn circle(diameter: f64) -> f64 {
-    PI * diameter * diameter / 4.0
-}
-
-#[track_caller]
-fn above_zero(size: f64) -> f64 {
-    assert!(size > 0.0 && size.is_finite(), "{size} is not above zero");
-    size
-}
-
-#[track_caller]
-fn share(share: f64) -> f64 {
-    assert!((0.0..=1.0).contains(&share), "{share} is not from 0 to 1");
-    share
 }
