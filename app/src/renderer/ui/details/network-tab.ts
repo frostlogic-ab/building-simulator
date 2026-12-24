@@ -95,6 +95,7 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
       setText(
         note,
         `Listens on this computer only. Any program on it that speaks ${shown.protocolName} can connect.` +
+          (shown.also ? ` Also on ${shown.also}.` : '') +
           (shown.own ? ' Only the program of the device knows what is in its registers.' : ''),
       )
       rows.update(shown.rows, (row, it) => {

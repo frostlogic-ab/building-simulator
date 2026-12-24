@@ -26,10 +26,15 @@ export type ActivityEntry = {
 export type AddressList = {
   device: Id
   name: string
-  /** For example `modbus-tcp`. */
+  /** `modbus-tcp` or `bacnet-ip`. */
   protocol: string
   host: string
   port: number
+  /**
+   * The number of a BACnet device. They all have the same host and port, which are
+   * those of the router in front of them. It is left out for other protocols.
+   */
+  device_number?: number
   /**
    * Whether the program that is its controller answers there itself. It is left out
    * when the simulator answers for the device.
@@ -627,31 +632,40 @@ export type Pane = {
   source?: string
 }
 
-/**
- * Where a point is, and how to understand what is read there. So far this has
- * what Modbus needs.
- */
-export type PointAddress = {
+/** Where a point is, and how to understand what is read there. */
+export type PointAddress = ({
   point: Id
   access: Access
-  table: Table
-  /** The number that people and most programs use, from 30001 or 40001. */
-  register: number
-  /** The number that is sent, from 0 in each table. */
-  address: number
-  /** How the 16 bits are to be read. */
-  data_type: string
   /** `number` or `switch`. A switch is 0 for off and 1 for on. */
   kind: string
-  /** The value is what the register holds times this. */
-  scale: number
   /** A switch has none. */
   unit: string | null
   /** The smallest value, in `unit`. */
   min: number
   /** The largest value, in `unit`. */
   max: number
-}
+  /** What 1, 2 and so on mean, for a choice between states. It is left out for others. */
+  states?: string[]
+}) & (
+  /** Over Modbus. */
+  | {
+    table: Table
+    /** The number that people and most programs use, from 30001 or 40001. */
+    register: number
+    /** The number that is sent, from 0 in each table. */
+    address: number
+    /** How the 16 bits are to be read. */
+    data_type: string
+    /** The value is what the register holds times this. */
+    scale: number
+  }
+  /** Over BACnet. The value is its present value. */
+  | {
+    /** For example `analog-input`. */
+    object_type: string
+    /** The number of the object, from 1 for each type. */
+    instance: number
+  })
 
 /** Which point of which device, for example "ahu-1/heating-valve". */
 export type PointId = string

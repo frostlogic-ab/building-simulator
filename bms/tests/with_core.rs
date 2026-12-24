@@ -237,7 +237,7 @@ impl Building {
             .arg("serve")
             .arg(folder.path())
             // Another building may run on this computer.
-            .args(["--followers", "--modbus-port", "0"])
+            .args(["--followers", "--modbus-port", "0", "--bacnet-port", "0"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

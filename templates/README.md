@@ -39,7 +39,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 4. **Write the device list of the BMS:**
 
    ```
-   cargo run -p bsim-core -- addresses templates/NAME --out templates/NAME/bms/devices
+   cargo run -p bsim-core -- addresses templates/NAME --protocol modbus-tcp --out templates/NAME/bms/devices
    ```
 
 5. **Set up the BMS** in `bms/`: `project.json`, `control.json`, `alarms.json` and `trends.json`. `bms/src/config.rs` says what they contain. To see that it reaches every device, run these two at the same time. The first one waits for a key of at least 32 letters or digits on standard input:

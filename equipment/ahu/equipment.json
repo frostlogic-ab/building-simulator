@@ -418,6 +418,7 @@
       }
     ]
   },
+  "protocol": "modbus-tcp",
   "points": [
     { "sensor": { "id": "outdoor-air" } },
     { "sensor": { "id": "after-wheel" } },

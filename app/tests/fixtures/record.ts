@@ -29,6 +29,8 @@ const core = new CoreProcess(builtProgram(root, 'bsim-core'), [
   // Another building may run on this computer.
   '--modbus-port',
   '0',
+  '--bacnet-port',
+  '0',
 ])
 const { port, key } = await core.start()
 

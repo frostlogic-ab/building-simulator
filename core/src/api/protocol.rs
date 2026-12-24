@@ -1019,7 +1019,7 @@ impl PointInfo {
             },
             writable: spec.access() == Some(Access::ReadWrite),
             range: match &spec.value.kind {
-                ValueKind::Number { unit, min, max } => Some(Range {
+                ValueKind::Number { unit, min, max, .. } => Some(Range {
                     unit: unit.clone(),
                     min: *min,
                     max: *max,
