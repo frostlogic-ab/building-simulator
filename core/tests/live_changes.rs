@@ -358,8 +358,11 @@ fn building_the_networks_again_changes_nothing_by_itself() {
     without.run(STEP);
     for _ in 0..60 {
         let (mut all, mut expected) = (run.all_values(), without.all_values());
-        all.remove("room-unit-1/setpoint");
-        expected.remove("room-unit-1/setpoint");
+        // What the room unit asks of radiators follows the setpoint. There are none here.
+        for id in ["room-unit-1/setpoint", "room-unit-1/radiator-valve"] {
+            all.remove(id);
+            expected.remove(id);
+        }
         assert_eq!(all, expected);
         run.run(MINUTE);
         without.run(MINUTE);

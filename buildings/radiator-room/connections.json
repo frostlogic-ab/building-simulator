@@ -1,0 +1,52 @@
+{
+  "connections": [
+    {
+      "id": "heating-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "heat-source-1",
+        "port": "supply"
+      },
+      "to": {
+        "id": "radiator-1",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 1.5 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "heating-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "radiator-1",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "heat-source-1",
+        "port": "return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 1.5 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    }
+  ]
+}

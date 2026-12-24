@@ -10,6 +10,7 @@ pub mod heater;
 pub mod media;
 pub mod network;
 pub mod plate_exchanger;
+pub mod radiator;
 pub mod refrigerant;
 pub mod room;
 pub mod valve;

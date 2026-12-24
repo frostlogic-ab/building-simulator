@@ -131,6 +131,10 @@ impl<'a> Check<'a> {
                 {
                     self.report(format!("{field}.{}{part}", spec.id), text);
                 }
+                if it.placeable && !values.contains_key(&spec.id) {
+                    let message = "missing, but it must be there because \"placeable\" is true";
+                    self.report(format!("{field}.{}", spec.id), message);
+                }
             }
         }
     }
@@ -386,6 +390,17 @@ impl<'a> Check<'a> {
         {
             self.report(format!("{field}.safe_position.at"), message);
         }
+        if motor.follows_room.is_some() {
+            let field = format!("{field}.follows_room");
+            if !self.it.needs_room {
+                self.report(field, NEEDS_ROOM);
+            } else if self.it.program().is_some() {
+                self.report(
+                    field,
+                    "the program moves all motors, so none can follow the room",
+                );
+            }
+        }
     }
 
     fn points(&mut self) {
@@ -399,6 +414,14 @@ impl<'a> Check<'a> {
                     Some(actuator) if matches!(actuator.by, MovedBy::Hand { .. }) => Some(format!(
                         "\"{id}\" is moved by hand, which the network cannot see"
                     )),
+                    Some(_)
+                        if matches!(point, Point::Actuator { writable: true, .. })
+                            && self.follows_room(id) =>
+                    {
+                        Some(format!(
+                            "\"{id}\" follows the room, so \"writable\" must be false"
+                        ))
+                    }
                     Some(_) => None,
                 },
                 Point::Setpoint { kind, start, .. } => {
@@ -592,6 +615,8 @@ impl<'a> Check<'a> {
                 None
             } else if !fits {
                 Some(format!("\"{id}\" must be {what}"))
+            } else if role.needs == Writes::Command && self.follows_room(id) {
+                Some(format!("\"{id}\" already follows the room"))
             } else if !written.insert((role.needs, id)) {
                 Some(format!("\"{id}\" is already written by a function"))
             } else {
@@ -637,7 +662,8 @@ impl<'a> Check<'a> {
             | FunctionType::Sequence
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature
-            | FunctionType::HeatMeter => &[],
+            | FunctionType::HeatMeter
+            | FunctionType::RoomHeating => &[],
         };
         for (low, high) in pairs {
             match (number(low), number(high)) {
@@ -681,6 +707,12 @@ impl<'a> Check<'a> {
 
     fn is_motor(&self, id: &Id) -> bool {
         self.motor_of(id).is_some()
+    }
+
+    /// Whether it is a motor that other equipment in the room decides over.
+    fn follows_room(&self, id: &Id) -> bool {
+        self.motor_of(id)
+            .is_some_and(|it| it.follows_room.is_some())
     }
 
     /// Whether it is a motor that does not know where it is.
