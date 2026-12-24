@@ -814,7 +814,14 @@ pre {
 
 .message {
   bottom: calc(var(--bottom-height) + 16px);
+  display: flex;
+  gap: 14px;
+  align-items: center;
   padding: 10px 14px;
+}
+
+.message button {
+  flex: none;
 }
 
 .problem {

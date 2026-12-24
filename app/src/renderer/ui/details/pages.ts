@@ -2,7 +2,10 @@ import type { Building } from '../../state/building'
 import { type Chart, createChart } from '../chart'
 import { html, setText } from '../dom'
 import type { Selection } from '../view'
+import type { Changes } from '../changes'
 import { buildingInWords, lastChanges, roomInWords } from './building'
+import { createControls } from './control-panel'
+import { buildingSwitches, conditions, equipmentControls, roomControls } from './controls'
 import { equipmentInWords, type Fact, type Row } from './equipment'
 import { howItWorks, type Step } from './how'
 import { roomTrend, type Trend, trendOf, type Trends } from './trends'
@@ -27,18 +30,22 @@ export interface Page {
 
 type Select = (selection: Selection) => void
 
-/** How many changes the activity list shows. */
+/** How many changes the activity list shows at first, and when the user wants to see more. */
 const CHANGES = 7
+const ALL_CHANGES = 200
 
 /** The part of a page that scrolls. The keyboard can scroll it too. */
 const createBody = (role: 'region' | 'tabpanel') =>
   html('div', { class: 'body', role, tabindex: '0' })
 
-export function createBuildingPage(): Page {
+export function createBuildingPage(changer: Changes): Page {
   const rooms = html('dd')
   const outdoors = html('dd')
   const changes = html('ol')
   const none = html('p', { class: 'muted' }, 'Changes that you or the BMS make are listed here.')
+  const more = html('button', { type: 'button', class: 'more', 'aria-expanded': 'false' })
+  const switches = createControls(changer, 'Switch things off')
+  const weather = createControls(changer, 'Conditions')
   const body = createBody('region')
   body.append(
     html(
@@ -47,9 +54,37 @@ export function createBuildingPage(): Page {
       html('div', {}, html('dt', {}, 'Rooms'), rooms),
       html('div', {}, html('dt', {}, 'Outdoors'), outdoors),
     ),
-    html('section', { class: 'activity' }, html('h3', {}, 'Activity'), changes, none),
+    switches.element,
+    weather.element,
+    html('section', { class: 'activity' }, html('h3', {}, 'Activity'), changes, none, more),
   )
   let shown: Building['activity'] | undefined
+  let newest: Building | undefined
+  let isLong = false
+
+  function showChanges(building: Building): void {
+    const all = lastChanges(building, ALL_CHANGES)
+    const last = isLong ? all : all.slice(0, CHANGES)
+    none.hidden = last.length > 0
+    more.hidden = all.length <= CHANGES
+    setText(more, isLong ? 'Show fewer changes' : 'Show more changes')
+    changes.replaceChildren(
+      ...last.map(({ time, what, change, who }) =>
+        html(
+          'li',
+          {},
+          html('span', { class: 'muted' }, time),
+          html('div', {}, html('b', {}, what), html('small', {}, change)),
+          html('span', { class: 'who' }, who),
+        ),
+      ),
+    )
+  }
+  more.addEventListener('click', () => {
+    isLong = !isLong
+    more.setAttribute('aria-expanded', String(isLong))
+    if (newest) showChanges(newest)
+  })
 
   return {
     elements: [body],
@@ -58,32 +93,24 @@ export function createBuildingPage(): Page {
       const words = buildingInWords(building)
       setText(rooms, words.rooms)
       setText(outdoors, words.outdoors)
+      switches.update(building, buildingSwitches(building))
+      weather.update(building, conditions(building))
+      newest = building
       if (building.activity !== shown) {
         shown = building.activity
-        const last = lastChanges(building, CHANGES)
-        none.hidden = last.length > 0
-        changes.replaceChildren(
-          ...last.map(({ time, what, change, who }) =>
-            html(
-              'li',
-              {},
-              html('span', { class: 'muted' }, time),
-              html('div', {}, html('b', {}, what), html('small', {}, change)),
-              html('span', { class: 'who' }, who),
-            ),
-          ),
-        )
+        showChanges(building)
       }
       return { code: '', title: 'Building', place: words.description, name: 'the building' }
     },
   }
 }
 
-export function createRoomPage(id: string, trends: Trends, select: Select): Page {
+export function createRoomPage(id: string, trends: Trends, select: Select, changer: Changes): Page {
   const temperature = html('dd')
   const big = html('div', {}, html('dt', {}, 'Temperature'), temperature)
   const chart = createTrendBox(trends)
   const values = createValues()
+  const controls = createControls(changer)
   const list = html('div', { class: 'list' })
   const inRoom = html('section', {}, html('h3', {}, 'In this room'), list)
   const rows = new Rows(list, (key) =>
@@ -92,7 +119,13 @@ export function createRoomPage(id: string, trends: Trends, select: Select): Page
     }),
   )
   const body = createBody('region')
-  body.append(html('dl', { class: 'big' }, big), chart.element, values.element, inRoom)
+  body.append(
+    html('dl', { class: 'big' }, big),
+    chart.element,
+    values.element,
+    controls.element,
+    inRoom,
+  )
 
   return {
     elements: [body],
@@ -103,6 +136,7 @@ export function createRoomPage(id: string, trends: Trends, select: Select): Page
       setText(temperature, words.temperature)
       chart.update(building, roomTrend(building, id), words.name)
       values.update(words.values.map((it) => ({ ...it, id: it.name })))
+      controls.update(building, roomControls(building, id))
       inRoom.hidden = words.equipment.length === 0
       rows.update(words.equipment, (link, it) => {
         link.update(it.name, it.code, it.value)
@@ -112,14 +146,19 @@ export function createRoomPage(id: string, trends: Trends, select: Select): Page
   }
 }
 
-export function createEquipmentPage(id: string, trends: Trends, select: Select): Page {
+export function createEquipmentPage(
+  id: string,
+  trends: Trends,
+  select: Select,
+  changer: Changes,
+): Page {
   const light = html('i', { 'aria-hidden': 'true' })
   const statusText = html('span')
   const status = html('p', { class: 'status' }, light, statusText)
 
   const body = createBody('tabpanel')
   body.id = 'details-body'
-  const live = createLiveTab(id, trends, select)
+  const live = createLiveTab(id, trends, select, changer)
   const how = createHowTab(id)
   const tabs = [
     { name: 'Live', content: live },
@@ -180,7 +219,7 @@ interface Tab {
   update(building: Building): void
 }
 
-function createLiveTab(id: string, trends: Trends, select: Select): Tab {
+function createLiveTab(id: string, trends: Trends, select: Select, changer: Changes): Tab {
   const chart = createTrendBox(trends)
   const lines = html('tbody')
   const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
@@ -195,6 +234,7 @@ function createLiveTab(id: string, trends: Trends, select: Select): Tab {
     lines,
   )
   const rows = new Rows(lines, createRow)
+  const controls = createControls(changer)
   const facts = createValues()
   const nothing = html('p', { class: 'muted' }, 'It measures nothing, and has no controls.')
   let room: string | undefined
@@ -204,7 +244,7 @@ function createLiveTab(id: string, trends: Trends, select: Select): Tab {
   const place = html('div', { class: 'list' }, link.element)
 
   return {
-    elements: [chart.element, table, facts.element, nothing, place],
+    elements: [chart.element, controls.element, table, facts.element, nothing, place],
     update: (building) => {
       const words = equipmentInWords(building, id)
       if (!words) return
@@ -213,8 +253,12 @@ function createLiveTab(id: string, trends: Trends, select: Select): Tab {
         row.update(it)
       })
       table.hidden = words.rows.length === 0
-      facts.update(words.facts)
-      nothing.hidden = words.rows.length + words.facts.length > 0
+      const changeable = equipmentControls(building, id)
+      controls.update(building, changeable)
+      // A switch says itself what it is at.
+      const shown = new Set<string>(changeable.flatMap(({ points = [] }) => points))
+      facts.update(words.facts.filter((it) => !shown.has(it.id)))
+      nothing.hidden = words.rows.length + words.facts.length + changeable.length > 0
       room = building.model.equipment.find((it) => it.id === id)?.room
       const inRoom = room === undefined ? undefined : roomInWords(building, room)
       place.hidden = !inRoom

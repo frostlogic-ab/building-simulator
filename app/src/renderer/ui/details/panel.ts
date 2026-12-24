@@ -1,5 +1,6 @@
 import type { Building } from '../../state/building'
 import type { Store } from '../../state/store'
+import type { Changes } from '../changes'
 import { html, icon, setText } from '../dom'
 import { isSame, type Selection, type View } from '../view'
 import { createBuildingPage, createEquipmentPage, createRoomPage, type Page } from './pages'
@@ -12,7 +13,7 @@ const CLOSE = 'm4 4 8 8M12 4l-8 8'
 const READABLE = 180
 
 /** What the panel on the right says about the whole building, a room or a piece of equipment. */
-export function createDetails(store: Store, view: View): HTMLElement {
+export function createDetails(store: Store, view: View, changes: Changes): HTMLElement {
   const trends = new Trends()
   const code = html('p', { class: 'code' })
   const title = html('h2')
@@ -38,9 +39,11 @@ export function createDetails(store: Store, view: View): HTMLElement {
     view.selected = selection
   }
   function createPage(selection: Selection | null): Page {
-    if (selection?.kind === 'equipment') return createEquipmentPage(selection.id, trends, select)
-    if (selection) return createRoomPage(selection.id, trends, select)
-    return createBuildingPage()
+    if (selection?.kind === 'equipment') {
+      return createEquipmentPage(selection.id, trends, select, changes)
+    }
+    if (selection) return createRoomPage(selection.id, trends, select, changes)
+    return createBuildingPage(changes)
   }
 
   function show(building: Building): void {

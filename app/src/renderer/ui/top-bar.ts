@@ -7,8 +7,16 @@ const UNDO = 'M5 4 2 7l3 3M2 7h7a4 4 0 0 1 0 8H7'
 const PLUS = 'M8 3v10M3 8h10'
 const HOUSE = 'M3 9h18v12H3zM3 15h18M12 9v12M8 9V4h8v5'
 
-/** The name of the building, which screen to show, and what to do with the building. */
-export function createTopBar(store: Store, view: View, feed: BmsFeed): HTMLElement {
+const HAS_OWN_UNDO =
+  'input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, [contenteditable], dialog'
+
+/** The name of the building, which screen to show, and what to do with the building. `takeBack` undoes the last change. */
+export function createTopBar(
+  store: Store,
+  view: View,
+  feed: BmsFeed,
+  takeBack: () => void,
+): HTMLElement {
   const name = html('span', { class: 'building-name' })
   const mark = svg(
     'svg',
@@ -43,13 +51,23 @@ export function createTopBar(store: Store, view: View, feed: BmsFeed): HTMLEleme
     view.screen = 'bms'
   })
 
-  // Both wait for their own part of the app.
   const undo = html(
     'button',
     { type: 'button', disabled: '', 'aria-label': 'Undo' },
     icon(UNDO),
     html('span', {}, 'Undo'),
   )
+  undo.title = 'Undo (Ctrl+Z or ⌘Z)'
+  undo.addEventListener('click', takeBack)
+  addEventListener('keydown', (event) => {
+    const { key, ctrlKey, metaKey, altKey, shiftKey, target } = event
+    if (key.toLowerCase() !== 'z' || !(ctrlKey || metaKey) || altKey || shiftKey) return
+    // Text has an undo of its own, and a question has to be answered first.
+    if (target instanceof Element && target.closest(HAS_OWN_UNDO)) return
+    event.preventDefault()
+    if (!event.repeat && !undo.disabled) takeBack()
+  })
+  // It waits for its own part of the app.
   const add = html(
     'button',
     { type: 'button', disabled: '', 'aria-label': 'Add equipment' },
@@ -60,6 +78,7 @@ export function createTopBar(store: Store, view: View, feed: BmsFeed): HTMLEleme
   store.subscribe(() => {
     setText(name, store.building?.model.name ?? '')
     name.title = name.textContent
+    undo.disabled = store.status !== 'running' || !store.building?.can_undo
   })
   const showScreen = () => {
     setPressed(building, view.screen === 'building')
