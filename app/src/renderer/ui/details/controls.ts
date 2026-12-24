@@ -1,4 +1,4 @@
-import type { Command, Equipment, PointId, Range, Value } from '../../../shared/api'
+import type { Command, Equipment, PointId, Range, Value, WeatherYear } from '../../../shared/api'
 import { TYPES } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
@@ -13,11 +13,12 @@ import {
   outdoorHint,
   setpointHint,
   ventilationHint,
+  weatherHint,
   wheelHint,
 } from './hints'
 import { type Point, pointsOf, setpointsBySensor } from './points'
 import { isSwitch, statusOf } from './status'
-import { formatValue, words } from './words'
+import { dayInWords, formatValue, words } from './words'
 
 interface Common<Asked> {
   /** Stays the same as long as it is the same control. */
@@ -51,13 +52,25 @@ export interface Slider extends Common<number> {
 export interface HandOrAuto extends Common<boolean> {
   readonly kind: 'hand'
   readonly isHand: boolean
+  /** What the two are called, if not Auto and Hand. */
+  readonly choices?: readonly [auto: string, hand: string]
+}
+
+/** A date, such as `2019-07-22`. */
+export interface Day extends Common<string> {
+  readonly kind: 'day'
+  readonly value: string
+  readonly first: string
+  readonly last: string
+  /** A line below the name. */
+  readonly note: string
 }
 
 export interface Action extends Common<undefined> {
   readonly kind: 'action'
 }
 
-export type Control = Switch | Slider | HandOrAuto | Action
+export type Control = Switch | Slider | HandOrAuto | Day | Action
 
 /** Hot water from outside the building comes from these parts. */
 const HEAT_SOURCES = ['heat-source', 'district-heating']
@@ -129,11 +142,15 @@ export function buildingSwitches(building: Building): Switch[] {
   return [...heating, ...units]
 }
 
-/** The weather. It is set by hand. */
-export function conditions(building: Building): Slider[] {
-  const value = building.points.get(OUTDOOR)?.true_value
-  if (typeof value !== 'number') return []
+/** The weather: by hand, or real from a day that can be chosen. */
+export function conditions(building: Building): Control[] {
+  const now = building.points.get(OUTDOOR)?.true_value
+  if (typeof now !== 'number') return []
+  const { real, by_hand: byHand } = building.weather
+  // After a change by hand, the temperature may still be on its way there.
+  const value = byHand ?? now
   return [
+    ...realWeather(building, now),
     {
       kind: 'slider',
       id: OUTDOOR,
@@ -144,10 +161,55 @@ export function conditions(building: Building): Slider[] {
       step: 1,
       format: (it) => formatValue(it, celsius),
       command: (it) => ({ type: 'change-physically', point: OUTDOOR, value: it }),
-      hint: (it) => outdoorHint(it < value),
+      hint: (it) => (real ? weatherHint(true) : outdoorHint(it < value)),
     },
   ]
 }
+
+function realWeather({ model, weather }: Building, temperature: number): (HandOrAuto | Day)[] {
+  const { real, by_hand: byHand, time } = weather
+  const year = yearOf(model.weather_years, real?.year)
+  if (!year) return []
+  const choice: HandOrAuto = {
+    kind: 'hand',
+    id: 'weather',
+    name: 'Weather',
+    choices: ['Real weather', 'By hand'],
+    isHand: byHand !== null,
+    command: (hand) => {
+      // It stays as warm as it is until the slider is moved.
+      if (hand) return { type: 'change-physically', point: OUTDOOR, value: tenths(temperature) }
+      return real ? { type: 'follow-weather' } : { type: 'use-weather', year: year.id }
+    },
+    hint: (hand) =>
+      hand ? { text: 'The outdoor temperature stays where you set it.' } : weatherHint(false),
+  }
+  if (!real) return [choice]
+  return [
+    choice,
+    {
+      kind: 'day',
+      id: 'weather-from',
+      name: 'Start date',
+      note: `${year.place}, now ${dayInWords(time.slice(0, 10))}`,
+      value: real.from,
+      first: year.first_day,
+      last: year.last_day,
+      command: (from) => ({ type: 'use-weather', year: year.id, from }),
+      hint: () => weatherHint(false),
+    },
+  ]
+}
+
+const yearOf = (years: readonly WeatherYear[], id: string | undefined): WeatherYear | undefined =>
+  years.find((it) => it.id === id) ?? years[0]
+
+/** Who the real weather is from, when the building has any. Its licence asks to show this. */
+export function weatherCredit({ model, weather: { real } }: Building): string {
+  return real ? (yearOf(model.weather_years, real.year)?.credit ?? '') : ''
+}
+
+const tenths = (value: number): number => Math.round(value * 10) / 10
 
 const celsius: Range = { unit: '°C', min: -50, max: 50 }
 

@@ -49,6 +49,12 @@ export const outdoorHint = (isColder: boolean): Hint => ({
   text: `It is ${isColder ? 'colder' : 'milder'} outdoors. The building now needs ${isColder ? 'more' : 'less'} heat.`,
 })
 
+/** With real weather, the temperature takes its time after every change. */
+export const weatherHint = (isByHand: boolean): Hint => ({
+  text: `The outdoor temperature moves ${isByHand ? 'to what you set' : 'to the real weather'} in ten minutes.`,
+  watch: { speed: 60, system: 'temp' },
+})
+
 export const acknowledgeHint = (): Hint => ({
   text: 'Acknowledged. The unit starts again when the water in the coil is warm, so the heating must be open.',
 })

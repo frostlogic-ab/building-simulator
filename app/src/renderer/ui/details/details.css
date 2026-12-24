@@ -535,6 +535,42 @@
   padding: 3px 12px;
 }
 
+#right .day {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 41px;
+}
+
+#right .day small {
+  display: block;
+  color: var(--muted);
+  line-height: 15px;
+}
+
+#right .day input {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  color-scheme: dark;
+  font: inherit;
+}
+
+/* Who the real weather is from */
+#right .credit {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+#right .credit:empty {
+  display: none;
+}
+
 #right .wide {
   display: flex;
   align-items: center;

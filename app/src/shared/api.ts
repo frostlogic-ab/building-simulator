@@ -410,8 +410,6 @@ export type Model = {
   start: string
   /** Settings for the whole building, such as the outdoor temperature. */
   settings: Record<string, Quantity>
-  /** The real weather. `null` when the outdoor temperature is set by hand. */
-  weather: RealWeather | null
   /** The real weather that there is to choose from. It never changes in a run. */
   weather_years: WeatherYear[]
   constructions: Construction[]
@@ -430,8 +428,6 @@ export type Model = {
  */
 export type ModelChanges = {
   settings?: Record<string, Quantity>
-  /** `null` for weather that is set by hand. */
-  weather?: RealWeather
   constructions?: Construction[]
   window_types?: WindowType[]
   rooms?: Room[]
@@ -816,6 +812,11 @@ export type Value = boolean | number
 
 /** The weather outdoors, as it is. */
 export type WeatherNow = {
+  /**
+   * The real weather that was chosen. `null` when the outdoor temperature can only be
+   * set by hand.
+   */
+  real: RealWeather | null
   /**
    * The outdoor temperature that is set by hand, in °C. The temperature may still be on
    * its way there. `null` when it follows the real weather.
