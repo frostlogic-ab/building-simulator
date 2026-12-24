@@ -1,21 +1,23 @@
 //! The talk with the program of one piece of equipment, on a thread of its own.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::convert::Infallible;
-use std::io;
+use std::io::{self, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
-use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::connection::{Connection, LONGEST};
+use super::found::Found;
 use super::message::{self, Described, ToProgram, VERSION, Wrong};
+use super::permissions::Permissions;
 use super::process::Process;
-use super::{ProgramState, Status, TIME_TO_END};
-use crate::clock::{Control, Hold, Moment, STEP, wall_time};
+use super::{Answer, Launch, Order, Orders, ProgramState, Status, TIME_TO_END};
+use crate::clock::{Control, Hold, Moment, STEP, Waited, wall_time};
 use crate::equipment::EquipmentType;
-use crate::equipment::description::MovedBy;
+use crate::equipment::description::{self, MovedBy, Timing};
 use crate::model::Id;
 use crate::model::equipment::Equipment;
 use crate::model::values::Value;
@@ -29,15 +31,40 @@ const POLL: Duration = Duration::from_millis(20);
 /// people are concerned. In real time.
 const NOTICEABLE: Duration = Duration::from_millis(500);
 
+/// How long a program that runs freely may take for an answer, in real time, when
+/// its description does not say.
+const FREE_TIME_LIMIT: Duration = Duration::from_secs(5);
+
+/// How many messages a program that runs freely can have before it, without an
+/// answer to the first. Then it gets no more until it answers.
+const MOST_UNANSWERED: usize = 100;
+
+/// How long a program with a time limit may at least take until it connects. To start
+/// is more work than to answer.
+const TIME_TO_START: Duration = Duration::from_secs(10);
+
+const YOU_START_IT: &str = "you start this program yourself, so the simulator cannot";
+const YOU_STOPPED_IT: &str = "you stopped it";
+const NOT_ALLOWED: &str = "nobody has allowed this program to start yet";
+
 pub struct Session {
     control: Control<Request>,
     listener: TcpListener,
+    program: description::Program,
+    permissions: Permissions,
+    /// What people ask for.
+    asked: Receiver<Order>,
+    /// The other end of `asked`, for the simulation to pass orders on.
+    orders: Orders,
+    /// How long the program may take for an answer, in real time.
+    time_limit: Option<Duration>,
     /// The simulated steps from one round to the next.
     interval: u64,
     sensors: Vec<Described>,
     actuators: Vec<Described>,
     wanted: Arc<Wanted>,
-    /// `None` while the building does not wait for the program.
+    /// `None` while the building does not wait for the program. It never waits for
+    /// one that runs freely.
     hold: Option<Hold<Request>>,
     /// Whether a program has ever been ready.
     was_ready: bool,
@@ -52,14 +79,18 @@ pub struct Session {
 enum Over {
     /// The run has ended.
     Ended,
-    /// The program has left, or cannot be understood.
-    Gone,
+    /// The program has left, or cannot be understood. The text is for people.
+    Gone(String),
+    /// Someone wants it to stop.
+    Stopped(Answer),
+    /// Someone wants it to start again.
+    Restarted(Answer),
 }
 
 /// Whatever is wrong with a connection, the program cannot be reached.
 impl From<io::Error> for Over {
     fn from(_: io::Error) -> Self {
-        Self::Gone
+        Self::Gone("it closed the connection".to_owned())
     }
 }
 
@@ -77,6 +108,13 @@ struct Seen {
     life: Arc<()>,
     sensors: BTreeMap<Id, Value>,
     positions: BTreeMap<Id, Value>,
+}
+
+/// A message that a program that runs freely has not answered yet.
+struct Unanswered {
+    since: Instant,
+    /// The life of the equipment that a step was about. `None` for a reset.
+    step: Option<Arc<()>>,
 }
 
 impl Wanted {
@@ -102,14 +140,15 @@ impl Wanted {
 }
 
 impl Session {
-    /// The clock is held from here on. `equipment_type` is that of `equipment`, and
-    /// has a program.
+    /// The clock is held from here on, unless the program runs freely. `program` is
+    /// that of `equipment_type`, which is the type of `equipment`.
     pub fn new(
         equipment: &Equipment,
         equipment_type: &EquipmentType,
+        program: &description::Program,
+        permissions: Permissions,
         control: Control<Request>,
-        listener: TcpListener,
-        port: u16,
+        (listener, port): (TcpListener, u16),
     ) -> Self {
         let point = |id: &Id| PointId::new(equipment.id.clone(), id.clone());
         let motors = equipment_type
@@ -124,9 +163,15 @@ impl Session {
             .filter(|(_, it)| it.position_sensor.is_some());
         let sensors = equipment_type.sensors.iter();
         let controller = equipment_type.controller.as_ref();
+        let (order, asked) = channel();
         let mut session = Self {
             control,
             listener,
+            program: program.clone(),
+            permissions,
+            asked,
+            orders: Orders(order),
+            time_limit: program.time_limit_s.map(Duration::from_secs_f64),
             interval: controller.map_or(1, |it| it.interval_steps()),
             sensors: sensors
                 .clone()
@@ -155,8 +200,12 @@ impl Session {
             was_ready: false,
             status: Status {
                 port,
+                timing: program.timing,
                 state: ProgramState::WaitingToConnect,
+                launch: None,
+                ended: None,
                 problem: None,
+                output: super::Output::default(),
             },
             is_reported: false,
             life: None,
@@ -165,36 +214,216 @@ impl Session {
         session
     }
 
-    /// Talks to the program that `process` is, or to one program after the other
-    /// that you start, until the run ends. The run does not wait for any of them
-    /// when this returns.
-    pub fn run(mut self, mut process: Option<Process>) {
-        while let Ok(stream) = self.next_connection(process.as_mut()) {
-            self.status.problem = None;
-            // The connection is closed when this returns.
-            let over = self.talk(stream);
-            if matches!(over, Over::Ended) {
-                break;
-            }
-            // Nobody starts a program that has ended again, so it would be waited
-            // for in vain. One that you start yourself is waited for until one has
-            // been ready, so that it is there from the first step on.
-            if self.was_ready || process.is_some() {
-                self.hold = None;
-            }
-            if process.is_some() {
-                break;
-            }
+    pub fn orders(&self) -> Orders {
+        self.orders.clone()
+    }
+
+    /// Talks to the program until the run ends. The simulator starts it when its
+    /// description says how, and otherwise you do. When it is over, another one can
+    /// come. The run does not wait for any of them when this returns.
+    pub fn run(mut self) {
+        if self.program.command.is_some() {
+            self.run_started();
+        } else {
+            self.run_yours();
         }
         self.hold = None;
         self.set_state(ProgramState::Gone);
-        if let Some(process) = process {
-            process.end();
+    }
+
+    /// Talks to one program after the other that you start.
+    fn run_yours(&mut self) {
+        let mut is_awaited = true;
+        loop {
+            let state = if is_awaited {
+                ProgramState::WaitingToConnect
+            } else {
+                ProgramState::Gone
+            };
+            let over = match self.next_connection(None, state) {
+                Ok(stream) => {
+                    self.status.problem = None;
+                    self.talk(stream, None)
+                }
+                Err(over) => over,
+            };
+            match over {
+                Over::Ended => return,
+                Over::Gone(why) => {
+                    // The building waits until one has been ready, so that it is
+                    // there from the first step on.
+                    is_awaited &= !self.was_ready;
+                    if !is_awaited {
+                        self.leave(why);
+                    }
+                }
+                Over::Stopped(answer) => {
+                    is_awaited = false;
+                    self.leave(YOU_STOPPED_IT);
+                    answer(Ok(()));
+                }
+                Over::Restarted(answer) => answer(Err(YOU_START_IT.to_owned())),
+            }
         }
     }
 
-    /// Waits for a program to connect. `Gone` when `process` has ended instead.
-    fn next_connection(&mut self, mut process: Option<&mut Process>) -> Result<TcpStream, Over> {
+    /// Starts the program, and again whenever someone asks for that.
+    fn run_started(&mut self) {
+        let mut answer = None;
+        loop {
+            match self.start_and_talk(answer.take()) {
+                Over::Ended => return,
+                Over::Restarted(again) => {
+                    answer = Some(again);
+                    continue;
+                }
+                Over::Gone(why) => self.leave(why),
+                Over::Stopped(done) => {
+                    self.leave(YOU_STOPPED_IT);
+                    done(Ok(()));
+                }
+            }
+            match self.wait_for_start() {
+                Some(start) => answer = Some(start),
+                None => return,
+            }
+        }
+    }
+
+    /// Starts the program if a person has allowed it, and asks for that otherwise.
+    /// Returns when it has ended. `answer` hears whether it could be started.
+    fn start_and_talk(&mut self, mut answer: Option<Answer>) -> Over {
+        let mut tell = |outcome| {
+            if let Some(answer) = answer.take() {
+                answer(outcome);
+            }
+        };
+        let cannot = |error| format!("it could not be started: {error}");
+        let found = loop {
+            // Always anew, because the files may have changed since.
+            let found = match Found::find(&self.program) {
+                Ok(Some(found)) => found,
+                Ok(None) => return Over::Gone(YOU_START_IT.to_owned()),
+                Err(error) => {
+                    tell(Err(cannot(&error)));
+                    return Over::Gone(cannot(&error));
+                }
+            };
+            self.status.launch = Some(Launch {
+                has_changed: self.permissions.is_changed(&found),
+                program: found.clone(),
+            });
+            self.is_reported = false;
+            if self.permissions.is_allowed(&found) {
+                break found;
+            }
+            tell(Err(NOT_ALLOWED.to_owned()));
+            if let Err(over) = self.wait_for_permission(&found) {
+                return over;
+            }
+        };
+        let process = Process::start(&found, self.status.port, &self.status.output);
+        let mut process = match process {
+            Ok(process) => process,
+            Err(error) => {
+                tell(Err(cannot(&error)));
+                return Over::Gone(cannot(&error));
+            }
+        };
+        self.status.problem = None;
+        self.status.ended = None;
+        tell(Ok(()));
+
+        let state = ProgramState::WaitingToConnect;
+        let over = match self.next_connection(Some(&mut process), state) {
+            Ok(stream) => self.talk(stream, Some(&mut process)),
+            Err(over) => over,
+        };
+        // One that does not answer will not end by itself either.
+        let time = if self.status.state == ProgramState::NotAnswering {
+            Duration::ZERO
+        } else {
+            TIME_TO_END
+        };
+        // The building goes on at once, however long the program takes to end.
+        match over {
+            Over::Gone(why) => {
+                self.leave(&why);
+                match process.end(time) {
+                    Some(status) => Over::Gone(format!("it ended ({status})")),
+                    None => Over::Gone(why),
+                }
+            }
+            over => {
+                match &over {
+                    Over::Stopped(_) => self.leave(YOU_STOPPED_IT),
+                    Over::Restarted(_) => self.leave("it is being started again"),
+                    Over::Ended | Over::Gone(_) => self.hold = None,
+                }
+                process.end(time);
+                over
+            }
+        }
+    }
+
+    /// Asks people for permission to start `program`. Returns when it is worth to look
+    /// again whether there is one.
+    fn wait_for_permission(&mut self, program: &Found) -> Result<(), Over> {
+        self.status.ended = None;
+        loop {
+            // It also comes from a question about other equipment of the same type.
+            if self.permissions.is_allowed(program) {
+                return Ok(());
+            }
+            self.is_in_building()?;
+            self.set_state(ProgramState::NeedsPermission);
+            match self.asked.recv_timeout(POLL) {
+                Ok(Order::Allow(fingerprint)) => {
+                    // Otherwise the person has seen another one than this.
+                    if fingerprint == program.fingerprint
+                        && let Err(error) = self.permissions.allow(program)
+                    {
+                        self.tell_people(&format!(
+                            "your permission counts only until the building is closed: {error}"
+                        ));
+                    }
+                    return Ok(());
+                }
+                Ok(Order::Start(answer)) => answer(Err(NOT_ALLOWED.to_owned())),
+                Ok(Order::Stop(answer)) => {
+                    answer(Ok(()));
+                    return Err(Over::Gone("you did not allow it to start".to_owned()));
+                }
+                Err(_) => {}
+            }
+        }
+    }
+
+    /// Waits until someone wants the program to start. `None` when the run has ended.
+    fn wait_for_start(&mut self) -> Option<Answer> {
+        loop {
+            self.is_in_building().ok()?;
+            self.set_state(ProgramState::Gone);
+            match self.asked.recv_timeout(POLL) {
+                Ok(Order::Start(answer)) => return Some(answer),
+                Ok(Order::Stop(answer)) => answer(Ok(())),
+                Ok(Order::Allow(_)) | Err(_) => {}
+            }
+        }
+    }
+
+    /// Waits for a program to connect, and is in `state` until then. `Gone` when
+    /// `process` has ended instead.
+    fn next_connection(
+        &mut self,
+        mut process: Option<&mut Process>,
+        state: ProgramState,
+    ) -> Result<TcpStream, Over> {
+        let limit = match (&process, self.program.timing) {
+            (Some(_), Timing::InStep) => self.time_limit.map(|it| it.max(TIME_TO_START)),
+            _ => None,
+        };
+        let deadline = limit.map(|it| (it, wall_time() + it));
         loop {
             // It has to come first, or a program that connects and ends at once
             // would never be heard.
@@ -203,34 +432,34 @@ impl Session {
                 return Ok(stream);
             }
             if has_ended {
-                return Err(Over::Gone);
+                return Err(Over::Gone("it ended".to_owned()));
             }
-            match self.look()? {
-                // The clock must not wait for the program of something that you
-                // have taken away.
-                None => self.hold = None,
-                Some(seen) => {
-                    self.is_same_life(&seen);
-                }
+            if let Some((limit, _)) = deadline.filter(|(_, it)| wall_time() >= *it) {
+                return Err(Over::Gone(too_late("did not connect", limit)));
             }
-            self.set_state(if self.hold.is_some() {
-                ProgramState::WaitingToConnect
-            } else {
-                ProgramState::Gone
-            });
+            self.take_order()?;
+            self.is_in_building()?;
+            self.set_state(state);
             thread::sleep(POLL);
         }
     }
 
     /// Talks to one program until it is over.
-    fn talk(&mut self, stream: TcpStream) -> Over {
-        let Ok(mut connection) = Connection::new(stream) else {
-            return Over::Gone;
+    fn talk(&mut self, stream: TcpStream, process: Option<&mut Process>) -> Over {
+        let mut connection = match Connection::new(stream) {
+            Ok(connection) => connection,
+            Err(error) => return error.into(),
         };
         let Err(over) = self
             .greet(&mut connection)
-            .and_then(|()| self.keep_in_step(&mut connection));
-        if matches!(over, Over::Ended) {
+            .and_then(|()| match self.program.timing {
+                Timing::InStep => self.keep_in_step(&mut connection, process),
+                Timing::FreeRunning => self.run_freely(&mut connection),
+            });
+        let is_there = self.status.state != ProgramState::NotAnswering;
+        if is_there && !matches!(over, Over::Gone(_)) {
+            // The building does not wait for it any more.
+            self.hold = None;
             stop(&mut connection);
         }
         over
@@ -245,26 +474,43 @@ impl Session {
             actuators: &self.actuators,
         };
         connection.say(&hello)?;
-        let answer = self.wait_for_answer(connection)?;
+        let limit = self.time_limit.filter(|_| self.is_in_step());
+        let deadline = limit.map(|it| (it, wall_time() + it));
+        let answer = loop {
+            if let Some(answer) = self.hear(connection)? {
+                break answer;
+            }
+            if let Some((limit, _)) = deadline.filter(|(_, it)| wall_time() >= *it) {
+                return Err(Over::Gone(too_late("did not answer", limit)));
+            }
+        };
         if let Err(wrong) = message::ready(&answer) {
             // It may speak another version, so nothing more can be said.
+            let why = format!("it did not say that it is ready: {wrong}");
             self.complain(connection, wrong)?;
-            return Err(Over::Gone);
+            return Err(Over::Gone(why));
         }
         self.was_ready = true;
+        self.status.ended = None;
         if self.hold.is_none() {
             self.hold_clock();
         }
-        self.set_state(ProgramState::InStep);
+        self.set_state(self.at_work());
         Ok(())
     }
 
+    // In step.
+
     /// Lets the program do its work in every round, while the clock stands still.
-    fn keep_in_step(&mut self, connection: &mut Connection) -> Result<Infallible, Over> {
+    fn keep_in_step(
+        &mut self,
+        connection: &mut Connection,
+        mut process: Option<&mut Process>,
+    ) -> Result<Infallible, Over> {
         let mut is_first = true;
         loop {
-            let now = self.next_round()?;
-            let Some(seen) = self.look()? else {
+            self.next_round(process.as_deref_mut())?;
+            let (now, Some(seen)) = self.look()? else {
                 self.wait_for_equipment()?;
                 continue;
             };
@@ -272,7 +518,7 @@ impl Session {
             self.set_state(ProgramState::InStep);
             if starts_anew {
                 let answer = self.ask(connection, &ToProgram::Reset)?;
-                if let Err(wrong) = message::done(&answer) {
+                if let Some(Err(wrong)) = answer.as_deref().map(message::done) {
                     self.complain(connection, wrong)?;
                 }
             }
@@ -282,18 +528,12 @@ impl Session {
                 sensors: &seen.sensors,
                 positions: &seen.positions,
             };
-            let answer = self.ask(connection, &step)?;
-            match message::commands(&answer, &self.actuators) {
-                Ok(commands) => {
-                    let equipment = self.wanted.equipment.clone();
-                    self.control.send(Request::Decide {
-                        equipment,
-                        commands,
-                    });
-                }
-                // The building goes on. The actuators keep what they were asked for.
-                Err(wrong) => self.complain(connection, wrong)?,
-            }
+            // An answer that came too late is about a time that is long gone. The
+            // next round is at another one.
+            let Some(answer) = self.ask(connection, &step)? else {
+                continue;
+            };
+            self.carry_out(connection, &answer)?;
             if let Some(hold) = &self.hold {
                 hold.run_until(now.step() + self.interval);
             }
@@ -302,66 +542,254 @@ impl Session {
 
     /// Waits until the clock stands still for the next round. Rounds are always at
     /// the same times, whenever the program connected.
-    fn next_round(&self) -> Result<Moment, Over> {
-        let hold = self.hold.as_ref().ok_or(Over::Gone)?;
+    fn next_round(&mut self, mut process: Option<&mut Process>) -> Result<(), Over> {
         loop {
-            let now = hold.wait().ok_or(Over::Ended)?;
-            let round = now.step().next_multiple_of(self.interval);
-            if round == now.step() {
-                return Ok(now);
+            let Some(hold) = &self.hold else {
+                self.hold_clock();
+                continue;
+            };
+            match hold.wait_at_most(POLL) {
+                Waited::Ended => return Err(Over::Ended),
+                Waited::Here(now) => {
+                    let round = now.step().next_multiple_of(self.interval);
+                    // Also at a high speed, where the clock is always here in time.
+                    self.take_order()?;
+                    if round == now.step() {
+                        return Ok(());
+                    }
+                    if let Some(hold) = &self.hold {
+                        hold.run_until(round);
+                    }
+                }
+                // The building may be paused for hours.
+                Waited::NotYet => {
+                    self.take_order()?;
+                    if process.as_mut().is_some_and(|it| it.has_ended()) {
+                        return Err(Over::Gone("it ended".to_owned()));
+                    }
+                }
             }
-            hold.run_until(round);
         }
     }
 
     /// Lets the building go on until the equipment is back in it.
     fn wait_for_equipment(&mut self) -> Result<(), Over> {
         self.hold = None;
-        while self.look()?.is_none() {
+        while self.look()?.1.is_none() {
+            self.take_order()?;
             thread::sleep(POLL);
         }
         self.hold_clock();
         Ok(())
     }
 
-    fn hold_clock(&mut self) {
-        let name = format!("the program of {}", self.wanted.equipment);
-        self.hold = Some(self.control.hold(name));
-    }
-
+    /// Without a time limit it waits for ever: the program may stand at a breakpoint.
+    /// With one, the building goes on after that. `None` when the answer came too
+    /// late. The clock is then held again.
     fn ask(
         &mut self,
         connection: &mut Connection,
         message: &ToProgram<'_>,
-    ) -> Result<Vec<u8>, Over> {
+    ) -> Result<Option<Vec<u8>>, Over> {
         connection.say(message)?;
-        self.wait_for_answer(connection)
-    }
-
-    /// There is no time limit: the program may stand at a breakpoint.
-    fn wait_for_answer(&mut self, connection: &mut Connection) -> Result<Vec<u8>, Over> {
-        let before = self.status.state;
-        let noticeable = wall_time() + NOTICEABLE;
+        let asked = wall_time();
+        let mut is_late = false;
         loop {
-            match connection.hear() {
-                Ok(Some(answer)) => {
-                    self.set_state(before);
-                    return Ok(answer);
+            if let Some(answer) = self.hear(connection)? {
+                if is_late {
+                    self.status.ended = None;
+                    self.hold_clock();
                 }
-                Ok(None) if self.control.has_ended() => return Err(Over::Ended),
-                Ok(None) if wall_time() >= noticeable => {
-                    self.set_state(ProgramState::WaitingForAnswer);
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    if error.kind() == io::ErrorKind::InvalidData {
-                        let message = format!("a line can have {LONGEST} bytes at most");
-                        self.complain(connection, Wrong::message(message))?;
-                    }
-                    return Err(Over::Gone);
-                }
+                self.set_state(ProgramState::InStep);
+                return Ok((!is_late).then_some(answer));
+            }
+            let waited = asked.elapsed();
+            if is_late {
+                self.is_in_building()?;
+                self.set_state(ProgramState::NotAnswering);
+            } else if self.time_limit.is_some_and(|it| waited >= it) {
+                is_late = true;
+                self.stop_waiting();
+                self.hold = None;
+            } else if waited >= NOTICEABLE {
+                self.set_state(ProgramState::WaitingForAnswer);
             }
         }
+    }
+
+    // Free running.
+
+    /// Tells the program what is measured in every round and uses the newest answer.
+    /// The building waits for nothing.
+    fn run_freely(&mut self, connection: &mut Connection) -> Result<Infallible, Over> {
+        let limit = self.time_limit.unwrap_or(FREE_TIME_LIMIT);
+        let mut unanswered: VecDeque<Unanswered> = VecDeque::new();
+        let mut last_round = None;
+        let mut is_first = true;
+        loop {
+            if let Some(answer) = self.hear(connection)? {
+                let Some(asked) = unanswered.pop_front() else {
+                    let wrong = Wrong::message("nothing was asked, so there is nothing to answer");
+                    self.complain(connection, wrong)?;
+                    continue;
+                };
+                let is_late = asked.since.elapsed() >= limit;
+                if !is_late || unanswered.is_empty() {
+                    self.status.ended = None;
+                    self.set_state(ProgramState::FreeRunning);
+                }
+                match asked.step {
+                    None => {
+                        if let Err(wrong) = message::done(&answer) {
+                            self.complain(connection, wrong)?;
+                        }
+                    }
+                    // Only when it is about the equipment that is there now.
+                    Some(life) if !is_late && self.is_life(&life) => {
+                        self.carry_out(connection, &answer)?;
+                    }
+                    Some(_) => {}
+                }
+            }
+            if unanswered
+                .front()
+                .is_some_and(|it| it.since.elapsed() >= limit)
+            {
+                if self.status.state != ProgramState::NotAnswering {
+                    self.stop_waiting();
+                }
+                self.is_in_building()?;
+                self.set_state(ProgramState::NotAnswering);
+                continue;
+            }
+
+            let round = self.control.status().now.step() / self.interval;
+            if last_round == Some(round) || unanswered.len() >= MOST_UNANSWERED {
+                continue;
+            }
+            last_round = Some(round);
+            let (now, Some(seen)) = self.look()? else {
+                continue;
+            };
+            let starts_anew = !self.is_same_life(&seen) && !is_first;
+            is_first = false;
+            self.set_state(ProgramState::FreeRunning);
+            if starts_anew {
+                connection.say(&ToProgram::Reset)?;
+                unanswered.push_back(Unanswered {
+                    since: wall_time(),
+                    step: None,
+                });
+            }
+            connection.say(&ToProgram::Step {
+                time_ms: now.milliseconds(),
+                sensors: &seen.sensors,
+                positions: &seen.positions,
+            })?;
+            unanswered.push_back(Unanswered {
+                since: wall_time(),
+                step: Some(seen.life),
+            });
+        }
+    }
+
+    // Both.
+
+    /// The next answer, if it comes within a moment.
+    fn hear(&mut self, connection: &mut Connection) -> Result<Option<Vec<u8>>, Over> {
+        match connection.hear() {
+            Ok(Some(answer)) => Ok(Some(answer)),
+            Ok(None) if self.control.has_ended() => Err(Over::Ended),
+            Ok(None) => self.take_order().map(|()| None),
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                let message = format!("a line can have {LONGEST} bytes at most");
+                let why = format!("it sent a line that is too long: {message}");
+                self.complain(connection, Wrong::message(message))?;
+                Err(Over::Gone(why))
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Passes on what the answer to a step asks of the actuators.
+    fn carry_out(&mut self, connection: &mut Connection, answer: &[u8]) -> Result<(), Over> {
+        match message::commands(answer, &self.actuators) {
+            Ok(commands) => {
+                let equipment = self.wanted.equipment.clone();
+                self.control.send(Request::Decide {
+                    equipment,
+                    commands,
+                });
+                Ok(())
+            }
+            // The building goes on. The actuators keep what they were asked for.
+            Err(wrong) => self.complain(connection, wrong),
+        }
+    }
+
+    /// Takes in what people ask for while the program runs, or is about to.
+    fn take_order(&mut self) -> Result<(), Over> {
+        match self.asked.try_recv() {
+            Ok(Order::Start(answer)) if self.program.command.is_none() => {
+                answer(Err(YOU_START_IT.to_owned()));
+                Ok(())
+            }
+            Ok(Order::Start(answer)) => Err(Over::Restarted(answer)),
+            Ok(Order::Stop(answer)) => Err(Over::Stopped(answer)),
+            // It is allowed already.
+            Ok(Order::Allow(_)) | Err(_) => Ok(()),
+        }
+    }
+
+    fn is_in_step(&self) -> bool {
+        self.program.timing == Timing::InStep
+    }
+
+    /// The state of a program that answers.
+    fn at_work(&self) -> ProgramState {
+        match self.program.timing {
+            Timing::InStep => ProgramState::InStep,
+            Timing::FreeRunning => ProgramState::FreeRunning,
+        }
+    }
+
+    fn hold_clock(&mut self) {
+        if self.is_in_step() {
+            let name = format!("the program of {}", self.wanted.equipment);
+            self.hold = Some(self.control.hold(name));
+        }
+    }
+
+    /// The program is dead, as far as the building is concerned, until it answers.
+    fn stop_waiting(&mut self) {
+        let limit = self.time_limit.unwrap_or(FREE_TIME_LIMIT);
+        let why = too_late("did not answer", limit);
+        self.tell_people(&why);
+        self.status.ended = Some(why);
+        self.set_state(ProgramState::NotAnswering);
+    }
+
+    /// Lets the building go on without the program.
+    fn leave(&mut self, why: impl Into<String>) {
+        let why = why.into();
+        if self.status.ended.as_ref() != Some(&why) {
+            self.tell_people(&why);
+            self.status.ended = Some(why);
+            self.is_reported = false;
+        }
+        // First this, so that not one step is taken with a controller that is gone.
+        self.set_state(ProgramState::Gone);
+        self.hold = None;
+    }
+
+    /// For those who run the simulator without the app.
+    fn tell_people(&self, why: &str) {
+        // Nobody may be left to read it.
+        let _ = writeln!(
+            io::stderr(),
+            "the program of {}: {why}",
+            self.wanted.equipment
+        );
     }
 
     /// Tells the program and the people what is wrong with its answer.
@@ -385,27 +813,46 @@ impl Session {
         self.control.send(Request::Report {
             equipment: self.wanted.equipment.clone(),
             status: self.status.clone(),
+            orders: self.orders.clone(),
         });
         self.is_reported = true;
+    }
+
+    /// Lets go of the clock when the equipment is not in the building: it must not
+    /// wait for the program of something that you have taken away.
+    fn is_in_building(&mut self) -> Result<bool, Over> {
+        let seen = self.look()?.1;
+        match &seen {
+            None => self.hold = None,
+            Some(seen) => {
+                self.is_same_life(seen);
+            }
+        }
+        Ok(seen.is_some())
     }
 
     /// Whether the equipment has been in the building since it was last seen.
     /// Otherwise it starts anew, and nobody knows the status of its program.
     fn is_same_life(&mut self, seen: &Seen) -> bool {
-        let life = self.life.replace(Arc::clone(&seen.life));
-        let is_same = life.is_some_and(|it| Arc::ptr_eq(&it, &seen.life));
+        let is_same = self.is_life(&seen.life);
+        self.life = Some(Arc::clone(&seen.life));
         self.is_reported &= is_same;
         is_same
     }
 
-    /// `None` when the equipment is not in the building.
-    fn look(&self) -> Result<Option<Seen>, Over> {
+    fn is_life(&self, life: &Arc<()>) -> bool {
+        self.life.as_ref().is_some_and(|it| Arc::ptr_eq(it, life))
+    }
+
+    /// The equipment as it is now, with the time. `None` when it is not in the
+    /// building.
+    fn look(&self) -> Result<(Moment, Option<Seen>), Over> {
         let (show, shown) = channel();
         let wanted = Arc::clone(&self.wanted);
         self.control
-            .send(Request::Look(Box::new(move |_, simulation| {
+            .send(Request::Look(Box::new(move |now, simulation| {
                 // The session waits for this until the run ends.
-                let _ = show.send(wanted.look_up(simulation));
+                let _ = show.send((now, wanted.look_up(simulation)));
             })));
         loop {
             match shown.recv_timeout(POLL) {
@@ -415,6 +862,10 @@ impl Session {
             }
         }
     }
+}
+
+fn too_late(what: &str, limit: Duration) -> String {
+    format!("it {what} within {} s", limit.as_secs_f64())
 }
 
 /// Lets the program finish what it does. It may still be busy with a step, and

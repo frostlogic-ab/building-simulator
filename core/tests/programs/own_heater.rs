@@ -1,13 +1,15 @@
-//! The program of `fixtures/own-heater`, for the tests in `link.rs`. It holds the
-//! room at 23 °C. Like any program on the equipment link, it knows nothing of the
+//! The program of `fixtures/own-heater`, for the tests in `link.rs` and
+//! `link_failures.rs`. It holds the room at 23 °C. Like any program on the equipment link, it knows nothing of the
 //! simulator but `docs/equipment-link.md`.
 //!
-//! `--log FILE` writes every line that it hears to a file. `--pause STEP SECONDS`
-//! makes it stand still before it answers that step, as at a breakpoint.
+//! `--log FILE` writes every line that it hears to a file in `data`. `--pause STEP SECONDS`
+//! makes it stand still before it answers that step, as at a breakpoint. `--crash STEP`
+//! makes it fail there. `--print TEXT` prints that when it starts.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::path::Path;
 use std::time::Duration;
 use std::{env, thread};
 
@@ -18,15 +20,18 @@ const SETPOINT: f64 = 23.0;
 fn main() {
     let mut log = None;
     let mut pause = None;
+    let mut crash = None;
     let mut arguments = env::args().skip(1);
     while let Some(argument) = arguments.next() {
         let mut next = || arguments.next().expect("a value");
         match argument.as_str() {
-            "--log" => log = Some(File::create(next()).expect("a file")),
+            "--log" => log = Some(File::create(Path::new("data").join(next())).expect("a file")),
             "--pause" => {
                 let step: u64 = next().parse().expect("a step");
                 pause = Some((step, next().parse().expect("seconds")));
             }
+            "--crash" => crash = Some(next().parse().expect("a step")),
+            "--print" => println!("{}", next()),
             other => panic!("what is {other}?"),
         }
     }
@@ -54,6 +59,7 @@ fn main() {
                 {
                     thread::sleep(Duration::from_secs(seconds));
                 }
+                assert!(crash != Some(steps), "it crashes, as it was asked to");
                 steps += 1;
                 let measured = message["sensors"]["room-temperature"].as_f64();
                 let error = SETPOINT - measured.expect("a temperature");

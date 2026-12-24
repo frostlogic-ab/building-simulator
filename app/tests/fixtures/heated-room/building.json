@@ -1,0 +1,17 @@
+{
+  "format_version": 1,
+  "name": "Heated room",
+  "description": "Invented for the tests. One room with one electric heater, which is run by the program in tests/fixtures/own-heater.",
+  "start": "2026-01-12T08:00:00",
+  "random_seed": 1,
+  "settings": {
+    "outdoor-temperature": {
+      "value": -10,
+      "unit": "°C"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C"
+    }
+  }
+}

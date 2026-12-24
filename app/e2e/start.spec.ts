@@ -36,6 +36,7 @@ test('gives the page only the preload API', async () => {
     forceWebGL: process.env['BSIM_FORCE_WEBGL'] === '1',
     startCore: 'function',
     restartCore: 'function',
+    allowProgram: 'function',
   })
 })
 

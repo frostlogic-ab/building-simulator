@@ -1,6 +1,6 @@
 # The equipment link
 
-Your own program can be the controller of a piece of equipment. It runs as a program of its own, in any language, and talks to the simulator over a local TCP connection. The building waits for its answers. If you stop at a breakpoint in your debugger, the time of the building stops too.
+Your own program can be the controller of a piece of equipment. It runs as a program of its own, in any language, and talks to the simulator over a local TCP connection. The building waits for its answers. If you stop at a breakpoint in your debugger, the time of the building stops too. It can also [run freely](#timing), as with real hardware.
 
 This is version **1** of the link.
 
@@ -19,17 +19,37 @@ A type of equipment is a folder with an `equipment.json`. Its controller has a `
 |---|---|
 | `interval_s` | The simulated seconds from one step message to the next: 0.5 to 3600, in whole steps of 0.5 |
 | `command` | The program, and then each of its arguments. Leave it out to start the program yourself |
+| `timing` | `in-step` or `free-running`: see [Timing](#timing). `in-step` when it is left out |
+| `time_limit_s` | How many real seconds the program may take for an answer: 0.1 to 3600. See [Timing](#timing) |
 
 - A program that lies in the equipment folder is taken from there. Any other is found as in a terminal. On Windows, `.exe` can be left out.
 - The program runs in the equipment folder.
-- What it prints ends up on the standard error of the simulator.
+- What it prints is shown in the app: the last 200 lines. It also goes to the standard error of the simulator.
+- A program that writes files should do that in a folder `data` in the equipment folder. See [Permission](#permission).
 - `points` can list the sensors and actuators. It cannot have setpoints or statuses, because the link does not carry them.
 
-Give the folder to the simulator with `--equipment`. This starts the program, so use only equipment that you trust:
+Give the folder to the simulator with `--equipment`:
 
 ```
 bsim-core serve my-building --equipment my-heater
 ```
+
+## Permission
+
+A program can do on your computer whatever you can. So the simulator starts one only when you have allowed that exact program. The app asks before the first start, and shows the path and the command. Without the app, use `bsim-core allow`, which asks the same:
+
+```
+bsim-core allow my-building --equipment my-heater
+```
+
+- You are asked again when the command, or any file in the equipment folder, has changed. So are you while you write the program: this is the price of being sure. Start the program yourself then, as described below.
+- Files in the folder `data` do not count, so the program can write there. Do not name a file there in the command: such a file does count.
+- Code outside the equipment folder does not count either, such as the packages of Python. Only the program that is started and files that the command names are looked at there.
+- One permission is enough for all equipment of the same type.
+- Permissions are kept in `allowed-programs.json` in your own folder: `%APPDATA%\Building Simulator` on Windows, `~/Library/Application Support/Building Simulator` on macOS and `~/.config/Building Simulator` on Linux. They are never in a building or in equipment. Delete the file to take all of them back.
+- The local API can tell which program is asked about, but it cannot allow one.
+
+A program that you start yourself needs no permission.
 
 ## Connect
 
@@ -38,7 +58,17 @@ The simulator listens on 127.0.0.1 only, with one port for each piece of equipme
 - **Started by the simulator:** the port is in the environment variable `BSIM_LINK_PORT`.
 - **Started by you,** for example from a debugger: the port is 7021 for the first piece of equipment, 7022 for the next, and so on in the order of the building. `--link-port` chooses another first port. `bsim-core serve` prints a line for each, such as `heater-1 equipment-link 127.0.0.1:7021`.
 
-The building does not take its first step until every program has connected.
+The building does not take its first step until every program that runs in step has connected.
+
+## Timing
+
+**In step** is for writing and testing a program. In each round the building stands still until the program has answered. Two runs are then the same, and you can stop at a breakpoint. There is no time limit unless you set `time_limit_s`. With one, the building goes on without a program that is late. The start has 10 seconds even when the limit is shorter.
+
+**Free running** is for a program that must keep up, as with real hardware. The building runs on and never waits. The program gets a `step` every `interval_s`, and the newest answer counts. It still sends one answer to each message, in order. After `time_limit_s` without an answer, or 5 seconds when that is left out, the program counts as dead.
+
+Use free running in real time. Faster than that, the program has less time for each round, and above 100 messages without an answer it gets no more until it answers.
+
+Late answers are not used, but the first one shows that the program is alive again.
 
 ## Messages
 
@@ -76,11 +106,11 @@ Answer with the version that your program speaks:
 {"type":"ready","version":1}
 ```
 
-If the answer is wrong or has another version, the simulator sends an `error` and closes the connection. It then waits for a program that you start yourself to connect again. One that the simulator started is ended, and the building goes on without it.
+If the answer is wrong or has another version, the simulator sends an `error` and closes the connection. It then waits for a program that you start yourself to connect again. One that the simulator started is ended, and its equipment has a dead controller.
 
 ### Step
 
-It is time for a round of your controller. The building stands still until you answer.
+It is time for a round of your controller. In step, the building stands still until you answer.
 
 ```json
 {"type":"step","time_ms":1768176001000,"sensors":{"room-temperature":21.3},"positions":{"heater":12.0}}
@@ -99,7 +129,7 @@ Answer with what each actuator should do:
 ```
 
 - The actuators move at their real speed. If one takes 60 seconds from 0 to 100%, you see it on its way in `positions`.
-- An actuator that you leave out keeps its last command.
+- An actuator that you leave out keeps its last command. Until you have commanded it once, it is in its safe position.
 - A person can put an actuator in Hand in the app. It then follows your commands again when it is back in Auto.
 
 ### Reset
@@ -144,16 +174,35 @@ Nothing in the wrong answer is used, but it counts as your answer. The building 
 
 | Your program | The building |
 |---|---|
-| Has not connected yet | Stands still |
-| Takes long to answer, or stands at a breakpoint | Stands still, without a time limit |
-| Closes the connection or ends | Goes on. The actuators keep their last commands |
-| Connects again, if you start it yourself | Waits for it in each round again |
+| Has not connected yet | Stands still, if the program runs in step |
+| Takes long to answer, or stands at a breakpoint | Stands still, if the program runs in step without a time limit |
+| Does not answer in time | Goes on. The equipment has a dead controller until the next answer |
+| Closes the connection, ends or crashes | Goes on. The equipment has a dead controller |
+| Is started again, or connects again if you start it yourself | Goes on with it |
 
-The local API shows this for each program in `programs`, with the states `waiting-to-connect`, `waiting-for-answer`, `in-step` and `gone`. The last error is there too.
+**A dead controller** is what real hardware has when its software has failed:
+
+- Each actuator goes to its `safe_position` at its normal speed, or stays where it is, as `equipment.json` says. This is so in Hand too, because nothing is left to carry that out.
+- The device is silent on the network. Over Modbus TCP, it closes the connection without an answer. A BMS then marks it as silent.
+- Everything else in the building carries on.
+
+You can start the program again in the app. The local API has the commands `start-program` and `stop-program` for that. It also shows how each program is in `programs`:
+
+| State | Meaning |
+|---|---|
+| `needs-permission` | You have not allowed it to start |
+| `waiting-to-connect` | It has not connected yet |
+| `in-step` | It answers in every round |
+| `waiting-for-answer` | The building waits for its answer for more than a moment |
+| `free-running` | It answers, and the building does not wait |
+| `not-answering` | It is late, and its equipment has a dead controller |
+| `gone` | It has ended or left. `ended` says why |
+
+The last error and what the program printed are there too.
 
 ## The same run twice
 
-Two runs with the same building, the same program and the same changes give identical data, if your program decides only from what the simulator sends. Take the time from `time_ms`, never from the computer. Do not use random numbers without a fixed seed.
+Two runs with the same building, the same program and the same changes give identical data, if your program runs in step and decides only from what the simulator sends. Take the time from `time_ms`, never from the computer. Do not use random numbers without a fixed seed.
 
 ## A complete program
 

@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use chrono::NaiveDateTime;
 
-pub use control::{Control, Hold, Status};
+pub use control::{Control, Hold, Status, Waited};
 pub use moment::{Moment, STEP, steps_in};
 pub use pace::{Mode, Speed};
 

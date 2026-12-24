@@ -99,9 +99,21 @@ pub enum Request {
         equipment: Id,
         commands: Vec<(Id, Value)>,
     },
-    /// How it goes with the program of this equipment, for those who look. The
-    /// simulation does not use it. Only the equipment link sends this.
-    Report { equipment: Id, status: link::Status },
+    /// How it goes with the program of this equipment, and where it takes orders.
+    /// Without a program that works, the equipment has a dead controller. Only the
+    /// equipment link sends this.
+    Report {
+        equipment: Id,
+        status: link::Status,
+        orders: link::Orders,
+    },
+    /// Starts or stops the program of this equipment. It is no change of the building,
+    /// and is passed on without waiting for it.
+    Order {
+        equipment: Id,
+        order: link::ProgramOrder,
+        answer: link::Answer,
+    },
 }
 
 /// Gets the outcome of a command. It is called on the thread of the clock, so it
@@ -162,6 +174,13 @@ impl Simulation {
         self.controllers.programs()
     }
 
+    /// Whether nothing on the network can reach this device now, because the program
+    /// that is its controller does not work.
+    pub fn is_silent(&self, device: &Id) -> bool {
+        let program = self.programs().get(device);
+        program.is_some_and(|it| !it.is_alive())
+    }
+
     fn change(&mut self, now: Moment, command: Command) -> Result<(), Refused> {
         let undo = match command {
             Command::Undo => {
@@ -216,6 +235,9 @@ impl Simulation {
                 Box::new(move |value| Command::SetHand { point, value })
             }
             Command::WriteAll { who, values } => {
+                if values.iter().any(|(id, _)| self.is_silent(&id.device)) {
+                    return Err(Refused::Silent);
+                }
                 self.points.write_all(now, who, &values)?;
                 // Only the network writes like this, and its writes are not yours.
                 return Ok(None);
@@ -379,12 +401,27 @@ impl Simulated for Simulation {
                 commands,
             } => {
                 if let Some(program) = self.controllers.program_mut(&equipment) {
-                    program.commands = commands;
+                    program.decide(commands);
                 }
             }
-            Request::Report { equipment, status } => {
+            Request::Report {
+                equipment,
+                status,
+                orders,
+            } => {
                 if let Some(program) = self.controllers.program_mut(&equipment) {
-                    program.status = Some(status);
+                    program.report(status, orders);
+                }
+            }
+            Request::Order {
+                equipment,
+                order,
+                answer,
+            } => {
+                let program = self.programs().get(&equipment);
+                match program.and_then(|it| it.orders.as_ref()) {
+                    Some(orders) => orders.give(order, answer),
+                    None => answer(Err(format!("{equipment} has no program"))),
                 }
             }
         }

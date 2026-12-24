@@ -1,0 +1,21 @@
+{
+  "equipment": [
+    {
+      "id": "heater-1",
+      "name": "Own heater",
+      "type": "own-heater",
+      "room": "room-1",
+      "position": {
+        "x_m": 2.5,
+        "y_m": 0.2,
+        "z_m": 0
+      },
+      "sizes": {
+        "power": {
+          "value": 2,
+          "unit": "kW"
+        }
+      }
+    }
+  ]
+}

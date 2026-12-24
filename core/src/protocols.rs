@@ -6,6 +6,10 @@
 //! can. Neither can tell a true value. No other file knows which library speaks a
 //! protocol.
 //!
+//! A device whose controller is a program of your own is silent while that program does
+//! not work. [`Network`] then gives [`NoAnswer::Silent`], and the server ends the
+//! connection without an answer, as if the device had no power.
+//!
 //! The servers listen on 127.0.0.1 only, because these protocols take commands
 //! from anyone who reaches them.
 
@@ -95,9 +99,19 @@ pub struct Network {
     control: Control<Request>,
 }
 
+/// Why nothing could be read.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NoAnswer {
+    /// The device must not answer at all.
+    Silent,
+    /// The clock ended before it could be done.
+    Ended,
+}
+
 /// Why a write was not done.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NotWritten {
+    /// With [`Refused::Silent`], the device must not answer at all.
     Refused(Refused),
     /// The clock ended before it could be done.
     Ended,
@@ -108,21 +122,27 @@ impl Network {
         Self { control }
     }
 
-    /// Reads between two steps, so that everything in one call belongs together.
-    /// `None` when the clock ends before that.
+    /// Reads points of `device` between two steps, so that everything in one call
+    /// belongs together.
     ///
     /// `read` runs on the thread of the clock, so it must be quick.
+    ///
+    /// # Errors
+    /// Why there is nothing to answer with.
     pub async fn read<T: Send + 'static>(
         &self,
+        device: Id,
         read: impl FnOnce(Readings<'_>) -> T + Send + 'static,
-    ) -> Option<T> {
+    ) -> Result<T, NoAnswer> {
         let (show, shown) = oneshot::channel();
         let look = move |_, simulation: &Simulation| {
+            let is_silent = simulation.is_silent(&device);
+            let read = (!is_silent).then(|| read(simulation.points().readings()));
             // The client may have left in the meantime.
-            drop(show.send(read(simulation.points().readings())));
+            drop(show.send(read.ok_or(NoAnswer::Silent)));
         };
         self.control.send(Request::Look(Box::new(look)));
-        shown.await.ok()
+        shown.await.unwrap_or(Err(NoAnswer::Ended))
     }
 
     /// Writes all of `values` between the same two steps, or none of them when
