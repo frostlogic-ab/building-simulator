@@ -305,6 +305,29 @@ test('is moved with the keyboard, and back', async () => {
   expect(await heaterInCore()).toEqual(before)
 })
 
+test('is walked to a wall with the keyboard, and away from it again', async () => {
+  const x = async () => (await heaterInCore())?.position.x_m ?? NaN
+  const before = await heaterInCore()
+  const walk = async (key: string, times: number) => {
+    await panel().getByRole('button', { name: 'Move', exact: true }).click()
+    await expect(hint()).toBeVisible()
+    for (let i = 0; i < times; i += 1) await page.keyboard.press(key)
+    await page.keyboard.press('Enter')
+    await expect(lookAt('Electric heater')).toHaveAttribute('aria-pressed', 'true')
+  }
+  // It stands in the east, which is on the left, because the open side is in the north.
+  expect(before?.position.x_m).toBeGreaterThan(6)
+  await walk('ArrowRight', 55)
+  await expect.poll(x).toBe(0.2)
+  await walk('ArrowLeft', 1)
+  await expect.poll(x).toBeGreaterThan(0.4)
+  await walk('ArrowLeft', 4)
+  await expect.poll(x).toBeGreaterThan(1.4)
+  // One step for each of the three moves
+  for (let i = 0; i < 3; i += 1) await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(heaterInCore).toEqual(before)
+})
+
 test('is removed, and comes back at the same port when that is undone', async () => {
   await panel().getByRole('button', { name: 'Remove from the building' }).click()
   await expect(message()).toHaveText('Electric heater is removed.')
@@ -345,6 +368,25 @@ test('is added to the project of the BMS, and taken out again', async () => {
   expect(existsSync(join(project, `devices/${HEATER}.json`))).toBe(false)
   // Nothing of this is in the folder of the repository.
   expect(readdirSync(join(original, 'bms/devices'))).toEqual(['ahu-1.json', 'room-unit-1.json'])
+})
+
+test('can be taken off the BMS too when placing it was undone', async () => {
+  await pick(/^Electric heater/)
+  await page.keyboard.press('Enter')
+  await message().getByRole('button', { name: 'Add to the BMS' }).click()
+  await expect(message()).toHaveText('The BMS now has Electric heater among its devices.')
+  const missed = panel().getByRole('region', { name: 'Missed by the BMS' })
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(message()).toHaveText('Undone: Electric heater 1, taken away again')
+  await expect(missed).toContainText('looks for Electric heater 1, which is not in the building.')
+
+  // It is no message, so it is still there later.
+  await lookAt('Open office').click()
+  await lookAt('Whole building').click()
+  await missed.getByRole('button', { name: 'Take it off the BMS' }).click()
+  await expect(message()).toHaveText('The BMS does not look for Electric heater 1 any more.')
+  await expect(missed).toBeHidden()
+  expect(existsSync(join(building, `bms/devices/${HEATER}.json`))).toBe(false)
 })
 
 test('has no errors', () => {

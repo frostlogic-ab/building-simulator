@@ -336,7 +336,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 - **`placing/place.ts` decides where equipment would stand,** as plain numbers in the coordinates of the building file. Close to a wall it gets its back against it, and it never reaches into one. The core checks the place again.
 - **`placing/placing-view.ts` follows the pointer and the arrow keys.** The model is the same as in the building, drawn by `scene/guide.ts`.
-- **`ui/placement.ts` sends the commands** to add, move and remove, and offers to tell the BMS.
+- **`ui/placement.ts` sends the commands** to add, move and remove, and offers to tell the BMS. The page of the building lists the devices that the BMS looks for in vain, whatever has taken them away.
 - **To show a new type in 3D,** add it to `TYPES` in `equipment/type.ts`, and to `createEquipment` in `equipment/installation.ts` if it needs more than a plain box.
 
 ### The details panel

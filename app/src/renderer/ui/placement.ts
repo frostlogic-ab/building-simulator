@@ -80,7 +80,7 @@ export class Placement {
     }
     this.#say(`${name} is removed. The BMS still looks for it, and will say that it is silent.`, {
       name: 'Take it off the BMS',
-      run: () => void this.#removeFromBms(id, name),
+      run: () => void this.removeFromBms(id, name),
     })
   }
 
@@ -105,7 +105,13 @@ export class Placement {
     }
   }
 
-  async #removeFromBms(id: string, name: string): Promise<void> {
+  /** The devices that the BMS looks for and that are not in the building, by their ids. */
+  missedByBms({ model }: Building): string[] {
+    const present = new Set(model.equipment.map(({ id }) => id))
+    return this.#bms.devices.filter((id) => !present.has(id))
+  }
+
+  async removeFromBms(id: string, name: string): Promise<void> {
     if (await this.#bms.remove(id)) this.#say(`The BMS does not look for ${name} any more.`)
   }
 

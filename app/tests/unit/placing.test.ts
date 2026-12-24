@@ -10,6 +10,7 @@ import {
   firstPlace,
   type Found,
   type Line,
+  placeAfterStep,
   placeAlong,
   placeIn,
 } from '../../src/renderer/placing/place'
@@ -103,6 +104,63 @@ describe('A place for equipment', () => {
       position: { x_m: 6.25, y_m: 4 },
     })
     expect(refusalOf(firstPlace([], size, 0))).toBeDefined()
+  })
+})
+
+describe('A step with an arrow key', () => {
+  const STEP = 0.25
+  type Way = readonly [east: number, north: number]
+  const walk = (from: ReturnType<typeof placeOf>, [x, y]: Way, steps: number, front: number) => {
+    let place = from
+    for (let i = 0; i < steps; i += 1) {
+      const step = { x: x * STEP, y: y * STEP }
+      const next = placeAfterStep(office, place, step, size, front)
+      // As in the picture: where it cannot go, it stays.
+      if ('place' in next) place = next.place
+      expect(isInside(place)).toBe(true)
+    }
+    return place
+  }
+  const ways: Way[] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]
+
+  it('takes it to every wall and away again, whichever side is open', () => {
+    for (const front of [0, 90, 180, 270]) {
+      for (const [x, y] of ways) {
+        const atWall = walk(placeOf(at(6, 4, front)), [x, y], 60, front)
+        const back = walk(atWall, [-x, -y], 1, front)
+        const moved =
+          (atWall.position.x_m - back.position.x_m) * x +
+          (atWall.position.y_m - back.position.y_m) * y
+        expect(moved, `${String(x)}, ${String(y)}, front ${String(front)}`).toBeGreaterThan(0.2)
+        // All the way to the other side
+        const across = walk(back, [-x, -y], 60, front).position
+        const reached = x === 0 ? across.y_m : across.x_m
+        const far = x === 0 ? 8 : 12.5
+        expect(x + y > 0 ? reached : far - reached).toBeLessThan(0.55)
+      }
+    }
+  })
+
+  it('leaves the place against the west wall', () => {
+    const start = { room: 'room-1', position: { x_m: 0.2, y_m: 4, z_m: 0 }, rotation_deg: 90 }
+    const step = walk(start, [1, 0], 1, 180)
+    expect(step).toMatchObject({ rotation_deg: 180 })
+    expect(step.position.x_m).toBeGreaterThan(0.4)
+    expect(walk(step, [1, 0], 4, 180).position.x_m).toBeGreaterThan(1.4)
+    expect(walk(step, [-1, 0], 2, 180)).toEqual(start)
+  })
+
+  it('goes along a wall without leaving it, and along a line beside it without being drawn', () => {
+    const start = { room: 'room-1', position: { x_m: 6, y_m: 0.2, z_m: 0 }, rotation_deg: 180 }
+    expect(walk(start, [1, 0], 4, 180).position).toEqual({ x_m: 7, y_m: 0.2, z_m: 0 })
+    const beside = walk(start, [0, 1], 1, 180)
+    expect(beside.position.y_m).toBe(0.45)
+    expect(walk(beside, [1, 0], 4, 180).position).toEqual({ x_m: 7, y_m: 0.45, z_m: 0 })
   })
 })
 

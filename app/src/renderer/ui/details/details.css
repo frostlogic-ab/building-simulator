@@ -547,6 +547,13 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+#right .missed-by-bms:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#right .missed-by-bms .note,
 #right .unknown-to-bms {
   display: grid;
   gap: 8px;

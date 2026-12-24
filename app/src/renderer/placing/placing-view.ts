@@ -8,7 +8,7 @@ import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import { html, setText } from '../ui/dom'
 import type { Placing, View } from '../ui/view'
-import { firstPlace, type Found, type Line, placeAlong, placeIn } from './place'
+import { firstPlace, type Found, type Line, placeAfterStep, placeAlong } from './place'
 
 /** A pointer that moves further than this between down and up, in pixels, turns the camera. */
 const STILL = 5
@@ -181,11 +181,11 @@ export class PlacingView {
     // Degrees go from south, where nothing is turned, towards the east.
     const angle = (turned * Math.PI) / 180
     const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
-    const at = {
-      x: place.position.x_m + STEP * (right * cos + front * sin),
-      y: place.position.y_m + STEP * (right * sin - front * cos),
+    const step = {
+      x: STEP * (right * cos + front * sin),
+      y: STEP * (right * sin - front * cos),
     }
-    const next = placeIn(room, at, size, turned)
+    const next = placeAfterStep(room, place, step, size, turned)
     // At a wall it stays where it is.
     if ('place' in next) this.show(next)
   }

@@ -79,12 +79,16 @@ export function placeAlong(
   return { refusal: isInWall ? IN_WALL : NO_FLOOR }
 }
 
-/** Where equipment stands when it is put at this point of a room. All of it is between the walls. */
+/**
+ * Where equipment stands when it is put at this point of a room. All of it is between the walls.
+ * `holds` says which walls can draw it to them, by the way that it would look from there.
+ */
 export function placeIn(
   { id, position: corner, size }: Room,
   at: Ground,
   { width_m: width, depth_m: depth }: Footprint,
   front: number,
+  holds: (turn: number) => boolean = () => true,
 ): Found {
   const east = at.x - corner.x_m
   const north = at.y - corner.y_m
@@ -99,10 +103,10 @@ export function placeIn(
     { away: east, turn: 90 },
     { away: north, turn: 180 },
     { away: size.width_m - east, turn: 270 },
-  ].filter(({ turn }) => turn !== (facing + 180) % 360)
-  const nearest = walls.reduce((a, b) => (b.away < a.away ? b : a))
-  const isNear = nearest.away < NEAR_WALL
-  const turn = isNear ? nearest.turn : facing
+  ].filter(({ away, turn }) => away < NEAR_WALL && turn !== (facing + 180) % 360 && holds(turn))
+  const nearest = walls.toSorted((a, b) => a.away - b.away)[0]
+  const isNear = nearest !== undefined
+  const turn = nearest?.turn ?? facing
   const isAcross = turn % 180 !== 0
   const reachEast = (isAcross ? depth : width) / 2 + GAP
   const reachNorth = (isAcross ? width : depth) / 2 + GAP
@@ -128,6 +132,44 @@ export function placeIn(
       rotation_deg: turn,
     },
   }
+}
+
+/** Which way it is from each wall into the room, by the way that equipment looks from there. */
+const INTO_ROOM: Readonly<Record<number, Ground>> = {
+  0: { x: 0, y: -1 },
+  90: { x: 1, y: 0 },
+  180: { x: 0, y: 1 },
+  270: { x: -1, y: 0 },
+}
+
+/**
+ * Where equipment goes from `place` with one step of an arrow key, in metres to the east and to the
+ * north. A step is shorter than the distance from which a wall draws equipment to it. So a wall only
+ * does that when the step goes towards it, or keeps what stands against it already.
+ */
+export function placeAfterStep(
+  room: Room,
+  { position, rotation_deg: turned }: Place,
+  step: Ground,
+  footprint: Footprint,
+  front: number,
+): Found {
+  const { x_m: x, y_m: y } = position
+  const { position: corner, size } = room
+  const away: Readonly<Record<number, number>> = {
+    0: corner.y_m + size.depth_m - y,
+    90: x - corner.x_m,
+    180: y - corner.y_m,
+    270: corner.x_m + size.width_m - x,
+  }
+  const holds = (turn: number) => {
+    const into = INTO_ROOM[turn] ?? { x: 0, y: 0 }
+    const along = step.x * into.x + step.y * into.y
+    // Not exactly 0, because the step comes from an angle.
+    if (Math.abs(along) > 1e-6) return along < 0
+    return turned === turn && (away[turn] ?? Infinity) < footprint.depth_m / 2 + GAP + 0.01
+  }
+  return placeIn(room, { x: x + step.x, y: y + step.y }, footprint, front, holds)
 }
 
 /** The middle of the largest room, to begin with for those who use the keyboard. */

@@ -4,6 +4,7 @@ import type { Changes } from '../changes'
 import { html, icon, setText } from '../dom'
 import type { Placement } from '../placement'
 import { isSame, type Selection, type View } from '../view'
+import { createMissedDevices } from './missed-devices'
 import { createNetworkTab } from './network-tab'
 import { createBuildingPage, createEquipmentPage, createRoomPage, type Page } from './pages'
 import { createPlaceActions } from './place-actions'
@@ -58,7 +59,7 @@ export function createDetails(
       return createEquipmentPage(selection.id, trends, select, changes, network, place)
     }
     if (selection) return createRoomPage(selection.id, trends, select, changes)
-    return createBuildingPage(changes)
+    return createBuildingPage(changes, createMissedDevices(placement))
   }
 
   function show(building: Building): void {

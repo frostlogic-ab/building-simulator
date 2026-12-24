@@ -39,7 +39,8 @@ const ALL_CHANGES = 200
 const createBody = (role: 'region' | 'tabpanel') =>
   html('div', { class: 'body', role, tabindex: '0' })
 
-export function createBuildingPage(changer: Changes): Page {
+/** `missed` has what the BMS looks for in vain. */
+export function createBuildingPage(changer: Changes, missed: Tab): Page {
   const rooms = html('dd')
   const outdoors = html('dd')
   const changes = html('ol')
@@ -55,6 +56,7 @@ export function createBuildingPage(changer: Changes): Page {
       html('div', {}, html('dt', {}, 'Rooms'), rooms),
       html('div', {}, html('dt', {}, 'Outdoors'), outdoors),
     ),
+    ...missed.elements,
     switches.element,
     weather.element,
     html('section', { class: 'activity' }, html('h3', {}, 'Activity'), changes, none, more),
@@ -94,6 +96,7 @@ export function createBuildingPage(changer: Changes): Page {
       const words = buildingInWords(building)
       setText(rooms, words.rooms)
       setText(outdoors, words.outdoors)
+      missed.update(building)
       switches.update(building, buildingSwitches(building))
       weather.update(building, conditions(building))
       newest = building

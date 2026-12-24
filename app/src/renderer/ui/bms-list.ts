@@ -27,6 +27,11 @@ export class BmsList {
     this.#devices = await this.#project.devices()
   }
 
+  /** The ids of the devices that the BMS looks for. */
+  get devices(): readonly string[] {
+    return this.#devices ?? []
+  }
+
   /** `undefined` when the building has no BMS that could know it. */
   knows(device: string): boolean | undefined {
     return this.#devices?.includes(device)
