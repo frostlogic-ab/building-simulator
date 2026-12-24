@@ -35,17 +35,7 @@ export function createEquipmentProblems(store: Store): HTMLElement {
 }
 
 function contentFor(problems: readonly EquipmentProblem[]): Node[] {
-  const items = problems
-    .slice(0, MOST)
-    .map(({ file, field, message }) =>
-      html(
-        'li',
-        {},
-        html('b', {}, file),
-        ...(field ? [html('code', {}, field)] : []),
-        html('span', {}, message),
-      ),
-    )
+  const items = problems.slice(0, MOST).map(problemItem)
   const left = problems.length - items.length
   const note = 'This goes away when you save the corrected file.'
   return [
@@ -53,4 +43,36 @@ function contentFor(problems: readonly EquipmentProblem[]): Node[] {
     html('ul', {}, ...items),
     html('p', {}, left > 0 ? `And ${String(left)} more. ${note}` : note),
   ]
+}
+
+/** One mistake in a list: the file, the field in it, and what can be there. */
+export function problemItem({ file, field, message }: EquipmentProblem): HTMLLIElement {
+  return html(
+    'li',
+    {},
+    html('b', {}, file),
+    ...(field ? [html('code', {}, field)] : []),
+    html('span', {}, message),
+  )
+}
+
+/** A list of mistakes that is a part of a panel. It is hidden when there are none. */
+export function createMistakes(title: string): {
+  element: HTMLElement
+  update: (problems: readonly EquipmentProblem[]) => void
+} {
+  const list = html('ul')
+  const element = html('section', { class: 'mistakes' }, html('h3', {}, title), list)
+  element.hidden = true
+  let shown = '[]'
+  return {
+    element,
+    update: (problems) => {
+      const now = JSON.stringify(problems)
+      if (now === shown) return
+      shown = now
+      element.hidden = problems.length === 0
+      list.replaceChildren(...problems.map(problemItem))
+    },
+  }
 }

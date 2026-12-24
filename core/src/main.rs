@@ -148,6 +148,17 @@ enum Command {
         #[arg(long = "in", value_name = "FOLDER")]
         parent: Option<PathBuf>,
     },
+    /// Copy a type of equipment, such as an example, into your own folder
+    ///
+    /// Every building and the app then find it, and you can change it there. The app does
+    /// the same when you choose an example.
+    CopyEquipment {
+        /// The folder with its equipment.json
+        folder: PathBuf,
+        /// Where to copy the folder to. Without this, it is your own folder
+        #[arg(long = "in", value_name = "FOLDER")]
+        parent: Option<PathBuf>,
+    },
 }
 
 /// What the app writes to the standard input of "serve" while the building runs.
@@ -166,8 +177,14 @@ enum Format {
 
 fn main() -> ExitCode {
     let Cli { command, equipment } = Cli::parse();
-    if let Command::NewEquipment { name, parent } = &command {
-        return new_equipment(name, parent.clone());
+    match &command {
+        Command::NewEquipment { name, parent } => {
+            return new_equipment(parent.clone(), |parent| equipment::create(parent, name));
+        }
+        Command::CopyEquipment { folder, parent } => {
+            return new_equipment(parent.clone(), |parent| equipment::copy(parent, folder));
+        }
+        _ => {}
     }
     let own = OwnEquipment {
         types: equipment,
@@ -220,7 +237,9 @@ fn main() -> ExitCode {
             Some(building) => allow(&building, yes),
             None => ExitCode::FAILURE,
         },
-        Command::NewEquipment { .. } => unreachable!("it needs no equipment, and is done"),
+        Command::NewEquipment { .. } | Command::CopyEquipment { .. } => {
+            unreachable!("it needs no equipment, and is done")
+        }
     }
 }
 
@@ -244,13 +263,16 @@ fn library_with(own: &OwnEquipment) -> Result<Library, Vec<Problem>> {
 }
 
 /// Makes a folder for a new type of equipment, and says how to go on.
-fn new_equipment(name: &str, parent: Option<PathBuf>) -> ExitCode {
+fn new_equipment(
+    parent: Option<PathBuf>,
+    make: impl FnOnce(&Path) -> Result<PathBuf, String>,
+) -> ExitCode {
     let is_found = parent.is_none();
     let Some(parent) = parent.or_else(equipment::folder_of_user) else {
         eprintln!("you have no folder of your own. Use --in to say where to make it");
         return ExitCode::FAILURE;
     };
-    let folder = match equipment::create(&parent, name) {
+    let folder = match make(&parent) {
         Ok(folder) => folder,
         Err(problem) => {
             eprintln!("{problem}");

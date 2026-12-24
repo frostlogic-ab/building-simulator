@@ -1,11 +1,12 @@
-//! Makes a folder for a new type of equipment, to begin with.
+//! Makes a folder for a new type of equipment, to begin with: from nothing, or from an
+//! example.
 
 use std::fs;
-use std::io::Write;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use super::{FILE, library, load};
-use crate::model::Id;
+use crate::model::{Id, Problem};
 
 /// An electric heater with a thermostat: the least that does something in a room. It
 /// needs no program, so it works from the start.
@@ -22,7 +23,42 @@ const NAME: &str = "\"NAME\"";
 pub fn create(parent: &Path, name: &str) -> Result<PathBuf, String> {
     let name = name.trim();
     let id = id_from(name)?;
-    if library().contains_key(&id) {
+    let shown = if name == id.as_str() {
+        in_words(name)
+    } else {
+        name.to_owned()
+    };
+    let shown = serde_json::to_string(&shown).map_err(|error| error.to_string())?;
+    let text = TEMPLATE.replace(NAME, &shown);
+    make(parent, &id, |new| fs::write(new.join(FILE), text))
+}
+
+/// Copies the type of equipment in the folder `from`, such as one in `examples/`, to
+/// `parent`, where it can be changed.
+///
+/// # Errors
+/// Why there can be no such copy. Nothing that is there already is changed.
+pub fn copy(parent: &Path, from: &Path) -> Result<PathBuf, String> {
+    let (id, _) = load(from).map_err(in_lines)?;
+    make(parent, &id, |new| {
+        copy_all(from, new)?;
+        if cfg!(windows) {
+            return Ok(());
+        }
+        // Python has another name on macOS and Linux.
+        let file = new.join(FILE);
+        let text = fs::read_to_string(&file)?;
+        fs::write(&file, text.replace("\"python\"", "\"python3\""))
+    })
+}
+
+/// Makes the folder of the type `id` in `parent`, with what `fill` puts into it.
+fn make(
+    parent: &Path,
+    id: &Id,
+    fill: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<PathBuf, String> {
+    if library().contains_key(id) {
         return Err(format!(
             "there is built-in equipment with the id \"{id}\". Choose another name"
         ));
@@ -36,26 +72,36 @@ pub fn create(parent: &Path, name: &str) -> Result<PathBuf, String> {
             folder.display()
         ));
     }
-    let shown = if name == id.as_str() {
-        in_words(name)
-    } else {
-        name.to_owned()
-    };
-    let shown = serde_json::to_string(&shown).map_err(|error| error.to_string())?;
-    // First beside it, so that a building that runs never sees a folder without its file.
+    // First beside it, so that a building that runs never sees a folder without its files.
     let new = parent.join(format!(".{id}.new"));
-    let _ = fs::remove_file(new.join(FILE));
-    fs::create_dir_all(&new).map_err(fails)?;
-    let mut file = fs::File::create(new.join(FILE)).map_err(fails)?;
-    let text = TEMPLATE.replace(NAME, &shown);
-    file.write_all(text.as_bytes()).map_err(fails)?;
-    drop(file);
+    if new.exists() {
+        // From one that was interrupted.
+        fs::remove_dir_all(&new).map_err(fails)?;
+    }
+    fs::create_dir(&new).map_err(fails)?;
+    fill(&new).map_err(fails)?;
     fs::rename(&new, &folder).map_err(fails)?;
-    load(&folder).map_err(|problems| {
-        let texts: Vec<_> = problems.iter().map(ToString::to_string).collect();
-        texts.join("\n")
-    })?;
+    load(&folder).map_err(in_lines)?;
     Ok(folder)
+}
+
+fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let to = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            fs::create_dir(&to)?;
+            copy_all(&entry.path(), &to)?;
+        } else {
+            fs::copy(entry.path(), to)?;
+        }
+    }
+    Ok(())
+}
+
+fn in_lines(problems: Vec<Problem>) -> String {
+    let texts: Vec<_> = problems.iter().map(ToString::to_string).collect();
+    texts.join("\n")
 }
 
 /// `Smart heater 2` becomes `smart-heater-2`.

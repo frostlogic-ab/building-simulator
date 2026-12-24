@@ -18,8 +18,8 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
-    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Model, ModelChanges,
-    PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
+    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Known, Model,
+    ModelChanges, PointInfo, Program, RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
@@ -169,6 +169,14 @@ async fn carry_out(
             order(equipment, ProgramOrder::Stop, control).await?;
             return Ok(Answer::Done);
         }
+        Command::WaitForProgram { equipment } => {
+            order(equipment, ProgramOrder::WaitForYours, control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::SetProgramTiming { equipment, timing } => {
+            order(equipment, ProgramOrder::Time(timing), control).await?;
+            return Ok(Answer::Done);
+        }
         Command::ExportAddresses { device, format } => {
             return address_file(network, device.as_ref(), format).map(Answer::File);
         }
@@ -207,7 +215,7 @@ fn address_file(
     String::from_utf8(file).map_err(|error| error.to_string())
 }
 
-/// Waits until the program has been started or stopped.
+/// Waits until the order has been carried out.
 async fn order(
     equipment: Id,
     order: ProgramOrder,
@@ -239,8 +247,8 @@ struct Told {
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// How much of the activity list.
     activity: usize,
-    /// How many lines of the output of each program.
-    output: BTreeMap<Id, u64>,
+    /// How much each program has said.
+    programs: BTreeMap<Id, Known>,
 }
 
 /// What is copied from the simulation between two steps. The rest of the work is
@@ -295,7 +303,7 @@ impl Follower {
                         flows: Vec::new(),
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
-                        output: BTreeMap::new(),
+                        programs: BTreeMap::new(),
                     });
                 }
                 Some(told) => {
@@ -337,10 +345,8 @@ impl Follower {
         });
         told.activity += picture.activity.len();
         let programs = picture.programs.into_iter().map(|(equipment, status)| {
-            let count = told.output.entry(equipment.clone()).or_default();
-            let new_output;
-            (new_output, *count) = status.output.since(*count);
-            Program::new(equipment, status, new_output)
+            let known = told.programs.entry(equipment.clone()).or_default();
+            Program::new(equipment, status, known)
         });
         let programs = programs.collect();
 

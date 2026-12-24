@@ -8,6 +8,7 @@ import { createMissedDevices } from './missed-devices'
 import { createNetworkTab } from './network-tab'
 import { createBuildingPage, createEquipmentPage, createRoomPage, type Page } from './pages'
 import { createPlaceActions } from './place-actions'
+import { createProgramTab } from './program-tab'
 import { Trends } from './trends'
 import './details.css'
 
@@ -54,9 +55,10 @@ export function createDetails(
   }
   function createPage(selection: Selection | null): Page {
     if (selection?.kind === 'equipment') {
+      const program = createProgramTab(selection.id, store, say)
       const network = createNetworkTab(selection.id, store, say)
       const place = createPlaceActions(selection.id, placement)
-      return createEquipmentPage(selection.id, trends, select, changes, network, place)
+      return createEquipmentPage(selection.id, trends, select, changes, program, network, place)
     }
     if (selection) return createRoomPage(selection.id, trends, select, changes)
     return createBuildingPage(changes, createMissedDevices(placement))
@@ -75,6 +77,7 @@ export function createDetails(
     const heading = page.update(building)
     // It has just been taken away. The 3D view then goes back to the whole building.
     if (!heading) return
+    if (view.takeProgramWish()) page.showProgram?.()
     setText(code, heading.code)
     setText(title, heading.title)
     setText(place, heading.place)

@@ -1,6 +1,7 @@
 //! The alarm list.
 //!
-//! There are three kinds of alarm: a number that is out of its limits, a device
+//! There are three kinds of alarm: a number that is out of its limits or too far from
+//! another one, a device
 //! that says itself that something is wrong, and a device that does not answer. The
 //! first two are in `alarms.json`, and every device has the last one.
 //!
@@ -240,15 +241,22 @@ impl Watched {
             },
             Cause::Point(Condition::Limits {
                 point,
+                compared_to,
                 below,
                 above,
                 delay,
             }) => {
-                let Some(Value::Number(number)) = read_at(points, point, now) else {
+                let read = |id| match read_at(points, id, now)? {
+                    Value::Number(number) => Some(number),
+                    Value::Switch(_) => None,
+                };
+                let other = compared_to.as_ref().map_or(Some(0.0), read);
+                let Some((number, other)) = read(point).zip(other) else {
                     // Nobody knows where it was in the meantime.
                     self.opposed = None;
                     return None;
                 };
+                let number = number - other;
                 let is_out = number < *below || number > *above;
                 if is_out == was_there {
                     self.opposed = None;

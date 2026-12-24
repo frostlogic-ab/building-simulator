@@ -2,41 +2,102 @@
   "format_version": 1,
   "schedule": {
     "monday": {
-      "unit_start": "06:00",
+      "unit_start": "07:00",
       "start": "07:00",
       "end": "19:00"
     },
     "tuesday": {
-      "unit_start": "06:00",
+      "unit_start": "07:00",
       "start": "07:00",
       "end": "19:00"
     },
     "wednesday": {
-      "unit_start": "06:00",
+      "unit_start": "07:00",
       "start": "07:00",
       "end": "19:00"
     },
     "thursday": {
-      "unit_start": "06:00",
+      "unit_start": "07:00",
       "start": "07:00",
       "end": "19:00"
     },
     "friday": {
-      "unit_start": "06:00",
+      "unit_start": "07:00",
       "start": "07:00",
       "end": "19:00"
     }
   },
   "supply_air": {
-    "room_temperature": "room-unit-1/room-temperature",
-    "room_setpoint": "room-unit-1/setpoint",
+    "warmer_by_k": 0.2,
     "unit_on": "ahu-1/auto",
     "unit_running": "ahu-1/running",
     "supply_air_setpoint": "ahu-1/supply-air-setpoint",
-    "min_c": 16,
+    "min_c": 13.5,
     "max_c": 21,
-    "gain": 2,
+    "gain": 4,
     "integral_time_s": 3600,
     "interval_s": 60
+  },
+  "heating_curve": {
+    "outdoor_temperature": "weather-station-1/outdoor-temperature",
+    "supply_setpoint": "substation-1/supply-setpoint",
+    "points": [
+      {
+        "outdoor_c": -20,
+        "supply_c": 60
+      },
+      {
+        "outdoor_c": -13.3,
+        "supply_c": 55
+      },
+      {
+        "outdoor_c": 0,
+        "supply_c": 44
+      },
+      {
+        "outdoor_c": 10,
+        "supply_c": 34
+      },
+      {
+        "outdoor_c": 15,
+        "supply_c": 29
+      }
+    ],
+    "shift_k": 0,
+    "min_c": 24,
+    "max_c": 65,
+    "interval_s": 600
+  },
+  "rooms": {
+    "shift_k": 0,
+    "night_setback_k": 2,
+    "warm_up_h": 3,
+    "rooms": [
+      {
+        "name": "Open office 2",
+        "temperature": "room-unit-1/room-temperature",
+        "setpoint": "room-unit-1/setpoint",
+        "setpoint_c": 21
+      },
+      {
+        "name": "Meeting room",
+        "temperature": "room-unit-2/room-temperature",
+        "setpoint": "room-unit-2/setpoint",
+        "setpoint_c": 21
+      },
+      {
+        "name": "Quiet room",
+        "temperature": "room-unit-3/room-temperature",
+        "setpoint": "room-unit-3/setpoint",
+        "setpoint_c": 21
+      },
+      {
+        "name": "District heating room",
+        "temperature": "room-unit-4/room-temperature",
+        "setpoint": "room-unit-4/setpoint",
+        "setpoint_c": 15,
+        "occupied": false
+      }
+    ]
   }
 }

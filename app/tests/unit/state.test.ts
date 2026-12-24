@@ -67,7 +67,14 @@ describe('the newest state', () => {
   })
 
   it('has the last lines that a program has printed', () => {
-    const program = { equipment: 'heater-1', port: 1, state: 'in-step', timing: 'in-step' } as const
+    const program = {
+      equipment: 'heater-1',
+      port: 1,
+      state: 'in-step',
+      timing: 'in-step',
+      is_yours: false,
+      message_count: 0,
+    } as const
     const print = (lines?: string[]) => {
       const programs = [lines ? { ...program, new_output: lines } : program]
       store.receive({ ...first.state, programs }, 0)
