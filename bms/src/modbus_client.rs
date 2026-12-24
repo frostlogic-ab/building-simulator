@@ -202,7 +202,7 @@ impl Client {
         let mut any = false;
         for (address, &point) in (group.first..).zip(&group.points) {
             let point = device.point_mut(point);
-            let Some(register) = point.to_write() else {
+            let Some(register) = point.next_write() else {
                 continue;
             };
             let request = Request::WriteSingleRegister(address, register);

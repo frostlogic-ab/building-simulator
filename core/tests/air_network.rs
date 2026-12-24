@@ -53,6 +53,10 @@ fn one_room_with(change: impl FnOnce(&mut Vec<Json>)) -> Building {
     let folder = TempDir::new().expect("a temporary folder");
     for entry in fs::read_dir(from).expect("one-room should be readable") {
         let path = entry.expect("a folder entry").path();
+        // The project of the BMS is in a folder of its own.
+        if path.is_dir() {
+            continue;
+        }
         let copy = folder.path().join(path.file_name().expect("a file name"));
         fs::copy(&path, copy).expect("the copy should be writable");
     }

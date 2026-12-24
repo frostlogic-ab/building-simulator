@@ -244,7 +244,7 @@ impl Point {
     }
 
     /// What to write now, just after the point was read.
-    pub(crate) fn to_write(&mut self) -> Option<u16> {
+    pub(crate) fn next_write(&mut self) -> Option<u16> {
         let is_fresh = self.contact.failed == 0;
         let read = self.last.map(|it| it.value).filter(|_| is_fresh);
         let decision = self.decision.as_mut()?;

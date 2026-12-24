@@ -19,12 +19,14 @@ fn one_room() -> Building {
     load(&buildings().join("one-room"), &library()).expect("one-room should be valid")
 }
 
-/// The files in a folder by name, with their text.
+/// The files in a folder by name, with their text. The project of the BMS, which
+/// is a folder inside the building, is not part of it.
 fn files_in(folder: &Path) -> BTreeMap<String, String> {
     fs::read_dir(folder)
         .expect("the folder should be readable")
-        .map(|entry| {
-            let path = entry.expect("a folder entry").path();
+        .map(|entry| entry.expect("a folder entry").path())
+        .filter(|path| path.is_file())
+        .map(|path| {
             let name = path.file_name().expect("a file name").to_string_lossy();
             let text = fs::read_to_string(&path).expect("the file should be readable");
             (name.into_owned(), text)
