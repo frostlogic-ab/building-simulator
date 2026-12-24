@@ -121,7 +121,7 @@ The devices and the router are not the cause: they kept answering `bacpypes3` at
 
 ### For slice 5
 
-- **We must write the virtual network ourselves.** The library has a router, but its in-memory network joins only two stations. Ours is about 150 lines, in `trials/bacnet/src/network.rs`.
+- **We must write the virtual network ourselves.** The library has a router, but its in-memory network joins only two stations. Ours is about 250 lines, in `trials/bacnet/src/network.rs`.
 - **Call `set_share_port_by_address(true)`.** Otherwise the port is open on every network card, even when the address is 127.0.0.1. The library does ignore what comes from elsewhere, but the spec says that servers listen on this computer only.
 - **Let only 127.0.0.1 register** as a foreign device, with `ForeignDevicePolicy::allowed_sources`. By default nobody can register.
 - **By default a client can hold 64 subscriptions in one device,** of which 16 without an end time. A client that wants notices from more points gets an error.
@@ -133,7 +133,7 @@ Read at version 0.16.0. This was a look at the parts the trial uses, not a full 
 
 | | |
 |---|---|
-| **Age** | First release on 2026-03-05. 24 releases since, about one a month now, and each may break what used it |
+| **Age** | First release on 2026-03-05. 24 releases since, one to four a month lately, and each may break what used it |
 | **Authors** | 7,157 of 7,229 commits are by one person. A second person has 33 |
 | **Size** | About 600,000 lines, without the tests in files of their own. That is a lot for one person to maintain |
 | **Tests** | About 770,000 lines, run on Linux, Windows and macOS for every change, with fuzz tests for what comes from the network |
