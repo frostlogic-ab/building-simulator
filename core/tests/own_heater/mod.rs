@@ -233,6 +233,7 @@ impl Core {
         let start = clock.simulated().building().start();
         let modbus = Servers::start(&[&Modbus::new(0)], clock.simulated(), control.clone());
         let modbus = modbus.expect("the servers should start");
+        let book = modbus.address_book();
         let addresses = modbus.address_lists().iter();
         let addresses = addresses.map(|it| (it.device.clone(), (it.host, it.port).into()));
         let addresses = addresses.collect();
@@ -242,8 +243,7 @@ impl Core {
         let allower = links.allower();
         let port = links.awaited().first().map_or(0, |it| it.1);
         let key = Key::new(KEY).expect("a good key");
-        let server =
-            Server::start(control.clone(), key, Vec::new()).expect("the server should start");
+        let server = Server::start(control.clone(), key, book).expect("the server should start");
         let api = server.port();
         let clock = thread::spawn(move || {
             clock.run();
