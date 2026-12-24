@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { BuildingSummary, Change, Choice } from '../shared/start-api'
 import type { BmsAddress, BuildingSimulatorApi, CoreAddress } from './api'
 
 const api: BuildingSimulatorApi = {
@@ -22,6 +23,24 @@ const api: BuildingSimulatorApi = {
   copyExample: (id) => ipcRenderer.invoke('examples:copy', id) as Promise<boolean>,
   allowProgram: (equipment, fingerprint) => {
     ipcRenderer.send('core:allow-program', equipment, fingerprint)
+  },
+  openBuilding: () => ipcRenderer.invoke('buildings:open') as Promise<BuildingSummary | null>,
+  choice: () => ipcRenderer.invoke('buildings:choice') as Promise<Choice>,
+  startFromTemplate: (template, options) =>
+    ipcRenderer.invoke('buildings:from-template', template, options) as Promise<void>,
+  openRecent: (folder) => ipcRenderer.invoke('buildings:recent', folder) as Promise<void>,
+  browse: () => ipcRenderer.invoke('buildings:browse') as Promise<void>,
+  saveAsTemplate: (name) =>
+    ipcRenderer.invoke('buildings:save-as-template', name) as Promise<string | null>,
+  onChange: (listener) => {
+    ipcRenderer.on('buildings:change', (_, change: Change) => {
+      listener(change)
+    })
+  },
+  onSaveAsTemplate: (listener) => {
+    ipcRenderer.on('buildings:name-template', () => {
+      listener()
+    })
   },
 }
 

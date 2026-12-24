@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "A Swedish office in Stockholm, with radiators and ventilation that get their heat from the district heating network. So far one floor and the plant room in the basement.",
+  "description": "One floor and a plant room, warmed by district heating",
   "version": 1,
   "picture": "picture.jpg",
   "options": [

@@ -1,0 +1,374 @@
+/* The buildings that can be opened: over the building that is open, and on the start page. The look
+   is that of the template chooser in the design. */
+
+#chooser {
+  position: fixed;
+  top: calc(var(--top-height) + 8px);
+  left: 12px;
+  z-index: 8;
+  width: 484px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - var(--top-height) - 24px);
+  overflow: auto;
+  border: 1px solid var(--strong-line);
+  border-radius: 10px;
+  outline: none;
+  background: #111c29;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 50%);
+}
+
+#start {
+  position: fixed;
+  inset: var(--top-height) 0 0;
+  overflow: auto;
+  padding: 36px 24px;
+}
+
+#start .choose {
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+/* While it is not clear yet whether another building opens. */
+.choose[inert] {
+  opacity: 0.6;
+}
+
+.choose .title {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 10px 0 16px;
+}
+
+.choose .title > div {
+  flex: 1;
+}
+
+.choose .title h2 {
+  font-size: 19px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+#start .title h2 {
+  font-size: 24px;
+}
+
+.choose .title p,
+.choose small {
+  color: var(--muted);
+}
+
+.choose .title button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+}
+
+.choose .title button:hover {
+  background: rgb(255 255 255 / 9%);
+}
+
+.choose > p,
+.choose section > p {
+  margin: 12px 16px 14px;
+}
+
+.choose h3 {
+  padding: 14px 16px 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.choose .heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-right: 14px;
+}
+
+/* It is higher than the title beside it, which must stay in line with that of the templates. */
+.choose .heading .side-action {
+  margin: -6px 0 -6px;
+}
+
+.choose ul {
+  padding: 0;
+  list-style: none;
+}
+
+.choose .picture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #0c1420;
+  color: var(--muted);
+}
+
+.choose .picture .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.choose em {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* Templates */
+
+.choose .cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 8px 14px 6px;
+}
+
+.choose .card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding-bottom: 10px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 5%);
+}
+
+.choose .card:hover {
+  background: rgb(255 255 255 / 11%);
+}
+
+.choose .card:has(em) {
+  border-color: var(--accent);
+}
+
+.choose .card .picture {
+  margin-bottom: 9px;
+}
+
+.choose .card b {
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.choose .card small {
+  /* The description of a building can be long. */
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 1px 12px 0;
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.choose .card em {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+
+/* Buildings that were open before */
+
+.choose .rows {
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px 14px;
+}
+
+.choose .row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border-radius: 8px;
+}
+
+.choose .row:hover {
+  background: rgb(255 255 255 / 9%);
+}
+
+.choose .row .picture {
+  border-radius: 5px;
+}
+
+.choose .row b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choose .row small {
+  font-size: 12px;
+}
+
+/* The options of a template */
+
+.choose .chosen {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px 16px;
+}
+
+.choose .chosen > .picture {
+  max-height: 150px;
+  border-radius: 8px;
+}
+
+.options .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: 2px 14px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.options .field small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.options .controls {
+  display: flex;
+  gap: 8px;
+}
+
+.options .field .wrong {
+  grid-column: 2;
+  color: var(--warning);
+}
+
+.options .wrong:empty {
+  display: none;
+}
+
+.options > p {
+  padding: 12px 0;
+  font-size: 12px;
+}
+
+.options .buttons {
+  justify-content: flex-end;
+}
+
+.options input,
+.options select,
+.name-template input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: #0b121b;
+  color: inherit;
+  font: inherit;
+}
+
+.name-template form {
+  display: grid;
+  gap: 8px;
+}
+
+.name-template .buttons {
+  margin-top: 8px;
+}
+
+/* The start page has room for two columns. */
+@media (min-width: 860px) {
+  #start .lists {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 20px;
+  }
+
+  #start .chosen {
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+
+  #start .chosen > .picture {
+    max-height: none;
+  }
+}
+
+/* The picture that covers the change to another building */
+
+#opening {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 20px;
+  background: #0c1420;
+  text-align: center;
+  transition: opacity 0.25s;
+}
+
+#opening.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#opening small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#opening b {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+#opening i {
+  width: 150px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 60% 100%
+    no-repeat #22303f;
+  animation: opening 1.1s infinite linear;
+}
+
+@keyframes opening {
+  from {
+    background-position: -150% 0;
+  }
+
+  to {
+    background-position: 250% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #opening i {
+    animation: none;
+  }
+}

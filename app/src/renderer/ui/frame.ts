@@ -1,3 +1,4 @@
+import type { BuildingsApi } from '../../shared/start-api'
 import type { Place } from '../placing/place'
 import { Replay } from '../state/replay'
 import type { Store } from '../state/store'
@@ -17,6 +18,8 @@ import { createProblem } from './problem'
 import { createProgramsList } from './programs-list'
 import { createRecordings } from './recordings'
 import { createReplayBar } from './replay-bar'
+import { createChooser } from './start/chooser'
+import { createSaveAsTemplate } from './start/save-as-template'
 import { createSystemsList } from './systems-list'
 import { createTimeBar } from './time-bar'
 import { createAddButton, createTopBar } from './top-bar'
@@ -31,7 +34,8 @@ const ACTION_TIME = 12_000
  * time at the bottom. The 3D view belongs in `stage`, which fills the window behind them. Its padding
  * is the room that they take. What it has to set goes in `side`, below the systems. `runBms` starts
  * or stops the BMS, and `bmsProject` has its devices. `examples` are of equipment with a program.
- * `place` puts equipment where the user has chosen.
+ * `place` puts equipment where the user has chosen. `buildings` opens other ones, and `standsIn` is the
+ * place of this one.
  */
 export function createFrame(
   store: Store,
@@ -42,6 +46,8 @@ export function createFrame(
   runBms: (on: boolean) => Promise<void>,
   bmsProject: BmsProject,
   examples: Examples,
+  buildings: BuildingsApi,
+  standsIn: string | null,
 ): {
   elements: HTMLElement[]
   stage: HTMLElement
@@ -104,6 +110,8 @@ export function createFrame(
   const library = createAddEquipment(store, view, addButton, examples)
   addButton.addEventListener('click', library.toggle)
 
+  const chooseButton = html('button', { type: 'button', hidden: '' })
+
   const replay = new Replay(store)
   let wasReplay = false
   store.subscribe(() => {
@@ -125,7 +133,10 @@ export function createFrame(
         void changes.undo()
       },
       addButton,
+      chooseButton,
+      standsIn,
     ),
+    createChooser(buildings, chooseButton),
     library.element,
     side,
     stage,
@@ -141,6 +152,7 @@ export function createFrame(
     createProblem(store, restart),
     createPermission(store, allowProgram),
     access.dialog,
+    createSaveAsTemplate(buildings, store, say),
     message,
   ]
   return {

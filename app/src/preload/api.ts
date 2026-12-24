@@ -1,3 +1,5 @@
+import type { BuildingsApi } from '../shared/start-api'
+
 /** Where the page reaches the core: a WebSocket on 127.0.0.1. */
 export interface CoreAddress {
   readonly port: number
@@ -9,7 +11,7 @@ export interface CoreAddress {
 export type BmsAddress = CoreAddress
 
 /** What the page can reach outside its sandbox, as `window.buildingSimulator`. */
-export interface BuildingSimulatorApi {
+export interface BuildingSimulatorApi extends BuildingsApi {
   /** The operating system, for example `win32` or `darwin`. */
   readonly platform: string
   /** Whether the 3D view must use WebGL 2 even where WebGPU works. Tests ask for it. */

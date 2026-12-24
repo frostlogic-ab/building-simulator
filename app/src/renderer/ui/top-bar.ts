@@ -5,7 +5,8 @@ import type { View } from './view'
 
 const UNDO = 'M5 4 2 7l3 3M2 7h7a4 4 0 0 1 0 8H7'
 const PLUS = 'M8 3v10M3 8h10'
-const HOUSE = 'M3 9h18v12H3zM3 15h18M12 9v12M8 9V4h8v5'
+const MARK = 'M3 9h18v12H3zM3 15h18M12 9v12M8 9V4h8v5'
+const DOWN = 'm4 6.2 4 4 4-4'
 
 const HAS_OWN_UNDO =
   'input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, [contenteditable], dialog'
@@ -19,9 +20,18 @@ export const createAddButton = (): HTMLButtonElement =>
     html('span', {}, 'Add equipment'),
   )
 
+/** The sign of the app. */
+export const createMark = (): SVGSVGElement =>
+  svg(
+    'svg',
+    { class: 'mark', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    svg('path', { d: MARK }),
+  )
+
 /**
  * The name of the building, which screen to show, and what to do with the building. `takeBack` undoes
- * the last change, and `add` is the button that opens the library.
+ * the last change, and `add` is the button that opens the library. `choose` opens the list of
+ * buildings. It gets the name of this one, and `place`, where it stands.
  */
 export function createTopBar(
   store: Store,
@@ -29,17 +39,16 @@ export function createTopBar(
   feed: BmsFeed,
   takeBack: () => void,
   add: HTMLButtonElement,
+  choose: HTMLButtonElement,
+  place: string | null,
 ): HTMLElement {
   const name = html('span', { class: 'building-name' })
+  choose.className = 'choose-building'
+  choose.append(name, icon(DOWN))
   const unsaved = html(
     'span',
     { class: 'unsaved', title: 'The building has changes that are not saved', hidden: '' },
     'Not saved',
-  )
-  const mark = svg(
-    'svg',
-    { class: 'mark', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-    svg('path', { d: HOUSE }),
   )
 
   const number = html('span')
@@ -104,8 +113,11 @@ export function createTopBar(
     networkOpen.hidden = openOn === undefined
     setText(opened, openOn === undefined ? '' : 'Open to the network')
     networkOpen.title = `Anyone on the local network can connect to the devices at ${openOn ?? ''}`
-    setText(name, store.building?.model.name ?? '')
-    name.title = name.textContent
+    const building = store.building?.model.name ?? ''
+    choose.hidden = building === ''
+    // A recording does not say where its building stands.
+    setText(name, place && store.status !== 'replay' ? `${building}, ${place}` : building)
+    choose.title = `${name.textContent}. Choose another building`
     unsaved.hidden = !store.building?.has_unsaved_changes
     undo.disabled = store.status !== 'running' || !store.building?.can_undo
     add.disabled = store.status !== 'running'
@@ -124,7 +136,14 @@ export function createTopBar(
   return html(
     'header',
     { id: 'top' },
-    html('div', { class: 'brand' }, mark, html('h1', {}, 'Building Simulator'), name, unsaved),
+    html(
+      'div',
+      { class: 'brand' },
+      createMark(),
+      html('h1', {}, 'Building Simulator'),
+      choose,
+      unsaved,
+    ),
     html('div', { class: 'choice', role: 'group', 'aria-label': 'Screen' }, building, bms),
     html('div', { class: 'actions' }, networkOpen, undo, add),
   )
