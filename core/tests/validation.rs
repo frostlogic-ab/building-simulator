@@ -24,7 +24,8 @@ fn assert_follows(part: &str) {
     assert!(!deviations.is_empty(), "nothing is compared for {part}");
     for it in deviations {
         assert!(it.passes(), "{it:#?}");
-        assert!(it.average <= it.largest, "{it:#?}");
+        // The largest one leaves out differences that are only rounding.
+        assert!(it.average <= it.largest + 1e-6, "{it:#?}");
         // A wider limit needs a reason.
         assert_eq!(it.limit > LIMIT, it.reason.is_some(), "{it:#?}");
     }
