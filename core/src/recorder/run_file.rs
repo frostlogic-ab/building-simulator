@@ -325,14 +325,13 @@ impl<W: Write> RunWriter<W> {
     ///
     /// # Errors
     /// If it cannot be written.
-    pub fn finish(mut self) -> io::Result<W> {
+    pub fn finish(&mut self) -> io::Result<()> {
         if let Some(told) = &self.told {
             let mut frame = Vec::new();
             add_frame(&mut frame, Kind::End, told.last, &[])?;
             self.add(&frame)?;
         }
-        self.out.flush()?;
-        Ok(self.out)
+        self.out.flush()
     }
 
     fn add(&mut self, frames: &[u8]) -> io::Result<()> {

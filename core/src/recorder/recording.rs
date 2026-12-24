@@ -113,6 +113,12 @@ impl Shared {
     fn progress(&self) -> MutexGuard<'_, Progress> {
         self.progress.lock().expect(NOT_POISONED)
     }
+
+    fn tell(&self, writer: &RunWriter<File>) {
+        let mut progress = self.progress();
+        progress.seconds = writer.length();
+        progress.bytes = writer.bytes();
+    }
 }
 
 const NOT_POISONED: &str = "nothing panics while it has the lock";
@@ -133,8 +139,7 @@ fn record(
                 Waited::Here(_) => break false,
                 Waited::NotYet => {}
                 Waited::Ended => {
-                    writer.finish()?;
-                    return Ok(());
+                    return finish(&mut writer, shared);
                 }
             }
         };
@@ -150,15 +155,18 @@ fn record(
         writer.name_bms(shared.new_bms.lock().expect(NOT_POISONED).drain(..));
         if let Some(picture) = picture.filter(|it| writer.is_new(it)) {
             writer.write(picture, &network.now())?;
-            let mut progress = shared.progress();
-            progress.seconds = writer.length();
-            progress.bytes = writer.bytes();
+            shared.tell(&writer);
         }
         if is_last {
-            writer.finish()?;
-            return Ok(());
+            return finish(&mut writer, shared);
         }
     }
+}
+
+fn finish(writer: &mut RunWriter<File>, shared: &Shared) -> io::Result<()> {
+    writer.finish()?;
+    shared.tell(writer);
+    Ok(())
 }
 
 /// Waits until `show` has seen the simulation between two steps, and gives what it made of

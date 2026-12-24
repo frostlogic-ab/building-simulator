@@ -241,7 +241,7 @@ fn it_has_the_model_its_changes_and_the_activity_list() {
     // The list has the exact time, and the seconds say with which sample it came.
     assert_eq!((*resized, &size["time"]), (1860.0, &time_at(&model, 1820)));
     assert_eq!((*closed, &valve["time"]), (3600.0, &time_at(&model, 3570)));
-    assert_eq!(valve["point"], VALVE);
+    assert_eq!(valve["equipment"], "shut-off-valve-1");
     assert_eq!(run.bms(), ["127.0.0.1:50000"]);
 
     let is_open = |seconds| jump(&run, seconds).points[VALVE]["true_value"].clone();
