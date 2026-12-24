@@ -37,6 +37,7 @@ test('gives the page only the preload API', async () => {
     startCore: 'function',
     startBms: 'function',
     stopBms: 'function',
+    onBmsMoved: 'function',
     restartCore: 'function',
     bmsDevices: 'function',
     addToBms: 'function',

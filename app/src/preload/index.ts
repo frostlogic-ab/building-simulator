@@ -8,6 +8,11 @@ const api: BuildingSimulatorApi = {
   restartCore: () => ipcRenderer.invoke('core:restart') as Promise<CoreAddress | null>,
   startBms: () => ipcRenderer.invoke('bms:start') as Promise<BmsAddress | 'absent' | null>,
   stopBms: () => ipcRenderer.invoke('bms:stop') as Promise<void>,
+  onBmsMoved: (listener) => {
+    ipcRenderer.on('bms:moved', () => {
+      listener()
+    })
+  },
   bmsDevices: () => ipcRenderer.invoke('bms:devices') as Promise<readonly string[] | null>,
   addToBms: (addressList) =>
     ipcRenderer.invoke('bms:add-device', addressList) as Promise<readonly string[] | null>,

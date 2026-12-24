@@ -11,6 +11,7 @@ use super::balance::{HeatReport, Side};
 use super::media::{WATER_HEAT_CAPACITY, Water};
 use super::water_network::Surroundings;
 use crate::clock::STEP;
+use crate::model::moment::keep;
 
 /// What a tank is built for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +31,8 @@ pub struct Tank {
     brought: f64,
     last: Flows,
 }
+
+keep!(Tank: temperature);
 
 /// The last step, in W.
 #[derive(Clone, Copy, Debug)]

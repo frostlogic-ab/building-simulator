@@ -18,7 +18,7 @@ use super::equipment::Equipment;
 use super::room::{Room, Stairs};
 use super::values::Values;
 use super::weather::RealWeather;
-use super::{Building, Location, Problem, check};
+use super::{Building, Id, Location, Problem, check};
 use crate::equipment::Library;
 
 /// The version of the building format that this program reads and writes.
@@ -37,6 +37,10 @@ pub(crate) const CONNECTIONS: &str = "connections.json";
 struct BuildingFile {
     /// The version of the building format, for all files in the folder.
     format_version: u32,
+    /// Says which building this is, for its saved moments. Without it, that follows from
+    /// the name. Give it before you change the name, and saved moments can still be opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<Id>,
     #[garde(length(min = 1))]
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -57,7 +61,7 @@ struct BuildingFile {
     weather: Option<RealWeather>,
 }
 
-fn check_start(start: &NaiveDateTime, _: &()) -> garde::Result {
+pub(super) fn check_start(start: &NaiveDateTime, _: &()) -> garde::Result {
     if !(1900..=2200).contains(&start.year()) {
         Err(garde::Error::new("the year must be from 1900 to 2200"))
     } else if start.nanosecond() != 0 {
@@ -127,6 +131,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
     };
 
     let building = Building {
+        id: building.id,
         name: building.name,
         description: building.description,
         start: building.start,
@@ -151,7 +156,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
 }
 
 /// Writes the building to `folder`, which is created if needed. Other files in
-/// the folder are left alone.
+/// the folder are left alone, and so are files that say the same already.
 ///
 /// # Errors
 /// The first file that could not be written.
@@ -160,51 +165,50 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
         let message = format!("cannot create {}: {error}", folder.display());
         Problem::new(BUILDING, "", message)
     })?;
+    for (file, text) in texts(building) {
+        let path = folder.join(file);
+        if !fs::read(&path).is_ok_and(|it| it == text.as_bytes()) {
+            write_text(&path, &text)?;
+        }
+    }
+    Ok(())
+}
+
+/// The name and the content of each file.
+fn texts(building: &Building) -> [(&'static str, String); 5] {
     let building = building.clone();
-    write(
-        folder,
-        BUILDING,
-        &BuildingFile {
-            format_version: FORMAT_VERSION,
-            name: building.name,
-            description: building.description,
-            start: building.start,
-            random_seed: building.random_seed,
-            location: building.location,
-            settings: building.settings,
-            weather: building.weather,
-        },
-    )?;
-    write(
-        folder,
-        CONSTRUCTIONS,
-        &ConstructionsFile {
-            constructions: building.constructions,
-            window_types: building.window_types,
-        },
-    )?;
-    write(
-        folder,
-        ROOMS,
-        &RoomsFile {
-            rooms: building.rooms,
-            stairs: building.stairs,
-        },
-    )?;
-    write(
-        folder,
-        EQUIPMENT,
-        &EquipmentFile {
-            equipment: building.equipment,
-        },
-    )?;
-    write(
-        folder,
-        CONNECTIONS,
-        &ConnectionsFile {
-            connections: building.connections,
-        },
-    )
+    let start = BuildingFile {
+        format_version: FORMAT_VERSION,
+        id: building.id,
+        name: building.name,
+        description: building.description,
+        start: building.start,
+        random_seed: building.random_seed,
+        location: building.location,
+        settings: building.settings,
+        weather: building.weather,
+    };
+    let constructions = ConstructionsFile {
+        constructions: building.constructions,
+        window_types: building.window_types,
+    };
+    let rooms = RoomsFile {
+        rooms: building.rooms,
+        stairs: building.stairs,
+    };
+    let equipment = EquipmentFile {
+        equipment: building.equipment,
+    };
+    let connections = ConnectionsFile {
+        connections: building.connections,
+    };
+    [
+        (BUILDING, to_text(&start)),
+        (CONSTRUCTIONS, to_text(&constructions)),
+        (ROOMS, to_text(&rooms)),
+        (EQUIPMENT, to_text(&equipment)),
+        (CONNECTIONS, to_text(&connections)),
+    ]
 }
 
 /// The JSON Schema of each file in a building folder, as file name and content.
@@ -289,7 +293,7 @@ fn read_text(folder: &Path, file: &str) -> Result<String, Problem> {
         .map_err(|error| Problem::new(file, "", format!("cannot read {}: {error}", path.display())))
 }
 
-fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Problem> {
+pub(super) fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Problem> {
     let mut json = serde_json::Deserializer::from_str(text);
     let content = serde_path_to_error::deserialize(&mut json).map_err(|error| {
         let path = error.path().to_string();
@@ -311,14 +315,18 @@ fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Problem> {
     Ok(content)
 }
 
-fn write(folder: &Path, file: &str, content: &impl Serialize) -> Result<(), Problem> {
-    let path = folder.join(file);
-    fs::write(&path, to_text(content)).map_err(|error| {
-        Problem::new(
-            file,
-            "",
-            format!("cannot write {}: {error}", path.display()),
-        )
+/// Replaces a file with this text. A computer that stops in the middle leaves the old one.
+pub(super) fn write_text(path: &Path, text: &str) -> Result<(), Problem> {
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    let file = name.to_string_lossy().into_owned();
+    name.push(".new");
+    let new = path.with_file_name(name);
+    let written = fs::write(&new, text).and_then(|()| fs::rename(&new, path));
+    written.map_err(|error| {
+        // It may not even be there.
+        let _ = fs::remove_file(&new);
+        let message = format!("cannot write {}: {error}", path.display());
+        Problem::new(&file, "", message)
     })
 }
 

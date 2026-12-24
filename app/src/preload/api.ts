@@ -40,6 +40,11 @@ export interface BuildingSimulatorApi {
   /** Takes a device out of the project of the BMS, in the same way. */
   readonly removeFromBms: (device: string) => Promise<readonly string[] | null>
   /**
+   * Calls `listener` when the app has ended the BMS and it is to start again, because the building
+   * is saved in another folder.
+   */
+  readonly onBmsMoved: (listener: () => void) => void
+  /**
    * The examples of equipment with a program that come with the app: the text of the `equipment.json`
    * of each, by the id of the type.
    */

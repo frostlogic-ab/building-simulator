@@ -239,6 +239,15 @@ abbr {
   display: none;
 }
 
+.unsaved {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--strong-line);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;
@@ -728,6 +737,38 @@ pre {
   justify-items: center;
   padding: 18px 24px;
   text-align: center;
+}
+
+/* Over the 3D view, so that it does not cover the panels. */
+.differences {
+  position: fixed;
+  top: calc(var(--top-height) + 16px);
+  left: calc(var(--left-width) + (100vw - var(--left-width) - var(--right-width)) / 2);
+  z-index: 7;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  width: min(520px, 100vw - var(--left-width) - var(--right-width) - 32px);
+  max-height: calc(100vh - var(--top-height) - var(--bottom-height) - 32px);
+  padding: 16px 20px;
+  overflow: auto;
+  border-radius: 8px;
+  background: #22303f;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  translate: -50% 0;
+}
+
+.differences h2 {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.differences ul {
+  padding-left: 18px;
+}
+
+.differences p {
+  color: var(--muted);
 }
 
 /* Not hidden: a screen reader then misses what comes into them. */

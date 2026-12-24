@@ -7,6 +7,9 @@
 //! those of the same lines.
 
 use serde::Deserialize;
+use serde_json::Value as Json;
+
+use crate::model::moment::{Stored, stored};
 
 /// The version of the table format that this program reads.
 const FORMAT_VERSION: u32 = 1;
@@ -137,6 +140,38 @@ pub(super) struct Slopes {
     pub volume_with_enthalpy: f64,
     pub temperature_with_pressure: f64,
     pub temperature_with_enthalpy: f64,
+}
+
+// All of it is saved, although it follows from the pressure and the enthalpy: so nothing can
+// change in the last digit when it is worked out again.
+stored!(State: pressure, enthalpy, temperature, volume, entropy, phase, gas_share, slopes);
+stored!(
+    Slopes: volume_with_pressure,
+    volume_with_enthalpy,
+    temperature_with_pressure,
+    temperature_with_enthalpy
+);
+
+impl Stored for Phase {
+    fn store(&self) -> Json {
+        match self {
+            Self::Liquid => "liquid",
+            Self::Mixture => "mixture",
+            Self::Gas => "gas",
+            Self::Supercritical => "supercritical",
+        }
+        .into()
+    }
+
+    fn read(json: &Json) -> Option<Self> {
+        Some(match json.as_str()? {
+            "liquid" => Self::Liquid,
+            "mixture" => Self::Mixture,
+            "gas" => Self::Gas,
+            "supercritical" => Self::Supercritical,
+            _ => return None,
+        })
+    }
 }
 
 /// Liquid and gas that are in balance with each other.

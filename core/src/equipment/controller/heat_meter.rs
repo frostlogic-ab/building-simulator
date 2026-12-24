@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::keep;
 use crate::physics::media::{WATER_DENSITY, WATER_HEAT_CAPACITY};
 
 /// The heat that a litre of water gives for each degree it cools, in kJ/K.
@@ -35,6 +36,8 @@ impl HeatMeter {
         }
     }
 }
+
+keep!(HeatMeter: counted);
 
 impl Logic for HeatMeter {
     fn run(&mut self, unit: &mut Unit) {
