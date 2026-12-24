@@ -36,6 +36,16 @@ impl Sensing {
         }
     }
 
+    /// The true value after the delay.
+    pub fn felt(&self) -> Value {
+        self.felt
+    }
+
+    /// Goes on from this true value after the delay.
+    pub fn set_felt(&mut self, felt: Value) {
+        self.felt = felt;
+    }
+
     /// Follows the true value for one step, and returns what is measured then.
     pub fn measure(&mut self, true_value: Value, kind: &ValueKind, random: &mut Random) -> Value {
         self.felt = match (self.felt, true_value) {

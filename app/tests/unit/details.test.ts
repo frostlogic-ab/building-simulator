@@ -6,13 +6,7 @@ import { howItWorks } from '../../src/renderer/ui/details/how'
 import { networkInWords } from '../../src/renderer/ui/details/network'
 import { statusOf } from '../../src/renderer/ui/details/status'
 import { roomTrend, trendOf, Trends } from '../../src/renderer/ui/details/trends'
-import type {
-  ActivityEntry,
-  AddressList,
-  Model,
-  PointValues,
-  ProtocolName,
-} from '../../src/shared/api'
+import type { ActivityEntry, Model, PointValues, ProtocolName } from '../../src/shared/api'
 import { fogMachine } from '../fixtures/fog-machine'
 import { readRecording } from '../fixtures/recording'
 
@@ -463,33 +457,8 @@ describe('the network', () => {
     expect(networkInWords(own, 'room-unit-1', true)?.own).toBe(false)
   })
 
-  /** The recording is from before the room unit spoke it. */
-  const onBacnet: AddressList = {
-    device: 'room-unit-1',
-    name: 'Room unit',
-    protocol: 'bacnet-ip',
-    host: '127.0.0.1',
-    port: 47808,
-    device_number: 1002,
-    points: [
-      {
-        point: 'room-temperature',
-        access: 'read',
-        object_type: 'analog-input',
-        instance: 1,
-        kind: 'number',
-        unit: '°C',
-        min: 0,
-        max: 50,
-      },
-    ],
-  }
-
   it('shows the objects of a device that speaks BACnet, with the same values', () => {
-    const now: Building = {
-      ...building({ 'room-unit-1/room-temperature': { true_value: 21.4, measured: 21.3 } }),
-      model: { ...model, network: [...model.network, onBacnet] },
-    }
+    const now = building({ 'room-unit-1/room-temperature': { true_value: 21.4, measured: 21.3 } })
     const rowOf = (chosen: ProtocolName) => {
       const unit = networkInWords(now, 'room-unit-1', true, chosen)
       expect(unit?.shown).toBe(chosen)
@@ -502,7 +471,9 @@ describe('the network', () => {
   })
 
   it('says where other computers find a device, and why they do not', () => {
-    const network = [...model.network, { ...onBacnet, network_host: '192.168.1.20' }]
+    const network = model.network.map((it) =>
+      it.protocol === 'bacnet-ip' ? { ...it, network_host: '192.168.1.20' } : it,
+    )
     const open: Building = {
       ...building(),
       model: { ...model, network },
@@ -521,7 +492,7 @@ describe('the network', () => {
     expect(modbus?.problem).toBe(
       'Other computers cannot reach it: another program already uses 192.168.1.20:5022.',
     )
-    expect(bacnet?.addressForOthers).toBe('Device 1002 at 192.168.1.20:47808')
+    expect(bacnet?.addressForOthers).toMatch(/^Device 1002 at 192\.168\.1\.20:\d+$/)
   })
 
   it('still lets the user choose when a device speaks nothing', () => {

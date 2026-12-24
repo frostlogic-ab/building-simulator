@@ -7,6 +7,7 @@ import { BmsList, type BmsProject } from './bms-list'
 import { createBmsScreen } from './bms-screen'
 import { Changes, type Say } from './changes'
 import { createDetails } from './details/panel'
+import { createDifferences } from './differences'
 import { html } from './dom'
 import { createEquipmentProblems } from './equipment-problems'
 import { createNetworkAccess } from './network-access'
@@ -135,6 +136,7 @@ export function createFrame(
     createTimeBar(store, replay, recordings.control, timeline, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),
+    createDifferences(store),
     createEquipmentProblems(store),
     createProblem(store, restart),
     createPermission(store, allowProgram),

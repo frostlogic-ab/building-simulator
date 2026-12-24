@@ -23,7 +23,7 @@ export default {
       from: '../buildings',
       to: 'buildings',
       // What the BMS writes while it runs. Git ignores the same files.
-      filter: ['**/*', '!**/bms/devices/*.csv', '!**/trends.sqlite*', '!**/control.json.new'],
+      filter: ['**/*', '!**/bms/devices/*.csv', '!**/bms/data/**', '!**/control.json.new'],
     },
     { from: '../equipment', to: 'equipment' },
     { from: '../examples', to: 'examples', filter: ['**/*', '!test.mjs'] },

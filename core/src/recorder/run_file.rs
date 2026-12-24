@@ -216,7 +216,10 @@ impl<W: Write> RunWriter<W> {
         let mut has_new_model = false;
         if let Some(told) = &mut self.told {
             let model = match picture.points {
-                Some(points) => Some(Model::new(&picture.building, points, lists_of(network))),
+                Some(points) => Some(Model {
+                    start: picture.now.start(),
+                    ..Model::new(&picture.building, points, lists_of(network))
+                }),
                 // A device gets its address a moment after it came to the building.
                 None if !Arc::ptr_eq(&told.network, network) => Some(Model {
                     network: lists_of(network),
@@ -236,7 +239,12 @@ impl<W: Write> RunWriter<W> {
             }
         } else {
             let points = picture.points.unwrap_or_default();
-            let model = Model::new(&picture.building, points, lists_of(network));
+            let model = Model {
+                // The run may go on from a saved moment, of another start than the building has
+                // now.
+                start: picture.now.start(),
+                ..Model::new(&picture.building, points, lists_of(network))
+            };
             frames.extend(MAGIC);
             frames.extend(FORMAT_VERSION.to_le_bytes());
             let start = Start {

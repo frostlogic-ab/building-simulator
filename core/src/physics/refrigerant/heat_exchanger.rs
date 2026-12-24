@@ -25,6 +25,7 @@ use std::fmt;
 use super::passage::Width;
 use super::table::{Phase, Refrigerant, State};
 use crate::clock::STEP;
+use crate::model::moment::keep;
 use crate::physics::counterflow::efficiency;
 use crate::physics::media::WATER_HEAT_CAPACITY;
 
@@ -153,6 +154,8 @@ pub struct Stream {
     /// °C.
     pub temperature: f64,
 }
+
+keep!(HeatExchanger: metal, conductances);
 
 impl HeatExchanger {
     /// It has `temperature` everywhere, in °C.

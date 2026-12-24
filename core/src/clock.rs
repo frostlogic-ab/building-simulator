@@ -49,10 +49,16 @@ pub struct Clock<S: Simulated> {
 impl<S: Simulated> Clock<S> {
     /// A clock that stands still at `start`, in [`Mode::Paused`].
     pub fn new(simulated: S, start: NaiveDateTime, random_seed: u32) -> Self {
+        Self::at(simulated, Moment::at(start, 0), Random::new(random_seed))
+    }
+
+    /// A clock that goes on from `now`, for example from a saved moment. `random` is where
+    /// the random numbers had come to.
+    pub(crate) fn at(simulated: S, now: Moment, random: Random) -> Self {
         Self {
             simulated,
-            random: Random::new(random_seed),
-            shared: Arc::new(Shared::new(Moment::first(start))),
+            random,
+            shared: Arc::new(Shared::new(now)),
         }
     }
 

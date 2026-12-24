@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::keep;
 
 /// Turns a heater on and off to hold a temperature.
 pub struct Thermostat {
@@ -24,6 +25,8 @@ impl Thermostat {
         }
     }
 }
+
+keep!(Thermostat: is_heating);
 
 impl Logic for Thermostat {
     fn run(&mut self, unit: &mut Unit) {

@@ -1,7 +1,10 @@
 //! Stores chosen points, so that a person can see how they went.
 //!
 //! `trends.json` says which points, how often and for how long. The values are in
-//! `trends.sqlite` in the project folder, which is still there after a restart.
+//! `data/trends.sqlite` in the project folder, which is still there after a restart.
+//!
+//! The folder `data` tells Git to ignore everything in it. A building therefore does not
+//! change when it only runs, wherever its folder is.
 //!
 //! Only what was read is stored. While a device is silent its points have a gap,
 //! and never a repeated old value.
@@ -12,16 +15,21 @@
 //! that is used with a simulated building first and with the clock of the computer
 //! later: the old values are then older than what is kept.
 
-use std::path::Path;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
-use crate::config::{PointId, TrendSettings};
+use crate::config::{DATA, PointId, TrendSettings};
 use crate::points::{Points, Value};
 use crate::time::to_milliseconds;
 
 const FILE: &str = "trends.sqlite";
+
+/// What SQLite adds to the name of the file for those that belong to it.
+const SUFFIXES: [&str; 3] = ["", "-wal", "-shm"];
 
 /// The version of the tables in the file.
 const VERSION: i64 = 1;
@@ -63,8 +71,10 @@ impl Trends {
     /// # Errors
     /// Why it cannot be used.
     pub fn open(folder: &Path, settings: &TrendSettings) -> Result<Self, String> {
-        let file = folder.join(FILE);
-        let trends = Self::open_file(&file, settings);
+        let file = folder.join(DATA).join(FILE);
+        let trends = prepare_folder(folder)
+            .map_err(|error| error.to_string())
+            .and_then(|()| Self::open_file(&file, settings));
         trends.map_err(|error| format!("{}: {error}", file.display()))
     }
 
@@ -201,6 +211,30 @@ impl Trends {
         }
         Ok(())
     }
+}
+
+/// Makes the folder for the values. An earlier version had them in the project folder itself,
+/// and they are moved from there.
+fn prepare_folder(project: &Path) -> io::Result<()> {
+    let data = project.join(DATA);
+    fs::create_dir_all(&data)?;
+    let ignore = data.join(".gitignore");
+    if !ignore.exists() {
+        fs::write(
+            ignore,
+            "# What the BMS has stored is no part of the building.\n*\n",
+        )?;
+    }
+    let at = |folder: &Path, suffix: &str| -> PathBuf { folder.join(format!("{FILE}{suffix}")) };
+    if !at(&data, "").exists() {
+        for suffix in SUFFIXES {
+            let old = at(project, suffix);
+            if old.exists() {
+                fs::rename(old, at(&data, suffix))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Makes the tables if the file is new, and returns its version.

@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use chrono::{Datelike, NaiveDateTime, TimeDelta, Weekday};
 
+use crate::model::moment::stored;
+
 /// The simulated time that passes in one step.
 pub const STEP: Duration = Duration::from_millis(500);
 
@@ -19,9 +21,12 @@ pub struct Moment {
     step: u64,
 }
 
+stored!(Moment: start, step);
+
 impl Moment {
-    pub(super) fn first(start: NaiveDateTime) -> Self {
-        Self { start, step: 0 }
+    /// `step` steps after the start.
+    pub(crate) fn at(start: NaiveDateTime, step: u64) -> Self {
+        Self { start, step }
     }
 
     pub(super) fn next(self) -> Self {
@@ -29,6 +34,11 @@ impl Moment {
             step: self.step + 1,
             ..self
         }
+    }
+
+    /// The simulated date and time at which the run started.
+    pub fn start(self) -> NaiveDateTime {
+        self.start
     }
 
     /// The number of steps taken since the start.
