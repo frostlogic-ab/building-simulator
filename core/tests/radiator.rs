@@ -556,9 +556,9 @@ fn the_heat_adds_up() {
 // Who moves the valve.
 
 #[test]
-fn the_position_is_a_point_of_the_room_unit_after_the_others() {
+fn the_position_is_a_point_of_the_room_unit_after_the_first_ones() {
     let run = Run::new();
-    let read = ["radiator-valve", "room-temperature"].map(str::to_owned);
+    let read = ["co2", "radiator-valve", "room-temperature"].map(str::to_owned);
     assert_eq!(run.offered("room-unit-1", Access::Read), read.into());
     let write = ["setpoint"].map(str::to_owned);
     assert_eq!(run.offered("room-unit-1", Access::ReadWrite), write.into());
@@ -570,7 +570,8 @@ fn the_position_is_a_point_of_the_room_unit_after_the_others() {
         .flat_map(|it| it.as_object().expect("a point").values())
         .map(|it| it["id"].as_str().expect("an id"))
         .collect();
-    assert_eq!(points, ["room-temperature", "setpoint", "radiator-valve"]);
+    let expected = ["room-temperature", "setpoint", "radiator-valve", "co2"];
+    assert_eq!(points, expected);
 }
 
 #[test]

@@ -140,6 +140,17 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 - **A new curve needs a case.** The test fails when a curve is not compared.
 - **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
+### Rooms, sun and people
+
+`buildings/four-rooms` has several rooms, with a hand calculation for each part in `core/tests/rooms.rs`. `buildings/one-room` keeps equal neighbours, no sun and no hours of use, because the reference curves are made for it.
+
+- **Heat goes through a side to the next room** when the side names that room, and the next room names this one on its opposite side. Both sides need the same size, and the same construction with its layers the other way round. A side has one room behind it.
+- **The sun shines only on a building with a `location`.** It comes from the real weather, or from a clear sky when the building has none. Each window needs a `g_value`, and a side can have an overhang or a blind in front.
+- **People, lighting and equipment follow the hours in `in_use` of a room.** A room without them starts empty. `core/src/model/occupancy.rs` has the numbers and where they come from.
+- **The number of people is the point `<room>/people`.** It is changed as a physical part is, and the network cannot see it. In a room with hours, they are there only in those hours.
+- **CO₂ and moisture go with the air,** in `core/src/physics/air_content.rs`. The air of several rooms mixes where their ducts meet. The room unit measures the CO₂.
+- **A new point of the equipment comes last,** so that the addresses of the others stay the same. A sensor with noise takes random numbers and so changes the run of every building that has it.
+
 ### Equipment
 
 A type of equipment is a folder with an `equipment.json`: body, connections, sensors, actuators, controller, points and look. Built-in types and your own use the same format and the same code.
@@ -157,7 +168,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 
 - **To add a place or a year,** run `node scripts/fetch-weather.mjs NAME LATITUDE LONGITUDE YEAR`. It takes SMHI's measurements from the nearest stations that have nearly every hour, and the sun from SMHI's model. Then add the file to `YEARS` in `weather.rs`, and to `assets/CREDITS.md` with the credit text that the script prints.
 - **The credit text must be shown** wherever the weather is, also in a video. The app takes it from the file.
-- **A temperature set by hand wins** until it is let go with `follow-weather`, also when the start date changes. The humidity, the wind and the sun stay real. With real weather, nothing outdoors jumps: every change takes the ten minutes of `SWITCH_TIME`, and so does undoing it. Without real weather, a change by hand is there at once.
+- **A temperature set by hand wins** until it is let go with `follow-weather`, also when the start date changes. The humidity, the wind and the sun stay real. With real weather, nothing outdoors jumps: every change takes the ten minutes of `SWITCH_TIME`, and so does undoing it. Without real weather, a change by hand is there at once. The sky is then clear over a building with a `location`, and there is no sun on any other.
 - **The weather has a date of its own.** July weather can run on a January day. The sun stands as it does at `Weather::time`, not at the time of the building.
 - **In `building.json`,** `weather` has the year and the day to begin with. Without it, the outdoor temperature is set by hand.
 
@@ -373,7 +384,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, floors and the plant space. The side opposite the most glass is cut open. `building-view.ts` builds everything again only when the plan has changed.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
-- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The core has no lamps or people yet, so they follow the clock: weekdays from 07 to 19. Change `isInUse` when the core has them.
+- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.
 - **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
 
 ### Air, water and temperatures in 3D

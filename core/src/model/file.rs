@@ -18,7 +18,7 @@ use super::equipment::Equipment;
 use super::room::Room;
 use super::values::Values;
 use super::weather::RealWeather;
-use super::{Building, Problem, check};
+use super::{Building, Location, Problem, check};
 use crate::equipment::Library;
 
 /// The version of the building format that this program reads and writes.
@@ -47,6 +47,10 @@ struct BuildingFile {
     start: NaiveDateTime,
     /// Where the random numbers of a run start. The same seed gives the same run.
     random_seed: u32,
+    /// Where the building stands. Without a location, the sun never shines on it.
+    #[garde(dive)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    location: Option<Location>,
     settings: Values,
     /// Real weather, in place of the outdoor temperature in the settings.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,6 +128,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         description: building.description,
         start: building.start,
         random_seed: building.random_seed,
+        location: building.location,
         settings: building.settings,
         weather: building.weather,
         constructions: constructions.constructions,
@@ -161,6 +166,7 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
             description: building.description,
             start: building.start,
             random_seed: building.random_seed,
+            location: building.location,
             settings: building.settings,
             weather: building.weather,
         },

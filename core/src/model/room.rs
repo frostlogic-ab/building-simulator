@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Id;
 use super::connection::{Direction, Medium, Port};
+use super::occupancy::Week;
 use super::values::{ValueSpec, Values};
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
@@ -30,6 +31,10 @@ pub struct Room {
     /// out those that do not apply to it.
     #[serde(default)]
     pub settings: Values,
+    /// When people are in the room, and its lighting and equipment run. A room without
+    /// this is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_use: Option<Week>,
 }
 
 impl Room {
@@ -91,6 +96,22 @@ pub struct Sides {
 }
 
 impl Sides {
+    /// The side with this field name.
+    ///
+    /// # Panics
+    /// If there is no such side.
+    pub(crate) fn side(&self, name: &str) -> &Side {
+        match name {
+            "floor" => &self.floor,
+            "ceiling" => &self.ceiling,
+            "north" => &self.north,
+            "east" => &self.east,
+            "south" => &self.south,
+            "west" => &self.west,
+            _ => panic!("a room has no side \"{name}\""),
+        }
+    }
+
     /// Each side with its field name and its length and height in a room of `size`.
     pub(crate) fn with_measures(&self, size: Size) -> [(&'static str, &Side, f64, f64); 6] {
         let Size {
@@ -106,6 +127,22 @@ impl Sides {
             ("south", &self.south, width_m, height_m),
             ("west", &self.west, depth_m, height_m),
         ]
+    }
+}
+
+/// The side that the next room has towards a side with this field name.
+///
+/// # Panics
+/// If there is no such side.
+pub(crate) fn opposite(side: &str) -> &'static str {
+    match side {
+        "floor" => "ceiling",
+        "ceiling" => "floor",
+        "north" => "south",
+        "south" => "north",
+        "east" => "west",
+        "west" => "east",
+        _ => panic!("a room has no side \"{side}\""),
     }
 }
 
@@ -131,7 +168,8 @@ pub enum Faces {
     Outdoor,
     /// A space outside the model that always has the same temperature as this room.
     SameTemperature,
-    /// Another room, by id.
+    /// Another room, by id. The opposite side of that room faces this one. It has the
+    /// same size and windows, and the same layers in the other order.
     Room(Id),
 }
 
@@ -156,6 +194,33 @@ pub struct Window {
     /// Outer measure of the frame.
     #[garde(range(min = 0.1, max = 100.0))]
     pub height_m: f64,
+    /// What keeps the sun out.
+    #[garde(dive)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shading: Option<Shading>,
+}
+
+/// What keeps the sun out of a window.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Shading {
+    /// How far a roof or a ledge stands out from the wall, right above a window in a
+    /// wall. It is much wider than the window.
+    #[garde(range(min = 0.0, max = 100.0))]
+    #[serde(default)]
+    pub overhang_m: f64,
+    /// The share of the sun's heat that a blind, a curtain or a film lets through.
+    #[garde(range(min = 0.0, max = 1.0))]
+    #[serde(default = "everything")]
+    pub lets_through: f64,
+    /// Where the values come from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+fn everything() -> f64 {
+    1.0
 }
 
 /// The ports of every room, and of the outdoors.

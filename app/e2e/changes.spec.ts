@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { connect } from 'node:net'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { sendToCore } from './core-commands'
+import { readFromCore, sendToCore } from './core-commands'
 import { launchApp } from './launch'
 
 // Drawing takes a while on a computer without a graphics card.
@@ -41,7 +41,10 @@ async function open(name: string): Promise<void> {
   await expect(button).toHaveAttribute('aria-pressed', 'true')
 }
 
-/** The whole activity list, the newest first: who, what, and the old and new value. */
+/**
+ * The whole activity list, the newest first: who, what, and the old and new value. A control shows a
+ * change before the core has listed it, so poll this to see one.
+ */
 async function activity(): Promise<string[]> {
   await open('Whole building')
   const more = panel().getByRole('button', { name: 'Show more changes' })
@@ -56,8 +59,14 @@ async function activity(): Promise<string[]> {
   )
 }
 
-/** Drags the thumb of a slider to `value` with the mouse, in many small movements. */
+/** Drags the thumb of a slider to `value` with the mouse, and waits until it is there. */
 async function drag(input: Locator, value: number): Promise<void> {
+  await dragOnce(input, value)
+  await expect(input).toHaveValue(String(value))
+}
+
+/** The same without waiting: the core can refuse the value before a test has seen it. */
+async function dragOnce(input: Locator, value: number): Promise<void> {
   await input.scrollIntoViewIfNeeded()
   const box = await input.boundingBox()
   if (!box) throw new Error('The slider cannot be seen')
@@ -72,7 +81,6 @@ async function drag(input: Locator, value: number): Promise<void> {
   await page.mouse.down()
   await page.mouse.move(at(value), y, { steps: 25 })
   await page.mouse.up()
-  await expect(input).toHaveValue(String(value))
 }
 
 test('lists what the BMS changes', async () => {
@@ -123,10 +131,12 @@ test('undoes that with the button', async () => {
   await expect(toggle('Heating water')).toBeChecked()
   await expect(message()).toHaveText('Undone: Heating shut-off valve, Shut → Open')
   await expect(undo()).toBeDisabled()
-  expect((await activity()).slice(0, 2)).toEqual([
-    'You | Heating shut-off valve | Shut → Open, undo',
-    'You | Heating shut-off valve | Open → Shut',
-  ])
+  await expect
+    .poll(async () => (await activity()).slice(0, 2))
+    .toEqual([
+      'You | Heating shut-off valve | Shut → Open, undo',
+      'You | Heating shut-off valve | Open → Shut',
+    ])
 })
 
 test('makes one entry of a drag that resizes the fan, and undoes it with the keyboard', async () => {
@@ -134,14 +144,14 @@ test('makes one entry of a drag that resizes the fan, and undoes it with the key
   await open('Air handling unit')
   await drag(slider('Fan size'), 140)
   await expect(message()).toContainText('A larger fan moves more air')
-  const after = await activity()
-  expect(after).toEqual(['You | AHU-1 fan size | 100 % → 140 %', ...before])
+  const after = ['You | AHU-1 fan size | 100 % → 140 %', ...before]
+  await expect.poll(activity).toEqual(after)
 
   await open('Air handling unit')
   await expect(slider('Fan size')).toHaveValue('140')
   await page.keyboard.press('ControlOrMeta+z')
   await expect(slider('Fan size')).toHaveValue('100')
-  expect(await activity()).toEqual(['You | AHU-1 fan size | 140 % → 100 %, undo', ...after])
+  await expect.poll(activity).toEqual(['You | AHU-1 fan size | 140 % → 100 %, undo', ...after])
 })
 
 test('sets the fans to 30% in Hand, and undoes each step', async () => {
@@ -160,12 +170,12 @@ test('sets the fans to 30% in Hand, and undoes each step', async () => {
   await drag(slider('Fan speed'), 30)
   // Commanded, true and measured: the fan has slowed down.
   await expect(row.getByRole('cell')).toHaveText(['30 %', '30 %', '30 %'], { timeout: 30_000 })
-  const after = await activity()
-  expect(after).toEqual([
+  const after = [
     'You | AHU-1 fan speed | 100 % → 30 %, in Hand',
     'You | AHU-1 fan speed | 100 % → 100 %, in Hand',
     ...before,
-  ])
+  ]
+  await expect.poll(activity).toEqual(after)
 
   await open('Air handling unit')
   await undo().click()
@@ -173,11 +183,13 @@ test('sets the fans to 30% in Hand, and undoes each step', async () => {
   await undo().click()
   await expect(mode('Auto')).toHaveAttribute('aria-pressed', 'true')
   await expect(slider('Fan speed')).toBeHidden()
-  expect(await activity()).toEqual([
-    'You | AHU-1 fan speed | 100 % → 100 %, back in Auto, undo',
-    'You | AHU-1 fan speed | 30 % → 100 %, in Hand, undo',
-    ...after,
-  ])
+  await expect
+    .poll(activity)
+    .toEqual([
+      'You | AHU-1 fan speed | 100 % → 100 %, back in Auto, undo',
+      'You | AHU-1 fan speed | 30 % → 100 %, in Hand, undo',
+      ...after,
+    ])
   await sendToCore(page, { type: 'set-mode', mode: { type: 'live' } })
 })
 
@@ -188,7 +200,7 @@ test('waits with the keys of a slider until the user pauses', async () => {
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight')
   await expect(slider('Heating coil size')).toHaveValue('130')
   await expect(message()).toContainText('A larger coil gives more heat')
-  expect(await activity()).toEqual(['You | AHU-1 heating coil size | 100 % → 130 %', ...before])
+  await expect.poll(activity).toEqual(['You | AHU-1 heating coil size | 100 % → 130 %', ...before])
 })
 
 /** Writes one holding register over Modbus TCP, and gives the address that it was sent from. */
@@ -217,7 +229,33 @@ test('moves the slider when another program writes over Modbus, and lists its ad
   const from = await writeRegister(1, 195)
   await expect(setpoint).toHaveValue('19.5')
   await expect(setpoint).toHaveAttribute('aria-valuetext', '19.5 °C')
-  expect((await activity())[0]).toBe(`${from} | AHU-1 supply air setpoint | 24.0 °C → 19.5 °C`)
+  await expect
+    .poll(async () => (await activity())[0])
+    .toBe(`${from} | AHU-1 supply air setpoint | 24.0 °C → 19.5 °C`)
+})
+
+test('changes the number of people in the core, and undoes it', async () => {
+  const peopleInCore = async () => (await readFromCore(page, 'room-1/people'))?.true_value
+  const co2InCore = async () => Number((await readFromCore(page, 'room-unit-1/co2'))?.true_value)
+  expect(await peopleInCore()).toBe(0)
+  const before = await co2InCore()
+
+  await open('Open office')
+  await drag(slider('People'), 7)
+  await expect(message()).toContainText('More people give more heat and more CO₂')
+  await expect(slider('People')).toHaveAttribute('aria-valuetext', '7 people')
+  expect(await peopleInCore()).toBe(7)
+  await sendToCore(page, { type: 'set-mode', mode: { type: 'fast', speed: 60 } })
+  await expect.poll(co2InCore, { timeout: 30_000 }).toBeGreaterThan(before + 10)
+  await sendToCore(page, { type: 'set-mode', mode: { type: 'live' } })
+  await expect
+    .poll(async () => (await activity())[0])
+    .toBe('You | Open office people | 0 people → 7 people')
+
+  await open('Open office')
+  await undo().click()
+  await expect(slider('People')).toHaveValue('0')
+  expect(await peopleInCore()).toBe(0)
 })
 
 test('changes the setpoints, the wheel and the weather', async () => {
@@ -233,12 +271,14 @@ test('changes the setpoints, the wheel and the weather', async () => {
   await open('Whole building')
   await expect(toggle('Heating water')).not.toBeChecked()
   await drag(slider('Outdoor temperature'), -20)
-  expect((await activity()).slice(0, 4)).toEqual([
-    'You | Outdoor temperature | −10.0 °C → −20.0 °C',
-    'You | Room unit 1 setpoint | 21.0 °C → 19.0 °C',
-    'You | Heating shut-off valve | Open → Shut',
-    expect.stringMatching(/^You \| AHU-1 wheel \| \d+ % → 0 %, in Hand$/),
-  ])
+  await expect
+    .poll(async () => (await activity()).slice(0, 4))
+    .toEqual([
+      'You | Outdoor temperature | −10.0 °C → −20.0 °C',
+      'You | Room unit 1 setpoint | 21.0 °C → 19.0 °C',
+      'You | Heating shut-off valve | Open → Shut',
+      expect.stringMatching(/^You \| AHU-1 wheel \| \d+ % → 0 %, in Hand$/),
+    ])
 })
 
 test('restarts the unit after frost protection has stopped it', async () => {
@@ -274,7 +314,7 @@ test('goes back with the reason when the building does not take a change', async
     }
   })()`)
   const setpoint = slider('Supply air setpoint')
-  await drag(setpoint, 22)
+  await dragOnce(setpoint, 22)
   await expect(message()).toHaveText('Nothing was changed: 99 °C is outside the range 10 to 40 °C.')
   await expect(setpoint).toHaveValue('19.5')
 })

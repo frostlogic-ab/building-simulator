@@ -304,10 +304,11 @@ impl<'a> Check<'a> {
                     let field = format!("{field}.measures.pressure-drop");
                     self.path(&field, part, path, Medium::Air);
                 }
-                Measures::RoomTemperature if !it.needs_room => {
+                Measures::RoomTemperature | Measures::RoomCo2 if !it.needs_room => {
                     self.report(format!("{field}.measures"), NEEDS_ROOM);
                 }
                 Measures::RoomTemperature
+                | Measures::RoomCo2
                 | Measures::OutdoorTemperature
                 | Measures::OutdoorHumidity
                 | Measures::WindSpeed

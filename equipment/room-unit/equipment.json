@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "Room unit",
-  "description": "Hangs on the wall of a room. It measures the temperature and holds the setpoint of the room, for others on the network to read. It moves the valves of the radiators in the room, if there are any.",
+  "description": "Hangs on the wall of a room. It measures the temperature and the CO₂, and holds the setpoint of the room, for others on the network to read. It moves the valves of the radiators in the room, if there are any.",
   "needs_room": true,
   "sizes": [],
   "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
@@ -21,6 +21,18 @@
         "offset": 0.1,
         "rounding": 0.1,
         "source": "Assumption: a sensor in a plastic box on the wall"
+      }
+    },
+    {
+      "id": "co2",
+      "measures": "room-co2",
+      "range": { "unit": "ppm", "min": 0, "max": 5000 },
+      "accuracy": {
+        "delay_s": 120,
+        "noise": 0,
+        "offset": 20,
+        "rounding": 10,
+        "source": "Assumption: an infrared sensor that shows the mean of many readings, so that its noise is less than the rounding"
       }
     }
   ],
@@ -62,7 +74,8 @@
         "id": "radiator-valve",
         "kind": { "number": { "unit": "%", "min": 0, "max": 100 } }
       }
-    }
+    },
+    { "sensor": { "id": "co2" } }
   ],
   "look": { "size": { "width_m": 0.08, "depth_m": 0.02, "height_m": 0.12 }, "shapes": [] }
 }

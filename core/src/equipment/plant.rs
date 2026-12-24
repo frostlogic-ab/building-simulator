@@ -12,9 +12,11 @@ use super::refrigeration::{ExchangerAtWork, Impossible, Refrigeration};
 use crate::model::connection::{End, Medium};
 use crate::model::equipment::Equipment;
 use crate::model::file::EQUIPMENT;
+use crate::model::occupancy::Occupancy;
 use crate::model::room as model;
 use crate::model::values::Value;
-use crate::model::{Building, Id, OUTDOOR, Problem};
+use crate::model::{Building, Id, Location, OUTDOOR, Problem};
+use crate::physics::air_content::{Content, GivenOff, RoomAir};
 use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::heat_source::SupplyCurve;
@@ -24,10 +26,12 @@ use crate::physics::network::{Branch, BranchId, Passing};
 use crate::physics::plate_exchanger::PlateExchanger;
 use crate::physics::radiator::Radiator;
 use crate::physics::refrigerant;
-use crate::physics::room::{Gains, Inputs, Outdoor, Room};
+use crate::physics::room::{Gains, Inputs, Outdoor, Passage, Room};
+use crate::physics::sun::Sunshine;
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
 use crate::physics::weather::Weather;
 use crate::points::{PointId, Points};
+use chrono::NaiveDateTime;
 
 /// The temperature of everything at first, in °C, where the building does not say
 /// another.
@@ -44,7 +48,11 @@ pub struct Plant {
     refrigeration: Refrigeration,
     /// The number of the outdoors in `air_heat`. `None` when no duct ends there.
     outdoors: Option<usize>,
+    /// Where the sun is seen from. Without it, there is no sun.
+    location: Option<Location>,
     rooms: Vec<RoomAtWork>,
+    /// The ways for heat from one room to the next.
+    passages: Vec<Passage>,
     wheels: Vec<WheelAtWork>,
     coils: Vec<CoilAtWork>,
     plate_exchangers: Vec<PlateExchangerAtWork>,
@@ -63,8 +71,36 @@ pub struct Plant {
 struct RoomAtWork {
     id: Id,
     room: Room,
+    /// The moisture and CO₂ in it.
+    content: RoomAir,
+    occupancy: Occupancy,
+    /// The point that says how many people work here.
+    people: PointId,
     /// Its number in the air. `None` when no duct ends there.
     air: Option<usize>,
+    /// In the last step.
+    people_there: f64,
+    heat_from_sun: f64,
+}
+
+/// What is true in a room now. The network sees only what sensors measure.
+#[derive(Clone, Copy, Debug)]
+pub struct RoomState<'a> {
+    pub id: &'a Id,
+    /// Of the air, in °C.
+    pub temperature: f64,
+    /// ppm
+    pub co2: f64,
+    /// Relative, in %.
+    pub humidity: f64,
+    /// How many people are there.
+    pub people: f64,
+    /// The heat that the sun sends in through the windows, in W.
+    pub heat_from_sun: f64,
+    /// The air that enters, in l/s. As much leaves.
+    pub air_flow: f64,
+    /// For its surfaces, and the heat through its walls.
+    pub room: &'a Room,
 }
 
 struct PlateExchangerAtWork {
@@ -112,6 +148,7 @@ enum Feels {
     WaterFlow(BranchId),
     PressureDrop(BranchId),
     RoomTemperature(usize),
+    RoomCo2(usize),
     HeaterPower(usize),
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
@@ -399,7 +436,8 @@ impl Plant {
             )
             | None => Passes::Nothing,
         };
-        let mut air_heat = AirHeat::new(&air, START_TEMPERATURE, is_space, passes);
+        let outdoor_air = Content::outdoors(weather.temperature, weather.humidity / 100.0);
+        let mut air_heat = AirHeat::new(&air, START_TEMPERATURE, outdoor_air, is_space, passes);
 
         let air_of = |id: &str| {
             air_heat.find(&End {
@@ -412,21 +450,31 @@ impl Plant {
             let air = air_of(room.id.as_str());
             let mut old = before.iter().flat_map(|it| &it.rooms);
             let old = old.find(|it| it.id == room.id);
+            let size = room.size;
+            let volume = size.width_m * size.depth_m * size.height_m;
             RoomAtWork {
                 id: room.id.clone(),
                 room: old.map_or_else(
                     || Room::new(building, room, start_temperature(room)),
                     |it| it.room.clone(),
                 ),
+                content: old.map_or_else(|| RoomAir::new(volume, outdoor_air), |it| it.content),
+                occupancy: Occupancy::of(room),
+                people: people_in(&room.id),
                 air,
+                people_there: old.map_or(0.0, |it| it.people_there),
+                heat_from_sun: old.map_or(0.0, |it| it.heat_from_sun),
             }
         });
         let rooms: Vec<_> = rooms.collect();
-        for RoomAtWork { room, air, .. } in &rooms {
-            if let Some(air) = air {
-                air_heat.set_temperature(*air, room.air_temperature());
+        for it in &rooms {
+            if let Some(air) = it.air {
+                air_heat.set_temperature(air, it.room.air_temperature());
+                air_heat.set_content(air, it.content.content());
             }
         }
+        let every_room: Vec<_> = rooms.iter().map(|it| &it.room).collect();
+        let passages = Passage::all(building, &every_room);
         if let Some(outdoors) = outdoors {
             air_heat.set_temperature(outdoors, weather.temperature);
         }
@@ -441,7 +489,9 @@ impl Plant {
             water,
             refrigeration,
             outdoors,
+            location: building.location().cloned(),
             rooms,
+            passages,
             wheels,
             coils,
             plate_exchangers,
@@ -529,6 +579,7 @@ impl Plant {
             Measures::RoomTemperature => {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
             }
+            Measures::RoomCo2 => Feels::RoomCo2(room_of(building, equipment).expect("checked")),
             Measures::OutdoorTemperature => Feels::OutdoorTemperature,
             Measures::OutdoorHumidity => Feels::OutdoorHumidity,
             Measures::WindSpeed => Feels::WindSpeed,
@@ -556,6 +607,7 @@ impl Plant {
             }
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
+            Feels::RoomCo2(room) => Some(self.rooms[*room].content.content().co2),
             Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),
             Feels::RefrigerantTemperature(place) => {
                 self.refrigeration.state(place).map(|it| it.temperature)
@@ -583,8 +635,9 @@ impl Plant {
     }
 
     /// Moves everything one step, from where the actuators are. Then it sets what
-    /// the sensors feel.
-    pub fn step(&mut self, weather: &Weather, points: &mut Points) {
+    /// the sensors feel. `time` is that on the clocks of the building, which people
+    /// follow. The date of `weather` can be another.
+    pub fn step(&mut self, time: NaiveDateTime, weather: &Weather, points: &mut Points) {
         self.weather = *weather;
         let outdoor = weather.temperature;
         self.follow_actuators(points);
@@ -598,7 +651,9 @@ impl Plant {
             coil.water_in = water.expect("the water knows every coil");
         }
         if let Some(outdoors) = self.outdoors {
+            let content = Content::outdoors(outdoor, weather.humidity / 100.0);
             self.air_heat.set_temperature(outdoors, outdoor);
+            self.air_heat.set_content(outdoors, content);
         }
         self.air_heat.step(
             &mut self.air,
@@ -629,25 +684,54 @@ impl Plant {
         self.refrigeration.pass_water(&mut self.water);
         self.water.end_step();
         self.refrigeration.step();
-        for (index, RoomAtWork { room, air, .. }) in self.rooms.iter_mut().enumerate() {
+        for passage in &self.passages {
+            let rooms = self.rooms.get_disjoint_mut(passage.rooms);
+            let rooms = rooms.expect("a room does not face itself");
+            passage.pass(rooms.map(|it| &mut it.room));
+        }
+        let location = self.location.as_ref();
+        let sunshine = location.map_or(Sunshine::NONE, |it| Sunshine::of(it, weather));
+        for (index, it) in self.rooms.iter_mut().enumerate() {
+            let RoomAtWork { room, air, .. } = it;
             let heaters = self.heaters.iter().filter(|it| it.room == index);
             let radiators = self.radiators.iter().filter(|it| it.room == index);
             let warm_water = self.warm_water.iter().filter(|(_, room)| *room == index);
             let from_water: f64 = warm_water.map(|(id, _)| self.water.heat_lost(id)).sum();
-            let supply = air.map(|it| self.air_heat.arrived(it));
+            let supply = air.map(|it| self.air_heat.arrived(it)).unwrap_or_default();
+            let people = match points.values(&it.people).and_then(|it| it.true_value) {
+                Some(Value::Number(people)) => people,
+                _ => unreachable!("every room has the point"),
+            };
+            let in_room = it.occupancy.at(time, people);
+            it.people_there = in_room.people;
+            it.heat_from_sun = room.heat_from_sun(&sunshine);
             room.step(&Inputs {
                 outdoor: Outdoor {
                     temperature: outdoor,
                 },
-                supply: supply.unwrap_or_default(),
+                supply,
                 gains: Gains {
+                    people: in_room.heat_from_people,
+                    lighting: in_room.lighting,
+                    equipment: in_room.equipment,
+                    sun: it.heat_from_sun,
                     heaters: heaters.map(|it| it.heater.power()).sum::<f64>() + from_water,
                     radiators: radiators.map(|it| it.radiator.heat_to_room()).sum(),
                     ..Gains::default()
                 },
             });
+            let given_off = GivenOff {
+                co2: in_room.co2,
+                water: in_room.moisture,
+            };
+            let content = air.map(|it| self.air_heat.content_arrived(it));
+            let content = content.unwrap_or_default();
+            let temperature = room.air_temperature();
+            it.content
+                .step(supply.flow, content, given_off, temperature);
             if let Some(air) = air {
-                self.air_heat.set_temperature(*air, room.air_temperature());
+                self.air_heat.set_temperature(*air, temperature);
+                self.air_heat.set_content(*air, it.content.content());
             }
         }
         self.feel_the_rooms();
@@ -699,6 +783,25 @@ impl Plant {
                 }
             }
         }
+    }
+
+    /// Every room, in the order of the building.
+    pub fn rooms(&self) -> impl Iterator<Item = RoomState<'_>> {
+        self.rooms.iter().map(|it| {
+            let content = it.content.content();
+            let temperature = it.room.air_temperature();
+            let air = it.air.map(|it| self.air_heat.arrived(it));
+            RoomState {
+                id: &it.id,
+                temperature,
+                co2: content.co2,
+                humidity: content.relative_humidity(temperature) * 100.0,
+                people: it.people_there,
+                heat_from_sun: it.heat_from_sun,
+                air_flow: air.unwrap_or_default().flow / LITRE_PER_SECOND,
+                room: &it.room,
+            }
+        })
     }
 
     /// The refrigerant circuits, with the state in every place.
@@ -755,6 +858,12 @@ impl Plant {
         }
         reports
     }
+}
+
+/// The point of a room that says how many people work there.
+pub fn people_in(room: &Id) -> PointId {
+    let point = Id::try_from("people".to_owned()).expect("a valid id");
+    PointId::new(room.clone(), point)
 }
 
 fn start_temperature(room: &model::Room) -> f64 {

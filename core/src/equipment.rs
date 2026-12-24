@@ -23,7 +23,8 @@ use std::sync::Arc;
 pub use controller::{Controllers, FunctionType, Program};
 pub use description::EquipmentType;
 pub use parts::PartType;
-pub use plant::{Plant, air_parts};
+pub(crate) use plant::people_in;
+pub use plant::{Plant, RoomState, air_parts};
 pub use refrigeration::RefrigerantName;
 
 use crate::model::file::{check_version, parse_and_validate, to_text};

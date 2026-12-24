@@ -183,10 +183,10 @@ fn set<const N: usize>(ids: [&str; N]) -> BTreeSet<String> {
 // The room unit.
 
 #[test]
-fn the_room_unit_offers_its_temperature_and_its_setpoint() {
+fn the_room_unit_offers_what_it_measures_and_its_setpoint() {
     let mut run = Run::new(&[]);
     let id = "room-unit-1";
-    let read = set(["radiator-valve", "room-temperature"]);
+    let read = set(["co2", "radiator-valve", "room-temperature"]);
     assert_eq!(run.offered(id, Access::Read), read);
     assert_eq!(run.offered(id, Access::ReadWrite), set(["setpoint"]));
 

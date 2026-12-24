@@ -6,8 +6,9 @@ const DAY = 86_400_000
 const HOUR = 3_600_000
 
 /**
- * Whether people are at work, with the lamps on. The core has no lamps or people yet, so this is
- * the use that the rooms are planned for: weekdays from 07 to 19 (Sveby, as in the building file).
+ * Whether people are at work, with the lamps on. This is the use
+ * that the rooms are planned for: weekdays from 07 to 19 (Sveby, as in the building file). It does
+ * not follow the hours and the people that the core has for a room yet.
  */
 export function isInUse(time: string): boolean {
   const moment = Date.parse(`${time}Z`)

@@ -18,6 +18,10 @@ pub struct Wall {
     /// From the last store to the outdoor air in m²·K/W. `None` if no heat
     /// passes there.
     pub to_outdoors: Option<f64>,
+    /// From the last store to the end of the part of the wall that belongs to this
+    /// room, in m²·K/W. The part of the next room begins there. `None` in a wall to the
+    /// outdoors, which belongs to one room.
+    pub to_next_part: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -35,16 +39,20 @@ impl Wall {
         Self {
             stores,
             to_outdoors: Some(rest + OUTDOOR_RESISTANCE),
+            to_next_part: None,
         }
     }
 
-    /// A wall with the same temperature on both sides.
+    /// The part of an inner wall that belongs to this room.
     ///
-    /// Heat enters it from both sides and never passes through, so somewhere
-    /// inside is a plane that no heat crosses. This room warms the wall up to
-    /// there, and the neighbour the rest. In a wall that is the same from both
-    /// sides, the plane is in the middle.
-    pub fn to_same_temperature(layers: &[Layer]) -> Self {
+    /// With the same temperature on both sides, heat enters the wall from both and
+    /// never passes through, so somewhere inside is a plane that no heat crosses.
+    /// This room warms the wall up to there, and the neighbour the rest. In a wall
+    /// that is the same from both sides, the plane is in the middle.
+    ///
+    /// The wall between two rooms of the building is shared at the same plane. Heat
+    /// crosses it when one of them is warmer: see [`super::Passage`].
+    pub fn to_next_room(layers: &[Layer]) -> Self {
         let slabs: Vec<_> = layers.iter().map(Slab::of).collect();
         // When the temperature changes slowly, the heat for each place in the
         // wall comes from both sides, and more from the nearer one: in inverse
@@ -63,10 +71,11 @@ impl Wall {
             own_capacity -= share * slab.capacity;
             (share > 0.0).then(|| slab.part(share))
         });
-        let (stores, _) = stores(own_slabs);
+        let (stores, rest) = stores(own_slabs);
         Self {
             stores,
             to_outdoors: None,
+            to_next_part: Some(rest),
         }
     }
 }
@@ -134,6 +143,12 @@ mod tests {
         wall.stores.iter().map(|it| it.capacity).sum()
     }
 
+    /// From the surface to the part of the next room.
+    fn resistance(wall: &Wall) -> f64 {
+        let stores: f64 = wall.stores.iter().map(|it| it.resistance).sum();
+        stores + wall.to_next_part.expect("an inner wall")
+    }
+
     fn assert_close(one: f64, two: f64) {
         assert!((one - two).abs() < 1e-9 * two, "{one} is not {two}");
     }
@@ -141,7 +156,7 @@ mod tests {
     #[test]
     fn a_wall_that_is_the_same_from_both_sides_is_shared_in_the_middle() {
         let board = layer(0.01, 0.2, 800.0);
-        let wall = Wall::to_same_temperature(&[board.clone(), layer(0.1, 0.04, 50.0), board]);
+        let wall = Wall::to_next_room(&[board.clone(), layer(0.1, 0.04, 50.0), board]);
         assert_eq!(wall.stores.len(), 2);
         assert_close(capacity(&wall), 8000.0 + 2500.0);
         // Half the board, and then the other half with a quarter of the insulation.
@@ -157,9 +172,12 @@ mod tests {
             layer(0.03, 0.04, 40.0),
             layer(0.2, 1.4, 2300.0),
         ];
-        let here = capacity(&Wall::to_same_temperature(&layers));
+        let whole: f64 = layers.iter().map(|it| Slab::of(it).resistance).sum();
+        let here = Wall::to_next_room(&layers);
         layers.reverse();
-        let there = capacity(&Wall::to_same_temperature(&layers));
+        let there = Wall::to_next_room(&layers);
+        assert_close(resistance(&here) + resistance(&there), whole);
+        let (here, there) = (capacity(&here), capacity(&there));
         assert_close(here + there, 10_000.0 + 1200.0 + 460_000.0);
         assert!(
             here < there,
