@@ -420,7 +420,7 @@
     {
       "status": {
         "id": "energy",
-        "kind": { "number": { "unit": "MWh", "min": 0, "max": 320 } }
+        "kind": { "number": { "unit": "MWh", "min": 0, "max": 3000 } }
       }
     },
     {
