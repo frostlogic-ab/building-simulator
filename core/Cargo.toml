@@ -31,6 +31,10 @@ tokio-tungstenite.workspace = true
 name = "air_network"
 harness = false
 
+[[bench]]
+name = "water_network"
+harness = false
+
 # The program that tests/link.rs runs.
 [[example]]
 name = "own-heater"

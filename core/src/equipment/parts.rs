@@ -1,10 +1,13 @@
 //! The parts that a body can be made of. This is the one list of them: each has
 //! its paths, its sizes and the physics that it becomes.
 
+use std::fmt;
+
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::description::Part;
+use crate::model::Id;
 use crate::model::connection::Medium;
 use crate::model::equipment::Equipment;
 use crate::model::values::{Value, ValueSpec};
@@ -15,8 +18,25 @@ use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::heat_source::HeatSource;
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::WATER_DENSITY;
-use crate::physics::valve::{ControlValve, FlowCoefficient, ShutOffValve};
+use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
+use crate::physics::water_network::{
+    self, Exchanger, ExpansionVessel, Part as WaterPart, Pump, PumpSize, Valve, ValveKind,
+    VesselSize,
+};
 use crate::physics::wheel::{Wheel, WheelSize};
+
+/// Which part of which piece of equipment. It reads `ahu-1/coil`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PartId {
+    pub equipment: Id,
+    pub part: Id,
+}
+
+impl fmt::Display for PartId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.equipment, self.part)
+    }
+}
 
 /// The physics behind a part.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
@@ -39,11 +59,25 @@ pub enum PartType {
     /// `air-pressure-drop` in Pa and `water-pressure-drop` in kPa at those flows;
     /// `water-volume` in l and `metal-mass` in kg.
     HeatingCoil,
+    /// Moves water. Path: `water`. Sizes: `water-flow` in l/s, and at that flow and
+    /// full speed `pressure` in kPa and `efficiency` in % from electricity to
+    /// pressure.
+    Pump,
     /// Sets a water flow. Path: `water`. Size: `kvs`, the flow in m³/h through the
     /// open valve at 1 bar.
     ControlValve,
-    /// Meant to be open or shut. Path: `water`. Size: `kvs`, as for `control-valve`.
+    /// Meant to be open or shut, such as a hand valve. Path: `water`. Size: `kvs`,
+    /// as for `control-valve`.
     ShutOffValve,
+    /// Set once by hand, so that each part of a network gets its share. Path:
+    /// `water`. Size: `kvs`, as for `control-valve`.
+    BalancingValve,
+    /// Gives the water of a circuit room to expand, and holds the pressure where it
+    /// is joined. Path: `water`, from there to a place inside the vessel, which no
+    /// other part meets. Sizes: `volume` in l, and above the air outside it
+    /// `pre-charge` in kPa of the gas before there is any water in it, and
+    /// `pressure` in kPa when all water has 20 °C.
+    ExpansionVessel,
     /// Heating water from outside the building. Path: `water`, from the return to
     /// the supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa
     /// between supply and return.
@@ -57,33 +91,17 @@ pub enum PartType {
 pub struct Built {
     /// What each path does to the flow of the air.
     pub air: Vec<(&'static str, AirPart)>,
+    /// What each path does to the flow of the water.
+    pub water: Vec<(&'static str, WaterPart)>,
     pub works: Works,
 }
 
-/// What a part does besides letting air through.
+/// What a part does that the networks of air and water do not know of.
 pub enum Works {
-    OnlyAir,
+    Nothing,
     Wheel(Wheel),
-    /// With how easily the water passes.
-    Coil(Coil, FlowCoefficient),
-    Valve(Valve),
-    HeatSource(HeatSource),
+    Coil(Coil),
     Heater(ElectricHeater),
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Valve {
-    Control(ControlValve),
-    ShutOff(ShutOffValve),
-}
-
-impl Valve {
-    pub fn at(&self, opening: f64) -> FlowCoefficient {
-        match self {
-            Self::Control(valve) => valve.at(opening),
-            Self::ShutOff(valve) => valve.at(opening),
-        }
-    }
 }
 
 impl PartType {
@@ -93,9 +111,12 @@ impl PartType {
             Self::Fan | Self::Damper | Self::Filter => &[("air", Medium::Air)],
             Self::HeatRecoveryWheel => &[("supply", Medium::Air), ("extract", Medium::Air)],
             Self::HeatingCoil => &[("air", Medium::Air), ("water", Medium::Water)],
-            Self::ControlValve | Self::ShutOffValve | Self::HeatSource => {
-                &[("water", Medium::Water)]
-            }
+            Self::Pump
+            | Self::ControlValve
+            | Self::ShutOffValve
+            | Self::BalancingValve
+            | Self::ExpansionVessel
+            | Self::HeatSource => &[("water", Medium::Water)],
             Self::ElectricHeater => &[],
         }
     }
@@ -129,9 +150,19 @@ impl PartType {
                 ValueSpec::number("water-volume", "l", 0.01, 10_000.0),
                 ValueSpec::number("metal-mass", "kg", 0.01, 100_000.0),
             ],
-            Self::ControlValve | Self::ShutOffValve => {
+            Self::Pump => vec![
+                ValueSpec::number("water-flow", "l/s", 0.001, 10_000.0),
+                ValueSpec::number("pressure", "kPa", 0.1, 5000.0),
+                ValueSpec::number("efficiency", "%", 1.0, 100.0),
+            ],
+            Self::ControlValve | Self::ShutOffValve | Self::BalancingValve => {
                 vec![ValueSpec::number("kvs", "m³/h", 0.01, 10_000.0)]
             }
+            Self::ExpansionVessel => vec![
+                ValueSpec::number("volume", "l", 0.1, 100_000.0),
+                ValueSpec::number("pre-charge", "kPa", 0.0, 2000.0),
+                ValueSpec::number("pressure", "kPa", 0.0, 2000.0),
+            ],
             Self::HeatSource => vec![
                 celsius("temperature"),
                 ValueSpec::number("pressure", "kPa", 0.1, 1000.0),
@@ -151,11 +182,18 @@ impl PartType {
             Self::Fan
             | Self::Damper
             | Self::HeatRecoveryWheel
+            | Self::Pump
             | Self::ControlValve
             | Self::ShutOffValve
+            | Self::BalancingValve
             | Self::ElectricHeater => true,
-            Self::Filter | Self::HeatingCoil | Self::HeatSource => false,
+            Self::Filter | Self::HeatingCoil | Self::ExpansionVessel | Self::HeatSource => false,
         }
+    }
+
+    /// Whether its paths end inside it, where no other part needs to go on.
+    pub fn is_dead_end(self) -> bool {
+        self == Self::ExpansionVessel
     }
 }
 
@@ -172,9 +210,15 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
     let air_flow = || size("air-flow") * LITRE_PER_SECOND;
     let only_air = |air| Built {
         air: vec![("air", air)],
-        works: Works::OnlyAir,
+        water: vec![],
+        works: Works::Nothing,
     };
-    let only_water = |works| Built { air: vec![], works };
+    let only_water = |water| Built {
+        air: vec![],
+        water: vec![("water", water)],
+        works: Works::Nothing,
+    };
+    let valve = |kind| only_water(WaterPart::Valve(Valve::new(kind)));
     Ok(match part.part_type {
         PartType::Fan => {
             let size = FanSize {
@@ -203,6 +247,7 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             let matrix = AirPart::Resistance(Resistance::new(air_flow(), size("pressure-drop")));
             Built {
                 air: vec![("supply", matrix.clone()), ("extract", matrix)],
+                water: vec![],
                 works: Works::Wheel(wheel),
             }
         }
@@ -218,25 +263,48 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             };
             let coil = Coil::new(coil_size, temperature).map_err(|error| error.to_string())?;
             let pressure_drop = size("water-pressure-drop") * 1000.0;
-            let water = FlowCoefficient::at(coil_size.water_flow(), pressure_drop);
+            let path = FlowCoefficient::at(coil_size.water_flow(), pressure_drop);
+            let tubes = Exchanger::new(path, coil_size.water_mass, temperature);
             let fins = Resistance::new(air_flow(), size("air-pressure-drop"));
             Built {
                 air: vec![("air", AirPart::Resistance(fins))],
-                works: Works::Coil(coil, water),
+                water: vec![("water", WaterPart::Exchanger(tubes))],
+                works: Works::Coil(coil),
             }
         }
-        PartType::ControlValve => only_water(Works::Valve(Valve::Control(ControlValve {
+        PartType::Pump => {
+            let size = PumpSize {
+                flow: size("water-flow") * water_network::LITRE_PER_SECOND,
+                pressure: size("pressure") * 1000.0,
+                efficiency: size("efficiency") / 100.0,
+            };
+            only_water(WaterPart::Pump(Pump::new(size, temperature)))
+        }
+        PartType::ControlValve => valve(ValveKind::Control(ControlValve {
             open: from_kvs(size("kvs")),
-        }))),
-        PartType::ShutOffValve => only_water(Works::Valve(Valve::ShutOff(ShutOffValve {
+        })),
+        PartType::ShutOffValve => valve(ValveKind::ShutOff(ShutOffValve {
             open: from_kvs(size("kvs")),
-        }))),
+        })),
+        PartType::BalancingValve => valve(ValveKind::Balancing(BalancingValve {
+            open: from_kvs(size("kvs")),
+        })),
+        PartType::ExpansionVessel => {
+            let size = VesselSize {
+                volume: size("volume") / 1000.0,
+                pre_charge: size("pre-charge") * 1000.0,
+                pressure: size("pressure") * 1000.0,
+            };
+            let vessel = ExpansionVessel::new(size).map_err(|error| error.to_string())?;
+            only_water(WaterPart::ExpansionVessel(vessel))
+        }
         PartType::HeatSource => {
             let source = HeatSource::new(size("temperature"), size("pressure") * 1000.0);
-            only_water(Works::HeatSource(source))
+            only_water(WaterPart::HeatSource(source))
         }
         PartType::ElectricHeater => Built {
             air: vec![],
+            water: vec![],
             works: Works::Heater(ElectricHeater::new(size("power") * 1000.0)),
         },
     })
