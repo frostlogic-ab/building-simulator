@@ -20,15 +20,20 @@ const WALLS: Record<string, Walls> = {
 const FIRST_WALLS = 'Open front'
 
 /**
- * Fills `host` with the 3D stage and the building in `store`, and adds a panel to look through the
- * walls and at one thing. What the user selects there or in the picture is in `view`. The building
+ * Fills `host` with the 3D stage and the building in `store`, and adds a panel to `side` to look
+ * through the walls and at one thing. What the user selects there or in the picture is in `view`. The building
  * keeps out of the padding of `host`, where the bars of the app are. The canvas says which renderer
  * draws in `data-renderer` as soon as the building can be seen. When 3D does not work on this
  * computer, a message says so.
  */
-export async function showStage(host: HTMLElement, store: Store, view: View): Promise<void> {
+export async function showStage(
+  host: HTMLElement,
+  store: Store,
+  view: View,
+  side: HTMLElement,
+): Promise<void> {
   try {
-    await fill(host, store, view)
+    await fill(host, store, view, side)
   } catch (error) {
     console.error('The 3D view could not start:', error)
     const problem = document.createElement('p')
@@ -39,7 +44,7 @@ export async function showStage(host: HTMLElement, store: Store, view: View): Pr
   }
 }
 
-async function fill(host: HTMLElement, store: Store, view: View): Promise<void> {
+async function fill(host: HTMLElement, store: Store, view: View, side: HTMLElement): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
   canvas.setAttribute('role', 'img')
@@ -95,19 +100,20 @@ async function fill(host: HTMLElement, store: Store, view: View): Promise<void> 
   })
   canvas.after(picker.element, labels.element, equipment.description)
   canvas.setAttribute('aria-describedby', equipment.description.id)
-  host.append(panel)
+  side.append(panel)
 
-  const keepRoomForPanel = () => {
-    const { paddingLeft, paddingTop, paddingBottom } = getComputedStyle(host)
+  const keepRoomForPanels = () => {
+    const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(host)
     stage.rig.setInsets({
       left: Number.parseFloat(paddingLeft),
-      right: panel.offsetWidth,
+      right: Number.parseFloat(paddingRight),
       top: Number.parseFloat(paddingTop),
       bottom: Number.parseFloat(paddingBottom),
     })
   }
-  keepRoomForPanel()
-  new ResizeObserver(keepRoomForPanel).observe(panel)
+  keepRoomForPanels()
+  // The panels are narrower in a narrow window.
+  new ResizeObserver(keepRoomForPanels).observe(host)
 
   let followed = view.selected
   view.subscribe(() => {
@@ -180,7 +186,7 @@ function frames(stage: Stage, count: number): Promise<void> {
 
 /** Lets the user look through the walls. */
 function createWalls(view: BuildingView): HTMLFieldSetElement {
-  const walls = html('fieldset', {}, html('legend', {}, 'Walls'))
+  const walls = html('fieldset', { class: 'walls' }, html('legend', {}, 'Walls'))
   for (const [name, looks] of Object.entries(WALLS)) {
     const choice = html('input', { type: 'radio', name: 'walls' })
     choice.checked = name === FIRST_WALLS

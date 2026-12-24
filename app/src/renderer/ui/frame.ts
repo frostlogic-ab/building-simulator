@@ -1,5 +1,6 @@
 import type { Store } from '../state/store'
 import { createBmsScreen } from './bms-screen'
+import { createDetails } from './details/panel'
 import { html } from './dom'
 import { createProblem } from './problem'
 import { createSystemsList } from './systems-list'
@@ -11,16 +12,17 @@ import type { View } from './view'
 const MESSAGE_TIME = 6000
 
 /**
- * The frame around the 3D view: a bar at the top, the systems on the left and time at the bottom.
- * The 3D view belongs in `stage`, which fills the window behind them. Its padding is the room that
- * they take.
+ * The frame around the 3D view: a bar at the top, the systems on the left, details on the right and
+ * time at the bottom. The 3D view belongs in `stage`, which fills the window behind them. Its padding
+ * is the room that they take. What it has to set goes in `side`, below the systems.
  */
 export function createFrame(
   store: Store,
   view: View,
   restart: () => void,
-): { elements: HTMLElement[]; stage: HTMLElement } {
+): { elements: HTMLElement[]; stage: HTMLElement; side: HTMLElement } {
   const stage = html('main', { id: 'view' })
+  const side = html('div', { id: 'left' })
   const message = html('div', { class: 'message', role: 'status' })
   let timer: ReturnType<typeof setTimeout> | undefined
   const say = (text: string) => {
@@ -37,10 +39,12 @@ export function createFrame(
     if (event.target instanceof Element && event.target.closest('button')) event.preventDefault()
   })
 
+  side.append(createSystemsList(store, view))
   const elements = [
     createTopBar(store, view),
-    createSystemsList(store, view),
+    side,
     stage,
+    createDetails(store, view),
     createBmsScreen(view),
     createTimeBar(store, (reason) => {
       say(`The speed was not changed: ${reason}.`)
@@ -48,5 +52,5 @@ export function createFrame(
     createProblem(store, restart),
     message,
   ]
-  return { elements, stage }
+  return { elements, stage, side }
 }

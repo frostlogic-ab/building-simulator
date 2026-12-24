@@ -145,23 +145,23 @@ export function createTrend(history: History, label: string, startOfDay: () => n
   return { element, draw }
 }
 
-/** Two or three round numbers between the two. */
-function roundNumbers(from: number, to: number): number[] {
-  const step = [1, 2, 5, 10, 20, 50].find((it) => (to - from) / it <= 3.5) ?? 100
+/** Round numbers between the two, about `most` at the most. */
+export function roundNumbers(from: number, to: number, most = 3.5): number[] {
+  const step = [1, 2, 5, 10, 20, 50].find((it) => (to - from) / it <= most) ?? 100
   const numbers: number[] = []
   for (let it = Math.ceil(from / step) * step; it <= to; it += step) numbers.push(it)
   return numbers
 }
 
 /** Every full hour that can be divided by `every`, in the 24 hours from `start` in seconds. */
-function hours(start: number, every: number): number[] {
+export function hours(start: number, every: number): number[] {
   const times: number[] = []
   const step = every * HOUR
   for (let it = Math.ceil(start / step) * step; it <= start + SPAN; it += step) times.push(it)
   return times
 }
 
-function timeOfDay(seconds: number): string {
+export function timeOfDay(seconds: number): string {
   const minutes = Math.floor((((seconds % SPAN) + SPAN) % SPAN) / 60)
   const two = (value: number) => String(value).padStart(2, '0')
   return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`

@@ -49,7 +49,7 @@ const PROBLEMS = `(() => {
     if (it.scrollWidth > it.clientWidth + 1 || isHigher) problems.push(nameOf(it) + ' is cut off')
   }
   for (const selector of [
-    'header, nav, footer, #stage-panel',
+    'header, nav, footer, #stage-panel, #right',
     'header h1, .building-name, header button',
     'nav button, .legend',
     '.clock, footer button, .pace, .trend',
@@ -113,7 +113,7 @@ test('has every control within reach of the Tab key, with a name', async () => {
   await page.getByRole('button', { name: 'Everything' }).focus()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
-  const names = await namesFromHere(21)
+  const names = await namesFromHere(22)
   expect(names).toEqual([
     'Building',
     'BMS',
@@ -123,7 +123,6 @@ test('has every control within reach of the Tab key, with a name', async () => {
     'Network',
     'Room temperatures',
     'Building only',
-    'The building in 3D. Drag to look around, and scroll to move closer or away.',
     'Open front',
     'Whole building',
     'Open office',
@@ -131,6 +130,8 @@ test('has every control within reach of the Tab key, with a name', async () => {
     'Room unit',
     'Heating water',
     'Heating shut-off valve',
+    'The building in 3D. Drag to look around, and scroll to move closer or away.',
+    'Details of the building',
     'Pause',
     '1×',
     '60×',

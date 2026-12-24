@@ -1,0 +1,386 @@
+import { describe, expect, it } from 'vitest'
+import { firstMoment, type Building, type StateMessage } from '../../src/renderer/state/building'
+import { buildingInWords, lastChanges, roomInWords } from '../../src/renderer/ui/details/building'
+import { equipmentInWords, headline } from '../../src/renderer/ui/details/equipment'
+import { howItWorks } from '../../src/renderer/ui/details/how'
+import { statusOf } from '../../src/renderer/ui/details/status'
+import { roomTrend, trendOf, Trends } from '../../src/renderer/ui/details/trends'
+import type { ActivityEntry, Model, PointValues } from '../../src/shared/api'
+import { fogMachine } from '../fixtures/fog-machine'
+import { readRecording } from '../fixtures/recording'
+
+const messages = readRecording().flatMap(({ received }) => (received ? [received] : []))
+const model = messages.find((it) => it.type === 'model')
+const first = messages.find((it) => it.type === 'state')
+if (!model || !first) throw new Error('The recording has no building')
+
+/** The recorded building at its start, with other values, activity and model. */
+function building(
+  points: Record<string, PointValues> = {},
+  activity: ActivityEntry[] = [],
+  changes: Partial<Model> = {},
+): Building {
+  return firstMoment(
+    { ...model, ...changes } as Model,
+    { ...first, points: { ...first?.points, ...points }, activity } as StateMessage,
+  )
+}
+
+/** The recorded building with a type of equipment that the app has never heard of. */
+const withFogMachine = (points: Record<string, PointValues> = {}) =>
+  building({ ...fogMachine.values, ...points }, [], {
+    equipment: [...model.equipment, fogMachine.equipment],
+    points: [...model.points, ...fogMachine.points],
+  })
+
+const off = (who: string, time = '2026-01-12T19:00:00'): ActivityEntry => ({
+  time,
+  who,
+  point: 'ahu-1/auto',
+  change: 'write',
+  old: true,
+  new: false,
+})
+const on = (who: string): ActivityEntry => ({ ...off(who), old: false, new: true }) as ActivityEntry
+
+const OFF = { 'ahu-1/auto': { commanded: false } }
+const RUNNING = { 'ahu-1/running': { measured: true } }
+
+describe('the status', () => {
+  const status = (points: Record<string, PointValues>, activity: ActivityEntry[] = []) =>
+    statusOf(building(points, activity), 'ahu-1')
+
+  it('is running', () => {
+    expect(status(RUNNING)).toEqual({ light: 'good', text: 'Running' })
+  })
+
+  it('says when a hand decides about a part of it', () => {
+    const fan = { commanded: 30, true_value: 30, measured: 30, decider: 'hand' as const }
+    expect(status({ ...RUNNING, 'ahu-1/supply-fan': fan }).text).toBe('Running, by hand')
+  })
+
+  it('is not running while it has yet to start', () => {
+    expect(status({})).toEqual({ light: 'idle', text: 'Not running' })
+  })
+
+  it('is off when anyone but the BMS wrote that last', () => {
+    for (const who of ['You', '127.0.0.1:50123']) {
+      expect(status(OFF, [off('BMS'), on('BMS'), off(who)])).toEqual({ light: 'warn', text: 'Off' })
+    }
+    expect(status(OFF).text).toBe('Off')
+  })
+
+  it('is off by schedule when the BMS wrote that last', () => {
+    expect(status(OFF, [off('You'), on('You'), off('BMS')])).toEqual({
+      light: 'idle',
+      text: 'Off by schedule',
+    })
+  })
+
+  it('does not count what was written to something else', () => {
+    const other = { ...off('You'), point: 'ahu-1/alarm-acknowledge' } as ActivityEntry
+    expect(status(OFF, [off('BMS'), other]).text).toBe('Off by schedule')
+  })
+
+  it('is running again as soon as it is on, whoever stopped it', () => {
+    expect(status(RUNNING, [off('BMS'), on('BMS')]).text).toBe('Running')
+  })
+
+  it('is frost protection, whatever else is asked for', () => {
+    const frost = { 'ahu-1/frost-alarm': { measured: true } }
+    const expected = { light: 'bad', text: 'Frost protection' }
+    expect(status({ ...RUNNING, ...frost })).toEqual(expected)
+    expect(status({ ...OFF, ...frost }, [off('BMS')])).toEqual(expected)
+  })
+
+  it('is open or shut for a hand valve', () => {
+    expect(statusOf(building(), 'shut-off-valve-1').text).toBe('Open')
+    const shut = building({ 'shut-off-valve-1/open': { true_value: false } })
+    expect(statusOf(shut, 'shut-off-valve-1')).toEqual({ light: 'warn', text: 'Shut' })
+  })
+})
+
+describe('a piece of equipment', () => {
+  it('has the commanded, true and measured value of each point', () => {
+    const words = equipmentInWords(
+      building({
+        'ahu-1/heating-valve': { commanded: 40, true_value: 31.4, measured: 31, decider: 'auto' },
+        'ahu-1/supply-air': { true_value: 21.04, measured: 21.2 },
+        'ahu-1/outdoor-air': { true_value: -10.02, measured: -9.9 },
+      }),
+      'ahu-1',
+    )
+    expect(words).toMatchObject({ code: 'AHU-1', name: 'Air handling unit', place: 'Plant space' })
+    const row = (name: string) => words?.rows.find((it) => it.name === name)
+    expect(row('Heating valve')).toMatchObject({
+      commanded: '40 %',
+      true: '31 %',
+      measured: '31 %',
+    })
+    // What is asked of the supply air is in its setpoint.
+    expect(row('Supply air')).toMatchObject({
+      commanded: '24.0 °C',
+      true: '21.0 °C',
+      measured: '21.2 °C',
+    })
+    expect(row('Outdoor air')).toMatchObject({
+      commanded: '–',
+      true: '−10.0 °C',
+      measured: '−9.9 °C',
+    })
+    expect(row('Fan speed setpoint')).toMatchObject({
+      commanded: '100 %',
+      true: '–',
+      measured: '–',
+    })
+  })
+
+  it('shows every point once', () => {
+    for (const { id } of model.equipment) {
+      const words = equipmentInWords(building(), id)
+      const shown = [...(words?.rows ?? []), ...(words?.facts ?? [])].map((it) => it.id)
+      const points = model.points.map((it) => it.id).filter((it) => it.startsWith(`${id}/`))
+      // The setpoint of the supply air, or of the room, is in the row of its sensor.
+      const inOther = points.filter((it) => !shown.includes(it))
+      expect(inOther).toEqual(
+        { 'ahu-1': ['ahu-1/supply-air-setpoint'], 'room-unit-1': ['room-unit-1/setpoint'] }[id] ??
+          [],
+      )
+      expect(new Set(shown).size).toBe(shown.length)
+    }
+  })
+
+  it('says who decides about an actuator, unless that is its controller', () => {
+    const valve = { commanded: 80, true_value: 0, measured: 0 }
+    const decider = (it: PointValues['decider']) =>
+      equipmentInWords(
+        building({ 'ahu-1/heating-valve': { ...valve, ...(it && { decider: it }) } }),
+        'ahu-1',
+      )?.rows.find(({ name }) => name === 'Heating valve')?.decider
+    expect(decider('auto')).toBe('')
+    expect(decider('hand')).toBe('By hand')
+    expect(decider('protection')).toBe('Protection')
+  })
+
+  it('has its switches and alarms in words', () => {
+    const facts = equipmentInWords(building(RUNNING), 'ahu-1')?.facts
+    expect(facts).toContainEqual({ id: 'ahu-1/running', name: 'Running', value: 'Yes' })
+    expect(facts).toContainEqual({ id: 'ahu-1/frost-alarm', name: 'Frost alarm', value: 'No' })
+    expect(facts).toContainEqual({ id: 'ahu-1/auto', name: 'Auto', value: 'On' })
+  })
+
+  it('is nothing when it is not in the building', () => {
+    expect(equipmentInWords(building(), 'ahu-2')).toBeUndefined()
+  })
+})
+
+describe('equipment of a type that the app does not know', () => {
+  it('has all its values, built from its points', () => {
+    expect(equipmentInWords(withFogMachine(), 'fog-1')).toEqual({
+      code: 'FOG-1',
+      name: 'Fog machine',
+      place: 'Open office',
+      status: { light: 'good', text: 'Running' },
+      rows: [
+        {
+          id: 'fog-1/fog-density',
+          name: 'Fog density',
+          commanded: '60 g/m³',
+          true: '42 g/m³',
+          measured: '44 g/m³',
+          decider: '',
+        },
+        {
+          id: 'fog-1/nozzle',
+          name: 'Nozzle',
+          commanded: '75 %',
+          true: '50 %',
+          measured: '49 %',
+          decider: '',
+        },
+        {
+          id: 'fog-1/tank-level',
+          name: 'Tank level',
+          commanded: '–',
+          true: '3.21 l',
+          measured: '3.20 l',
+          decider: '',
+        },
+      ],
+      facts: [
+        { id: 'fog-1/on', name: 'On', value: 'On' },
+        { id: 'fog-1/tank-empty-alarm', name: 'Tank empty alarm', value: 'No' },
+      ],
+    })
+  })
+
+  it('has a status', () => {
+    const now = withFogMachine({ 'fog-1/on': { commanded: false } })
+    expect(statusOf(now, 'fog-1').text).toBe('Off')
+  })
+
+  it('has a chart of what it holds at its setpoint', () => {
+    expect(trendOf(withFogMachine(), 'fog-1')).toEqual({
+      title: 'Fog density',
+      unit: 'g/m³',
+      decimals: 0,
+      lines: [
+        { name: 'True', point: 'fog-1/fog-density', version: 'true_value' },
+        { name: 'Commanded', point: 'fog-1/fog-density-setpoint', version: 'commanded' },
+      ],
+    })
+  })
+
+  it('has something to tell about each point', () => {
+    const steps = howItWorks(withFogMachine(), 'fog-1')
+    expect(steps.map(({ title }) => title)).toEqual(
+      fogMachine.points.map(({ id }) => expect.stringMatching(new RegExp(id.slice(6, 9), 'i'))),
+    )
+    expect(steps.every(({ text }) => text !== '')).toBe(true)
+    expect(steps.find(({ id }) => id === 'nozzle')?.live).toEqual([
+      { id: 'fog-1/nozzle', name: 'Commanded', value: '75 %' },
+      { id: 'fog-1/nozzle', name: 'True', value: '50 %' },
+      { id: 'fog-1/nozzle', name: 'Measured', value: '49 %' },
+    ])
+  })
+
+  it('is in the list of its room', () => {
+    expect(roomInWords(withFogMachine(), 'room-1')?.equipment).toContainEqual({
+      id: 'fog-1',
+      name: 'Fog machine',
+      code: 'FOG-1',
+      value: '44 g/m³',
+    })
+  })
+})
+
+describe('how it works', () => {
+  it('has a text and the live numbers for each part of the unit', () => {
+    const now = building({
+      'ahu-1/heating-valve': { commanded: 40, true_value: 31, measured: 30 },
+      'ahu-1/after-wheel': { true_value: 14.2, measured: 14 },
+      'ahu-1/wheel': { commanded: 100, true_value: 100, measured: 100 },
+    })
+    const steps = howItWorks(now, 'ahu-1')
+    expect(steps.map(({ title }) => title)).toEqual([
+      'Outdoor damper',
+      'Supply filter',
+      'Wheel',
+      'Supply fan',
+      'Coil',
+      'Heating valve',
+      'Extract filter',
+      'Extract fan',
+      'Exhaust damper',
+      'Frost protection',
+    ])
+    expect(steps.every(({ text }) => text !== '')).toBe(true)
+    const live = (id: string) =>
+      steps.find((it) => it.id === id)?.live.map(({ name, value }) => `${name} ${value}`)
+    expect(live('heating-valve')).toEqual(['Open 31 %'])
+    expect(live('wheel')).toEqual(['Speed 100 %', 'After wheel 14.2 °C'])
+    expect(live('coil')).toEqual(['Coil return water 20.0 °C', 'Supply air 21.0 °C'])
+  })
+
+  it('shows each sensor of the unit once', () => {
+    const shown = howItWorks(building(), 'ahu-1').flatMap(({ live }) => live.map(({ id }) => id))
+    for (const { id, kind } of model.points) {
+      if (kind !== 'sensor' || !id.startsWith('ahu-1/')) continue
+      expect(shown.filter((it) => it === id)).toHaveLength(1)
+    }
+  })
+})
+
+describe('the charts', () => {
+  const at = (seconds: number, celsius: number): Building => ({
+    ...building({ 'ahu-1/supply-air': { true_value: celsius, measured: 0 } }),
+    seconds,
+  })
+
+  it('know the past of equipment that was not opened yet', () => {
+    const trends = new Trends()
+    for (let hour = 0; hour <= 30; hour += 1) trends.add(at(hour * 3600, hour))
+    const [line, setpoint] = trendOf(at(0, 0), 'ahu-1')?.lines ?? []
+    if (!line || !setpoint) throw new Error('The unit has no chart')
+    const { samples } = trends.historyOf(line)
+    expect(samples[0]).toEqual({ seconds: 6 * 3600, value: 6 })
+    expect(samples.at(-1)).toEqual({ seconds: 30 * 3600, value: 30 })
+    expect(trends.historyOf(setpoint).samples.at(-1)?.value).toBe(24)
+  })
+
+  it('say when there is something new to draw', () => {
+    const trends = new Trends()
+    expect(trends.add(at(0, 20))).toBe(true)
+    expect(trends.add(at(1, 20))).toBe(false)
+    expect(trends.add(at(120, 20))).toBe(true)
+  })
+
+  it('show the temperature of a room with its setpoint', () => {
+    expect(roomTrend(building(), 'room-1')).toMatchObject({
+      title: 'Temperature',
+      lines: [{ point: 'room-unit-1/room-temperature' }, { point: 'room-unit-1/setpoint' }],
+    })
+  })
+
+  it('are left out for what has no numbers', () => {
+    expect(trendOf(building(), 'shut-off-valve-1')).toBeUndefined()
+    expect(trendOf(building(), 'heat-source-1')).toBeUndefined()
+  })
+})
+
+describe('a room and the whole building', () => {
+  it('have their temperatures', () => {
+    const now = building({ 'room-unit-1/room-temperature': { true_value: 20.96, measured: 21.2 } })
+    expect(roomInWords(now, 'room-1')).toMatchObject({
+      name: 'Open office',
+      area: '100 m²',
+      temperature: '21.0 °C',
+      values: expect.arrayContaining([
+        { name: 'Measured', value: '21.2 °C' },
+        { name: 'Setpoint', value: '21.0 °C' },
+      ]),
+      equipment: [{ id: 'room-unit-1', name: 'Room unit', value: '21.2 °C' }],
+    })
+    expect(buildingInWords(now)).toMatchObject({ rooms: '21.0 °C', outdoors: '−10.0 °C' })
+  })
+
+  it('has a value for a list', () => {
+    expect(headline(building(), 'shut-off-valve-1')).toBe('Open')
+    expect(headline(building(), 'heat-source-1')).toBe('')
+  })
+})
+
+describe('the activity list', () => {
+  const time = '2026-01-12T07:30:12'
+
+  it('has the newest change first, with who made it', () => {
+    const entries: ActivityEntry[] = [
+      off('BMS', time),
+      { time, who: 'You', point: 'ahu-1/heating-valve', change: 'hand', old: 22.19, new: 80 },
+    ]
+    expect(lastChanges(building({}, entries), 7)).toEqual([
+      { time: '07:30', who: 'You', what: 'AHU-1 heating valve', change: '22 % → 80 %, in Hand' },
+      { time: '07:30', who: 'BMS', what: 'AHU-1 auto', change: 'On → Off' },
+    ])
+    expect(lastChanges(building({}, entries), 1)).toHaveLength(1)
+  })
+
+  it('has changes of the building too', () => {
+    const entries: ActivityEntry[] = [
+      {
+        time,
+        who: 'You',
+        change: 'size',
+        equipment: 'ahu-1',
+        size: 'air-flow',
+        old: 150,
+        new: 200,
+      },
+      { time, who: 'You', change: 'added', equipment: 'heater-1', undo: true },
+    ]
+    expect(lastChanges(building({}, entries), 7)).toEqual([
+      { time: '07:30', who: 'You', what: 'Heater 1', change: 'Added, undo' },
+      { time: '07:30', who: 'You', what: 'AHU-1 air flow', change: '150 l/s → 200 l/s' },
+    ])
+  })
+})

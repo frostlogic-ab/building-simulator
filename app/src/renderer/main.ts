@@ -10,11 +10,11 @@ if (!root) throw new Error('index.html has no #app element')
 
 const store = new Store()
 const view = new View()
-const { elements, stage } = createFrame(store, view, () => {
+const { elements, stage, side } = createFrame(store, view, () => {
   void connect(store, window.buildingSimulator.restartCore)
 })
 root.replaceChildren(...elements)
 
 void connect(store, window.buildingSimulator.startCore)
 
-void showStage(stage, store, view)
+void showStage(stage, store, view, side)

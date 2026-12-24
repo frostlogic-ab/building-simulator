@@ -29,10 +29,14 @@
   --muted: #9fb0bf;
   --accent: #ffc37a;
   --on-accent: #2a1c0a;
+  --good: #3fd17f;
   --warning: #fbb315;
+  --bad: #ff6f66;
+  --idle: #8293a3;
   --radius: 7px;
   --top-height: 48px;
   --left-width: 212px;
+  --right-width: 336px;
   --bottom-height: 80px;
   color-scheme: dark;
 }
@@ -158,8 +162,8 @@ abbr {
 #view {
   position: fixed;
   inset: 0;
-  /* The room that the bars take. The camera keeps the building out of it. */
-  padding: var(--top-height) 0 var(--bottom-height) var(--left-width);
+  /* The room that the bars and panels take. The camera keeps the building out of it. */
+  padding: var(--top-height) var(--right-width) var(--bottom-height) var(--left-width);
 }
 
 /* Top */
@@ -241,11 +245,19 @@ abbr {
   bottom: var(--bottom-height);
   left: 0;
   z-index: 3;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   width: var(--left-width);
-  padding: 8px;
   border-right: 1px solid var(--line);
   background: var(--panel);
+}
+
+#left nav {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  scrollbar-width: thin;
 }
 
 .systems button {
@@ -543,9 +555,10 @@ abbr {
   letter-spacing: -0.01em;
 }
 
-/* What the BMS screen covers must not get the focus. That is the panel of the 3D view, and all of
-   the view in a narrow window. */
-#view:has(~ #bms:not([hidden])) #stage-panel {
+/* What the BMS screen covers must not get the focus. That is the panel on the right, and all of the
+   view in a narrow window. The panel of the 3D view is of no use then. */
+#right:has(~ #bms:not([hidden])),
+#left:has(~ #bms:not([hidden])) #stage-panel {
   visibility: hidden;
 }
 
@@ -605,6 +618,12 @@ abbr {
 
   #view:has(~ #bms:not([hidden])) {
     visibility: hidden;
+  }
+}
+
+@media (max-width: 1000px) {
+  :root {
+    --right-width: 288px;
   }
 }
 

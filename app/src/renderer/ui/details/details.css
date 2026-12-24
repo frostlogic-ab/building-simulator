@@ -1,0 +1,365 @@
+/* The panel on the right */
+
+#right {
+  position: fixed;
+  top: var(--top-height);
+  right: 0;
+  bottom: var(--bottom-height);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: var(--right-width);
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
+#right .head {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 10px 0 16px;
+}
+
+#right .head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+#right .code {
+  margin-bottom: 1px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+#right h2 {
+  font-size: 19px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+#right .close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+#right .close:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text);
+}
+
+#right .content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#right .status {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 16px 0;
+  font-size: 12.5px;
+}
+
+#right .status i {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--idle);
+}
+
+#right .status .good {
+  background: var(--good);
+}
+
+#right .status .warn {
+  border-radius: 2px;
+  background: var(--warning);
+}
+
+#right .status .bad {
+  border-radius: 1px;
+  background: var(--bad);
+  rotate: 45deg;
+}
+
+#right .tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 10px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#right .tabs button {
+  padding: 6px 8px 8px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#right .tabs button:hover {
+  color: var(--text);
+}
+
+#right .tabs button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+#right .body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 12px 16px 16px;
+  scrollbar-color: #3a4a5b transparent;
+  scrollbar-width: thin;
+}
+
+#right .body:focus-visible {
+  outline-offset: -2px;
+}
+
+#right .body > * {
+  flex: none;
+}
+
+#right h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#right small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* A few large values */
+
+#right .big {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+
+#right .big dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+#right .big dd {
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+/* Commanded, true and measured */
+
+#right table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+#right th {
+  font-weight: 500;
+  text-align: left;
+}
+
+#right thead th,
+#right thead td {
+  padding: 0 0 5px;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#right tbody th,
+#right td {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+#right th small {
+  display: block;
+  color: var(--accent);
+  line-height: 1.2;
+}
+
+#right tbody th {
+  overflow-wrap: anywhere;
+}
+
+#right thead th,
+#right tbody td {
+  padding-left: 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#right tbody td {
+  font-weight: 600;
+}
+
+/* Names with one value */
+
+#right .values > div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#right .values > div:last-child {
+  border: 0;
+}
+
+#right .values dt {
+  color: var(--muted);
+}
+
+#right .values dd {
+  font-weight: 600;
+  text-align: right;
+}
+
+/* The chart */
+
+#right .trend-box > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#right .keys {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+}
+
+#right .keys span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+/* What to go to */
+
+#right .list {
+  display: grid;
+  gap: 3px;
+}
+
+#right h3 + .list {
+  margin-top: 6px;
+}
+
+#right .list button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+#right .list button:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+#right .list small {
+  grid-row: 2;
+  line-height: 14px;
+}
+
+#right .list b {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  font-weight: 600;
+}
+
+/* How it works */
+
+#right .how {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+#right .how li {
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+#right .how h3 {
+  font-size: 14px;
+}
+
+#right .how p {
+  margin-top: 2px;
+  color: #c3cfd9;
+  line-height: 1.45;
+}
+
+#right .how .values {
+  margin-top: 4px;
+}
+
+#right .how .values > div {
+  padding: 2px 0;
+  border: 0;
+}
+
+/* Activity */
+
+#right .activity {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+#right .activity ol {
+  margin-top: 5px;
+  padding: 0;
+  list-style: none;
+}
+
+#right .activity li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 5px 0;
+  font-size: 12.5px;
+}
+
+#right .activity b {
+  font-weight: 500;
+}
+
+#right .activity small {
+  display: block;
+}
+
+#right .activity .who {
+  max-width: 96px;
+  color: var(--muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}

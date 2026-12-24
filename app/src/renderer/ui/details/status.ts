@@ -1,0 +1,55 @@
+import type { ActivityEntry, PointId } from '../../../shared/api'
+import type { Building } from '../../state/building'
+import { type Point, pointsOf } from './points'
+
+/** One word on how the equipment is, with the colour of its mark. */
+export interface Status {
+  readonly light: 'good' | 'warn' | 'bad' | 'idle'
+  readonly text: string
+}
+
+/** The switches that turn a whole piece of equipment on and off, by the name of the point. */
+const SWITCHES = ['auto', 'on']
+
+/** How a piece of equipment is, from its points and from who switched it off. */
+export function statusOf(building: Building, equipment: string): Status {
+  const points = pointsOf(building, equipment)
+  const isOn = (name: string): boolean | undefined => {
+    const point = points.find((it) => it.name === name && !it.range)
+    const value = point && (point.values.measured ?? point.values.true_value)
+    return typeof value === 'boolean' ? value : undefined
+  }
+  const decidedBy = (decider: string) => points.some(({ values }) => values.decider === decider)
+
+  // Its own protection wins over everything else, also over a switch.
+  if (isOn('frost-alarm')) return { light: 'bad', text: 'Frost protection' }
+  if (decidedBy('protection')) return { light: 'bad', text: 'Held by its protection' }
+
+  const onOff = points.find(isSwitch)
+  if (onOff?.values.commanded === false) {
+    return isOffBySchedule(building.activity, onOff.id)
+      ? { light: 'idle', text: 'Off by schedule' }
+      : { light: 'warn', text: 'Off' }
+  }
+  const running = isOn('running') ?? (onOff ? true : undefined)
+  if (running !== undefined) {
+    if (!running) return { light: 'idle', text: 'Not running' }
+    return { light: 'good', text: decidedBy('hand') ? 'Running, by hand' : 'Running' }
+  }
+  const open = isOn('open')
+  if (open !== undefined) {
+    return open ? { light: 'good', text: 'Open' } : { light: 'warn', text: 'Shut' }
+  }
+  return { light: 'good', text: decidedBy('hand') ? 'In operation, by hand' : 'In operation' }
+}
+
+export const isSwitch = ({ kind, name, range }: Point): boolean =>
+  kind === 'setpoint' && !range && SWITCHES.includes(name)
+
+/** Whether the BMS was the last one to write Off. Anyone else does it on purpose. */
+function isOffBySchedule(activity: readonly ActivityEntry[], point: PointId): boolean {
+  const last = activity.findLast(
+    (it) => it.change === 'write' && it.point === point && it.new === false,
+  )
+  return last?.who === 'BMS'
+}
