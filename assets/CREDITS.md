@@ -8,6 +8,7 @@ Everything in this folder may be used in the program and in marketing videos. `n
 
 | What | Used for | Licence | Source |
 |---|---|---|---|
+| Familjen Grotesk: `fonts/familjen-grotesk-latin-wght-normal.woff2`, `fonts/familjen-grotesk-latin-ext-wght-normal.woff2`, `fonts/OFL.txt` | Typeface of the app | OFL 1.1 | https://github.com/Familjen-Sthlm/Familjen-Grotesk |
 | Laminate Floor 02: `textures/oak-colour.jpg`, `textures/oak-normal.jpg` | Wood floors | CC0 1.0 | https://polyhaven.com/a/laminate_floor_02 |
 | Brushed Concrete: `textures/concrete-colour.jpg`, `textures/concrete-normal.jpg` | Concrete and smooth concrete floors | CC0 1.0 | https://polyhaven.com/a/brushed_concrete |
 | Yellow Brick: `textures/brick-colour.jpg`, `textures/brick-normal.jpg` | Brick walls | CC0 1.0 | https://polyhaven.com/a/yellow_brick |

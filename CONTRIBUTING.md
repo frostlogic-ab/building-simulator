@@ -17,7 +17,7 @@ Folders that do not exist yet are added when they are first needed.
 | `equipment/` | One folder for each built-in type of equipment, and the JSON Schema of its file in `equipment/schema/` |
 | `examples/` | Example equipment software in Python and C |
 | `validation/` | Reference curves and published deviations |
-| `assets/` | Materials, with source and licence for each |
+| `assets/` | Materials and fonts, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
 
 ## Check a change
@@ -85,6 +85,7 @@ Run these from the root of the repository.
 | Test | `cargo test --workspace` |
 | Measure how long the air network takes in each step | `cargo bench -p bsim-core --bench air_network` |
 | Measure how long a water network of 200 branches takes in each step | `cargo bench -p bsim-core --bench water_network` |
+| Measure the same for an electrical network with 200 loads | `cargo bench -p bsim-core --bench electric_network` |
 | Run a building for 30 simulated days without a window | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 30 --out run.csv` |
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
@@ -132,6 +133,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
+- **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Equipment
 
@@ -241,6 +243,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/` | The page: 3D view and panels |
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
+| `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `trial/` | The 3D trial, built apart from the app |
 | `tests/unit/` | Unit tests (Vitest) |
 | `e2e/` | Tests that start the built app (Playwright) |
@@ -256,6 +259,16 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+
+### The frame
+
+`createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
+
+- **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
+- **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
+- **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
+- **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
+- **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
 
 ### How to put something on the 3D stage
 
