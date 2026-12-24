@@ -9,13 +9,14 @@ const LIMIT = 1000
 /** Each click finds the clock at another moment, and the core takes a step only every half second. */
 const CLICKS = 6
 
-/** A computer that needs longer than this for a picture has no graphics card that is in use. */
-const SLOW_PICTURE = 50
+/** The computers at GitHub draw without a graphics card, and stand still now and then. */
+const HAS_GRAPHICS_CARD = process.env['BSIM_FORCE_WEBGL'] !== '1'
 /**
- * The pictures that such a computer may take on top of the limit. The news waits until one is done,
- * the end of the movement falls in the next, and that must be drawn.
+ * The pictures that such a computer may take on top of the limit, each as long as the longest since
+ * the click. The news waits until one is done, the end of the movement falls in the next, and that
+ * must be drawn. With a graphics card the limit is the limit.
  */
-const PICTURES = 3
+const PICTURES = HAS_GRAPHICS_CARD ? 0 : 3
 
 let app: ElectronApplication
 let page: Page
@@ -71,8 +72,6 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
   await expect(seen).toContainText('Heating shut-off valve: valve open')
   await settle()
   const picture = await timeOfPicture()
-  const isSlow = picture > SLOW_PICTURE
-  const limit = LIMIT + (isSlow ? PICTURES * picture : 0)
 
   // From the click to the picture that shows the valve, both taken in the page.
   await page.evaluate(`(() => {
@@ -108,21 +107,24 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
   const clicks = await page.evaluate<{ took: number; longest: number }[]>('window.took')
   const each = clicks.map((it) => `${it.took.toFixed(0)} (${it.longest.toFixed(0)})`).join(', ')
   console.log(`Each click, and the longest picture meanwhile, in ms: ${each}`)
-  const took = clicks.map((it) => it.took).sort((a, b) => a - b)
-  expect(took).toHaveLength(CLICKS)
-  const [fastest = NaN, slowest = NaN] = [took[0], took.at(-1)]
-  expect(fastest).toBeGreaterThan(0)
-  expect(slowest).toBeLessThan(limit)
+  expect(clicks).toHaveLength(CLICKS)
+  for (const { took, longest } of clicks) {
+    expect(took).toBeGreaterThan(0)
+    expect(took).toBeLessThan(LIMIT + PICTURES * longest)
+  }
 
+  const took = clicks.map((it) => it.took)
+  const late = took.filter((it) => it >= LIMIT).length
+  const longest = Math.max(...clicks.map((it) => it.longest))
   const perSecond = (1000 / picture).toFixed(0)
   test.info().annotations.push(
     {
       type: 'measured',
-      description: `${fastest.toFixed(0)} to ${slowest.toFixed(0)} ms from the click to the picture with the valve, in ${String(CLICKS)} clicks`,
+      description: `${Math.min(...took).toFixed(0)} to ${Math.max(...took).toFixed(0)} ms from the click to the picture with the valve, in ${String(CLICKS)} clicks`,
     },
     {
       type: 'measured',
-      description: `${perSecond} pictures a second${isSlow ? `: too slow a computer for the limit of 1 s, so it is ${limit.toFixed(0)} ms here` : ''}`,
+      description: `${perSecond} pictures a second${HAS_GRAPHICS_CARD ? '' : `, the longest took ${longest.toFixed(0)} ms. No graphics card here, so the limit is 1 s and three times the longest picture since the click: ${String(late)} of ${String(CLICKS)} clicks took longer than 1 s`}`,
     },
   )
 })

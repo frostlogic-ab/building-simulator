@@ -98,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15]
+        os: [windows-latest, macos-latest, macos-15]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -117,7 +117,7 @@ jobs:
       - run: npm ci
         working-directory: app
       # The ten points of spec section 12. The table is also on the page of the run.
-      - run: cargo build -p bsim-core -p bsim-bms && cd app && npm run build && npx playwright test --config e2e/slice-1/playwright.config.ts click-to-3d --repeat-each 6 --workers 1 --retries 0
+      - run: node scripts/slice-1.mjs
         env:
           CI: 'true'
           # The computers at GitHub have no graphics card.

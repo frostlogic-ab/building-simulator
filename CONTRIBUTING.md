@@ -59,7 +59,7 @@ It also needs [uv](https://docs.astral.sh/uv/getting-started/installation/), whi
 
 - **Each point has a file in `tests/slice-1/`.** Some run the building themselves, with `Building` in `building.mts`. The others run a test that exists elsewhere, and take what it prints after `measured: ` or, in the app, its annotations of the type `measured`. A test that is renamed or measures nothing fails there.
 - **`client.py` is the outside program.** It may use nothing of ours but the address list that the core exports.
-- **Its test in the app, and that of the time from a click to the picture,** are in `app/e2e/slice-1/`, which the other end-to-end tests leave out, because it needs uv.
+- **Points 5 and 8 are tested in the app,** in `app/e2e/slice-1/`. The other end-to-end tests leave that folder out, because point 5 needs uv.
 
 ## Licences
 
