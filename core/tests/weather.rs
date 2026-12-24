@@ -15,8 +15,8 @@ use bsim_core::model::weather::RealWeather;
 use bsim_core::model::{Building, Id, file, values::Value};
 use bsim_core::physics::weather::{Weather, WeatherYear, years};
 use bsim_core::points::{Change, PointId, Refused, What};
-use bsim_core::protocols::Servers;
 use bsim_core::protocols::modbus::Modbus;
+use bsim_core::protocols::{Place, Servers};
 use bsim_core::simulation::{Command, Request, Simulation};
 use chrono::{NaiveDate, NaiveDateTime, TimeDelta};
 use common::assert_balance;
@@ -656,9 +656,12 @@ fn the_weather_station_can_be_read_over_modbus() {
     let mut read = |name: &str| {
         let mut points = station.points.iter();
         let point = points.find(|it| it.point.as_str() == name).expect(name);
-        let registers = client.read_input_registers(point.address, 1);
+        let Place::Register { address, scale, .. } = point.place else {
+            panic!("{name} is not a register");
+        };
+        let registers = client.read_input_registers(address, 1);
         let registers = registers.expect("a connection").expect("a value");
-        f64::from(registers[0].cast_signed()) * point.scale
+        f64::from(registers[0].cast_signed()) * scale
     };
     for (name, (expected, room)) in STATION {
         let measured = read(name);

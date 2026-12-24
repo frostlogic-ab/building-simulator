@@ -1,0 +1,15 @@
+version = 1
+revision = 3
+requires-python = ">=3.13, <3.14"
+
+[manifest]
+requirements = [{ name = "bacpypes3", specifier = "==0.2.2" }]
+
+[[package]]
+name = "bacpypes3"
+version = "0.2.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c2/e8/f4c87737e9f153a07732fa51693f91de582fe5ac6574956a3f2719e6c95a/bacpypes3-0.2.2.tar.gz", hash = "sha256:06b4d2a2e8b1e288a04b4ec20c7824cef6a3f603a0885d32b18ca61f8149add8", size = 367276, upload-time = "2026-12-20T03:38:31.013Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f3/10/4d1b9e645b9c49b796c83c1e0d3491cf6756c30329ea3462fb60ddbfb980/bacpypes3-0.2.2-py3-none-any.whl", hash = "sha256:768a221e6a042d9255e3a1c49b534efb621e2e730eda9287544d24a775c3d8bd", size = 405677, upload-time = "2026-12-20T03:38:29.673Z" },
+]

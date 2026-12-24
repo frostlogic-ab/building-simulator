@@ -19,6 +19,7 @@ Folders that do not exist yet are added when they are first needed.
 | `validation/` | Reference curves and published deviations |
 | `assets/` | Materials, fonts and weather, with source and licence for each |
 | `scripts/` | Scripts for working on the code |
+| `tests/` | Tests of the whole program with software from others |
 | `trials/` | Trials of a risky part before it is built, each a Cargo workspace of its own. Their results are in `docs/trials/` |
 | `trials/` | Programs that try out a library before the product uses it, each with its own Cargo workspace. Results are in `docs/trials/` |
 
@@ -30,7 +31,7 @@ Set up [Rust](#core-and-bms-rust), [Node.js](#app-electron) and [cargo-deny](#li
 node scripts/check.mjs
 ```
 
-It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust`, `ashrae140`, `examples` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust`, `ashrae140`, `examples`, `protocols` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
 
 | Part | Checks |
 |---|---|
@@ -38,6 +39,7 @@ It runs every check below in order and stops at the first one that fails, with a
 | `rust` | Format, linter, tests, deviations from the reference curves |
 | `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
+| `protocols` | A BACnet client from another author, `bacpypes3`, against the office. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the client by itself |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
 GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
@@ -98,7 +100,7 @@ Run these from the root of the repository.
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
-| Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
+| Print how to reach each device over the network. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Make a folder for a new type of equipment of your own, which every building and the app then find | `cargo run -p bsim-core -- new-equipment "Smart heater"` |
 | Copy an example to your own equipment, as the app does when you choose one | `cargo run -p bsim-core -- copy-equipment examples/python/smart_heater/smart-heater-python` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
@@ -115,7 +117,7 @@ Run these from the root of the repository.
 | Test that the BMS holds the room at 21 °C, from Sunday evening to Tuesday evening at 600x and for ten minutes at 1x. Takes ten minutes | `cargo test --release -p bsim-bms --test with_core -- --include-ignored` |
 | Test for a whole simulated day at 600x that the BMS polls at exactly its interval | `cargo test -p bsim-core --test followers -- --ignored for_a_day` |
 | Measure the speed that one room reaches with the BMS | `cargo test --release -p bsim-core --test followers -- --ignored --nocapture speed` |
-| Write the device list of a BMS project again after a change to points or addresses | `cargo run -p bsim-core -- addresses buildings/one-room --out buildings/one-room/bms/devices` |
+| Write the device list of a BMS project again after a change to points or addresses | `cargo run -p bsim-core -- addresses buildings/one-room --protocol modbus-tcp --out buildings/one-room/bms/devices` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
 The format check, the linter and the tests must pass before a change is merged. Commit `Cargo.lock` when it changes.
@@ -217,10 +219,13 @@ A recording is one `.bsimrun` file with a run of the building. `core/src/recorde
 
 ### The network protocols
 
-`bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work.
+`bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work. Those of a type with `"protocol": "bacnet-ip"` also answer over BACnet/IP, behind one router at port 47808. `core/src/protocols/bacnet.rs` says how.
 
 - **The servers follow the building.** A device that is added gets the next free port, and keeps it for the rest of the run. One that is removed stays silent there, because a closed port would slow down the BMS, and so the building. `AddressBook` in `core/src/protocols.rs` says where each device is now.
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
+- **Every device has a BACnet number,** from 1001 up, also when it does not speak BACnet. No other number then changes when it begins to.
+- **`rusty-bacnet` is pinned to one version.** Run [its trial](docs/trials/bacnet-trial.md) again before you take another one.
+- **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` runs one against `templates/office`.
 - **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
 - **A program can answer in place of the simulator,** with `network` in its `equipment.json`. The device then has an `own_server`, and no port is opened for it. For a new protocol, add its server to `OwnServer` in `core/src/equipment/description.rs`. The compiler then says what is missing: its rules in `check.rs`, its address list, and how `core/src/protocols/own.rs` asks whether it answers. When such a program has stopped, its port is closed, which slows down the BMS on Windows. Keep `timeout_s` of the BMS short.
 - **[docs/connect.md](docs/connect.md) is for those who connect a program.** `e2e/network.spec.ts` runs its example, so it needs Python 3 but no packages.
@@ -346,7 +351,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **`store.commands.send` never fails.** It gives what came of the command. Show the `reason` when it was refused.
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
-- **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+- **Two apps cannot run at once,** because the devices have fixed ports. Set `BSIM_MODBUS_PORT` and `BSIM_BACNET_PORT` to give one of them other ports. With 0, they get any that are free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 - **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 - **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.

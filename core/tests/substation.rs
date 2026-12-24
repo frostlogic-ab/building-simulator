@@ -23,7 +23,7 @@ use bsim_core::physics::plate_exchanger::{
 };
 use bsim_core::points::{PointId, Sender, Values};
 use bsim_core::protocols::modbus::Modbus;
-use bsim_core::protocols::{Servers, Table};
+use bsim_core::protocols::{Place, Servers, Table};
 use bsim_core::simulation::{Command, Request, Simulation};
 use common::{assert_balance, assert_balance_within};
 use serde_json::{Value as Json, json};
@@ -786,8 +786,14 @@ fn a_client_reads_the_points_and_writes_the_supply_setpoint() {
     let list = list.expect("the substation has an address").clone();
     // The shut-off valve and the flow sensor are not on the network.
     let offered = |table: Table| {
-        let points = list.points.iter().filter(|it| it.table == table);
-        let points = points.map(|it| (it.point.to_string(), 1.0 / it.scale));
+        let points = list.points.iter().filter_map(|it| match it.place {
+            Place::Register {
+                table: in_table,
+                scale,
+                ..
+            } => (in_table == table).then(|| (it.point.to_string(), 1.0 / scale)),
+            Place::Object { .. } => None,
+        });
         points.collect::<Vec<_>>()
     };
     let named = |table: &[(&str, f64)]| {
