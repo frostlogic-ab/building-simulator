@@ -3,6 +3,9 @@
 
 import { platform } from 'node:process'
 
+// What the BMS writes while it runs. Git ignores the same files.
+const buildingFiles = ['**/*', '!**/bms/devices/*.csv', '!**/bms/data/**', '!**/control.json.new']
+
 const programs =
   platform === 'win32' ? ['bsim-core.exe', 'bsim-bms.exe'] : ['bsim-core', 'bsim-bms']
 
@@ -19,12 +22,8 @@ export default {
   // src/main/index.ts finds these in process.resourcesPath.
   extraResources: [
     { from: '../target/release', to: 'bin', filter: programs },
-    {
-      from: '../buildings',
-      to: 'buildings',
-      // What the BMS writes while it runs. Git ignores the same files.
-      filter: ['**/*', '!**/bms/devices/*.csv', '!**/bms/data/**', '!**/control.json.new'],
-    },
+    { from: '../buildings', to: 'buildings', filter: buildingFiles },
+    { from: '../templates', to: 'templates', filter: buildingFiles },
     { from: '../equipment', to: 'equipment' },
     { from: '../examples', to: 'examples', filter: ['**/*', '!test.mjs'] },
     { from: 'out/licences', to: 'licences' },

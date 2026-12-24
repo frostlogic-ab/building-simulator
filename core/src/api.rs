@@ -10,6 +10,7 @@ pub(crate) mod client;
 mod files;
 pub mod protocol;
 mod recordings;
+mod templates;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -29,6 +30,7 @@ use crate::simulation::Request;
 use files::Files;
 use protocol::{ClientMessage, ServerMessage};
 use recordings::Recordings;
+use templates::Templates;
 
 /// The subprotocol that the server speaks.
 pub const SUBPROTOCOL: &str = "building-simulator";
@@ -64,6 +66,10 @@ pub struct Folders {
     pub building: Option<PathBuf>,
     /// For recordings of the run. It is made when it is first needed.
     pub recordings: Option<PathBuf>,
+    /// The templates that come with the program. They are only read.
+    pub templates: Option<PathBuf>,
+    /// The templates of the user. It is made when it is first needed.
+    pub own_templates: Option<PathBuf>,
 }
 
 impl Server {
@@ -102,6 +108,8 @@ impl Server {
         let port = listener.local_addr()?.port();
         let network = network.into();
         let files = Arc::new(Files::new(folders.building));
+        let templates = Templates::new(folders.templates, folders.own_templates);
+        let templates = Arc::new(templates);
         // All clients see the same recording.
         let recordings = Recordings::new(control.clone(), network.clone(), folders.recordings);
         let recordings = Arc::new(recordings);
@@ -111,6 +119,7 @@ impl Server {
                 control.clone(),
                 network.clone(),
                 Arc::clone(&files),
+                Arc::clone(&templates),
                 Arc::clone(&recordings),
             )
         };

@@ -2,7 +2,10 @@
 //!
 //! The order of rooms, equipment and connections in the files is kept, and the
 //! same building always gives the same text, so Git shows only real changes.
+//!
+//! A building of an older version is converted when it is read: see [`super::upgrade`].
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -16,6 +19,8 @@ use super::connection::Connection;
 use super::construction::{Construction, WindowType};
 use super::equipment::Equipment;
 use super::room::{Room, Stairs};
+use super::template::{self, TemplateVersion};
+use super::upgrade::{UPGRADES, Upgrade, keep_original, upgrade};
 use super::values::Values;
 use super::weather::RealWeather;
 use super::{Building, Id, Location, Problem, check};
@@ -29,6 +34,12 @@ pub(super) const CONSTRUCTIONS: &str = "constructions.json";
 pub(super) const ROOMS: &str = "rooms.json";
 pub(crate) const EQUIPMENT: &str = "equipment.json";
 pub(crate) const CONNECTIONS: &str = "connections.json";
+
+/// All files of a building.
+pub(super) const FILES: [&str; 5] = [BUILDING, CONSTRUCTIONS, ROOMS, EQUIPMENT, CONNECTIONS];
+
+/// The text of each of [`FILES`], or why it cannot be read.
+pub(super) type Texts = BTreeMap<&'static str, Result<String, Problem>>;
 
 /// The building itself: format version, name and settings.
 #[derive(Deserialize, JsonSchema, Serialize, Validate)]
@@ -59,6 +70,10 @@ struct BuildingFile {
     /// Real weather, in place of the outdoor temperature in the settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     weather: Option<RealWeather>,
+    /// The template that this building was copied from. It says only where the building
+    /// comes from: a newer version of the template does not change it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    template: Option<TemplateVersion>,
 }
 
 pub(super) fn check_start(start: &NaiveDateTime, _: &()) -> garde::Result {
@@ -114,16 +129,40 @@ struct ConnectionsFile {
 /// # Errors
 /// All problems found, when the folder does not hold a valid building.
 pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> {
-    let version =
-        read_text(folder, BUILDING).and_then(|text| check_version(BUILDING, &text, FORMAT_VERSION));
-    version.map_err(|problem| vec![problem])?;
+    load_with(folder, library, UPGRADES)
+}
+
+/// As [`load`], with these upgrades for older buildings.
+///
+/// # Errors
+/// All problems found, when the folder does not hold a valid building.
+pub fn load_with(
+    folder: &Path,
+    library: &Library,
+    upgrades: &[Upgrade],
+) -> Result<Building, Vec<Problem>> {
+    build(texts_in(folder), library, upgrades)
+}
+
+pub(super) fn texts_in(folder: &Path) -> Texts {
+    let texts = FILES.map(|file| (file, read_text(folder, file)));
+    texts.into()
+}
+
+/// The building that these files describe.
+pub(super) fn build(
+    mut texts: Texts,
+    library: &Library,
+    upgrades: &[Upgrade],
+) -> Result<Building, Vec<Problem>> {
+    upgrade(&mut texts, upgrades).map_err(|problem| vec![problem])?;
 
     let mut problems = Vec::new();
-    let building = read::<BuildingFile>(folder, BUILDING, &mut problems);
-    let constructions = read::<ConstructionsFile>(folder, CONSTRUCTIONS, &mut problems);
-    let rooms = read::<RoomsFile>(folder, ROOMS, &mut problems);
-    let equipment = read::<EquipmentFile>(folder, EQUIPMENT, &mut problems);
-    let connections = read::<ConnectionsFile>(folder, CONNECTIONS, &mut problems);
+    let building = read::<BuildingFile>(&texts, BUILDING, &mut problems);
+    let constructions = read::<ConstructionsFile>(&texts, CONSTRUCTIONS, &mut problems);
+    let rooms = read::<RoomsFile>(&texts, ROOMS, &mut problems);
+    let equipment = read::<EquipmentFile>(&texts, EQUIPMENT, &mut problems);
+    let connections = read::<ConnectionsFile>(&texts, CONNECTIONS, &mut problems);
     let (Some(building), Some(constructions), Some(rooms), Some(equipment), Some(connections)) =
         (building, constructions, rooms, equipment, connections)
     else {
@@ -139,6 +178,7 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         location: building.location,
         settings: building.settings,
         weather: building.weather,
+        template: building.template,
         constructions: constructions.constructions,
         window_types: constructions.window_types,
         rooms: rooms.rooms,
@@ -156,7 +196,8 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
 }
 
 /// Writes the building to `folder`, which is created if needed. Other files in
-/// the folder are left alone, and so are files that say the same already.
+/// the folder are left alone, and so are files that say the same already. Those of an older
+/// version are kept in a folder of their own.
 ///
 /// # Errors
 /// The first file that could not be written.
@@ -165,6 +206,7 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
         let message = format!("cannot create {}: {error}", folder.display());
         Problem::new(BUILDING, "", message)
     })?;
+    keep_original(folder)?;
     for (file, text) in texts(building) {
         let path = folder.join(file);
         if !fs::read(&path).is_ok_and(|it| it == text.as_bytes()) {
@@ -187,6 +229,7 @@ fn texts(building: &Building) -> [(&'static str, String); 5] {
         location: building.location,
         settings: building.settings,
         weather: building.weather,
+        template: building.template,
     };
     let constructions = ConstructionsFile {
         constructions: building.constructions,
@@ -211,7 +254,8 @@ fn texts(building: &Building) -> [(&'static str, String); 5] {
     ]
 }
 
-/// The JSON Schema of each file in a building folder, as file name and content.
+/// The JSON Schema of each file in the folder of a building or a template, as file name and
+/// content.
 pub fn schemas() -> Vec<(String, String)> {
     [
         (BUILDING, schema_for!(BuildingFile)),
@@ -219,6 +263,7 @@ pub fn schemas() -> Vec<(String, String)> {
         (ROOMS, schema_for!(RoomsFile)),
         (EQUIPMENT, schema_for!(EquipmentFile)),
         (CONNECTIONS, schema_for!(ConnectionsFile)),
+        (template::FILE, template::schema()),
     ]
     .into_iter()
     .map(|(file, schema)| (file.replace(".json", ".schema.json"), to_text(&schema)))
@@ -228,12 +273,7 @@ pub fn schemas() -> Vec<(String, String)> {
 /// Looks only at the version, so that a file from another version is recognised
 /// even when everything else in it has changed.
 pub(crate) fn check_version(file: &str, text: &str, expected: u32) -> Result<(), Problem> {
-    #[derive(Deserialize)]
-    struct Version {
-        format_version: u32,
-    }
-
-    let Version { format_version } = parse(file, text)?;
+    let format_version = version_of(file, text)?;
     if format_version == expected {
         Ok(())
     } else {
@@ -245,16 +285,25 @@ pub(crate) fn check_version(file: &str, text: &str, expected: u32) -> Result<(),
     }
 }
 
+pub(super) fn version_of(file: &str, text: &str) -> Result<u32, Problem> {
+    #[derive(Deserialize)]
+    struct Version {
+        format_version: u32,
+    }
+
+    parse::<Version>(file, text).map(|it| it.format_version)
+}
+
 /// Reads one file and checks each value on its own. `None` when the file could
 /// not be read at all.
-fn read<T>(folder: &Path, file: &str, problems: &mut Vec<Problem>) -> Option<T>
+fn read<T>(texts: &Texts, file: &str, problems: &mut Vec<Problem>) -> Option<T>
 where
     T: DeserializeOwned + Validate<Context = ()>,
 {
-    match read_text(folder, file) {
-        Ok(text) => parse_and_validate(file, &text, problems),
+    match &texts[file] {
+        Ok(text) => parse_and_validate(file, text, problems),
         Err(problem) => {
-            problems.push(problem);
+            problems.push(problem.clone());
             None
         }
     }
@@ -287,7 +336,7 @@ where
     Some(content)
 }
 
-fn read_text(folder: &Path, file: &str) -> Result<String, Problem> {
+pub(super) fn read_text(folder: &Path, file: &str) -> Result<String, Problem> {
     let path = folder.join(file);
     fs::read_to_string(&path)
         .map_err(|error| Problem::new(file, "", format!("cannot read {}: {error}", path.display())))
