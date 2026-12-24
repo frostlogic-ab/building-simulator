@@ -51,11 +51,11 @@ pub use address_list::{AddressList, Place, PointAddress, Table, write_csv, write
 
 use access::GateKeeper;
 
-use crate::clock::Control;
+use crate::clock::{Control, Moment};
 use crate::equipment::description::{OwnServer, ProtocolName};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
-use crate::points::{self, PointId, Reading, Readings, Refused, Sender};
+use crate::points::{self, PointId, Priority, Readings, Refused, Sender, TrendLogs};
 use crate::simulation::{Command, Request, Simulation};
 
 /// A way to offer devices on the network.
@@ -155,13 +155,13 @@ impl Device {
     }
 }
 
-/// What anyone who reads a point is given, over every protocol. It is never the true value.
-fn shown(reading: &Reading<'_>) -> Option<Value> {
-    match reading.access {
-        // An actuator without a sensor can only tell what it is asked for.
-        points::Access::Read => reading.measured.or(reading.commanded),
-        points::Access::ReadWrite => reading.commanded,
-    }
+/// What a device can know between two steps.
+struct Known<'a> {
+    at: Moment,
+    /// How far its clock is ahead of UTC.
+    utc_offset_h: f64,
+    readings: Readings<'a>,
+    logs: &'a TrendLogs,
 }
 
 /// All that a protocol server can reach of the simulation.
@@ -205,8 +205,17 @@ impl Network {
         device: Id,
         read: impl FnOnce(Readings<'_>) -> T + Send + 'static,
     ) -> Result<T, NoAnswer> {
+        self.look(device, |now| read(now.readings)).await
+    }
+
+    /// The same for all that a device can know.
+    async fn look<T: Send + 'static>(
+        &self,
+        device: Id,
+        read: impl FnOnce(Known<'_>) -> T + Send + 'static,
+    ) -> Result<T, NoAnswer> {
         let (show, shown) = oneshot::channel();
-        let look = move |_, simulation: &Simulation| {
+        let look = move |now, simulation: &Simulation| {
             // One that was removed has nobody left to answer. For one with a server of its
             // own, nobody here may.
             let building = simulation.building();
@@ -214,7 +223,13 @@ impl Network {
             let is_there =
                 equipment.any(|it| it.id == device && building.type_of(it).network.own().is_none());
             let is_silent = !is_there || simulation.is_silent(&device);
-            let read = (!is_silent).then(|| read(simulation.points().readings()));
+            let known = || Known {
+                at: now,
+                utc_offset_h: building.location().map_or(0.0, |it| it.utc_offset_h),
+                readings: simulation.points().readings(),
+                logs: simulation.trend_logs(),
+            };
+            let read = (!is_silent).then(|| read(known()));
             // The client may have left in the meantime.
             drop(show.send(read.ok_or(NoAnswer::Silent)));
         };
@@ -233,12 +248,16 @@ impl Network {
         values: Vec<(PointId, Value)>,
     ) -> Result<(), NotWritten> {
         let (answer, answered) = oneshot::channel();
-        self.send_write(client, values, |outcome| drop(answer.send(outcome)));
+        let who = Sender::Address(client);
+        let command = Command::WriteAll { who, values };
+        self.send_write(command, |outcome| drop(answer.send(outcome)));
         let outcome = answered.await.map_err(|_| NotWritten::Ended)?;
         outcome.map_err(NotWritten::Refused)
     }
 
-    /// The same for a library that must have the answer before it goes on. It blocks the
+    /// Writes a value with a priority, or releases that priority without one.
+    ///
+    /// This is for a library that must have the answer before it goes on. It blocks the
     /// thread, so that must be one that nobody else needs.
     ///
     /// # Errors
@@ -246,13 +265,29 @@ impl Network {
     fn write_blocking(
         &self,
         client: SocketAddr,
-        values: Vec<(PointId, Value)>,
+        point: PointId,
+        priority: Priority,
+        value: Option<Value>,
     ) -> Result<(), NotWritten> {
         /// How often it looks whether the clock has ended, which leaves requests unanswered.
         const LOOK: Duration = Duration::from_millis(50);
 
         let (answer, answered) = mpsc::channel();
-        self.send_write(client, values, move |outcome| drop(answer.send(outcome)));
+        let who = Sender::Address(client);
+        let command = match value {
+            Some(value) => Command::WriteAt {
+                who,
+                point,
+                priority,
+                value,
+            },
+            None => Command::Release {
+                who,
+                point,
+                priority,
+            },
+        };
+        self.send_write(command, move |outcome| drop(answer.send(outcome)));
         loop {
             match answered.recv_timeout(LOOK) {
                 Ok(outcome) => return outcome.map_err(NotWritten::Refused),
@@ -264,12 +299,9 @@ impl Network {
 
     fn send_write(
         &self,
-        client: SocketAddr,
-        values: Vec<(PointId, Value)>,
+        command: Command,
         answer: impl FnOnce(Result<(), Refused>) + Send + 'static,
     ) {
-        let who = Sender::Address(client);
-        let command = Command::WriteAll { who, values };
         self.control
             .send(Request::Change(command, Box::new(answer)));
     }
