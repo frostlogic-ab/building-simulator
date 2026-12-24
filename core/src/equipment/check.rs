@@ -342,7 +342,7 @@ impl<'a> Check<'a> {
                             PartType::ElectricHeater | PartType::Compressor | PartType::Custom,
                         ) => continue,
                         Some(_) => format!(
-                            "\"{part}\" is not an electric heater, a compressor or a custom part"
+                            "\"{part}\" is not an electric heater or a compressor, nor a custom part"
                         ),
                     };
                     self.report(format!("{field}.measures.power.part"), message);

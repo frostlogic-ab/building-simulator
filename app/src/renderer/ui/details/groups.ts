@@ -1,5 +1,5 @@
 import type { ActivityEntry, Id, PointId, Value } from '../../../shared/api'
-import { type BodyPart, type EquipmentType, TYPES } from '../../equipment/type'
+import { type BodyPart, type EquipmentType, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 
 /** Sizes of a piece of equipment that belong together, for example the pressure of both fans. */
@@ -14,15 +14,12 @@ const LARGER: Record<string, { name: string; size: string }> = {
   'heating-coil': { name: 'Heating coil size', size: 'power' },
 }
 
-const typeOf = ({ model }: Building, equipment: Id): EquipmentType | undefined =>
-  TYPES[model.equipment.find(({ id }) => id === equipment)?.type ?? '']
-
 const partsOf = (type: EquipmentType | undefined, part: string): BodyPart[] =>
   type?.body.filter((it) => it.type === part) ?? []
 
 /** The parts of a piece of equipment that can be made larger or smaller. */
 export function sizeGroups(building: Building, equipment: Id): SizeGroup[] {
-  const type = typeOf(building, equipment)
+  const type = typeOf(building.model, equipment)
   return Object.entries(LARGER).flatMap(([part, { name, size }]) => {
     const sizes = partsOf(type, part).flatMap(({ sizes }) => sizes[size]?.size ?? [])
     return sizes.length > 0 ? [{ name, sizes: [...new Set(sizes)] }] : []
@@ -31,7 +28,7 @@ export function sizeGroups(building: Building, equipment: Id): SizeGroup[] {
 
 /** The actuators that move the parts of a type, for example both fans of a unit. */
 export function moversOf(building: Building, equipment: Id, part: string): PointId[] {
-  const type = typeOf(building, equipment)
+  const type = typeOf(building.model, equipment)
   const parts = new Set(partsOf(type, part).map(({ id }) => id))
   const movers = type?.actuators.filter(({ moves }) => moves.some((it) => parts.has(it))) ?? []
   return movers.map(({ id }): PointId => `${equipment}/${id}`)

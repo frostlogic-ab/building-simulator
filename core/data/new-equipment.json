@@ -69,6 +69,9 @@
   ],
   "look": {
     "size": { "width_m": 0.6, "depth_m": 0.4, "height_m": 0.8 },
-    "shapes": []
+    "shapes": [
+      { "shape": "coil", "part": "element", "position": { "x_m": 0, "y_m": 0.05, "z_m": 0.4 } },
+      { "shape": "controller-box", "position": { "x_m": 0, "y_m": -0.15, "z_m": 0.4 } }
+    ]
   }
 }

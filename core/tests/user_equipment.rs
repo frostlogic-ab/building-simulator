@@ -249,7 +249,7 @@ fn the_example_in_the_guide_works() {
         text.contains("format_version").then_some(text)
     });
     let own = TempDir::new().expect("a folder");
-    let folder = own.path().join("warm-wall");
+    let folder = own.path().join("heat-battery");
     fs::create_dir(&folder).expect("a folder");
     fs::write(folder.join("equipment.json"), whole.expect("an example")).expect("a file");
     let (type_id, example) = load(&folder).unwrap_or_else(|problems| panic!("{problems:#?}"));
@@ -257,7 +257,7 @@ fn the_example_in_the_guide_works() {
     let mut types = library();
     types.insert(type_id, example);
     let mut clock = Simulation::start(one_room(&types));
-    change(&mut clock, add("warm-wall", vec![])).expect("it can be placed");
+    change(&mut clock, add("heat-battery", vec![])).expect("it can be placed");
 }
 
 // All parts.
@@ -441,7 +441,14 @@ fn stored_heat_can_be_given_until_the_store_is_empty() {
         sizes["storage"]["value"] = json!(2);
         sizes["stored"]["value"] = json!(1.2);
     });
-    let answer = |_: &Value| json!({ "core": { "room-heat": 1.0 } });
+    let answer = |step: &Value| {
+        let stored = step["parts"]["core"]["stored"].as_f64();
+        assert!(
+            stored.is_some_and(|it| (0.0..=1.2).contains(&it)),
+            "{stored:?}"
+        );
+        json!({ "core": { "room-heat": 1.0 } })
+    };
     let (balance, _, errors) = run_calculated(&folders, HOUR, answer);
     balance.check(TOLERANCE).expect("it had 1.2 kWh");
     assert_eq!(errors, [] as [Value; 0]);

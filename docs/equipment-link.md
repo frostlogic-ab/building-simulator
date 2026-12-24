@@ -2,7 +2,7 @@
 
 Your own program can be the controller of a piece of equipment. It runs as a program of its own, in any language, and talks to the simulator over a local TCP connection. The building waits for its answers. If you stop at a breakpoint in your debugger, the time of the building stops too. It can also [run freely](#timing), as with real hardware.
 
-This is version **1** of the link.
+This is version **1** of the link. [New equipment](new-equipment.md) says how to describe the equipment itself.
 
 ## Name the program in the equipment
 
@@ -28,7 +28,7 @@ A type of equipment is a folder with an `equipment.json`. Its controller has a `
 - A program that writes files should do that in a folder `data` in the equipment folder. See [Permission](#permission).
 - `points` can list the sensors and actuators. It cannot have setpoints or statuses, because the link does not carry them.
 
-Give the folder to the simulator with `--equipment`:
+Every type in your own [equipment folder](new-equipment.md#begin-with-a-folder-that-works) is found by itself. Give any other folder to the simulator with `--equipment`:
 
 ```
 bsim-core serve my-building --equipment my-heater
@@ -58,7 +58,7 @@ The simulator listens on 127.0.0.1 only, with one port for each piece of equipme
 - **Started by the simulator:** the port is in the environment variable `BSIM_LINK_PORT`.
 - **Started by you,** for example from a debugger: the port is 7021 for the first piece of equipment, 7022 for the next, and so on in the order of the building. `--link-port` chooses another first port. `bsim-core serve` prints a line for each, such as `heater-1 equipment-link 127.0.0.1:7021`.
 
-The building does not take its first step until every program that runs in step has connected.
+The building does not take its first step until every program that runs in step has connected. Equipment that is added while the building runs gets its program in the same way, and the building stands still until that has connected. The app shows the port of each program. When a change of `equipment.json` gives a program other sensors, actuators or parts, it gets a `stop`, and is started again with a new `hello`.
 
 ## Timing
 
@@ -99,6 +99,13 @@ The first message says what the equipment has.
 | `step_s` | The simulated seconds from one step message to the next |
 | `sensors` | Each sensor with its unit and range |
 | `actuators` | Each actuator that has a motor. All are in %, from 0 to 100 |
+| `parts` | Only when the program calculates [physics of its own](new-equipment.md#physics-of-your-own): each such part, with the `inputs` that it is told and the `outputs` that it can answer with |
+
+One of the `parts` looks like this:
+
+```json
+{"id":"store","inputs":[{"id":"room-temperature","unit":"°C"}],"outputs":[{"id":"power","unit":"kW","min":0.0,"max":2.0},{"id":"room-heat","unit":"kW","min":-3.0,"max":3.0}]}
+```
 
 Answer with the version that your program speaks:
 
@@ -119,8 +126,9 @@ It is time for a round of your controller. In step, the building stands still un
 | Field | Meaning |
 |---|---|
 | `time_ms` | The simulated date and time in milliseconds since 1970-01-01 00:00, both on the clocks of the building |
-| `sensors` | What each sensor measures, with its delay, noise, offset and rounding. True values are never sent |
+| `sensors` | What each sensor measures, with its delay, noise, offset and rounding, and never the true value |
 | `positions` | Where each actuator reports that it is. Only those with a position sensor are here |
+| `parts` | Only when the program calculates physics of its own: what truly reaches each such part, such as `{"store":{"room-temperature":20.4}}`. These are the only true values, because here the program is the physics |
 
 Answer with what each actuator should do:
 
@@ -130,6 +138,7 @@ Answer with what each actuator should do:
 
 - The actuators move at their real speed. If one takes 60 seconds from 0 to 100%, you see it on its way in `positions`.
 - An actuator that you leave out keeps its last command. Until you have commanded it once, it is in its safe position.
+- `parts` has what each part does whose physics the program calculates, such as `"parts":{"store":{"power":1.5,"room-heat":0.8}}`. `actuators` can then be left out.
 - A person can put an actuator in Hand in the app. It then follows your commands again when it is back in Auto.
 
 ### Reset
@@ -168,7 +177,9 @@ Something was wrong with your last answer.
 
 `field` names what is wrong. It is left out when the whole message is, for example because it is not JSON.
 
-Nothing in the wrong answer is used, but it counts as your answer. The building goes on, the actuators keep their last commands, and the next `step` comes as always. After a line that is too long, the simulator closes the connection.
+An `error` about `parts` can also say that the energy of a part does not add up. It comes once, before a `step`, and the answer is still used.
+
+Otherwise, nothing in the wrong answer is used, but it counts as your answer. The building goes on, the actuators keep their last commands, and the next `step` comes as always. After a line that is too long, the simulator closes the connection.
 
 ## What the building does
 

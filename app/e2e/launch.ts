@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication } from '@playwright/test'
 import { builtProgram } from '../src/main/core-process'
@@ -20,6 +21,9 @@ export async function launchApp(extra: Record<string, string> = {}): Promise<Ele
   const env = { ...process.env } as Record<string, string>
   delete env['ELECTRON_RENDERER_URL']
   delete env['ELECTRON_RUN_AS_NODE']
+  // The equipment that the person who runs this has made is not a part of the test.
+  const nobody = join(tmpdir(), 'bsim-nobody')
   // Other tests, or an app that is open, may use the usual ports.
-  return _electron.launch({ args: [appFolder], env: { ...env, BSIM_MODBUS_PORT: '0', ...extra } })
+  const usual = { BSIM_MODBUS_PORT: '0', BSIM_USER_FOLDER: nobody }
+  return _electron.launch({ args: [appFolder], env: { ...env, ...usual, ...extra } })
 }

@@ -25,6 +25,7 @@ const AIR_TEMPERATURE: &str = "air-temperature";
 const WATER_HEAT: &str = "water-heat";
 const WATER_FLOW: &str = "water-flow";
 const WATER_TEMPERATURE: &str = "water-temperature";
+const STORED: &str = "stored";
 const ROOM_HEAT: &str = "room-heat";
 const ROOM_TEMPERATURE: &str = "room-temperature";
 
@@ -66,6 +67,9 @@ pub fn interfaces(equipment: &Equipment, equipment_type: &EquipmentType) -> Vec<
         if equipment_type.needs_room {
             inputs.push((ROOM_TEMPERATURE, "°C"));
             outputs.push(heat(ROOM_HEAT));
+        }
+        if size("storage") > 0.0 {
+            inputs.push((STORED, "kWh"));
         }
         Interface {
             part: part.id.clone(),
@@ -117,6 +121,8 @@ pub struct Reaching {
     pub water: Option<(f64, f64)>,
     /// °C.
     pub room: Option<f64>,
+    /// What it holds, in kWh. `None` for a part that cannot hold any heat.
+    pub stored: Option<f64>,
 }
 
 impl Reaching {
@@ -135,6 +141,9 @@ impl Reaching {
         }
         if let Some(temperature) = self.room {
             add(ROOM_TEMPERATURE, temperature);
+        }
+        if let Some(stored) = self.stored {
+            add(STORED, stored);
         }
         values
     }

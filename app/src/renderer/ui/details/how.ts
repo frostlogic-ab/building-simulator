@@ -1,5 +1,5 @@
 import type { PointId } from '../../../shared/api'
-import { type BodyPart, type EquipmentType, TYPES } from '../../equipment/type'
+import { type BodyPart, type EquipmentType, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
 import { formatValue, words } from './words'
@@ -40,6 +40,8 @@ const PARTS: Partial<Record<string, string>> = {
   'expansion-vessel': 'Takes up the extra water when it gets warmer and needs more room.',
   radiator: 'Warm water heats the metal, and the metal heats the room.',
   'electric-heater': 'Turns electricity into heat.',
+  tank: 'Holds warm water for later. All of it has the same temperature.',
+  custom: 'Your own program calculates what this part does.',
 }
 
 /** What a motor or a hand changes on a kind of part. */
@@ -74,8 +76,7 @@ const FROST: Omit<Step, 'live'> = {
  */
 export function howItWorks(building: Building, equipment: string): Step[] {
   const points = pointsOf(building, equipment)
-  const id = building.model.equipment.find((it) => it.id === equipment)?.type
-  const type = TYPES[id ?? '']
+  const type = typeOf(building.model, equipment)
   if (!type || type.body.length === 0) {
     return points.map((point) => ({
       id: point.name,

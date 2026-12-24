@@ -1,4 +1,5 @@
-import type { EquipmentType } from './type'
+import type { Model } from '../../shared/api'
+import { type Described, type EquipmentType, ownTypesIn } from './type'
 
 /** What the panel to add equipment says of a type in the `equipment/` folder. */
 export interface LibraryItem {
@@ -12,13 +13,6 @@ export interface LibraryItem {
   readonly type: EquipmentType
 }
 
-/** The part of an equipment.json that only the library needs. */
-export interface Described extends EquipmentType {
-  name: string
-  defaults?: { sizes?: Partial<Record<string, { value: number | boolean; unit?: string }>> }
-  settings: { id: string }[]
-}
-
 const files = import.meta.glob<Described>('../../../../equipment/*/equipment.json', {
   eager: true,
   import: 'default',
@@ -28,10 +22,10 @@ const files = import.meta.glob<Described>('../../../../equipment/*/equipment.jso
 const JOINED_BY: Partial<Record<string, string>> = { air: 'ducts', water: 'pipes' }
 
 /** The types that a person can take from the library, in the order of their names. */
-export function placeableIn(types: Readonly<Record<string, Described>>): LibraryItem[] {
+export function placeableIn(types: Readonly<Partial<Record<string, Described>>>): LibraryItem[] {
   return Object.entries(types)
-    .filter(([, type]) => type.placeable)
-    .map(([id, type]) => ({
+    .flatMap(([id, type]) => (type?.placeable ? [{ id, type }] : []))
+    .map(({ id, type }) => ({
       id,
       name: type.name,
       summary: summaryOf(type),
@@ -63,5 +57,11 @@ export const LIBRARY: readonly LibraryItem[] = placeableIn(
   ),
 )
 
-export const inLibrary = (id: string): LibraryItem | undefined =>
-  LIBRARY.find((item) => item.id === id)
+/** What the user has made, and can place in this building. */
+export const ownLibrary = (model: Pick<Model, 'own_equipment_types'>): LibraryItem[] =>
+  placeableIn(ownTypesIn(model))
+
+export const inLibrary = (
+  model: Pick<Model, 'own_equipment_types'>,
+  id: string,
+): LibraryItem | undefined => [...LIBRARY, ...ownLibrary(model)].find((item) => item.id === id)

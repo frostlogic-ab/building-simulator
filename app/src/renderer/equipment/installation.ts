@@ -1,14 +1,15 @@
 import { Group, type Mesh, type Object3D } from 'three/webgpu'
 import type { Equipment, Model } from '../../shared/api'
 import type { Materials } from '../scene/materials'
-import { createAhu } from './ahu'
+import { airStreams, createAhu } from './ahu'
+import { canAssemble, createAssembled } from './assembled'
 import { type Connections, createConnections } from './connections'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
 import type { EquipmentModel, Readings, Way } from './model'
 import { createPlainBox, createShutOffValve } from './small'
-import { type EquipmentType, TYPES } from './type'
+import { type EquipmentType, isMovedByHand, typeIn } from './type'
 
-type Built = Pick<Model, 'equipment' | 'connections' | 'rooms'>
+type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'>
 
 /**
  * All equipment of a building in 3D, with its ducts and pipes. It stands in the coordinates of the
@@ -25,10 +26,13 @@ export class Installation {
   }
 
   /** Whether `model` has other equipment, sizes or connections than what is shown. */
-  differsFrom({ equipment, connections, rooms }: Built): boolean {
+  differsFrom({ equipment, connections, rooms, own_equipment_types: own }: Built): boolean {
     const { built } = this
     return (
-      equipment !== built?.equipment || connections !== built.connections || rooms !== built.rooms
+      equipment !== built?.equipment ||
+      connections !== built.connections ||
+      rooms !== built.rooms ||
+      own !== built.own_equipment_types
     )
   }
 
@@ -38,8 +42,8 @@ export class Installation {
       if ('isMesh' in object) (object as Mesh).geometry.dispose()
     })
     this.object.clear()
-    const { equipment, connections, rooms } = model
-    this.built = { equipment, connections, rooms }
+    const { equipment } = model
+    this.built = model
     this.models = new Map(
       equipment.flatMap((it) => {
         const made = this.create(it, model)
@@ -103,7 +107,7 @@ export class Installation {
   }
 
   private create(equipment: Equipment, model: Built): EquipmentModel | null {
-    const type = TYPES[equipment.type]
+    const type = typeIn(model, equipment.type)
     return type
       ? createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
       : null
@@ -117,12 +121,26 @@ export function createEquipment(
   materials: Materials,
   side: 1 | -1 = 1,
 ): EquipmentModel {
-  if (type.look.shapes.some(({ shape }) => shape === 'casing')) {
-    return createAhu(equipment, type, materials)
-  }
-  if (type.look.shapes.length > 0) return createShutOffValve(equipment, type, materials, side)
+  if (isAirHandlingUnit(type)) return createAhu(equipment, type, materials)
+  if (isValve(type)) return createShutOffValve(equipment, type, materials, side)
+  if (canAssemble(type)) return createAssembled(equipment, type, materials)
   if (isElectricHeater(type)) return createElectricHeater(equipment, type, materials)
   return createPlainBox(equipment, type, materials)
+}
+
+/** Whether it is a casing with parts in it that air passes one after the other. */
+function isAirHandlingUnit(type: EquipmentType): boolean {
+  const { shapes } = type.look
+  if (!shapes.some(({ shape }) => shape === 'casing')) return false
+  const passed = airStreams(type).flatMap(({ parts }) => parts)
+  return shapes.some(({ shape, part }) => shape !== 'gauge' && passed.includes(part ?? ''))
+}
+
+/** Whether it is a valve that a hand turns, and nothing else. */
+function isValve(type: EquipmentType): boolean {
+  const { shapes } = type.look
+  const isAlone = type.body.length === 1 && shapes.length === 1
+  return isAlone && shapes[0]?.shape === 'valve' && isMovedByHand(type, type.body[0]?.id)
 }
 
 /** On which side of a valve the equipment is that its water comes from. */

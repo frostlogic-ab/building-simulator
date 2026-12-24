@@ -5,7 +5,7 @@
 //! are made of.
 
 use super::air::{AirHeat, CoilAtWork, Passes, WheelAtWork};
-use super::custom::{CustomAtWork, PartValues, Reaching};
+use super::custom::{CustomAtWork, KILOWATT_HOUR, PartValues, Reaching};
 use super::description::{Measures, Sensor};
 use super::parts::{Built, PartId, Works, build};
 use super::points;
@@ -705,7 +705,13 @@ impl Plant {
             let room = it.room.map(|it| self.rooms[it].room.air_temperature());
             CustomPartNow {
                 part: &it.id.part,
-                reaching: Reaching { air, water, room }.values(),
+                reaching: Reaching {
+                    air,
+                    water,
+                    room,
+                    stored: (it.part.storage() > 0.0).then(|| it.part.stored() / KILOWATT_HOUR),
+                }
+                .values(),
                 missing: it.part.missing(),
             }
         })

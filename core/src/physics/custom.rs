@@ -171,6 +171,16 @@ impl CustomPart {
         self.asked.power
     }
 
+    /// The heat that it holds, in J.
+    pub fn stored(&self) -> f64 {
+        self.stored
+    }
+
+    /// The most heat that it can hold, in J.
+    pub fn storage(&self) -> f64 {
+        self.size.storage
+    }
+
     /// The heat that it gives to its room, in W.
     pub fn heat_to_room(&self) -> f64 {
         self.asked.to_room
