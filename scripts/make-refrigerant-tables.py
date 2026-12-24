@@ -53,6 +53,19 @@ REFRIGERANTS = {
         # Evaporating and condensing temperature, and K of superheat and subcooling.
         'cycle': (-10.0, 40.0, 5.0, 5.0),
     },
+    'carbon-dioxide': {
+        'name': 'Carbon dioxide',
+        'designation': 'R744',
+        'fluid': 'CarbonDioxide',
+        'pressure': (6.5e5, 150e5),
+        # It freezes at -53 °C at the highest pressure.
+        'temperature': (-52.0, 220.0),
+        'test_pressure': (10e5, 140e5),
+        'test_temperature': (-45.0, 180.0),
+        'cycle': (-10.0, 25.0, 8.0, 3.0),
+        # Plants work right around its critical point, so the test looks there too. In K.
+        'test_around_critical': 2.0,
+    },
 }
 
 ROW_STEP = 0.05
@@ -202,6 +215,24 @@ def table(settings, fluid):
     }
 
 
+def states_around_critical(fluid, around, highest):
+    """States up to the pressure `highest`, on isotherms up to `around` K from the critical
+    one, from light gas to dense liquid. They are found from temperature and density, because
+    pressure and enthalpy hardly tell them apart there."""
+    critical = fluid.constant('Tcrit')
+    states = []
+    for step in range(-8, 9):
+        temperature = critical + around * step / 8
+        for share in range(30, 181, 5):
+            state = ('T', temperature, 'D', fluid.critical_density * share / 100)
+            pressure, enthalpy = fluid.get('P', *state), fluid.get('H', *state)
+            if pressure > highest:
+                break
+            values = fluid.values(*state)
+            states.append([rounded(it, 9) for it in (pressure, enthalpy, *values)])
+    return states
+
+
 def test_values(settings, fluid, made):
     """What CoolProp says in the middle between the rows and the columns of the table, where the
     table is furthest from its own points."""
@@ -233,6 +264,10 @@ def test_values(settings, fluid, made):
         for enthalpy in enthalpies:
             values = fluid.at(pressure, enthalpy)
             states.append([rounded(it, 9) for it in (pressure, enthalpy, *values)])
+
+    around = settings.get('test_around_critical')
+    if around is not None:
+        states += states_around_critical(fluid, around, highest)
 
     evaporating, condensing, superheat, subcooling = settings['cycle']
     low, high = (fluid.get('P', 'T', it + KELVIN, 'Q', 1) for it in (evaporating, condensing))
