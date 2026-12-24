@@ -46,12 +46,17 @@ const DEAD =
 export const programsInWords = (building: Building): ProgramInWords[] =>
   building.programs.map((program) => inWords(program, building))
 
-export function programInWords(building: Building, equipment: string): ProgramInWords | undefined {
+/** In a recording, there is nothing that the user could do about it now. */
+export function programInWords(
+  building: Building,
+  equipment: string,
+  isRecording = false,
+): ProgramInWords | undefined {
   const program = building.programs.find((it) => it.equipment === equipment)
-  return program && inWords(program, building)
+  return program && inWords(program, building, isRecording)
 }
 
-function inWords(program: OwnProgram, building: Building): ProgramInWords {
+function inWords(program: OwnProgram, building: Building, isRecording = false): ProgramInWords {
   const { equipment, state, is_yours: isYours } = program
   const isAwaited = isYours && state === 'waiting-to-connect'
   return {
@@ -59,7 +64,7 @@ function inWords(program: OwnProgram, building: Building): ProgramInWords {
     name: equipmentName(building, equipment),
     file: visibly(program.file ?? 'Your program'),
     folder: visibly(program.folder ?? ''),
-    ...statusOf(program, holdsTime(program, building.held_by)),
+    ...statusOf(program, holdsTime(program, building.held_by), isRecording),
     problem: problemOf(program),
     place:
       program.launch && !isYours
@@ -97,6 +102,7 @@ const isThere = ({ state }: OwnProgram): boolean => state !== 'gone' && state !=
 function statusOf(
   program: OwnProgram,
   holds: boolean,
+  isRecording: boolean,
 ): Pick<ProgramInWords, 'status' | 'state' | 'light' | 'note'> {
   switch (program.state) {
     case 'needs-permission':
@@ -108,7 +114,9 @@ function statusOf(
         status: 'Not connected',
         state: 'Waiting for your program',
         light: 'idle',
-        note: `${howToConnect(program)}${holds ? ' The building stands still until it is there.' : ''}`,
+        note: isRecording
+          ? ''
+          : `${howToConnect(program)}${holds ? ' The building stands still until it is there.' : ''}`,
       }
     case 'waiting-for-answer':
       return {
@@ -133,7 +141,7 @@ function statusOf(
         status: 'Stopped',
         state: 'Stopped',
         light: 'bad',
-        note: `${reason(program)} ${DEAD}${isMissing(program) ? ` ${BUILD_IT}` : ''}`,
+        note: `${reason(program)} ${DEAD}${isMissing(program) && !isRecording ? ` ${BUILD_IT}` : ''}`,
       }
   }
 }

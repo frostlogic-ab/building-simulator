@@ -100,7 +100,7 @@ export function createDetails(
 
   store.subscribe(() => {
     if (!store.building) return
-    trends.add(store.building)
+    trends.add(store.building, store.past)
     showSoon()
   })
   view.subscribe(() => {

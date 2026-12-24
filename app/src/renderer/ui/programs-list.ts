@@ -61,7 +61,8 @@ export function createProgramsList(store: Store, view: View, say: Say): HTMLElem
       setText(row.status, program.status)
       row.button.dataset['light'] = program.light
       setPressed(row.button, isSelected(program.equipment))
-      tellWhenBad(program)
+      // In a recording it is long over, and nothing can be done about it.
+      if (store.status !== 'replay') tellWhenBad(program)
     }
   }
 

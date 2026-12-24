@@ -3,17 +3,31 @@
 //! A [`Recorder`] keeps chosen values in memory, sampled at a fixed interval of
 //! simulated time. It knows the true values, so no controller and no protocol
 //! server may have one.
+//!
+//! A [`Recording`] writes everything that the 3D view needs to a
+//! [`run file`](run_file) while the building runs, for playback and film.
 
 mod channel;
+mod recording;
+pub mod run_file;
 
 use std::fmt;
 use std::io::{self, Write};
+use std::path::PathBuf;
 
 pub use channel::{Channel, Version};
+pub(crate) use recording::look;
+pub use recording::{Progress, Recording};
 
 use crate::clock::{Moment, STEP};
+use crate::link::user_folder;
 use crate::model::values::{Value, ValueKind};
 use crate::points::{PointId, Points};
+
+/// Where the user of this computer keeps recordings. It may not be there yet.
+pub fn folder_of_user() -> Option<PathBuf> {
+    Some(user_folder()?.join("recordings"))
+}
 
 /// The simulated time from one sample to the next: one or more whole steps.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

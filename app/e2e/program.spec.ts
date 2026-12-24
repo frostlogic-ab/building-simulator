@@ -105,6 +105,32 @@ test('its tab shows the file, that it runs, and what is said both ways', async (
   await expect(tab('Program')).toBeHidden()
 })
 
+test('a recording shows how it ran, and not where its files are or what it said', async () => {
+  const bar = page.locator('#bottom')
+  await bar.getByRole('button', { name: 'Record', exact: true }).click()
+  const stop = bar.getByRole('button', { name: 'Stop recording' })
+  await expect(stop).toContainText(/0:00:0[2-9]/)
+  await stop.click()
+  await page.getByRole('button', { name: 'Play it' }).click()
+  await expect(page.locator('.replay-banner')).toContainText('Recording')
+
+  await listed('In step').click()
+  await expect(state()).toHaveText('Runs in step')
+  await expect(panel()).toContainText('smart_heater.py')
+  await expect(panel()).not.toContainText(folder())
+  await expect(panel().locator('.messages')).toBeHidden()
+  await expect(output()).toBeHidden()
+  for (const name of ['Start again', 'Stop program', 'Wait for a debugger', 'Free running']) {
+    await expect(button(name)).toBeDisabled()
+  }
+
+  await page.getByRole('button', { name: 'Back to the building' }).click()
+  await expect(panel()).toContainText(folder())
+  await expect(button('Stop program')).toBeEnabled()
+  await expect(panel().locator('.messages')).toBeVisible()
+  await expectTimeToRun()
+})
+
 test('it is stopped, the device goes silent, and it is started again', async () => {
   // The list of programs leads to the tab.
   await listed('In step').click()

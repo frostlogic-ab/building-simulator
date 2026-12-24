@@ -39,6 +39,11 @@ export class Placement {
     this.#say = say
   }
 
+  /** Whether nothing can be placed or taken away, because a recording is shown. */
+  get isOff(): boolean {
+    return this.#changes.areOff
+  }
+
   /** The user has chosen where to put it. */
   async place({ type, moving }: Placing, { room, position, rotation_deg }: Place): Promise<void> {
     if (moving !== undefined) {
@@ -84,8 +89,12 @@ export class Placement {
     })
   }
 
-  /** `undefined` when nothing has to be told: it has no address, or the building no BMS. */
+  /**
+   * `undefined` when nothing has to be told: it has no address, or the building no BMS. The BMS that
+   * runs has nothing to do with a recording.
+   */
   isKnownToBms(id: string): boolean | undefined {
+    if (this.isOff) return undefined
     const { building } = this.#changes
     return building && addressOf(building, id) ? this.#bms.knows(id) : undefined
   }
@@ -107,6 +116,7 @@ export class Placement {
 
   /** The devices that the BMS looks for and that are not in the building, by their ids. */
   missedByBms({ model }: Building): string[] {
+    if (this.isOff) return []
     const present = new Set(model.equipment.map(({ id }) => id))
     return this.#bms.devices.filter((id) => !present.has(id))
   }

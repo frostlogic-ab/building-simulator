@@ -26,6 +26,11 @@ export class Changes {
     return this.#store.building
   }
 
+  /** Whether nothing can be changed, because a recording is shown. */
+  get areOff(): boolean {
+    return this.#store.status === 'replay'
+  }
+
   /** Sends a change to the core. Says what to look for, or why it was refused. */
   async make(command: Command, hint?: Hint): Promise<Outcome> {
     const outcome = await this.#store.commands.send(command)
