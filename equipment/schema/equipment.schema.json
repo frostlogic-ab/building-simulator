@@ -351,14 +351,29 @@
           "const": "heating-coil"
         },
         {
+          "description": "Moves water. Path: `water`. Sizes: `water-flow` in l/s, and at that flow and\nfull speed `pressure` in kPa and `efficiency` in % from electricity to\npressure.",
+          "type": "string",
+          "const": "pump"
+        },
+        {
           "description": "Sets a water flow. Path: `water`. Size: `kvs`, the flow in m³/h through the\nopen valve at 1 bar.",
           "type": "string",
           "const": "control-valve"
         },
         {
-          "description": "Meant to be open or shut. Path: `water`. Size: `kvs`, as for `control-valve`.",
+          "description": "Meant to be open or shut, such as a hand valve. Path: `water`. Size: `kvs`,\nas for `control-valve`.",
           "type": "string",
           "const": "shut-off-valve"
+        },
+        {
+          "description": "Set once by hand, so that each part of a network gets its share. Path:\n`water`. Size: `kvs`, as for `control-valve`.",
+          "type": "string",
+          "const": "balancing-valve"
+        },
+        {
+          "description": "Gives the water of a circuit room to expand, and holds the pressure where it\nis joined. Path: `water`, from there to a place inside the vessel, which no\nother part meets. Sizes: `volume` in l, and above the air outside it\n`pre-charge` in kPa of the gas before there is any water in it, and\n`pressure` in kPa when all water has 20 °C.",
+          "type": "string",
+          "const": "expansion-vessel"
         },
         {
           "description": "Heating water from outside the building. Path: `water`, from the return to\nthe supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa\nbetween supply and return.",
@@ -656,7 +671,7 @@
           "$ref": "#/$defs/Id"
         },
         "moves": {
-          "description": "The parts that it moves, all in the same way: the speed of a fan or a\nwheel, the position of a damper or a valve, or the power of a heater.",
+          "description": "The parts that it moves, all in the same way: the speed of a fan, a pump or\na wheel, the position of a damper or a valve, or the power of a heater.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Id"

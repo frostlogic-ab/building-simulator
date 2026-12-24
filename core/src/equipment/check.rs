@@ -221,7 +221,9 @@ impl<'a> Check<'a> {
             let other = match connection {
                 Some(connection) => Some(connection.medium),
                 None => {
-                    if meeting[place] == 1 {
+                    let part_type = it.body[end.index].part_type;
+                    let is_inside = part_type.is_dead_end() && end.side == "to";
+                    if meeting[place] == 1 && !is_inside {
                         let message = format!(
                             "\"{place}\" is not a connection of the equipment, and no other part meets there"
                         );
