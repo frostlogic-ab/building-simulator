@@ -18,6 +18,22 @@ export default defineConfig(
     },
   },
   {
+    files: ['src/renderer/ui/bms/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/state', '**/state/**', '**/shared/api', '**/scene/**'],
+              message: 'The BMS screens show only what the BMS knows. Read it from BmsFeed.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/renderer/scene/**/*.ts', 'trial/page/**/*.ts'],
     rules: {
       // The types of Three.js call its shader nodes classes, but its functions give back other objects.

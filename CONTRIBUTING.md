@@ -36,7 +36,7 @@ It runs every check below in order and stops at the first one that fails, with a
 |---|---|
 | `licences` | Licences of the Rust crates, the npm packages and the assets |
 | `rust` | Format, linter, tests, deviations from the reference curves |
-| `app` | `npm ci`, linter and format, types, unit tests, build, build of the core, end-to-end tests |
+| `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
 GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
 
@@ -228,7 +228,7 @@ With `bsim-core serve --followers` and `bsim-bms run --follow`, the BMS gets the
 
 1. Install [Node.js](https://nodejs.org) 22.12 or later.
 2. In `app/`, run `npm ci`. It also downloads Electron.
-3. In the root of the repository, run `cargo build`. The app starts the core from `target/debug`. Run it again after a change to the core.
+3. In the root of the repository, run `cargo build`. The app starts the core and the BMS from `target/debug`. Run it again after a change to either.
 
 ### Commands
 
@@ -263,6 +263,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
+| `src/renderer/ui/bms/` | The screens of the BMS, and what the BMS tells the page |
 | `trial/` | The 3D trial, built apart from the app |
 | `parts-page/` | The page that shows each 3D part alone. It is not in the app |
 | `tests/unit/` | Unit tests (Vitest) |
@@ -281,6 +282,16 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 - **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has the folders with equipment of your own, separated as in `PATH`.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
+
+### How the app follows the BMS
+
+`src/main/bms-process.ts` starts `bsim-bms run --follow --api` for the core that runs, and stops it with that core. The page can also stop it and start it again. It gets a port and a key of its own, and connects in `src/renderer/ui/bms/connection.ts`.
+
+- **The screens show what the BMS knows, never the truth.** They read `BmsFeed` in `src/renderer/ui/bms/feed.ts` and nothing else. The linter refuses an import of the state of the core in that folder, and `tests/unit/bms.test.ts` follows the imports of the imports.
+- **`known` stays when the BMS stops,** and so do the trends that were read, in `feed.trend`. Mark them as old wherever they are shown: `status` is then not `running`.
+- **A change of the schedule is written to `control.json`** in `buildings/one-room/bms`, also under `npm run dev`. Do not commit it by accident.
+- **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
+- **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. The end-to-end tests therefore change nothing in the repository.
 
 ### The frame
 
