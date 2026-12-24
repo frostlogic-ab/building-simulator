@@ -1495,9 +1495,44 @@
           "const": "tank"
         },
         {
-          "description": "The app cannot draw this one yet, nor those below. It leaves them out.",
+          "description": "A floor plate with an open rack behind it, for equipment without a casing.",
           "type": "string",
           "const": "frame"
+        },
+        {
+          "description": "Two steel panels with folded plates between them.",
+          "type": "string",
+          "const": "radiator"
+        },
+        {
+          "description": "The valve at a radiator, with a small motor on it.",
+          "type": "string",
+          "const": "radiator-valve"
+        },
+        {
+          "description": "A flat box on a wall, with a screen.",
+          "type": "string",
+          "const": "wall-unit"
+        },
+        {
+          "description": "A pole with a foot, for what measures the weather.",
+          "type": "string",
+          "const": "mast"
+        },
+        {
+          "description": "The white plates around a thermometer outdoors.",
+          "type": "string",
+          "const": "weather-screen"
+        },
+        {
+          "description": "Three cups that the wind turns.",
+          "type": "string",
+          "const": "anemometer"
+        },
+        {
+          "description": "A glass dome that measures the sun.",
+          "type": "string",
+          "const": "sun-sensor"
         }
       ]
     },

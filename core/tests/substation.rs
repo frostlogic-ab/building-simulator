@@ -732,6 +732,7 @@ fn district_water_can_be_taken_for_hot_water() {
             port: id(to.1),
         },
         sizes: sizes(15.0, "length", 1.0, "m"),
+        route: vec![],
     };
     let substation = "substation-1";
     run.change(Command::Edit(Edit::Add {
