@@ -361,8 +361,10 @@ fn assert_heat_adds_up(case: &str, hours: &[Hour]) {
 }
 
 /// The first line of the part of `validation/deviations.md` that is about these cases.
-/// It is the last part. `deviations.rs` has the same line.
+/// Only the speed comes after it. `deviations.rs` has the same line.
 const HEADING: &str = "\n## Rooms with sun: ASHRAE 140\n";
+/// Where the next part begins, which `speed.rs` writes.
+const NEXT: &str = "\n## Speed\n";
 
 /// The part of `validation/deviations.md` that is about these cases.
 pub fn text(results: &[Compared]) -> String {
@@ -390,6 +392,7 @@ pub fn problems(results: &[Compared], published: &str) -> Vec<String> {
         }
     }
     let part = published.find(HEADING).map_or("", |it| &published[it..]);
+    let part = part.split_once(NEXT).map_or(part, |(before, _)| before);
     if part != text(results) {
         problems.push(
             "The part on ASHRAE 140 in validation/deviations.md is out of date. Run: cargo run \

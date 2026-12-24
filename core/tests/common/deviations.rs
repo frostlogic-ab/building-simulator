@@ -7,6 +7,8 @@
 
 #[path = "hand_calculations.rs"]
 mod hand_calculations;
+#[path = "heating_deviations.rs"]
+mod heating;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -20,7 +22,7 @@ use bsim_core::model::values::Value;
 use bsim_core::model::{Building, file};
 use bsim_core::physics::coil::{Coil, CoilSize};
 use bsim_core::physics::heat_source::HeatSource;
-use bsim_core::physics::media::{AIR_DENSITY, Air, WATER_DENSITY};
+use bsim_core::physics::media::{AIR_DENSITY, Air, WATER_DENSITY, WATER_HEAT_CAPACITY, Water};
 use bsim_core::physics::room::{Gains, Inputs, Outdoor, Room};
 use bsim_core::physics::valve::{ControlValve, FlowCoefficient};
 use bsim_core::physics::wheel::{Wheel, WheelSize};
@@ -95,9 +97,16 @@ pub fn results() -> Results {
     thread::scope(|scope| {
         let parts = [room_alone, wheel, coil].map(|case| scope.spawn(case));
         let units = UNIT_CASES.map(|case| scope.spawn(move || unit(&case)));
+        let heating = [
+            heating::radiator,
+            heating::substation_load_step,
+            heating::substation_pump_stop,
+        ];
+        let heating = heating.map(|case| scope.spawn(case));
+        let floors = heating::FLOOR_CASES.map(|case| scope.spawn(move || heating::floor(&case)));
         let rows = SWITCHES.map(|row| scope.spawn(move || switched_off(&row)));
         let by_hand = scope.spawn(hand_calculations::results);
-        let deviations = parts.into_iter().chain(units);
+        let deviations = parts.into_iter().chain(units).chain(heating).chain(floors);
         Results {
             deviations: deviations
                 .flat_map(|it| it.join().expect("the case runs"))
@@ -251,6 +260,9 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
 - **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
+- **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
+- **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
+- **The limits for the heating** were chosen before the first comparison: [README.md](README.md#the-limits) has them, and what the comparison changed.
 ";
 
 const BY_HAND: &str = "
