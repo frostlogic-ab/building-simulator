@@ -101,3 +101,53 @@ The room after 6 h and after 24 h, at −10 °C outdoors. This is `buildings/one
 | Close the heating, unit keeps running | 14.2 °C | 12.1 °C | 13.9 °C | 11.7 °C | 17 °C, 12 °C | No |
 | Stop the whole unit | 18.3 °C | 17.3 °C | 18.3 °C | 17.3 °C | 19.5 °C, 17.5 °C | No |
 | Close the heating and stop the wheel | 18.2 °C | 17.3 °C | – | – | Frost protection stops the unit, then as above | Yes |
+
+## Rooms with sun: ASHRAE 140
+
+One room with two large windows to the south, through a year in Denver. Case 600 has light walls and case 900 heavy ones. Heating holds the room at 20 °C or more, and cooling at 27 °C or less. With FF, there is neither. [ashrae140/README.md](ashrae140/README.md) says where the inputs and the ranges come from.
+
+- **Range of the programs** is from the lowest to the highest of the six programs that the standard compares with. A value outside it needs an explanation, and may then not get further away than `core/tests/common/ashrae140.rs` allows.
+- **Accepted by the standard** is the range in which the standard accepts a program. It has one only for the energy of the year.
+- **The engine takes steps of a minute here,** not of 0.5 s. `core/tests/ashrae140.rs` shows that both give the same answer over a week.
+
+| Case | Value | Engine | Range of the programs | Accepted by the standard | Result |
+|---|---|---|---|---|---|
+| 600 | Heating in the year | 4.36 MWh | 3.99 to 4.50 | 3.75 to 4.98 | Inside |
+| 600 | Cooling in the year | 4.69 MWh | 5.43 to 6.16 | 5.00 to 6.83 | Outside by 0.75, explained below |
+| 600 | Most heating in an hour | 3.28 kW | 3.02 to 3.36 | – | Inside |
+| 600 | Most cooling in an hour | 5.75 kW | 5.42 to 6.48 | – | Inside |
+| 900 | Heating in the year | 2.19 MWh | 1.38 to 1.81 | 1.04 to 2.28 | Outside by 0.38, explained below |
+| 900 | Cooling in the year | 1.97 MWh | 2.27 to 2.71 | 2.35 to 2.60 | Outside by 0.30, explained below |
+| 900 | Most heating in an hour | 2.80 kW | 2.44 to 2.78 | – | Outside by 0.03, explained below |
+| 900 | Most cooling in an hour | 2.79 kW | 2.56 to 3.38 | – | Inside |
+| 600FF | Warmest hour | 59.1 °C | 62.4 to 68.4 | – | Outside by 3.3, explained below |
+| 600FF | Coldest hour | -11.5 °C | -13.8 to -9.9 | – | Inside |
+| 600FF | Mean of the year | 23.4 °C | 24.3 to 26.1 | – | Outside by 0.9, explained below |
+| 900FF | Warmest hour | 43.2 °C | 43.3 to 46.0 | – | Outside by 0.1, explained below |
+| 900FF | Coldest hour | -0.2 °C | 0.6 to 2.2 | – | Outside by 0.8, explained below |
+| 900FF | Mean of the year | 23.5 °C | 24.5 to 25.7 | – | Outside by 1.0, explained below |
+
+### Why some values are outside
+
+The room gets too little heat from outside, so it needs too much heating and too little cooling, and it is too cold without them. The engine leaves out three things and simplifies a fourth:
+
+- **Sun on the outside of walls and roof.** The cases let them take up 60% of it. In the engine, the sun only comes in through the glass. This is the largest cause.
+- **Heat that walls, roof and glass radiate to a cold sky.** The engine lets them radiate to surroundings as warm as the outdoor air. This works the other way: leaving it out makes the room warmer.
+- **A brighter sky around the sun.** In the engine, the light from the sky is the same from all directions, so a window to the south gets too little.
+- **The wind.** The engine always has 0.04 m²·K/W outside a wall, which is for about 4 m/s. With less wind, more of the sun's heat goes into the room.
+
+This was tried on 2026-12-24 with temporary changes in the engine, which are not in the repository. Each column also has the changes of those before it:
+
+| Case | Value | Sun on walls and roof | Heat to the sky | Brighter sky around the sun | 0.07 m²·K/W outside | Range of the programs |
+|---|---|---|---|---|---|---|
+| 600 | Cooling in the year, MWh | 5.61 | 5.32 | 5.52 | 6.11 | 5.43 to 6.16 |
+| 900 | Heating in the year, MWh | 1.96 | 2.17 | 2.01 | 1.81 | 1.38 to 1.81 |
+| 900 | Cooling in the year, MWh | 2.60 | 2.29 | 2.29 | 2.66 | 2.27 to 2.71 |
+| 900 | Most heating in an hour, kW | 2.78 | 2.86 | 2.85 | 2.78 | 2.44 to 2.78 |
+| 600FF | Warmest hour, °C | 62.0 | 60.8 | 63.3 | 65.5 | 62.4 to 68.4 |
+| 600FF | Mean of the year, °C | 24.7 | 23.9 | 24.2 | 25.1 | 24.3 to 26.1 |
+| 900FF | Warmest hour, °C | 45.1 | 44.1 | 44.4 | 45.6 | 43.3 to 46.0 |
+| 900FF | Coldest hour, °C | 0.3 | -0.4 | 0.1 | 0.6 | 0.6 to 2.2 |
+| 900FF | Mean of the year, °C | 24.9 | 24.1 | 24.3 | 25.2 | 24.5 to 25.7 |
+
+With all four, every value in this table is in the range or at its edge. The 0.07 m²·K/W was chosen to see how much the wind matters, and is not worked out from the wind in the weather file. It takes the most cooling in an hour of case 600 to 6.54 kW, just above the range.

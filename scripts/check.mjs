@@ -4,6 +4,7 @@
 //   node scripts/check.mjs             all checks
 //   node scripts/check.mjs licences    only the licences of code and assets
 //   node scripts/check.mjs rust        only the core and the BMS
+//   node scripts/check.mjs ashrae140   only the rooms of ASHRAE 140 through a year
 //   node scripts/check.mjs examples    only the example equipment in Python and C
 //   node scripts/check.mjs app         only the app
 
@@ -39,6 +40,13 @@ const groups = {
     {
       name: 'Deviations from the reference',
       command: 'cargo run -p bsim-core --example deviations -- --check',
+      cwd: root,
+    },
+  ],
+  ashrae140: [
+    {
+      name: 'Rooms of ASHRAE 140',
+      command: 'cargo test -p bsim-core --release --test ashrae140 -- --include-ignored',
       cwd: root,
     },
   ],
