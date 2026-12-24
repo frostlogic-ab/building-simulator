@@ -111,7 +111,7 @@ export function createRecordings(
     interval = Number(choice.value)
   })
   const rows = html('div', { class: 'items' })
-  const nothing = html('p', {}, 'There are no recordings yet. Press Record to make one.')
+  const nothing = html('p', { hidden: '' })
   const folder = html('p', { class: 'folder' })
   const panel = html(
     'section',
