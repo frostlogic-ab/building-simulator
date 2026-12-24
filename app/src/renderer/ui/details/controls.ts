@@ -8,6 +8,7 @@ import {
   fanModeHint,
   fanSizeHint,
   fanSpeedHint,
+  heaterSizeHint,
   heatingHint,
   type Hint,
   outdoorHint,
@@ -84,6 +85,7 @@ export function equipmentControls(building: Building, id: string): Control[] {
       .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
     ...fanControls(building, id),
     ...setpointsOf(points),
+    ...powerControls(equipment),
     ...sizeControls(building, equipment),
     ...wheels(building, id),
     ...handValves(building, equipment),
@@ -93,10 +95,15 @@ export function equipmentControls(building: Building, id: string): Control[] {
 /** What can be changed in a room: the temperature that its devices are asked to hold. */
 export function roomControls(building: Building, room: string): Control[] {
   const devices = building.model.equipment.filter((it) => it.room === room)
-  return devices.flatMap(({ id }) => {
+  const all = devices.flatMap(({ id, name: device }) => {
     const points = pointsOf(building, id)
-    return setpointsOf(points.filter(({ name }) => /^(room-temperature|setpoint)$/.test(name)))
+    const own = points.filter(({ name }) => /^(room-temperature|setpoint)$/.test(name))
+    return setpointsOf(own).map((control) => ({ device, control }))
   })
+  // A heater has a thermostat of its own beside the room unit.
+  return all.length > 1
+    ? all.map(({ device, control }) => ({ ...control, name: `${control.name}, ${device}` }))
+    : all.map(({ control }) => control)
 }
 
 /** What can be switched off in the whole building. */
@@ -298,6 +305,35 @@ function sizeControls(building: Building, { id, sizes = {} }: Equipment): Slider
           ),
         }),
         hint: (it) => limits.hint(it > value),
+      },
+    ]
+  })
+}
+
+/**
+ * The power of an electric heater. It is what is written on it, so this is in kW and not in percent
+ * of what it was.
+ */
+function powerControls({ id, type: typeId, sizes = {} }: Equipment): Slider[] {
+  const type = TYPES[typeId]
+  const heaters = type?.body.filter((part) => part.type === 'electric-heater') ?? []
+  return heaters.flatMap((part): Slider[] => {
+    const size = part.sizes['power']?.size ?? ''
+    const range = type?.sizes.find((it) => it.id === size)?.kind.number
+    const value = sizes[size]?.value
+    if (!range || typeof value !== 'number') return []
+    return [
+      {
+        kind: 'slider',
+        id: `${id} ${size}`,
+        name: 'Size',
+        value,
+        min: range.min,
+        max: range.max,
+        step: 0.5,
+        format: (it) => formatValue(it, range),
+        command: (it) => ({ type: 'resize', equipment: id, sizes: { [size]: it } }),
+        hint: (it) => heaterSizeHint(it > value),
       },
     ]
   })

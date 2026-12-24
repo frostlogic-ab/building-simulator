@@ -85,6 +85,7 @@ export class BuildingView {
   private shown: { key: string; model: BuildingModel; snowfall: Snowfall } | null = null
   private walls: Walls = { front: 'glass', shell: 'solid' }
   private open: Selection['kind'] | null = null
+  private isCleared = false
   private whole = new Box3()
   private turns = 0
   private inUse = false
@@ -130,6 +131,18 @@ export class BuildingView {
   setOpen(open: Selection['kind'] | null): void {
     this.open = open
     this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
+  /** Turns what stands in the rooms to glass, so that it hides no equipment there. */
+  setCleared(isCleared: boolean): void {
+    if (isCleared === this.isCleared) return
+    this.isCleared = isCleared
+    this.fade(this.stage.fades.fade.bind(this.stage.fades))
+  }
+
+  /** Which way equipment looks to face the user, in degrees as in the building file. */
+  get front(): number {
+    return this.turns * 90
   }
 
   /** Flies to where the whole building is in the picture. */
@@ -211,7 +224,7 @@ export class BuildingView {
       how(group, open === 'equipment' ? 'glass' : walls.shell)
     }
     for (const group of offices.flatMap(groupsOf)) {
-      how(group, open === 'equipment' ? 'glass' : 'solid')
+      how(group, open === 'equipment' || this.isCleared ? 'glass' : 'solid')
     }
   }
 

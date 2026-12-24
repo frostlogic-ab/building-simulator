@@ -2,9 +2,11 @@ import type { Building } from '../../state/building'
 import type { Store } from '../../state/store'
 import type { Changes } from '../changes'
 import { html, icon, setText } from '../dom'
+import type { Placement } from '../placement'
 import { isSame, type Selection, type View } from '../view'
 import { createNetworkTab } from './network-tab'
 import { createBuildingPage, createEquipmentPage, createRoomPage, type Page } from './pages'
+import { createPlaceActions } from './place-actions'
 import { Trends } from './trends'
 import './details.css'
 
@@ -15,12 +17,14 @@ const READABLE = 180
 
 /**
  * What the panel on the right says about the whole building, a room or a piece of equipment, and
- * what can be changed there. `say` tells the user something in a sentence.
+ * what can be changed there. `placement` moves and removes equipment. `say` tells the user something
+ * in a sentence.
  */
 export function createDetails(
   store: Store,
   view: View,
   changes: Changes,
+  placement: Placement,
   say: (text: string) => void,
 ): HTMLElement {
   const trends = new Trends()
@@ -50,7 +54,8 @@ export function createDetails(
   function createPage(selection: Selection | null): Page {
     if (selection?.kind === 'equipment') {
       const network = createNetworkTab(selection.id, store, say)
-      return createEquipmentPage(selection.id, trends, select, changes, network)
+      const place = createPlaceActions(selection.id, placement)
+      return createEquipmentPage(selection.id, trends, select, changes, network, place)
     }
     if (selection) return createRoomPage(selection.id, trends, select, changes)
     return createBuildingPage(changes)

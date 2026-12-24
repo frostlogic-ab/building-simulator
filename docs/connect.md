@@ -18,6 +18,8 @@ cargo run -p bsim-core -- addresses buildings/one-room
 
 In `buildings/one-room`, the air handling unit is on port 5021 and the room unit on port 5022.
 
+A device that you add in the app gets the next free port, and keeps it until the building is started again. The app says which one it is.
+
 ## Read and write a register
 
 | Column | What it means |

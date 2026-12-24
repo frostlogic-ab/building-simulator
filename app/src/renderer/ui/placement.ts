@@ -1,0 +1,155 @@
+import type { Equipment } from '../../shared/api'
+import { inLibrary } from '../equipment/library'
+import type { Place } from '../placing/place'
+import type { Building } from '../state/building'
+import type { Store } from '../state/store'
+import type { BmsList } from './bms-list'
+import type { Changes, Say } from './changes'
+import type { Placing, View } from './view'
+
+/** How long the core may take to give a new device its address, in milliseconds. */
+const TIME_TO_LISTEN = 3000
+
+/** The first id of this type that is free, and its number: `electric-heater-1`. */
+export function nextId(type: string, equipment: readonly Pick<Equipment, 'id'>[]) {
+  const taken = new Set(equipment.map(({ id }) => id))
+  let number = 1
+  while (taken.has(`${type}-${String(number)}`)) number += 1
+  return { id: `${type}-${String(number)}`, number }
+}
+
+const addressOf = (building: Building, device: string): string | undefined => {
+  const list = building.model.network.find((it) => it.device === device)
+  return list && `${list.host}:${String(list.port)}`
+}
+
+/** Adds, moves and removes equipment, and keeps the BMS informed when the user wants that. */
+export class Placement {
+  readonly #store: Store
+  readonly #view: View
+  readonly #changes: Changes
+  readonly #bms: BmsList
+  readonly #say: Say
+
+  constructor(store: Store, view: View, changes: Changes, bms: BmsList, say: Say) {
+    this.#store = store
+    this.#view = view
+    this.#changes = changes
+    this.#bms = bms
+    this.#say = say
+  }
+
+  /** The user has chosen where to put it. */
+  async place({ type, moving }: Placing, { room, position, rotation_deg }: Place): Promise<void> {
+    if (moving !== undefined) {
+      await this.#changes.make({ type: 'move', equipment: moving, room, position, rotation_deg })
+      // Also after a refusal, because the user was busy with it.
+      this.#view.selected = { kind: 'equipment', id: moving }
+      return
+    }
+    const { building } = this.#changes
+    const item = inLibrary(type)
+    if (!building || !item) return
+    const { id, number } = nextId(type, building.model.equipment)
+    const name = number === 1 ? item.name : `${item.name} ${String(number)}`
+    const outcome = await this.#changes.make({
+      type: 'add',
+      equipment: { id, name, type, room, position, rotation_deg },
+      connections: [],
+    })
+    if (!outcome.accepted) return
+    const isThere = await this.#until(({ model }) => model.equipment.some((it) => it.id === id))
+    if (!isThere) return
+    this.#view.selected = { kind: 'equipment', id }
+    await this.#until((now) => addressOf(now, id) !== undefined)
+    this.#tellAddress(id, name, room)
+  }
+
+  move(id: string): void {
+    const type = this.#changes.building?.model.equipment.find((it) => it.id === id)?.type
+    if (type !== undefined) this.#view.placing = { type, moving: id }
+  }
+
+  async remove(id: string): Promise<void> {
+    const name = this.#nameOf(id)
+    const outcome = await this.#changes.make({ type: 'remove', equipment: id })
+    if (!outcome.accepted) return
+    if (!this.#bms.knows(id)) {
+      this.#say(`${name} is removed.`)
+      return
+    }
+    this.#say(`${name} is removed. The BMS still looks for it, and will say that it is silent.`, {
+      name: 'Take it off the BMS',
+      run: () => void this.#removeFromBms(id, name),
+    })
+  }
+
+  /** `undefined` when nothing has to be told: it has no address, or the building no BMS. */
+  isKnownToBms(id: string): boolean | undefined {
+    const { building } = this.#changes
+    return building && addressOf(building, id) ? this.#bms.knows(id) : undefined
+  }
+
+  async addToBms(id: string): Promise<void> {
+    const list = await this.#store.commands.send({
+      type: 'export-addresses',
+      device: id,
+      format: 'json',
+    })
+    if (!list.accepted) {
+      this.#say(`The BMS was not told: ${list.reason}.`)
+      return
+    }
+    if (await this.#bms.add(id, list.text ?? '')) {
+      this.#say(`The BMS now has ${this.#nameOf(id)} among its devices.`)
+    }
+  }
+
+  async #removeFromBms(id: string, name: string): Promise<void> {
+    if (await this.#bms.remove(id)) this.#say(`The BMS does not look for ${name} any more.`)
+  }
+
+  #tellAddress(id: string, name: string, room: string): void {
+    const { building } = this.#changes
+    const address = building && addressOf(building, id)
+    if (!address) {
+      this.#say(`${name} is placed, but it got no address on the network.`)
+      return
+    }
+    const place = building.model.rooms.find((it) => it.id === room)?.name.toLowerCase() ?? 'room'
+    const placed = `${name} stands in the ${place}. It answers at ${address}.`
+    const isKnown = this.isKnownToBms(id)
+    if (isKnown === undefined) this.#say(placed)
+    else if (isKnown) this.#say(`${placed} The BMS has it among its devices already.`)
+    else {
+      this.#say(`${placed} The BMS must be told about it.`, {
+        name: 'Add to the BMS',
+        run: () => void this.addToBms(id),
+      })
+    }
+  }
+
+  #nameOf(id: string): string {
+    return this.#changes.building?.model.equipment.find((it) => it.id === id)?.name ?? id
+  }
+
+  /** Gives whether it became so in time. */
+  #until(isSo: (building: Building) => boolean): Promise<boolean> {
+    return new Promise((resolve) => {
+      const check = () => {
+        const { building } = this.#store
+        if (building && isSo(building)) end(true)
+      }
+      const stop = this.#store.subscribe(check)
+      const timer = setTimeout(() => {
+        end(false)
+      }, TIME_TO_LISTEN)
+      function end(isDone: boolean): void {
+        clearTimeout(timer)
+        stop()
+        resolve(isDone)
+      }
+      check()
+    })
+  }
+}

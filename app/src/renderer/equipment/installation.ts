@@ -3,9 +3,10 @@ import type { Equipment, Model } from '../../shared/api'
 import type { Materials } from '../scene/materials'
 import { createAhu } from './ahu'
 import { createConnections } from './connections'
+import { createElectricHeater, isElectricHeater } from './electric-heater'
 import type { EquipmentModel, Readings } from './model'
 import { createPlainBox, createShutOffValve } from './small'
-import { TYPES } from './type'
+import { type EquipmentType, TYPES } from './type'
 
 type Built = Pick<Model, 'equipment' | 'connections' | 'rooms'>
 
@@ -87,16 +88,25 @@ export class Installation {
 
   private create(equipment: Equipment, model: Built): EquipmentModel | null {
     const type = TYPES[equipment.type]
-    if (!type) return null
-    const { materials } = this
-    if (type.look.shapes.some(({ shape }) => shape === 'casing')) {
-      return createAhu(equipment, type, materials)
-    }
-    if (type.look.shapes.length > 0) {
-      return createShutOffValve(equipment, type, materials, sideOfSource(equipment, model))
-    }
-    return createPlainBox(equipment, type, materials)
+    return type
+      ? createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
+      : null
   }
+}
+
+/** One piece of equipment. `side` is where the water of a valve comes from: 1 is the right. */
+export function createEquipment(
+  equipment: Equipment,
+  type: EquipmentType,
+  materials: Materials,
+  side: 1 | -1 = 1,
+): EquipmentModel {
+  if (type.look.shapes.some(({ shape }) => shape === 'casing')) {
+    return createAhu(equipment, type, materials)
+  }
+  if (type.look.shapes.length > 0) return createShutOffValve(equipment, type, materials, side)
+  if (isElectricHeater(type)) return createElectricHeater(equipment, type, materials)
+  return createPlainBox(equipment, type, materials)
 }
 
 /** On which side of a valve the equipment is that its water comes from. */

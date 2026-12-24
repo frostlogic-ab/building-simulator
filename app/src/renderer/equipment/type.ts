@@ -1,4 +1,5 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
+import electricHeater from '../../../../equipment/electric-heater/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
@@ -29,7 +30,10 @@ export interface Shape {
 
 /** What the 3D view uses of an equipment.json. */
 export interface EquipmentType {
-  connections: { id: string; medium: string; direction: string }[]
+  /** Whether a person can take it from the library and place it. */
+  placeable?: boolean
+  sizes: { id: string; kind: { number?: { unit: string; min: number; max: number } } }[]
+  connections: { id: string; medium: string; direction: string; required?: boolean }[]
   body: BodyPart[]
   sensors: {
     id: string
@@ -46,6 +50,7 @@ export interface EquipmentType {
 /** The built-in types that the 3D view can show, by id. */
 export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
+  'electric-heater': electricHeater,
   'heat-source': heatSource,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,

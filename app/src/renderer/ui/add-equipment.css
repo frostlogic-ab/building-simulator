@@ -1,0 +1,82 @@
+/* The library, beside the details as in the 3D design. */
+#add {
+  position: fixed;
+  top: calc(var(--top-height) + 8px);
+  right: calc(var(--right-width) + 8px);
+  z-index: 6;
+  width: 330px;
+  padding-bottom: 10px;
+  border: 1px solid var(--strong-line);
+  border-radius: 10px;
+  background: #111c29;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 50%);
+}
+
+#add .title {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px 10px 0 16px;
+}
+
+#add h2 {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+#add p,
+#add small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#add .close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+}
+
+#add .items {
+  display: grid;
+  gap: 4px;
+  padding: 10px 10px 0;
+}
+
+#add .items button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+}
+
+#add button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 8%);
+}
+
+#add .items button:disabled {
+  opacity: 1;
+}
+
+#add .items button:disabled :is(svg, b) {
+  opacity: 0.45;
+}
+
+#add .items svg {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+#add .items b {
+  display: block;
+  font-weight: 600;
+}

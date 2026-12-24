@@ -1,0 +1,205 @@
+import { type Mesh, MeshStandardNodeMaterial, type Color, Vector3 } from 'three/webgpu'
+import { describe, expect, it } from 'vitest'
+import roomsFile from '../../../buildings/one-room/rooms.json'
+import { rodsFor } from '../../src/renderer/equipment/electric-heater'
+import { createEquipment } from '../../src/renderer/equipment/installation'
+import { LIBRARY } from '../../src/renderer/equipment/library'
+import type { Readings } from '../../src/renderer/equipment/model'
+import { TYPES } from '../../src/renderer/equipment/type'
+import {
+  firstPlace,
+  type Found,
+  type Line,
+  placeAlong,
+  placeIn,
+} from '../../src/renderer/placing/place'
+import type { Materials } from '../../src/renderer/scene/materials'
+import { nextId } from '../../src/renderer/ui/placement'
+import { View } from '../../src/renderer/ui/view'
+import type { Equipment, Room } from '../../src/shared/api'
+
+/** 12.5 m from west to east, and 8 m from south to north. */
+const rooms = roomsFile.rooms as unknown as Room[]
+const [office] = rooms
+const type = TYPES['electric-heater']
+if (!office || !type) throw new Error('The room or the heater is missing')
+const size = type.look.size
+
+/** Straight down on a point of the floor. */
+const above = (x: number, y: number): Line => ({ from: [x, y, 10], towards: [0, 0, -1] })
+const at = (x: number, y: number, front = 180) => placeAlong(above(x, y), rooms, size, front)
+const placeOf = (found: Found) => {
+  if (!('place' in found)) throw new Error(found.refusal)
+  return found.place
+}
+const refusalOf = (found: Found) => ('refusal' in found ? found.refusal : undefined)
+
+/** Whether the box around the heater is inside the room, in the same way as the core checks it. */
+function isInside({ position, rotation_deg: turned }: ReturnType<typeof placeOf>): boolean {
+  const isAcross = turned % 180 !== 0
+  const [east, north] = isAcross
+    ? [size.depth_m / 2, size.width_m / 2]
+    : [size.width_m / 2, size.depth_m / 2]
+  const { x_m: x, y_m: y } = position
+  return x - east >= 0 && x + east <= 12.5 && y - north >= 0 && y + north <= 8
+}
+
+describe('A place for equipment', () => {
+  it('is where the user points, facing the user', () => {
+    expect(placeOf(at(6, 4))).toEqual({
+      room: 'room-1',
+      position: { x_m: 6, y_m: 4, z_m: 0 },
+      rotation_deg: 180,
+    })
+    expect(placeOf(at(6, 4, 90)).rotation_deg).toBe(90)
+  })
+
+  it('has its back against a wall that is close', () => {
+    expect(placeOf(at(6, 0.1))).toMatchObject({ position: { y_m: 0.2 }, rotation_deg: 180 })
+    expect(placeOf(at(6, 7.9, 0))).toMatchObject({ position: { y_m: 7.8 }, rotation_deg: 0 })
+    expect(placeOf(at(0.1, 4))).toMatchObject({ position: { x_m: 0.2 }, rotation_deg: 90 })
+    expect(placeOf(at(12.4, 4))).toMatchObject({ position: { x_m: 12.3 }, rotation_deg: 270 })
+  })
+
+  it('never turns its back to the user, who looks through the open side', () => {
+    expect(placeOf(at(6, 7.9, 180))).toMatchObject({ position: { y_m: 7.8 }, rotation_deg: 180 })
+    expect(placeOf(at(6, 0.1, 0))).toMatchObject({ position: { y_m: 0.2 }, rotation_deg: 0 })
+  })
+
+  it('is always between the walls', () => {
+    for (let x = 0; x <= 12.5; x += 0.25) {
+      for (let y = 0; y <= 8; y += 0.25) {
+        const place = placeOf(at(x, y))
+        expect(isInside(place), `${String(x)}, ${String(y)}: ${JSON.stringify(place)}`).toBe(true)
+      }
+    }
+  })
+
+  it('is not in a wall, not outdoors and not in the sky', () => {
+    expect(refusalOf(at(-0.2, 4))).toMatch(/^There is a wall here/)
+    expect(refusalOf(at(6, 8.3))).toMatch(/^There is a wall here/)
+    expect(refusalOf(at(6, 20))).toMatch(/^Point at the floor/)
+    const up: Line = { from: [6, 4, 1], towards: [0, 1, 0.2] }
+    expect(refusalOf(placeAlong(up, rooms, size, 0))).toMatch(/^Point at the floor/)
+    const fromBelow: Line = { from: [6, 4, -5], towards: [0, 0, 1] }
+    expect(refusalOf(placeAlong(fromBelow, rooms, size, 0))).toMatch(/^Point at the floor/)
+  })
+
+  it('is on the floor that is met first', () => {
+    const upstairs = { ...office, id: 'upstairs', position: { x_m: 0, y_m: 0, z_m: 4 } }
+    const both = [office, upstairs]
+    expect(placeOf(placeAlong(above(6, 4), both, size, 0)).room).toBe('upstairs')
+  })
+
+  it('does not exist in a room that is too small', () => {
+    const cupboard = { ...office, size: { width_m: 0.6, depth_m: 0.6, height_m: 2 } }
+    expect(refusalOf(placeIn(cupboard, { x: 0.3, y: 0.3 }, size, 0))).toMatch(/does not fit/)
+  })
+
+  it('starts in the middle of the largest room', () => {
+    const small = { ...office, id: 'small', size: { ...office.size, width_m: 3 } }
+    expect(placeOf(firstPlace([small, office], size, 0))).toMatchObject({
+      room: 'room-1',
+      position: { x_m: 6.25, y_m: 4 },
+    })
+    expect(refusalOf(firstPlace([], size, 0))).toBeDefined()
+  })
+})
+
+describe('The library', () => {
+  it('has the types that are marked as placeable', () => {
+    expect(LIBRARY.map(({ id, name, summary }) => [id, name, summary])).toEqual([
+      ['electric-heater', 'Electric heater', '2 kW, thermostat'],
+      ['radiator', 'Radiator', '1.5 kW'],
+    ])
+  })
+
+  it('says why something cannot be placed yet', () => {
+    expect(LIBRARY.map(({ obstacle }) => obstacle)).toEqual([
+      '',
+      'Needs pipes, which cannot be added here yet',
+    ])
+  })
+
+  it('gives new equipment the first number that is free', () => {
+    expect(nextId('radiator', [{ id: 'ahu-1' }])).toEqual({ id: 'radiator-1', number: 1 })
+    const taken = [{ id: 'radiator-1' }, { id: 'radiator-3' }]
+    expect(nextId('radiator', taken)).toEqual({ id: 'radiator-2', number: 2 })
+  })
+})
+
+describe('Placing', () => {
+  it('ends when the user looks at something else', () => {
+    const view = new View()
+    const placing = { type: 'electric-heater' }
+    const others: (() => void)[] = [
+      () => (view.selected = { kind: 'room', id: 'room-1' }),
+      () => (view.system = 'air'),
+      () => (view.system = 'all'),
+      () => (view.screen = 'bms'),
+    ]
+    for (const other of others) {
+      view.placing = placing
+      expect(view).toMatchObject({ placing, selected: null, system: 'all', screen: 'building' })
+      other()
+      expect(view.placing).toBeNull()
+    }
+  })
+})
+
+describe('The electric heater', () => {
+  const shared = new MeshStandardNodeMaterial()
+  const materials = new Proxy({} as Materials, { get: () => shared })
+  const heater = (power: number, turned = 0): Equipment => ({
+    id: 'heater-1',
+    name: 'Heater',
+    type: 'electric-heater',
+    room: 'room-1',
+    position: { x_m: 6, y_m: 4, z_m: 0 },
+    rotation_deg: turned,
+    sizes: { power: { value: power, unit: 'kW' } },
+  })
+  const giving = (power: number): Readings => ({
+    number: (point) => (point === 'heater-1/power' ? power : undefined),
+    isOn: () => true,
+  })
+
+  it('glows as strongly as its true power', () => {
+    const model = createEquipment(heater(4), type, materials)
+    const rods = model.object.getObjectByName('rods')?.children[0] as Mesh | undefined
+    const brightness = () => (rods?.userData['signal'] as Color).r
+    const seen = [0, 1, 2, 4].map((power) => {
+      model.update(giving(power), 0.1)
+      return [brightness(), model.describe()] as const
+    })
+    expect(seen.map(([, words]) => words)).toEqual([
+      'Heater: dark',
+      'Heater: glowing at 25 %',
+      'Heater: glowing at 50 %',
+      'Heater: glowing at 100 %',
+    ])
+    const [off = 0, quarter = 0, half = 0, full = 0] = seen.map(([red]) => red)
+    expect(off).toBeLessThan(0.05)
+    expect(half - off).toBeCloseTo((full - off) / 2)
+    expect(quarter - off).toBeCloseTo((full - off) / 4)
+  })
+
+  it('has more rods when it is larger', () => {
+    expect([0.5, 2, 3, 6].map(rodsFor)).toEqual([2, 3, 4, 8])
+  })
+
+  it('takes the space that its equipment.json gives, however it is turned', () => {
+    for (const turned of [0, 90]) {
+      const { bounds, sensors } = createEquipment(heater(2, turned), type, materials)
+      const space = bounds.getSize(new Vector3())
+      const [x, z] = turned === 0 ? [size.width_m, size.depth_m] : [size.depth_m, size.width_m]
+      expect(space.x).toBeCloseTo(x, 2)
+      expect(space.z).toBeCloseTo(z, 2)
+      expect(bounds.min.y).toBeCloseTo(0, 2)
+      expect(space.y).toBeLessThanOrEqual(size.height_m)
+      expect(sensors.map(({ id }) => id)).toEqual(['power', 'room-temperature'])
+      const near = bounds.clone().expandByScalar(0.01)
+      for (const { at } of sensors) expect(near.containsPoint(at)).toBe(true)
+    }
+  })
+})

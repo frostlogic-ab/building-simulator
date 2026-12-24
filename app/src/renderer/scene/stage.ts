@@ -106,6 +106,16 @@ export class Stage {
     this.makeShaders()
   }
 
+  /**
+   * Adds something that only helps the user, such as the place for new equipment. It throws no
+   * shadow and never fades. Its shaders are made here, and then it is hidden.
+   */
+  addGuide(object: Object3D): void {
+    this.scene.add(object)
+    this.makeShaders()
+    object.visible = false
+  }
+
   /** Takes away what `add` has put there. It can be added again. */
   remove(object: Object3D): void {
     this.fades.forget(object)

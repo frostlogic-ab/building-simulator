@@ -149,8 +149,8 @@ impl Network {
         let (show, shown) = oneshot::channel();
         let look = move |_, simulation: &Simulation| {
             // One that was removed has nobody left to answer.
-            let is_there = simulation.building().equipment().iter();
-            let is_there = is_there.map(|it| &it.id).any(|it| *it == device);
+            let mut equipment = simulation.building().equipment().iter();
+            let is_there = equipment.any(|it| it.id == device);
             let is_silent = !is_there || simulation.is_silent(&device);
             let read = (!is_silent).then(|| read(simulation.points().readings()));
             // The client may have left in the meantime.

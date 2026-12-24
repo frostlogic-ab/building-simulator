@@ -150,13 +150,14 @@ export function createRoomPage(id: string, trends: Trends, select: Select, chang
   }
 }
 
-/** `network` is the tab that says how to reach it over the network. */
+/** `network` is the tab that says how to reach it over the network. `place` moves and removes it. */
 export function createEquipmentPage(
   id: string,
   trends: Trends,
   select: Select,
   changer: Changes,
   network: Tab,
+  place: Tab,
 ): Page {
   const light = html('i', { 'aria-hidden': 'true' })
   const statusText = html('span')
@@ -164,7 +165,7 @@ export function createEquipmentPage(
 
   const body = createBody('tabpanel')
   body.id = 'details-body'
-  const live = createLiveTab(id, trends, select, changer)
+  const live = createLiveTab(id, trends, select, changer, place)
   const how = createHowTab(id)
   const tabs = [
     { name: 'Live', content: live },
@@ -221,7 +222,13 @@ export function createEquipmentPage(
   }
 }
 
-function createLiveTab(id: string, trends: Trends, select: Select, changer: Changes): Tab {
+function createLiveTab(
+  id: string,
+  trends: Trends,
+  select: Select,
+  changer: Changes,
+  actions: Tab,
+): Tab {
   const chart = createTrendBox(trends)
   const lines = html('tbody')
   const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
@@ -246,8 +253,17 @@ function createLiveTab(id: string, trends: Trends, select: Select, changer: Chan
   const place = html('div', { class: 'list' }, link.element)
 
   return {
-    elements: [chart.element, controls.element, table, facts.element, nothing, place],
+    elements: [
+      chart.element,
+      controls.element,
+      ...actions.elements,
+      table,
+      facts.element,
+      nothing,
+      place,
+    ],
     update: (building) => {
+      actions.update(building)
       const words = equipmentInWords(building, id)
       if (!words) return
       chart.update(building, trendOf(building, id), words.name)
