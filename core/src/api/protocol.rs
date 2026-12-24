@@ -36,21 +36,82 @@ pub struct ClientMessage {
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Command {
     /// Sets how the clock moves.
-    SetMode { mode: ClockMode },
+    SetMode {
+        mode: ClockMode,
+    },
     /// Writes to a point as anyone on the network can. An actuator in Hand
     /// remembers the value, and follows it when it is back in Auto.
-    Write { point: PointId, value: Value },
+    Write {
+        point: PointId,
+        value: Value,
+    },
     /// Puts an actuator in Hand. It stays at the value until it is back in Auto.
-    SetHand { point: PointId, value: Value },
+    SetHand {
+        point: PointId,
+        value: Value,
+    },
     /// Puts an actuator back in Auto.
-    SetAuto { point: PointId },
+    SetAuto {
+        point: PointId,
+    },
+    /// Puts several actuators in Hand at the same value, for example both fans of a
+    /// unit: all of them, or none when one is refused. It is undone as one change.
+    SetHandAll {
+        points: Vec<PointId>,
+        value: Value,
+    },
+    /// Puts several actuators back in Auto, in the same way.
+    SetAutoAll {
+        points: Vec<PointId>,
+    },
+    /// Changes something that only a hand can, for example a hand valve or the outdoor
+    /// temperature. The network can neither do this nor undo it.
+    ChangePhysically {
+        point: PointId,
+        value: Value,
+    },
+    /// Gives equipment other sizes, for example a larger fan. Sizes that are not here
+    /// stay as they are.
+    Resize {
+        equipment: Id,
+        sizes: BTreeMap<Id, Value>,
+    },
+    /// Changes a setting. A setpoint that starts at it gets the same value.
+    ChangeSetting {
+        equipment: Id,
+        setting: Id,
+        value: Value,
+    },
+    /// Takes equipment from the library, with the connections that it needs. It gets
+    /// the defaults of its type for the sizes and settings that it lacks.
+    Add {
+        equipment: Box<Equipment>,
+        connections: Vec<Connection>,
+    },
+    /// Takes equipment away, together with its connections.
+    Remove {
+        equipment: Id,
+    },
+    Connect {
+        connection: Box<Connection>,
+    },
+    Disconnect {
+        connection: Id,
+    },
+    /// Takes back your last change that is not taken back yet. It is refused when there
+    /// is none, which `can_undo` in the state says.
+    Undo,
     /// Starts the program of a piece of equipment, and ends it first if it still runs.
     /// It is refused when no person has allowed that program. The local API cannot
     /// allow one: that is asked outside it.
-    StartProgram { equipment: Id },
+    StartProgram {
+        equipment: Id,
+    },
     /// Ends the program of a piece of equipment, or answers the question about it with
     /// no.
-    StopProgram { equipment: Id },
+    StopProgram {
+        equipment: Id,
+    },
 }
 
 /// How the clock moves.
@@ -173,6 +234,8 @@ pub struct State {
     pub true_speed: Option<f64>,
     /// Who the clock is waiting for.
     pub held_by: Vec<String>,
+    /// Whether there is a change of yours that can be undone.
+    pub can_undo: bool,
     /// Your own programs that are the controllers of equipment, in the order of the
     /// ids of the equipment.
     pub programs: Vec<Program>,

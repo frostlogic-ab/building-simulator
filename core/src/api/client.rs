@@ -23,6 +23,7 @@ use super::protocol::{
 };
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
+use crate::model::commands::Edit;
 use crate::model::{Building, Id};
 use crate::points::{Activity, PointId, Sender, Values};
 use crate::simulation::{self, Request, Simulation};
@@ -98,6 +99,38 @@ async fn carry_out(command: Command, control: &Control<Request>) -> Result<(), S
         },
         Command::SetHand { point, value } => simulation::Command::SetHand { point, value },
         Command::SetAuto { point } => simulation::Command::SetAuto { point },
+        Command::SetHandAll { points, value } => simulation::Command::SetHandAll { points, value },
+        Command::SetAutoAll { points } => simulation::Command::SetAutoAll { points },
+        Command::ChangePhysically { point, value } => {
+            simulation::Command::ChangePhysically { point, value }
+        }
+        Command::Resize { equipment, sizes } => {
+            simulation::Command::Edit(Edit::Resize { equipment, sizes })
+        }
+        Command::ChangeSetting {
+            equipment,
+            setting,
+            value,
+        } => simulation::Command::Edit(Edit::ChangeSetting {
+            equipment,
+            setting,
+            value,
+        }),
+        Command::Add {
+            equipment,
+            connections,
+        } => simulation::Command::Edit(Edit::Add {
+            equipment: *equipment,
+            connections,
+        }),
+        Command::Remove { equipment } => simulation::Command::Edit(Edit::Remove { equipment }),
+        Command::Connect { connection } => simulation::Command::Edit(Edit::Connect {
+            connection: *connection,
+        }),
+        Command::Disconnect { connection } => {
+            simulation::Command::Edit(Edit::Disconnect { connection })
+        }
+        Command::Undo => simulation::Command::Undo,
         Command::StartProgram { equipment } => {
             return order(equipment, ProgramOrder::Start, control).await;
         }
@@ -157,6 +190,7 @@ struct Picture {
     values: Vec<Values>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<(Id, link::Status)>,
+    can_undo: bool,
     /// What is new in the list.
     activity: Vec<Activity>,
 }
@@ -228,6 +262,7 @@ impl Follower {
             mode: ClockMode::from(status.mode),
             true_speed: status.true_speed,
             held_by: status.held_by,
+            can_undo: picture.can_undo,
             programs,
             model: changes,
             points,
@@ -284,6 +319,7 @@ impl Picture {
                 .map(RefrigerantCircuit::new)
                 .collect(),
             programs: programs.collect(),
+            can_undo: simulation.can_undo(),
             activity: points.activity()[activity..].to_vec(),
         }
     }

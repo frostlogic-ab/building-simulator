@@ -36,8 +36,8 @@ pub struct Simulation {
 
 /// How to take back a change.
 enum Undo {
-    /// With the command that does the opposite.
-    Point(Command),
+    /// With the commands that do the opposite, the last one first.
+    Points(Vec<Command>),
     Building {
         /// As it was before.
         building: Arc<Building>,
@@ -69,6 +69,11 @@ pub enum Command {
     SetHand { point: PointId, value: Value },
     /// Puts an actuator back in Auto.
     SetAuto { point: PointId },
+    /// Puts several actuators in Hand at the same value, for example both fans of a
+    /// unit: all of them, or none when one is refused. It is undone as one change.
+    SetHandAll { points: Vec<PointId>, value: Value },
+    /// Puts several actuators back in Auto, in the same way.
+    SetAutoAll { points: Vec<PointId> },
     /// Changes a physical part or the weather, for example closes a hand valve.
     /// The network can neither do this nor undo it. For a part of the equipment, it
     /// is the same as [`Edit::MoveByHand`].
@@ -164,6 +169,11 @@ impl Simulation {
         &self.points
     }
 
+    /// Whether you have made a change that [`Command::Undo`] can take back.
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
     /// The refrigerant circuits, with the true state in every place.
     pub fn refrigerant_circuits(&self) -> &[Circuit] {
         self.plant.as_ref().map_or(&[], Plant::refrigerant_circuits)
@@ -197,7 +207,21 @@ impl Simulation {
                 };
                 self.edit(now, edit)?
             }
-            command => self.change_point(now, command)?,
+            Command::SetHandAll { points, value } => {
+                for point in &points {
+                    self.points.check_hand(point, value)?;
+                }
+                let commands = points.into_iter();
+                self.change_points(now, commands.map(|point| Command::SetHand { point, value }))?
+            }
+            Command::SetAutoAll { points } => {
+                for point in &points {
+                    self.points.check_actuator(point)?;
+                }
+                let commands = points.into_iter();
+                self.change_points(now, commands.map(|point| Command::SetAuto { point }))?
+            }
+            command => self.change_points(now, [command])?,
         };
         self.undo.extend(undo);
         Ok(())
@@ -211,8 +235,24 @@ impl Simulation {
         is_physical && equipment.any(|it| it.id == point.device)
     }
 
-    /// Returns how to undo it, if it is your change and it changed something.
-    fn change_point(&mut self, now: Moment, command: Command) -> Result<Option<Undo>, Refused> {
+    /// Returns how to undo all of them as one, if they are your changes and changed
+    /// something.
+    fn change_points(
+        &mut self,
+        now: Moment,
+        commands: impl IntoIterator<Item = Command>,
+    ) -> Result<Option<Undo>, Refused> {
+        let mut opposites = Vec::new();
+        for command in commands {
+            opposites.extend(self.change_point(now, command)?);
+        }
+        opposites.reverse();
+        Ok((!opposites.is_empty()).then_some(Undo::Points(opposites)))
+    }
+
+    /// Returns the command that undoes it, if it is your change and it changed
+    /// something.
+    fn change_point(&mut self, now: Moment, command: Command) -> Result<Option<Command>, Refused> {
         let listed = self.points.activity().len();
         let opposite: Box<dyn FnOnce(Value) -> Command> = match command {
             Command::Write { who, point, value } => {
@@ -246,11 +286,14 @@ impl Simulation {
                 self.points.change_physically(now, &point, value)?;
                 Box::new(move |value| Command::ChangePhysically { point, value })
             }
-            Command::Edit(_) | Command::Undo => unreachable!("it does not change a point"),
+            Command::SetHandAll { .. }
+            | Command::SetAutoAll { .. }
+            | Command::Edit(_)
+            | Command::Undo => unreachable!("it does not change one point"),
         };
         Ok(
             match self.points.activity().get(listed).map(|it| &it.what) {
-                Some(What::Point { old, .. }) => Some(Undo::Point(opposite(*old))),
+                Some(What::Point { old, .. }) => Some(opposite(*old)),
                 _ => None,
             },
         )
@@ -319,8 +362,8 @@ impl Simulation {
         let undo = self.undo.pop().ok_or(Refused::NothingToUndo)?;
         let listed = self.points.activity().len();
         match undo {
-            Undo::Point(command) => {
-                self.change_point(now, command)?;
+            Undo::Points(commands) => {
+                self.change_points(now, commands)?;
             }
             Undo::Building {
                 building,
