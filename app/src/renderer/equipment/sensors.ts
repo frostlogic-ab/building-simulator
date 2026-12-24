@@ -2,6 +2,14 @@ import type { Point } from '../scene/geometry'
 import type { PlacedPart, Port } from './model'
 import type { EquipmentType } from './type'
 
+/** The part of a weather station that measures each quantity outdoors. */
+const OUTDOORS: Partial<Record<string, string>> = {
+  'outdoor-temperature': 'weather-screen',
+  'outdoor-humidity': 'weather-screen',
+  'wind-speed': 'anemometer',
+  sun: 'sun-sensor',
+}
+
 /**
  * Where a sensor is in its equipment, in the coordinates of `parts` and `ports`. It follows from
  * what the sensor measures. `null` for one that measures the room.
@@ -12,7 +20,10 @@ export function sensorPlace(
   parts: readonly PlacedPart[],
   ports: Readonly<Partial<Record<string, Port>>>,
 ): Point | null {
-  if (typeof measures === 'string') return null
+  if (typeof measures === 'string') {
+    const instrument = parts.find(({ shape }) => shape === OUTDOORS[measures])
+    return instrument?.made.object.position.toArray() ?? null
+  }
   const [measured] = Object.entries(measures)
   if (!measured?.[1]) return null
   const [quantity, { part, place }] = measured

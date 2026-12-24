@@ -51,6 +51,33 @@ fn the_whole_unit_follows_the_reference() {
     assert_follows("Whole unit");
 }
 
+#[test]
+fn the_radiator_follows_the_reference() {
+    assert_follows("Radiator");
+}
+
+#[test]
+fn the_substation_follows_the_reference() {
+    assert_follows("Substation");
+}
+
+#[test]
+fn the_whole_floor_follows_the_reference() {
+    assert_follows("Whole floor");
+}
+
+#[test]
+fn with_the_heating_shut_each_room_stays_within_half_a_degree_for_24_hours() {
+    let all = RESULTS.deviations.iter();
+    let rooms: Vec<_> = all
+        .filter(|it| it.curve == "floor-heating-shut.csv")
+        .collect();
+    assert_eq!(rooms.len(), 2, "{rooms:#?}");
+    for room in rooms {
+        assert!(room.largest < 0.5, "{room:#?}");
+    }
+}
+
 /// Spec, section 12, the first point under "Done when".
 #[test]
 fn with_the_heating_off_the_room_stays_within_half_a_degree_for_48_hours() {

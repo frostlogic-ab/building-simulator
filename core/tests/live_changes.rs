@@ -132,6 +132,7 @@ fn duct(name: &str, from: (&str, &str), to: (&str, &str)) -> Connection {
             (id("length"), size(6.0, "m")),
             (id("diameter"), size(250.0, "mm")),
         ]),
+        route: vec![],
     }
 }
 

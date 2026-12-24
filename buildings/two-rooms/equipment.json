@@ -1,0 +1,287 @@
+{
+  "equipment": [
+    {
+      "id": "room-unit-1",
+      "name": "Room unit, office",
+      "type": "room-unit",
+      "room": "office",
+      "position": {
+        "x_m": 4,
+        "y_m": 4.95,
+        "z_m": 1.5
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-2",
+      "name": "Room unit, corner office",
+      "type": "room-unit",
+      "room": "corner-office",
+      "position": {
+        "x_m": 11,
+        "y_m": 4.95,
+        "z_m": 1.5
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "radiator-1",
+      "name": "Radiator, office",
+      "type": "radiator",
+      "room": "office",
+      "position": {
+        "x_m": 5.7,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 0.5,
+          "unit": "kW",
+          "source": "Assumption: the room loses about 0.3 kW at −10 °C, so there is enough to warm it again"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: as for the small radiators in templates/office"
+        }
+      }
+    },
+    {
+      "id": "radiator-2",
+      "name": "Radiator, corner office",
+      "type": "radiator",
+      "room": "corner-office",
+      "position": {
+        "x_m": 11.1,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 0.6,
+          "unit": "kW",
+          "source": "Assumption: the room loses about 0.35 kW at −10 °C, so there is enough to warm it again"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: as for the small radiators in templates/office"
+        }
+      }
+    },
+    {
+      "id": "substation-1",
+      "name": "District heating substation",
+      "type": "district-heating-substation",
+      "position": {
+        "x_m": 9,
+        "y_m": 9,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "building-water-in": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, asks for 45 °C or less with 60 °C water in a new building"
+        },
+        "building-water-out": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, has 40 to 60 °C for new buildings"
+        },
+        "control-valve-kvs": {
+          "value": 0.1,
+          "unit": "m³/h",
+          "source": "Assumption: the smallest that a substation can have here. It gives 2 kW at 11 kPa, so it is never more than half open"
+        },
+        "district-water-in": {
+          "value": 100,
+          "unit": "°C",
+          "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+        },
+        "district-water-out": {
+          "value": 48,
+          "unit": "°C",
+          "source": "F:101 (2021), section 5.4.1: at most 3 °C above the water that comes back from the building"
+        },
+        "exchanger-metal-mass": {
+          "value": 0.5,
+          "unit": "kg",
+          "source": "Assumption: about 0.06 m² of plates, with thicker end plates. The smallest that a substation can have here"
+        },
+        "exchanger-water-volume": {
+          "value": 0.1,
+          "unit": "l",
+          "source": "Assumption: on each side. The smallest that a substation can have here"
+        },
+        "heat-meter-kvs": {
+          "value": 1.2,
+          "unit": "m³/h",
+          "source": "Assumption: a meter for 0.6 m³/h, with at most 0.25 bar at that flow as F:104 (2021), section 5.2, asks for"
+        },
+        "heating-power": {
+          "value": 2,
+          "unit": "kW",
+          "source": "Assumption: the two radiators and the bypass, with a margin"
+        },
+        "pump-flow": {
+          "value": 0.048,
+          "unit": "l/s",
+          "source": "2 kW at 55/45 °C"
+        },
+        "pump-pressure": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Assumption: the heat exchanger takes 10 kPa, and the radiators with their valves 10 kPa"
+        },
+        "shut-off-valve-kvs": {
+          "value": 1,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        },
+        "vessel-pre-charge": {
+          "value": 100,
+          "unit": "kPa",
+          "source": "Assumption: the weight of 10 m of water, from the basement to the top floor"
+        },
+        "vessel-pressure": {
+          "value": 150,
+          "unit": "kPa",
+          "source": "Assumption: 50 kPa above the pre-charge, so that no air comes in at the top"
+        },
+        "vessel-volume": {
+          "value": 2,
+          "unit": "l",
+          "source": "Assumption: for about 30 l of heating water, which takes 0.4 l more room at 60 °C than at 20 °C"
+        }
+      },
+      "settings": {
+        "district-valve-open": {
+          "value": true
+        },
+        "pump-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The pump gives the flow that it is built for at full speed"
+        },
+        "supply-setpoint": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C on the coldest day"
+        }
+      }
+    },
+    {
+      "id": "district-heating-1",
+      "name": "District heating",
+      "type": "district-heating",
+      "position": {
+        "x_m": 12.5,
+        "y_m": 9,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "coldest-outdoor": {
+          "value": -13.3,
+          "unit": "°C",
+          "source": "Assumption: the winter design temperature of Stockholm (Boverket and SMHI, 1991–2020, 1 day). F:101 (2021), section 3.2, says only that the supply is hottest when it is coldest"
+        },
+        "highest-temperature": {
+          "value": 100,
+          "unit": "°C",
+          "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C in a conventional network. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+        },
+        "lowest-temperature": {
+          "value": 65,
+          "unit": "°C",
+          "source": "Svensk Fjärrvärme, district heating substation handbook: 65–100 °C over the year. Read only as a search extract. F:101 (2021), section 3.2, gives no number: it depends on the network"
+        },
+        "mildest-outdoor": {
+          "value": 15,
+          "unit": "°C",
+          "source": "Assumption, as in the design of the 3D view. F:101 (2021), section 3.2, says that the supply falls in a straight line to a break point and is constant above it, and that the break point depends on the network"
+        },
+        "pressure": {
+          "value": 200,
+          "unit": "kPa",
+          "source": "Assumption, within the 0.1–0.6 MPa of F:101 (2021), table 1 and section 3.5"
+        }
+      }
+    },
+    {
+      "id": "shut-off-valve-1",
+      "name": "Heating shut-off valve",
+      "type": "shut-off-valve",
+      "position": {
+        "x_m": 6,
+        "y_m": 9,
+        "z_m": 1
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 4,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "bypass-1",
+      "name": "Bypass",
+      "type": "shut-off-valve",
+      "position": {
+        "x_m": 5,
+        "y_m": 9,
+        "z_m": 1
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 10,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 0.1,
+          "unit": "m³/h",
+          "source": "Assumption: lets about a quarter of the water past the radiators, so that the pump never works against shut valves"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    }
+  ]
+}
