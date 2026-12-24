@@ -12,8 +12,8 @@ export function createDifferences(store: Store): HTMLElement {
     'section',
     { class: 'differences', 'aria-labelledby': 'differences-title', hidden: '' },
     html('h2', { id: 'differences-title' }, 'The building has changed since this moment was saved'),
-    html('p', {}, 'Everything else goes on from the moment.'),
     list,
+    html('p', {}, 'Everything else goes on from the moment.'),
     close,
   )
   close.addEventListener('click', () => {

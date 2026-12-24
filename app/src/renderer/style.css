@@ -848,15 +848,16 @@ pre {
   text-align: center;
 }
 
+/* Over the 3D view, so that it does not cover the panels. */
 .differences {
   position: fixed;
   top: calc(var(--top-height) + 16px);
-  left: calc(var(--left-width) + (100vw - var(--left-width)) / 2);
+  left: calc(var(--left-width) + (100vw - var(--left-width) - var(--right-width)) / 2);
   z-index: 7;
   display: grid;
   gap: 10px;
   justify-items: start;
-  width: min(520px, 100vw - var(--left-width) - 32px);
+  width: min(520px, 100vw - var(--left-width) - var(--right-width) - 32px);
   max-height: calc(100vh - var(--top-height) - var(--bottom-height) - 32px);
   padding: 16px 20px;
   overflow: auto;
