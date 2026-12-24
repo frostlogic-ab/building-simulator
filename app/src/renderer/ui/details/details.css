@@ -428,6 +428,32 @@
   color: var(--accent);
 }
 
+#right .priorities {
+  display: grid;
+  gap: 6px;
+}
+
+#right .priorities .point small {
+  display: block;
+  font-weight: 400;
+}
+
+#right .priorities tbody tr:not(.point) :is(th, td) {
+  padding-top: 2px;
+  border-top: 0;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+#right .priorities tbody tr.in-force:not(.point) :is(th, td) {
+  color: var(--text);
+  font-weight: 600;
+}
+
+#right .priorities .in-force em {
+  color: var(--accent);
+}
+
 #right .export p {
   margin-top: 3px;
 }

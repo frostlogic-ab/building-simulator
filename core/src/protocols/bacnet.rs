@@ -15,8 +15,17 @@
 //! | A choice between states | `multi-state-input` | `multi-state-value` |
 //!
 //! Before a device sees a message, it reads all its points between the same two steps. All that
-//! it answers with is from there. A write is answered when it is done, and the last one wins:
-//! there are no priorities yet, and no change notices.
+//! it answers with is from there. A write is answered when it is done.
+//!
+//! An object that can be written has the 16 priorities of [`Commands`](crate::points::Commands).
+//! A write without a priority has the lowest, as every write over Modbus.
+//!
+//! A client can ask for a notice when a value changes, for as long as it says or until it asks
+//! again. The library keeps those requests, and compares. A device with any looks ten times a
+//! second whether something has changed. Both are in the time of the computer, where the clients
+//! are.
+//!
+//! Each point also has a trend log, with the records of a day in simulated time.
 //!
 //! Programs on one computer cannot hear each other's broadcasts on 127.0.0.1. A client that
 //! searches for devices therefore registers with the router as a foreign device, which is the
@@ -30,12 +39,13 @@
 //! it.
 //!
 //! The library has no part of the time in the simulation. It uses the clock of the computer for
-//! its own time limits, and the devices do not say what time it is.
+//! its own time limits. The clock of each device shows the simulated time of its last look.
 
 mod device;
 mod network;
 mod object;
 mod router;
+mod trend_log;
 mod units;
 
 use std::collections::BTreeMap;
