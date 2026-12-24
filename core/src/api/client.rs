@@ -18,7 +18,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
-    ClientMessage, ClockMode, Command, FileFormat, Flow, Model, ModelChanges, PointInfo, Program,
+    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Model, ModelChanges, PointInfo, Program,
     RefrigerantCircuit, ServerMessage, State, WeatherNow,
 };
 use crate::clock::{Control, Moment};
@@ -256,6 +256,7 @@ struct Picture {
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<(Id, link::Status)>,
+    equipment_problems: Vec<EquipmentProblem>,
     can_undo: bool,
     /// The devices that do not answer.
     silent: Vec<Id>,
@@ -352,6 +353,7 @@ impl Follower {
             can_undo: picture.can_undo,
             weather: picture.weather,
             programs,
+            equipment_problems: picture.equipment_problems,
             silent: picture.silent,
             model: changes,
             points,
@@ -417,6 +419,12 @@ impl Picture {
                 .map(RefrigerantCircuit::new)
                 .collect(),
             programs: programs.collect(),
+            equipment_problems: simulation
+                .equipment_problems()
+                .iter()
+                .cloned()
+                .map(EquipmentProblem::from)
+                .collect(),
             can_undo: simulation.can_undo(),
             silent: silent.cloned().collect(),
             activity: points.activity()[activity..].to_vec(),

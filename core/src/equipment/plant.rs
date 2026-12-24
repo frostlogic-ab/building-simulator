@@ -5,6 +5,7 @@
 //! are made of.
 
 use super::air::{AirHeat, CoilAtWork, Passes, WheelAtWork};
+use super::custom::{CustomAtWork, PartValues, Reaching};
 use super::description::{Measures, Sensor};
 use super::parts::{Built, PartId, Works, build};
 use super::points;
@@ -17,6 +18,7 @@ use crate::model::values::Value;
 use crate::model::{Building, Id, OUTDOOR, Problem};
 use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
+use crate::physics::custom::Stream;
 use crate::physics::heat_source::SupplyCurve;
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
@@ -25,6 +27,7 @@ use crate::physics::plate_exchanger::PlateExchanger;
 use crate::physics::radiator::Radiator;
 use crate::physics::refrigerant;
 use crate::physics::room::{Gains, Inputs, Outdoor, Room};
+use crate::physics::tank::Tank;
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
 use crate::physics::weather::Weather;
 use crate::points::{PointId, Points};
@@ -52,6 +55,9 @@ pub struct Plant {
     district_heating: Vec<(BranchId, SupplyCurve)>,
     radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
+    tanks: Vec<TankAtWork>,
+    /// Parts whose physics a program calculates.
+    custom: Vec<CustomAtWork>,
     /// Pipes and pumps in a room, with the place of the room in the list above.
     warm_water: Vec<(BranchId, usize)>,
     actuators: Vec<ActuatorAtWork>,
@@ -90,6 +96,15 @@ struct HeaterAtWork {
     room: usize,
 }
 
+struct TankAtWork {
+    id: PartId,
+    tank: Tank,
+    /// Its ways in the water network.
+    water: Vec<BranchId>,
+    /// The room that it loses heat to, by its place in the list of the plant.
+    room: Option<usize>,
+}
+
 struct ActuatorAtWork {
     point: PointId,
     moves: Vec<Moves>,
@@ -116,6 +131,7 @@ enum Feels {
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
     CompressorPower(BranchId),
+    CustomPower(usize),
     OutdoorTemperature,
     OutdoorHumidity,
     WindSpeed,
@@ -363,6 +379,8 @@ impl Plant {
             district_heating,
             radiators,
             heaters,
+            tanks,
+            custom,
             ..
         } = lists;
 
@@ -388,6 +406,7 @@ impl Plant {
             },
             Some(InBody::Coil(coil)) => Passes::Coil(*coil),
             Some(InBody::Exchanger(exchanger)) => Passes::Refrigerant(*exchanger),
+            Some(InBody::Custom(custom)) => Passes::Custom(*custom),
             Some(InBody::InAir) if matches!(air.part(id), Some(Part::Fan(_))) => Passes::Fan,
             Some(
                 InBody::InAir
@@ -395,6 +414,7 @@ impl Plant {
                 | InBody::InRefrigerant
                 | InBody::PlateExchanger
                 | InBody::Radiator
+                | InBody::Tank
                 | InBody::Heater(_),
             )
             | None => Passes::Nothing,
@@ -448,6 +468,8 @@ impl Plant {
             district_heating,
             radiators,
             heaters,
+            tanks,
+            custom,
             warm_water,
             actuators: Vec::new(),
             sensors: Vec::new(),
@@ -490,6 +512,8 @@ impl Plant {
                         InBody::Coil(_)
                         | InBody::PlateExchanger
                         | InBody::Exchanger(_)
+                        | InBody::Tank
+                        | InBody::Custom(_)
                         | InBody::Radiator => {
                             unreachable!("the type is checked")
                         }
@@ -535,6 +559,9 @@ impl Plant {
             Measures::Sun => Feels::Sun,
             Measures::Power { part } => {
                 let id = id(part);
+                if let Some(custom) = self.custom.iter().position(|it| it.id == id) {
+                    return Feels::CustomPower(custom);
+                }
                 let heater = self.heaters.iter().position(|it| it.id == id);
                 heater.map_or_else(
                     || Feels::CompressorPower(path_branch(&id, "refrigerant")),
@@ -564,6 +591,7 @@ impl Plant {
             Feels::CompressorPower(branch) => {
                 self.refrigeration.power(branch).map(|it| it / 1000.0)
             }
+            Feels::CustomPower(custom) => Some(self.custom[*custom].part.power() / 1000.0),
             Feels::OutdoorTemperature => Some(self.weather.temperature),
             Feels::OutdoorHumidity => Some(self.weather.humidity),
             Feels::WindSpeed => Some(self.weather.wind_speed),
@@ -580,6 +608,55 @@ impl Plant {
             };
             self.water.set_surroundings(id, surroundings);
         }
+    }
+
+    /// Tells every part whose physics a program calculates what that asks for, in the next
+    /// steps. `asked` finds it by the id of the equipment and of the part. It is `None`
+    /// without a program that works.
+    pub fn ask_custom_parts<'a>(
+        &mut self,
+        asked: impl Fn(&Id, &Id) -> Option<&'a PartValues>,
+    ) {
+        for it in &mut self.custom {
+            let flows = it.ask(asked(&it.id.equipment, &it.id.part));
+            if let Some(air) = &it.air
+                && let Some(Part::Drive(drive)) = self.air.part_mut(air)
+            {
+                drive.ask(flows.air.map(|it| it * LITRE_PER_SECOND));
+            }
+            if let Some(water) = &it.water
+                && let Some(water_network::Part::Exchanger(water)) = self.water.part_mut(water)
+            {
+                let flow = flows.water;
+                water.ask_flow(flow.map(|it| it * water_network::LITRE_PER_SECOND));
+            }
+        }
+    }
+
+    /// What reaches each of those parts of `equipment`, for its program.
+    pub fn custom_parts(&self, equipment: &Id) -> impl Iterator<Item = CustomPartNow<'_>> {
+        let custom = self.custom.iter();
+        let own = custom.filter(move |it| it.id.equipment == *equipment);
+        own.map(|it| {
+            let entering = |start: End, end: End, flow: f64| if flow < 0.0 { end } else { start };
+            let air = it.air.as_ref().and_then(|id| {
+                let flow = self.air.flow(id)?;
+                let (start, end) = self.air.ends(id)?;
+                let place = self.air_heat.find(&entering(start, end, flow))?;
+                let flow = flow.abs() / LITRE_PER_SECOND;
+                Some((self.air_heat.temperature(place), flow))
+            });
+            let water = it.water.as_ref().and_then(|id| {
+                let water = self.water.entering(id)?;
+                Some((water.temperature, water.flow / water_network::LITRE_PER_SECOND))
+            });
+            let room = it.room.map(|it| self.rooms[it].room.air_temperature());
+            CustomPartNow {
+                part: &it.id.part,
+                reaching: Reaching { air, water, room }.values(),
+                missing: it.part.missing(),
+            }
+        })
     }
 
     /// Moves everything one step, from where the actuators are. Then it sets what
@@ -605,6 +682,7 @@ impl Plant {
             &mut self.wheels,
             &mut self.coils,
             &mut self.refrigeration,
+            &mut self.custom,
         );
         for coil in &self.coils {
             self.water
@@ -626,6 +704,33 @@ impl Plant {
             let leaving = it.radiator.step(water, air, surfaces);
             self.water.set_leaving(&it.water, leaving.temperature);
         }
+        for it in &mut self.tanks {
+            let entering = it.water.iter().map(|id| {
+                let water = self.water.entering(id);
+                water.expect("the water knows every tank")
+            });
+            let entering: Vec<_> = entering.collect();
+            let around = it.room.map_or_else(Surroundings::default, |room| Surroundings {
+                temperature: self.rooms[room].room.air_temperature(),
+                side: Side::Part,
+            });
+            let leaving = it.tank.step(&entering, around);
+            for id in &it.water {
+                self.water.set_leaving(id, leaving);
+            }
+        }
+        for it in &mut self.custom {
+            if let Some(id) = &it.water {
+                let entering = self.water.entering(id);
+                let entering = entering.expect("the water knows every custom part");
+                let leaving = it.part.pass_water(Stream {
+                    capacity_flow: entering.capacity_flow(),
+                    temperature: entering.temperature,
+                });
+                self.water.set_leaving(id, leaving);
+            }
+            it.part.end_step();
+        }
         self.refrigeration.pass_water(&mut self.water);
         self.water.end_step();
         self.refrigeration.step();
@@ -634,6 +739,10 @@ impl Plant {
             let radiators = self.radiators.iter().filter(|it| it.room == index);
             let warm_water = self.warm_water.iter().filter(|(_, room)| *room == index);
             let from_water: f64 = warm_water.map(|(id, _)| self.water.heat_lost(id)).sum();
+            let tanks = self.tanks.iter().filter(|it| it.room == Some(index));
+            let from_tanks: f64 = tanks.map(|it| it.tank.heat_lost()).sum();
+            let custom = self.custom.iter().filter(|it| it.room == Some(index));
+            let from_custom: f64 = custom.map(|it| it.part.heat_to_room()).sum();
             let supply = air.map(|it| self.air_heat.arrived(it));
             room.step(&Inputs {
                 outdoor: Outdoor {
@@ -641,7 +750,10 @@ impl Plant {
                 },
                 supply: supply.unwrap_or_default(),
                 gains: Gains {
-                    heaters: heaters.map(|it| it.heater.power()).sum::<f64>() + from_water,
+                    heaters: heaters.map(|it| it.heater.power()).sum::<f64>()
+                        + from_water
+                        + from_tanks
+                        + from_custom,
                     radiators: radiators.map(|it| it.radiator.heat_to_room()).sum(),
                     ..Gains::default()
                 },
@@ -732,6 +844,10 @@ impl Plant {
         reports.extend(self.refrigeration.heat_reports());
         let heaters = self.heaters.iter();
         reports.extend(heaters.map(|it| it.heater.heat_report(it.id.to_string())));
+        let tanks = self.tanks.iter();
+        reports.extend(tanks.map(|it| it.tank.heat_report(it.id.to_string())));
+        let custom = self.custom.iter();
+        reports.extend(custom.map(|it| it.part.heat_report(it.id.to_string())));
         for (branch, _) in self.air.flows() {
             if let (
                 Part::Fan(fan),
@@ -757,6 +873,14 @@ impl Plant {
     }
 }
 
+/// A part whose physics a program calculates, for that program.
+pub struct CustomPartNow<'a> {
+    pub part: &'a Id,
+    pub reaching: PartValues,
+    /// The heat that does not add up, in W. Below zero, it came from nowhere.
+    pub missing: Option<f64>,
+}
+
 fn start_temperature(room: &model::Room) -> f64 {
     match room.settings.get(HEAT_TO).map(|it| it.value) {
         Some(Value::Number(temperature)) => temperature,
@@ -775,6 +899,9 @@ enum InBody {
     Coil(usize),
     PlateExchanger,
     Radiator,
+    Tank,
+    /// By its place in the list of the plant.
+    Custom(usize),
     Heater(usize),
     /// By its place in the list of the refrigeration.
     Exchanger(usize),
@@ -788,6 +915,8 @@ struct Lists {
     district_heating: Vec<(BranchId, SupplyCurve)>,
     radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
+    tanks: Vec<TankAtWork>,
+    custom: Vec<CustomAtWork>,
     /// How many evaporators and condensers there are. The refrigeration has the list, in
     /// the same order.
     exchangers: usize,
@@ -849,6 +978,28 @@ impl Lists {
                 });
                 InBody::Radiator
             }
+            Works::Tank(tank) => {
+                let ways = built.water.iter();
+                self.tanks.push(TankAtWork {
+                    water: ways.map(|(path, _)| path_branch(&id, path)).collect(),
+                    id,
+                    tank,
+                    room,
+                });
+                InBody::Tank
+            }
+            Works::Custom(part) => {
+                let has_air = !built.air.is_empty();
+                let has_water = !built.water.is_empty();
+                self.custom.push(CustomAtWork {
+                    air: has_air.then(|| path_branch(&id, "air")),
+                    water: has_water.then(|| path_branch(&id, "water")),
+                    id,
+                    part,
+                    room,
+                });
+                InBody::Custom(self.custom.len() - 1)
+            }
             Works::Heater(heater) => {
                 let room = room.expect("the building is checked");
                 self.heaters.push(HeaterAtWork { id, heater, room });
@@ -880,6 +1031,16 @@ impl Lists {
         for it in &mut self.radiators {
             if let Some(old) = before.radiators.iter().find(|old| old.id == it.id) {
                 it.radiator.replace(&old.radiator);
+            }
+        }
+        for it in &mut self.tanks {
+            if let Some(old) = before.tanks.iter().find(|old| old.id == it.id) {
+                it.tank.replace(&old.tank);
+            }
+        }
+        for it in &mut self.custom {
+            if let Some(old) = before.custom.iter().find(|old| old.id == it.id) {
+                it.part.replace(&old.part);
             }
         }
     }

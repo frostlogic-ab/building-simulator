@@ -38,6 +38,9 @@ pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
 
 /// About something that a room has to be there for.
 const NEEDS_ROOM: &str = "only works in a room, so \"needs_room\" must be true";
+/// About a part that does nothing by itself.
+const NEEDS_PROGRAM: &str =
+    "only a program can say what this part does, so \"controller\" must have a \"program\"";
 
 struct Check<'a> {
     file: &'a str,
@@ -145,9 +148,16 @@ impl<'a> Check<'a> {
             if part.part_type.needs_room() && !self.it.needs_room {
                 self.report(format!("body[{index}].type"), NEEDS_ROOM);
             }
+            if part.part_type == PartType::Custom
+                && self.it.program().is_none()
+            {
+                self.report(format!("body[{index}].type"), NEEDS_PROGRAM);
+            }
             let paths = part.part_type.paths().iter().map(|(name, _)| *name);
+            let (optional, required): (Vec<_>, Vec<_>) =
+                paths.partition(|it| part.part_type.is_optional(it));
             let field = format!("body[{index}].paths");
-            self.keys(&field, part.paths.keys(), &paths.collect::<Vec<_>>(), &[]);
+            self.keys(&field, part.paths.keys(), &required, &optional);
 
             let has_refrigerant = part.part_type == PartType::Receiver;
             let field = format!("body[{index}].refrigerant");
@@ -157,7 +167,7 @@ impl<'a> Check<'a> {
                 _ => {}
             }
 
-            let specs = part.part_type.sizes();
+            let specs = part.part_type.sizes(&part.paths);
             let names: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
             let field = format!("body[{index}].sizes");
             self.keys(&field, part.sizes.keys(), &names, &[]);
@@ -186,7 +196,10 @@ impl<'a> Check<'a> {
             );
         }
         for id in required.iter().filter(|id| !ids.contains(*id)) {
-            self.report(format!("{field}.{id}"), "missing");
+            self.report(
+                format!("{field}.{id}"),
+                "missing, but it must be there. Add it",
+            );
         }
     }
 
@@ -203,7 +216,10 @@ impl<'a> Check<'a> {
             Given::Setting(id) => ("setting", id, &self.it.settings),
         };
         let message = match find(specs, id) {
-            None => Some(format!("there is no {what} with the id \"{id}\"")),
+            None => Some(format!(
+                "there is no {what} with the id \"{id}\". {}",
+                known(specs.iter().map(|it| &it.id))
+            )),
             Some(spec) => misfit(&spec.kind, expected).map(|text| format!("\"{id}\" {text}")),
         };
         if let Some(message) = message {
@@ -237,7 +253,8 @@ impl<'a> Check<'a> {
                     let is_inside = part_type.is_dead_end() && end.side == "to";
                     if meeting[place] == 1 && !is_inside {
                         let message = format!(
-                            "\"{place}\" is not a connection of the equipment, and no other part meets there"
+                            "\"{place}\" is not a connection of the equipment, and no other part meets there. {}",
+                            known(ends.iter().filter(|it| it.place != place).map(|it| it.place))
                         );
                         self.report(end.field(), message);
                     }
@@ -280,7 +297,10 @@ impl<'a> Check<'a> {
             match &sensor.measures {
                 Measures::Temperature { place } if !places.contains(place) => self.report(
                     format!("{field}.measures.temperature.place"),
-                    format!("no air, water or refrigerant passes a place with the id \"{place}\""),
+                    format!(
+                        "no air, water or refrigerant passes a place with the id \"{place}\". {}",
+                        known(places.iter().copied())
+                    ),
                 ),
                 Measures::Temperature { .. } => {}
                 Measures::RefrigerantPressure { place } => {
@@ -314,9 +334,13 @@ impl<'a> Check<'a> {
                 | Measures::Sun => {}
                 Measures::Power { part } => {
                     let message = match self.part(part).map(|it| it.part_type) {
-                        None => no_part(part),
-                        Some(PartType::ElectricHeater | PartType::Compressor) => continue,
-                        Some(_) => format!("\"{part}\" is not an electric heater or a compressor"),
+                        None => self.no_part(part),
+                        Some(
+                            PartType::ElectricHeater | PartType::Compressor | PartType::Custom,
+                        ) => continue,
+                        Some(_) => format!(
+                            "\"{part}\" is not an electric heater, a compressor or a custom part"
+                        ),
                     };
                     self.report(format!("{field}.measures.power.part"), message);
                 }
@@ -326,11 +350,14 @@ impl<'a> Check<'a> {
 
     fn path(&mut self, field: &str, part: &Id, path: &Id, medium: Medium) {
         let Some(found) = self.part(part) else {
-            self.report(format!("{field}.part"), no_part(part));
+            self.report(format!("{field}.part"), self.no_part(part));
             return;
         };
         let mut paths = found.part_type.paths().iter();
-        if !paths.any(|(name, it)| *name == path.as_str() && *it == medium) {
+        let is_known = paths.any(|(name, it)| *name == path.as_str() && *it == medium);
+        let is_left_out =
+            found.part_type.is_optional(path.as_str()) && !found.paths.contains_key(path);
+        if !is_known || is_left_out {
             self.report(
                 format!("{field}.path"),
                 format!("\"{part}\" has no path \"{path}\" for {medium}"),
@@ -345,7 +372,7 @@ impl<'a> Check<'a> {
         for (index, Actuator { moves, by, .. }) in it.actuators.iter().enumerate() {
             for (place, id) in moves.iter().enumerate() {
                 let message = match self.part(id) {
-                    None => Some(no_part(id)),
+                    None => Some(self.no_part(id)),
                     Some(part) if !part.part_type.is_moved() => {
                         Some(format!("\"{id}\" has nothing that moves"))
                     }
@@ -364,7 +391,10 @@ impl<'a> Check<'a> {
             if let MovedBy::Hand { setting } = by {
                 let field = format!("actuators[{index}].by.hand.setting");
                 let fits = match find(&it.settings, setting).map(|it| &it.kind) {
-                    None => Err(format!("there is no setting with the id \"{setting}\"")),
+                    None => Err(format!(
+                        "there is no setting with the id \"{setting}\". {}",
+                        known(it.settings.iter().map(|it| &it.id))
+                    )),
                     Some(ValueKind::Switch) => Ok(()),
                     Some(kind) => misfit(kind, &percent()).map_or(Ok(()), |text| {
                         Err(format!("\"{setting}\" {text}, unless it is a switch"))
@@ -411,10 +441,19 @@ impl<'a> Check<'a> {
         let it = self.it;
         for (index, point) in it.points.iter().enumerate() {
             let message = match point {
-                Point::Sensor { id } => (!it.sensors.iter().any(|it| it.id == *id))
-                    .then(|| format!("there is no sensor with the id \"{id}\"")),
+                Point::Sensor { id } => {
+                    (!it.sensors.iter().any(|it| it.id == *id)).then(|| {
+                        format!(
+                            "there is no sensor with the id \"{id}\". {}",
+                            known(it.sensors.iter().map(|it| &it.id))
+                        )
+                    })
+                }
                 Point::Actuator { id, .. } => match it.actuators.iter().find(|it| it.id == *id) {
-                    None => Some(format!("there is no actuator with the id \"{id}\"")),
+                    None => Some(format!(
+                        "there is no actuator with the id \"{id}\". {}",
+                        known(it.actuators.iter().map(|it| &it.id))
+                    )),
                     Some(actuator) if matches!(actuator.by, MovedBy::Hand { .. }) => Some(format!(
                         "\"{id}\" is moved by hand, which the network cannot see"
                     )),
@@ -481,7 +520,10 @@ impl<'a> Check<'a> {
                 for (role, id) in ids.iter().filter(|(_, id)| !known.contains(id)) {
                     self.report(
                         format!("controller.functions[{index}].{field}.{role}"),
-                        format!("there is no {what} with the id \"{id}\""),
+                        format!(
+                            "there is no {what} with the id \"{id}\". {}",
+                            self::known(known.iter().copied())
+                        ),
                     );
                 }
             }
@@ -738,13 +780,18 @@ impl<'a> Check<'a> {
             if let Some(part) = &shape.part
                 && self.part(part).is_none()
             {
-                self.report(format!("look.shapes[{index}].part"), no_part(part));
+                self.report(format!("look.shapes[{index}].part"), self.no_part(part));
             }
         }
     }
 
     fn part(&self, id: &Id) -> Option<&'a Part> {
         self.it.body.iter().find(|it| it.id == *id)
+    }
+
+    fn no_part(&self, id: &Id) -> String {
+        let parts = known(self.it.body.iter().map(|it| &it.id));
+        format!("there is no part with the id \"{id}\". {parts}")
     }
 }
 
@@ -844,9 +891,15 @@ fn point_field(index: usize, point: &Point, field: &str) -> String {
 }
 
 fn used(id: &Id) -> String {
-    format!("the id \"{id}\" is already used")
+    format!("the id \"{id}\" is already used. Give it another one")
 }
 
-fn no_part(id: &Id) -> String {
-    format!("there is no part with the id \"{id}\"")
+/// What can be written instead of an id that nobody knows.
+fn known<'a>(ids: impl Iterator<Item = &'a Id>) -> String {
+    let ids: BTreeSet<_> = ids.map(Id::as_str).collect();
+    if ids.is_empty() {
+        return "There are none yet".to_owned();
+    }
+    let ids: Vec<_> = ids.into_iter().collect();
+    format!("Use one of these: {}", ids.join(", "))
 }

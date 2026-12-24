@@ -1,0 +1,74 @@
+{
+  "format_version": 1,
+  "name": "NAME",
+  "description": "Heats the room that it stands in. Change this file into your own equipment: docs/new-equipment.md says how.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [{ "id": "power", "kind": { "number": { "unit": "kW", "min": 0.5, "max": 6 } } }],
+  "settings": [{ "id": "setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } } }],
+  "defaults": {
+    "sizes": { "power": { "value": 2, "unit": "kW" } },
+    "settings": { "setpoint": { "value": 21, "unit": "°C" } }
+  },
+  "connections": [
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [
+    {
+      "id": "element",
+      "type": "electric-heater",
+      "paths": {},
+      "sizes": { "power": { "size": "power" } }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "power",
+      "measures": { "power": { "part": "element" } },
+      "range": { "unit": "kW", "min": 0, "max": 10 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0.01 }
+    },
+    {
+      "id": "room-temperature",
+      "measures": "room-temperature",
+      "range": { "unit": "°C", "min": 0, "max": 50 },
+      "accuracy": { "delay_s": 60, "noise": 0.05, "offset": 0, "rounding": 0.1 }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "element",
+      "moves": ["element"],
+      "by": { "motor": { "travel_time_s": 0, "safe_position": { "at": 0 } } }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "thermostat",
+        "type": "thermostat",
+        "reads": { "measured": "room-temperature", "setpoint": "setpoint", "only-when": "on" },
+        "writes": { "heater": "element" },
+        "values": { "band": { "value": 0.5, "unit": "K" } }
+      }
+    ]
+  },
+  "points": [
+    { "sensor": { "id": "power" } },
+    { "sensor": { "id": "room-temperature" } },
+    { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "setpoint",
+        "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } },
+        "start": { "setting": "setpoint" }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 0.6, "depth_m": 0.4, "height_m": 0.8 },
+    "shapes": []
+  }
+}
