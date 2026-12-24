@@ -408,7 +408,8 @@ async fn what_the_devices_cannot_take_is_refused_and_changes_nothing() {
 #[tokio::test]
 async fn the_supply_air_cools_the_room_that_is_most_too_warm() {
     let mut it = Building::new(8);
-    it.run(MINUTE).await;
+    // Its first decision still sees the setpoints that the room units had before.
+    it.run(2 * MINUTE).await;
     assert_eq!(it.unit.holding(SUPPLY_AIR), 210);
     // The office is cold, which is for its radiators. The library is 1 K too warm. The
     // cellar is far too warm, but nobody works there.
