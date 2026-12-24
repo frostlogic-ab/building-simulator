@@ -119,6 +119,11 @@ impl Building {
         &self.types[&equipment.type_id]
     }
 
+    /// Every type of equipment that it can have, by id.
+    pub fn types(&self) -> &Library {
+        &self.types
+    }
+
     /// The settings every building has.
     pub fn setting_specs() -> Vec<ValueSpec> {
         vec![

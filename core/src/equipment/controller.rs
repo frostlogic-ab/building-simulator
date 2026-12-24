@@ -29,6 +29,7 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use super::custom::PartValues;
 use super::description::{EquipmentType, Function, MovedBy};
 use crate::clock::{Moment, STEP};
 use crate::link;
@@ -353,6 +354,9 @@ impl Function {
 /// The controllers of all equipment in a building.
 #[derive(Default)]
 pub struct Controllers {
+    /// The type of each piece of equipment here, to see whether it is another one after a
+    /// change of the building.
+    types: BTreeMap<Id, Arc<EquipmentType>>,
     built_in: Vec<Controller>,
     /// By the id of their equipment.
     programs: BTreeMap<Id, Program>,
@@ -387,10 +391,21 @@ pub struct Program {
     pub life: Arc<()>,
     /// What it asks of each actuator from the next step on.
     commands: Vec<(Id, Value)>,
+    /// The last that it asked of each part whose physics it calculates.
+    parts: BTreeMap<Id, PartValues>,
     /// `None` until the link has said.
     pub status: Option<link::Status>,
     /// Where to ask for a start or a stop. `None` until the link has said.
     pub orders: Option<link::Orders>,
+}
+
+/// What a program answers to a step.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Decision {
+    /// For actuators, in %.
+    pub commands: Vec<(Id, Value)>,
+    /// For the parts whose physics it calculates. What it leaves out stays as it was.
+    pub parts: BTreeMap<Id, PartValues>,
 }
 
 impl Program {
@@ -409,9 +424,14 @@ impl Program {
         self.status.as_ref().is_some_and(|it| it.state.is_alive())
     }
 
-    /// Takes in what the program asks of its actuators from the next step on.
-    pub fn decide(&mut self, commands: Vec<(Id, Value)>) {
+    /// Takes in what the program asks for from the next step on.
+    pub fn decide(&mut self, Decision { commands, parts }: Decision) {
         self.commands = commands;
+        // The type may be another one than the program was told of.
+        self.commands.retain(|(id, _)| self.motors.contains(id));
+        for (part, values) in parts {
+            self.parts.entry(part).or_default().extend(values);
+        }
     }
 
     /// Takes in how it goes with the program.
@@ -421,6 +441,7 @@ impl Program {
         if !self.is_alive() {
             self.commands.clear();
             self.driven.clear();
+            self.parts.clear();
         }
     }
 }
@@ -433,6 +454,8 @@ impl Controllers {
                 continue;
             };
             let id = equipment.id.clone();
+            let its_type = Arc::clone(&building.types()[&equipment.type_id]);
+            controllers.types.insert(id.clone(), its_type);
             if controller.program.is_some() {
                 let program = Program::new(building.type_of(equipment));
                 controllers.programs.insert(id, program);
@@ -459,22 +482,40 @@ impl Controllers {
     }
 
     /// The controllers after a change of the building. Those that were there go on
-    /// with what they were doing. They are found by the id of their equipment.
+    /// with what they were doing. They are found by the id of their equipment. Where that is
+    /// of another type now, they start anew.
     #[must_use]
     pub fn rebuilt(self, building: &Building) -> Self {
         let mut controllers = Self::new(building);
+        let types = controllers.types.clone();
+        let is_same = |equipment: &Id| {
+            let (new, old) = (types.get(equipment), self.types.get(equipment));
+            new.zip(old)
+                .is_some_and(|(new, old)| Arc::ptr_eq(new, old) || new.works_like(old))
+        };
         for old in self.built_in {
+            if !is_same(&old.equipment) {
+                continue;
+            }
             let mut same = controllers.built_in.iter_mut();
             if let Some(new) = same.find(|it| it.equipment == old.equipment) {
                 *new = old;
             }
         }
         for (equipment, old) in self.programs {
-            if let Some(new) = controllers.programs.get_mut(&equipment) {
+            if let Some(new) = controllers.programs.get_mut(&equipment)
+                && is_same(&equipment)
+            {
                 *new = old;
             }
         }
         controllers
+    }
+
+    /// What the program of this equipment asks of a part whose physics it calculates.
+    /// `None` when it does not work.
+    pub fn asked_of(&self, equipment: &Id, part: &Id) -> Option<&PartValues> {
+        self.programs.get(equipment)?.parts.get(part)
     }
 
     /// Lets every controller do a round whose time it is, before anything moves in

@@ -1,27 +1,31 @@
 //! The parts that a body can be made of. This is the one list of them: each has
 //! its paths, its sizes and the physics that it becomes.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::description::Part;
+use super::custom::KILOWATT_HOUR;
+use super::description::{Part, Path};
 use super::refrigeration::Sized;
 use crate::model::Id;
 use crate::model::connection::Medium;
 use crate::model::equipment::Equipment;
 use crate::model::values::{Value, ValueSpec};
 use crate::physics::air_network::{
-    Damper, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
+    Damper, Drive, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
 };
 use crate::physics::coil::{Coil, CoilSize};
+use crate::physics::custom::{CustomPart, CustomSize};
 use crate::physics::heat_source::{HeatSource, SupplyCurve};
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::{AIR_HEAT_CAPACITY, WATER_DENSITY, WATER_HEAT_CAPACITY};
 use crate::physics::plate_exchanger::{PlateExchanger, PlateExchangerSize};
 use crate::physics::radiator::{Radiator, RadiatorSize};
 use crate::physics::refrigerant::{Around, CompressorSize, HeatExchangerSize, Receiver, Width};
+use crate::physics::tank::{Tank, TankSize};
 use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
 use crate::physics::water_network::{
     self, Exchanger, ExpansionVessel, Part as WaterPart, Pump, PumpSize, Valve, ValveKind,
@@ -144,6 +148,23 @@ pub enum PartType {
     /// `refrigerant`. Sizes: `volume` in l and `charge` in kg, what the circuit is
     /// filled with.
     Receiver,
+    /// Holds water that is mixed, so that all of it has one temperature. Paths: `water`,
+    /// and `second` if another circuit passes the same water, for example to take out the
+    /// heat that the first one brings. Sizes: `volume` in l; `heat-loss` in W/K through the
+    /// insulation, to the room that the equipment stands in or else to 20 °C; and
+    /// `water-pressure-drop` in kPa at `water-flow` in l/s, the same for each path.
+    Tank,
+    /// Physics of your own, which the program in the controller calculates: see
+    /// `docs/new-equipment.md`. Paths: `air`, `water`, both or none. With `needs_room` it
+    /// can also give heat to the room. Sizes: `power` in kW, the most electricity that it can
+    /// use; `heat` in kW, the most heat that it can give to each of air, water and room, or
+    /// take from them; `coldest` and `warmest` in °C, the limits for the air and the water that
+    /// leave it; `storage` in kWh, the most heat that it can hold, and `stored` in kWh, what it
+    /// holds when it is new. With the path `air` also `air-flow` in l/s, the most that the
+    /// program can ask for, and `air-pressure` in Pa, which the part can give for that. While
+    /// the program asks for no flow, the air loses that pressure at that flow. With the path
+    /// `water` the same in `water-flow` in l/s and `water-pressure` in kPa.
+    Custom,
 }
 
 /// A part as it stands in a building, before anything has moved.
@@ -167,12 +188,15 @@ pub enum Works {
     DistrictHeating(SupplyCurve),
     Radiator(Radiator),
     Heater(ElectricHeater),
+    Tank(Tank),
+    Custom(CustomPart),
     /// Between refrigerant, and air or water.
     Exchanger,
 }
 
 impl PartType {
-    /// The paths that it must have.
+    /// The paths that it can have. It must have those that are not
+    /// [optional](Self::is_optional).
     pub fn paths(self) -> &'static [(&'static str, Medium)] {
         match self {
             Self::Fan | Self::Damper | Self::Filter => &[("air", Medium::Air)],
@@ -199,11 +223,22 @@ impl PartType {
                 ("refrigerant", Medium::Refrigerant),
                 ("water", Medium::Water),
             ],
+            Self::Tank => &[("water", Medium::Water), ("second", Medium::Water)],
+            Self::Custom => &[("air", Medium::Air), ("water", Medium::Water)],
         }
     }
 
-    /// The sizes that it must have.
-    pub fn sizes(self) -> Vec<ValueSpec> {
+    /// Whether it also works without this path.
+    pub fn is_optional(self, path: &str) -> bool {
+        match self {
+            Self::Tank => path == "second",
+            Self::Custom => true,
+            _ => false,
+        }
+    }
+
+    /// The sizes that it must have, with these paths.
+    pub fn sizes(self, paths: &BTreeMap<Id, Path>) -> Vec<ValueSpec> {
         let air_flow = || ValueSpec::number("air-flow", "l/s", 1.0, 100_000.0);
         let pressure_drop = |id| ValueSpec::number(id, "Pa", 0.1, 5000.0);
         let celsius = |id| ValueSpec::number(id, "°C", -50.0, 200.0);
@@ -318,6 +353,32 @@ impl PartType {
                 ValueSpec::number("volume", "l", 0.1, 100_000.0),
                 ValueSpec::number("charge", "kg", 0.01, 10_000.0),
             ],
+            Self::Tank => vec![
+                ValueSpec::number("volume", "l", 0.1, 1_000_000.0),
+                ValueSpec::number("heat-loss", "W/K", 0.0, 10_000.0),
+                ValueSpec::number("water-flow", "l/s", 0.001, 10_000.0),
+                water_pressure_drop("water-pressure-drop"),
+            ],
+            Self::Custom => {
+                let mut sizes = vec![
+                    ValueSpec::number("power", "kW", 0.0, 10_000.0),
+                    ValueSpec::number("heat", "kW", 0.0, 10_000.0),
+                    celsius("coldest"),
+                    celsius("warmest"),
+                    ValueSpec::number("storage", "kWh", 0.0, 1_000_000.0),
+                    ValueSpec::number("stored", "kWh", 0.0, 1_000_000.0),
+                ];
+                if paths.contains_key("air") {
+                    sizes.extend([air_flow(), pressure_drop("air-pressure")]);
+                }
+                if paths.contains_key("water") {
+                    sizes.extend([
+                        ValueSpec::number("water-flow", "l/s", 0.001, 10_000.0),
+                        water_pressure_drop("water-pressure"),
+                    ]);
+                }
+                sizes
+            }
         }
     }
 
@@ -351,7 +412,9 @@ impl PartType {
             | Self::AirCondenser
             | Self::WaterEvaporator
             | Self::WaterCondenser
-            | Self::Receiver => false,
+            | Self::Receiver
+            | Self::Tank
+            | Self::Custom => false,
         }
     }
 
@@ -549,6 +612,56 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 works: Works::Radiator(radiator),
                 ..only_water(WaterPart::Exchanger(water))
+            }
+        }
+        PartType::Tank => {
+            let tank_size = TankSize {
+                water_mass: size("volume") / 1000.0 * WATER_DENSITY,
+                heat_loss: size("heat-loss"),
+            };
+            let flow = size("water-flow") * water_network::LITRE_PER_SECOND;
+            let path = FlowCoefficient::at(flow, size("water-pressure-drop") * 1000.0);
+            // All of its water counts in the first circuit, which must give it room to expand.
+            let mut water = vec![("water", tank_size.water_mass)];
+            if part.paths.contains_key("second") {
+                water.push(("second", 0.0));
+            }
+            let water = water.into_iter().map(|(name, mass)| {
+                let water = Exchanger::new(path, mass, temperature);
+                (name, WaterPart::Exchanger(water))
+            });
+            Built {
+                air: vec![],
+                water: water.collect(),
+                refrigerant: vec![],
+                works: Works::Tank(Tank::new(tank_size, temperature)),
+            }
+        }
+        PartType::Custom => {
+            let custom = CustomPart::new(CustomSize {
+                power: size("power") * 1000.0,
+                heat: size("heat") * 1000.0,
+                coldest: size("coldest"),
+                warmest: size("warmest"),
+                storage: size("storage") * KILOWATT_HOUR,
+                stored: size("stored") * KILOWATT_HOUR,
+            });
+            let custom = custom.map_err(|error| error.to_string())?;
+            let air = part.paths.contains_key("air").then(|| {
+                let drive = Drive::new(air_flow(), size("air-pressure"));
+                ("air", AirPart::Drive(drive))
+            });
+            let water = part.paths.contains_key("water").then(|| {
+                let flow = size("water-flow") * water_network::LITRE_PER_SECOND;
+                let drive = Drive::new(flow, size("water-pressure") * 1000.0);
+                let water = Exchanger::driven(drive, temperature);
+                ("water", WaterPart::Exchanger(water))
+            });
+            Built {
+                air: air.into_iter().collect(),
+                water: water.into_iter().collect(),
+                refrigerant: vec![],
+                works: Works::Custom(custom),
             }
         }
         PartType::ElectricHeater => Built {

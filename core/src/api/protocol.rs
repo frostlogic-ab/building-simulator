@@ -20,7 +20,7 @@ use crate::model::equipment::Equipment;
 use crate::model::room::{Position, Room};
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
-use crate::model::{Building, Id};
+use crate::model::{Building, Id, Problem};
 use crate::outdoors::Outdoors;
 use crate::physics::media::{AIR_DENSITY, WATER_DENSITY};
 use crate::physics::network::Passing;
@@ -213,6 +213,10 @@ pub struct Model {
     pub window_types: Vec<WindowType>,
     pub rooms: Vec<Room>,
     pub equipment: Vec<Equipment>,
+    /// Your own types of equipment, by id: the text of the `equipment.json` of each. It has
+    /// no mistakes. The app has the built-in ones itself. It is left out when there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_equipment_types: Option<BTreeMap<Id, String>>,
     pub connections: Vec<Connection>,
     pub points: Vec<PointInfo>,
     /// Where each device is on the network. One that is added keeps its address for the
@@ -234,6 +238,9 @@ pub struct ModelChanges {
     pub rooms: Option<Vec<Room>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub equipment: Option<Vec<Equipment>>,
+    /// All of them, also when only one has changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_equipment_types: Option<BTreeMap<Id, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connections: Option<Vec<Connection>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -361,6 +368,10 @@ pub struct State {
     /// Your own programs that are the controllers of equipment, in the order of the
     /// ids of the equipment.
     pub programs: Vec<Program>,
+    /// What is wrong with your own types of equipment now. The building goes on with the
+    /// last version of each that worked. It is left out when nothing is wrong.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub equipment_problems: Vec<EquipmentProblem>,
     /// The devices that do not answer on the network now, because the program that is
     /// their controller does not work.
     pub silent: Vec<Id>,
@@ -384,6 +395,33 @@ pub struct State {
     /// What was added to the activity list, the oldest first. The first state has
     /// the whole list.
     pub activity: Vec<ActivityEntry>,
+}
+
+/// A mistake in a type of equipment of your own.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct EquipmentProblem {
+    /// With its folder, for example `smart-heater/equipment.json`.
+    pub file: String,
+    /// The path to the field, for example `body[0].sizes.power`. It is empty when the
+    /// problem is the file itself.
+    pub field: String,
+    /// What is wrong, and what can be there instead.
+    pub message: String,
+}
+
+impl From<Problem> for EquipmentProblem {
+    fn from(problem: Problem) -> Self {
+        let Problem {
+            file,
+            field,
+            message,
+        } = problem;
+        Self {
+            file,
+            field,
+            message,
+        }
+    }
 }
 
 /// The air or the water that passes a duct, a pipe or a part, for the 3D view. It is
@@ -603,6 +641,11 @@ impl Model {
             window_types: building.window_types().to_vec(),
             rooms: building.rooms().to_vec(),
             equipment: building.equipment().to_vec(),
+            own_equipment_types: {
+                let types = building.types().iter();
+                let own = types.filter_map(|(id, it)| Some((id.clone(), it.own_file.clone()?)));
+                Some(own.collect()).filter(|it: &BTreeMap<_, _>| !it.is_empty())
+            },
             connections: building.connections().to_vec(),
             points,
             network,
@@ -620,6 +663,8 @@ impl Model {
             window_types: changed(&self.window_types, &old.window_types),
             rooms: changed(&self.rooms, &old.rooms),
             equipment: changed(&self.equipment, &old.equipment),
+            own_equipment_types: changed(&self.own_equipment_types, &old.own_equipment_types)
+                .map(Option::unwrap_or_default),
             connections: changed(&self.connections, &old.connections),
             points: changed(&self.points, &old.points),
             network: changed(&self.network, &old.network),

@@ -15,6 +15,9 @@ const BARS = 14
 /** The knob of the thermostat, on top. */
 const KNOB = new Vector3(0.4, MIDDLE + HEIGHT / 2 + 0.02, 0)
 
+/** The height with the knob. */
+const TOP = 0.71
+
 /** One rod gives about so much, so a larger heater has more of them. */
 const KW_PER_ROD = 0.75
 const [FEWEST, MOST] = [2, 8]
@@ -30,9 +33,15 @@ const VISIBLE = 0.01
 export const rodsFor = (power: number): number =>
   Math.min(MOST, Math.max(FEWEST, Math.round(power / KW_PER_ROD)))
 
-/** Whether equipment of this type is an electric heater and nothing else. */
-export const isElectricHeater = ({ body }: EquipmentType): boolean =>
-  body.length === 1 && body[0]?.type === 'electric-heater'
+/**
+ * Whether equipment of this type is an electric heater and nothing else, with a box around it that
+ * this drawing fits in. A type of the user's own can be of any size.
+ */
+export const isElectricHeater = ({ body, look: { size } }: EquipmentType): boolean =>
+  body.length === 1 &&
+  body[0]?.type === 'electric-heater' &&
+  Math.abs(size.width_m - WIDTH) < 0.01 &&
+  Math.abs(size.height_m - TOP) < 0.01
 
 /** A heater on two feet. Its rods glow as strongly as the power that it really gives. */
 export function createElectricHeater(

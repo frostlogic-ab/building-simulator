@@ -1,0 +1,56 @@
+/* Below the top bar, between the panels. What the user does in the building goes on behind it. */
+.equipment-problems {
+  position: fixed;
+  top: calc(var(--top-height) + 8px);
+  left: calc(var(--left-width) + 16px);
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  width: 400px;
+  max-width: calc(100vw - var(--left-width) - var(--right-width) - 32px);
+  max-height: 45vh;
+  padding: 12px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--strong-line);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.equipment-problems:empty {
+  display: none;
+}
+
+.equipment-problems h2 {
+  font-size: 15px;
+}
+
+.equipment-problems ul {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.equipment-problems li {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.equipment-problems li :is(b, code) {
+  font-size: 13px;
+}
+
+.equipment-problems code {
+  color: var(--accent);
+}
+
+.equipment-problems li span {
+  font-size: 13px;
+}
+
+.equipment-problems p {
+  color: var(--muted);
+  font-size: 12px;
+}
