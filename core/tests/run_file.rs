@@ -101,12 +101,12 @@ fn parse(json: &Json) -> JsonValue {
 
 /// The ids of the points that the model has at this time.
 fn points_at(run: &RunFile, seconds: f64) -> BTreeSet<String> {
-    let changes = run.changes().iter().filter(|it| it.seconds <= seconds);
-    let models = changes.map(|it| parse(&it.model));
-    let points = models.filter_map(|it| it.get("points").cloned());
-    let points = points
-        .last()
-        .unwrap_or_else(|| parse(run.model())["points"].clone());
+    let changes = run.changes().iter().rev();
+    let changes = changes.filter(|it| it.seconds <= seconds);
+    let newest = changes
+        .map(|it| parse(&it.model))
+        .find_map(|it| it.get("points").cloned());
+    let points = newest.unwrap_or_else(|| parse(run.model())["points"].clone());
     let points = points.as_array().expect("a list").iter();
     let ids = points.map(|it| it["id"].as_str().expect("an id").to_owned());
     ids.collect()
