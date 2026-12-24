@@ -189,7 +189,7 @@ function show(moveCamera: boolean): void {
     .split(',')
     .filter(Boolean)
     .map(Number)
-  stage.rig.flyTo(bounds, [x, y, z], 0)
+  stage.rig.flyTo(bounds, [x, y, z], { seconds: 0 })
   const { position: at, target } = stage.rig.view
   const zoom = Number(wanted.get('zoom') ?? 1)
   const [tx = 0, ty = 0, tz = 0] = (wanted.get('at') ?? '').split(',').filter(Boolean).map(Number)

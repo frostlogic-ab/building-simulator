@@ -9,6 +9,10 @@
   cursor: grab;
 }
 
+#stage.over-target {
+  cursor: pointer;
+}
+
 #stage:active {
   cursor: grabbing;
 }
@@ -76,13 +80,24 @@
   align-items: center;
 }
 
-#stage-panel fieldset button {
-  padding: 6px 10px;
-  border: 1px solid rgb(180 208 232 / 25%);
-  border-radius: 6px;
-  text-align: left;
+#stage-panel fieldset:disabled {
+  opacity: 0.4;
 }
 
-#stage-panel fieldset button:hover {
-  background: rgb(180 208 232 / 12%);
+#stage-panel .look-at {
+  gap: 3px;
+}
+
+#stage-panel .look-at button {
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 4.5%);
+}
+
+#stage-panel .look-at button:hover {
+  background: rgb(255 255 255 / 11%);
+}
+
+#stage-panel .look-at button[aria-pressed='true'] {
+  background: #26364a;
 }

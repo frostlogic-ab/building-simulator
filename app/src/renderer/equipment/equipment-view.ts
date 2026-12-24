@@ -1,20 +1,28 @@
-import { Box3, Vector3 } from 'three/webgpu'
+import { Vector3 } from 'three/webgpu'
 import type { Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
+import type { Target } from '../scene/pick'
 import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import { Installation } from './installation'
-import type { Readings } from './model'
+import type { EquipmentModel, Readings } from './model'
 
 /** From where a piece of equipment is looked at: to the right, up and to its front. */
 const VIEW = [-0.22, 0.27, 1] as const
+/** Something as small as a room unit still has some of its surroundings in the picture. */
+const CLOSEST = 1.4
+/** The room for the values of the sensors on both sides, in CSS pixels. */
+const BESIDE = 150
 
 /** Keeps the equipment on the stage as it is in the building: what there is, and how it moves. */
 export class EquipmentView {
   readonly installation: Installation
   /** Says in words what can be seen, for those who cannot see it. */
   readonly description = document.createElement('p')
+  /** What can be chosen in the picture. */
+  targets: readonly Target[] = []
+  private selected: string | null = null
 
   constructor(
     private readonly stage: Stage,
@@ -37,21 +45,49 @@ export class EquipmentView {
     installation.build(model)
     this.tick(0)
     stage.add(installation.object)
+    const rooms = new Map(model.equipment.map(({ id, room }) => [id, room]))
+    this.targets = installation.all.map(({ id, name, bounds }) => ({
+      kind: 'equipment',
+      id,
+      name,
+      box: bounds,
+      room: rooms.get(id),
+    }))
+    this.fade()
+    stage.fades.finish(installation.object)
   }
 
-  /** The space that all equipment takes on the stage. */
-  get bounds(): Box3 {
-    return new Box3().setFromObject(this.installation.object)
+  get(id: string): EquipmentModel | undefined {
+    return this.installation.get(id)
+  }
+
+  /** Opens a piece of equipment, and turns all to glass that is not connected to it. */
+  select(id: string | null): void {
+    this.selected = id
+    this.fade()
   }
 
   /** Flies to a piece of equipment, and looks at its front. */
   lookAt(id: string): void {
     const model = this.installation.get(id)
     if (!model) return
-    const { object } = model
+    const { object, bounds, sensors } = model
     object.updateWorldMatrix(true, false)
     const direction: Point = new Vector3(...VIEW).transformDirection(object.matrixWorld).toArray()
-    this.stage.rig.flyTo(new Box3().setFromObject(object), direction)
+    const beside = sensors.length > 0 ? BESIDE : 0
+    this.stage.rig.flyTo(bounds, direction, { beside, closest: CLOSEST })
+  }
+
+  private fade(): void {
+    const { installation, selected } = this
+    const { fades } = this.stage
+    const model = selected === null ? undefined : installation.get(selected)
+    if (!model) {
+      fades.fade(installation.object, 'solid')
+      return
+    }
+    fades.fadeAllBut(installation.connectedTo(model.id), installation.object)
+    if (model.doors) fades.fade(model.doors, 'glass')
   }
 
   private tick(seconds: number): void {
