@@ -1,0 +1,122 @@
+{
+  "format_version": 1,
+  "limits": [
+    {
+      "id": "open-office-2-cold",
+      "text": "Open office 2 is too cold",
+      "priority": "low",
+      "point": "room-unit-1/room-temperature",
+      "below": 18,
+      "delay_s": 600
+    },
+    {
+      "id": "open-office-2-warm",
+      "text": "Open office 2 is too warm",
+      "priority": "low",
+      "point": "room-unit-1/room-temperature",
+      "above": 27,
+      "delay_s": 600
+    },
+    {
+      "id": "open-office-2-co2",
+      "text": "Open office 2 needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-1/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "meeting-room-cold",
+      "text": "The meeting room is too cold",
+      "priority": "low",
+      "point": "room-unit-2/room-temperature",
+      "below": 18,
+      "delay_s": 600
+    },
+    {
+      "id": "meeting-room-warm",
+      "text": "The meeting room is too warm",
+      "priority": "low",
+      "point": "room-unit-2/room-temperature",
+      "above": 27,
+      "delay_s": 600
+    },
+    {
+      "id": "meeting-room-co2",
+      "text": "The meeting room needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-2/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "quiet-room-cold",
+      "text": "The quiet room is too cold",
+      "priority": "low",
+      "point": "room-unit-3/room-temperature",
+      "below": 18,
+      "delay_s": 600
+    },
+    {
+      "id": "quiet-room-warm",
+      "text": "The quiet room is too warm",
+      "priority": "low",
+      "point": "room-unit-3/room-temperature",
+      "above": 27,
+      "delay_s": 600
+    },
+    {
+      "id": "quiet-room-co2",
+      "text": "The quiet room needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-3/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "district-heating-room-cold",
+      "text": "The district heating room is too cold",
+      "priority": "high",
+      "point": "room-unit-4/room-temperature",
+      "below": 8,
+      "delay_s": 600
+    },
+    {
+      "id": "substation-1-supply-cold",
+      "text": "The heating water to the building is too cold",
+      "priority": "high",
+      "point": "substation-1/building-supply",
+      "below": 32,
+      "delay_s": 600
+    },
+    {
+      "id": "substation-1-supply-hot",
+      "text": "The heating water to the building is too hot",
+      "priority": "high",
+      "point": "substation-1/building-supply",
+      "above": 65,
+      "delay_s": 600
+    }
+  ],
+  "devices": [
+    {
+      "id": "ahu-1-frost",
+      "text": "Frost protection has stopped the air handling unit",
+      "priority": "high",
+      "point": "ahu-1/frost-alarm",
+      "acknowledge": "ahu-1/alarm-acknowledge"
+    },
+    {
+      "id": "ahu-1-low-air-flow",
+      "text": "The air handling unit moves too little air",
+      "priority": "high",
+      "point": "ahu-1/low-air-flow-alarm"
+    },
+    {
+      "id": "ahu-1-filter",
+      "text": "The filter of the air handling unit is dirty",
+      "priority": "low",
+      "point": "ahu-1/filter-alarm"
+    }
+  ]
+}

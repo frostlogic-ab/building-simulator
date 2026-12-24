@@ -12,7 +12,7 @@ Folders that do not exist yet are added when they are first needed.
 | `bms/` | The BMS |
 | `local-api/` | What the local APIs of the core and the BMS share: who may connect, and the types for the app |
 | `app/` | Desktop app and 3D |
-| `templates/office/`, `templates/supermarket/` | The two templates. Your own buildings are saved outside the program |
+| `templates/office/`, `templates/supermarket/` | The two templates: see [templates/README.md](templates/README.md). Your own buildings are saved outside the program |
 | `buildings/` | Small test buildings, and the JSON Schemas of the building files in `buildings/schema/` |
 | `equipment/` | One folder for each built-in type of equipment, and the JSON Schema of its file in `equipment/schema/` |
 | `examples/` | Example equipment software in Python and C |

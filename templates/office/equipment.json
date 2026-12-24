@@ -1,0 +1,642 @@
+{
+  "equipment": [
+    {
+      "id": "ahu-1",
+      "name": "Air handling unit",
+      "type": "ahu",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 4.5,
+        "y_m": 6,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 490,
+          "unit": "l/s",
+          "source": "The outdoor air of all rooms together: 1.5 l/s per m² for the 300 m² where people work, and 0.35 l/s per m² for the plant room"
+        },
+        "coil-air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "Assumption: air after a wheel that recovers less than normal"
+        },
+        "coil-metal-mass": {
+          "value": 13,
+          "unit": "kg",
+          "source": "Assumption: as much for each l/s of air as in buildings/one-room"
+        },
+        "coil-power": {
+          "value": 10,
+          "unit": "kW",
+          "source": "Lifts 490 l/s from 5 to 22 °C. At −13.3 °C the wheel alone reaches 14 °C, so there is a margin for a wheel that recovers less"
+        },
+        "coil-water-in": {
+          "value": 55,
+          "unit": "°C",
+          "source": "The supply temperature of substation-1"
+        },
+        "coil-water-out": {
+          "value": 35,
+          "unit": "°C",
+          "source": "Assumption: colder than from the radiators, so that the district heating water is cooled more"
+        },
+        "coil-water-volume": {
+          "value": 3.3,
+          "unit": "l",
+          "source": "Assumption: as much for each l/s of air as in buildings/one-room"
+        },
+        "extract-fan-pressure": {
+          "value": 266,
+          "unit": "Pa",
+          "source": "What the unit and the ducts take at 490 l/s"
+        },
+        "heat-recovery": {
+          "value": 80,
+          "unit": "%",
+          "source": "Hand calculation in the first-slice spec (section 12)"
+        },
+        "heating-valve-kvs": {
+          "value": 1.6,
+          "unit": "m³/h",
+          "source": "Assumption: the common size nearest to 10 kPa at 10 kW and 55/35 °C"
+        },
+        "supply-fan-pressure": {
+          "value": 306,
+          "unit": "Pa",
+          "source": "What the unit and the ducts take at 490 l/s"
+        }
+      },
+      "settings": {
+        "fan-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The fans give 490 l/s at full speed"
+        },
+        "supply-air-setpoint": {
+          "value": 19,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js). The radiators give the rest"
+        }
+      }
+    },
+    {
+      "id": "substation-1",
+      "name": "District heating substation",
+      "type": "district-heating-substation",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 4.5,
+        "y_m": 11.1,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "building-water-in": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, asks for 45 °C or less with 60 °C water in a new building"
+        },
+        "building-water-out": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, has 40 to 60 °C for new buildings"
+        },
+        "control-valve-kvs": {
+          "value": 0.5,
+          "unit": "m³/h",
+          "source": "Half of the default of the library, which is for 40 kW: takes as large a part of the pressure"
+        },
+        "district-water-in": {
+          "value": 100,
+          "unit": "°C",
+          "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+        },
+        "district-water-out": {
+          "value": 48,
+          "unit": "°C",
+          "source": "F:101 (2021), section 5.4.1: at most 3 °C above the water that comes back from the building"
+        },
+        "exchanger-metal-mass": {
+          "value": 3.5,
+          "unit": "kg",
+          "source": "Assumption: half of the default of the library, which is for 40 kW"
+        },
+        "exchanger-water-volume": {
+          "value": 0.5,
+          "unit": "l",
+          "source": "Assumption: half of the default of the library, which is for 40 kW"
+        },
+        "heat-meter-kvs": {
+          "value": 1.5,
+          "unit": "m³/h",
+          "source": "Half of the default of the library, which is for 40 kW"
+        },
+        "heating-power": {
+          "value": 20,
+          "unit": "kW",
+          "source": "The radiators take 8.7 kW and the coil of ahu-1 10 kW at most"
+        },
+        "pump-flow": {
+          "value": 0.48,
+          "unit": "l/s",
+          "source": "20 kW at 55/45 °C"
+        },
+        "pump-pressure": {
+          "value": 30,
+          "unit": "kPa",
+          "source": "Assumption: the heat exchanger takes 10 kPa, and the pipes, valves and radiators 20 kPa"
+        },
+        "shut-off-valve-kvs": {
+          "value": 5,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        },
+        "vessel-pre-charge": {
+          "value": 100,
+          "unit": "kPa",
+          "source": "Assumption: the weight of 10 m of water, from the basement to the top floor"
+        },
+        "vessel-pressure": {
+          "value": 150,
+          "unit": "kPa",
+          "source": "Assumption: 50 kPa above the pre-charge, so that no air comes in at the top"
+        },
+        "vessel-volume": {
+          "value": 12,
+          "unit": "l",
+          "source": "Assumption: for about 100 l of heating water, with room for the floors that are still to come"
+        }
+      },
+      "settings": {
+        "district-valve-open": {
+          "value": true
+        },
+        "pump-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The pump gives the flow that it is built for at full speed"
+        },
+        "supply-setpoint": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption from the spec (section 4): radiators at 55/45 °C on the coldest day"
+        }
+      }
+    },
+    {
+      "id": "weather-station-1",
+      "name": "Weather station",
+      "type": "weather-station",
+      "position": {
+        "x_m": 5.5,
+        "y_m": 8.5,
+        "z_m": 10.8
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "room-unit-1",
+      "name": "Room unit, open office 2",
+      "type": "room-unit",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 2.8,
+        "y_m": 11.95,
+        "z_m": 5.1
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-2",
+      "name": "Room unit, meeting room",
+      "type": "room-unit",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 17.1,
+        "y_m": 11.95,
+        "z_m": 5.1
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-3",
+      "name": "Room unit, quiet room",
+      "type": "room-unit",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 22.7,
+        "y_m": 11.95,
+        "z_m": 5.1
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-4",
+      "name": "Room unit, district heating room",
+      "type": "room-unit",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 8.95,
+        "y_m": 3,
+        "z_m": -2.1
+      },
+      "rotation_deg": 270,
+      "settings": {
+        "setpoint": {
+          "value": 15,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "district-heating-1",
+      "name": "District heating",
+      "type": "district-heating",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 0.4,
+        "y_m": 11.85,
+        "z_m": -2.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "coldest-outdoor": {
+          "value": -13.3,
+          "unit": "°C",
+          "source": "Assumption: the winter design temperature of Stockholm (Boverket and SMHI, 1991–2020, 1 day). F:101 (2021), section 3.2, says only that the supply is hottest when it is coldest"
+        },
+        "highest-temperature": {
+          "value": 100,
+          "unit": "°C",
+          "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 1: at most 100 °C in a conventional network. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+        },
+        "lowest-temperature": {
+          "value": 65,
+          "unit": "°C",
+          "source": "Svensk Fjärrvärme, district heating substation handbook: 65–100 °C over the year. Read only as a search extract. F:101 (2021), section 3.2, gives no number: it depends on the network"
+        },
+        "mildest-outdoor": {
+          "value": 15,
+          "unit": "°C",
+          "source": "Assumption, as in the design of the 3D view. F:101 (2021), section 3.2, says that the supply falls in a straight line to a break point and is constant above it, and that the break point depends on the network"
+        },
+        "pressure": {
+          "value": 200,
+          "unit": "kPa",
+          "source": "Assumption, within the 0.1–0.6 MPa of F:101 (2021), table 1 and section 3.5"
+        }
+      }
+    },
+    {
+      "id": "floor-2-supply-valve",
+      "name": "Heating supply valve, floor 2",
+      "type": "shut-off-valve",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 13.8,
+        "y_m": 11.85,
+        "z_m": 3.9
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-2-return-valve",
+      "name": "Heating return valve, floor 2",
+      "type": "shut-off-valve",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 13.8,
+        "y_m": 11.85,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "bypass-1",
+      "name": "Bypass",
+      "type": "shut-off-valve",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 8,
+        "y_m": 9,
+        "z_m": -2.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 16,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 0.4,
+          "unit": "m³/h",
+          "source": "Assumption: lets about an eighth of the water past the building, so that the pump never works against shut valves"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "radiator-1",
+      "name": "Radiator 1, open office 2",
+      "type": "radiator",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 4.2,
+        "y_m": 11.9,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "Assumption: with the other four almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-2",
+      "name": "Radiator 2, open office 2",
+      "type": "radiator",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 9.8,
+        "y_m": 11.9,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "Assumption: with the other four almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-3",
+      "name": "Radiator 3, open office 2",
+      "type": "radiator",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 0.1,
+        "y_m": 4.5,
+        "z_m": 3.75
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "Assumption: with the other four almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-4",
+      "name": "Radiator 4, open office 2",
+      "type": "radiator",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 4.2,
+        "y_m": 0.1,
+        "z_m": 3.75
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "Assumption: with the other four almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-5",
+      "name": "Radiator 5, open office 2",
+      "type": "radiator",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 9.8,
+        "y_m": 0.1,
+        "z_m": 3.75
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "Assumption: with the other four almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-6",
+      "name": "Radiator 6, meeting room",
+      "type": "radiator",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 15.6,
+        "y_m": 11.9,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "Assumption: with the other one almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-7",
+      "name": "Radiator 7, meeting room",
+      "type": "radiator",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 15.6,
+        "y_m": 0.1,
+        "z_m": 3.75
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "Assumption: with the other one almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-8",
+      "name": "Radiator 8, quiet room",
+      "type": "radiator",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 21.45,
+        "y_m": 11.9,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 0.7,
+          "unit": "kW",
+          "source": "Assumption: with the other one almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 14 kPa at 0.7 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-9",
+      "name": "Radiator 9, quiet room",
+      "type": "radiator",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 21.45,
+        "y_m": 0.1,
+        "z_m": 3.75
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 0.7,
+          "unit": "kW",
+          "source": "Assumption: with the other one almost twice what the room loses at −13.3 °C, to warm it again after a night"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 14 kPa at 0.7 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-10",
+      "name": "Radiator 10, district heating room",
+      "type": "radiator",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 0.1,
+        "y_m": 3,
+        "z_m": -3.45
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "Assumption: with the supply air, the pump and the pipes about what the room loses to the soil when it has been cold for long"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    }
+  ]
+}
