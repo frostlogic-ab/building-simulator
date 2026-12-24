@@ -66,6 +66,16 @@ pub struct Simulation {
     returns: u64,
     /// Where the clock must go on, right after that.
     jump: Option<(Moment, Random)>,
+    /// What had passed in the last step before the moment that it went back to. The plant only
+    /// knows that again after the next step.
+    passed: Option<Passed>,
+}
+
+/// The air and the water in a step, by where they passed.
+#[derive(Clone)]
+struct Passed {
+    air: Vec<(BranchId, Passing)>,
+    water: Vec<(BranchId, Passing)>,
 }
 
 /// A moment that the run can go back to, with what a saved moment does not have.
@@ -74,6 +84,7 @@ struct Kept {
     building: Arc<Building>,
     undo: Vec<Undo>,
     activity: Vec<Activity>,
+    passed: Passed,
 }
 
 /// How to take back a change.
@@ -285,6 +296,7 @@ impl Simulation {
             kept: None,
             returns: 0,
             jump: None,
+            passed: None,
         }
     }
 
@@ -361,12 +373,20 @@ impl Simulation {
 
     /// The air that truly passed through every duct, and every way through a part.
     pub fn air_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
-        self.plant.iter().flat_map(Plant::air_passing)
+        let passed = self.passed.iter().flat_map(|it| &it.air);
+        let plant = self.plant.iter().filter(|_| self.passed.is_none());
+        passed
+            .map(|(id, passing)| (id, *passing))
+            .chain(plant.flat_map(Plant::air_passing))
     }
 
     /// The water that truly passed through every pipe, and every way through a part.
     pub fn water_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
-        self.plant.iter().flat_map(Plant::water_passing)
+        let passed = self.passed.iter().flat_map(|it| &it.water);
+        let plant = self.plant.iter().filter(|_| self.passed.is_none());
+        passed
+            .map(|(id, passing)| (id, *passing))
+            .chain(plant.flat_map(Plant::water_passing))
     }
 
     /// The programs of your own that are the controllers of equipment, by its id.
@@ -751,6 +771,7 @@ impl Simulation {
             points.continue_from(mem::take(&mut self.points));
             self.points = points;
             self.controllers = mem::take(&mut self.controllers).rebuilt(&building);
+            self.passed = None;
         }
         self.building = building;
         self.compare_with_saved();
@@ -781,6 +802,10 @@ impl Simulation {
             building: Arc::clone(&self.building),
             undo: self.undo.clone(),
             activity: self.points.activity().to_vec(),
+            passed: Passed {
+                air: owned(self.air_passing()),
+                water: owned(self.water_passing()),
+            },
         });
     }
 
@@ -811,6 +836,7 @@ impl Simulation {
         self.controllers = controllers;
         self.random = random;
         self.undo.clone_from(&kept.undo);
+        self.passed = Some(kept.passed.clone());
         self.returns += 1;
         self.jump = Some((kept.moment.now(), kept.moment.random()));
         let is_other = *building != *self.building;
@@ -824,6 +850,10 @@ impl Simulation {
         }
         Ok(())
     }
+}
+
+fn owned<'a>(passing: impl Iterator<Item = (&'a BranchId, Passing)>) -> Vec<(BranchId, Passing)> {
+    passing.map(|(id, it)| (id.clone(), it)).collect()
 }
 
 /// The network can only see the weather through a sensor.
@@ -925,6 +955,7 @@ impl Simulated for Simulation {
             plant.ask_custom_parts(|equipment, part| controllers.asked_of(equipment, part));
             plant.step(now.date_time(), self.outdoors.now(), &mut self.points);
         }
+        self.passed = None;
         self.points.measure(random);
         self.random = random.clone();
     }

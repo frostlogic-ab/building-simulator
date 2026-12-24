@@ -325,6 +325,13 @@ fn a_run_goes_back_to_a_kept_moment_as_if_it_had_never_gone_on() {
     run.work(0..2, before);
     let control = run.clock.control();
     control.send(Request::Keep(granted()));
+    let flows = |it: &Simulation| {
+        let all = it.air_passing().chain(it.water_passing());
+        all.map(|(id, passing)| (id.to_string(), format!("{passing:?}")))
+            .collect::<Vec<_>>()
+    };
+    let passed = flows(whole.clock.simulated());
+    assert!(!passed.is_empty());
 
     let remove = || {
         let equipment = id("room-unit-1");
@@ -344,6 +351,11 @@ fn a_run_goes_back_to_a_kept_moment_as_if_it_had_never_gone_on() {
 
         let answer = granted();
         control.send(Request::Return { keep, answer });
+        let passed = passed.clone();
+        control.send(Request::Look(Box::new(move |now, simulation| {
+            assert_eq!(now.step(), steps_in(2 * HOUR));
+            assert_eq!(flows(simulation), passed, "also before the next step");
+        })));
         // It is done before the last step, and all of them are then taken anew.
         run.clock.run_until(end);
         whole.clock.run_until(end);

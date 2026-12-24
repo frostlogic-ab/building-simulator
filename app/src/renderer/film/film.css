@@ -57,7 +57,7 @@
 
 #film .caption {
   position: absolute;
-  bottom: 9vh;
+  bottom: max(11vh, 104px);
   left: 5vw;
   z-index: 0;
   max-width: 62vw;

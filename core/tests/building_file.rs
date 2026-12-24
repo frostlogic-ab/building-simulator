@@ -158,6 +158,20 @@ fn a_building_has_its_shots_in_a_file_of_their_own() {
     }
 }
 
+/// So that a new shot is the only change that Git shows.
+#[test]
+fn saving_the_shots_of_the_office_gives_no_git_diff() {
+    let office = Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/office");
+    let building = load(&office, &library()).expect("the office is valid");
+    let folder = TempDir::new().expect("a temporary folder");
+    save(&building, folder.path()).expect("the building should be saved");
+    let read = |folder: &Path| {
+        let text = fs::read_to_string(folder.join("film.json")).expect("a file");
+        text.replace("\r\n", "\n")
+    };
+    assert_eq!(read(folder.path()), read(&office));
+}
+
 #[test]
 fn schemas_match_the_rust_types() {
     let expected: BTreeMap<_, _> = schemas().into_iter().collect();

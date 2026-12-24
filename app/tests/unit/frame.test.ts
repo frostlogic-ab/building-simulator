@@ -263,6 +263,13 @@ describe('the history of the room temperature', () => {
     expect(history.add(0, 21)).toBe(true)
     expect(history.samples).toEqual([{ seconds: 0, value: 21 }])
   })
+
+  it('keeps only what came before the moment to which the building goes back', () => {
+    const history = new History()
+    for (const minute of [0, 2, 4, 6]) history.add(minute * 60, minute)
+    expect(history.add(210, 21)).toBe(true)
+    expect(history.samples.map(({ value }) => value)).toEqual([0, 2, 21])
+  })
 })
 
 describe('the view', () => {
