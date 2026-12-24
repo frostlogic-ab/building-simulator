@@ -7,6 +7,7 @@
 //! | `control.json` | The schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. Without it, the BMS only reads |
 //! | `alarms.json` | Which points raise an alarm, and when. Without it, only a silent device does |
 //! | `trends.json` | Which points are stored, and how often. Without it, none are |
+//! | `data/` | What the BMS stores while it runs. It makes this folder itself |
 //!
 //! The devices are in the order of their file names. `control.json` can be changed
 //! while the BMS runs: see [`ControlFile`]. The others are read at the start.
@@ -35,6 +36,10 @@ const DEVICES: &str = "devices";
 const CONTROL: &str = "control.json";
 const ALARMS: &str = "alarms.json";
 const TRENDS: &str = "trends.json";
+
+/// The folder in the project for what the BMS stores while it runs. It is not part of the
+/// project: Git ignores it.
+pub(crate) const DATA: &str = "data";
 
 /// All that the BMS is told about the building.
 #[derive(Clone, Debug, PartialEq)]

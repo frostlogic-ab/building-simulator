@@ -6,11 +6,12 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bsim_core::api::{Key, Server};
+use bsim_core::api::{Folders, Key, Server};
 use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::{Library, OwnEquipment};
 use bsim_core::link::{self, Allower, Found, Links, Permissions};
+use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::weather::RealWeather;
 use bsim_core::model::{Building, Id, Problem};
 use bsim_core::physics::weather;
@@ -44,7 +45,13 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Check a building folder and print its problems, or "ok"
-    Check { folder: PathBuf },
+    Check {
+        folder: PathBuf,
+        /// Also check that the building can go on from this saved moment. After "ok" comes
+        /// a line for each thing that does not match
+        #[arg(long, value_name = "FILE")]
+        moment: Option<PathBuf>,
+    },
     /// Run a building without a window, and write what happened to a file
     Run {
         folder: PathBuf,
@@ -117,6 +124,9 @@ enum Command {
     /// {"type":"allow-program","equipment":"heater-1","fingerprint":"…"}
     Serve {
         folder: PathBuf,
+        /// Go on from this saved moment, and not from the start of the building
+        #[arg(long, value_name = "FILE")]
+        moment: Option<PathBuf>,
         /// Let a BMS follow the simulated time, and wait for it at every speed. The
         /// second line on standard input is then the key that `bsim-bms run
         /// --follow` connects with, which must differ from the first. The second
@@ -218,7 +228,7 @@ fn main() -> ExitCode {
         }
     };
     match command {
-        Command::Check { folder } => check(&folder, &library),
+        Command::Check { folder, moment } => check(&folder, moment.as_deref(), &library),
         Command::Run {
             folder,
             days,
@@ -256,14 +266,19 @@ fn main() -> ExitCode {
         },
         Command::Serve {
             folder,
+            moment,
             followers,
             modbus_port,
             bacnet_port,
             link_port,
-        } => match load(&folder, &library) {
-            Some(building) => {
+        } => match load(&folder, &library).map(|it| start(it, moment.as_deref())) {
+            Some(Ok(clock)) => {
                 let protocols = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
-                serve(building, own, followers, protocols, link_port)
+                serve(clock, &folder, own, followers, protocols, link_port)
+            }
+            Some(Err(problem)) => {
+                eprintln!("{problem}");
+                ExitCode::FAILURE
             }
             None => ExitCode::FAILURE,
         },
@@ -333,19 +348,45 @@ fn interval(seconds: &str) -> Result<Interval, String> {
     interval.ok_or_else(|| "must be a multiple of 0.5 seconds, and more than 0".to_owned())
 }
 
-fn check(folder: &Path, library: &Library) -> ExitCode {
-    match model::file::load(folder, library) {
-        Ok(_) => {
-            println!("ok");
-            ExitCode::SUCCESS
-        }
+fn check(folder: &Path, moment: Option<&Path>, library: &Library) -> ExitCode {
+    let building = match model::file::load(folder, library) {
+        Ok(building) => building,
         Err(problems) => {
             for problem in problems {
                 println!("{problem}");
             }
+            return ExitCode::FAILURE;
+        }
+    };
+    match start(building, moment) {
+        Ok(clock) => {
+            println!("ok");
+            for difference in clock
+                .simulated()
+                .differences()
+                .into_iter()
+                .flat_map(|it| &**it)
+            {
+                println!("{difference}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            println!("{problem}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// Puts the building on a clock, at its start or at a saved moment. The error says why it
+/// cannot go on from that.
+fn start(building: Building, moment: Option<&Path>) -> Result<Clock<Simulation>, String> {
+    let Some(file) = moment else {
+        return Ok(Simulation::start(building));
+    };
+    let moment = SavedMoment::load(file).map_err(|problem| problem.to_string())?;
+    let clock = Simulation::start_from(building, &moment);
+    clock.map_err(|reason| format!("{}: {reason}", file.display()))
 }
 
 fn run(
@@ -538,7 +579,8 @@ fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
 }
 
 fn serve(
-    building: Building,
+    mut clock: Clock<Simulation>,
+    folder: &Path,
     own: OwnEquipment,
     followers: bool,
     (modbus, bacnet): (Modbus, Bacnet),
@@ -551,7 +593,6 @@ fn serve(
             return ExitCode::FAILURE;
         }
     };
-    let mut clock = Simulation::start(building);
     let control = clock.control();
     let devices = match Servers::start(&[&modbus, &bacnet], clock.simulated(), control.clone()) {
         Ok(devices) => devices,
@@ -564,13 +605,11 @@ fn serve(
             return ExitCode::FAILURE;
         }
     };
-    let server = Server::start_with_recordings(
-        control.clone(),
-        key,
-        devices.address_book(),
-        recorder::folder_of_user(),
-    );
-    let server = match server {
+    let folders = Folders {
+        building: std::path::absolute(folder).ok(),
+        recordings: recorder::folder_of_user(),
+    };
+    let server = match Server::start_in(folders, control.clone(), key, devices.address_book()) {
         Ok(server) => server,
         Err(error) => {
             eprintln!("cannot start the local API: {error}");

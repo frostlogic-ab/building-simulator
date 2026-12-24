@@ -5,6 +5,7 @@
 use super::Surroundings;
 use super::pipe::Pipe;
 use crate::clock::STEP;
+use crate::model::moment::{Keep, keep};
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::heat_source::HeatSource;
 use crate::physics::media::{WATER_HEAT_CAPACITY, Water};
@@ -27,6 +28,28 @@ pub enum Part {
 }
 
 impl Part {
+    /// Its state for a saved moment. `None` when it has none: a valve is where its motor
+    /// or a hand has moved it, which is a point.
+    pub(super) fn state(&self) -> Option<&dyn Keep> {
+        match self {
+            Self::Pump(it) => Some(it),
+            Self::Pipe(it) => Some(it),
+            Self::ExpansionVessel(it) => Some(it),
+            Self::Exchanger(it) => Some(it),
+            Self::Valve(_) | Self::HeatSource(_) => None,
+        }
+    }
+
+    pub(super) fn state_mut(&mut self) -> Option<&mut dyn Keep> {
+        match self {
+            Self::Pump(it) => Some(it),
+            Self::Pipe(it) => Some(it),
+            Self::ExpansionVessel(it) => Some(it),
+            Self::Exchanger(it) => Some(it),
+            Self::Valve(_) | Self::HeatSource(_) => None,
+        }
+    }
+
     pub(super) fn is_shut(&self) -> bool {
         match self {
             Self::Valve(it) => it.is_shut(),
@@ -83,6 +106,9 @@ struct PumpHeat {
     lost: f64,
     brought: f64,
 }
+
+// Its speed is that of its motor, which is a point.
+keep!(Pump: temperature);
 
 impl Pump {
     /// The weight of a pump with its motor, in kg for each kg/s it is built for.
@@ -280,6 +306,8 @@ impl std::fmt::Display for ImpossibleVessel {
 
 impl std::error::Error for ImpossibleVessel {}
 
+keep!(ExpansionVessel: pressure);
+
 impl ExpansionVessel {
     /// Pa.
     const ATMOSPHERE: f64 = 101_325.0;
@@ -334,6 +362,7 @@ pub struct Exchanger {
     pub(super) leaving: f64,
 }
 
+keep!(Exchanger: entering, leaving);
 /// What an exchanger does to the flow.
 #[derive(Clone, Copy, Debug)]
 enum Way {

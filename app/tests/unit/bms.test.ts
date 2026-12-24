@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BmsProcess, BmsProject } from '../../src/main/bms-process'
 import { LocalProgram } from '../../src/main/core-process'
@@ -550,7 +551,7 @@ describe('BmsProject', () => {
     writeFileSync(join(folder, 'devices/ahu-1.json'), JSON.stringify(list))
     writeFileSync(join(folder, 'devices/ahu-1.csv'), 'not for the BMS')
     writeFileSync(join(folder, 'control.json'), 'control')
-    writeFileSync(join(folder, 'trends.sqlite'), 'trends')
+    storeTrend(folder, 'before')
     project = new BmsProject(folder)
   })
   afterEach(() => {
@@ -566,30 +567,83 @@ describe('BmsProject', () => {
     expect(project.timeToRead()).toBe(8000)
   })
 
-  it('is the folder itself when the devices have their usual ports', () => {
+  it('is the folder itself when the devices have their usual ports', async () => {
     expect(project.devices()).toEqual(['ahu-1'])
-    expect(project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(folder)
-    expect(project.at(new Map())).toBe(folder)
+    expect(await project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(folder)
+    expect(await project.at(new Map())).toBe(folder)
+    expect(project.hasUnsavedSettings()).toBe(false)
   })
 
-  it('is one copy with the ports of each run when they have others', () => {
-    const copy = project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
+  it('is one copy with the ports of each run when they have others', async () => {
+    const copy = await project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
     expect(copy).not.toBe(folder)
     expect(portIn(copy)).toBe(61234)
     expect(readFileSync(join(copy, 'control.json'), 'utf8')).toBe('control')
-    expect(existsSync(join(copy, 'trends.sqlite'))).toBe(false)
+    expect(trendsIn(copy)).toEqual(['before'])
     expect(portIn(folder)).toBe(5021)
 
     // What the user has changed in the BMS stays when the building starts again.
     writeFileSync(join(copy, 'control.json'), 'changed')
-    expect(project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(copy)
+    expect(await project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(copy)
     expect(portIn(copy)).toBe(5021)
     expect(readFileSync(join(copy, 'control.json'), 'utf8')).toBe('changed')
 
     project.removeCopy()
     expect(existsSync(copy)).toBe(false)
   })
+
+  it('saves the settings and trends of the copy in the folder, but not its ports', async () => {
+    const copy = await project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
+    writeFileSync(join(copy, 'control.json'), 'changed')
+    storeTrend(copy, 'after')
+    expect(project.hasUnsavedSettings()).toBe(true)
+
+    await project.save(false)
+    expect(trendsIn(folder)).toEqual(['before', 'after'])
+    expect(readFileSync(join(folder, 'control.json'), 'utf8')).toBe('control')
+
+    await project.save(true)
+    expect(readFileSync(join(folder, 'control.json'), 'utf8')).toBe('changed')
+    expect(project.hasUnsavedSettings()).toBe(false)
+    expect(portIn(folder)).toBe(5021)
+  })
+
+  it('goes to another folder with everything that the BMS has stored', async () => {
+    const copy = await project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
+    writeFileSync(join(copy, 'control.json'), 'changed')
+    storeTrend(copy, 'after')
+    const other = join(folder, '../', `${basename(folder)}-other`)
+    try {
+      await project.saveTo(other)
+      expect(readFileSync(join(other, 'control.json'), 'utf8')).toBe('changed')
+      expect(portIn(other)).toBe(5021)
+      expect(trendsIn(other)).toEqual(['before', 'after'])
+      // So that the trends are no change to the building.
+      expect(readFileSync(join(other, 'data/.gitignore'), 'utf8')).toBe('*\n')
+    } finally {
+      rmSync(other, { recursive: true, force: true })
+    }
+    // The first one is as it was.
+    expect(readFileSync(join(folder, 'control.json'), 'utf8')).toBe('control')
+    expect(trendsIn(folder)).toEqual(['before'])
+  })
 })
+
+/** Adds a value to the trends in the project `folder`, as the BMS does. */
+function storeTrend(folder: string, value: string): void {
+  mkdirSync(join(folder, 'data'), { recursive: true })
+  const file = new DatabaseSync(join(folder, 'data/trends.sqlite'))
+  file.exec('PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS samples (value TEXT)')
+  file.prepare('INSERT INTO samples VALUES (?)').run(value)
+  file.close()
+}
+
+function trendsIn(folder: string): unknown[] {
+  const file = new DatabaseSync(join(folder, 'data/trends.sqlite'))
+  const rows = file.prepare('SELECT value FROM samples').all()
+  file.close()
+  return rows.map(({ value }) => value)
+}
 
 it('says why the BMS did not start', async () => {
   vi.spyOn(process.stderr, 'write').mockReturnValue(true)

@@ -210,7 +210,7 @@ async fn when_the_time_goes_back_the_values_after_it_are_gone() {
 async fn a_month_is_read_quickly() {
     let it = Building::new();
     // Only the file, because a month of readings takes longer.
-    let file = rusqlite::Connection::open(it.folder.path().join("trends.sqlite"));
+    let file = rusqlite::Connection::open(it.folder.path().join("data/trends.sqlite"));
     let minutes = 30 * 24 * 60;
     let sql = "WITH RECURSIVE minutes(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM minutes
                    WHERE i + 1 < ?1)
@@ -220,6 +220,48 @@ async fn a_month_is_read_quickly() {
     let begun = std::time::Instant::now();
     assert_eq!(it.read("unit/room").values.len(), 43_200);
     assert!(begun.elapsed() < Duration::from_secs(2));
+}
+
+/// The folder of a building must not change in Git because it runs.
+#[tokio::test]
+async fn all_that_is_stored_is_in_a_folder_that_git_ignores() {
+    let mut it = Building::new();
+    it.poll(4).await;
+    let files = fs::read_dir(it.folder.path()).expect("a folder");
+    let names = files.map(|it| it.expect("a file").file_name().into_string());
+    let mut names: Vec<_> = names.map(|it| it.expect("a name")).collect();
+    names.sort();
+    assert_eq!(names, ["data", "devices", "project.json", "trends.json"]);
+    let ignored = fs::read_to_string(it.folder.path().join("data/.gitignore"));
+    assert!(ignored.expect("a file").lines().any(|it| it == "*"));
+}
+
+/// The first version had the file beside the settings.
+#[tokio::test]
+async fn values_from_an_earlier_version_are_moved_and_kept() {
+    let mut it = Building::new();
+    it.poll(4).await;
+    let before = it.room();
+    assert!(!before.is_empty());
+    let Building {
+        unit,
+        folder,
+        poller,
+        trends,
+    } = it;
+    drop((poller, trends));
+    let old = folder.path().join("trends.sqlite");
+    fs::rename(folder.path().join("data/trends.sqlite"), &old).expect("a file");
+    fs::remove_dir_all(folder.path().join("data")).expect("a folder");
+    let (poller, trends) = Building::open(folder.path(), start() + 4 * INTERVAL);
+    let it = Building {
+        unit,
+        folder,
+        poller,
+        trends,
+    };
+    assert_eq!(it.room(), before);
+    assert!(!old.exists());
 }
 
 // The settings.
@@ -261,7 +303,8 @@ fn a_file_that_holds_something_else_is_refused_and_left_alone() {
     let address = SocketAddr::from(([127, 0, 0, 1], 5021));
     let folder = project(1.0, &[("unit", address, points())]);
     write(folder.path(), "trends.json", &trends(60.0, &["unit/room"]));
-    let file = folder.path().join("trends.sqlite");
+    fs::create_dir(folder.path().join("data")).expect("a folder");
+    let file = folder.path().join("data/trends.sqlite");
     let content = "not a database, but something that someone may still need".repeat(20);
     fs::write(&file, &content).expect("a file");
     let project = Project::load(folder.path()).expect("a project");

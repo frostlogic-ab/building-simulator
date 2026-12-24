@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use serde_json::{Value as Json, json};
+
 use super::activity::Sender;
+use crate::model::moment::{Stored, field, stored};
 use crate::model::values::Value;
 
 /// How strong a write is, from 1, the strongest, to 16. These are the priorities of BACnet.
@@ -140,5 +143,67 @@ impl Commands {
         if let Some(written) = written {
             self.write(Priority::LOWEST, written);
         }
+    }
+}
+
+stored!(Written: value, who);
+
+/// Without anything written it is only the default value, as in the first saved moments.
+impl Stored for Commands {
+    fn store(&self) -> Json {
+        if self.written.is_empty() {
+            return self.default.store();
+        }
+        let written = self.written().map(|(priority, it)| {
+            let mut stored = it.store();
+            stored["priority"] = priority.get().into();
+            stored
+        });
+        json!({ "default": self.default.store(), "written": written.collect::<Json>() })
+    }
+
+    fn read(json: &Json) -> Option<Self> {
+        if let Some(default) = Value::read(json) {
+            return Some(Self::new(default));
+        }
+        let mut commands = Self::new(field(json, "default")?);
+        for it in json.get("written")?.as_array()? {
+            let priority = u8::try_from(it.get("priority")?.as_u64()?).ok()?;
+            commands.write(Priority::new(priority)?, Written::read(it)?);
+        }
+        Some(commands)
+    }
+}
+
+impl Stored for Sender {
+    fn store(&self) -> Json {
+        self.to_string().into()
+    }
+
+    fn read(json: &Json) -> Option<Self> {
+        let text = json.as_str()?;
+        let mut known = [Self::You, Self::Bms, Self::Device].into_iter();
+        let known = known.find(|it| it.to_string() == text);
+        known.or_else(|| text.parse().ok().map(Self::Address))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_moment_has_what_is_written_and_by_whom() {
+        let mut commands = Commands::new(Value::Number(21.0));
+        assert_eq!(commands.store(), json!(21.0));
+        assert_eq!(Commands::read(&commands.store()), Some(commands.clone()));
+
+        let address = "127.0.0.1:50000".parse().expect("an address");
+        for (priority, who) in [(8, Sender::Address(address)), (16, Sender::You)] {
+            let value = Value::Number(f64::from(priority));
+            let priority = Priority::new(priority).expect("a priority");
+            commands.write(priority, Written { value, who });
+        }
+        assert_eq!(Commands::read(&commands.store()), Some(commands));
     }
 }

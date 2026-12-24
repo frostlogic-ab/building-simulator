@@ -7,8 +7,10 @@
 use chrono::NaiveDateTime;
 
 use crate::clock::Moment;
-use crate::model::Building;
+use crate::model::moment::{Owner, Restoring, SavedMoment, stored};
 use crate::model::values::Value;
+use crate::model::weather::RealWeather;
+use crate::model::{Building, Id, OUTDOOR};
 use crate::physics::sun::Sunshine;
 use crate::physics::weather::Weather;
 
@@ -29,12 +31,20 @@ pub struct Outdoors {
     on_the_way: Option<OnTheWay>,
 }
 
+stored!(Outdoors: by_hand, now, on_the_way);
+
 /// From the weather before a switch to the weather after it.
 #[derive(Clone, Debug)]
 struct OnTheWay {
     from: Weather,
     since: Moment,
 }
+
+stored!(OnTheWay: from, since);
+
+/// The names of what a saved moment has of the weather.
+const STATE: &str = "weather";
+const REAL: &str = "real weather";
 
 impl Outdoors {
     /// The weather when `building` starts.
@@ -55,6 +65,57 @@ impl Outdoors {
         };
         outdoors.now = outdoors.goal(building, time);
         outdoors
+    }
+
+    pub(crate) fn save_in(&self, building: &Building, moment: &mut SavedMoment) {
+        let outdoors = outdoors();
+        let owner = Owner::Place(&outdoors);
+        moment.put_value(owner, STATE.to_owned(), self);
+        // So that it is known when the building has other weather.
+        moment.put_value(owner, REAL.to_owned(), &real_weather(building));
+    }
+
+    /// The weather of a saved moment, which `at` is the time of. If the building has other
+    /// real weather by now, it moves there from that of the moment, as when a person
+    /// changes it in a run.
+    pub(crate) fn restored(building: &Building, saved: &mut Restoring, at: Moment) -> Self {
+        let id = outdoors();
+        let owner = Owner::Place(&id);
+        let normal = Self::new(building);
+        let state = saved.read::<Self>(owner, STATE);
+        let real = saved.read::<Option<RealWeather>>(owner, REAL);
+        let (Some(mut outdoors), Some(before)) = (state, real) else {
+            saved.has_other_weather();
+            return normal;
+        };
+        if !outdoors.is_possible(before.is_some()) {
+            saved.has_other_weather();
+            return normal;
+        }
+        if before != real_weather(building) {
+            saved.has_other_weather();
+            let by_hand = match building.weather() {
+                // What was set in the place of other real weather stays.
+                Some(_) => outdoors.by_hand.filter(|_| before.is_some()),
+                None => normal.by_hand,
+            };
+            outdoors.switch(at, by_hand);
+        }
+        outdoors
+    }
+
+    /// Whether a building can have it. Anything can be in a file.
+    fn is_possible(&self, is_real: bool) -> bool {
+        let spec = Building::setting_specs()
+            .into_iter()
+            .find(|it| it.id.as_str() == OUTDOOR_TEMPERATURE)
+            .expect("every building has an outdoor temperature");
+        let from = self.on_the_way.as_ref().map(|it| it.from.temperature);
+        let mut temperatures = [self.by_hand, Some(self.now.temperature), from]
+            .into_iter()
+            .flatten();
+        (is_real || self.by_hand.is_some())
+            && temperatures.all(|it| spec.kind.problem_with(Value::Number(it)).is_none())
     }
 
     pub fn now(&self) -> &Weather {
@@ -123,6 +184,19 @@ impl Outdoors {
             (None, None) => unreachable!("without real weather, it is set by hand"),
         }
     }
+}
+
+/// The real weather of the building, with the day that it begins on.
+fn real_weather(building: &Building) -> Option<RealWeather> {
+    let start = building.start().date();
+    building.weather().map(|it| RealWeather {
+        since: Some(it.since.unwrap_or(start)),
+        ..it.clone()
+    })
+}
+
+fn outdoors() -> Id {
+    Id::try_from(OUTDOOR.to_owned()).expect("a valid id")
 }
 
 /// The weather when there is no real weather.

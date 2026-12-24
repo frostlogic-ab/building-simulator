@@ -1,6 +1,7 @@
 use super::{Logic, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
+use crate::model::moment::{keep, stored};
 
 /// Where the second motor starts, in % of the first and then the second.
 const FIRST_FULL: f64 = 100.0;
@@ -67,6 +68,9 @@ impl Sequence {
         state.output
     }
 }
+
+keep!(Sequence: state);
+stored!(State: output, error);
 
 impl Logic for Sequence {
     fn run(&mut self, unit: &mut Unit) {

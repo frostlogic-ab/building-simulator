@@ -137,6 +137,22 @@ pub enum Command {
     /// Takes back your last change that is not taken back yet. It is refused when there
     /// is none, which `can_undo` in the state says.
     Undo,
+    /// Saves the building in the folder that it was opened from. Files that have not
+    /// changed are left alone. The state of the run is not in them, see `save-moment`.
+    Save,
+    /// Saves the building in another folder, which must be new or empty. `save` then
+    /// saves it there too. Other files that belong to it, such as the project of the BMS,
+    /// stay where they are.
+    SaveAs {
+        /// The complete path.
+        folder: String,
+    },
+    /// Saves the complete state of the run now, so that it can go on from there later.
+    /// `bsim-core serve --moment` opens it. A file that is there already is replaced.
+    SaveMoment {
+        /// The complete path.
+        file: String,
+    },
     /// Starts the program of a piece of equipment, and ends it first if it still runs.
     /// It is refused when no person has allowed that program. The local API cannot
     /// allow one: that is asked outside it.
@@ -265,6 +281,10 @@ pub struct Model {
     pub description: Option<String>,
     /// The simulated date and time at which the run started.
     pub start: NaiveDateTime,
+    /// What did not match when the run went on from a saved moment: a sentence for each
+    /// room, piece of equipment and connection that starts from normal values. `null` when
+    /// the run began from its start.
+    pub differences: Option<Vec<String>>,
     /// Settings for the whole building, such as the outdoor temperature.
     pub settings: Settings,
     /// The real weather that there is to choose from. It never changes in a run.
@@ -288,7 +308,7 @@ pub struct Model {
 }
 
 /// The parts of the model that changed. Each one replaces the same part of the
-/// model that was sent before. Name, description and start never change in a run.
+/// model that was sent before. Everything else never changes in a run.
 #[derive(Clone, Debug, Default, JsonSchema, PartialEq, Serialize)]
 pub struct ModelChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -427,6 +447,9 @@ pub struct State {
     pub held_by: Vec<String>,
     /// Whether there is a change of yours that can be undone.
     pub can_undo: bool,
+    /// Whether the building has changes that are not in its files. The state, such as a
+    /// setpoint, does not count.
+    pub has_unsaved_changes: bool,
     pub weather: WeatherNow,
     /// Your own programs that are the controllers of equipment, in the order of the
     /// ids of the equipment.
@@ -910,6 +933,7 @@ impl Model {
             name: building.name().to_owned(),
             description: building.description().map(str::to_owned),
             start: building.start(),
+            differences: None,
             settings: building.settings().clone(),
             weather_years: weather::years()
                 .iter()

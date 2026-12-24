@@ -32,6 +32,7 @@ use std::fmt;
 use super::balance::{HeatReport, Side};
 use super::media::{WATER_HEAT_CAPACITY, Water};
 use crate::clock::STEP;
+use crate::model::moment::keep;
 
 /// With this many, the heat at other temperatures is within 1% of what the mean
 /// temperature of the water gives at the full flow.
@@ -176,6 +177,8 @@ struct Flows {
     /// W on average.
     brought: f64,
 }
+
+keep!(Radiator: elements);
 
 impl Radiator {
     /// A radiator that has `temperature` everywhere, in °C.

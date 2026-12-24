@@ -1,11 +1,14 @@
 use std::mem;
 
+use serde_json::Value as Json;
+
 use super::activity::{Change, Changed, Sender};
 use super::actuator::{Orders, SafePosition};
 use super::commands::{Commands, Priority, Weakest, Written};
 use super::sensor::Sensing;
 use super::spec::{Access, Kind, PointSpec};
 use super::{Refused, Values};
+use crate::model::moment::{Keep, Stored, stored};
 use crate::model::values::{Value, ValueKind};
 use crate::random::Random;
 
@@ -293,6 +296,66 @@ impl Point {
             (ValueKind::Number { .. }, Value::Number(number)) if number.is_finite() => Ok(()),
             _ => self.check(value),
         }
+    }
+}
+
+stored!(Orders: auto, hand, protection);
+
+/// Everything but what kind of point it is.
+struct Saved {
+    orders: Option<Orders>,
+    true_value: Option<Value>,
+    felt: Option<Value>,
+    measured: Option<Value>,
+    driven: bool,
+}
+
+stored!(Saved: orders, true_value, felt, measured, driven);
+
+impl Keep for Point {
+    fn save(&self) -> Json {
+        let saved = Saved {
+            orders: self.orders.clone(),
+            true_value: self.true_value,
+            felt: self.sensing.as_ref().map(Sensing::felt),
+            measured: self.measured,
+            driven: self.driven,
+        };
+        saved.store()
+    }
+
+    /// A point of another kind or with another range may be unable to have the values.
+    fn restore(&mut self, saved: &Json) -> Option<()> {
+        let saved = Saved::read(saved)?;
+        let is_alike = self.orders.is_some() == saved.orders.is_some()
+            && self.true_value.is_some() == saved.true_value.is_some()
+            && self.sensing.is_some() == saved.felt.is_some()
+            && self.measured.is_some() == saved.measured.is_some();
+        let can_be_asked = saved.orders.as_ref().is_none_or(|it| {
+            let mut written = it.auto.written().map(|(_, it)| it.value);
+            let mut others = [it.hand, it.protection].into_iter().flatten();
+            let can_be = |it| self.check(it).is_ok();
+            can_be(it.auto.default()) && written.all(can_be) && others.all(can_be)
+        });
+        let is_sensor = matches!(self.spec.kind, Kind::Sensor(_));
+        let mut felt = [saved.true_value, saved.felt].into_iter().flatten();
+        let can_be = can_be_asked
+            && felt.all(|it| match is_sensor {
+                true => self.check_felt(it).is_ok(),
+                false => self.check(it).is_ok(),
+            })
+            && saved.measured.is_none_or(|it| self.check(it).is_ok());
+        if !is_alike || !can_be {
+            return None;
+        }
+        self.orders = saved.orders;
+        self.true_value = saved.true_value;
+        if let (Some(sensing), Some(felt)) = (&mut self.sensing, saved.felt) {
+            sensing.set_felt(felt);
+        }
+        self.measured = saved.measured;
+        self.driven = saved.driven;
+        Some(())
     }
 }
 

@@ -13,6 +13,26 @@ use serde::{Deserialize, Serialize};
 pub struct Id(String);
 
 impl Id {
+    /// An id that is like a name for people: `One room` gives `one-room`.
+    pub(crate) fn from_name(name: &str) -> Self {
+        // The letters that are common in names here.
+        let plain = |letter: char| match letter {
+            'å' | 'ä' | 'á' | 'à' | 'æ' => 'a',
+            'ö' | 'ø' | 'ó' => 'o',
+            'é' | 'è' => 'e',
+            'ü' => 'u',
+            other => other,
+        };
+        let name: String = name.to_lowercase().chars().map(plain).collect();
+        let words = name.split(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit());
+        let words: Vec<_> = words.filter(|it| !it.is_empty()).collect();
+        if words.is_empty() {
+            // Nothing in it can be in an id.
+            return Self("building".to_owned());
+        }
+        Self(words.join("-"))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }

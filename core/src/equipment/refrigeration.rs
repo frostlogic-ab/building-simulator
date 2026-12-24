@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use crate::model::Building;
 use crate::model::connection::{Connection, End, Medium};
+use crate::model::moment::{Restoring, SavedMoment};
 use crate::model::values::Value;
 use crate::physics::balance::HeatReport;
 use crate::physics::network::Branch;
@@ -115,6 +116,18 @@ impl Refrigeration {
         for circuit in &mut self.circuits {
             let name = name_of(circuit);
             circuit.continue_from(&old.circuits, |it| name_of(it) == name);
+        }
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        for circuit in &self.circuits {
+            circuit.save_in(moment);
+        }
+    }
+
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        for circuit in &mut self.circuits {
+            circuit.restore_from(saved);
         }
     }
 
