@@ -88,8 +88,9 @@
       ]
     },
     "protocol": {
-      "description": "What it normally speaks on the network. So far it answers over Modbus TCP\nwhatever is here.",
-      "$ref": "#/$defs/ProtocolName"
+      "description": "What it normally speaks on the network. It answers over Modbus TCP too, because that is\nall the BMS knows so far. A person can choose others for each piece of equipment.",
+      "$ref": "#/$defs/ProtocolName",
+      "default": "modbus-tcp"
     },
     "network": {
       "description": "Who answers for it on the network.",

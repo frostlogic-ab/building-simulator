@@ -18,37 +18,50 @@
 //! Nothing here listens for it. It is in the address lists as the others are, and
 //! [`AddressBook::answers`] says whether its program is there.
 //!
+//! A person chooses which protocols each device speaks, also while the building runs. That
+//! never disturbs the connections to other devices, or those to the same one over another
+//! protocol.
+//!
 //! The servers listen on 127.0.0.1 only, because these protocols take commands
-//! from anyone who reaches them.
+//! from anyone who reaches them. A [`Gate`] lets others on the local network in, over one
+//! network card, for as long as a person wants that.
 
+mod access;
 mod address_list;
 pub mod bacnet;
 pub mod modbus;
 mod own;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::panic;
 use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
 use std::time::Duration;
 
 use tokio::runtime::{self, Handle, Runtime};
 use tokio::sync::{oneshot, watch};
-use tokio::task;
+use tokio::{select, task};
 
+pub use access::{Access, Gate, NetworkInterface, NotServed, interfaces};
 pub use address_list::{AddressList, Place, PointAddress, Table, write_csv, write_json};
+
+use access::GateKeeper;
 
 use crate::clock::Control;
 use crate::equipment::description::{OwnServer, ProtocolName};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
-use crate::points::{Access, PointId, Reading, Readings, Refused, Sender};
+use crate::points::{self, PointId, Reading, Readings, Refused, Sender};
 use crate::simulation::{Command, Request, Simulation};
 
 /// A way to offer devices on the network.
 pub trait Protocol {
+    fn name(&self) -> ProtocolName;
+
     /// How clients find each device and its points. A device that does not use
     /// this protocol is left out. One with a server of its own is where that says.
     fn address_lists(&self, devices: &[Device]) -> Vec<AddressList>;
@@ -68,10 +81,20 @@ pub trait Protocol {
 
 /// The devices that are served over one protocol.
 pub trait Serving: Send {
-    /// How clients find these devices, with the ports that are really used. It serves
-    /// those that were not there before too. One that cannot be served is left out, and
-    /// is tried again the next time.
-    fn follow(&mut self, devices: &[Device]) -> Vec<AddressList>;
+    /// Serves these devices, those that speak this protocol, and no others. One that cannot be
+    /// served is tried again the next time.
+    ///
+    /// With `open_on`, others on the local network reach them at that address of this computer
+    /// too, and without it none does. Neither disturbs the connections from this computer.
+    fn follow(&mut self, devices: &[Device], open_on: Option<Ipv4Addr>) -> Followed;
+}
+
+/// What came of [`Serving::follow`].
+#[derive(Default)]
+pub struct Followed {
+    /// How clients find each device, with the ports that are really used.
+    pub lists: Vec<AddressList>,
+    pub not_served: Vec<NotServed>,
 }
 
 /// A piece of equipment as the network knows it.
@@ -79,9 +102,8 @@ pub trait Serving: Send {
 pub struct Device {
     pub id: Id,
     pub name: String,
-    /// What its type normally speaks. It answers over Modbus TCP too, because that is all
-    /// the BMS knows so far.
-    pub protocol: ProtocolName,
+    /// What it speaks. It counts for nothing with a server of its own.
+    pub protocols: BTreeSet<ProtocolName>,
     /// In the order of the point list of its type.
     pub points: Vec<DevicePoint>,
     /// The server in its own program, which answers in the place of the simulator. It then
@@ -94,12 +116,12 @@ pub struct Device {
 pub struct DevicePoint {
     pub id: PointId,
     pub kind: ValueKind,
-    pub access: Access,
+    pub access: points::Access,
 }
 
 impl Device {
     /// Every device with points on the network, in the order of the building. Those with a
-    /// server of their own are here too.
+    /// server of their own are here too, and so are those that speak no protocol now.
     pub fn all(simulation: &Simulation) -> Vec<Self> {
         let building = simulation.building();
         let readings = simulation.points().readings();
@@ -118,7 +140,7 @@ impl Device {
             Self {
                 id: equipment.id.clone(),
                 name: equipment.name.clone(),
-                protocol: equipment_type.protocol,
+                protocols: building.protocols_of(equipment),
                 points: points.collect(),
                 own_server: equipment_type.network.own().cloned(),
             }
@@ -126,14 +148,19 @@ impl Device {
         let is_there = |it: &Self| !it.points.is_empty() || it.own_server.is_some();
         devices.filter(is_there).collect()
     }
+
+    /// Whether the simulator answers for it over this protocol.
+    fn speaks(&self, protocol: ProtocolName) -> bool {
+        self.own_server.is_none() && self.protocols.contains(&protocol)
+    }
 }
 
 /// What anyone who reads a point is given, over every protocol. It is never the true value.
 fn shown(reading: &Reading<'_>) -> Option<Value> {
     match reading.access {
         // An actuator without a sensor can only tell what it is asked for.
-        Access::Read => reading.measured.or(reading.commanded),
-        Access::ReadWrite => reading.commanded,
+        points::Access::Read => reading.measured.or(reading.commanded),
+        points::Access::ReadWrite => reading.commanded,
     }
 }
 
@@ -261,6 +288,7 @@ impl Network {
 pub struct AddressBook {
     lists: watch::Receiver<Arc<[AddressList]>>,
     answering: watch::Receiver<Answering>,
+    gate: Gate,
 }
 
 /// Whether the program of each device with a server of its own answers.
@@ -278,6 +306,11 @@ impl AddressBook {
         answering.get(device).copied().unwrap_or(false)
     }
 
+    /// Who can reach the devices, and how to change that.
+    pub fn gate(&self) -> &Gate {
+        &self.gate
+    }
+
     /// Waits until a device has come or gone since the last time, or since this was
     /// made. `None` when the devices are not served any more.
     pub async fn changed(&mut self) -> Option<Arc<[AddressList]>> {
@@ -292,6 +325,7 @@ impl From<Vec<AddressList>> for AddressBook {
         Self {
             lists: watch::channel(lists.into()).1,
             answering: watch::channel(Answering::new()).1,
+            gate: Gate::new(Vec::new()).0,
         }
     }
 }
@@ -329,15 +363,23 @@ impl Servers {
         for protocol in protocols {
             serving.push(protocol.serve(&devices, &network, runtime.handle())?);
         }
-        let address_lists = follow_all(&mut serving, &devices);
+        // Always closed to the local network at first.
+        let Followed { lists, not_served } = follow_all(&mut serving, &devices, None);
+        let address_lists: Arc<[AddressList]> = lists.into();
         let (write, lists) = watch::channel(Arc::clone(&address_lists));
         let (own, own_now) = watch::channel(own::servers(&devices, &address_lists));
         let (answer, answering) = watch::channel(Answering::new());
+        let (gate, keeper) = Gate::new(not_served);
         runtime.spawn(own::ask(own_now, answer));
-        runtime.spawn(follow_building(replaced, network, serving, write, own));
+        let told = Told { book: write, own };
+        runtime.spawn(follow_building(replaced, network, serving, told, keeper));
         Ok(Self {
             address_lists,
-            book: AddressBook { lists, answering },
+            book: AddressBook {
+                lists,
+                answering,
+                gate,
+            },
             _runtime: runtime,
         })
     }
@@ -353,40 +395,90 @@ impl Servers {
     }
 }
 
-fn follow_all(serving: &mut [Box<dyn Serving>], devices: &[Device]) -> Arc<[AddressList]> {
-    let lists = serving.iter_mut().flat_map(|it| it.follow(devices));
-    lists.collect()
+fn follow_all(
+    serving: &mut [Box<dyn Serving>],
+    devices: &[Device],
+    open_on: Option<Ipv4Addr>,
+) -> Followed {
+    let mut all = Followed::default();
+    for it in serving {
+        let Followed { lists, not_served } = it.follow(devices, open_on);
+        all.lists.extend(lists);
+        all.not_served.extend(not_served);
+    }
+    all
 }
 
-/// Serves the devices that come, for as long as the clock runs.
+/// Those who are told where the devices are.
+struct Told {
+    book: watch::Sender<Arc<[AddressList]>>,
+    own: watch::Sender<Vec<own::Server>>,
+}
+
+/// Serves the devices that come, over the protocols that they speak, to those whom the gate
+/// lets in. It does so for as long as the clock runs.
 async fn follow_building(
     mut replaced: watch::Receiver<()>,
     network: Network,
     mut serving: Vec<Box<dyn Serving>>,
-    book: watch::Sender<Arc<[AddressList]>>,
-    own: watch::Sender<Vec<own::Server>>,
+    told: Told,
+    mut keeper: GateKeeper,
 ) {
-    while replaced.changed().await.is_ok() {
+    let mut open_on = None;
+    loop {
+        let done = select! {
+            changed = replaced.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                None
+            }
+            Some(asked) = keeper.asked.recv() => {
+                open_on = asked.open_on;
+                Some(asked.done)
+            }
+        };
         let Some(devices) = network.devices().await else {
             return;
         };
         // A protocol may have to wait until a new device is ready.
-        let lists = task::block_in_place(|| follow_all(&mut serving, &devices));
-        let servers = own::servers(&devices, &lists);
-        own.send_if_modified(|old| {
-            let is_new = *old != servers;
-            *old = servers;
-            is_new
-        });
+        let followed = task::block_in_place(|| follow_all(&mut serving, &devices, open_on));
+        let lists: Arc<[AddressList]> = followed.lists.into();
         // Most changes of the building, such as another size, move no device.
-        book.send_if_modified(|old| {
-            let is_new = *old != lists;
-            if is_new {
-                *old = lists;
-            }
-            is_new
-        });
+        replace(&told.own, own::servers(&devices, &lists));
+        replace(&told.book, lists);
+        let access = Access {
+            open_on,
+            not_served: followed.not_served,
+        };
+        replace(&keeper.now, access);
+        if let Some(done) = done {
+            // Whoever asked may be gone.
+            let _ = done.send(());
+        }
     }
+}
+
+/// Wakes those who listen only when something is new.
+fn replace<T: PartialEq>(there: &watch::Sender<T>, new: T) {
+    there.send_if_modified(|old| {
+        let is_new = *old != new;
+        if is_new {
+            *old = new;
+        }
+        is_new
+    });
+}
+
+/// Does `work` on `runtime` and waits for it. This thread may belong to a runtime itself, where
+/// waiting like this is not allowed, so another one does it.
+fn wait_for<T: Send>(runtime: &Handle, work: impl Future<Output = T> + Send) -> T {
+    thread::scope(|scope| {
+        let waiting = scope.spawn(|| runtime.block_on(work));
+        waiting
+            .join()
+            .unwrap_or_else(|panic| panic::resume_unwind(panic))
+    })
 }
 
 /// Why the devices are not served.

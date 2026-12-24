@@ -1,4 +1,4 @@
-//! The router between this computer and the virtual network.
+//! The routers to the virtual network: one from this computer, and one from the local network.
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -10,18 +10,20 @@ use bacnet_transport::bip::{BbmdOptions, BipMode, BipTransport};
 use bacnet_types::error::Error;
 
 use super::network::{Side, VirtualNetwork};
-use crate::protocols::CannotServe;
+use crate::protocols::{CannotServe, access};
 
-/// The numbers of the two networks that it joins.
+/// The numbers of the networks that they join.
 const COMPUTER: u16 = 1;
 const DEVICES: u16 = 2;
+/// A device that answers must know through which router, so this differs from the first.
+const LOCAL_NETWORK: u16 = 3;
 
 pub struct Router {
     /// The one that is really used.
     pub port: u16,
     pub devices: Arc<VirtualNetwork>,
     /// It stops when this is dropped.
-    _router: BACnetRouter,
+    router: BACnetRouter,
 }
 
 impl Router {
@@ -35,7 +37,7 @@ impl Router {
         }
         let mut tries = 1;
         loop {
-            let port = free_port().map_err(|error| failed(0, error))?;
+            let port = free_port().map_err(|error| failed(Ipv4Addr::LOCALHOST, 0, error))?;
             match Self::start_at(port).await {
                 Err(_) if tries < TRIES => tries += 1,
                 started => return started,
@@ -43,29 +45,66 @@ impl Router {
         }
     }
 
+    /// For programs on this computer only.
     async fn start_at(port: u16) -> Result<Self, CannotServe> {
         let host = Ipv4Addr::LOCALHOST;
-        let mut computer = BipTransport::new(host, port, host);
+        let devices = VirtualNetwork::new();
+        let side = RouterPort::new(Side::Devices(devices.router()), DEVICES);
+        Self::join(
+            host,
+            port,
+            COMPUTER,
+            Some(vec![host.octets()]),
+            side,
+            devices,
+        )
+        .await
+    }
+
+    /// A second one to the same `devices`, for everyone who can reach `host`.
+    pub async fn start_outside(
+        host: Ipv4Addr,
+        port: u16,
+        devices: Arc<VirtualNetwork>,
+    ) -> Result<Self, CannotServe> {
+        let side = RouterPort::new(Side::Devices(devices.outside_router()), DEVICES);
+        Self::join(host, port, LOCAL_NETWORK, None, side, devices).await
+    }
+
+    /// Returns when nobody can reach it any more.
+    pub async fn stop(mut self) {
+        // It is gone in any case.
+        let _ = self.router.stop().await;
+    }
+
+    /// `allowed_sources` are the addresses of those who may register, or everyone.
+    async fn join(
+        host: Ipv4Addr,
+        port: u16,
+        network: u16,
+        allowed_sources: Option<Vec<[u8; 4]>>,
+        side: RouterPort<Side>,
+        devices: Arc<VirtualNetwork>,
+    ) -> Result<Self, CannotServe> {
+        let mut computer = BipTransport::new(host, port, access::broadcast_of(host));
         // Without this, it opens the port on every network card and drops what comes from
         // elsewhere. On macOS it still opens one there, which only hears broadcasts and drops
         // them too.
         computer.set_share_port_by_address(true);
         computer.set_mode(BipMode::Bbmd(BbmdOptions {
             foreign_device_policy: Some(ForeignDevicePolicy {
-                allowed_sources: Some(vec![host.octets()]),
+                allowed_sources,
                 ..ForeignDevicePolicy::default()
             }),
-            alone_on_subnet: true,
+            // Nobody else hears a broadcast of this computer to itself.
+            alone_on_subnet: host.is_loopback(),
             ..BbmdOptions::default()
         }));
 
-        let devices = VirtualNetwork::new();
-        let sides = vec![
-            RouterPort::new(Side::Computer(Box::new(computer)), COMPUTER),
-            RouterPort::new(Side::Devices(devices.router()), DEVICES),
-        ];
+        let computer = RouterPort::new(Side::Computer(Box::new(computer)), network);
+        let sides = vec![computer, side];
         let started = BACnetRouter::start(sides, RouterOptions::new()).await;
-        let started = started.map_err(|error| failed(port, into_io(error)))?;
+        let started = started.map_err(|error| failed(host, port, into_io(error)))?;
         let StartedRouter {
             router, mut apdus, ..
         } = started;
@@ -74,14 +113,14 @@ impl Router {
         Ok(Self {
             port,
             devices,
-            _router: router,
+            router,
         })
     }
 }
 
-fn failed(port: u16, error: io::Error) -> CannotServe {
+fn failed(host: Ipv4Addr, port: u16, error: io::Error) -> CannotServe {
     CannotServe::NoRouter {
-        address: SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+        address: SocketAddr::from((host, port)),
         error,
     }
 }

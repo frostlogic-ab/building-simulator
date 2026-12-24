@@ -216,10 +216,10 @@ impl<W: Write> RunWriter<W> {
         let mut has_new_model = false;
         if let Some(told) = &mut self.told {
             let model = match picture.points {
-                Some(points) => Some(Model::new(&picture.building, points, network.to_vec())),
+                Some(points) => Some(Model::new(&picture.building, points, lists_of(network))),
                 // A device gets its address a moment after it came to the building.
                 None if !Arc::ptr_eq(&told.network, network) => Some(Model {
-                    network: network.to_vec(),
+                    network: lists_of(network),
                     ..told.model.clone()
                 }),
                 None => None,
@@ -236,7 +236,7 @@ impl<W: Write> RunWriter<W> {
             }
         } else {
             let points = picture.points.unwrap_or_default();
-            let model = Model::new(&picture.building, points, network.to_vec());
+            let model = Model::new(&picture.building, points, lists_of(network));
             frames.extend(MAGIC);
             frames.extend(FORMAT_VERSION.to_le_bytes());
             let start = Start {
@@ -378,6 +378,17 @@ fn add_frame(frames: &mut Vec<u8>, kind: Kind, step: u64, content: &[u8]) -> io:
     frames.extend(checksum(&head, content).to_le_bytes());
     frames.extend(content);
     Ok(())
+}
+
+/// Without the address of this computer on the local network, because a recording can go to
+/// others.
+fn lists_of(network: &[AddressList]) -> Vec<AddressList> {
+    let lists = network.iter().cloned();
+    let lists = lists.map(|it| AddressList {
+        network_host: None,
+        ..it
+    });
+    lists.collect()
 }
 
 fn checksum(head: &[u8], content: &[u8]) -> u32 {

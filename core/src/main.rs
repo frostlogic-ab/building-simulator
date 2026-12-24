@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use bsim_core::api::{Key, Server};
 use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
+use bsim_core::equipment::description::ProtocolName;
 use bsim_core::equipment::{Library, OwnEquipment};
 use bsim_core::link::{self, Allower, Found, Links, Permissions};
 use bsim_core::model::weather::RealWeather;
@@ -181,12 +182,6 @@ enum FromApp {
     AllowProgram { equipment: Id, fingerprint: String },
 }
 
-#[derive(Clone, Copy, PartialEq, ValueEnum)]
-enum ProtocolName {
-    ModbusTcp,
-    BacnetIp,
-}
-
 #[derive(Clone, Copy, ValueEnum)]
 enum Format {
     Csv,
@@ -242,15 +237,10 @@ fn main() -> ExitCode {
             bacnet_port,
         } => match load(&folder, &library) {
             Some(building) => {
-                let protocols: [(ProtocolName, &dyn Protocol); 2] = [
-                    (ProtocolName::ModbusTcp, &Modbus::new(modbus_port)),
-                    (ProtocolName::BacnetIp, &Bacnet::new(bacnet_port)),
-                ];
-                let chosen = protocols
-                    .iter()
-                    .filter(|(name, _)| protocol.is_none_or(|it| it == *name));
-                let chosen: Vec<_> = chosen.map(|&(_, it)| it).collect();
-                addresses(building, format, out.as_deref(), &chosen)
+                let (modbus, bacnet) = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
+                let mut protocols: Vec<&dyn Protocol> = vec![&modbus, &bacnet];
+                protocols.retain(|it| protocol.is_none_or(|chosen| chosen == it.name()));
+                addresses(building, format, out.as_deref(), &protocols)
             }
             None => ExitCode::FAILURE,
         },
@@ -526,8 +516,8 @@ fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     for list in lists {
         let folder = match list.protocol {
-            "modbus-tcp" => folder.to_owned(),
-            protocol => folder.join(protocol),
+            ProtocolName::ModbusTcp => folder.to_owned(),
+            protocol => folder.join(protocol.to_string()),
         };
         fs::create_dir_all(&folder)?;
         let file = |ending| File::create(folder.join(format!("{}.{ending}", list.device)));
