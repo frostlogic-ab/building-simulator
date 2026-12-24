@@ -12,7 +12,7 @@ export interface ProgramInWords {
   readonly note: string
   /** What was wrong with its last answer. */
   readonly problem: string
-  /** Where it is, or where it must connect. */
+  /** Its command, or where it must connect. */
   readonly place: string
   readonly output: readonly string[]
   readonly canStart: boolean
@@ -28,7 +28,9 @@ export function programsInWords(building: Building): ProgramInWords[] {
     name: equipmentName(building, program.equipment),
     ...statusOf(program),
     problem: problemOf(program),
-    place: program.launch?.path ?? `You start it yourself, on 127.0.0.1:${String(program.port)}`,
+    place: program.launch
+      ? commandOf(program.launch)
+      : `You start it yourself, on 127.0.0.1:${String(program.port)}`,
     output: program.output,
     canStart: program.launch !== undefined && program.state !== 'needs-permission',
     canStop: program.launch !== undefined && isThere(program),
@@ -52,7 +54,7 @@ const isThere = ({ state }: OwnProgram): boolean => state !== 'gone' && state !=
 function statusOf(program: OwnProgram): Pick<ProgramInWords, 'status' | 'light' | 'note'> {
   switch (program.state) {
     case 'needs-permission':
-      return { status: 'Needs permission', light: 'idle', note: '' }
+      return { status: 'Not allowed', light: 'idle', note: '' }
     case 'waiting-to-connect':
       return { status: program.launch ? 'Starting' : 'Not connected', light: 'idle', note: '' }
     case 'waiting-for-answer':

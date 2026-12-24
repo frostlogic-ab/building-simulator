@@ -43,7 +43,7 @@ export function createPermission(
     html(
       'p',
       {},
-      'This equipment is run by a program on your computer. It can do everything there that you can, so start it only if you trust where it comes from.',
+      'This equipment comes with a program that runs on your computer. It can do everything there that you can, so start it only if you trust where it comes from.',
     ),
     html(
       'dl',
