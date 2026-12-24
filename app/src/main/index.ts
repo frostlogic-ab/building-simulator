@@ -6,11 +6,33 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import type { BmsAddress, CoreAddress } from '../preload/api'
 import { BmsProcess, BmsProject } from './bms-process'
 import { checkBuilding } from './core-link'
-import { builtProgram, CoreProcess } from './core-process'
+import { builtProgram, CoreProcess, packedProgram } from './core-process'
 import { fileMenu } from './file-menu'
 import { Files } from './files'
+import { appMenu } from './menu'
 import { keepOnAppPage } from './navigation'
+import { keepOwnCopy } from './user-building'
 import { connectWithoutOrigin } from './without-origin'
+
+/** The folder of the repository. The packaged app does not have it. */
+const root = join(import.meta.dirname, '../../..')
+const userFolder = app.getPath('userData')
+
+/** Where the app finds what is not in its own code. */
+const files = app.isPackaged
+  ? {
+      core: packedProgram(process.resourcesPath, 'bsim-core'),
+      bms: packedProgram(process.resourcesPath, 'bsim-bms'),
+      // The user's own, because the packed one is never changed.
+      building: join(userFolder, 'buildings/one-room'),
+      licences: join(process.resourcesPath, 'licences'),
+    }
+  : {
+      core: builtProgram(root, 'bsim-core'),
+      bms: builtProgram(root, 'bsim-bms'),
+      building: join(root, 'buildings/one-room'),
+      licences: join(root, 'app/out/licences'),
+    }
 
 /** The Vite dev server under `npm run dev`, otherwise the built page. */
 function appPageUrl(): string {
@@ -19,9 +41,9 @@ function appPageUrl(): string {
   return pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 }
 
-const root = join(import.meta.dirname, '../../..')
 /** The folder of the building that is open. */
-let buildingFolder = process.env['BSIM_BUILDING'] ?? join(root, 'buildings/one-room')
+let buildingFolder = process.env['BSIM_BUILDING'] ?? files.building
+const whenMissing = app.isPackaged ? 'Install the app again.' : undefined
 
 /** What the core is started with, to run the building in `folder`, from `moment` if there is one. */
 function coreOptions(folder: string, moment?: string): string[] {
@@ -35,7 +57,7 @@ function coreOptions(folder: string, moment?: string): string[] {
 }
 
 function createCore(): CoreProcess {
-  return new CoreProcess(builtProgram(root, 'bsim-core'), serveOptions(buildingFolder))
+  return new CoreProcess(files.core, serveOptions(buildingFolder), whenMissing)
 }
 
 function serveOptions(folder: string, moment?: string): string[] {
@@ -48,6 +70,18 @@ function serveOptions(folder: string, moment?: string): string[] {
 function bmsProjectIn(folder: string): BmsProject | undefined {
   const bmsFolder = join(folder, 'bms')
   return existsSync(bmsFolder) ? new BmsProject(bmsFolder) : undefined
+}
+
+/** Starts the core, after a change of the building if there is one. */
+async function startCore(): Promise<CoreAddress> {
+  await changed
+  if (app.isPackaged) {
+    const packed = join(process.resourcesPath, 'buildings/one-room')
+    keepOwnCopy(packed, files.building, join(userFolder, 'packed-buildings/one-room'))
+    // The first start has only now made the folder.
+    bmsProject ??= bmsProjectIn(buildingFolder)
+  }
+  return core.start()
 }
 
 /** Starts the BMS with the building that runs now. */
@@ -121,7 +155,7 @@ async function createWindow(appPage: string): Promise<void> {
     event.preventDefault()
     if (isAsking) return
     isAsking = true
-    void files.mayClose(window).then((answer) => {
+    void fileCommands.mayClose(window).then((answer) => {
       isAsking = false
       mayClose = answer
       if (answer) window.close()
@@ -165,17 +199,21 @@ const appPage = appPageUrl()
 let appWindow: BrowserWindow | undefined
 const core = createCore()
 // It has a port before it has read all of its files, so it can still find a problem in them then.
-const bms = new BmsProcess(builtProgram(root, 'bsim-bms'), (reason) => {
-  // The page says so when the building is gone.
-  if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
-})
+const bms = new BmsProcess(
+  files.bms,
+  (reason) => {
+    // The page says so when the building is gone.
+    if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
+  },
+  whenMissing,
+)
 let bmsProject = bmsProjectIn(buildingFolder)
 /** Settles when the building that the user has opened can start. */
 let changed: Promise<void> = Promise.resolve()
 /** The building that the page has asked for last. The BMS waits for it. */
 let building: Promise<CoreAddress | null> = Promise.resolve(null)
 
-const files = new Files(
+const fileCommands = new Files(
   {
     get folder() {
       return buildingFolder
@@ -183,8 +221,7 @@ const files = new Files(
     core: async () => (core.isRunning ? building : null),
     hasUnsavedSettings: () => bmsProject?.hasUnsavedSettings() ?? false,
     saveBms: async (settings) => bmsProject?.save(settings),
-    check: (folder, moment) =>
-      checkBuilding(builtProgram(root, 'bsim-core'), coreOptions(folder, moment)),
+    check: (folder, moment) => checkBuilding(files.core, coreOptions(folder, moment)),
     change: changeBuilding,
     moveTo: moveBuilding,
   },
@@ -196,10 +233,7 @@ const files = new Files(
 keepOnAppPage(app, appPage)
 
 ipcMain.handle('core:start', () => {
-  building = addressOrNull(
-    changed.then(() => core.start()),
-    'The building could not start',
-  )
+  building = addressOrNull(startCore(), 'The building could not start')
   return building
 })
 ipcMain.handle('core:restart', () => {
@@ -210,8 +244,10 @@ ipcMain.handle('core:restart', () => {
   return building
 })
 ipcMain.handle('bms:start', async () => {
+  // The first start of the packaged app also makes the folder of the building.
+  const isRunning = (await building) !== null
   if (!bmsProject) return 'absent'
-  return (await building) ? addressOrNull(runBms(bmsProject), 'The BMS could not start') : null
+  return isRunning ? addressOrNull(runBms(bmsProject), 'The BMS could not start') : null
 })
 ipcMain.handle('bms:stop', () => bms.stop())
 ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) => {
@@ -219,15 +255,7 @@ ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) =
   core.allowProgram(equipment, fingerprint)
 })
 
-Menu.setApplicationMenu(
-  Menu.buildFromTemplate([
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as const] : []),
-    fileMenu(files),
-    { role: 'editMenu' },
-    { role: 'viewMenu' },
-    { role: 'windowMenu' },
-  ]),
-)
+Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(fileMenu(fileCommands), files.licences)))
 
 app.on('window-all-closed', () => {
   app.quit()

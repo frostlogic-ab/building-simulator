@@ -27,9 +27,16 @@ const TIME_TO_TELL = 2000
 
 type ProgramName = 'bsim-core' | 'bsim-bms'
 
+const fileOf = (name: ProgramName) => (process.platform === 'win32' ? `${name}.exe` : name)
+
 /** Where `cargo build` puts a program. `root` is the folder of the repository. */
 export function builtProgram(root: string, name: ProgramName): string {
-  return join(root, 'target/debug', process.platform === 'win32' ? `${name}.exe` : name)
+  return join(root, 'target/debug', fileOf(name))
+}
+
+/** Where a program is in the packaged app. `resources` is its `process.resourcesPath`. */
+export function packedProgram(resources: string, name: ProgramName): string {
+  return join(resources, 'bin', fileOf(name))
 }
 
 /** What a program is started with. */
@@ -42,6 +49,7 @@ export interface Launch {
 /** Runs a program with a local API, at most one at a time. */
 export abstract class LocalProgram {
   readonly #program: string
+  readonly #whenMissing: string
   /** The first lines that it has printed. */
   #lines: string[] = []
   #child: ChildProcessWithoutNullStreams | undefined
@@ -54,10 +62,18 @@ export abstract class LocalProgram {
   #stopping: ChildProcessWithoutNullStreams | undefined
   readonly #failed: ((reason: string) => void) | undefined
 
-  /** `failed` hears why a program that had started has ended, unless it was asked to. */
-  constructor(program: string, failed?: (reason: string) => void) {
+  /**
+   * `failed` hears why a program that had started has ended, unless it was asked to. `whenMissing`
+   * tells the user what to do when `program` is not there.
+   */
+  constructor(
+    program: string,
+    failed?: (reason: string) => void,
+    whenMissing = 'Run "cargo build" to build it.',
+  ) {
     this.#program = program
     this.#failed = failed
+    this.#whenMissing = whenMissing
   }
 
   /** `key` is the one for the page. */
@@ -118,7 +134,7 @@ export abstract class LocalProgram {
 
   async #launch(): Promise<CoreAddress> {
     if (!existsSync(this.#program)) {
-      throw new Error(`${this.#program} is missing. Run "cargo build" to build it.`)
+      throw new Error(`${this.#program} is missing. ${this.#whenMissing}`)
     }
     const key = newKey()
     const { options, input } = this.prepare(key)
@@ -197,8 +213,8 @@ export class CoreProcess extends LocalProgram {
   #timeKey = ''
   protected override readonly timeToEnd = TIME_FOR_CORE_TO_END
 
-  constructor(program: string, options: readonly string[]) {
-    super(program)
+  constructor(program: string, options: readonly string[], whenMissing?: string) {
+    super(program, undefined, whenMissing)
     this.options = options
   }
 

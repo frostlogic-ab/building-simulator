@@ -28,4 +28,13 @@ The checks read the licence that each package states for itself. Some packages c
 | `electron` (MIT) | Chromium, Node.js and many libraries, listed in its `LICENSES.chromium.html` | Mostly BSD and MIT. FFmpeg, a separate library file in Electron, is LGPL-2.1 or later, and so are parts of the browser engine |
 | `libsqlite3-sys` (MIT) | SQLite | Public domain |
 
-An installer must therefore include Electron's own `LICENSE` and `LICENSES.chromium.html`, and leave FFmpeg as the separate file it is.
+The package therefore includes Electron's own `LICENSE` and `LICENSES.chromium.html`, and leaves FFmpeg as the separate file it is.
+
+Two more things are in the package without being a crate or an npm package:
+
+| What | Licence |
+|---|---|
+| The Rust standard library, in the core and the BMS | MIT or Apache-2.0. Rust comes with a list of what is in it, `COPYRIGHT-library.html`, which the app shows |
+| NSIS, in the installer for Windows and the program that removes the app. electron-builder adds it with its plug-ins, such as `nsis7z.dll` and `StdUtils.dll` | zlib for NSIS. The two plug-ins are LGPL-2.1 or later. They are not part of the app, but are in the file that people download |
+
+`scripts/write-licence-list.mjs` makes the list that the app shows from all of this.
