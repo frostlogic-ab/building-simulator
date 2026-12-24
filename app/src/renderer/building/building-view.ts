@@ -1,5 +1,5 @@
 import { Box3, Group, Vector3 } from 'three/webgpu'
-import type { Flight } from '../scene/camera'
+import type { Flight, View } from '../scene/camera'
 import type { Room as LitRoom } from '../scene/daylight'
 import { keepUncut, type Look, setDim, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
@@ -259,6 +259,16 @@ export class BuildingView {
     }
     const from = this.floors.length > 1 ? HOME_WITH_FLOORS : HOME
     this.stage.rig.flyTo(whole, toStage(from, this.turns), flight)
+  }
+
+  /** Views of the whole building from its left to its right, for a camera that goes round it. */
+  around(count: number): View[] {
+    const [, up] = HOME_WITH_FLOORS
+    return Array.from({ length: count }, (_, index) => {
+      const angle = (index / Math.max(count - 1, 1) - 0.5) * 1.7
+      const from: Point = [Math.sin(angle), up, Math.cos(angle)]
+      return this.stage.rig.viewOf(this.whole, toStage(from, this.turns))
+    })
   }
 
   /** Flies to a room, and looks into it. */

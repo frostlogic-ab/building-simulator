@@ -1,6 +1,7 @@
 import { type Box3, Vector3 } from 'three/webgpu'
 import { BuildingView } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
+import { createFilmView, type FilmParts } from './film/film-view'
 import { FlowsView } from './flows/flows-view'
 import { RoomColours } from './flows/room-colours'
 import { loadMaterials } from './scene/materials'
@@ -21,7 +22,7 @@ import './stage-view.css'
  * Fills `host` with the 3D stage and the building in `store`, and adds a panel to `side` to look at one
  * thing and to cut the building open. What the user selects there or in the picture is in `view`. The building
  * keeps out of the padding of `host`, where the bars of the app are. `place` puts equipment where the
- * user has chosen. The canvas says which renderer
+ * user has chosen, and `film` is what the film view needs. The canvas says which renderer
  * draws in `data-renderer` as soon as the building can be seen. When 3D does not work on this
  * computer, a message says so.
  */
@@ -31,9 +32,10 @@ export async function showStage(
   view: View,
   side: HTMLElement,
   place: (placing: Placing, place: Place) => void,
+  film: FilmParts,
 ): Promise<void> {
   try {
-    await fill(host, store, view, side, place)
+    await fill(host, store, view, side, place, film)
   } catch (error) {
     console.error('The 3D view could not start:', error)
     const problem = document.createElement('p')
@@ -50,6 +52,7 @@ async function fill(
   view: View,
   side: HTMLElement,
   place: (placing: Placing, place: Place) => void,
+  film: FilmParts,
 ): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
@@ -108,7 +111,7 @@ async function fill(
     choose: (selection) => {
       view.selected = selection
     },
-    isOff: () => view.placing !== null,
+    isOff: () => view.placing !== null || view.isFilming,
   })
   const placing = new PlacingView(stage, materials, canvas, view, {
     building: () => store.building,
@@ -123,14 +126,15 @@ async function fill(
     selected: () => view.selected,
     hovered: () => picker.hovered,
     tagged: () => [
-      ...rooms.rooms
+      // A film has captions instead, except for the temperature of each room.
+      ...(view.isFilming && view.system !== 'temp' ? [] : rooms.rooms)
         .filter(isShown)
         .map(({ kind, id, corner, end }) => ({ kind, id, at: corner, end })),
-      ...equipment.targets
+      ...(view.isFilming ? [] : equipment.targets)
         .filter(isShown)
         .map(({ kind, id, box }) => ({ kind, id, at: above(box) })),
     ],
-    sensors: (id) => equipment.get(id)?.sensors ?? [],
+    sensors: (id) => (view.isFilming ? [] : (equipment.get(id)?.sensors ?? [])),
     area: () => stage.rig.free,
     choose: (selection) => {
       view.selected = selection
@@ -239,6 +243,7 @@ async function fill(
   })
   stage.start()
   await frames(stage, 3)
+  createFilmView(host, stage, rooms, store, view, film, keepRoomForPanels)
   canvas.dataset['renderer'] = stage.rendererName
 }
 

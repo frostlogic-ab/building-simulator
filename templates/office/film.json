@@ -1,0 +1,363 @@
+{
+  "shots": [
+    {
+      "name": "Opening",
+      "speed": 60,
+      "view": {
+        "system": "none",
+        "front_closed": true
+      },
+      "caption": {
+        "title": "An office in Stockholm",
+        "text": "{time}, **{outdoor/temperature:0}** outside"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": -19,
+            "y_m": -40,
+            "z_m": 6
+          },
+          "target": {
+            "x_m": 14,
+            "y_m": 6,
+            "z_m": 4.2
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": -10,
+            "y_m": -41,
+            "z_m": 7
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3.8
+          },
+          "duration_s": 4.5
+        },
+        {
+          "position": {
+            "x_m": 6,
+            "y_m": -41,
+            "z_m": 8.5
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3.4
+          },
+          "duration_s": 4.5
+        },
+        {
+          "position": {
+            "x_m": 12,
+            "y_m": -38,
+            "z_m": 8
+          },
+          "target": {
+            "x_m": 15.2,
+            "y_m": 6,
+            "z_m": 3.2
+          },
+          "duration_s": 0
+        }
+      ],
+      "events": [
+        {
+          "at_s": 6.2,
+          "action": {
+            "type": "show",
+            "view": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fresh air",
+      "speed": 1,
+      "view": {
+        "system": "air"
+      },
+      "caption": {
+        "title": "Every breath of air passes one machine",
+        "text": "**{ahu-1/air-flow}**, warmed from {ahu-1/outdoor-air} to {ahu-1/supply-air}"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": 8.5,
+            "y_m": -4.5,
+            "z_m": -0.6
+          },
+          "target": {
+            "x_m": 6.2,
+            "y_m": 6,
+            "z_m": -2.6
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": 4.5,
+            "y_m": -5,
+            "z_m": -1.2
+          },
+          "target": {
+            "x_m": 4.8,
+            "y_m": 6,
+            "z_m": -2.6
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": -2,
+            "y_m": -7,
+            "z_m": 0.5
+          },
+          "target": {
+            "x_m": 3.5,
+            "y_m": 6,
+            "z_m": -2
+          },
+          "duration_s": 3.5
+        },
+        {
+          "position": {
+            "x_m": 2,
+            "y_m": -26,
+            "z_m": 8
+          },
+          "target": {
+            "x_m": 12,
+            "y_m": 6,
+            "z_m": 3
+          },
+          "duration_s": 0
+        }
+      ]
+    },
+    {
+      "name": "Heat",
+      "speed": 1,
+      "view": {
+        "system": "heat"
+      },
+      "caption": {
+        "title": "Heat from the city",
+        "text": "**{substation-1/district-supply:0}** comes in, {substation-1/heat} goes through"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": -6,
+            "y_m": -6,
+            "z_m": -0.4
+          },
+          "target": {
+            "x_m": 1,
+            "y_m": 11,
+            "z_m": -2
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": 1,
+            "y_m": 3,
+            "z_m": -1.6
+          },
+          "target": {
+            "x_m": 3.8,
+            "y_m": 11.1,
+            "z_m": -2.6
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": 5.5,
+            "y_m": 4,
+            "z_m": -2
+          },
+          "target": {
+            "x_m": 4.6,
+            "y_m": 11.1,
+            "z_m": -2.7
+          },
+          "duration_s": 3
+        },
+        {
+          "position": {
+            "x_m": 8,
+            "y_m": -14,
+            "z_m": 6
+          },
+          "target": {
+            "x_m": 9,
+            "y_m": 8,
+            "z_m": 3
+          },
+          "duration_s": 3
+        },
+        {
+          "position": {
+            "x_m": 16,
+            "y_m": -30,
+            "z_m": 11
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 4
+          },
+          "duration_s": 0
+        }
+      ]
+    },
+    {
+      "name": "Heating off",
+      "speed": 600,
+      "view": {
+        "system": "temp"
+      },
+      "caption": {
+        "title": "Turn off the heating, and wait",
+        "text": "The open office is at **{room-unit-1/room-temperature}**"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": -3,
+            "y_m": -40,
+            "z_m": 8
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3
+          },
+          "duration_s": 9
+        },
+        {
+          "position": {
+            "x_m": 9,
+            "y_m": -42,
+            "z_m": 10.5
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3
+          },
+          "duration_s": 9
+        },
+        {
+          "position": {
+            "x_m": 26,
+            "y_m": -41,
+            "z_m": 9.5
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3
+          },
+          "duration_s": 8
+        },
+        {
+          "position": {
+            "x_m": 32,
+            "y_m": -39,
+            "z_m": 7.5
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3
+          },
+          "duration_s": 0
+        }
+      ],
+      "events": [
+        {
+          "at_s": 0,
+          "action": {
+            "type": "change-physically",
+            "point": "outdoor/temperature",
+            "value": -14
+          }
+        },
+        {
+          "at_s": 1.5,
+          "action": {
+            "type": "set-hand",
+            "point": "substation-1/control-valve",
+            "value": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "Around",
+      "speed": 60,
+      "camera": [
+        {
+          "position": {
+            "x_m": -10,
+            "y_m": -34,
+            "z_m": 9
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3.6
+          },
+          "duration_s": 10
+        },
+        {
+          "position": {
+            "x_m": 8,
+            "y_m": -41,
+            "z_m": 13
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3.6
+          },
+          "duration_s": 10
+        },
+        {
+          "position": {
+            "x_m": 26,
+            "y_m": -40,
+            "z_m": 12
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3.6
+          },
+          "duration_s": 10
+        },
+        {
+          "position": {
+            "x_m": 42,
+            "y_m": -32,
+            "z_m": 8
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 3.6
+          },
+          "duration_s": 0
+        }
+      ]
+    }
+  ]
+}

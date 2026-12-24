@@ -30,7 +30,7 @@ feed.subscribe(() => {
   store.knowBms(feed.addresses)
 })
 const view = new View()
-const { elements, stage, side, place } = createFrame(
+const { elements, stage, side, place, film } = createFrame(
   store,
   view,
   () => {
@@ -52,4 +52,4 @@ onBmsMoved(() => {
   void connectBms(feed, startBms)
 })
 
-void showStage(stage, store, view, side, place)
+void showStage(stage, store, view, side, place, film)

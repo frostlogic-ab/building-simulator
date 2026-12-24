@@ -61,6 +61,69 @@ export function viewDuring(from: View, to: View, share: number): View {
   return { position: position.toArray(), target: target.toArray() }
 }
 
+/** A place on the way of a camera. */
+export interface Waypoint {
+  view: View
+  /** The seconds until the next one. At the last one, the camera stays for that long. */
+  seconds: number
+}
+
+/** How long a camera takes for the whole way, with the time that it stays at the end. */
+export const secondsOf = (path: readonly Waypoint[]): number =>
+  path.reduce((total, { seconds }) => total + seconds, 0)
+
+/**
+ * The view so many seconds after a camera has begun its way. It passes each waypoint at its time,
+ * starts and ends gently, and never jerks in between. It also never swings out further than the
+ * waypoints around it, so that a camera that just fits beside a wall does not go through it.
+ */
+export function viewAlong(path: readonly Waypoint[], seconds: number): View {
+  const times = path.map((_, index) => secondsOf(path.slice(0, index)))
+  // The last one of two at the same time counts: the camera cuts to it.
+  const index = Math.max(
+    times.findLastIndex((time) => time <= seconds),
+    0,
+  )
+  const [from, to] = [path[index], path[index + 1]]
+  if (!from) throw new Error('A camera needs a place to be')
+  if (!to || seconds <= 0) return from.view
+  const share = (seconds - (times[index] ?? 0)) / from.seconds
+  const along = (what: keyof View): Point => {
+    const axis = (at: 0 | 1 | 2): number => {
+      const values = path.map(({ view }) => view[what][at])
+      const slope = (place: number) => slopeAt(path, values, place) * from.seconds
+      return between(values[index] ?? 0, values[index + 1] ?? 0, slope(index), slope(index + 1))
+    }
+    return [axis(0), axis(1), axis(2)]
+  }
+  /** The cubic curve with these ends, and with these slopes there. */
+  const between = (a: number, b: number, slopeA: number, slopeB: number): number => {
+    const [t, t2, t3] = [share, share ** 2, share ** 3]
+    return (
+      a * (2 * t3 - 3 * t2 + 1) +
+      b * (3 * t2 - 2 * t3) +
+      slopeA * (t3 - 2 * t2 + t) +
+      slopeB * (t3 - t2)
+    )
+  }
+  return { position: along('position'), target: along('target') }
+}
+
+/**
+ * How fast a value changes at a waypoint, per second. Where it turns round it stands still, and
+ * elsewhere it is a mean of the speeds before and after it (Fritsch and Butland, 1984).
+ */
+function slopeAt(path: readonly Waypoint[], values: readonly number[], index: number): number {
+  const [before, after] = [path[index - 1]?.seconds ?? 0, path[index]?.seconds ?? 0]
+  const [last, value, next] = [values[index - 1], values[index], values[index + 1]]
+  if (last === undefined || value === undefined || next === undefined) return 0
+  if (before <= 0 || after <= 0) return 0
+  const [arriving, leaving] = [(value - last) / before, (next - value) / after]
+  if (arriving * leaving <= 0) return 0
+  const [a, b] = [2 * after + before, after + 2 * before]
+  return (a + b) / (a / arriving + b / leaving)
+}
+
 /**
  * How far from the middle of `box` the camera must be, towards `direction`, for all of the box to
  * be between the panels.
@@ -118,6 +181,8 @@ export class CameraRig {
   private flight: { from: View; to: View; seconds: number; done: number } | null = null
   private size = { width: 1, height: 1 }
   private insets = NO_INSETS
+  /** Where the camera of the film view is. The user cannot move it. */
+  private filmed: View | null = null
   /** Follows `insets` smoothly, when a panel opens or closes. */
   private shownInsets = NO_INSETS
 
@@ -191,25 +256,42 @@ export class CameraRig {
     this.place(to)
   }
 
+  /**
+   * Puts the camera where the film view wants it, frame by frame. With `null`, it stays there and is
+   * in the hands of the user again.
+   */
+  film(view: View | null): void {
+    this.filmed = view
+    this.flight = null
+    this.controls.enabled = view === null
+  }
+
   /** Goes to where all of `box` is in the picture, seen from `direction`. */
   flyTo(
     box: Box3,
     direction: Point,
     { seconds = FLIGHT_SECONDS, beside = 0, closest = 0 }: Flight = {},
   ): void {
+    this.fly(this.viewOf(box, direction, { beside, closest }), seconds)
+  }
+
+  /** From where all of `box` is in the picture, seen from `direction`. */
+  viewOf(box: Box3, direction: Point, { beside = 0, closest = 0 }: Flight = {}): View {
     const { insets, size } = this
     const center = box.getCenter(new Vector3())
     const room = { ...insets, left: insets.left + beside, right: insets.right + beside }
     const distance = Math.max(closest, distanceToFit(box, direction, this.camera.fov, size, room))
     const position = new Vector3(...direction).setLength(distance).add(center)
-    this.fly({ position: position.toArray(), target: center.toArray() }, seconds)
+    return { position: position.toArray(), target: center.toArray() }
   }
 
   /** Moves the camera on by one frame. */
   tick(seconds: number): void {
     const { camera, controls, flight, size } = this
     controls.enableDamping = !this.lessMotion()
-    if (flight) {
+    if (this.filmed) {
+      this.place(this.filmed)
+    } else if (flight) {
       flight.done = Math.min(1, flight.done + seconds / flight.seconds)
       this.place(viewDuring(flight.from, flight.to, ease(flight.done)))
       if (flight.done === 1) this.flight = null

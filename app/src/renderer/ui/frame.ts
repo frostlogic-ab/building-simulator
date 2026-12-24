@@ -1,3 +1,5 @@
+import type { FilmParts } from '../film/film-view'
+import { createFilmButton } from '../film/film-button'
 import type { Place } from '../placing/place'
 import { Replay } from '../state/replay'
 import type { Store } from '../state/store'
@@ -46,6 +48,8 @@ export function createFrame(
   stage: HTMLElement
   side: HTMLElement
   place: (placing: Placing, place: Place) => void
+  /** What the film view needs of the frame. */
+  film: FilmParts
 } {
   const stage = html('main', { id: 'view' })
   const side = html('div', { id: 'left' })
@@ -102,6 +106,7 @@ export function createFrame(
   const addButton = createAddButton()
   const library = createAddEquipment(store, view, addButton, examples)
   addButton.addEventListener('click', library.toggle)
+  const filmButton = createFilmButton()
 
   const replay = new Replay(store)
   let wasReplay = false
@@ -123,6 +128,7 @@ export function createFrame(
         void changes.undo()
       },
       addButton,
+      filmButton,
     ),
     library.element,
     side,
@@ -131,7 +137,7 @@ export function createFrame(
     createBmsScreen(view, feed, runBms, say),
     recordings.panel,
     banner,
-    createTimeBar(store, replay, recordings.control, timeline, (reason) => {
+    createTimeBar(store, view, replay, recordings.control, timeline, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),
     createDifferences(store),
@@ -145,5 +151,6 @@ export function createFrame(
     stage,
     side,
     place: (placing, place) => void placement.place(placing, place),
+    film: { button: filmButton, replay, say },
   }
 }

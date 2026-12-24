@@ -19,8 +19,16 @@ const IS_RECORDING: Outcome = {
   reason: 'this is a recording, and what is in it cannot be changed',
 }
 
-/** Those that only read files, so they change nothing in the building. */
-const READING: readonly Command['type'][] = ['list-recordings', 'open-recording', 'read-recording']
+/**
+ * Those that change nothing in the building: they only read files, or say how the film view shows
+ * it.
+ */
+const HARMLESS: readonly Command['type'][] = [
+  'list-recordings',
+  'open-recording',
+  'read-recording',
+  'set-film',
+]
 
 /** Sends commands to the core, and tells who sent one what came of it. */
 export class Commands {
@@ -37,7 +45,7 @@ export class Commands {
   send(command: Command): Promise<Outcome> {
     const send = this.#send
     if (!send) return Promise.resolve(NOT_RUNNING)
-    if (this.isReadOnly && !READING.includes(command.type)) return Promise.resolve(IS_RECORDING)
+    if (this.isReadOnly && !HARMLESS.includes(command.type)) return Promise.resolve(IS_RECORDING)
     const id = ++this.#lastId
     return new Promise((resolve) => {
       this.#waiting.set(id, resolve)

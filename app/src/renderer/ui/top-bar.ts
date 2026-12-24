@@ -21,7 +21,8 @@ export const createAddButton = (): HTMLButtonElement =>
 
 /**
  * The name of the building, which screen to show, and what to do with the building. `takeBack` undoes
- * the last change, and `add` is the button that opens the library.
+ * the last change, `add` is the button that opens the library, and `film` the one that opens the film
+ * view.
  */
 export function createTopBar(
   store: Store,
@@ -29,6 +30,7 @@ export function createTopBar(
   feed: BmsFeed,
   takeBack: () => void,
   add: HTMLButtonElement,
+  film: HTMLButtonElement,
 ): HTMLElement {
   const name = html('span', { class: 'building-name' })
   const unsaved = html(
@@ -109,6 +111,6 @@ export function createTopBar(
     { id: 'top' },
     html('div', { class: 'brand' }, mark, html('h1', {}, 'Building Simulator'), name, unsaved),
     html('div', { class: 'choice', role: 'group', 'aria-label': 'Screen' }, building, bms),
-    html('div', { class: 'actions' }, undo, add),
+    html('div', { class: 'actions' }, undo, add, film),
   )
 }
