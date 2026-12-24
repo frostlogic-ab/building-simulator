@@ -4,3 +4,4 @@
 pub mod config;
 pub mod modbus_client;
 pub mod points;
+pub mod time;

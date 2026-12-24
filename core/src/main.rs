@@ -6,6 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bsim_core::api::{Key, Server};
+use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::model::Building;
 use bsim_core::points::{PointId, Points};
@@ -73,6 +74,12 @@ enum Command {
     /// The next lines on standard output say where, one for each device.
     Serve {
         folder: PathBuf,
+        /// Let a BMS follow the simulated time, and wait for it at every speed. The
+        /// second line on standard input is then the key that `bsim-bms run
+        /// --follow` connects with, which must differ from the first. The second
+        /// line on standard output is the port to follow
+        #[arg(long)]
+        followers: bool,
         /// The Modbus TCP port of the first device. The others follow. With 0,
         /// each gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT)]
@@ -105,8 +112,9 @@ fn main() -> ExitCode {
         } => addresses(&folder, format, out.as_deref(), modbus_port),
         Command::Serve {
             folder,
+            followers,
             modbus_port,
-        } => serve(&folder, modbus_port),
+        } => serve(&folder, followers, modbus_port),
     }
 }
 
@@ -231,12 +239,12 @@ fn write_json(addresses: &(impl Serialize + ?Sized), mut out: impl Write) -> io:
     writeln!(out)
 }
 
-fn serve(folder: &Path, modbus_port: u16) -> ExitCode {
+fn serve(folder: &Path, followers: bool, modbus_port: u16) -> ExitCode {
     let Some(building) = load(folder) else {
         return ExitCode::FAILURE;
     };
-    let key = match read_key() {
-        Ok(key) => key,
+    let (key, followers_key) = match read_keys(followers) {
+        Ok(keys) => keys,
         Err(error) => {
             eprintln!("no key on standard input: {error}");
             return ExitCode::FAILURE;
@@ -259,7 +267,18 @@ fn serve(folder: &Path, modbus_port: u16) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let followers = followers_key.map(|key| Followers::start(control.clone(), key));
+    let followers = match followers.transpose() {
+        Ok(followers) => followers,
+        Err(error) => {
+            eprintln!("cannot let a BMS follow the time: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     println!("{}", server.port());
+    if let Some(followers) = &followers {
+        println!("{}", followers.port());
+    }
     for list in devices.address_lists() {
         let AddressList {
             device,
@@ -283,11 +302,27 @@ fn serve(folder: &Path, modbus_port: u16) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn read_key() -> Result<Key, String> {
+/// The key of the app, and that of the BMS if it is to follow the time.
+fn read_keys(followers: bool) -> Result<(Key, Option<Key>), String> {
+    let app = read_line()?;
+    let key = Key::new(&app)?;
+    if !followers {
+        return Ok((key, None));
+    }
+    let bms = read_line()?;
+    if bms == app {
+        // With it, the BMS could see and change everything over the local API.
+        return Err("the BMS must have a key of its own".to_owned());
+    }
+    let bms = Key::new(&bms).map_err(|error| format!("for the BMS: {error}"))?;
+    Ok((key, Some(bms)))
+}
+
+fn read_line() -> Result<String, String> {
     let mut line = String::new();
     let read = io::stdin().read_line(&mut line);
     read.map_err(|error| error.to_string())?;
-    Key::new(line.trim_end())
+    Ok(line.trim_end().to_owned())
 }
 
 /// Reads a building, or prints its problems.

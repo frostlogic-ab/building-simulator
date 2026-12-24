@@ -58,7 +58,8 @@ impl Poller {
     }
 
     /// When the next poll is due. Polls are whole intervals apart, however long
-    /// each one takes. Those that are missed are left out.
+    /// each one takes. Those that are missed are left out. After a poll before it
+    /// was due, they count from there, because the clock was then set back.
     pub fn next(&self) -> SystemTime {
         self.next
     }
@@ -66,6 +67,7 @@ impl Poller {
     /// Reads all devices at the same time, and writes what was decided since the
     /// last poll. It returns when each has answered or run out of time.
     pub async fn poll(&mut self, now: SystemTime) {
+        self.next = self.next.min(now);
         let late = now.duration_since(self.next).unwrap_or_default();
         let missed = late.as_nanos() / self.interval.as_nanos();
         let missed = u32::try_from(missed).unwrap_or(u32::MAX);

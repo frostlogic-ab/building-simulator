@@ -1,14 +1,14 @@
 use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Instant, SystemTime};
 
 use bsim_bms::config::Project;
 use bsim_bms::modbus_client::Poller;
 use bsim_bms::points::{Points, Quality};
-use clap::{Parser, Subcommand};
+use bsim_bms::time::Clock;
+use clap::{Parser, Subcommand, value_parser};
 use tokio::runtime;
-use tokio::time;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -22,8 +22,16 @@ enum Command {
     /// Run the building until the program is stopped
     ///
     /// It prints a line when a device goes silent or comes back, and when a value
-    /// is no longer what the BMS asked for, or is so again.
-    Run { project: PathBuf },
+    /// is no longer what the BMS asked for, or is so again. The time comes from the
+    /// clock of the computer, unless it follows a simulated building.
+    Run {
+        project: PathBuf,
+        /// Follow the time of a simulated building, which then waits for the BMS.
+        /// The port is the second line that `bsim-core serve --followers` prints.
+        /// The first line on standard input is the key for it
+        #[arg(long, value_name = "PORT", value_parser = value_parser!(u16).range(1..))]
+        follow: Option<u16>,
+    },
     /// Read every device once, and print the values
     ///
     /// It fails when a value cannot be read.
@@ -32,7 +40,10 @@ enum Command {
 
 fn main() -> ExitCode {
     let command = Cli::parse().command;
-    let (Command::Run { project: folder } | Command::List { project: folder }) = &command;
+    let (Command::Run {
+        project: folder, ..
+    }
+    | Command::List { project: folder }) = &command;
     let Some(project) = load(folder) else {
         return ExitCode::FAILURE;
     };
@@ -45,7 +56,7 @@ fn main() -> ExitCode {
         }
     };
     match command {
-        Command::Run { .. } => runtime.block_on(run(&project)),
+        Command::Run { follow, .. } => runtime.block_on(run(&project, follow)),
         Command::List { .. } => runtime.block_on(list(&project)),
     }
 }
@@ -61,41 +72,40 @@ fn load(folder: &Path) -> Option<Project> {
     }
 }
 
-/// The time of the BMS, from the clock of the computer. It never goes back, also
-/// when someone sets that clock.
-struct Clock {
-    start: SystemTime,
-    begun: Instant,
-}
-
-impl Clock {
-    fn start() -> Self {
-        Self {
-            start: SystemTime::now(),
-            begun: Instant::now(),
-        }
-    }
-
-    fn now(&self) -> SystemTime {
-        self.start + self.begun.elapsed()
-    }
-}
-
-async fn run(project: &Project) -> ExitCode {
-    let clock = Clock::start();
+async fn run(project: &Project, follow: Option<u16>) -> ExitCode {
+    let mut clock = match follow {
+        None => Clock::of_computer(),
+        Some(port) => match follow_building(port).await {
+            Ok(clock) => clock,
+            Err(error) => {
+                eprintln!("cannot follow the time of the building: {error}");
+                return ExitCode::FAILURE;
+            }
+        },
+    };
     let mut poller = Poller::new(project, clock.now());
     let mut known = BTreeMap::new();
     println!("{}: {} devices", project.name, project.devices.len());
+    let mut time_from = String::new();
     loop {
-        // An error means that it is due.
-        if let Ok(wait) = poller.next().duration_since(clock.now()) {
-            time::sleep(wait).await;
+        let now = clock.wait_until(poller.next()).await;
+        let from = clock.to_string();
+        if from != time_from {
+            println!("time: {from}");
+            time_from = from;
         }
-        poller.poll(clock.now()).await;
+        poller.poll(now).await;
         for line in news(poller.points(), &mut known) {
             println!("{line}");
         }
     }
+}
+
+/// The key is on standard input, where no other program can see it.
+async fn follow_building(port: u16) -> io::Result<Clock> {
+    let mut key = String::new();
+    io::stdin().read_line(&mut key)?;
+    Clock::of_building(port, key.trim_end().to_owned()).await
 }
 
 /// What has changed since the last time, one line for each device or point.
@@ -123,7 +133,7 @@ fn news(points: &Points, known: &mut BTreeMap<String, String>) -> Vec<String> {
 }
 
 async fn list(project: &Project) -> ExitCode {
-    let clock = Clock::start();
+    let clock = Clock::of_computer();
     let mut poller = Poller::new(project, clock.now());
     for _ in 0..project.poll.tries {
         poller.poll(clock.now()).await;

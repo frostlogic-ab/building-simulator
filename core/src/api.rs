@@ -67,7 +67,7 @@ impl Key {
 
     /// Takes the same time wherever the first difference is, so that a key cannot
     /// be guessed bit by bit.
-    fn is(&self, text: &str) -> bool {
+    pub(crate) fn is(&self, text: &str) -> bool {
         let pairs = self.0.bytes().zip(text.bytes());
         let difference = pairs.fold(0, |difference, (a, b)| difference | (a ^ b));
         self.0.len() == text.len() && difference == 0
