@@ -7,10 +7,12 @@
 //! the same rules.
 
 mod client;
+mod files;
 pub mod protocol;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use bsim_local_api::accept;
@@ -23,6 +25,7 @@ pub use bsim_local_api::Key;
 use crate::clock::Control;
 use crate::protocols::AddressList;
 use crate::simulation::Request;
+use files::Files;
 use protocol::{ClientMessage, ServerMessage};
 
 /// The subprotocol that the server speaks.
@@ -63,6 +66,20 @@ impl Server {
         key: Key,
         network: Vec<AddressList>,
     ) -> io::Result<Self> {
+        Self::start_in(None, control, key, network)
+    }
+
+    /// As [`Self::start`], for a building that is stored in `folder`. Clients can save it
+    /// there.
+    ///
+    /// # Errors
+    /// If the computer has no port or thread to give.
+    pub fn start_in(
+        folder: Option<PathBuf>,
+        control: Control<Request>,
+        key: Key,
+        network: Vec<AddressList>,
+    ) -> io::Result<Self> {
         // One thread is plenty: it only passes on messages, and is not the one
         // that simulates.
         let runtime = runtime::Builder::new_multi_thread()
@@ -74,7 +91,11 @@ impl Server {
         let listener = runtime.block_on(TcpListener::bind(address))?;
         let port = listener.local_addr()?.port();
         let network: Arc<[AddressList]> = network.into();
-        let serve = move |socket| client::serve(socket, control.clone(), Arc::clone(&network));
+        let files = Arc::new(Files::new(folder));
+        let serve = move |socket| {
+            let (network, files) = (Arc::clone(&network), Arc::clone(&files));
+            client::serve(socket, control.clone(), network, files)
+        };
         runtime.spawn(accept(listener, key, SUBPROTOCOL, serve));
         Ok(Self {
             port,

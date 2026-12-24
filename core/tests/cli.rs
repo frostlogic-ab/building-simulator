@@ -34,6 +34,24 @@ fn check_prints_ok_for_a_valid_building() {
 }
 
 #[test]
+fn check_says_whether_a_moment_can_be_opened() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../buildings/one-room");
+    let file = tempfile::NamedTempFile::new().expect("a temporary file");
+    std::fs::write(file.path(), r#"{ "format_version": 1000 }"#).expect("a file");
+    let output = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
+        .args(["check", folder, "--moment"])
+        .arg(file.path())
+        .output()
+        .expect("bsim-core should start");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains("a newer version of Building Simulator"),
+        "{text}"
+    );
+}
+
+#[test]
 fn check_fails_for_a_folder_without_a_building() {
     let output = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
         .args(["check", env!("CARGO_MANIFEST_DIR")])

@@ -17,6 +17,7 @@ use tokio::sync::oneshot;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
+use super::files::{Files, save_moment};
 use super::protocol::{
     ClientMessage, ClockMode, Command, FileFormat, Model, PointInfo, Program, RefrigerantCircuit,
     ServerMessage, State,
@@ -24,6 +25,7 @@ use super::protocol::{
 use crate::clock::{Control, Moment};
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
+use crate::model::moment::Difference;
 use crate::model::{Building, Id};
 use crate::points::{Activity, PointId, Sender, Values};
 use crate::protocols::{AddressList, write_csv, write_json};
@@ -43,6 +45,7 @@ pub async fn serve(
     mut socket: Socket,
     control: Control<Request>,
     network: Arc<[AddressList]>,
+    files: Arc<Files>,
 ) -> Result<(), Error> {
     let mut follower = Follower::new(control.clone(), Arc::clone(&network));
     // Before the loop, so that the model comes before the answer to any command.
@@ -76,7 +79,7 @@ pub async fn serve(
                     return close(&mut socket, "send JSON with an id and a command").await;
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
-                    Ok(message) => carry_out(message.command, &control, &network).await,
+                    Ok(message) => carry_out(message.command, &control, &network, &files).await,
                     Err(error) => Err(error.to_string()),
                 };
                 let answer = match done {
@@ -102,6 +105,7 @@ async fn carry_out(
     command: Command,
     control: &Control<Request>,
     network: &[AddressList],
+    files: &Files,
 ) -> Result<Answer, String> {
     let command = match command {
         Command::SetMode { mode } => {
@@ -153,6 +157,18 @@ async fn carry_out(
         }
         Command::StopProgram { equipment } => {
             order(equipment, ProgramOrder::Stop, control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::Save => {
+            files.save(control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::SaveAs { folder } => {
+            files.save_as(&folder, control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::SaveMoment { file } => {
+            save_moment(&file, control).await?;
             return Ok(Answer::Done);
         }
         Command::ExportAddresses { device, format } => {
@@ -239,6 +255,9 @@ struct Picture {
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<(Id, link::Status)>,
     can_undo: bool,
+    has_unsaved_changes: bool,
+    /// What did not match the saved moment that the run started from, if it did.
+    differences: Option<Arc<[Difference]>>,
     /// The devices that do not answer.
     silent: Vec<Id>,
     /// What is new in the list.
@@ -263,7 +282,13 @@ impl Follower {
         let mut changes = None;
 
         if let Some(points) = picture.points {
-            let model = Model::new(&picture.building, points, self.network.to_vec());
+            let differences = picture.differences.as_deref();
+            let model = Model {
+                // A moment may be from before someone changed it in the building.
+                start: picture.now.start(),
+                differences: differences.map(|it| it.iter().map(ToString::to_string).collect()),
+                ..Model::new(&picture.building, points, self.network.to_vec())
+            };
             match &mut self.told {
                 None => {
                     messages.push(ServerMessage::Model(Box::new(model.clone())));
@@ -314,6 +339,7 @@ impl Follower {
             true_speed: status.true_speed,
             held_by: status.held_by,
             can_undo: picture.can_undo,
+            has_unsaved_changes: picture.has_unsaved_changes,
             programs,
             silent: picture.silent,
             model: changes,
@@ -374,6 +400,8 @@ impl Picture {
                 .collect(),
             programs: programs.collect(),
             can_undo: simulation.can_undo(),
+            has_unsaved_changes: simulation.has_unsaved_changes(),
+            differences: simulation.differences().cloned(),
             silent: silent.cloned().collect(),
             activity: points.activity()[activity..].to_vec(),
         }

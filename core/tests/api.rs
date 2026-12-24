@@ -13,6 +13,7 @@ use bsim_core::api::{Key, SUBPROTOCOL, Server, typescript};
 use bsim_core::clock::{Clock, Control, Mode, Speed};
 use bsim_core::equipment::{library, load};
 use bsim_core::model::commands::Edit;
+use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{Access, Actuator, Kind, PointSpec, Points, SafePosition, Sensor};
@@ -29,6 +30,7 @@ const KEY: &str = "a-key-for-tests-with-40-characters-in-it";
 const VALVE: &str = "ahu-1/heating-valve";
 const SETPOINT: &str = "ahu-1/supply-air-setpoint";
 const SUPPLY_AIR: &str = "ahu-1/supply-air";
+const ROOM_SETPOINT: &str = "room-unit-1/setpoint";
 
 /// Longer than anything here takes, also on a busy computer.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -88,13 +90,20 @@ impl Core {
         Self::serve(Simulation::start_with(building(), points), mode)
     }
 
-    fn serve(mut clock: Clock<Simulation>, mode: Mode) -> Self {
+    fn serve(clock: Clock<Simulation>, mode: Mode) -> Self {
+        Self::serve_in(None, clock, mode)
+    }
+
+    /// The building is stored in `folder`.
+    fn serve_in(folder: Option<&Path>, mut clock: Clock<Simulation>, mode: Mode) -> Self {
         let control = clock.control();
         control.set_mode(mode);
         let key = Key::new(KEY).expect("a good key");
         // Nothing listens there, but the addresses are those of `bsim-core addresses`.
         let network = Modbus::default().address_lists(&Device::all(clock.simulated()));
-        let server = Server::start(control.clone(), key, network).expect("the server should start");
+        let folder = folder.map(Path::to_path_buf);
+        let server = Server::start_in(folder, control.clone(), key, network);
+        let server = server.expect("the server should start");
         let port = server.port();
         let clock = thread::spawn(move || {
             clock.run();
@@ -214,6 +223,92 @@ impl Client {
 
 fn write(point: &str, value: impl Into<Value>) -> Value {
     json!({ "type": "write", "point": point, "value": value.into() })
+}
+
+// Saving.
+
+#[test]
+fn a_client_can_save_the_building_and_is_told_when_it_must() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let home = folder.path().join("home");
+    file::save(&building(), &home).expect("the building can be saved");
+    let clock = Simulation::start(building());
+    let core = Core::serve_in(Some(&home), clock, Mode::Paused);
+    let mut client = core.client();
+    let is_unsaved = |state: &Value| state["has_unsaved_changes"] == json!(true);
+    assert_eq!(client.next()["differences"], Value::Null);
+    assert!(!is_unsaved(&client.state()));
+
+    let resize = |pressure: f64| {
+        let sizes = json!({ "supply-fan-pressure": pressure });
+        json!({ "type": "resize", "equipment": "ahu-1", "sizes": sizes })
+    };
+    let load = |folder: &Path| file::load(folder, &library()).expect("a building");
+    assert_eq!(client.command(resize(400.0)), Ok(()));
+    client.state_where(is_unsaved);
+    assert_eq!(load(&home), building());
+    assert_eq!(client.command(json!({ "type": "save" })), Ok(()));
+    client.state_where(|it| !is_unsaved(it));
+    assert_ne!(load(&home), building());
+
+    // What is undone is not in the files any more.
+    assert_eq!(client.command(json!({ "type": "undo" })), Ok(()));
+    client.state_where(is_unsaved);
+
+    let save_as = |folder: &Path| json!({ "type": "save-as", "folder": folder });
+    client.assert_refused(save_as(Path::new("copy")), "is not a complete path");
+    client.assert_refused(save_as(folder.path()), "Choose a new folder");
+    let copy = folder.path().join("new/copy");
+    assert_eq!(client.command(save_as(&copy)), Ok(()));
+    client.state_where(|it| !is_unsaved(it));
+    assert_eq!(load(&copy), building());
+
+    // From now on, that is its folder.
+    assert_eq!(client.command(resize(300.0)), Ok(()));
+    assert_eq!(client.command(json!({ "type": "save" })), Ok(()));
+    assert_ne!(load(&copy), building());
+    assert_ne!(load(&copy), load(&home));
+}
+
+#[test]
+fn a_building_without_a_folder_says_so_when_it_is_saved() {
+    let core = Core::start(unit(), Mode::Paused);
+    let mut client = core.client();
+    client.assert_refused(json!({ "type": "save" }), "has no folder");
+}
+
+#[test]
+fn a_client_can_save_a_moment_and_is_told_what_does_not_match_later() {
+    let folder = TempDir::new().expect("a temporary folder");
+    // The folder of the file is made.
+    let file = folder.path().join("moments/noon.json");
+    let core = Core::serve(Simulation::start(building()), Mode::Paused);
+    let mut client = core.client();
+    assert_eq!(client.command(write(ROOM_SETPOINT, 23.5)), Ok(()));
+    let command = json!({ "type": "save-moment", "file": file });
+    assert_eq!(client.command(command), Ok(()));
+    client.assert_refused(
+        json!({ "type": "save-moment", "file": "noon.json" }),
+        "is not a complete path",
+    );
+    drop(core);
+
+    let text = fs::read_to_string(&file).expect("a file");
+    let renamed = text.replace("\"shut-off-valve-1\"", "\"another-valve\"");
+    let moment = SavedMoment::read("noon.json", &renamed).expect("a moment");
+    let clock = Simulation::start_from(building(), &moment).expect("it is of this building");
+    let core = Core::serve(clock, Mode::Paused);
+    let mut client = core.client();
+    assert_eq!(
+        client.next()["differences"],
+        json!([
+            "The equipment \"another-valve\" is no longer in the building",
+            "The equipment \"shut-off-valve-1\" is new, and starts from normal values",
+        ])
+    );
+    let state = client.state();
+    assert_eq!(state["points"][ROOM_SETPOINT]["commanded"], 23.5);
+    assert_eq!(state["has_unsaved_changes"], json!(false));
 }
 
 // Who may connect.
