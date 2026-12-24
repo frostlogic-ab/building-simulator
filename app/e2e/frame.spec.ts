@@ -111,12 +111,13 @@ async function namesFromHere(count: number): Promise<string[]> {
 
 test('has every control within reach of the Tab key, with a name', async () => {
   await page.getByRole('button', { name: 'Everything' }).focus()
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Shift+Tab')
-  const names = await namesFromHere(33)
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('Shift+Tab')
+  const names = await namesFromHere(34)
   expect(names).toEqual([
     'Building',
     'BMS',
     'Add equipment',
+    'Film view',
     'Everything',
     'Ventilation',
     'Heating',

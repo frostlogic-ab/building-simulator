@@ -19,9 +19,10 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **Connections** | Ducts and pipes | `connections.json` |
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
 | **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment | `rooms.json`: `in_use` and `settings` |
+| **Film** | The shots of the film view: camera points, captions and events | `film.json` |
 | **Weather** | The place, and the year of real weather | `building.json`: `location` and `weather` |
 
-These parts are not there yet: cables, the options you choose at the start (`template.json`), a saved moment for each season, camera paths and tours.
+These parts are not there yet: cables, the options you choose at the start (`template.json`), a saved moment for each season, and tours.
 
 The setpoint of a room is in `bms/control.json`, and the BMS writes it to the room unit. The room unit starts with the one in `equipment.json`, so give both the same value.
 
@@ -51,6 +52,8 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 
 6. **Test it.** `core/tests/office.rs` and `bms/tests/office.rs` show what to test: every room reaches its setpoint on the coldest day, the heat adds up, each room gets its air, and the device list is right.
 
+7. **Make its shots** in the app: open the film view, and choose "Edit shots". Saving the building writes `film.json`. Move the camera in the film view and use "Add camera point from this view", rather than writing the numbers yourself.
+
 ## When you change one
 
 - **Add new equipment last** in `equipment.json`. The network ports follow the order there, so the others then keep theirs.
@@ -59,6 +62,8 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 - **To shut off the heating of one floor,** give it valves of its own, as `floor-2-supply-valve` and `floor-2-return-valve` in the office.
 
 ## The office
+
+**Film it on a workday at about 16:30.** Every shot begins at the moment at which you open the film view. In the afternoon the ventilation runs, the rooms need heat, and people soon go home, so that the rooms cool in the shot "Heating off". Around noon, people and computers keep the rooms warm without any heat from the city. At night the ventilation stands still.
 
 | Room | Size | Heated to |
 |---|---|---|

@@ -401,6 +401,13 @@
   width: 100px;
 }
 
+/* The list in the editor has the same shots. */
+@media (max-width: 1100px) {
+  #film.editing .bar .shots {
+    display: none;
+  }
+}
+
 @media (max-width: 860px) {
   #film .caption {
     max-width: 88vw;

@@ -97,6 +97,7 @@ export function createEditor(parts: EditorParts): Editor {
     index = Math.min(Math.max(at, 0), Math.max(film.shots.length - 1, 0))
     showList()
     showForm()
+    form.scrollTop = 0
     if (film.shots.length > 0) parts.choose(index)
   }
 

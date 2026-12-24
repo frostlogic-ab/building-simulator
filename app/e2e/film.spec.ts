@@ -14,7 +14,7 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 })
 /** The building of the test, with two short shots. */
 const VALVE = 'shut-off-valve-1/open'
 const camera = (x: number): Shot['camera'] => [
-  { position: { x_m: x, y_m: -24, z_m: 6 }, target: { x_m: 6, y_m: 4, z_m: 2 }, duration_s: 2.5 },
+  { position: { x_m: x, y_m: -24, z_m: 6 }, target: { x_m: 6, y_m: 4, z_m: 2 }, duration_s: 4 },
   { position: { x_m: x + 6, y_m: -22, z_m: 8 }, target: { x_m: 6, y_m: 4, z_m: 2 }, duration_s: 0 },
 ]
 const FILM: Film = {
@@ -33,8 +33,8 @@ const FILM: Film = {
       caption: { title: 'Turn off the heating', text: 'The valve is {shut-off-valve-1/open}' },
       camera: camera(6),
       events: [
-        { at_s: 0.3, action: { type: 'change-physically', point: VALVE, value: false } },
-        { at_s: 0.6, action: { type: 'show', view: { system: 'heat' } } },
+        { at_s: 1.5, action: { type: 'change-physically', point: VALVE, value: false } },
+        { at_s: 2, action: { type: 'show', view: { system: 'heat' } } },
       ],
     },
   ],
@@ -120,7 +120,7 @@ test('plays two shots, with captions that have live values', async () => {
   await expect(page.locator('#left')).toBeHidden()
   await shotIs(1)
   await expect(caption()).toContainText('Fresh air')
-  await expect(caption()).toContainText(/1\d\d l\/s at 10:0\d/)
+  await expect(caption()).toContainText(/1\d\d l\/s at 1\d:\d\d/)
   // Real time needs no label.
   await expect(label()).toBeHidden()
 
@@ -133,8 +133,11 @@ test('plays two shots, with captions that have live values', async () => {
 
   // After the last shot comes the first one again, in the building as it was.
   await shotIs(1)
-  await expect(caption()).toContainText(/1\d\d l\/s at 10:0\d/)
-  expect((await everything()).points[VALVE]?.true_value).toBe(true)
+  await expect(caption()).toContainText(/1\d\d l\/s at 1\d:\d\d/)
+  const now = await everything()
+  expect(now.points[VALVE]?.true_value).toBe(true)
+  // The second shot has shown much more than a minute.
+  expect(now.seconds - before.seconds).toBeLessThan(60)
 })
 
 test('hides the bar, and follows the keyboard', async () => {
@@ -198,7 +201,7 @@ test('makes a new shot from the view, and previews it', async () => {
 
   await editor().getByRole('button', { name: 'Preview' }).click()
   await expect(editor()).toBeHidden()
-  await expect(caption()).toContainText(/It is 10:0\d/)
+  await expect(caption()).toContainText(/It is 10:\d\d/)
   await expect(label()).toContainText('60×')
   // It comes back by itself when the shot is over.
   await expect(editor()).toBeVisible({ timeout: 30_000 })

@@ -213,6 +213,16 @@ A building is saved by `core/src/model/file.rs`, and holds what someone has buil
 - **Raise `FORMAT_VERSION`** in `moment.rs` when an older moment can no longer be read correctly. A moment of another version is refused.
 - **Opening is no command of the local API.** Another building or moment is another run, with a `bsim-core serve` of its own.
 
+### Back to a kept moment
+
+`keep-moment` and `return-to-moment` of the local API put a run back without starting another one. The film view does that before each shot, and when it closes.
+
+- **What is kept is a saved moment,** with what that leaves out: the building, the activity list, what can be undone, and what passed through the ducts and pipes. State that is missing from the moment is therefore wrong here too.
+- **Whoever holds the clock hears the time anew.** `Hold::run_until` does nothing when the clock has gone back since the holder last waited. The BMS forgets the alarms and decisions of the time that does not count any more, and a program of your own gets a `reset`.
+- **Whoever remembers something of the run must begin anew** when `Simulation::returns` is another number. The next state in the local API has everything, and says `went_back`.
+- **Until the run goes back, saving saves the building of the kept moment,** so nothing that a shot does gets into the files. Only the shots themselves do.
+- **It is refused while the run is recorded,** because a recording has one line of time.
+
 ### The local API
 
 The app reaches the core over a WebSocket on 127.0.0.1. `core/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/api.ts` is made from it.
@@ -351,6 +361,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/flows/` | The air and the water that move, and the colours of temperatures |
 | `src/renderer/placing/` | Choosing where equipment is to stand |
+| `src/renderer/film/` | The [film view](#the-film-view): shots, captions and their editor |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `src/renderer/ui/bms/` | The screens of the BMS, and what the BMS tells the page |
@@ -381,6 +392,17 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The building that runs stands still,** and goes on as before when the recording is closed. `store.live` still has it.
 - **Nothing can be changed.** `store.commands` refuses every command but those that read recordings. Also turn the control itself off: `changes.areOff` says when.
 - **After a jump, the past is another one.** `store.past` then has another number. Whoever collects values over time must begin anew.
+
+### The film view
+
+`src/renderer/film/` has the film view. `film-view.ts` is what the user sees, `player.ts` plays the shots, `run.ts` is the building behind them, and `editor.ts` changes them. The shots are in `film.json` of the building, and `core/src/model/film.rs` says what they contain.
+
+- **A caption has no numbers of its own.** `{ahu-1/air-flow}` in the text stands for the true value of that point now. `captions.ts` has the few other names.
+- **The label with the speed** is there whenever time runs faster than 1×, unless the user turns it off. It has the true speed when the computer cannot keep up.
+- **With a recording, each shot begins at the time that was shown when the film view opened.** Events that would change the building are left out, and those of the type `show` are not. The shots can still be changed, because they belong to the building that runs.
+- **A shot can name something that is gone.** Then its value is a dash, and an event says that it was left out. The core does not refuse such a shot, or equipment could not be removed any more.
+- **The credit of the weather is in the picture,** also without captions. Its licence asks for that.
+- **While `view.isFilming`,** no other part of the page may react to the keyboard or remember the speed.
 
 ### Opening and saving
 
