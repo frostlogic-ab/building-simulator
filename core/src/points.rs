@@ -221,7 +221,15 @@ impl Points {
         id: &PointId,
         priority: Priority,
     ) -> Result<(), Refused> {
-        self.change_at(now, who, id, priority, |it| it.release(priority))
+        self.change_at(now, who, id, priority, |it| {
+            let mut changed = it.release(priority)?;
+            // The app has no way to release. It only takes back a write of yours, and to you
+            // that is the opposite write.
+            if let (Sender::You, Some(changed)) = (who, &mut changed) {
+                changed.change = Change::Write;
+            }
+            Ok(changed)
+        })
     }
 
     /// The same for several points: all of them, or none when one is refused.
