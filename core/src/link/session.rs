@@ -1,6 +1,6 @@
 //! The talk with the program of one piece of equipment, on a thread of its own.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::convert::Infallible;
 use std::io::{self, Write};
 use std::net::{TcpListener, TcpStream};
@@ -11,13 +11,13 @@ use std::time::{Duration, Instant};
 
 use super::connection::{Connection, LONGEST};
 use super::found::Found;
-use super::message::{self, Described, ToProgram, VERSION, Wrong};
+use super::message::{self, Described, DescribedPart, ToProgram, VERSION, Wrong};
 use super::permissions::Permissions;
 use super::process::Process;
 use super::{Answer, Launch, Order, Orders, ProgramState, Status, TIME_TO_END};
 use crate::clock::{Control, Hold, Moment, STEP, Waited, wall_time};
-use crate::equipment::EquipmentType;
 use crate::equipment::description::{self, MovedBy, Timing};
+use crate::equipment::{EquipmentType, PartValues, interfaces};
 use crate::model::Id;
 use crate::model::equipment::Equipment;
 use crate::model::values::Value;
@@ -47,6 +47,61 @@ const YOU_START_IT: &str = "you start this program yourself, so the simulator ca
 const YOU_STOPPED_IT: &str = "you stopped it";
 const NOT_ALLOWED: &str = "nobody has allowed this program to start yet";
 
+/// What a program is told about its equipment before the first step, and how it runs. When
+/// any of it changes, the program must start anew.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Terms {
+    equipment: Id,
+    type_id: Id,
+    pub program: description::Program,
+    /// The simulated steps from one round to the next.
+    interval: u64,
+    sensors: Vec<Described>,
+    actuators: Vec<Described>,
+    /// Every actuator with a sensor for its position.
+    positions: Vec<Id>,
+    parts: Vec<DescribedPart>,
+}
+
+impl Terms {
+    /// `None` when `equipment`, which is of `equipment_type`, has no program.
+    pub fn of(equipment: &Equipment, equipment_type: &EquipmentType) -> Option<Self> {
+        let program = equipment_type.program()?.clone();
+        let actuators = equipment_type.actuators.iter();
+        let motors = actuators.filter_map(|it| match &it.by {
+            MovedBy::Motor(motor) => Some((&it.id, motor)),
+            MovedBy::Hand { .. } => None,
+        });
+        let told = motors.clone();
+        let told = told.filter(|(_, it)| it.position_sensor.is_some());
+        let sensors = equipment_type.sensors.iter().map(|it| Described {
+            id: it.id.clone(),
+            unit: it.range.unit.clone(),
+            min: it.range.min,
+            max: it.range.max,
+        });
+        let parts = interfaces(equipment, equipment_type).into_iter();
+        let controller = equipment_type.controller.as_ref();
+        Some(Self {
+            equipment: equipment.id.clone(),
+            type_id: equipment.type_id.clone(),
+            program,
+            interval: controller.map_or(1, |it| it.interval_steps()),
+            sensors: sensors.collect(),
+            positions: told.map(|(id, _)| id.clone()).collect(),
+            actuators: motors
+                .map(|(id, _)| Described {
+                    id: id.clone(),
+                    unit: "%".to_owned(),
+                    min: 0.0,
+                    max: 100.0,
+                })
+                .collect(),
+            parts: parts.map(DescribedPart::from).collect(),
+        })
+    }
+}
+
 pub struct Session {
     control: Control<Request>,
     listener: TcpListener,
@@ -62,6 +117,9 @@ pub struct Session {
     interval: u64,
     sensors: Vec<Described>,
     actuators: Vec<Described>,
+    parts: Vec<DescribedPart>,
+    /// Those whose energy did not add up in the last round.
+    unbalanced: BTreeSet<Id>,
     wanted: Arc<Wanted>,
     /// `None` while the building does not wait for the program. It never waits for
     /// one that runs freely.
@@ -77,7 +135,7 @@ pub struct Session {
 
 /// Why the talk is over.
 enum Over {
-    /// The run has ended.
+    /// The run has ended, or another talk takes the place of this one.
     Ended,
     /// The program has left, or cannot be understood. The text is for people.
     Gone(String),
@@ -108,6 +166,11 @@ struct Seen {
     life: Arc<()>,
     sensors: BTreeMap<Id, Value>,
     positions: BTreeMap<Id, Value>,
+    /// What reaches each part whose physics it calculates.
+    parts: BTreeMap<Id, PartValues>,
+    /// The heat that does not add up in some of them, in W. Below zero, it came from
+    /// nowhere.
+    missing: BTreeMap<Id, f64>,
 }
 
 /// A message that a program that runs freely has not answered yet.
@@ -131,7 +194,14 @@ impl Wanted {
             });
             values.collect()
         };
+        let (mut parts, mut missing) = (BTreeMap::new(), BTreeMap::new());
+        for it in simulation.custom_parts(&self.equipment) {
+            missing.extend(it.missing.map(|heat| (it.part.clone(), heat)));
+            parts.insert(it.part.clone(), it.reaching);
+        }
         Some(Seen {
+            parts,
+            missing,
             life: Arc::clone(&program.life),
             sensors: measured(&self.sensors),
             positions: measured(&self.positions),
@@ -140,62 +210,46 @@ impl Wanted {
 }
 
 impl Session {
-    /// The clock is held from here on, unless the program runs freely. `program` is
-    /// that of `equipment_type`, which is the type of `equipment`.
+    /// The clock is held from here on, unless the program runs freely.
     pub fn new(
-        equipment: &Equipment,
-        equipment_type: &EquipmentType,
-        program: &description::Program,
+        terms: Terms,
         permissions: Permissions,
         control: Control<Request>,
         (listener, port): (TcpListener, u16),
     ) -> Self {
-        let point = |id: &Id| PointId::new(equipment.id.clone(), id.clone());
-        let motors = equipment_type
-            .actuators
-            .iter()
-            .filter_map(|it| match &it.by {
-                MovedBy::Motor(motor) => Some((&it.id, motor)),
-                MovedBy::Hand { .. } => None,
-            });
-        let told = motors
-            .clone()
-            .filter(|(_, it)| it.position_sensor.is_some());
-        let sensors = equipment_type.sensors.iter();
-        let controller = equipment_type.controller.as_ref();
+        let Terms {
+            equipment,
+            type_id,
+            program,
+            interval,
+            sensors,
+            actuators,
+            positions,
+            parts,
+        } = terms;
+        let points = |ids: Vec<Id>| {
+            let ids = ids.into_iter();
+            ids.map(|it| PointId::new(equipment.clone(), it)).collect()
+        };
         let (order, asked) = channel();
         let mut session = Self {
             control,
             listener,
-            program: program.clone(),
             permissions,
             asked,
             orders: Orders(order),
             time_limit: program.time_limit_s.map(Duration::from_secs_f64),
-            interval: controller.map_or(1, |it| it.interval_steps()),
-            sensors: sensors
-                .clone()
-                .map(|it| Described {
-                    id: it.id.clone(),
-                    unit: it.range.unit.clone(),
-                    min: it.range.min,
-                    max: it.range.max,
-                })
-                .collect(),
-            actuators: motors
-                .map(|(id, _)| Described {
-                    id: id.clone(),
-                    unit: "%".to_owned(),
-                    min: 0.0,
-                    max: 100.0,
-                })
-                .collect(),
+            interval,
             wanted: Arc::new(Wanted {
-                equipment: equipment.id.clone(),
-                type_id: equipment.type_id.clone(),
-                sensors: sensors.map(|it| point(&it.id)).collect(),
-                positions: told.map(|(id, _)| point(id)).collect(),
+                sensors: points(sensors.iter().map(|it| it.id.clone()).collect()),
+                positions: points(positions),
+                equipment: equipment.clone(),
+                type_id,
             }),
+            sensors,
+            actuators,
+            parts,
+            unbalanced: BTreeSet::new(),
             hold: None,
             was_ready: false,
             status: Status {
@@ -207,6 +261,7 @@ impl Session {
                 problem: None,
                 output: super::Output::default(),
             },
+            program,
             is_reported: false,
             life: None,
         };
@@ -390,6 +445,7 @@ impl Session {
                     return Ok(());
                 }
                 Ok(Order::Start(answer)) => answer(Err(NOT_ALLOWED.to_owned())),
+                Ok(Order::End) => return Err(Over::Ended),
                 Ok(Order::Stop(answer)) => {
                     answer(Ok(()));
                     return Err(Over::Gone("you did not allow it to start".to_owned()));
@@ -407,6 +463,7 @@ impl Session {
             match self.asked.recv_timeout(POLL) {
                 Ok(Order::Start(answer)) => return Some(answer),
                 Ok(Order::Stop(answer)) => answer(Ok(())),
+                Ok(Order::End) => return None,
                 Ok(Order::Allow(_)) | Err(_) => {}
             }
         }
@@ -472,6 +529,7 @@ impl Session {
             step_s: self.interval as f64 * STEP.as_secs_f64(),
             sensors: &self.sensors,
             actuators: &self.actuators,
+            parts: &self.parts,
         };
         connection.say(&hello)?;
         let limit = self.time_limit.filter(|_| self.is_in_step());
@@ -523,10 +581,12 @@ impl Session {
                 }
             }
             is_first = false;
+            self.tell_energy(connection, &seen)?;
             let step = ToProgram::Step {
                 time_ms: now.milliseconds(),
                 sensors: &seen.sensors,
                 positions: &seen.positions,
+                parts: &seen.parts,
             };
             // An answer that came too late is about a time that is long gone. The
             // next round is at another one.
@@ -681,10 +741,12 @@ impl Session {
                     step: None,
                 });
             }
+            self.tell_energy(connection, &seen)?;
             connection.say(&ToProgram::Step {
                 time_ms: now.milliseconds(),
                 sensors: &seen.sensors,
                 positions: &seen.positions,
+                parts: &seen.parts,
             })?;
             unanswered.push_back(Unanswered {
                 since: wall_time(),
@@ -711,14 +773,38 @@ impl Session {
         }
     }
 
-    /// Passes on what the answer to a step asks of the actuators.
+    /// Tells the program and the people when the energy of a part stops adding up.
+    fn tell_energy(&mut self, connection: &mut Connection, seen: &Seen) -> Result<(), Over> {
+        for (part, missing) in &seen.missing {
+            if self.unbalanced.contains(part) {
+                continue;
+            }
+            let why = if *missing < 0.0 {
+                "this part gives heat that it never had. All that it gives must come from its \
+                 electricity, or from heat that it takes or has stored"
+            } else {
+                "this part takes in more than it gives, and cannot hold the rest. Give that as \
+                 heat, or let the part store more"
+            };
+            let wrong = Wrong::field(
+                format!("parts.{part}"),
+                format!("the energy does not add up: {why}"),
+            );
+            self.tell_people(&wrong.to_string());
+            self.complain(connection, wrong)?;
+        }
+        self.unbalanced = seen.missing.keys().cloned().collect();
+        Ok(())
+    }
+
+    /// Passes on what the answer to a step asks for.
     fn carry_out(&mut self, connection: &mut Connection, answer: &[u8]) -> Result<(), Over> {
-        match message::commands(answer, &self.actuators) {
-            Ok(commands) => {
+        match message::decision(answer, &self.actuators, &self.parts) {
+            Ok(decision) => {
                 let equipment = self.wanted.equipment.clone();
                 self.control.send(Request::Decide {
                     equipment,
-                    commands,
+                    decision,
                 });
                 Ok(())
             }
@@ -736,6 +822,7 @@ impl Session {
             }
             Ok(Order::Start(answer)) => Err(Over::Restarted(answer)),
             Ok(Order::Stop(answer)) => Err(Over::Stopped(answer)),
+            Ok(Order::End) => Err(Over::Ended),
             // It is allowed already.
             Ok(Order::Allow(_)) | Err(_) => Ok(()),
         }

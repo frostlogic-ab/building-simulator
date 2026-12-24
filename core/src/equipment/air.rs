@@ -12,12 +12,14 @@
 //! Air that flows backwards through a wheel or a coil is treated as if it flowed
 //! forwards. Its heat adds up, but the efficiency is that of the normal direction.
 
+use super::custom::CustomAtWork;
 use super::parts::PartId;
 use super::refrigeration::Refrigeration;
 use crate::model::connection::End;
 use crate::physics::air_content::Content;
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
+use crate::physics::custom;
 use crate::physics::media::{Air, Water};
 use crate::physics::network::Passing;
 use crate::physics::refrigerant::Stream;
@@ -94,6 +96,8 @@ pub enum Passes {
     Coil(usize),
     /// An evaporator or a condenser, by its place in the [`Refrigeration`].
     Refrigerant(usize),
+    /// A part whose physics a program calculates.
+    Custom(usize),
 }
 
 impl AirHeat {
@@ -245,6 +249,7 @@ impl AirHeat {
         wheels: &mut [WheelAtWork],
         coils: &mut [CoilAtWork],
         refrigeration: &mut Refrigeration,
+        custom: &mut [CustomAtWork],
     ) {
         for (route, (_, flow)) in self.routes.iter_mut().zip(network.flows()) {
             route.flow = flow;
@@ -267,7 +272,7 @@ impl AirHeat {
             let mut is_stuck = true;
             for index in waits..self.routes.len() {
                 if !self.routes[index].is_done {
-                    is_stuck &= !self.pass(index, network, wheels, coils, refrigeration);
+                    is_stuck &= !self.pass(index, network, wheels, coils, refrigeration, custom);
                 }
             }
             if is_stuck {
@@ -294,6 +299,7 @@ impl AirHeat {
         wheels: &mut [WheelAtWork],
         coils: &mut [CoilAtWork],
         refrigeration: &mut Refrigeration,
+        custom: &mut [CustomAtWork],
     ) -> bool {
         let Some(air) = self.entering(index) else {
             return false;
@@ -328,6 +334,16 @@ impl AirHeat {
                 };
                 Air {
                     temperature: refrigeration.pass(exchanger, stream),
+                    ..air
+                }
+            }
+            Passes::Custom(index) => {
+                let stream = custom::Stream {
+                    capacity_flow: air.capacity_flow(),
+                    temperature: air.temperature,
+                };
+                Air {
+                    temperature: custom[index].part.pass_air(stream),
                     ..air
                 }
             }

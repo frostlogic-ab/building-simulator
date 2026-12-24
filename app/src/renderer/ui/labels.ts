@@ -1,7 +1,7 @@
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
 import type { SensorPlace } from '../equipment/model'
-import { TYPES } from '../equipment/type'
+import { typeOf } from '../equipment/type'
 import { cssColour } from '../flows/scales'
 import { type Spot, spotOf } from '../scene/camera'
 import type { Building } from '../state/building'
@@ -55,8 +55,7 @@ export interface SensorLabel {
 
 /** What the sensors of a piece of equipment report. That is not always what is true. */
 export function sensorLabels({ model, points }: Building, equipment: string): SensorLabel[] {
-  const type = model.equipment.find(({ id }) => id === equipment)?.type
-  return (TYPES[type ?? '']?.sensors ?? []).map(({ id, accuracy: { rounding } }) => {
+  return (typeOf(model, equipment)?.sensors ?? []).map(({ id, accuracy: { rounding } }) => {
     const point = `${equipment}/${id}`
     const unit = model.points.find((it) => it.id === point)?.range?.unit ?? ''
     const measured = points.get(point)?.measured

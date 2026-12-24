@@ -1,0 +1,159 @@
+{
+  "format_version": 1,
+  "name": "Heat bench",
+  "description": "Invented for the tests. It has one of every part that own equipment is made of: a boiler that warms a tank, and a coil and a fan that take the heat out into the air.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    { "id": "air-in", "medium": "air", "direction": "in" },
+    { "id": "air-out", "medium": "air", "direction": "out" }
+  ],
+  "body": [
+    {
+      "id": "boiler",
+      "type": "heat-source",
+      "paths": { "water": { "from": "tank-return", "to": "after-boiler" } },
+      "sizes": { "temperature": { "value": 60, "unit": "°C" }, "pressure": { "value": 0.1, "unit": "kPa" } }
+    },
+    {
+      "id": "charge-pump",
+      "type": "pump",
+      "paths": { "water": { "from": "after-boiler", "to": "tank-supply" } },
+      "sizes": {
+        "water-flow": { "value": 0.1, "unit": "l/s" },
+        "pressure": { "value": 20, "unit": "kPa" },
+        "efficiency": { "value": 30, "unit": "%" }
+      }
+    },
+    {
+      "id": "tank",
+      "type": "tank",
+      "paths": {
+        "water": { "from": "tank-supply", "to": "tank-return" },
+        "second": { "from": "load-return", "to": "load-supply" }
+      },
+      "sizes": {
+        "volume": { "value": 100, "unit": "l" },
+        "heat-loss": { "value": 2, "unit": "W/K" },
+        "water-flow": { "value": 0.1, "unit": "l/s" },
+        "water-pressure-drop": { "value": 1, "unit": "kPa" }
+      }
+    },
+    {
+      "id": "load-pump",
+      "type": "pump",
+      "paths": { "water": { "from": "load-supply", "to": "after-load-pump" } },
+      "sizes": {
+        "water-flow": { "value": 0.1, "unit": "l/s" },
+        "pressure": { "value": 20, "unit": "kPa" },
+        "efficiency": { "value": 30, "unit": "%" }
+      }
+    },
+    {
+      "id": "valve",
+      "type": "control-valve",
+      "paths": { "water": { "from": "after-load-pump", "to": "coil-supply" } },
+      "sizes": { "kvs": { "value": 1.6, "unit": "m³/h" } }
+    },
+    {
+      "id": "coil",
+      "type": "heating-coil",
+      "paths": {
+        "air": { "from": "after-fan", "to": "air-out" },
+        "water": { "from": "coil-supply", "to": "load-return" }
+      },
+      "sizes": {
+        "power": { "value": 2, "unit": "kW" },
+        "air-flow": { "value": 100, "unit": "l/s" },
+        "air-in": { "value": 20, "unit": "°C" },
+        "water-in": { "value": 55, "unit": "°C" },
+        "water-out": { "value": 45, "unit": "°C" },
+        "air-pressure-drop": { "value": 20, "unit": "Pa" },
+        "water-pressure-drop": { "value": 5, "unit": "kPa" },
+        "water-volume": { "value": 1, "unit": "l" },
+        "metal-mass": { "value": 3, "unit": "kg" }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": { "air": { "from": "air-in", "to": "after-fan" } },
+      "sizes": {
+        "air-flow": { "value": 100, "unit": "l/s" },
+        "pressure": { "value": 60, "unit": "Pa" },
+        "efficiency": { "value": 40, "unit": "%" }
+      }
+    },
+    {
+      "id": "heater",
+      "type": "electric-heater",
+      "paths": {},
+      "sizes": { "power": { "value": 1, "unit": "kW" } }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "tank-temperature",
+      "measures": { "temperature": { "place": "tank-return" } },
+      "range": { "unit": "°C", "min": -50, "max": 150 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "air-in-temperature",
+      "measures": { "temperature": { "place": "air-in" } },
+      "range": { "unit": "°C", "min": -50, "max": 150 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "air-out-temperature",
+      "measures": { "temperature": { "place": "air-out" } },
+      "range": { "unit": "°C", "min": -50, "max": 150 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "load-flow",
+      "measures": { "water-flow": { "part": "load-pump", "path": "water" } },
+      "range": { "unit": "l/s", "min": 0, "max": 1 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "heater-power",
+      "measures": { "power": { "part": "heater" } },
+      "range": { "unit": "kW", "min": 0, "max": 2 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    }
+  ],
+  "actuators": [
+    { "id": "fan", "moves": ["fan"], "by": { "motor": { "travel_time_s": 5, "safe_position": "stay" } } },
+    {
+      "id": "charge-pump",
+      "moves": ["charge-pump"],
+      "by": { "motor": { "travel_time_s": 5, "safe_position": "stay" } }
+    },
+    {
+      "id": "load-pump",
+      "moves": ["load-pump"],
+      "by": { "motor": { "travel_time_s": 5, "safe_position": "stay" } }
+    },
+    {
+      "id": "valve",
+      "moves": ["valve"],
+      "by": { "motor": { "travel_time_s": 5, "safe_position": "stay" } }
+    },
+    {
+      "id": "heater",
+      "moves": ["heater"],
+      "by": { "motor": { "travel_time_s": 5, "safe_position": "stay" } }
+    }
+  ],
+  "points": [
+    { "actuator": { "id": "fan" } },
+    { "actuator": { "id": "charge-pump" } },
+    { "actuator": { "id": "load-pump" } },
+    { "actuator": { "id": "valve" } },
+    { "actuator": { "id": "heater" } }
+  ],
+  "look": { "size": { "width_m": 1.6, "depth_m": 0.7, "height_m": 1.8 }, "shapes": [] }
+}

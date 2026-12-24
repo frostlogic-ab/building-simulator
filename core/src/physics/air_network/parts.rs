@@ -6,7 +6,7 @@ use crate::clock::STEP;
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::media::AIR_HEAT_CAPACITY;
 use crate::physics::network::Loss;
-use crate::physics::network::losses::{AIR, above_zero, circle, share};
+use crate::physics::network::losses::{AIR, Drive, above_zero, circle, share};
 
 pub use crate::physics::network::losses::ImpellerSize as FanSize;
 
@@ -20,6 +20,8 @@ pub enum Part {
     AirTerminal(AirTerminal),
     /// Anything else that is in the way, such as a coil or a wheel.
     Resistance(Resistance),
+    /// Brings about the flow that it is asked for.
+    Drive(Drive),
 }
 
 impl Part {
@@ -31,6 +33,7 @@ impl Part {
             Self::Duct(it) => it.loss(flow),
             Self::AirTerminal(it) => it.loss(flow),
             Self::Resistance(it) => it.loss(flow),
+            Self::Drive(it) => it.loss(&AIR, flow),
         }
     }
 }

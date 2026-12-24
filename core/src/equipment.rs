@@ -9,7 +9,10 @@
 mod air;
 mod check;
 mod controller;
+mod custom;
 pub mod description;
+mod new;
+mod own;
 mod parts;
 mod plant;
 mod points;
@@ -20,11 +23,15 @@ use std::fs;
 use std::path::{self, Path, PathBuf};
 use std::sync::Arc;
 
-pub use controller::{Controllers, FunctionType, Program};
+pub use controller::{Controllers, Decision, FunctionType, Program};
+pub use custom::{Interface, PartValues, interfaces};
 pub use description::EquipmentType;
+pub use new::create;
+pub(crate) use own::{Change, changes};
+pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub use parts::PartType;
 pub(crate) use plant::people_in;
-pub use plant::{Plant, RoomState, air_parts};
+pub use plant::{CustomPartNow, Plant, RoomState, air_parts};
 pub use refrigeration::RefrigerantName;
 
 use crate::model::file::{check_version, parse_and_validate, to_text};
@@ -107,6 +114,14 @@ pub fn load(folder: &Path) -> Result<(Id, Arc<EquipmentType>), Vec<Problem>> {
     read(&name, &text, Some(folder))
 }
 
+/// The id of the type in the file that a problem is about.
+fn type_in(problem: &Problem) -> &str {
+    problem
+        .file
+        .strip_suffix(&format!("/{FILE}"))
+        .unwrap_or_default()
+}
+
 /// Reads an equipment type from the name of its folder and the text of its file.
 fn read(
     name: &str,
@@ -124,6 +139,7 @@ fn read(
     else {
         return Err(problems);
     };
+    equipment.own_file = folder.is_some().then(|| text.to_owned());
     let controller = equipment.controller.as_mut();
     if let Some(program) = controller.and_then(|it| it.program.as_mut()) {
         program.folder = folder;
@@ -137,7 +153,7 @@ fn read(
 }
 
 /// How problems name the file, since every type has one with the same name.
-fn file_in(folder: &str) -> String {
+pub(crate) fn file_in(folder: &str) -> String {
     format!("{folder}/{FILE}")
 }
 

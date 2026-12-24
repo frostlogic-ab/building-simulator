@@ -17,6 +17,7 @@ use super::room::Position;
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::weather::RealWeather;
 use super::{Building, Id, Problem, check};
+use crate::equipment::Library;
 use crate::equipment::description::MovedBy;
 use crate::points::PointId;
 
@@ -178,6 +179,42 @@ impl Building {
         Ok(self.edited(Edit::UseWeather(weather))?.building)
     }
 
+    /// This building with other types of equipment. Equipment that is there gets the
+    /// defaults for sizes and settings that are new in its type, and loses those that are not
+    /// there any more.
+    ///
+    /// # Errors
+    /// Why the building cannot be with these types, in words for people.
+    pub(crate) fn with_types(&self, types: Library) -> Result<Self, String> {
+        let mut building = self.clone();
+        for equipment in &mut building.equipment {
+            let its_type = types.get(&equipment.type_id);
+            let Some(new) = its_type.filter(|it| self.types.get(&equipment.type_id) != Some(*it))
+            else {
+                continue;
+            };
+            for (values, specs, defaults) in [
+                (&mut equipment.sizes, &new.sizes, &new.defaults.sizes),
+                (
+                    &mut equipment.settings,
+                    &new.settings,
+                    &new.defaults.settings,
+                ),
+            ] {
+                values.retain(|id, _| specs.iter().any(|it| it.id == *id));
+                add_defaults(values, defaults);
+            }
+        }
+        building.types = types;
+        let mut problems = Vec::new();
+        check::check_all(&building, &mut problems);
+        if problems.is_empty() {
+            Ok(building)
+        } else {
+            Err(reasons(&problems))
+        }
+    }
+
     /// This building after `edit`.
     ///
     /// # Errors
@@ -212,15 +249,8 @@ impl Building {
             } => {
                 if let Some(its_type) = building.types.get(&equipment.type_id) {
                     let defaults = &its_type.defaults;
-                    for (values, defaults) in [
-                        (&mut equipment.sizes, &defaults.sizes),
-                        (&mut equipment.settings, &defaults.settings),
-                    ] {
-                        for (id, default) in defaults {
-                            let value = values.entry(id.clone());
-                            value.or_insert_with(|| default.clone());
-                        }
-                    }
+                    add_defaults(&mut equipment.sizes, &defaults.sizes);
+                    add_defaults(&mut equipment.settings, &defaults.settings);
                 }
                 problems.extend(problems_with(&equipment));
                 let id = equipment.id.clone();
@@ -309,8 +339,7 @@ impl Building {
                 setting,
             })
         } else {
-            let texts: Vec<_> = problems.iter().map(reason).collect();
-            Err(texts.join("; "))
+            Err(reasons(&problems))
         }
     }
 
@@ -382,6 +411,14 @@ fn problems_with(equipment: &Equipment) -> Vec<Problem> {
     problems.collect()
 }
 
+/// Fills in what `values` lack.
+fn add_defaults(values: &mut Values, defaults: &Values) {
+    for (id, default) in defaults {
+        let value = values.entry(id.clone());
+        value.or_insert_with(|| default.clone());
+    }
+}
+
 /// Sets one of `values`, and returns the old one. `None` when it was the same.
 fn change_value(
     values: &mut Values,
@@ -420,6 +457,11 @@ fn change_value(
     }
     values.insert(id.clone(), quantity);
     Ok(old)
+}
+
+fn reasons(problems: &[Problem]) -> String {
+    let texts: Vec<_> = problems.iter().map(reason).collect();
+    texts.join("; ")
 }
 
 /// What is wrong, for someone who does not see the files. The place in a list says

@@ -8,8 +8,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
+use crate::equipment::{Decision, Interface, PartValues};
 use crate::model::Id;
-use crate::model::values::{Value, ValueKind};
+use crate::model::values::{Value, ValueKind, ValueSpec};
 
 /// The version of the equipment link that this program speaks.
 pub const VERSION: u32 = 1;
@@ -24,6 +25,9 @@ pub enum ToProgram<'a> {
         step_s: f64,
         sensors: &'a [Described],
         actuators: &'a [Described],
+        /// Those whose physics the program calculates.
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        parts: &'a [DescribedPart],
     },
     Step {
         time_ms: i64,
@@ -31,6 +35,9 @@ pub enum ToProgram<'a> {
         sensors: &'a BTreeMap<Id, Value>,
         /// Where each actuator that can tell reports that it is.
         positions: &'a BTreeMap<Id, Value>,
+        /// What truly reaches each part whose physics the program calculates.
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        parts: &'a BTreeMap<Id, PartValues>,
     },
     Reset,
     Stop,
@@ -60,6 +67,37 @@ impl Described {
     }
 }
 
+/// A part whose physics the program calculates, as it is told of it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DescribedPart {
+    pub id: Id,
+    pub inputs: Vec<Told>,
+    pub outputs: Vec<Described>,
+}
+
+/// A value that the program is told in each step.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Told {
+    pub id: Id,
+    pub unit: &'static str,
+}
+
+impl From<Interface> for DescribedPart {
+    fn from(interface: Interface) -> Self {
+        let inputs = interface.inputs.into_iter();
+        let outputs = interface.outputs.into_iter();
+        let described = |ValueSpec { id, kind }| match kind {
+            ValueKind::Number { unit, min, max } => Some(Described { id, unit, min, max }),
+            ValueKind::Switch => None,
+        };
+        Self {
+            id: interface.part,
+            inputs: inputs.map(|(id, unit)| Told { id, unit }).collect(),
+            outputs: outputs.filter_map(described).collect(),
+        }
+    }
+}
+
 /// What is wrong with something that a program said.
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct Wrong {
@@ -78,7 +116,7 @@ impl Wrong {
         }
     }
 
-    fn field(field: impl Into<String>, message: impl Into<String>) -> Self {
+    pub fn field(field: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             field: Some(field.into()),
             message: message.into(),
@@ -111,32 +149,82 @@ pub fn done(line: &[u8]) -> Result<(), Wrong> {
     Answer::read(line, "done")?.end()
 }
 
-/// Reads the answer to a step: what it asks of each of `actuators`. Those that it
-/// leaves out keep what they were asked for before.
-pub fn commands(line: &[u8], actuators: &[Described]) -> Result<Vec<(Id, Value)>, Wrong> {
-    const FIELD: &str = "actuators";
+/// Reads the answer to a step: what it asks of each of `actuators` and `parts`. Those
+/// that it leaves out keep what they were asked for before.
+pub fn decision(
+    line: &[u8],
+    actuators: &[Described],
+    parts: &[DescribedPart],
+) -> Result<Decision, Wrong> {
+    const ACTUATORS: &str = "actuators";
+    const PARTS: &str = "parts";
 
     let mut answer = Answer::read(line, "commands")?;
-    let Json::Object(asked) = answer.take(FIELD)? else {
-        let message = "must be an object with a number for each actuator";
-        return Err(Wrong::field(FIELD, message));
+    // A program that calculates a part may have nothing to say about actuators.
+    let commands = if !parts.is_empty() && !answer.has(ACTUATORS) {
+        Vec::new()
+    } else {
+        values(ACTUATORS, answer.take(ACTUATORS)?, actuators, "actuator")?
     };
+    let mut asked = BTreeMap::new();
+    if answer.has(PARTS) {
+        let Json::Object(all) = answer.take(PARTS)? else {
+            let message = "must be an object with an object for each part";
+            return Err(Wrong::field(PARTS, message));
+        };
+        for (id, json) in all {
+            let field = format!("{PARTS}.{id}");
+            let Some(part) = parts.iter().find(|it| it.id.as_str() == id) else {
+                let known = known(parts.iter().map(|it| &it.id));
+                let message = format!("there is no such part. Known: {known}");
+                return Err(Wrong::field(field, message));
+            };
+            let outputs = values(&field, json, &part.outputs, "output")?;
+            let outputs = outputs.into_iter().filter_map(|(id, value)| match value {
+                Value::Number(number) => Some((id, number)),
+                Value::Switch(_) => None,
+            });
+            asked.insert(part.id.clone(), outputs.collect());
+        }
+    }
     answer.end()?;
-    let commands = asked.into_iter().map(|(id, value)| {
-        let field = format!("{FIELD}.{id}");
-        let Some(actuator) = actuators.iter().find(|it| it.id.as_str() == id) else {
-            let known: Vec<_> = actuators.iter().map(|it| it.id.as_str()).collect();
-            let message = format!("there is no such actuator. Known: {}", known.join(", "));
+    Ok(Decision {
+        commands,
+        parts: asked,
+    })
+}
+
+/// Reads an object with a number for some of `described`, each of which is a `what`.
+fn values(
+    field: &str,
+    json: Json,
+    described: &[Described],
+    what: &str,
+) -> Result<Vec<(Id, Value)>, Wrong> {
+    let Json::Object(asked) = json else {
+        let message = format!("must be an object with a number for each {what}");
+        return Err(Wrong::field(field, message));
+    };
+    let values = asked.into_iter().map(|(id, value)| {
+        let field = format!("{field}.{id}");
+        let Some(it) = described.iter().find(|it| it.id.as_str() == id) else {
+            let known = known(described.iter().map(|it| &it.id));
+            let message = format!("there is no such {what}. Known: {known}");
             return Err(Wrong::field(field, message));
         };
         let value = Value::deserialize(value)
-            .map_err(|_| Wrong::field(&field, format!("must be a number in {}", actuator.unit)))?;
-        match actuator.kind().problem_with(value) {
+            .map_err(|_| Wrong::field(&field, format!("must be a number in {}", it.unit)))?;
+        match it.kind().problem_with(value) {
             Some(message) => Err(Wrong::field(field, message)),
-            None => Ok((actuator.id.clone(), value)),
+            None => Ok((it.id.clone(), value)),
         }
     });
-    commands.collect()
+    values.collect()
+}
+
+fn known<'a>(ids: impl Iterator<Item = &'a Id>) -> String {
+    let ids: Vec<_> = ids.map(Id::as_str).collect();
+    ids.join(", ")
 }
 
 /// The fields of an answer that nobody has looked at yet.
@@ -155,6 +243,10 @@ impl Answer {
             return Err(Wrong::field("type", format!("must be \"{expected}\" here")));
         }
         Ok(answer)
+    }
+
+    fn has(&self, field: &str) -> bool {
+        self.0.contains_key(field)
     }
 
     fn take(&mut self, field: &str) -> Result<Json, Wrong> {
