@@ -5,6 +5,15 @@
 # Written by the BACnet trial
 /trials/bacnet/results/
 
+# Written when someone builds or runs the examples in place
+__pycache__/
+/examples/c/*/*/smart_heater
+/examples/c/*/*/smart_heater.dSYM/
+/examples/c/*/*/*.exe
+/examples/c/*/*/*.obj
+/examples/c/*/*/*.pdb
+/examples/c/*/*/*.ilk
+
 # Operating system files
 .DS_Store
 Thumbs.db
