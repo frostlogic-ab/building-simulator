@@ -167,11 +167,7 @@ fn may<T>(name: &'static str, needs: T) -> Role<T> {
 }
 
 fn number(unit: &str, min: f64, max: f64) -> Tunes {
-    Tunes::Number(ValueKind::Number {
-        unit: unit.to_owned(),
-        min,
-        max,
-    })
+    Tunes::Number(ValueKind::number(unit, min, max))
 }
 
 impl FunctionType {

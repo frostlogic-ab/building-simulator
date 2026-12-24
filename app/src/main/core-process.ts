@@ -249,8 +249,15 @@ export class CoreProcess extends LocalProgram {
   }
 }
 
-/** Reads lines such as `ahu-1 modbus-tcp 127.0.0.1:5021`. */
+/**
+ * Reads lines such as `ahu-1 modbus-tcp 127.0.0.1:5021`. Those for other protocols are left out,
+ * because the BMS does not know them yet.
+ */
 function addressesIn(lines: readonly string[]): Map<string, string> {
   const words = lines.map((line) => line.split(' '))
-  return new Map(words.flatMap(([id, , address]) => (id && address ? [[id, address]] : [])))
+  return new Map(
+    words.flatMap(([id, protocol, address]) =>
+      id && protocol === 'modbus-tcp' && address ? [[id, address]] : [],
+    ),
+  )
 }

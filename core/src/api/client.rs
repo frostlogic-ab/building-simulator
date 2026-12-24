@@ -237,6 +237,7 @@ fn address_file(
             FileFormat::Json => write_json(network, &mut file),
         },
         Some(device) => {
+            // The first is that for Modbus TCP, which every device has. The BMS needs it.
             let list = network.iter().find(|it| it.device == *device);
             let list = list.ok_or_else(|| format!("{device} is not on the network"))?;
             match format {

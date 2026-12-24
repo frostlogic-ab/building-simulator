@@ -128,7 +128,7 @@ export class BmsProject {
 
     const copy = (this.#copy ??= await this.#makeCopy())
     const devices = join(copy, 'devices')
-    for (const file of readdirSync(devices)) {
+    for (const file of readdirSync(devices).filter((it) => extname(it) === '.json')) {
       if (!lists.some((it) => it.file === file)) rmSync(join(devices, file))
     }
     for (const { file, list } of lists) writeFileSync(join(devices, file), JSON.stringify(list))

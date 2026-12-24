@@ -14,10 +14,14 @@ use crate::points::Access;
 pub struct AddressList {
     pub device: Id,
     pub name: String,
-    /// For example `modbus-tcp`.
+    /// `modbus-tcp` or `bacnet-ip`.
     pub protocol: &'static str,
     pub host: Ipv4Addr,
     pub port: u16,
+    /// The number of a BACnet device. They all have the same host and port, which are
+    /// those of the router in front of them. It is left out for other protocols.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_number: Option<u32>,
     /// Whether the program that is its controller answers there itself. It is left out
     /// when the simulator answers for the device.
     #[serde(skip_serializing_if = "is_false")]
@@ -30,29 +34,49 @@ fn is_false(it: &bool) -> bool {
     !it
 }
 
-/// Where a point is, and how to understand what is read there. So far this has
-/// what Modbus needs.
+/// Where a point is, and how to understand what is read there.
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct PointAddress {
     pub point: Id,
     pub access: Access,
-    pub table: Table,
-    /// The number that people and most programs use, from 30001 or 40001.
-    pub register: u32,
-    /// The number that is sent, from 0 in each table.
-    pub address: u16,
-    /// How the 16 bits are to be read.
-    pub data_type: &'static str,
+    #[serde(flatten)]
+    pub place: Place,
     /// `number` or `switch`. A switch is 0 for off and 1 for on.
     pub kind: &'static str,
-    /// The value is what the register holds times this.
-    pub scale: f64,
     /// A switch has none.
     pub unit: Option<String>,
     /// The smallest value, in `unit`.
     pub min: f64,
     /// The largest value, in `unit`.
     pub max: f64,
+    /// What 1, 2 and so on mean, for a choice between states. It is left out for others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<String>,
+}
+
+/// Where a point is in a device.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Place {
+    /// Over Modbus.
+    Register {
+        table: Table,
+        /// The number that people and most programs use, from 30001 or 40001.
+        register: u32,
+        /// The number that is sent, from 0 in each table.
+        address: u16,
+        /// How the 16 bits are to be read.
+        data_type: &'static str,
+        /// The value is what the register holds times this.
+        scale: f64,
+    },
+    /// Over BACnet. The value is its present value.
+    Object {
+        /// For example `analog-input`.
+        object_type: &'static str,
+        /// The number of the object, from 1 for each type.
+        instance: u32,
+    },
 }
 
 /// A table of Modbus registers. Each has addresses of its own.
@@ -75,16 +99,27 @@ impl fmt::Display for Table {
 }
 
 impl PointAddress {
-    /// The kind, the unit and the range that a value has.
-    pub(super) fn describe(kind: &ValueKind) -> (&'static str, Option<String>, f64, f64) {
-        match kind {
-            ValueKind::Number { unit, min, max } => ("number", Some(unit.clone()), *min, *max),
+    pub(super) fn new(point: &Id, access: Access, kind: &ValueKind, place: Place) -> Self {
+        let states = kind.states().to_vec();
+        let (kind, unit, min, max) = match kind {
+            ValueKind::Number { unit, min, max, .. } => ("number", Some(unit.clone()), *min, *max),
             ValueKind::Switch => ("switch", None, 0.0, 1.0),
+        };
+        Self {
+            point: point.clone(),
+            access,
+            place,
+            kind,
+            unit,
+            min,
+            max,
+            states,
         }
     }
 }
 
-/// Writes a header and one row for each point of these devices.
+/// Writes a header and one row for each point of these devices. What another protocol needs is
+/// empty.
 ///
 /// # Errors
 /// If `out` cannot be written to.
@@ -94,7 +129,8 @@ pub fn write_csv<'a>(
 ) -> io::Result<()> {
     writeln!(
         out,
-        "device,name,protocol,host,port,point,access,table,register,address,data_type,kind,scale,unit,min,max"
+        "device,name,protocol,host,port,point,access,table,register,address,data_type,kind,scale,unit,min,max,\
+         device_number,object_type,instance,states"
     )?;
     for list in lists {
         let AddressList {
@@ -103,10 +139,12 @@ pub fn write_csv<'a>(
             protocol,
             host,
             port,
+            device_number,
             points,
             // It makes no difference to whoever connects.
             own_server: _,
         } = list;
+        let device_number = device_number.map(|it| it.to_string()).unwrap_or_default();
         let name = cell(name);
         for it in points {
             let access = match it.access {
@@ -118,13 +156,32 @@ pub fn write_csv<'a>(
                 "{device},{name},{protocol},{host},{port},{},{access},",
                 it.point
             )?;
-            write!(
-                out,
-                "{},{},{},{},{},",
-                it.table, it.register, it.address, it.data_type, it.kind
-            )?;
+            let (register, scale, object) = match &it.place {
+                Place::Register {
+                    table,
+                    register,
+                    address,
+                    data_type,
+                    scale,
+                } => (
+                    format!("{table},{register},{address},{data_type}"),
+                    scale.to_string(),
+                    ",".to_owned(),
+                ),
+                Place::Object {
+                    object_type,
+                    instance,
+                } => (
+                    ",,,".to_owned(),
+                    String::new(),
+                    format!("{object_type},{instance}"),
+                ),
+            };
+            let (kind, min, max) = (it.kind, it.min, it.max);
             let unit = cell(it.unit.as_deref().unwrap_or_default());
-            writeln!(out, "{},{unit},{},{}", it.scale, it.min, it.max)?;
+            let states = cell(&it.states.join(", "));
+            write!(out, "{register},{kind},{scale},{unit},{min},{max},")?;
+            writeln!(out, "{device_number},{object},{states}")?;
         }
     }
     Ok(())

@@ -59,11 +59,7 @@ pub struct Described {
 
 impl Described {
     fn kind(&self) -> ValueKind {
-        ValueKind::Number {
-            unit: self.unit.clone(),
-            min: self.min,
-            max: self.max,
-        }
+        ValueKind::number(&self.unit, self.min, self.max)
     }
 }
 
@@ -87,7 +83,7 @@ impl From<Interface> for DescribedPart {
         let inputs = interface.inputs.into_iter();
         let outputs = interface.outputs.into_iter();
         let described = |ValueSpec { id, kind }| match kind {
-            ValueKind::Number { unit, min, max } => Some(Described { id, unit, min, max }),
+            ValueKind::Number { unit, min, max, .. } => Some(Described { id, unit, min, max }),
             ValueKind::Switch => None,
         };
         Self {

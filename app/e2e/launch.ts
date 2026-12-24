@@ -24,7 +24,7 @@ export async function launchApp(extra: Record<string, string> = {}): Promise<Ele
   // The equipment that the person who runs this has made is not a part of the test.
   const nobody = join(tmpdir(), 'bsim-nobody')
   // Other tests, or an app that is open, may use the usual ports.
-  const usual = { BSIM_MODBUS_PORT: '0', BSIM_USER_FOLDER: nobody }
+  const usual = { BSIM_MODBUS_PORT: '0', BSIM_BACNET_PORT: '0', BSIM_USER_FOLDER: nobody }
   const app = await _electron.launch({
     args: [appFolder],
     env: { ...env, ...usual, ...extra },

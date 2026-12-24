@@ -66,7 +66,12 @@ function createCore(): CoreProcess {
 function serveOptions(folder: string, moment?: string): string[] {
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
-  return [...coreOptions(folder, moment), ...(modbusPort ? ['--modbus-port', modbusPort] : [])]
+  const bacnetPort = process.env['BSIM_BACNET_PORT']
+  return [
+    ...coreOptions(folder, moment),
+    ...(modbusPort ? ['--modbus-port', modbusPort] : []),
+    ...(bacnetPort ? ['--bacnet-port', bacnetPort] : []),
+  ]
 }
 
 /** Not every building has a BMS. */
