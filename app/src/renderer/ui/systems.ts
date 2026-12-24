@@ -1,3 +1,4 @@
+import type { Medium, PointInfo } from '../../shared/api'
 import type { Building } from '../state/building'
 import { formatNumber, formatTemperature } from './format'
 
@@ -44,6 +45,27 @@ export function systemsOf(building: Building): System[] {
   return systems
 }
 
+/** The equipment that belongs to a system, by id. The two choices that are not one have none. */
+export function equipmentIn({ model }: Pick<Building, 'model'>, system: SystemId): string[] {
+  const { equipment, connections, points } = model
+  const joinedBy = (medium: Medium) =>
+    new Set(
+      connections.filter((it) => it.medium === medium).flatMap(({ from, to }) => [from.id, to.id]),
+    )
+  const withPoint = (matches: (point: PointInfo) => boolean) =>
+    new Set(points.filter(matches).map(({ id }) => id.slice(0, id.indexOf('/'))))
+  const members = {
+    all: () => new Set<string>(),
+    none: () => new Set<string>(),
+    temp: () => new Set<string>(),
+    air: () => joinedBy('air'),
+    heat: () => joinedBy('water'),
+    el: () => withPoint(({ id }) => id.endsWith('/power')),
+    net: () => withPoint(({ kind }) => kind !== 'physical'),
+  }[system]()
+  return equipment.map(({ id }) => id).filter((id) => members.has(id))
+}
+
 /** The true air temperature of the rooms, where a large room counts for more than a small one. */
 export function roomTemperature({ model, points }: Building): number | undefined {
   const rooms = new Map(model.rooms.map((room) => [room.id, room]))
@@ -74,9 +96,7 @@ const unitOf = ({ model }: Building, name: string): string =>
 
 /** A device has something to say on the network. A part that only a hand can change has not. */
 function networkDevices({ model }: Building): number {
-  const talking = model.points.filter(({ kind }) => kind !== 'physical')
-  const owners = new Set(talking.map(({ id }) => id.slice(0, id.indexOf('/'))))
-  return model.equipment.filter(({ id }) => owners.has(id)).length
+  return equipmentIn({ model }, 'net').length
 }
 
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)

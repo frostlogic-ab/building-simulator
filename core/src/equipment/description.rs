@@ -233,6 +233,8 @@ pub enum Measures {
     Temperature { place: Id },
     /// Along a path of a part, in l/s.
     AirFlow { part: Id, path: Id },
+    /// Along a path of a part, in l/s.
+    WaterFlow { part: Id, path: Id },
     /// The air pressure lost along a path of a part, in Pa.
     PressureDrop { part: Id, path: Id },
     /// Of the air in the room that the equipment stands in, in °C.
@@ -247,7 +249,7 @@ impl Measures {
     pub fn unit(&self) -> &'static str {
         match self {
             Self::Temperature { .. } | Self::RoomTemperature => "°C",
-            Self::AirFlow { .. } => "l/s",
+            Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } => "kW",

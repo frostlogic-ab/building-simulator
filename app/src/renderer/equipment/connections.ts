@@ -1,4 +1,4 @@
-import type { Group } from 'three/webgpu'
+import { Group } from 'three/webgpu'
 import type { Connection, End, Model, Room } from '../../shared/api'
 import {
   box,
@@ -34,17 +34,22 @@ const sizeOf = ({ sizes }: Connection, id: string, usual: number): number => {
   return typeof value === 'number' ? value : usual
 }
 
-/** Draws the ducts and the water pipes between the equipment, the rooms and the outdoors. */
+/**
+ * Draws the ducts and the water pipes between the equipment, the rooms and the outdoors. Each
+ * connection is a group with its id as its name, so that it can fade by itself.
+ */
 export function createConnections(
   { connections, rooms }: Pick<Model, 'connections' | 'rooms'>,
   equipment: ReadonlyMap<string, EquipmentModel>,
   materials: Materials,
 ): Group {
-  const parts = new Parts()
+  const group = new Group()
+  group.name = 'connections'
   const portAt = ({ id, port }: End): Port | undefined => equipment.get(id)?.ports[port]
 
   for (const connection of connections) {
-    const { medium, from, to } = connection
+    const { id, medium, from, to } = connection
+    const parts = new Parts()
     const [start, end] = [portAt(from), portAt(to)]
     if (medium === 'water' && start && end) {
       const radius = sizeOf(connection, 'diameter', 16) / 2000 + 0.001
@@ -56,14 +61,14 @@ export function createConnections(
       const radius = sizeOf(connection, 'diameter', 250) / 2000
       const [unit, other] = start ? [from, to] : [to, from]
       const model = equipment.get(unit.id)
-      const room = rooms.find(({ id }) => id === other.id)
-      if (!model) continue
-      if (room) addDuctToRoom(parts, port, model, room, radius, start !== undefined)
-      else addDuctOutdoors(parts, port, model, radius, start !== undefined)
+      const room = rooms.find((it) => it.id === other.id)
+      if (model && room) addDuctToRoom(parts, port, model, room, radius, start !== undefined)
+      else if (model) addDuctOutdoors(parts, port, model, radius, start !== undefined)
     }
+    const drawn = parts.build(materials)
+    drawn.name = id
+    group.add(drawn)
   }
-  const group = parts.build(materials)
-  group.name = 'connections'
   return group
 }
 
