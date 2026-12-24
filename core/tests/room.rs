@@ -11,6 +11,7 @@ use bsim_core::model::Building;
 use bsim_core::model::file::load;
 use bsim_core::physics::balance::{Balanced, HeatReport, Side};
 use bsim_core::physics::media::Air;
+use bsim_core::physics::radiator::HeatToRoom;
 use bsim_core::physics::room::{Gains, Inputs, Material, Outdoor, Room};
 use bsim_core::random::Random;
 use common::{assert_balance, assert_balance_within};
@@ -21,6 +22,11 @@ const NO_AIR_REFERENCE: &str = concat!(
     "/../validation/reference/room-no-air.csv"
 );
 const HOUR: Duration = Duration::from_secs(3600);
+
+const NO_RADIATORS: HeatToRoom = HeatToRoom {
+    convective: 0.0,
+    radiant: 0.0,
+};
 
 /// −10 °C outside, and nothing that heats or blows.
 const COLD_AND_STILL: Inputs = Inputs {
@@ -34,6 +40,7 @@ const COLD_AND_STILL: Inputs = Inputs {
         lighting: 0.0,
         equipment: 0.0,
         heaters: 0.0,
+        radiators: NO_RADIATORS,
         cables: 0.0,
     },
 };
@@ -49,6 +56,7 @@ const IN_USE: Inputs = Inputs {
         lighting: 600.0,
         equipment: 650.0,
         heaters: 500.0,
+        radiators: NO_RADIATORS,
         cables: 0.0,
     },
     ..COLD_AND_STILL
