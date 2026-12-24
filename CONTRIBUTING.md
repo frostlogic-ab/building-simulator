@@ -312,13 +312,22 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 
 ### Selecting and labels
 
-A click in the picture, on a tag or in the list on the right only sets `selected` in `View`. `stage-view.ts` follows it: it moves the camera, opens the equipment and fades the rest.
+A click in the picture, on a tag or in the list on the left only sets `selected` in `View`. `stage-view.ts` follows it: it moves the camera, opens the equipment and fades the rest.
 
 - **`scene/pick.ts` decides what is under the pointer** from boxes, not from the shapes. Around open equipment only other equipment can be hit, so a click beside it goes back to the whole building.
 - **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown.
 - **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state.
 - **The sensors come from `equipment.json`.** `equipment/sensors.ts` finds where each one is from what it measures, so a new type of equipment needs no code for its labels.
 - **What a mouse can choose must be in the list too,** for those who use the keyboard. The tags cannot be reached with Tab.
+
+### The details panel
+
+`src/renderer/ui/details/` is the panel on the right, for the whole building, a room or a piece of equipment. `panel.ts` and `pages.ts` put it on the page. The other files work out what it says.
+
+- **It is built from the point list of the equipment,** so a new type needs no code here. `points.ts` finds the setpoint of a sensor by its name: `supply-air-setpoint` belongs to `supply-air`.
+- **"Off by schedule" means that the BMS wrote Off last,** as the activity list has it. When anyone else did, it is "Off".
+- **"How it works" has a text for each kind of part,** in `how.ts`. Add one there with a new kind of part. Without the equipment.json, the points take the place of the parts.
+- **A chart has its past from the moment it is opened,** because `trends.ts` remembers what all charts show. `ui/chart.ts` draws it.
 
 ### How the building is drawn
 
