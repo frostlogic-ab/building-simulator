@@ -1,6 +1,6 @@
 import type { Place } from '../placing/place'
 import type { Store } from '../state/store'
-import { createAddEquipment } from './add-equipment'
+import { createAddEquipment, type Examples } from './add-equipment'
 import type { BmsFeed } from './bms/feed'
 import { BmsList, type BmsProject } from './bms-list'
 import { createBmsScreen } from './bms-screen'
@@ -11,7 +11,7 @@ import { createEquipmentProblems } from './equipment-problems'
 import { createPermission } from './permission'
 import { Placement } from './placement'
 import { createProblem } from './problem'
-import { createPrograms } from './programs-panel'
+import { createProgramsList } from './programs-list'
 import { createSystemsList } from './systems-list'
 import { createTimeBar } from './time-bar'
 import { createAddButton, createTopBar } from './top-bar'
@@ -25,7 +25,8 @@ const ACTION_TIME = 12_000
  * The frame around the 3D view: a bar at the top, the systems on the left, details on the right and
  * time at the bottom. The 3D view belongs in `stage`, which fills the window behind them. Its padding
  * is the room that they take. What it has to set goes in `side`, below the systems. `runBms` starts
- * or stops the BMS, and `bmsProject` has its devices. `place` puts equipment where the user has chosen.
+ * or stops the BMS, and `bmsProject` has its devices. `examples` are of equipment with a program.
+ * `place` puts equipment where the user has chosen.
  */
 export function createFrame(
   store: Store,
@@ -35,6 +36,7 @@ export function createFrame(
   feed: BmsFeed,
   runBms: (on: boolean) => Promise<void>,
   bmsProject: BmsProject,
+  examples: Examples,
 ): {
   elements: HTMLElement[]
   stage: HTMLElement
@@ -90,14 +92,11 @@ export function createFrame(
   })
 
   const systems = createSystemsList(store, view)
-  const programs = createPrograms(store, (reason) => {
-    say(`The program was not started or stopped: ${reason}.`)
-  })
-  systems.append(programs.list)
+  systems.append(createProgramsList(store, view, say))
   side.append(systems)
 
   const addButton = createAddButton()
-  const library = createAddEquipment(store, view, addButton)
+  const library = createAddEquipment(store, view, addButton, examples)
   addButton.addEventListener('click', library.toggle)
 
   const elements = [
@@ -114,7 +113,6 @@ export function createFrame(
     side,
     stage,
     createDetails(store, view, changes, placement, say),
-    programs.card,
     createBmsScreen(view, feed, runBms, say),
     createTimeBar(store, (reason) => {
       say(`The speed was not changed: ${reason}.`)

@@ -25,32 +25,42 @@
   font-size: 15px;
 }
 
-.equipment-problems ul {
+:is(.equipment-problems, .mistakes) ul {
   display: grid;
   gap: 10px;
   padding: 0;
   list-style: none;
 }
 
-.equipment-problems li {
+:is(.equipment-problems, .mistakes) li {
   display: grid;
   gap: 2px;
   overflow-wrap: anywhere;
 }
 
-.equipment-problems li :is(b, code) {
+:is(.equipment-problems, .mistakes) li :is(b, code) {
   font-size: 13px;
 }
 
-.equipment-problems code {
+:is(.equipment-problems, .mistakes) li code {
   color: var(--accent);
 }
 
-.equipment-problems li span {
+:is(.equipment-problems, .mistakes) li span {
   font-size: 13px;
 }
 
 .equipment-problems p {
   color: var(--muted);
   font-size: 12px;
+}
+
+/* The same in a panel */
+.mistakes {
+  display: grid;
+  gap: 6px;
+  padding: 9px 11px;
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius);
+  background: #0b121b;
 }

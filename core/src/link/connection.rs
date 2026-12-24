@@ -4,6 +4,7 @@ use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
+use super::heard::{Messages, Speaker};
 use super::message::ToProgram;
 
 /// The longest line that is read, in bytes.
@@ -20,10 +21,13 @@ pub struct Connection {
     stream: TcpStream,
     /// What came after the last whole line.
     heard: Vec<u8>,
+    /// For people to look at.
+    messages: Messages,
 }
 
 impl Connection {
-    pub fn new(stream: TcpStream) -> io::Result<Self> {
+    /// Whatever is said both ways is added to `messages`.
+    pub fn new(stream: TcpStream, messages: Messages) -> io::Result<Self> {
         // The listener does not block, and on some systems its streams do as it does.
         stream.set_nonblocking(false)?;
         // Small messages must not wait for more to send.
@@ -33,13 +37,16 @@ impl Connection {
         Ok(Self {
             stream,
             heard: Vec::new(),
+            messages,
         })
     }
 
     pub fn say(&mut self, message: &ToProgram<'_>) -> io::Result<()> {
         let mut line = serde_json::to_vec(message)?;
         line.push(b'\n');
-        self.stream.write_all(&line)
+        self.stream.write_all(&line)?;
+        self.messages.add(Speaker::Simulator, &line);
+        Ok(())
     }
 
     /// The next line. `None` when it is not there yet after a moment.
@@ -51,7 +58,9 @@ impl Connection {
         let mut from = 0;
         loop {
             if let Some(length) = self.heard[from..].iter().position(|&it| it == b'\n') {
-                return Ok(Some(self.heard.drain(..=from + length).collect()));
+                let line: Vec<_> = self.heard.drain(..=from + length).collect();
+                self.messages.add(Speaker::Program, &line);
+                return Ok(Some(line));
             }
             if self.heard.len() >= LONGEST {
                 return Err(io::ErrorKind::InvalidData.into());

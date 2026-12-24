@@ -1,6 +1,7 @@
 import { LIBRARY, type LibraryItem, ownLibrary } from '../equipment/library'
 import type { Store } from '../state/store'
 import { html, icon, svg } from './dom'
+import { createMistakes } from './equipment-problems'
 import type { View } from './view'
 import './add-equipment.css'
 
@@ -13,55 +14,101 @@ const DRAWINGS: Partial<Record<string, string>> = {
   'weather-station': 'M16 29V9M10 29h12M7 9h18M7 9V5M25 9V5M4 5h6M22 5h6M12 14h8v6h-8z',
 }
 const BOX = 'M5 7h22v18H5zM5 12h22'
+const OWN = 'M6 7h20v18H6zM11 13l-3 3 3 3M21 13l3 3-3 3M17.5 12l-3 8'
+
+/** How long the core may take to find an example that was copied, in milliseconds. */
+const TIME_TO_FIND = 5000
+
+/** Equipment with a program that comes with the app. */
+export interface Examples {
+  /** The text of the `equipment.json` of each, by the id of the type. */
+  all: () => Promise<Readonly<Record<string, string>>>
+  /** Copies one to the user's own equipment. Gives whether it is there now. */
+  copy: (id: string) => Promise<boolean>
+}
 
 /**
  * The library: what can be placed in the building. `toggle` opens and closes it, and `button` is
- * what does that on the page.
+ * what does that on the page. `examples` are copied to the user's own equipment when they are chosen.
  */
 export function createAddEquipment(
   store: Store,
   view: View,
   button: HTMLButtonElement,
+  examples: Examples,
 ): { element: HTMLElement; toggle: () => void } {
   const close = html(
     'button',
     { type: 'button', class: 'close', 'aria-label': 'Close' },
     icon(CLOSE),
   )
-  const itemFor = ({ id, name, summary, obstacle }: LibraryItem): HTMLButtonElement => {
+  const place = (type: string): void => {
+    show(false)
+    view.placing = { type }
+  }
+  const itemFor = (
+    { id, name, summary, obstacle }: LibraryItem,
+    drawing = DRAWINGS[id] ?? BOX,
+    choose = place,
+  ): HTMLButtonElement => {
     const item = html(
       'button',
       { type: 'button' },
-      svg(
-        'svg',
-        { viewBox: '0 0 32 32', 'aria-hidden': 'true' },
-        svg('path', { d: DRAWINGS[id] ?? BOX }),
-      ),
+      svg('svg', { viewBox: '0 0 32 32', 'aria-hidden': 'true' }, svg('path', { d: drawing })),
       html('span', {}, html('b', {}, name), ' ', html('small', {}, obstacle || summary)),
     )
     item.disabled = obstacle !== ''
     item.addEventListener('click', () => {
-      show(false)
-      view.placing = { type: id }
+      choose(id)
     })
     return item
   }
-  const items = LIBRARY.map(itemFor)
+  const items = LIBRARY.map((it) => itemFor(it))
+
   const own = html('div', { class: 'items', role: 'group', 'aria-labelledby': 'add-own' })
-  const ownTitle = html('h3', { id: 'add-own' }, 'Your own')
-  let shown: Partial<Record<string, string>> | undefined
+  const ownTitle = html('h3', { id: 'add-own' }, 'Your own software')
+  const ownNote = html(
+    'p',
+    {},
+    'Your program runs by itself, in any language. It gets what the sensors measure, and answers what the equipment should do. An example is copied to your own equipment folder, where you can change it.',
+  )
+  const mistakes = createMistakes('Mistakes in your equipment folder')
+  let texts: Readonly<Record<string, string>> = {}
+  let shown: unknown[] = []
   const showOwn = () => {
     const model = store.building?.model
     const types = model?.own_equipment_types
-    // The core sends another one only after a change.
-    if (types === shown && own.hidden === !own.hasChildNodes()) return
-    shown = types
-    const made = model ? ownLibrary(model).map(itemFor) : []
-    own.replaceChildren(...made)
-    own.hidden = ownTitle.hidden = made.length === 0
+    mistakes.update(store.building?.equipment_problems ?? [])
+    // The core sends other types only after a change.
+    const now = [types, texts, model !== undefined]
+    if (now.every((it, index) => it === shown[index])) return
+    shown = now
+    const mine = model ? ownLibrary(model) : []
+    const others = Object.fromEntries(
+      Object.entries(texts).filter(([id]) => types?.[id] === undefined),
+    )
+    own.replaceChildren(
+      ...mine.map((it) => itemFor(it, OWN)),
+      ...ownLibrary({ own_equipment_types: others }).map((it) =>
+        itemFor({ ...it, summary: `Example, ${it.summary}` }, OWN, (id) => void useExample(id)),
+      ),
+    )
+  }
+  /** Copies it, and goes on as soon as the core has found the copy. */
+  async function useExample(id: string): Promise<void> {
+    const buttons = [...own.querySelectorAll('button')]
+    for (const it of buttons) it.disabled = true
+    const isThere = (await examples.copy(id)) && (await untilFound(store, id))
+    for (const it of buttons) it.disabled = false
+    // The user may have closed the library in the meantime.
+    if (isThere && !element.hidden) place(id)
   }
   showOwn()
   store.subscribe(showOwn)
+  void examples.all().then((found) => {
+    texts = found
+    showOwn()
+  })
   const element = html(
     'section',
     { id: 'add', 'aria-label': 'Add equipment' },
@@ -79,6 +126,8 @@ export function createAddEquipment(
     html('div', { class: 'items' }, ...items),
     ownTitle,
     own,
+    mistakes.element,
+    ownNote,
   )
 
   function show(isOpen: boolean): void {
@@ -120,4 +169,23 @@ export function createAddEquipment(
       if (isOpen) items.find((it) => !it.disabled)?.focus()
     },
   }
+}
+
+/** Waits until the building knows this type of the user's own. Gives whether it does. */
+function untilFound(store: Store, type: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (store.building?.model.own_equipment_types?.[type] !== undefined) end(true)
+    }
+    const stop = store.subscribe(check)
+    const timer = setTimeout(() => {
+      end(false)
+    }, TIME_TO_FIND)
+    function end(isFound: boolean): void {
+      clearTimeout(timer)
+      stop()
+      resolve(isFound)
+    }
+    check()
+  })
 }
