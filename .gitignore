@@ -9,3 +9,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Written beside the JSON files that the BMS reads
+/buildings/*/bms/devices/*.csv

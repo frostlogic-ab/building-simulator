@@ -10,6 +10,14 @@ publish.workspace = true
 # protocols; tests/independence.rs checks this.
 [dependencies]
 clap.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+tokio.workspace = true
+tokio-modbus.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
 toml = "1"

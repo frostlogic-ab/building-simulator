@@ -622,3 +622,29 @@ fn addresses_writes_a_csv_and_a_json_file_for_each_device() {
         assert_eq!(json, all[i]);
     }
 }
+
+/// The BMS reads a copy of the address lists. It cannot be made from here in a
+/// test of the BMS, which may not know the core.
+#[test]
+fn the_bms_project_has_the_address_list_of_every_device() {
+    let lists: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
+        .expect("the output should be JSON");
+    let lists = lists.as_array().expect("a list");
+    let folder = one_room().join("bms/devices");
+    for list in lists {
+        let file = folder.join(format!("{}.json", list["device"].as_str().expect("an id")));
+        let copy = fs::read_to_string(&file).unwrap_or_default();
+        let copy: Json = serde_json::from_str(&copy).unwrap_or_default();
+        assert_eq!(
+            &copy,
+            list,
+            "{} is old. Write it again with: cargo run -p bsim-core -- \
+             addresses buildings/one-room --out buildings/one-room/bms/devices",
+            file.display()
+        );
+    }
+    let files = fs::read_dir(folder).expect("a folder");
+    let files = files.map(|it| it.expect("a file").path());
+    let files = files.filter(|it| it.extension().is_some_and(|it| it == "json"));
+    assert_eq!(files.count(), lists.len(), "a device is gone");
+}
