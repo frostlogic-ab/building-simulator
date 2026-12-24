@@ -1,4 +1,4 @@
-import { Group, type Mesh } from 'three/webgpu'
+import { Group, type Mesh, type Object3D } from 'three/webgpu'
 import type { Equipment, Model } from '../../shared/api'
 import type { Materials } from '../scene/materials'
 import { createAhu } from './ahu'
@@ -51,6 +51,24 @@ export class Installation {
 
   get(id: string): EquipmentModel | undefined {
     return this.models.get(id)
+  }
+
+  /** Everything that can be seen, in the order of the building file. */
+  get all(): EquipmentModel[] {
+    return [...this.models.values()]
+  }
+
+  /** The equipment with this id, its ducts and pipes, and the equipment at their other ends. */
+  connectedTo(id: string): Object3D[] {
+    const joined = (this.built?.connections ?? []).filter(
+      ({ from, to }) => from.id === id || to.id === id,
+    )
+    const equipment = new Set([id, ...joined.flatMap(({ from, to }) => [from.id, to.id])])
+    const drawn = this.object.getObjectByName('connections')?.children ?? []
+    return [
+      ...[...equipment].flatMap((it) => this.models.get(it)?.object ?? []),
+      ...drawn.filter(({ name }) => joined.some((connection) => connection.id === name)),
+    ]
   }
 
   /** Moves everything on by so many seconds. With 0, nothing turns. */

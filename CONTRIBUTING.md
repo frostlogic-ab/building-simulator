@@ -280,7 +280,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 `createFrame` in `src/renderer/ui/frame.ts` makes the bars and panels. The 3D view belongs in the `stage` that it gives back, which fills the window behind them. The padding of that element is the room that the bars take, and the camera keeps the building out of it.
 
 - **What a panel says is worked out apart from the page,** as in `time.ts` and `systems.ts`. Unit tests can then check it without a browser. Only files that use `dom.ts` touch the page.
-- **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
+- **`View` has what the user looks at:** the chosen system and screen, and the selected room or equipment. The 3D view and the panels both follow it.
 - **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
 - **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
 - **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
@@ -289,8 +289,18 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 
 - **Build it with `Parts`** from `src/renderer/scene/geometry.ts`. It merges the shapes that share a material, which keeps the view fast. The materials are in `materials.ts`.
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
-- **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
+- **Fade a group with `stage.fades.fade(group, 'glass')`,** or everything but some of it with `fadeAllBut`. Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
+
+### Selecting and labels
+
+A click in the picture, on a tag or in the list on the right only sets `selected` in `View`. `stage-view.ts` follows it: it moves the camera, opens the equipment and fades the rest.
+
+- **`scene/pick.ts` decides what is under the pointer** from boxes, not from the shapes. Around open equipment only other equipment can be hit, so a click beside it goes back to the whole building.
+- **`ui/labels.ts` writes in the picture.** `placeTags` and `placeSensors` work out the places as plain numbers, and never put one label on top of another. A tag without room is not shown.
+- **Sensors show what is measured,** as everything on the network does. The tag of a room shows its true temperature, because the picture shows the true state.
+- **The sensors come from `equipment.json`.** `equipment/sensors.ts` finds where each one is from what it measures, so a new type of equipment needs no code for its labels.
+- **What a mouse can choose must be in the list too,** for those who use the keyboard. The tags cannot be reached with Tab.
 
 ### How the building is drawn
 
