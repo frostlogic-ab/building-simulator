@@ -1,13 +1,14 @@
 # Examples: a smart heater in Python and in C
 
-An electric heater of 2 kW, run by a program of its own. The program measures the room and holds it at 21 °C. The two do exactly the same, so choose the language that you like.
+An electric heater of 2 kW, run by a program of its own. The program measures the room and holds it at 21 °C. The first two do exactly the same, so choose the language that you like. The third is the one in Python once more, and [answers on the network itself](#answer-on-the-network-yourself).
 
 | Language | Equipment folder | You need |
 |---|---|---|
 | Python | [`python/smart_heater/smart-heater-python`](python/smart_heater/smart-heater-python) | Python 3.9 or newer |
 | C | [`c/smart_heater/smart-heater-c`](c/smart_heater/smart-heater-c) | A C99 compiler. **Windows:** Visual Studio 2022 or its Build Tools, with "Desktop development with C++". **macOS:** the Xcode command line tools |
+| Python, with its own Modbus server | [`python/smart_heater_modbus/smart-heater-modbus`](python/smart_heater_modbus/smart-heater-modbus) | Python 3.9 or newer |
 
-No other packages are needed. Each folder has three files:
+No other packages are needed, also not for Modbus. The first two folders have three files each:
 
 | File | What it is |
 |---|---|
@@ -125,6 +126,20 @@ lldb ./smart_heater
 
 `breakpoint delete 1` removes the breakpoint.
 
+## Answer on the network yourself
+
+In the first two examples, the simulator answers for the heater on the network. A real product has a server of its own, and so has the third one. Copy the folder `smart-heater-modbus` in the same way, and place **Smart heater (Modbus)**. Its **Network** tab says that its own program answers.
+
+| File | What is different |
+|---|---|
+| `equipment.json` | `network` says where the program listens, and has its list of registers. `points` is empty |
+| `smart_heater.py` | It starts the server, takes the setpoint from a register, and puts what it measures in others |
+| `modbus_server.py` | A small Modbus TCP server on `127.0.0.1`, written for this example. It needs only what comes with Python, so there is no package and no other licence. You can use it in your own equipment as it is |
+
+The setpoint is holding register 40001, in 0.1 °C. Add the heater to the BMS when the app offers that, and change the setpoint there. The BMS then talks to the program itself, and the simulator does not take part. Stop the program, and the BMS says that the heater is silent.
+
+It listens at port 5101. If another program has that port, change it in both `smart_heater.py` and `equipment.json`. [The equipment link](../docs/equipment-link.md#answer-on-the-network-yourself) says more.
+
 ## If something is wrong
 
 | You see | Do this |
@@ -132,6 +147,7 @@ lldb ./smart_heater
 | **Add equipment** says that your equipment folder has mistakes | It names the file and the field. Correct it there, and the message goes away |
 | **Stopped**, right after the start | Choose the heater under **Your programs**. It says why, and shows what the program printed |
 | Its output says **there is no such program** | **C:** build it first. **Python:** it is not found by the name in `equipment.json`. Write its whole path there, such as `"/opt/homebrew/bin/python3"` |
+| `Cannot listen on 127.0.0.1:5101` | Another program has that port, for example the same heater in another building. Close it, or change the port |
 | `No building waits for this program` | The app must run with the heater in the building, and show the same port |
 | `cl` is not recognized | Use the Developer Command Prompt, not an ordinary one |
 
@@ -139,4 +155,4 @@ lldb ./smart_heater
 
 - [New equipment](../docs/new-equipment.md): change the body, the sensors and the look, or calculate physics of your own.
 - [The equipment link](../docs/equipment-link.md): every message, free running, and what happens when a program crashes.
-- `node examples/test.mjs` tests both examples. Build the core first, with `cargo build -p bsim-core`.
+- `node examples/test.mjs` tests the examples. Build the core first, with `cargo build -p bsim-core`.
