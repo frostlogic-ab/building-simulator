@@ -9,3 +9,12 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Written beside the JSON files that the BMS reads
+/buildings/*/bms/devices/*.csv
+
+# The trends that the BMS stores while it runs, in the project folder
+trends.sqlite
+trends.sqlite-*
+# The BMS renames it to control.json at once
+control.json.new

@@ -346,7 +346,7 @@ fn the_balance_overlooks_rounding_but_not_a_number_that_is_none() {
     assert!(after(f64::NAN).is_err());
 }
 
-/// It has no physics yet, so this only shows that the helper takes a building.
+/// As a building starts, with its unit in Auto.
 #[test]
 fn one_room_keeps_its_energy_balance() {
     let building = load(Path::new(ONE_ROOM), &library()).expect("one-room should be valid");

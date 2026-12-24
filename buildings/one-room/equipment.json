@@ -46,13 +46,33 @@
           "unit": "l",
           "source": "Assumption: to be checked against a manufacturer's coil"
         },
+        "extract-fan-pressure": {
+          "value": 246,
+          "unit": "Pa",
+          "source": "Assumption: what the unit and the ducts take at 150 l/s"
+        },
         "heat-recovery": {
           "value": 80,
           "unit": "%",
           "source": "Hand calculation in the first-slice spec (section 12)"
+        },
+        "heating-valve-kvs": {
+          "value": 0.63,
+          "unit": "m³/h",
+          "source": "Assumption: the common size nearest to 5 kPa at 4 kW and 65/40 °C, as in the reference curves (validation/README.md)"
+        },
+        "supply-fan-pressure": {
+          "value": 286,
+          "unit": "Pa",
+          "source": "Assumption: what the unit and the ducts take at 150 l/s"
         }
       },
       "settings": {
+        "fan-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The fans give 150 l/s at full speed"
+        },
         "supply-air-setpoint": {
           "value": 24,
           "unit": "°C",
@@ -90,6 +110,11 @@
       },
       "rotation_deg": 0,
       "settings": {
+        "pressure": {
+          "value": 10.5,
+          "unit": "kPa",
+          "source": "Assumption: as in the reference curves (validation/README.md)"
+        },
         "supply-temperature": {
           "value": 65,
           "unit": "°C",
@@ -112,6 +137,11 @@
           "value": 16,
           "unit": "mm",
           "source": "Assumption: the same as the heating pipes"
+        },
+        "kvs": {
+          "value": 2,
+          "unit": "m³/h",
+          "source": "Assumption: 0.5 kPa at 4 kW and 65/40 °C, as in the reference curves (validation/README.md)"
         }
       },
       "settings": {

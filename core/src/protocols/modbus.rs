@@ -1,0 +1,424 @@
+//! Modbus TCP: each device has a port of its own, on 127.0.0.1.
+//!
+//! Every point is one register of 16 bits with a sign. Points that can only be
+//! read are input registers and the others are holding registers, both in the
+//! order of the point list. A holding register reads back what is asked for,
+//! which differs from the last write when Hand or a protection is in force.
+//!
+//! A number is multiplied by a power of ten, so that it keeps its decimals. The
+//! address list says by how much. A switch is 0 or 1.
+//!
+//! What a client gets when it asks for something impossible:
+//!
+//! | Exception | When |
+//! |---|---|
+//! | 1, illegal function | Something else than reading and writing registers |
+//! | 2, illegal data address | There is no such register, or, for a write, the point can only be read |
+//! | 3, illegal data value | The value is out of range, or the number of registers is |
+//! | 4, device failure | The simulation has ended, or the device is gone |
+//!
+//! The unit number in a request is not looked at, because there is one device
+//! behind each port.
+
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::ops::{Range, RangeInclusive};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::net::{TcpListener, TcpStream};
+use tokio::runtime::Runtime;
+use tokio::time;
+use tokio_modbus::server::Service;
+use tokio_modbus::server::tcp::Server;
+use tokio_modbus::{ExceptionCode, Request, Response};
+
+use super::{
+    AddressList, CannotServe, Device, DevicePoint, Network, NotWritten, PointAddress, Protocol,
+    Table,
+};
+use crate::model::Id;
+use crate::model::values::{Value, ValueKind};
+use crate::points::{Access, Readings, Refused};
+
+/// The port of the first device. The others follow.
+pub const FIRST_PORT: u16 = 5021;
+
+/// How many registers one request can read, and how many it can write. The
+/// protocol sets these.
+const READABLE: RangeInclusive<usize> = 1..=125;
+const WRITABLE: RangeInclusive<usize> = 1..=123;
+
+/// Serves devices over Modbus TCP.
+#[derive(Clone, Copy, Debug)]
+pub struct Modbus {
+    first_port: u16,
+}
+
+impl Modbus {
+    /// Gives the first device `first_port` and each other device the next one.
+    /// With 0, every device gets any port that is free.
+    pub fn new(first_port: u16) -> Self {
+        Self { first_port }
+    }
+
+    /// The port of each device.
+    fn ports(self) -> impl Iterator<Item = u16> {
+        let step = u16::from(self.first_port != 0);
+        (0..=u16::MAX).map(move |i| self.first_port.saturating_add(i * step))
+    }
+}
+
+impl Default for Modbus {
+    fn default() -> Self {
+        Self::new(FIRST_PORT)
+    }
+}
+
+impl Protocol for Modbus {
+    fn address_lists(&self, devices: &[Device]) -> Vec<AddressList> {
+        let devices = devices.iter().zip(self.ports());
+        devices
+            .map(|(device, port)| Registers::of(device).address_list(device, port))
+            .collect()
+    }
+
+    fn serve(
+        &self,
+        devices: &[Device],
+        network: &Network,
+        runtime: &Runtime,
+    ) -> Result<Vec<AddressList>, CannotServe> {
+        let mut address_lists = Vec::new();
+        let mut servers = Vec::new();
+        for (device, port) in devices.iter().zip(self.ports()) {
+            let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+            let listen = async {
+                let listener = TcpListener::bind(address).await?;
+                let port = listener.local_addr()?.port();
+                Ok((listener, port))
+            };
+            let (listener, port) =
+                runtime
+                    .block_on(listen)
+                    .map_err(|error| CannotServe::CannotListen {
+                        device: device.id.clone(),
+                        address,
+                        error,
+                    })?;
+            let registers = Registers::of(device);
+            address_lists.push(registers.address_list(device, port));
+            servers.push((Server::new(listener), Arc::new(registers)));
+        }
+        for (server, registers) in servers {
+            runtime.spawn(run(server, registers, network.clone()));
+        }
+        Ok(address_lists)
+    }
+}
+
+async fn run(server: Server, registers: Arc<Registers>, network: Network) {
+    let on_connected = |stream: TcpStream, client| {
+        // Small answers must not wait for more to send. Without this it only
+        // gets slower.
+        let _ = stream.set_nodelay(true);
+        let connection = Connection {
+            registers: Arc::clone(&registers),
+            network: network.clone(),
+            client,
+        };
+        async move { Ok(Some((connection, stream))) }
+    };
+    loop {
+        // An error of one client means that it is gone or does not speak Modbus.
+        let on_error = |_: io::Error| {};
+        // It returns when a client could not be let in. Do not spin on that.
+        let _ = server.serve(&on_connected, on_error).await;
+        time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// The registers of one device. The place in a list is the address.
+struct Registers {
+    input: Vec<Register>,
+    holding: Vec<Register>,
+}
+
+struct Register {
+    point: DevicePoint,
+    /// The value is what the register holds, divided by ten to the power of this.
+    decimals: i32,
+}
+
+impl Registers {
+    fn of(device: &Device) -> Self {
+        let registers = device.points.iter().cloned().map(Register::new);
+        let (input, holding) = registers.partition(|it| it.point.access == Access::Read);
+        Self { input, holding }
+    }
+
+    fn address_list(&self, device: &Device, port: u16) -> AddressList {
+        let tables = [(Table::Input, &self.input), (Table::Holding, &self.holding)];
+        let points = tables.into_iter().flat_map(|(table, registers)| {
+            let registers = (0..).zip(registers);
+            registers.map(move |(address, register)| register.point_address(table, address))
+        });
+        AddressList {
+            device: device.id.clone(),
+            name: device.name.clone(),
+            protocol: "modbus-tcp",
+            host: Ipv4Addr::LOCALHOST,
+            port,
+            points: points.collect(),
+        }
+    }
+}
+
+impl Register {
+    fn new(point: DevicePoint) -> Self {
+        let decimals = match point.kind {
+            ValueKind::Number { min, max, .. } => decimals(min, max),
+            ValueKind::Switch => 0,
+        };
+        Self { point, decimals }
+    }
+
+    fn point_address(&self, table: Table, address: u16) -> PointAddress {
+        let (kind, unit, min, max) = PointAddress::describe(&self.point.kind);
+        let point: &Id = &self.point.id.point;
+        let first = match table {
+            Table::Input => 30001,
+            Table::Holding => 40001,
+        };
+        PointAddress {
+            point: point.clone(),
+            access: self.point.access,
+            table,
+            register: first + u32::from(address),
+            address,
+            data_type: "int16",
+            kind,
+            scale: self.shifted(1.0, -self.decimals),
+            unit,
+            min,
+            max,
+        }
+    }
+
+    /// `None` when the device is gone.
+    fn read(&self, readings: &Readings<'_>) -> Option<u16> {
+        let reading = readings.get(&self.point.id)?;
+        let value = match self.point.access {
+            // An actuator without a sensor can only tell what it is asked for.
+            Access::Read => reading.measured.or(reading.commanded),
+            Access::ReadWrite => reading.commanded,
+        };
+        Some(self.encode(value?))
+    }
+
+    fn encode(&self, value: Value) -> u16 {
+        match value {
+            Value::Switch(on) => u16::from(on),
+            // The scale is chosen so that every value in the range fits.
+            Value::Number(number) => {
+                let register = self.shifted(number, self.decimals).round() as i16;
+                register.cast_unsigned()
+            }
+        }
+    }
+
+    /// `None` when the point cannot have this value.
+    fn decode(&self, register: u16) -> Option<Value> {
+        let value = match (&self.point.kind, register) {
+            (ValueKind::Switch, 0) => Value::Switch(false),
+            (ValueKind::Switch, 1) => Value::Switch(true),
+            (ValueKind::Switch, _) => return None,
+            (ValueKind::Number { .. }, _) => {
+                let number = f64::from(register.cast_signed());
+                Value::Number(self.shifted(number, -self.decimals))
+            }
+        };
+        let problem = self.point.kind.problem_with(value);
+        problem.is_none().then_some(value)
+    }
+
+    /// `number` with its decimal point moved. It divides by whole numbers rather
+    /// than multiply by fractions, so that 213 becomes 21.3 and not
+    /// 21.300000000000001.
+    fn shifted(&self, number: f64, places: i32) -> f64 {
+        let factor = 10_f64.powi(places.abs());
+        if places < 0 {
+            number / factor
+        } else {
+            number * factor
+        }
+    }
+}
+
+/// How many decimals of a number from `min` to `max` go in a register.
+///
+/// One, as is usual in buildings. A narrow range gets more, to have at least a
+/// hundred steps. A wide one gets fewer, below 0 for tens and hundreds, to fit.
+fn decimals(min: f64, max: f64) -> i32 {
+    let fits = |decimals: i32| {
+        let largest = min.abs().max(max.abs());
+        largest * 10_f64.powi(decimals) <= f64::from(i16::MAX)
+    };
+    let is_fine = |decimals: i32| (max - min) * 10_f64.powi(decimals) >= 100.0;
+    let enough = (1..4).find(|&it| is_fine(it)).unwrap_or(4);
+    (-300..=enough).rev().find(|&it| fits(it)).unwrap_or(0)
+}
+
+/// One client that is connected to one device.
+struct Connection {
+    registers: Arc<Registers>,
+    network: Network,
+    client: SocketAddr,
+}
+
+impl Service for Connection {
+    type Request = Request<'static>;
+    type Response = Response;
+    type Exception = ExceptionCode;
+    type Future = Pin<Box<dyn Future<Output = Result<Response, ExceptionCode>> + Send>>;
+
+    fn call(&self, request: Self::Request) -> Self::Future {
+        let registers = Arc::clone(&self.registers);
+        let network = self.network.clone();
+        let client = self.client;
+        Box::pin(async move {
+            match request {
+                Request::ReadInputRegisters(first, count) => {
+                    let read = read(&network, registers, Table::Input, first, count);
+                    read.await.map(Response::ReadInputRegisters)
+                }
+                Request::ReadHoldingRegisters(first, count) => {
+                    let read = read(&network, registers, Table::Holding, first, count);
+                    read.await.map(Response::ReadHoldingRegisters)
+                }
+                Request::WriteSingleRegister(address, register) => {
+                    write(&network, &registers, client, address, &[register]).await?;
+                    Ok(Response::WriteSingleRegister(address, register))
+                }
+                Request::WriteMultipleRegisters(first, written) => {
+                    write(&network, &registers, client, first, &written).await?;
+                    // It is at most 123, or the write would have been refused.
+                    let count = written.len() as u16;
+                    Ok(Response::WriteMultipleRegisters(first, count))
+                }
+                _ => Err(ExceptionCode::IllegalFunction),
+            }
+        })
+    }
+}
+
+async fn read(
+    network: &Network,
+    registers: Arc<Registers>,
+    table: Table,
+    first: u16,
+    count: u16,
+) -> Result<Vec<u16>, ExceptionCode> {
+    let range = range(first, count.into(), &READABLE)?;
+    let read = move |readings: Readings<'_>| {
+        let table = match table {
+            Table::Input => &registers.input,
+            Table::Holding => &registers.holding,
+        };
+        let registers = table.get(range);
+        let registers = registers.ok_or(ExceptionCode::IllegalDataAddress)?;
+        let read: Option<_> = registers.iter().map(|it| it.read(&readings)).collect();
+        read.ok_or(ExceptionCode::ServerDeviceFailure)
+    };
+    let read = network.read(read).await;
+    read.unwrap_or(Err(ExceptionCode::ServerDeviceFailure))
+}
+
+async fn write(
+    network: &Network,
+    registers: &Registers,
+    client: SocketAddr,
+    first: u16,
+    written: &[u16],
+) -> Result<(), ExceptionCode> {
+    let range = range(first, written.len(), &WRITABLE)?;
+    let registers = registers.holding.get(range);
+    let registers = registers.ok_or(ExceptionCode::IllegalDataAddress)?;
+    let values = registers.iter().zip(written).map(|(register, &written)| {
+        let value = register.decode(written)?;
+        Some((register.point.id.clone(), value))
+    });
+    let values: Option<_> = values.collect();
+    let values = values.ok_or(ExceptionCode::IllegalDataValue)?;
+
+    let written = network.write(client, values).await;
+    written.map_err(|error| match error {
+        NotWritten::Refused(Refused::BadValue(_)) => ExceptionCode::IllegalDataValue,
+        NotWritten::Refused(_) | NotWritten::Ended => ExceptionCode::ServerDeviceFailure,
+    })
+}
+
+/// Which registers a request is about. They may not exist.
+fn range(
+    first: u16,
+    count: usize,
+    allowed: &RangeInclusive<usize>,
+) -> Result<Range<usize>, ExceptionCode> {
+    let first = usize::from(first);
+    let range = allowed.contains(&count).then(|| first..first + count);
+    range.ok_or(ExceptionCode::IllegalDataValue)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::points::PointId;
+
+    fn register(min: f64, max: f64) -> Register {
+        let unit = "l/s".to_owned();
+        Register::new(DevicePoint {
+            id: "ahu-1/air-flow".parse::<PointId>().expect("a point"),
+            kind: ValueKind::Number { unit, min, max },
+            access: Access::ReadWrite,
+        })
+    }
+
+    #[test]
+    fn every_range_fits_in_a_register_with_the_decimals_it_needs() {
+        for (min, max, decimals) in [
+            (-50.0, 100.0, 1),
+            (0.0, 100.0, 1),
+            (0.0, 3276.7, 1),
+            (0.0, 3276.8, 0),
+            (0.0, 10_000.0, 0),
+            (0.0, 100_000.0, -1),
+            (-1e9, 0.0, -5),
+            (0.0, 5.0, 2),
+            (0.0, 1.0, 2),
+            (100.0, 100.5, 2),
+            (0.0, 0.0, 4),
+        ] {
+            let register = register(min, max);
+            assert_eq!(register.decimals, decimals, "{min} to {max}");
+            for end in [min, max] {
+                let encoded = register.encode(Value::Number(end));
+                let wrong = (f64::from(encoded.cast_signed()) * 10_f64.powi(-decimals) - end).abs();
+                assert!(wrong <= 0.5 * 10_f64.powi(-decimals), "{min} to {max}");
+            }
+        }
+    }
+
+    #[test]
+    fn numbers_come_back_as_they_were_written() {
+        let register = register(-50.0, 100.0);
+        for tenths in -500_i16..=1000 {
+            let value = register.decode(tenths.cast_unsigned());
+            assert_eq!(value, Some(Value::Number(f64::from(tenths) / 10.0)));
+            let encoded = value.map(|it| register.encode(it));
+            assert_eq!(encoded, Some(tenths.cast_unsigned()));
+        }
+        assert_eq!(register.decode(1001), None);
+        assert_eq!(register.decode((-501_i16).cast_unsigned()), None);
+    }
+}

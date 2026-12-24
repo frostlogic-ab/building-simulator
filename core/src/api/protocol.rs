@@ -1,0 +1,383 @@
+//! The messages between the core and a client, as JSON. This is the one
+//! definition of them: [`super::typescript`] makes the types of the app from it.
+//!
+//! After the handshake the core sends one [`ServerMessage::Model`], and then a
+//! [`ServerMessage::State`] about 20 times a second. The client sends a
+//! [`ClientMessage`] whenever it wants, and gets one answer to each.
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDateTime;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::clock::{Mode, Speed};
+use crate::link::{ProgramState, Status, Wrong};
+use crate::model::connection::Connection;
+use crate::model::construction::{Construction, WindowType};
+use crate::model::equipment::Equipment;
+use crate::model::room::Room;
+use crate::model::values::{Value, ValueKind, Values as Settings};
+use crate::model::{Building, Id};
+use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
+
+/// What a client sends: one command.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+pub struct ClientMessage {
+    /// Chosen by the client. The answer has the same one.
+    pub id: u32,
+    pub command: Command,
+}
+
+/// What a client can ask for.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Command {
+    /// Sets how the clock moves.
+    SetMode { mode: ClockMode },
+    /// Writes to a point as anyone on the network can. An actuator in Hand
+    /// remembers the value, and follows it when it is back in Auto.
+    Write { point: PointId, value: Value },
+    /// Puts an actuator in Hand. It stays at the value until it is back in Auto.
+    SetHand { point: PointId, value: Value },
+    /// Puts an actuator back in Auto.
+    SetAuto { point: PointId },
+}
+
+/// How the clock moves.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum ClockMode {
+    /// Time stands still.
+    Paused,
+    /// Takes one step, then pauses.
+    Step,
+    /// Real time.
+    Live,
+    /// Faster than real time.
+    Fast {
+        /// Simulated seconds for each real second, from 1 to 600.
+        speed: f64,
+    },
+    /// As fast as the computer can.
+    Batch,
+}
+
+/// What the core sends.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum ServerMessage {
+    /// The whole model. It is the first message, and is sent once.
+    Model(Box<Model>),
+    /// What happens now, and what changed since the last such message.
+    State(Box<State>),
+    /// The command with this id was accepted.
+    Accepted { id: u32 },
+    /// The command with this id was refused, and changed nothing.
+    Refused { id: u32, reason: String },
+}
+
+/// The building, and the points of its devices.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Model {
+    pub name: String,
+    pub description: Option<String>,
+    /// The simulated date and time at which the run started.
+    pub start: NaiveDateTime,
+    /// Settings for the whole building, such as the outdoor temperature.
+    pub settings: Settings,
+    pub constructions: Vec<Construction>,
+    pub window_types: Vec<WindowType>,
+    pub rooms: Vec<Room>,
+    pub equipment: Vec<Equipment>,
+    pub connections: Vec<Connection>,
+    pub points: Vec<PointInfo>,
+}
+
+/// The parts of the model that changed. Each one replaces the same part of the
+/// model that was sent before. Name, description and start never change in a run.
+#[derive(Clone, Debug, Default, JsonSchema, PartialEq, Serialize)]
+pub struct ModelChanges {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings: Option<Settings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub constructions: Option<Vec<Construction>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_types: Option<Vec<WindowType>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rooms: Option<Vec<Room>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equipment: Option<Vec<Equipment>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connections: Option<Vec<Connection>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub points: Option<Vec<PointInfo>>,
+}
+
+/// What a point is.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct PointInfo {
+    pub id: PointId,
+    pub kind: PointKind,
+    /// Whether it can be written to, as anyone on the network can.
+    pub writable: bool,
+    /// What a number can be. A switch has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<Range>,
+}
+
+/// Where the values of a point come from.
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PointKind {
+    /// Measures something, for example an air temperature.
+    Sensor,
+    /// Follows a command, for example a valve or a fan. Only this can be put in Hand.
+    Actuator,
+    /// Asked for from outside, for example a temperature to hold.
+    Setpoint,
+    /// Reported by the device itself, for example an alarm.
+    Status,
+    /// A part that only a hand in the building can change, for example a hand valve.
+    Physical,
+}
+
+/// The unit of a number, and its limits.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Range {
+    pub unit: String,
+    pub min: f64,
+    pub max: f64,
+}
+
+/// The building between two steps.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct State {
+    /// The simulated date and time, for example `2026-01-12T07:30:00.500`. It is
+    /// local standard time without a time zone: there is no summer time.
+    pub time: NaiveDateTime,
+    /// The simulated seconds since the start.
+    pub seconds: f64,
+    pub mode: ClockMode,
+    /// Simulated seconds for each real second, as measured. `null` right after a
+    /// change of mode, when there is nothing to measure yet.
+    pub true_speed: Option<f64>,
+    /// Who the clock is waiting for.
+    pub held_by: Vec<String>,
+    /// Your own programs that are the controllers of equipment, in the order of the
+    /// ids of the equipment.
+    pub programs: Vec<Program>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelChanges>,
+    /// The points with a value that changed, each with all its values. The first
+    /// state has every point.
+    pub points: BTreeMap<PointId, PointValues>,
+    /// What was added to the activity list, the oldest first. The first state has
+    /// the whole list.
+    pub activity: Vec<ActivityEntry>,
+}
+
+/// A program of your own that is the controller of a piece of equipment.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Program {
+    pub equipment: Id,
+    /// The port on 127.0.0.1 where the simulator waits for it.
+    pub port: u16,
+    pub state: ProgramState,
+    /// The last thing that was wrong with what it said, since it connected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Wrong>,
+}
+
+impl Program {
+    pub fn new(equipment: Id, status: Status) -> Self {
+        let Status {
+            port,
+            state,
+            problem,
+        } = status;
+        Self {
+            equipment,
+            port,
+            state,
+            problem,
+        }
+    }
+}
+
+/// The values of a point. It has only those that make sense for it.
+#[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct PointValues {
+    /// What is asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commanded: Option<Value>,
+    /// What the physics says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub true_value: Option<Value>,
+    /// What the sensor or the device reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub measured: Option<Value>,
+    /// Who decides what is commanded. Only actuators have this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decider: Option<Decider>,
+}
+
+/// One accepted change of a point or of the building.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct ActivityEntry {
+    /// The simulated date and time.
+    pub time: NaiveDateTime,
+    /// `You`, `BMS`, `The device itself`, or a network address.
+    pub who: String,
+    #[serde(flatten)]
+    pub what: What,
+    /// Whether it took back an earlier change. It is left out when it did not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub undo: bool,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for it")]
+fn is_false(it: &bool) -> bool {
+    !it
+}
+
+impl Model {
+    pub fn new(building: &Building, points: Vec<PointInfo>) -> Self {
+        Self {
+            name: building.name().to_owned(),
+            description: building.description().map(str::to_owned),
+            start: building.start(),
+            settings: building.settings().clone(),
+            constructions: building.constructions().to_vec(),
+            window_types: building.window_types().to_vec(),
+            rooms: building.rooms().to_vec(),
+            equipment: building.equipment().to_vec(),
+            connections: building.connections().to_vec(),
+            points,
+        }
+    }
+
+    /// What someone who knows `old` must be told to know this model.
+    pub fn changes_since(&self, old: &Self) -> ModelChanges {
+        fn changed<T: Clone + PartialEq>(new: &T, old: &T) -> Option<T> {
+            (new != old).then(|| new.clone())
+        }
+        ModelChanges {
+            settings: changed(&self.settings, &old.settings),
+            constructions: changed(&self.constructions, &old.constructions),
+            window_types: changed(&self.window_types, &old.window_types),
+            rooms: changed(&self.rooms, &old.rooms),
+            equipment: changed(&self.equipment, &old.equipment),
+            connections: changed(&self.connections, &old.connections),
+            points: changed(&self.points, &old.points),
+        }
+    }
+}
+
+impl PointInfo {
+    pub fn new(id: PointId, spec: &PointSpec) -> Self {
+        Self {
+            id,
+            kind: match spec.kind {
+                Kind::Sensor(_) => PointKind::Sensor,
+                Kind::Actuator(_) => PointKind::Actuator,
+                Kind::Setpoint => PointKind::Setpoint,
+                Kind::Status => PointKind::Status,
+                Kind::Physical => PointKind::Physical,
+            },
+            writable: spec.access() == Some(Access::ReadWrite),
+            range: match &spec.value.kind {
+                ValueKind::Number { unit, min, max } => Some(Range {
+                    unit: unit.clone(),
+                    min: *min,
+                    max: *max,
+                }),
+                ValueKind::Switch => None,
+            },
+        }
+    }
+}
+
+impl From<Values> for PointValues {
+    fn from(values: Values) -> Self {
+        let Values {
+            commanded,
+            true_value,
+            measured,
+            decider,
+        } = values;
+        Self {
+            commanded,
+            true_value,
+            measured,
+            decider,
+        }
+    }
+}
+
+impl From<Activity> for ActivityEntry {
+    fn from(activity: Activity) -> Self {
+        Self {
+            time: activity.at.date_time(),
+            who: activity.who.to_string(),
+            what: activity.what,
+            undo: activity.is_undo,
+        }
+    }
+}
+
+impl From<Mode> for ClockMode {
+    fn from(mode: Mode) -> Self {
+        match mode {
+            Mode::Paused => Self::Paused,
+            Mode::Step => Self::Step,
+            Mode::Live => Self::Live,
+            Mode::Fast(speed) => Self::Fast { speed: speed.get() },
+            Mode::Batch => Self::Batch,
+        }
+    }
+}
+
+impl TryFrom<ClockMode> for Mode {
+    type Error = String;
+
+    fn try_from(mode: ClockMode) -> Result<Self, Self::Error> {
+        Ok(match mode {
+            ClockMode::Paused => Self::Paused,
+            ClockMode::Step => Self::Step,
+            ClockMode::Live => Self::Live,
+            ClockMode::Fast { speed } => Self::Fast(
+                Speed::new(speed)
+                    .ok_or_else(|| format!("the speed must be from 1 to 600, not {speed}"))?,
+            ),
+            ClockMode::Batch => Self::Batch,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::equipment::library;
+    use crate::model::file;
+
+    #[test]
+    fn only_the_parts_of_the_model_that_changed_are_sent() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/one-room");
+        let building = file::load(&folder, &library()).expect("one-room should be valid");
+        let old = Model::new(&building, Vec::new());
+        assert_eq!(old.changes_since(&old), ModelChanges::default());
+
+        let mut new = old.clone();
+        new.equipment[0].name = "Another name".to_owned();
+        new.connections.pop();
+        let expected = ModelChanges {
+            equipment: Some(new.equipment.clone()),
+            connections: Some(new.connections.clone()),
+            ..ModelChanges::default()
+        };
+        assert_eq!(new.changes_since(&old), expected);
+    }
+}

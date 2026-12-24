@@ -92,7 +92,7 @@ pub struct Sides {
 
 impl Sides {
     /// Each side with its field name and its length and height in a room of `size`.
-    pub(super) fn with_measures(&self, size: Size) -> [(&'static str, &Side, f64, f64); 6] {
+    pub(crate) fn with_measures(&self, size: Size) -> [(&'static str, &Side, f64, f64); 6] {
         let Size {
             width_m,
             depth_m,

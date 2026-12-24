@@ -1,0 +1,766 @@
+//! The rules that involve more than one value of an equipment type. A type that
+//! passes can be built in any building that gives it values within their ranges,
+//! except when its sizes together ask for the impossible.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use garde::Validate;
+
+use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
+use super::description::{
+    Actuator, Controller, EquipmentType, Function, Given, Measures, Motor, MovedBy, Part, Point,
+    SafePosition,
+};
+use super::parts::PartType;
+use crate::clock::STEP;
+use crate::model::connection::Medium;
+use crate::model::values::{Value, ValueKind, ValueSpec};
+use crate::model::{Id, Problem, check_quantity};
+
+pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
+    let mut check = Check {
+        file,
+        it: equipment,
+        problems: Vec::new(),
+    };
+    check.ids();
+    check.ranges();
+    check.defaults();
+    check.parts();
+    check.places();
+    check.sensors();
+    check.actuators();
+    check.points();
+    check.controller();
+    check.look();
+    check.problems
+}
+
+/// About something that a room has to be there for.
+const NEEDS_ROOM: &str = "only works in a room, so \"needs_room\" must be true";
+
+struct Check<'a> {
+    file: &'a str,
+    it: &'a EquipmentType,
+    problems: Vec<Problem>,
+}
+
+impl<'a> Check<'a> {
+    fn report(&mut self, field: impl Into<String>, message: impl Into<String>) {
+        let problem = Problem::new(self.file, field, message);
+        self.problems.push(problem);
+    }
+
+    fn ids(&mut self) {
+        let it = self.it;
+        self.unique("sizes", "id", it.sizes.iter().map(|it| &it.id));
+        self.unique("settings", "id", it.settings.iter().map(|it| &it.id));
+        self.unique("connections", "id", it.connections.iter().map(|it| &it.id));
+        self.unique("body", "id", it.body.iter().map(|it| &it.id));
+        let functions = it.controller.iter().flat_map(|it| &it.functions);
+        self.unique("controller.functions", "id", functions.map(|it| &it.id));
+
+        // Every sensor, actuator, setpoint and status becomes a point.
+        self.unique("sensors", "id", it.sensors.iter().map(|it| &it.id));
+        let mut seen: BTreeSet<_> = it.sensors.iter().map(|it| &it.id).collect();
+        for (index, actuator) in it.actuators.iter().enumerate() {
+            if !seen.insert(&actuator.id) {
+                self.report(format!("actuators[{index}].id"), used(&actuator.id));
+            }
+        }
+        let mut offered = BTreeSet::new();
+        for (index, point) in it.points.iter().enumerate() {
+            let id = point.id();
+            let is_new = matches!(point, Point::Setpoint { .. } | Point::Status { .. });
+            if !offered.insert(id) || (is_new && !seen.insert(id)) {
+                self.report(point_field(index, point, "id"), used(id));
+            }
+        }
+    }
+
+    fn unique(&mut self, list: &str, field: &str, ids: impl Iterator<Item = &'a Id>) {
+        let mut seen = BTreeSet::new();
+        for (index, id) in ids.enumerate() {
+            if !seen.insert(id) {
+                self.report(format!("{list}[{index}].{field}"), used(id));
+            }
+        }
+    }
+
+    /// A range must have room between its ends.
+    fn ranges(&mut self) {
+        let it = self.it;
+        for (list, specs) in [("sizes", &it.sizes), ("settings", &it.settings)] {
+            for (index, spec) in specs.iter().enumerate() {
+                self.range(format!("{list}[{index}].kind.number"), &spec.kind);
+            }
+        }
+        for (index, sensor) in it.sensors.iter().enumerate() {
+            self.range(format!("sensors[{index}].range"), &sensor.range.kind());
+        }
+        for (index, point) in it.points.iter().enumerate() {
+            if let Point::Setpoint { kind, .. } | Point::Status { kind, .. } = point {
+                self.range(point_field(index, point, "kind.number"), kind);
+            }
+        }
+    }
+
+    fn range(&mut self, field: String, kind: &ValueKind) {
+        if let ValueKind::Number { min, max, .. } = kind
+            && min >= max
+        {
+            self.report(
+                format!("{field}.max"),
+                format!("must be more than the smallest value, {min}"),
+            );
+        }
+    }
+
+    fn defaults(&mut self) {
+        let it = self.it;
+        for (list, values, specs) in [
+            ("sizes", &it.defaults.sizes, &it.sizes),
+            ("settings", &it.defaults.settings, &it.settings),
+        ] {
+            let field = format!("defaults.{list}");
+            let known: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
+            self.keys(&field, values.keys(), &[], &known);
+            for spec in specs {
+                if let Some(quantity) = values.get(&spec.id)
+                    && let Some((part, text)) = check_quantity(quantity, &spec.kind)
+                {
+                    self.report(format!("{field}.{}{part}", spec.id), text);
+                }
+            }
+        }
+    }
+
+    /// Each part must have exactly the paths and sizes of its type.
+    fn parts(&mut self) {
+        for (index, part) in self.it.body.iter().enumerate() {
+            if part.part_type.needs_room() && !self.it.needs_room {
+                self.report(format!("body[{index}].type"), NEEDS_ROOM);
+            }
+            let paths = part.part_type.paths().iter().map(|(name, _)| *name);
+            let field = format!("body[{index}].paths");
+            self.keys(&field, part.paths.keys(), &paths.collect::<Vec<_>>(), &[]);
+
+            let specs = part.part_type.sizes();
+            let names: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
+            let field = format!("body[{index}].sizes");
+            self.keys(&field, part.sizes.keys(), &names, &[]);
+            for spec in &specs {
+                if let Some(given) = part.sizes.get(&spec.id) {
+                    self.given(&format!("{field}.{}", spec.id), given, &spec.kind);
+                }
+            }
+        }
+    }
+
+    fn keys<'b>(
+        &mut self,
+        field: &str,
+        ids: impl Iterator<Item = &'b Id>,
+        required: &[&str],
+        optional: &[&str],
+    ) {
+        let ids: BTreeSet<_> = ids.map(Id::as_str).collect();
+        let known = [required, optional].concat();
+        for id in ids.iter().filter(|id| !known.contains(id)) {
+            let known = known.join(", ");
+            self.report(
+                format!("{field}.{id}"),
+                format!("not known here. Known: {known}"),
+            );
+        }
+        for id in required.iter().filter(|id| !ids.contains(*id)) {
+            self.report(format!("{field}.{id}"), "missing");
+        }
+    }
+
+    /// Whatever a building gives must fit where the value is used.
+    fn given(&mut self, field: &str, given: &Given, expected: &ValueKind) {
+        let (what, id, specs) = match given {
+            Given::Fixed(quantity) => {
+                if let Some((part, text)) = check_quantity(quantity, expected) {
+                    self.report(format!("{field}{part}"), text);
+                }
+                return;
+            }
+            Given::Size(id) => ("size", id, &self.it.sizes),
+            Given::Setting(id) => ("setting", id, &self.it.settings),
+        };
+        let message = match find(specs, id) {
+            None => Some(format!("there is no {what} with the id \"{id}\"")),
+            Some(spec) => misfit(&spec.kind, expected).map(|text| format!("\"{id}\" {text}")),
+        };
+        if let Some(message) = message {
+            self.report(format!("{field}.{what}"), message);
+        }
+    }
+
+    /// Air and water must be able to come to each place and go on from it.
+    fn places(&mut self) {
+        let it = self.it;
+        let ends = ends(it);
+        let mut meeting: BTreeMap<&Id, usize> = BTreeMap::new();
+        for end in &ends {
+            *meeting.entry(end.place).or_default() += 1;
+        }
+        for (index, part) in it.body.iter().enumerate() {
+            for (name, _) in part.paths.iter().filter(|(_, it)| it.from == it.to) {
+                self.report(
+                    format!("body[{index}].paths.{name}.to"),
+                    "the path ends where it starts",
+                );
+            }
+        }
+        for end in &ends {
+            let connection = it.connections.iter().find(|it| it.id == *end.place);
+            let place = end.place;
+            let other = match connection {
+                Some(connection) => Some(connection.medium),
+                None => {
+                    if meeting[place] == 1 {
+                        let message = format!(
+                            "\"{place}\" is not a connection of the equipment, and no other part meets there"
+                        );
+                        self.report(end.field(), message);
+                    }
+                    let mut before = ends.iter().take_while(|it| it.field() != end.field());
+                    before.find(|it| it.place == place).map(|it| it.medium)
+                }
+            };
+            if let Some(other) = other.filter(|it| *it != end.medium) {
+                let message = format!(
+                    "the path is for {}, but \"{place}\" is for {other}",
+                    end.medium
+                );
+                self.report(end.field(), message);
+            }
+        }
+        for (index, connection) in it.connections.iter().enumerate() {
+            let flows = matches!(connection.medium, Medium::Air | Medium::Water);
+            if flows && !meeting.contains_key(&connection.id) {
+                let message = format!("no part of the body meets the {} here", connection.medium);
+                self.report(format!("connections[{index}].id"), message);
+            }
+        }
+    }
+
+    fn sensors(&mut self) {
+        let it = self.it;
+        let places: BTreeSet<_> = ends(it).into_iter().map(|it| it.place).collect();
+        for (index, sensor) in it.sensors.iter().enumerate() {
+            let field = format!("sensors[{index}]");
+            let unit = sensor.measures.unit();
+            if sensor.range.unit != unit {
+                self.report(
+                    format!("{field}.range.unit"),
+                    format!("the unit must be \"{unit}\""),
+                );
+            }
+            match &sensor.measures {
+                Measures::Temperature { place } if !places.contains(place) => self.report(
+                    format!("{field}.measures.temperature.place"),
+                    format!("no air or water passes a place with the id \"{place}\""),
+                ),
+                Measures::Temperature { .. } => {}
+                Measures::AirFlow { part, path } => {
+                    self.air_path(&format!("{field}.measures.air-flow"), part, path);
+                }
+                Measures::PressureDrop { part, path } => {
+                    self.air_path(&format!("{field}.measures.pressure-drop"), part, path);
+                }
+                Measures::RoomTemperature if !it.needs_room => {
+                    self.report(format!("{field}.measures"), NEEDS_ROOM);
+                }
+                Measures::RoomTemperature => {}
+                Measures::Power { part } => {
+                    let message = match self.part(part).map(|it| it.part_type) {
+                        None => no_part(part),
+                        Some(PartType::ElectricHeater) => continue,
+                        Some(_) => format!("\"{part}\" is not an electric heater"),
+                    };
+                    self.report(format!("{field}.measures.power.part"), message);
+                }
+            }
+        }
+    }
+
+    fn air_path(&mut self, field: &str, part: &Id, path: &Id) {
+        let Some(found) = self.part(part) else {
+            self.report(format!("{field}.part"), no_part(part));
+            return;
+        };
+        let mut paths = found.part_type.paths().iter();
+        if !paths.any(|(name, medium)| *name == path.as_str() && *medium == Medium::Air) {
+            self.report(
+                format!("{field}.path"),
+                format!("\"{part}\" has no path \"{path}\" for air"),
+            );
+        }
+    }
+
+    /// Everything that can move must be moved, and by one actuator.
+    fn actuators(&mut self) {
+        let it = self.it;
+        let mut moved = BTreeSet::new();
+        for (index, Actuator { moves, by, .. }) in it.actuators.iter().enumerate() {
+            for (place, id) in moves.iter().enumerate() {
+                let message = match self.part(id) {
+                    None => Some(no_part(id)),
+                    Some(part) if !part.part_type.is_moved() => {
+                        Some(format!("\"{id}\" has nothing that moves"))
+                    }
+                    Some(_) if !moved.insert(id) => {
+                        Some(format!("\"{id}\" is already moved by an actuator"))
+                    }
+                    Some(_) => None,
+                };
+                if let Some(message) = message {
+                    self.report(format!("actuators[{index}].moves[{place}]"), message);
+                }
+            }
+            if let MovedBy::Motor(motor) = by {
+                self.motor(&format!("actuators[{index}].by.motor"), motor);
+            }
+            if let MovedBy::Hand { setting } = by {
+                let field = format!("actuators[{index}].by.hand.setting");
+                let fits = match find(&it.settings, setting).map(|it| &it.kind) {
+                    None => Err(format!("there is no setting with the id \"{setting}\"")),
+                    Some(ValueKind::Switch) => Ok(()),
+                    Some(kind) => misfit(kind, &percent()).map_or(Ok(()), |text| {
+                        Err(format!("\"{setting}\" {text}, unless it is a switch"))
+                    }),
+                };
+                if let Err(message) = fits {
+                    self.report(field, message);
+                }
+            }
+        }
+        for (index, part) in it.body.iter().enumerate() {
+            if part.part_type.is_moved() && !moved.contains(&part.id) {
+                let message = format!("no actuator moves \"{}\"", part.id);
+                self.report(format!("body[{index}].id"), message);
+            }
+        }
+    }
+
+    fn motor(&mut self, field: &str, motor: &Motor) {
+        if let Err(report) = motor.validate() {
+            for (path, error) in report.iter() {
+                self.report(format!("{field}.{path}"), error.message());
+            }
+        }
+        if let SafePosition::At(position) = motor.safe_position
+            && let Some(message) = percent().problem_with(Value::Number(position))
+        {
+            self.report(format!("{field}.safe_position.at"), message);
+        }
+    }
+
+    fn points(&mut self) {
+        let it = self.it;
+        for (index, point) in it.points.iter().enumerate() {
+            let message = match point {
+                Point::Sensor { id } => (!it.sensors.iter().any(|it| it.id == *id))
+                    .then(|| format!("there is no sensor with the id \"{id}\"")),
+                Point::Actuator { id, .. } => match it.actuators.iter().find(|it| it.id == *id) {
+                    None => Some(format!("there is no actuator with the id \"{id}\"")),
+                    Some(actuator) if matches!(actuator.by, MovedBy::Hand { .. }) => Some(format!(
+                        "\"{id}\" is moved by hand, which the network cannot see"
+                    )),
+                    Some(_) => None,
+                },
+                Point::Setpoint { kind, start, .. } => {
+                    self.given(&point_field(index, point, "start"), start, kind);
+                    None
+                }
+                Point::Status { .. } => None,
+            };
+            if let Some(message) = message {
+                self.report(point_field(index, point, "id"), message);
+            }
+        }
+    }
+
+    /// A controller sees no true value and no hand valve, and cannot move what a
+    /// sensor shows.
+    fn controller(&mut self) {
+        let it = self.it;
+        let Some(controller) = &it.controller else {
+            return;
+        };
+        self.program(controller);
+        if (controller.interval_s / STEP.as_secs_f64()).fract() != 0.0 {
+            self.report(
+                "controller.interval_s",
+                "must be a whole number of steps of 0.5 s",
+            );
+        }
+        let motors = it.actuators.iter();
+        let motors = motors.filter(|it| matches!(it.by, MovedBy::Motor(_)));
+        let mut writable: BTreeSet<_> = motors.map(|it| &it.id).collect();
+        let own = it.points.iter();
+        let own = own.filter(|it| matches!(it, Point::Setpoint { .. } | Point::Status { .. }));
+        writable.extend(own.map(Point::id));
+        let mut readable = writable.clone();
+        readable.extend(it.sensors.iter().map(|it| &it.id));
+
+        for (index, function) in controller.functions.iter().enumerate() {
+            for (field, ids, known, what) in [
+                (
+                    "reads",
+                    &function.reads,
+                    &readable,
+                    "sensor, motor, setpoint or status",
+                ),
+                (
+                    "writes",
+                    &function.writes,
+                    &writable,
+                    "motor, setpoint or status",
+                ),
+            ] {
+                for (role, id) in ids.iter().filter(|(_, id)| !known.contains(id)) {
+                    self.report(
+                        format!("controller.functions[{index}].{field}.{role}"),
+                        format!("there is no {what} with the id \"{id}\""),
+                    );
+                }
+            }
+        }
+
+        let mut written = BTreeSet::new();
+        for (index, function) in controller.functions.iter().enumerate() {
+            let field = format!("controller.functions[{index}]");
+            self.reads(&format!("{field}.reads"), function);
+            self.writes(&format!("{field}.writes"), function, &mut written);
+            self.tuning(&format!("{field}.values"), function);
+        }
+    }
+
+    /// A program takes the place of all functions, and is told only what is
+    /// measured.
+    fn program(&mut self, controller: &Controller) {
+        let Some(program) = &controller.program else {
+            if controller.functions.is_empty() {
+                self.report("controller", "must have \"functions\" or a \"program\"");
+            }
+            return;
+        };
+        if !controller.functions.is_empty() {
+            self.report(
+                "controller.functions",
+                "must be left out, because the program takes their place",
+            );
+        }
+        if let Some(command) = &program.command
+            && command.first().is_none_or(String::is_empty)
+        {
+            self.report("controller.program.command", "must name a program");
+        }
+        for (index, point) in self.it.points.iter().enumerate() {
+            let what = match point {
+                Point::Setpoint { .. } => "hear of a setpoint",
+                Point::Status { .. } => "report a status",
+                Point::Sensor { .. } | Point::Actuator { .. } => continue,
+            };
+            self.report(
+                point_field(index, point, "id"),
+                format!("a program cannot {what} over the equipment link"),
+            );
+        }
+    }
+
+    fn roles<T>(&mut self, field: &str, ids: impl Iterator<Item = &'a Id>, roles: &[Role<T>]) {
+        let names = |is_required| {
+            let roles = roles.iter().filter(move |it| it.is_required == is_required);
+            roles.map(|it| it.name).collect::<Vec<_>>()
+        };
+        self.keys(field, ids, &names(true), &names(false));
+    }
+
+    fn reads(&mut self, field: &str, function: &'a Function) {
+        let roles = function.function_type.reads();
+        self.roles(field, function.reads.keys(), &roles);
+        for role in roles {
+            let Some(id) = function.reads.get(role.name) else {
+                continue;
+            };
+            let Some(kind) = self.kind_of(id) else {
+                continue;
+            };
+            let message = match (role.needs, &kind) {
+                _ if self.cannot_tell(id) => {
+                    Some("has no position sensor, so nothing knows where it is".to_owned())
+                }
+                (Reads::Switch, _) => misfit(&kind, &ValueKind::Switch),
+                (Reads::Number(expected), ValueKind::Number { unit, .. }) => (unit != expected)
+                    .then(|| format!("is in {unit}, but this must be in {expected}")),
+                (Reads::Number(_) | Reads::AnyNumber, ValueKind::Switch) => {
+                    Some("is a switch, but this must be a number".to_owned())
+                }
+                (Reads::AnyNumber, ValueKind::Number { .. }) => None,
+            };
+            // A motor can follow no more than its own range.
+            let message = message.or_else(|| {
+                let is_followed = function.function_type == FunctionType::Follow;
+                (is_followed && role.name == "setpoint")
+                    .then(|| misfit(&kind, &percent()))
+                    .flatten()
+            });
+            if let Some(message) = message {
+                self.report(
+                    format!("{field}.{}", role.name),
+                    format!("\"{id}\" {message}"),
+                );
+            }
+        }
+    }
+
+    /// Two functions may not write the same thing, or one would undo the other. A
+    /// protection may take over what another function commands.
+    fn writes(
+        &mut self,
+        field: &str,
+        function: &'a Function,
+        written: &mut BTreeSet<(Writes, &'a Id)>,
+    ) {
+        let roles = function.function_type.writes();
+        self.roles(field, function.writes.keys(), &roles);
+        for role in roles {
+            let Some(id) = function.writes.get(role.name) else {
+                continue;
+            };
+            let points = &self.it.points;
+            let is_switch = |id: &Id| matches!(self.kind_of(id), Some(ValueKind::Switch));
+            let (fits, what) = match role.needs {
+                Writes::Command | Writes::Protection => (self.is_motor(id), "a motor"),
+                Writes::Report => (
+                    is_switch(id)
+                        && points
+                            .iter()
+                            .any(|it| matches!(it, Point::Status { id: it, .. } if it == id)),
+                    "a status that is a switch",
+                ),
+                Writes::TakeBack => (
+                    is_switch(id)
+                        && points
+                            .iter()
+                            .any(|it| matches!(it, Point::Setpoint { id: it, .. } if it == id)),
+                    "a setpoint that is a switch",
+                ),
+            };
+            let message = if self.kind_of(id).is_none() {
+                // Reported already.
+                None
+            } else if !fits {
+                Some(format!("\"{id}\" must be {what}"))
+            } else if !written.insert((role.needs, id)) {
+                Some(format!("\"{id}\" is already written by a function"))
+            } else {
+                None
+            };
+            if let Some(message) = message {
+                self.report(format!("{field}.{}", role.name), message);
+            }
+        }
+    }
+
+    fn tuning(&mut self, field: &str, function: &'a Function) {
+        let roles = function.function_type.values();
+        self.roles(field, function.values.keys(), &roles);
+        for role in roles {
+            let kind = match role.needs {
+                Tunes::Number(kind) => Some(kind),
+                Tunes::AsMeasured => {
+                    let measured = function.reads.get("measured");
+                    measured.and_then(|it| self.kind_of(it))
+                }
+            };
+            if let (Some(quantity), Some(kind)) = (function.values.get(role.name), kind)
+                && let Some((part, text)) = check_quantity(quantity, &kind)
+            {
+                self.report(format!("{field}.{}{part}", role.name), text);
+            }
+        }
+        let number = |name: &str| match function.values.get(name)?.value {
+            Value::Number(number) => Some(number),
+            Value::Switch(_) => None,
+        };
+        // The second must be more than the first, or there is nothing between them.
+        let (low, high) = match function.function_type {
+            FunctionType::FrostProtection => ("trip-below", "release-above"),
+            FunctionType::LimitAlarm => ("below", "above"),
+            FunctionType::StartStop
+            | FunctionType::Follow
+            | FunctionType::Sequence
+            | FunctionType::Thermostat => return,
+        };
+        match (number(low), number(high)) {
+            (Some(low), Some(more)) if more <= low => {
+                self.report(
+                    format!("{field}.{high}"),
+                    format!("must be more than {low}"),
+                );
+            }
+            (None, None) if function.function_type == FunctionType::LimitAlarm => {
+                self.report(field, "must have \"below\", \"above\" or both");
+            }
+            _ => {}
+        }
+    }
+
+    /// What a controller can read or write there. `None` when it cannot.
+    fn kind_of(&self, id: &Id) -> Option<ValueKind> {
+        if let Some(sensor) = self.it.sensors.iter().find(|it| it.id == *id) {
+            return Some(sensor.range.kind());
+        }
+        if self.is_motor(id) {
+            return Some(percent());
+        }
+        self.it.points.iter().find_map(|point| match point {
+            Point::Setpoint { id: it, kind, .. } | Point::Status { id: it, kind } if it == id => {
+                Some(kind.clone())
+            }
+            _ => None,
+        })
+    }
+
+    fn motor_of(&self, id: &Id) -> Option<&'a Motor> {
+        let actuator = self.it.actuators.iter().find(|it| it.id == *id)?;
+        match &actuator.by {
+            MovedBy::Motor(motor) => Some(motor),
+            MovedBy::Hand { .. } => None,
+        }
+    }
+
+    fn is_motor(&self, id: &Id) -> bool {
+        self.motor_of(id).is_some()
+    }
+
+    /// Whether it is a motor that does not know where it is.
+    fn cannot_tell(&self, id: &Id) -> bool {
+        self.motor_of(id)
+            .is_some_and(|it| it.position_sensor.is_none())
+    }
+
+    fn look(&mut self) {
+        for (index, shape) in self.it.look.shapes.iter().enumerate() {
+            if let Some(part) = &shape.part
+                && self.part(part).is_none()
+            {
+                self.report(format!("look.shapes[{index}].part"), no_part(part));
+            }
+        }
+    }
+
+    fn part(&self, id: &Id) -> Option<&'a Part> {
+        self.it.body.iter().find(|it| it.id == *id)
+    }
+}
+
+/// Where a path of a part starts or ends.
+struct PathEnd<'a> {
+    /// The place of the part in the body.
+    index: usize,
+    path: &'a str,
+    side: &'static str,
+    place: &'a Id,
+    medium: Medium,
+}
+
+impl PathEnd<'_> {
+    fn field(&self) -> String {
+        let Self {
+            index, path, side, ..
+        } = self;
+        format!("body[{index}].paths.{path}.{side}")
+    }
+}
+
+/// Both ends of every path that a part has and should have.
+fn ends(equipment: &EquipmentType) -> Vec<PathEnd<'_>> {
+    let mut ends = Vec::new();
+    for (index, part) in equipment.body.iter().enumerate() {
+        for (path, medium) in part.part_type.paths() {
+            let Some(it) = part.paths.get(*path) else {
+                continue;
+            };
+            ends.extend(
+                [("from", &it.from), ("to", &it.to)].map(|(side, place)| PathEnd {
+                    index,
+                    path,
+                    side,
+                    place,
+                    medium: *medium,
+                }),
+            );
+        }
+    }
+    ends
+}
+
+/// What an actuator and a hand valve can be asked for.
+pub fn percent() -> ValueKind {
+    ValueKind::Number {
+        unit: "%".to_owned(),
+        min: 0.0,
+        max: 100.0,
+    }
+}
+
+/// Why not every value of the kind `given` fits where `expected` is needed.
+fn misfit(given: &ValueKind, expected: &ValueKind) -> Option<String> {
+    match (given, expected) {
+        (ValueKind::Switch, ValueKind::Switch) => None,
+        (ValueKind::Number { .. }, ValueKind::Switch) => {
+            Some("is a number, but this must be a switch".to_owned())
+        }
+        (ValueKind::Switch, ValueKind::Number { unit, .. }) => {
+            Some(format!("is a switch, but this must be a number in {unit}"))
+        }
+        (
+            ValueKind::Number { unit, min, max },
+            ValueKind::Number {
+                unit: expected_unit,
+                min: smallest,
+                max: largest,
+            },
+        ) => {
+            if unit != expected_unit {
+                Some(format!("is in {unit}, but this must be in {expected_unit}"))
+            } else if min < smallest || max > largest {
+                Some(format!(
+                    "can be from {min} to {max} {unit}, but this must be from {smallest} to {largest} {unit}"
+                ))
+            } else {
+                None
+            }
+        }
+    }
+}
+
+fn find<'a>(specs: &'a [ValueSpec], id: &Id) -> Option<&'a ValueSpec> {
+    specs.iter().find(|it| it.id == *id)
+}
+
+fn point_field(index: usize, point: &Point, field: &str) -> String {
+    let kind = match point {
+        Point::Sensor { .. } => "sensor",
+        Point::Actuator { .. } => "actuator",
+        Point::Setpoint { .. } => "setpoint",
+        Point::Status { .. } => "status",
+    };
+    format!("points[{index}].{kind}.{field}")
+}
+
+fn used(id: &Id) -> String {
+    format!("the id \"{id}\" is already used")
+}
+
+fn no_part(id: &Id) -> String {
+    format!("there is no part with the id \"{id}\"")
+}

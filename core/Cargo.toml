@@ -7,15 +7,31 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+bsim-local-api.workspace = true
 chrono.workspace = true
 clap.workspace = true
+futures-util.workspace = true
 garde.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
+tokio.workspace = true
+tokio-modbus = { workspace = true, features = ["tcp-server"] }
+tokio-tungstenite.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+tokio-modbus = { workspace = true, features = ["tcp-sync"] }
+tokio-tungstenite.workspace = true
+
+[[bench]]
+name = "air_network"
+harness = false
+
+# The program that tests/link.rs runs.
+[[example]]
+name = "own-heater"
+path = "tests/programs/own_heater.rs"

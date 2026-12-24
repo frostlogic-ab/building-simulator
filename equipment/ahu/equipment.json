@@ -1,0 +1,498 @@
+{
+  "format_version": 1,
+  "name": "Air handling unit",
+  "description": "Brings outdoor air into rooms and takes used air out. A wheel moves heat from the used air to the outdoor air, and a coil with heating water adds the rest.",
+  "sizes": [
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 50, "max": 5000 } } },
+    {
+      "id": "supply-fan-pressure",
+      "kind": { "number": { "unit": "Pa", "min": 20, "max": 3000 } }
+    },
+    {
+      "id": "extract-fan-pressure",
+      "kind": { "number": { "unit": "Pa", "min": 20, "max": 3000 } }
+    },
+    { "id": "heat-recovery", "kind": { "number": { "unit": "%", "min": 0, "max": 95 } } },
+    { "id": "coil-power", "kind": { "number": { "unit": "kW", "min": 0.5, "max": 500 } } },
+    { "id": "coil-air-in", "kind": { "number": { "unit": "°C", "min": -40, "max": 40 } } },
+    { "id": "coil-water-in", "kind": { "number": { "unit": "°C", "min": 20, "max": 120 } } },
+    { "id": "coil-water-out", "kind": { "number": { "unit": "°C", "min": 5, "max": 110 } } },
+    { "id": "coil-water-volume", "kind": { "number": { "unit": "l", "min": 0.1, "max": 200 } } },
+    { "id": "coil-metal-mass", "kind": { "number": { "unit": "kg", "min": 0.5, "max": 1000 } } },
+    {
+      "id": "heating-valve-kvs",
+      "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 200 } }
+    }
+  ],
+  "settings": [
+    {
+      "id": "supply-air-setpoint",
+      "kind": { "number": { "unit": "°C", "min": 10, "max": 40 } }
+    },
+    { "id": "fan-speed-setpoint", "kind": { "number": { "unit": "%", "min": 0, "max": 100 } } }
+  ],
+  "connections": [
+    { "id": "outdoor-air", "medium": "air", "direction": "in" },
+    { "id": "supply-air", "medium": "air", "direction": "out" },
+    { "id": "extract-air", "medium": "air", "direction": "in" },
+    { "id": "exhaust-air", "medium": "air", "direction": "out" },
+    { "id": "heating-supply", "medium": "water", "direction": "in" },
+    { "id": "heating-return", "medium": "water", "direction": "out" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "body": [
+    {
+      "id": "outdoor-damper",
+      "type": "damper",
+      "paths": { "air": { "from": "outdoor-air", "to": "before-supply-filter" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "velocity": { "value": 3, "unit": "m/s", "source": "Assumption: common in air handling units" }
+      }
+    },
+    {
+      "id": "supply-filter",
+      "type": "filter",
+      "paths": { "air": { "from": "before-supply-filter", "to": "before-wheel" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure-drop": { "value": 80, "unit": "Pa", "source": "Assumption: a clean fine filter" }
+      }
+    },
+    {
+      "id": "wheel",
+      "type": "heat-recovery-wheel",
+      "paths": {
+        "supply": { "from": "before-wheel", "to": "after-wheel" },
+        "extract": { "from": "after-extract-filter", "to": "before-extract-fan" }
+      },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "heat-recovery": { "size": "heat-recovery" },
+        "pressure-drop": {
+          "value": 100,
+          "unit": "Pa",
+          "source": "Assumption: common for a wheel at the flow it is built for"
+        }
+      }
+    },
+    {
+      "id": "supply-fan",
+      "type": "fan",
+      "paths": { "air": { "from": "after-wheel", "to": "before-coil" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure": { "size": "supply-fan-pressure" },
+        "efficiency": { "value": 50, "unit": "%", "source": "Assumption: a small fan with motor and drive" }
+      }
+    },
+    {
+      "id": "coil",
+      "type": "heating-coil",
+      "paths": {
+        "air": { "from": "before-coil", "to": "supply-air" },
+        "water": { "from": "after-heating-valve", "to": "heating-return" }
+      },
+      "sizes": {
+        "power": { "size": "coil-power" },
+        "air-flow": { "size": "air-flow" },
+        "air-in": { "size": "coil-air-in" },
+        "water-in": { "size": "coil-water-in" },
+        "water-out": { "size": "coil-water-out" },
+        "air-pressure-drop": { "value": 40, "unit": "Pa", "source": "Assumption: a coil with two rows of tubes" },
+        "water-pressure-drop": {
+          "value": 5,
+          "unit": "kPa",
+          "source": "Assumption: the coil and the pipes to it, as in the reference curves (validation/README.md)"
+        },
+        "water-volume": { "size": "coil-water-volume" },
+        "metal-mass": { "size": "coil-metal-mass" }
+      }
+    },
+    {
+      "id": "heating-valve",
+      "type": "control-valve",
+      "paths": { "water": { "from": "heating-supply", "to": "after-heating-valve" } },
+      "sizes": { "kvs": { "size": "heating-valve-kvs" } }
+    },
+    {
+      "id": "extract-filter",
+      "type": "filter",
+      "paths": { "air": { "from": "extract-air", "to": "after-extract-filter" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure-drop": { "value": 80, "unit": "Pa", "source": "Assumption: a clean fine filter" }
+      }
+    },
+    {
+      "id": "extract-fan",
+      "type": "fan",
+      "paths": { "air": { "from": "before-extract-fan", "to": "before-exhaust-damper" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure": { "size": "extract-fan-pressure" },
+        "efficiency": { "value": 50, "unit": "%", "source": "Assumption: a small fan with motor and drive" }
+      }
+    },
+    {
+      "id": "exhaust-damper",
+      "type": "damper",
+      "paths": { "air": { "from": "before-exhaust-damper", "to": "exhaust-air" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "velocity": { "value": 3, "unit": "m/s", "source": "Assumption: common in air handling units" }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "outdoor-air",
+      "measures": { "temperature": { "place": "outdoor-air" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a duct"
+      }
+    },
+    {
+      "id": "after-wheel",
+      "measures": { "temperature": { "place": "after-wheel" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.05,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a duct"
+      }
+    },
+    {
+      "id": "supply-air",
+      "measures": { "temperature": { "place": "supply-air" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a duct"
+      }
+    },
+    {
+      "id": "extract-air",
+      "measures": { "temperature": { "place": "extract-air" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.05,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a duct"
+      }
+    },
+    {
+      "id": "coil-return-water",
+      "measures": { "temperature": { "place": "heating-return" } },
+      "range": { "unit": "°C", "min": -20, "max": 130 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the pipe"
+      }
+    },
+    {
+      "id": "air-flow",
+      "measures": { "air-flow": { "part": "supply-fan", "path": "air" } },
+      "range": { "unit": "l/s", "min": 0, "max": 10000 },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 1,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: from the pressure at the inlet of the fan"
+      }
+    },
+    {
+      "id": "filter-pressure-drop",
+      "measures": { "pressure-drop": { "part": "supply-filter", "path": "air" } },
+      "range": { "unit": "Pa", "min": 0, "max": 1000 },
+      "accuracy": {
+        "delay_s": 2,
+        "noise": 0.5,
+        "offset": 1,
+        "rounding": 1,
+        "source": "Assumption: a common pressure sensor"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "dampers",
+      "moves": ["outdoor-damper", "exhaust-damper"],
+      "by": {
+        "motor": {
+          "travel_time_s": 60,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a damper motor with a spring"
+        }
+      }
+    },
+    {
+      "id": "supply-fan",
+      "moves": ["supply-fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 60,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "As in the reference curves (validation/README.md)"
+        }
+      }
+    },
+    {
+      "id": "extract-fan",
+      "moves": ["extract-fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 60,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "As in the reference curves (validation/README.md)"
+        }
+      }
+    },
+    {
+      "id": "wheel",
+      "moves": ["wheel"],
+      "by": {
+        "motor": {
+          "travel_time_s": 60,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "As in the reference curves (validation/README.md)"
+        }
+      }
+    },
+    {
+      "id": "heating-valve",
+      "moves": ["heating-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 120,
+          "safe_position": "stay",
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "As in the reference curves (validation/README.md)"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "start-and-stop",
+        "type": "start-stop",
+        "reads": {
+          "on": "auto",
+          "blocked-by": "frost-alarm",
+          "damper-position": "dampers",
+          "supply-fan": "supply-fan",
+          "extract-fan": "extract-fan"
+        },
+        "writes": { "dampers": "dampers", "running": "running" },
+        "values": {
+          "open-above": { "value": 90, "unit": "%", "source": "Assumption: takes almost no pressure" },
+          "stopped-below": { "value": 5, "unit": "%", "source": "Assumption: moves almost no air" }
+        }
+      },
+      {
+        "id": "fan-speed",
+        "type": "follow",
+        "reads": { "setpoint": "fan-speed-setpoint", "only-when": "running" },
+        "writes": { "first": "supply-fan", "second": "extract-fan" }
+      },
+      {
+        "id": "supply-air-temperature",
+        "type": "sequence",
+        "reads": {
+          "measured": "supply-air",
+          "setpoint": "supply-air-setpoint",
+          "only-when": "running"
+        },
+        "writes": { "first": "wheel", "second": "heating-valve" },
+        "values": {
+          "first-gain": {
+            "value": 4,
+            "unit": "%/K",
+            "source": "Tuned on buildings/one-room: setpoint steps settle from −10 to 12 °C outdoors and from 30% fan speed"
+          },
+          "second-gain": { "value": 4, "unit": "%/K", "source": "Tuned as first-gain" },
+          "integral-time": { "value": 90, "unit": "s", "source": "Tuned as first-gain" }
+        }
+      },
+      {
+        "id": "frost-protection",
+        "type": "frost-protection",
+        "reads": { "measured": "coil-return-water" },
+        "writes": {
+          "open": "heating-valve",
+          "stop-supply-fan": "supply-fan",
+          "stop-extract-fan": "extract-fan",
+          "close": "dampers",
+          "alarm": "frost-alarm",
+          "acknowledge": "alarm-acknowledge"
+        },
+        "values": {
+          "trip-below": {
+            "value": 7,
+            "unit": "°C",
+            "source": "Assumption: leaves time to act before the water freezes"
+          },
+          "release-above": { "value": 15, "unit": "°C", "source": "Assumption: the coil is warm again" }
+        }
+      },
+      {
+        "id": "low-air-flow",
+        "type": "limit-alarm",
+        "reads": { "measured": "air-flow", "only-when": "running" },
+        "writes": { "alarm": "low-air-flow-alarm" },
+        "values": {
+          "below": {
+            "value": 30,
+            "unit": "l/s",
+            "source": "Assumption: less than any speed in use gives"
+          },
+          "delay": { "value": 120, "unit": "s", "source": "Assumption: the fans have had time to start" }
+        }
+      },
+      {
+        "id": "dirty-filter",
+        "type": "limit-alarm",
+        "reads": { "measured": "filter-pressure-drop" },
+        "writes": { "alarm": "filter-alarm" },
+        "values": {
+          "above": {
+            "value": 200,
+            "unit": "Pa",
+            "source": "Assumption: a common pressure to change a fine filter at"
+          },
+          "delay": { "value": 120, "unit": "s", "source": "Assumption" }
+        }
+      }
+    ]
+  },
+  "points": [
+    { "sensor": { "id": "outdoor-air" } },
+    { "sensor": { "id": "after-wheel" } },
+    { "sensor": { "id": "supply-air" } },
+    { "sensor": { "id": "extract-air" } },
+    { "sensor": { "id": "coil-return-water" } },
+    { "sensor": { "id": "air-flow" } },
+    { "actuator": { "id": "supply-fan" } },
+    { "actuator": { "id": "extract-fan" } },
+    { "actuator": { "id": "heating-valve" } },
+    { "actuator": { "id": "dampers" } },
+    { "sensor": { "id": "filter-pressure-drop" } },
+    { "status": { "id": "running", "kind": "switch" } },
+    { "status": { "id": "frost-alarm", "kind": "switch" } },
+    { "status": { "id": "low-air-flow-alarm", "kind": "switch" } },
+    { "status": { "id": "filter-alarm", "kind": "switch" } },
+    { "setpoint": { "id": "auto", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "supply-air-setpoint",
+        "kind": { "number": { "unit": "°C", "min": 10, "max": 40 } },
+        "start": { "setting": "supply-air-setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "fan-speed-setpoint",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        "start": { "setting": "fan-speed-setpoint" }
+      }
+    },
+    { "setpoint": { "id": "alarm-acknowledge", "kind": "switch", "start": { "value": false } } }
+  ],
+  "look": {
+    "size": { "width_m": 2.4, "depth_m": 0.7, "height_m": 1.3 },
+    "shapes": [
+      { "shape": "casing", "position": { "x_m": 0, "y_m": 0, "z_m": 0.65 } },
+      {
+        "shape": "damper",
+        "part": "outdoor-damper",
+        "position": { "x_m": 1.1, "y_m": 0, "z_m": 0.35 }
+      },
+      {
+        "shape": "filter",
+        "part": "supply-filter",
+        "position": { "x_m": 0.8, "y_m": 0, "z_m": 0.35 }
+      },
+      { "shape": "wheel", "part": "wheel", "position": { "x_m": 0.4, "y_m": 0, "z_m": 0.65 } },
+      {
+        "shape": "fan",
+        "part": "supply-fan",
+        "position": { "x_m": -0.15, "y_m": 0, "z_m": 0.35 }
+      },
+      { "shape": "coil", "part": "coil", "position": { "x_m": -0.65, "y_m": 0, "z_m": 0.35 } },
+      {
+        "shape": "valve",
+        "part": "heating-valve",
+        "position": { "x_m": -0.65, "y_m": -0.45, "z_m": 0.35 }
+      },
+      {
+        "shape": "filter",
+        "part": "extract-filter",
+        "position": { "x_m": -0.85, "y_m": 0, "z_m": 0.95 }
+      },
+      {
+        "shape": "fan",
+        "part": "extract-fan",
+        "position": { "x_m": 0.8, "y_m": 0, "z_m": 0.95 }
+      },
+      {
+        "shape": "damper",
+        "part": "exhaust-damper",
+        "position": { "x_m": 1.1, "y_m": 0, "z_m": 0.95 }
+      },
+      { "shape": "controller-box", "position": { "x_m": -0.9, "y_m": -0.4, "z_m": 0.95 } }
+    ]
+  }
+}

@@ -1,5 +1,8 @@
 use std::time::Duration;
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use super::sensor::Sensor;
 use super::spec::Access;
 use crate::clock::STEP;
@@ -28,7 +31,8 @@ pub enum SafePosition {
 }
 
 /// Who decides what an actuator is commanded to do.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Decider {
     /// The last command from the controller or the network.
     Auto,

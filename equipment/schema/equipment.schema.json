@@ -1,0 +1,1140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EquipmentType",
+  "description": "A type of equipment: what it is made of, and what a building must know to use\nit. Built-in equipment and your own have the same description.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "description": "The version of the equipment format.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "needs_room": {
+      "description": "Whether it only works inside a room.",
+      "type": "boolean",
+      "default": false
+    },
+    "sizes": {
+      "description": "What it is built for. Each building gives the values.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ValueSpec"
+      }
+    },
+    "settings": {
+      "description": "What a person can set on it. Each building gives the values.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ValueSpec"
+      }
+    },
+    "defaults": {
+      "description": "Sizes and settings to begin with when it is taken from the library. A\nbuilding says all its values itself, also those that are the same.",
+      "$ref": "#/$defs/Defaults"
+    },
+    "connections": {
+      "description": "Where air, water, electricity and so on enter and leave.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Port"
+      }
+    },
+    "body": {
+      "description": "The physical parts, and how air and water pass them.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Part"
+      }
+    },
+    "sensors": {
+      "description": "What it can measure.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Sensor"
+      }
+    },
+    "actuators": {
+      "description": "What it can move.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Actuator"
+      }
+    },
+    "controller": {
+      "description": "The logic inside it. Equipment without any has no controller.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Controller"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "points": {
+      "description": "What it offers on the network, in the order of its point list. A sensor or\nan actuator that is not here is known only to its own controller.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Point"
+      }
+    },
+    "look": {
+      "description": "Its 3D shape.",
+      "$ref": "#/$defs/Look"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "name",
+    "sizes",
+    "settings",
+    "connections",
+    "body",
+    "sensors",
+    "actuators",
+    "points",
+    "look"
+  ],
+  "$defs": {
+    "ValueSpec": {
+      "description": "What a size or setting may be.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "$ref": "#/$defs/ValueKind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "ValueKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "switch"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "object",
+              "properties": {
+                "unit": {
+                  "type": "string"
+                },
+                "min": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "max": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "unit",
+                "min",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "number"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Defaults": {
+      "description": "Values for some or all sizes and settings of a type.",
+      "type": "object",
+      "properties": {
+        "sizes": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "Quantity": {
+      "description": "One size or setting.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "unit": {
+          "description": "The unit of a number, for example `l/s`. A switch has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where the value comes from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    },
+    "Port": {
+      "description": "A place on equipment, a room or the outdoors where a connection can end.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "medium": {
+          "$ref": "#/$defs/Medium"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "required": {
+          "description": "Whether the building is wrong when nothing is connected here.",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "medium",
+        "direction"
+      ]
+    },
+    "Medium": {
+      "description": "What flows through a connection.",
+      "type": "string",
+      "enum": [
+        "air",
+        "water",
+        "refrigerant",
+        "electricity",
+        "heat",
+        "network"
+      ]
+    },
+    "Direction": {
+      "description": "Which way the medium normally goes, as seen from the equipment.",
+      "type": "string",
+      "enum": [
+        "in",
+        "out",
+        "both"
+      ]
+    },
+    "Part": {
+      "description": "A physical part, with the equations of its type.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "$ref": "#/$defs/PartType"
+        },
+        "paths": {
+          "description": "The ways that air and water take through the part. Its type decides which\nit has.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Path"
+            }
+          }
+        },
+        "sizes": {
+          "description": "What the part is built for. Its type decides which sizes it has.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Given"
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "paths",
+        "sizes"
+      ]
+    },
+    "PartType": {
+      "description": "The physics behind a part.",
+      "oneOf": [
+        {
+          "description": "Moves air. Path: `air`. Sizes: `air-flow` in l/s, and at that flow and full\nspeed `pressure` in Pa and `efficiency` in % from electricity to pressure.",
+          "type": "string",
+          "const": "fan"
+        },
+        {
+          "description": "Path: `air`. Sizes: `air-flow` in l/s, and the `velocity` in m/s that it has\nin the open damper.",
+          "type": "string",
+          "const": "damper"
+        },
+        {
+          "description": "Path: `air`. Sizes: `air-flow` in l/s and the `pressure-drop` in Pa at it.",
+          "type": "string",
+          "const": "filter"
+        },
+        {
+          "description": "Turns between two air streams and moves heat from the warm to the cold one.\nPaths: `supply` and `extract`. Sizes: `air-flow` in l/s, and with that in\nboth paths `heat-recovery` in % and `pressure-drop` in Pa.",
+          "type": "string",
+          "const": "heat-recovery-wheel"
+        },
+        {
+          "description": "Heats air with water. Paths: `air` and `water`. Sizes: `power` in kW at\n`air-flow` in l/s, `air-in`, `water-in` and `water-out` in °C;\n`air-pressure-drop` in Pa and `water-pressure-drop` in kPa at those flows;\n`water-volume` in l and `metal-mass` in kg.",
+          "type": "string",
+          "const": "heating-coil"
+        },
+        {
+          "description": "Sets a water flow. Path: `water`. Size: `kvs`, the flow in m³/h through the\nopen valve at 1 bar.",
+          "type": "string",
+          "const": "control-valve"
+        },
+        {
+          "description": "Meant to be open or shut. Path: `water`. Size: `kvs`, as for `control-valve`.",
+          "type": "string",
+          "const": "shut-off-valve"
+        },
+        {
+          "description": "Heating water from outside the building. Path: `water`, from the return to\nthe supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa\nbetween supply and return.",
+          "type": "string",
+          "const": "heat-source"
+        },
+        {
+          "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
+          "type": "string",
+          "const": "electric-heater"
+        }
+      ]
+    },
+    "Path": {
+      "description": "From one place to another. A place is a connection of the equipment, or any\nname for a place between two parts. Parts that share a place are joined there.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "Where the air or water normally enters.",
+          "$ref": "#/$defs/Id"
+        },
+        "to": {
+          "description": "Where it normally leaves.",
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "Given": {
+      "description": "A value that is the same in every building, or that each building gives.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "description": "The id of a size of the equipment. Each building gives the value.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "setting": {
+          "description": "The id of a setting of the equipment. Each building gives the value.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "description": "The same value in every building.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Value"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "description": "The unit of `value`, if it is a number.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where `value` comes from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Sensor": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Also the id of its point.",
+          "$ref": "#/$defs/Id"
+        },
+        "measures": {
+          "$ref": "#/$defs/Measures"
+        },
+        "range": {
+          "$ref": "#/$defs/Range"
+        },
+        "accuracy": {
+          "$ref": "#/$defs/Accuracy"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "measures",
+        "range",
+        "accuracy"
+      ]
+    },
+    "Measures": {
+      "description": "What a sensor feels.",
+      "oneOf": [
+        {
+          "description": "Of the air or water at a place, in °C.",
+          "type": "object",
+          "properties": {
+            "temperature": {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "place"
+              ]
+            }
+          },
+          "required": [
+            "temperature"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Along a path of a part, in l/s.",
+          "type": "object",
+          "properties": {
+            "air-flow": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                },
+                "path": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part",
+                "path"
+              ]
+            }
+          },
+          "required": [
+            "air-flow"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The air pressure lost along a path of a part, in Pa.",
+          "type": "object",
+          "properties": {
+            "pressure-drop": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                },
+                "path": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part",
+                "path"
+              ]
+            }
+          },
+          "required": [
+            "pressure-drop"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Of the air in the room that the equipment stands in, in °C.",
+          "type": "string",
+          "const": "room-temperature"
+        },
+        {
+          "description": "The electricity that an electric heater uses, in kW.",
+          "type": "object",
+          "properties": {
+            "power": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "power"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Range": {
+      "description": "The smallest and largest value that a sensor can show.",
+      "type": "object",
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "min": {
+          "type": "number",
+          "format": "double"
+        },
+        "max": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "min",
+        "max"
+      ]
+    },
+    "Accuracy": {
+      "description": "How a sensor differs from the truth.",
+      "type": "object",
+      "properties": {
+        "delay_s": {
+          "description": "The seconds until it has followed 63% of a sudden change.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "noise": {
+          "description": "The standard deviation of what it adds at random in each step.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "offset": {
+          "description": "What it always adds.",
+          "type": "number",
+          "format": "double",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "rounding": {
+          "description": "The smallest difference it can show. 0 for no rounding.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "delay_s",
+        "noise",
+        "offset",
+        "rounding"
+      ]
+    },
+    "Actuator": {
+      "description": "Something that moves parts of the body.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Also the id of its point.",
+          "$ref": "#/$defs/Id"
+        },
+        "moves": {
+          "description": "The parts that it moves, all in the same way: the speed of a fan or a\nwheel, the position of a damper or a valve, or the power of a heater.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1
+        },
+        "by": {
+          "$ref": "#/$defs/MovedBy"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "moves",
+        "by"
+      ]
+    },
+    "MovedBy": {
+      "oneOf": [
+        {
+          "description": "A motor that follows a command from 0 to 100%. It starts at 0%.",
+          "type": "object",
+          "properties": {
+            "motor": {
+              "$ref": "#/$defs/Motor"
+            }
+          },
+          "required": [
+            "motor"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Only a hand in the building. The network cannot see it.",
+          "type": "object",
+          "properties": {
+            "hand": {
+              "type": "object",
+              "properties": {
+                "setting": {
+                  "description": "The setting that says where it stands: a switch for open or shut, or a\nnumber in %.",
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "setting"
+              ]
+            }
+          },
+          "required": [
+            "hand"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Motor": {
+      "type": "object",
+      "properties": {
+        "travel_time_s": {
+          "description": "The seconds from 0 to 100%.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "safe_position": {
+          "description": "Where it goes without power or with a dead controller.",
+          "$ref": "#/$defs/SafePosition"
+        },
+        "position_sensor": {
+          "description": "Measures where it really is, in %.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Accuracy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "travel_time_s",
+        "safe_position"
+      ]
+    },
+    "SafePosition": {
+      "oneOf": [
+        {
+          "description": "It stays where it is.",
+          "type": "string",
+          "const": "stay"
+        },
+        {
+          "description": "A spring takes it to this position, in %.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Controller": {
+      "description": "The logic inside the equipment: built-in functions that work side by side, or\nyour own program in their place. It sees only what is measured, and moves only\nwhat has a motor.",
+      "type": "object",
+      "properties": {
+        "interval_s": {
+          "description": "The simulated seconds from one round to the next, in whole steps of 0.5.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.5,
+          "maximum": 3600
+        },
+        "functions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Function"
+          }
+        },
+        "program": {
+          "description": "Your own program, in place of functions.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Program"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "interval_s"
+      ]
+    },
+    "Function": {
+      "description": "One thing that the controller does.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "$ref": "#/$defs/FunctionType"
+        },
+        "reads": {
+          "description": "What it looks at: the id of a sensor, actuator, setpoint or status for\neach thing that its type needs to know. Of an actuator, it sees the\nmeasured position.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        "writes": {
+          "description": "What it decides: the id of an actuator, setpoint or status for each result\nthat its type has.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        "values": {
+          "description": "How it is tuned.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "reads",
+        "writes"
+      ]
+    },
+    "FunctionType": {
+      "description": "What kind of logic a function is.",
+      "oneOf": [
+        {
+          "description": "Starts and stops a unit in the right order: the dampers open before the fans\nmay start, and close when the fans have stopped. Reads: `on`,\n`damper-position`, `supply-fan` and, if there is one, `extract-fan`, and\n`blocked-by`, an alarm that keeps the unit stopped. Writes: `dampers`, and\n`running`, which tells the other functions that the fans may turn. Values:\n`open-above` in %, where the dampers count as open, and `stopped-below` in %,\nwhere a fan counts as stopped.",
+          "type": "string",
+          "const": "start-stop"
+        },
+        {
+          "description": "Sends a setpoint in % on to motors. Reads: `setpoint`, and `only-when`, a\nswitch without which it asks for 0%. Writes: `first`, and `second` if there\nis one.",
+          "type": "string",
+          "const": "follow"
+        },
+        {
+          "description": "Holds a temperature with two motors in sequence. The second one starts when\nthe first one gives all it can. Reads: `measured` and `setpoint` in °C, and\n`only-when`, a switch without which it asks for 0%. Writes: `first` and\n`second`, where more gives more heat. Values: `first-gain` and `second-gain`\nin %/K, and `integral-time` in s.",
+          "type": "string",
+          "const": "sequence"
+        },
+        {
+          "description": "Keeps the water in a coil from freezing. When it gets colder than\n`trip-below`, it takes over the motors, and wins over Hand and the network.\nIt lets go when someone has acknowledged it and the water is warmer than\n`release-above`. Reads: `measured` in °C. Writes: `open`, `close`,\n`stop-supply-fan`, and `stop-extract-fan` if there is one; `alarm`; and\n`acknowledge`, a switch that it sets back when it has seen it. Values:\n`trip-below` and `release-above` in °C.",
+          "type": "string",
+          "const": "frost-protection"
+        },
+        {
+          "description": "Reports a value that has been out of its limits for some time, and stops\nwhen it has been within them for as long. Reads: `measured`, and\n`only-when`, a switch without which there is no alarm. Writes: `alarm`.\nValues: `below` and `above`, one or both, in the unit of `measured`, and\n`delay` in s.",
+          "type": "string",
+          "const": "limit-alarm"
+        },
+        {
+          "description": "Holds a temperature with a heater that is on or off. It turns the heater off\nat the setpoint, and on again when it is more than `band` colder. Reads:\n`measured` and `setpoint` in °C, and `only-when`, a switch without which the\nheater is off. Writes: `heater`. Values: `band` in K.",
+          "type": "string",
+          "const": "thermostat"
+        }
+      ]
+    },
+    "Program": {
+      "description": "Software of your own that runs as its own program. It talks to the simulator\nover the equipment link, which `docs/equipment-link.md` describes. The building\nwaits for its answer in each round.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "How the simulator starts it: the program, and then each of its arguments. A\nprogram that lies in the equipment folder is taken from there, and any other\nis found as in a terminal. It runs in the equipment folder. Without a\ncommand, the building waits for a program that you start yourself, for\nexample from a debugger.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Point": {
+      "description": "Something the equipment offers on the network.",
+      "oneOf": [
+        {
+          "description": "What a sensor measures. It can only be read.",
+          "type": "object",
+          "properties": {
+            "sensor": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id"
+              ]
+            }
+          },
+          "required": [
+            "sensor"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "What an actuator is asked for, and where it is.",
+          "type": "object",
+          "properties": {
+            "actuator": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "writable": {
+                  "description": "Whether the network may command it directly.",
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id"
+              ]
+            }
+          },
+          "required": [
+            "actuator"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Asked for by the network and read by the controller.",
+          "type": "object",
+          "properties": {
+            "setpoint": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "kind": {
+                  "$ref": "#/$defs/ValueKind"
+                },
+                "start": {
+                  "description": "Its value before anyone has written to it.",
+                  "$ref": "#/$defs/Given"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "start"
+              ]
+            }
+          },
+          "required": [
+            "setpoint"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Reported by the controller, for example an alarm. Until it reports, a\nswitch is off and a number is at its smallest.",
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "kind": {
+                  "$ref": "#/$defs/ValueKind"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind"
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Look": {
+      "description": "The 3D shape, inside and outside. The simulation does not use it.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "description": "The box around it, before it is turned.",
+          "$ref": "#/$defs/LookSize"
+        },
+        "shapes": {
+          "description": "What it is drawn with. Without any, it is a plain box.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shape"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "size",
+        "shapes"
+      ]
+    },
+    "LookSize": {
+      "type": "object",
+      "properties": {
+        "width_m": {
+          "description": "From west to east.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.01,
+          "maximum": 100
+        },
+        "depth_m": {
+          "description": "From south to north.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.01,
+          "maximum": 100
+        },
+        "height_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.01,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width_m",
+        "depth_m",
+        "height_m"
+      ]
+    },
+    "Shape": {
+      "description": "One 3D shape.",
+      "type": "object",
+      "properties": {
+        "shape": {
+          "description": "The name of a shape in the app, for example `fan`.",
+          "$ref": "#/$defs/Id"
+        },
+        "part": {
+          "description": "The part of the body that it shows. The shape moves as this part does.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "description": "Its middle, counted from the middle of the underside of the equipment.",
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "shape",
+        "position"
+      ]
+    },
+    "Position": {
+      "description": "A point in the building.",
+      "type": "object",
+      "properties": {
+        "x_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "y_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "z_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x_m",
+        "y_m",
+        "z_m"
+      ]
+    }
+  }
+}

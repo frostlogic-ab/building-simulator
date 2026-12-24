@@ -1,0 +1,421 @@
+//! The logic inside equipment: fast control and protection, which keep working
+//! when the network is gone.
+//!
+//! A controller is made of functions that work side by side. This file has the one
+//! list of their types: what each reads, writes and is tuned with. How they work is
+//! in the files below it. A function gets nothing but [`Unit`], so it sees only
+//! what is measured and asked for, never a true value.
+//!
+//! In place of functions, equipment can have a program of your own. What that
+//! decided comes in over the [equipment link](crate::link), and is carried out here
+//! at the same point of the step.
+
+mod follow;
+mod frost_protection;
+mod limit_alarm;
+mod sequence;
+mod start_stop;
+mod thermostat;
+
+use std::collections::BTreeMap;
+use std::mem;
+use std::sync::Arc;
+
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use super::description::Function;
+use crate::clock::{Moment, STEP};
+use crate::link;
+use crate::model::values::{Value, ValueKind};
+use crate::model::{Building, Id};
+use crate::points::{DevicePoints, Points, Refused};
+
+/// What kind of logic a function is.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum FunctionType {
+    /// Starts and stops a unit in the right order: the dampers open before the fans
+    /// may start, and close when the fans have stopped. Reads: `on`,
+    /// `damper-position`, `supply-fan` and, if there is one, `extract-fan`, and
+    /// `blocked-by`, an alarm that keeps the unit stopped. Writes: `dampers`, and
+    /// `running`, which tells the other functions that the fans may turn. Values:
+    /// `open-above` in %, where the dampers count as open, and `stopped-below` in %,
+    /// where a fan counts as stopped.
+    StartStop,
+    /// Sends a setpoint in % on to motors. Reads: `setpoint`, and `only-when`, a
+    /// switch without which it asks for 0%. Writes: `first`, and `second` if there
+    /// is one.
+    Follow,
+    /// Holds a temperature with two motors in sequence. The second one starts when
+    /// the first one gives all it can. Reads: `measured` and `setpoint` in °C, and
+    /// `only-when`, a switch without which it asks for 0%. Writes: `first` and
+    /// `second`, where more gives more heat. Values: `first-gain` and `second-gain`
+    /// in %/K, and `integral-time` in s.
+    Sequence,
+    /// Keeps the water in a coil from freezing. When it gets colder than
+    /// `trip-below`, it takes over the motors, and wins over Hand and the network.
+    /// It lets go when someone has acknowledged it and the water is warmer than
+    /// `release-above`. Reads: `measured` in °C. Writes: `open`, `close`,
+    /// `stop-supply-fan`, and `stop-extract-fan` if there is one; `alarm`; and
+    /// `acknowledge`, a switch that it sets back when it has seen it. Values:
+    /// `trip-below` and `release-above` in °C.
+    FrostProtection,
+    /// Reports a value that has been out of its limits for some time, and stops
+    /// when it has been within them for as long. Reads: `measured`, and
+    /// `only-when`, a switch without which there is no alarm. Writes: `alarm`.
+    /// Values: `below` and `above`, one or both, in the unit of `measured`, and
+    /// `delay` in s.
+    LimitAlarm,
+    /// Holds a temperature with a heater that is on or off. It turns the heater off
+    /// at the setpoint, and on again when it is more than `band` colder. Reads:
+    /// `measured` and `setpoint` in °C, and `only-when`, a switch without which the
+    /// heater is off. Writes: `heater`. Values: `band` in K.
+    Thermostat,
+}
+
+/// What a function calls something that it reads, writes or is tuned with.
+pub struct Role<T> {
+    pub name: &'static str,
+    pub is_required: bool,
+    pub needs: T,
+}
+
+/// What a function can read in a role.
+#[derive(Clone, Copy)]
+pub enum Reads {
+    Switch,
+    /// A number in this unit.
+    Number(&'static str),
+    AnyNumber,
+}
+
+/// What a function can write in a role.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Writes {
+    /// Commands a motor.
+    Command,
+    /// Takes a motor over, from everyone else.
+    Protection,
+    /// Reports a status that is a switch.
+    Report,
+    /// Sets back a setpoint that is a switch.
+    TakeBack,
+}
+
+/// What a function can be tuned with.
+pub enum Tunes {
+    Number(ValueKind),
+    /// Whatever the role `measured` can be.
+    AsMeasured,
+}
+
+fn must<T>(name: &'static str, needs: T) -> Role<T> {
+    Role {
+        name,
+        is_required: true,
+        needs,
+    }
+}
+
+fn may<T>(name: &'static str, needs: T) -> Role<T> {
+    Role {
+        name,
+        is_required: false,
+        needs,
+    }
+}
+
+fn number(unit: &str, min: f64, max: f64) -> Tunes {
+    Tunes::Number(ValueKind::Number {
+        unit: unit.to_owned(),
+        min,
+        max,
+    })
+}
+
+impl FunctionType {
+    pub fn reads(self) -> Vec<Role<Reads>> {
+        use Reads::{AnyNumber, Number, Switch};
+        match self {
+            Self::StartStop => vec![
+                must("on", Switch),
+                must("damper-position", Number("%")),
+                must("supply-fan", Number("%")),
+                may("extract-fan", Number("%")),
+                may("blocked-by", Switch),
+            ],
+            Self::Follow => vec![must("setpoint", Number("%")), may("only-when", Switch)],
+            Self::Sequence | Self::Thermostat => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                may("only-when", Switch),
+            ],
+            Self::FrostProtection => vec![must("measured", Number("°C"))],
+            Self::LimitAlarm => vec![must("measured", AnyNumber), may("only-when", Switch)],
+        }
+    }
+
+    pub fn writes(self) -> Vec<Role<Writes>> {
+        use Writes::{Command, Protection, Report, TakeBack};
+        match self {
+            Self::StartStop => vec![must("dampers", Command), must("running", Report)],
+            Self::Follow => vec![must("first", Command), may("second", Command)],
+            Self::Sequence => vec![must("first", Command), must("second", Command)],
+            Self::FrostProtection => vec![
+                must("open", Protection),
+                must("close", Protection),
+                must("stop-supply-fan", Protection),
+                may("stop-extract-fan", Protection),
+                must("alarm", Report),
+                must("acknowledge", TakeBack),
+            ],
+            Self::LimitAlarm => vec![must("alarm", Report)],
+            Self::Thermostat => vec![must("heater", Command)],
+        }
+    }
+
+    pub fn values(self) -> Vec<Role<Tunes>> {
+        let gain = || number("%/K", 0.01, 100.0);
+        match self {
+            Self::StartStop => vec![
+                must("open-above", number("%", 1.0, 100.0)),
+                must("stopped-below", number("%", 1.0, 100.0)),
+            ],
+            Self::Follow => vec![],
+            Self::Sequence => vec![
+                must("first-gain", gain()),
+                must("second-gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
+            Self::FrostProtection => vec![
+                must("trip-below", number("°C", 0.0, 50.0)),
+                must("release-above", number("°C", 0.0, 50.0)),
+            ],
+            Self::LimitAlarm => vec![
+                may("below", Tunes::AsMeasured),
+                may("above", Tunes::AsMeasured),
+                must("delay", number("s", 0.0, 86400.0)),
+            ],
+            Self::Thermostat => vec![must("band", number("K", 0.1, 10.0))],
+        }
+    }
+}
+
+/// One function at work.
+trait Logic: Send {
+    /// Does one round.
+    fn run(&mut self, unit: &mut Unit);
+}
+
+/// Makes the logic of a function that has been checked.
+fn logic(function: &Function) -> Box<dyn Logic> {
+    match function.function_type {
+        FunctionType::StartStop => Box::new(start_stop::StartStop::new(function)),
+        FunctionType::Follow => Box::new(follow::Follow::new(function)),
+        FunctionType::Sequence => Box::new(sequence::Sequence::new(function)),
+        FunctionType::FrostProtection => Box::new(frost_protection::FrostProtection::new(function)),
+        FunctionType::LimitAlarm => Box::new(limit_alarm::LimitAlarm::new(function)),
+        FunctionType::Thermostat => Box::new(thermostat::Thermostat::new(function)),
+    }
+}
+
+/// How a function finds what it was given.
+impl Function {
+    fn read(&self, role: &str) -> Id {
+        self.reads[role].clone()
+    }
+
+    fn read_if_any(&self, role: &str) -> Option<Id> {
+        self.reads.get(role).cloned()
+    }
+
+    fn write(&self, role: &str) -> Id {
+        self.writes[role].clone()
+    }
+
+    fn write_if_any(&self, role: &str) -> Option<Id> {
+        self.writes.get(role).cloned()
+    }
+
+    fn value(&self, role: &str) -> f64 {
+        self.value_if_any(role).expect("the type is checked")
+    }
+
+    fn value_if_any(&self, role: &str) -> Option<f64> {
+        match self.values.get(role)?.value {
+            Value::Number(number) => Some(number),
+            Value::Switch(_) => unreachable!("the type is checked"),
+        }
+    }
+}
+
+/// The controllers of all equipment in a building.
+#[derive(Default)]
+pub struct Controllers {
+    built_in: Vec<Controller>,
+    /// By the id of their equipment.
+    programs: BTreeMap<Id, Program>,
+}
+
+struct Controller {
+    equipment: Id,
+    /// The number of steps from one round to the next.
+    interval: u64,
+    functions: Vec<Box<dyn Logic>>,
+}
+
+/// Your own program, as the simulation knows it.
+#[derive(Default)]
+pub struct Program {
+    /// Another one when the equipment is taken away and comes back, for it then
+    /// starts anew.
+    pub life: Arc<()>,
+    /// What it asks of each actuator from the next step on.
+    pub commands: Vec<(Id, Value)>,
+    /// `None` until the link has said.
+    pub status: Option<link::Status>,
+}
+
+impl Controllers {
+    pub fn new(building: &Building) -> Self {
+        let mut controllers = Self::default();
+        for equipment in building.equipment() {
+            let Some(controller) = &building.type_of(equipment).controller else {
+                continue;
+            };
+            let id = equipment.id.clone();
+            if controller.program.is_some() {
+                controllers.programs.insert(id, Program::default());
+            } else {
+                controllers.built_in.push(Controller {
+                    equipment: id,
+                    interval: controller.interval_steps(),
+                    functions: controller.functions.iter().map(logic).collect(),
+                });
+            }
+        }
+        controllers
+    }
+
+    /// Your own programs, by the id of their equipment.
+    pub fn programs(&self) -> &BTreeMap<Id, Program> {
+        &self.programs
+    }
+
+    /// `None` when there is no such equipment, or no program in it.
+    pub fn program_mut(&mut self, equipment: &Id) -> Option<&mut Program> {
+        self.programs.get_mut(equipment)
+    }
+
+    /// The controllers after a change of the building. Those that were there go on
+    /// with what they were doing. They are found by the id of their equipment.
+    #[must_use]
+    pub fn rebuilt(self, building: &Building) -> Self {
+        let mut controllers = Self::new(building);
+        for old in self.built_in {
+            let mut same = controllers.built_in.iter_mut();
+            if let Some(new) = same.find(|it| it.equipment == old.equipment) {
+                *new = old;
+            }
+        }
+        for (equipment, old) in self.programs {
+            if let Some(new) = controllers.programs.get_mut(&equipment) {
+                *new = old;
+            }
+        }
+        controllers
+    }
+
+    /// Lets every controller do a round whose time it is, before anything moves in
+    /// this step. It sees what the sensors measured at the end of the last one, and
+    /// what was written since.
+    pub fn run(&mut self, now: Moment, points: &mut Points) {
+        for controller in &mut self.built_in {
+            if !now.step().is_multiple_of(controller.interval) {
+                continue;
+            }
+            let Some(points) = points.device(now, &controller.equipment) else {
+                continue;
+            };
+            let mut unit = Unit {
+                points,
+                interval: controller.interval as f64 * STEP.as_secs_f64(),
+            };
+            for function in &mut controller.functions {
+                function.run(&mut unit);
+            }
+        }
+        for (equipment, program) in &mut self.programs {
+            let Some(mut points) = points.device(now, equipment) else {
+                continue;
+            };
+            for (id, value) in mem::take(&mut program.commands) {
+                accepted(&id, points.command(id.as_str(), value));
+            }
+        }
+    }
+}
+
+/// All that a function can see and do. The type of the equipment is checked, so
+/// every point is there and is of the right kind.
+struct Unit<'a> {
+    points: DevicePoints<'a>,
+    /// The simulated seconds since the last round.
+    interval: f64,
+}
+
+impl Unit<'_> {
+    /// What a sensor, a motor or a status reports, or what a setpoint asks for.
+    fn value(&self, id: &Id) -> Value {
+        let reading = self.points.get(id.as_str());
+        let value = reading.and_then(|it| it.measured.or(it.commanded));
+        value.unwrap_or_else(|| unreachable!("{id} has no value"))
+    }
+
+    fn number(&self, id: &Id) -> f64 {
+        match self.value(id) {
+            Value::Number(number) => number,
+            Value::Switch(_) => unreachable!("{id} is a switch"),
+        }
+    }
+
+    fn is_on(&self, id: &Id) -> bool {
+        match self.value(id) {
+            Value::Switch(is_on) => is_on,
+            Value::Number(_) => unreachable!("{id} is a number"),
+        }
+    }
+
+    /// Asks a motor for `percent`. It follows in Auto.
+    fn command(&mut self, id: &Id, percent: f64) {
+        let done = self.points.command(id.as_str(), Value::Number(percent));
+        accepted(id, done);
+    }
+
+    /// Takes over a motor, whatever Hand and the network say.
+    fn protect(&mut self, id: &Id, percent: f64) {
+        let done = self.points.protect(id.as_str(), Value::Number(percent));
+        accepted(id, done);
+    }
+
+    fn end_protection(&mut self, id: &Id) {
+        let done = self.points.end_protection(id.as_str());
+        accepted(id, done);
+    }
+
+    fn report(&mut self, id: &Id, is_on: bool) {
+        let done = self.points.report(id.as_str(), Value::Switch(is_on));
+        accepted(id, done);
+    }
+
+    /// Sets a switch back that someone has turned on.
+    fn take_back(&mut self, id: &Id) {
+        let done = self.points.write(id.as_str(), Value::Switch(false));
+        accepted(id, done);
+    }
+}
+
+fn accepted(id: &Id, outcome: Result<(), Refused>) {
+    outcome.unwrap_or_else(|refused| unreachable!("{id}: {refused}"));
+}

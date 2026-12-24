@@ -1,1 +1,232 @@
 //! One interface to the network protocols, with one implementation per protocol.
+//!
+//! [`Servers`] serves every device that has points on the network. A [`Protocol`]
+//! gets the [`Device`]s and a [`Network`], and nothing else of the simulation: it
+//! can read what is commanded and measured, and write as anyone on the network
+//! can. Neither can tell a true value. No other file knows which library speaks a
+//! protocol.
+//!
+//! The servers listen on 127.0.0.1 only, because these protocols take commands
+//! from anyone who reaches them.
+
+mod address_list;
+pub mod modbus;
+
+use std::fmt;
+use std::io;
+use std::net::SocketAddr;
+
+use tokio::runtime::{self, Runtime};
+use tokio::sync::oneshot;
+
+pub use address_list::{AddressList, PointAddress, Table, write_csv};
+
+use crate::clock::Control;
+use crate::model::Id;
+use crate::model::values::{Value, ValueKind};
+use crate::points::{Access, PointId, Readings, Refused, Sender};
+use crate::simulation::{Command, Request, Simulation};
+
+/// A way to offer devices on the network.
+pub trait Protocol {
+    /// How clients find each device and its points. A device that does not use
+    /// this protocol is left out.
+    fn address_lists(&self, devices: &[Device]) -> Vec<AddressList>;
+
+    /// Listens for clients of these devices on `runtime`, until that is dropped.
+    /// Returns the address lists with the ports that are really used.
+    ///
+    /// # Errors
+    /// If one device cannot be served. Then none is.
+    fn serve(
+        &self,
+        devices: &[Device],
+        network: &Network,
+        runtime: &Runtime,
+    ) -> Result<Vec<AddressList>, CannotServe>;
+}
+
+/// A piece of equipment as the network knows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    pub id: Id,
+    pub name: String,
+    /// In the order of the point list of its type.
+    pub points: Vec<DevicePoint>,
+}
+
+/// One point that a device offers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DevicePoint {
+    pub id: PointId,
+    pub kind: ValueKind,
+    pub access: Access,
+}
+
+impl Device {
+    /// Every device with points on the network, in the order of the building.
+    pub fn all(simulation: &Simulation) -> Vec<Self> {
+        let building = simulation.building();
+        let readings = simulation.points().readings();
+        let devices = building.equipment().iter().map(|equipment| {
+            let points = building.type_of(equipment).points.iter();
+            let points = points.filter_map(|point| {
+                let id = PointId::new(equipment.id.clone(), point.id().clone());
+                let reading = readings.get(&id)?;
+                Some(DevicePoint {
+                    kind: reading.spec.kind.clone(),
+                    access: reading.access,
+                    id,
+                })
+            });
+            Self {
+                id: equipment.id.clone(),
+                name: equipment.name.clone(),
+                points: points.collect(),
+            }
+        });
+        devices.filter(|it| !it.points.is_empty()).collect()
+    }
+}
+
+/// All that a protocol server can reach of the simulation.
+#[derive(Clone)]
+pub struct Network {
+    control: Control<Request>,
+}
+
+/// Why a write was not done.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NotWritten {
+    Refused(Refused),
+    /// The clock ended before it could be done.
+    Ended,
+}
+
+impl Network {
+    pub fn new(control: Control<Request>) -> Self {
+        Self { control }
+    }
+
+    /// Reads between two steps, so that everything in one call belongs together.
+    /// `None` when the clock ends before that.
+    ///
+    /// `read` runs on the thread of the clock, so it must be quick.
+    pub async fn read<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(Readings<'_>) -> T + Send + 'static,
+    ) -> Option<T> {
+        let (show, shown) = oneshot::channel();
+        let look = move |_, simulation: &Simulation| {
+            // The client may have left in the meantime.
+            drop(show.send(read(simulation.points().readings())));
+        };
+        self.control.send(Request::Look(Box::new(look)));
+        shown.await.ok()
+    }
+
+    /// Writes all of `values` between the same two steps, or none of them when
+    /// one is refused. It returns when that is done.
+    ///
+    /// # Errors
+    /// Why nothing was written.
+    pub async fn write(
+        &self,
+        client: SocketAddr,
+        values: Vec<(PointId, Value)>,
+    ) -> Result<(), NotWritten> {
+        let (answer, answered) = oneshot::channel();
+        let answer = Box::new(|outcome| drop(answer.send(outcome)));
+        let who = Sender::Address(client);
+        let command = Command::WriteAll { who, values };
+        self.control.send(Request::Change(command, answer));
+        let outcome = answered.await.map_err(|_| NotWritten::Ended)?;
+        outcome.map_err(NotWritten::Refused)
+    }
+}
+
+/// The servers of all devices. They stop when this is dropped.
+pub struct Servers {
+    address_lists: Vec<AddressList>,
+    _runtime: Runtime,
+}
+
+impl Servers {
+    /// Serves the devices of `simulation` over each of `protocols`. `control` is
+    /// that of its clock.
+    ///
+    /// # Errors
+    /// If one device cannot be served. Then none is.
+    pub fn start(
+        protocols: &[&dyn Protocol],
+        simulation: &Simulation,
+        control: Control<Request>,
+    ) -> Result<Self, CannotServe> {
+        // One thread is plenty: it only passes on messages, and is not the one
+        // that simulates.
+        let runtime = runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name("protocols")
+            .enable_all()
+            .build()
+            .map_err(CannotServe::NoThread)?;
+        let devices = Device::all(simulation);
+        let network = Network::new(control);
+        let mut address_lists = Vec::new();
+        for protocol in protocols {
+            address_lists.extend(protocol.serve(&devices, &network, &runtime)?);
+        }
+        Ok(Self {
+            address_lists,
+            _runtime: runtime,
+        })
+    }
+
+    /// Where each device is served, and how to find its points there.
+    pub fn address_lists(&self) -> &[AddressList] {
+        &self.address_lists
+    }
+}
+
+/// Why the devices are not served.
+#[derive(Debug)]
+pub enum CannotServe {
+    /// The computer has no thread to give.
+    NoThread(io::Error),
+    /// A device cannot listen on its address.
+    CannotListen {
+        device: Id,
+        address: SocketAddr,
+        error: io::Error,
+    },
+}
+
+impl fmt::Display for CannotServe {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoThread(error) => write!(f, "cannot start the protocol servers: {error}"),
+            Self::CannotListen {
+                device,
+                address,
+                error,
+            } if error.kind() == io::ErrorKind::AddrInUse => write!(
+                f,
+                "cannot serve {device}: another program already uses {address}. \
+                 It may be another building that is running"
+            ),
+            Self::CannotListen {
+                device,
+                address,
+                error,
+            } => write!(f, "cannot serve {device} on {address}: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for CannotServe {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::NoThread(error) | Self::CannotListen { error, .. } => Some(error),
+        }
+    }
+}

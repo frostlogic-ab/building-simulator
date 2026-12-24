@@ -5,9 +5,12 @@
 //! If the computer cannot keep up, simulated time slows down.
 //!
 //! A [`Clock`] runs on one thread. Other threads reach it through a
-//! [`Control`], and can make it wait for them with a [`Hold`].
+//! [`Control`], and can make it wait for them with a [`Hold`]. The BMS is a
+//! program of its own, and does so over a connection to [`followers`]. So does
+//! your own equipment software, over the [equipment link](crate::link).
 
 mod control;
+pub mod followers;
 mod moment;
 mod pace;
 
@@ -95,6 +98,6 @@ impl<S: Simulated> Drop for Clock<S> {
 /// The time of the computer. It decides when a step is taken and is never given
 /// to what is simulated.
 #[expect(clippy::disallowed_methods, reason = "it only sets the pace")]
-fn wall_time() -> Instant {
+pub(crate) fn wall_time() -> Instant {
     Instant::now()
 }

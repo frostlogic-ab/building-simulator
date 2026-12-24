@@ -14,10 +14,11 @@ use serde::{Deserialize, Serialize};
 
 use super::connection::Connection;
 use super::construction::{Construction, WindowType};
-use super::equipment::{Equipment, Library};
+use super::equipment::Equipment;
 use super::room::Room;
 use super::values::Values;
 use super::{Building, Problem, check};
+use crate::equipment::Library;
 
 /// The version of the building format that this program reads and writes.
 pub const FORMAT_VERSION: u32 = 1;
@@ -25,8 +26,8 @@ pub const FORMAT_VERSION: u32 = 1;
 pub(super) const BUILDING: &str = "building.json";
 pub(super) const CONSTRUCTIONS: &str = "constructions.json";
 pub(super) const ROOMS: &str = "rooms.json";
-pub(super) const EQUIPMENT: &str = "equipment.json";
-pub(super) const CONNECTIONS: &str = "connections.json";
+pub(crate) const EQUIPMENT: &str = "equipment.json";
+pub(crate) const CONNECTIONS: &str = "connections.json";
 
 /// The building itself: format version, name and settings.
 #[derive(Deserialize, JsonSchema, Serialize, Validate)]
@@ -98,7 +99,9 @@ struct ConnectionsFile {
 /// # Errors
 /// All problems found, when the folder does not hold a valid building.
 pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> {
-    check_version(folder).map_err(|problem| vec![problem])?;
+    let version =
+        read_text(folder, BUILDING).and_then(|text| check_version(BUILDING, &text, FORMAT_VERSION));
+    version.map_err(|problem| vec![problem])?;
 
     let mut problems = Vec::new();
     let building = read::<BuildingFile>(folder, BUILDING, &mut problems);
@@ -123,8 +126,9 @@ pub fn load(folder: &Path, library: &Library) -> Result<Building, Vec<Problem>> 
         rooms: rooms.rooms,
         equipment: equipment.equipment,
         connections: connections.connections,
+        types: library.clone(),
     };
-    problems.extend(check::check(&building, library));
+    check::check_all(&building, &mut problems);
     if problems.is_empty() {
         Ok(building)
     } else {
@@ -200,22 +204,22 @@ pub fn schemas() -> Vec<(String, String)> {
     .collect()
 }
 
-/// Looks only at the version, so that a building from another version is
-/// recognised even when everything else in it has changed.
-fn check_version(folder: &Path) -> Result<(), Problem> {
+/// Looks only at the version, so that a file from another version is recognised
+/// even when everything else in it has changed.
+pub(crate) fn check_version(file: &str, text: &str, expected: u32) -> Result<(), Problem> {
     #[derive(Deserialize)]
     struct Version {
         format_version: u32,
     }
 
-    let Version { format_version } = parse(BUILDING, &read_text(folder, BUILDING)?)?;
-    if format_version == FORMAT_VERSION {
+    let Version { format_version } = parse(file, text)?;
+    if format_version == expected {
         Ok(())
     } else {
         Err(Problem::new(
-            BUILDING,
+            file,
             "format_version",
-            format!("this program reads version {FORMAT_VERSION}, not {format_version}"),
+            format!("this program reads version {expected}, not {format_version}"),
         ))
     }
 }
@@ -226,7 +230,26 @@ fn read<T>(folder: &Path, file: &str, problems: &mut Vec<Problem>) -> Option<T>
 where
     T: DeserializeOwned + Validate<Context = ()>,
 {
-    let content: T = match read_text(folder, file).and_then(|text| parse(file, &text)) {
+    match read_text(folder, file) {
+        Ok(text) => parse_and_validate(file, &text, problems),
+        Err(problem) => {
+            problems.push(problem);
+            None
+        }
+    }
+}
+
+/// The content of one file, with each value checked on its own. `None` when the
+/// text makes no sense.
+pub(crate) fn parse_and_validate<T>(
+    file: &str,
+    text: &str,
+    problems: &mut Vec<Problem>,
+) -> Option<T>
+where
+    T: DeserializeOwned + Validate<Context = ()>,
+{
+    let content: T = match parse(file, text) {
         Ok(content) => content,
         Err(problem) => {
             problems.push(problem);
@@ -273,7 +296,7 @@ fn write(folder: &Path, file: &str, content: &impl Serialize) -> Result<(), Prob
     })
 }
 
-fn to_text(content: &impl Serialize) -> String {
+pub(crate) fn to_text(content: &impl Serialize) -> String {
     let mut json = serde_json::to_value(content).expect("the model fits in JSON");
     shorten_whole_numbers(&mut json);
     format!("{json:#}\n")
