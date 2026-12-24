@@ -11,7 +11,7 @@ import {
   torus,
 } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
-import type { EquipmentModel, Port } from './model'
+import type { EquipmentModel, Port, Way } from './model'
 import { ring } from './parts/shapes'
 
 /** How far from the unit a duct turns: the first one, and one that has to go around it. */
@@ -21,7 +21,16 @@ const [INTAKE, EXHAUST] = [1.05, 3.55]
 /** From the top of a unit to the pipes above it. */
 const PIPES_ABOVE = [0.28, 0.36] as const
 
+/** How far from the middle a pipe bends, in metres, and a duct, in radii. */
+const [PIPE_BEND, DUCT_BEND] = [0.05, 1.75]
+
 type Vector = [number, number, number]
+
+/** The middle of a duct from the unit to its opening, and which way that looks. */
+interface Laid {
+  route: Point[]
+  towards: Point
+}
 
 const add = (a: Point, b: Point, times = 1): Vector => [
   a[0] + b[0] * times,
@@ -34,6 +43,28 @@ const sizeOf = ({ sizes }: Connection, id: string, usual: number): number => {
   return typeof value === 'number' ? value : usual
 }
 
+/** Where a duct ends in a room or outdoors. */
+export interface Opening {
+  /** `null` is outdoors. */
+  room: string | null
+  at: Point
+  /** Which way the air goes on from here, or comes from. */
+  towards: Point
+  /** Whether the air normally comes out of it. */
+  isOutlet: boolean
+}
+
+/** A duct or a pipe as it is drawn. */
+export interface ConnectionWay extends Way {
+  opening?: Opening
+}
+
+export interface Connections {
+  object: Group
+  /** By the id of the connection. */
+  ways: ReadonlyMap<string, ConnectionWay>
+}
+
 /**
  * Draws the ducts and the water pipes between the equipment, the rooms and the outdoors. Each
  * connection is a group with its id as its name, so that it can fade by itself.
@@ -42,9 +73,10 @@ export function createConnections(
   { connections, rooms }: Pick<Model, 'connections' | 'rooms'>,
   equipment: ReadonlyMap<string, EquipmentModel>,
   materials: Materials,
-): Group {
+): Connections {
   const group = new Group()
   group.name = 'connections'
+  const ways = new Map<string, ConnectionWay>()
   const portAt = ({ id, port }: End): Port | undefined => equipment.get(id)?.ports[port]
 
   for (const connection of connections) {
@@ -54,7 +86,10 @@ export function createConnections(
     if (medium === 'water' && start && end) {
       const radius = sizeOf(connection, 'diameter', 16) / 2000 + 0.001
       const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
-      if (a && b) addPipe(parts, { port: start, model: a }, { port: end, model: b }, radius)
+      if (a && b) {
+        const route = addPipe(parts, { port: start, model: a }, { port: end, model: b }, radius)
+        ways.set(id, { medium, route, radius, bend: PIPE_BEND, isOpen: false })
+      }
     }
     const port = start ?? end
     if (medium === 'air' && port && !(start && end)) {
@@ -62,14 +97,26 @@ export function createConnections(
       const [unit, other] = start ? [from, to] : [to, from]
       const model = equipment.get(unit.id)
       const room = rooms.find((it) => it.id === other.id)
-      if (model && room) addDuctToRoom(parts, port, model, room, radius, start !== undefined)
-      else if (model) addDuctOutdoors(parts, port, model, radius, start !== undefined)
+      if (!model) continue
+      const isOutlet = start !== undefined
+      const { route, towards } = room
+        ? addDuctToRoom(parts, port, model, room, radius, isOutlet)
+        : addDuctOutdoors(parts, port, model, radius, isOutlet)
+      const at = route.at(-1) ?? port.at
+      ways.set(id, {
+        medium,
+        route: isOutlet ? route : route.toReversed(),
+        radius,
+        bend: radius * DUCT_BEND,
+        isOpen: false,
+        opening: { room: room?.id ?? null, at, towards, isOutlet },
+      })
     }
     const drawn = parts.build(materials)
     drawn.name = id
     group.add(drawn)
   }
-  return group
+  return { object: group, ways }
 }
 
 /** Whether another duct leaves the unit on the same side, above this one. */
@@ -103,7 +150,7 @@ function addDuctToRoom(
   room: Room,
   radius: number,
   isSupply: boolean,
-): void {
+): Laid {
   const { from, to } = insideOf(room)
   const { at, towards } = port
   const floor = model.bounds.min.y
@@ -161,6 +208,7 @@ function addDuctToRoom(
       parts.add('dark', box(radius * 2.3, 0.004, radius * 0.1), at0)
     }
   }
+  return { route: [...route, [x, under - 0.12, z]], towards: [0, -1, 0] }
 }
 
 function addDuctOutdoors(
@@ -169,13 +217,13 @@ function addDuctOutdoors(
   model: EquipmentModel,
   radius: number,
   isExhaust: boolean,
-): void {
+): Laid {
   const { at, towards } = port
   if (!isExhaust) {
     const end = add(at, towards, INTAKE)
     addDuct(parts, [at, end], radius)
     addLouvre(parts, end, towards, radius)
-    return
+    return { route: [at, end], towards }
   }
   const out = add(at, towards, NEAR)
   const top: Point = [out[0], model.bounds.min.y + EXHAUST, out[2]]
@@ -190,6 +238,7 @@ function addDuctOutdoors(
     const [dx, dz] = [Math.cos(angle) * radius * 1.1, Math.sin(angle) * radius * 1.1]
     parts.add('steel', cylinder(0.006, 0.16, 8), [x + dx, y + 0.15, z + dz])
   }
+  return { route: [at, out, top], towards: [0, 1, 0] }
 }
 
 /** A frame with sloping blades that let air in and keep snow out. */
@@ -217,7 +266,7 @@ function addLouvre(parts: Parts, at: Point, towards: Point, radius: number): voi
 
 /** A round duct with its joints, and a soft sleeve that keeps the shaking of the unit out of it. */
 function addDuct(parts: Parts, route: readonly Point[], radius: number): void {
-  const bend = radius * 1.75
+  const bend = radius * DUCT_BEND
   parts.add('galvanised', pipe(route, radius, bend, 40))
   const [start, next] = route
   if (start && next) {
@@ -273,8 +322,10 @@ interface PipeEnd {
   model: EquipmentModel
 }
 
-/** A copper pipe along the axes. It goes over a unit that it joins from above. */
-function addPipe(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number): void {
+/**
+ * A copper pipe along the axes. It goes over a unit that it joins from above. Gives its middle.
+ */
+function addPipe(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number): Point[] {
   const isBig = ({ model: { bounds } }: PipeEnd) => bounds.max.x - bounds.min.x > 1
   const [unit, other] = isBig(from) ? [from, to] : [to, from]
   const isReturn = unit === from
@@ -330,11 +381,13 @@ function addPipe(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number): void
     const before = route[i - 1]
     return !before || direction(before, point)[1] > 1e-4
   })
-  parts.add('copper', pipe(roundCorners(route, 0.05), radius, 0, 16))
+  parts.add('cutCopper', pipe(roundCorners(route, PIPE_BEND), radius, 0, 16))
   // Red is the hot supply and blue is the return, as on real pipes.
   const [start, next] = [route[0], route[1]]
   if (start && next) {
     const [way] = direction(start, next)
     placeRing(parts, colour, radius, 0.0025, 0.05, add(start, way, 0.12), way)
   }
+  const isForwards = start !== undefined && direction(start, from.port.at)[1] < 1e-3
+  return isForwards ? route : route.toReversed()
 }

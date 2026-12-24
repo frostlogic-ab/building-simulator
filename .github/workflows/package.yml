@@ -1,0 +1,105 @@
+name: Package
+
+# Started by hand on the Actions page of GitHub, or by a version tag such as v0.1.0.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            file: app/dist/*.exe
+          # Apple Silicon.
+          - name: macos-arm64
+            os: macos-latest
+            file: app/dist/*.dmg
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The list of licences is only made when the licence checks pass.
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny@0.22.3
+      - run: npm ci
+        working-directory: app
+      - run: npm run package
+        working-directory: app
+
+      # The tests run what the installer or the disk image contains, not what it was made from.
+      - name: Install the app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item app/dist/*.exe
+          $run = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "The installer ended with code $($run.ExitCode)" }
+          "BSIM_INSTALLED_APP=$env:LOCALAPPDATA\Programs\building-simulator-app" >> $env:GITHUB_ENV
+      - name: Install the app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach app/dist/*.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image"
+          ditto "$RUNNER_TEMP/image/Building Simulator.app" "$RUNNER_TEMP/Building Simulator.app"
+          hdiutil detach "$RUNNER_TEMP/image"
+          # Apple Silicon starts no program without a valid signature.
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/Building Simulator.app"
+          echo "BSIM_INSTALLED_APP=$RUNNER_TEMP/Building Simulator.app" >> "$GITHUB_ENV"
+
+      - name: Test the installed app
+        run: npx playwright test e2e/packaged.spec.ts
+        working-directory: app
+        env:
+          CI: 'true'
+          # The computers at GitHub have no graphics card.
+          BSIM_FORCE_WEBGL: '1'
+
+      - name: Remove the app while it runs (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = $env:BSIM_INSTALLED_APP
+          $running = { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$app\*" }) }
+          function Wait-Until($what, $condition) {
+            foreach ($try in 1..60) { if (& $condition) { return }; Start-Sleep 1 }
+            & $running | Format-Table ProcessId, ExecutablePath | Out-Host
+            throw "Waited a minute until $what"
+          }
+          Start-Process "$app\Building Simulator.exe"
+          Wait-Until 'the core runs' { (& $running).Name -contains 'bsim-core.exe' }
+          Start-Process "$app\Uninstall Building Simulator.exe" -ArgumentList '/S' -Wait
+          Wait-Until 'the app is gone' { -not (Test-Path "$app\Building Simulator.exe") }
+          Wait-Until 'its programs have ended' { (& $running).Count -eq 0 }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: building-simulator-${{ matrix.name }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+      - name: Upload the Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-${{ matrix.name }}
+          path: app/test-results/
+          if-no-files-found: ignore

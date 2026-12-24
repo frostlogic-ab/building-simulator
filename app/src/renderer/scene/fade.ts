@@ -12,9 +12,11 @@ import {
   interleavedGradientNoise,
   mix,
   normalView,
+  output,
   positionViewDirection,
   screenCoordinate,
   uniform,
+  vec4,
 } from 'three/tsl'
 
 export type Look = 'solid' | 'glass'
@@ -29,6 +31,23 @@ const fadeOf = (object: Object3D | null | undefined): number =>
 
 /** How far the thing that is drawn has faded: 0 is solid, 1 is glass. */
 export const faded = uniform(0).onObjectUpdate(({ object }) => fadeOf(object))
+
+/**
+ * How far what is drawn is dimmed, for example what is around a building while one of its systems
+ * is looked at: 0 not at all, 1 black. It goes for the group and everything in it.
+ */
+const dimmed = uniform(0).onObjectUpdate(
+  ({ object }) => (object?.userData['dim'] as number | undefined) ?? 0,
+)
+
+/** The light that leaves a surface, less what `setDim` has taken away. */
+export const dimmable = vec4(output.rgb.mul(dimmed.oneMinus()), output.a)
+
+export function setDim(group: Object3D, amount: number): void {
+  group.traverse((object) => {
+    object.userData['dim'] = amount
+  })
+}
 
 /** Counts the frames, so that the pattern of a fade is another one each time. */
 export const fadeFrame = uniform(0)
@@ -45,15 +64,27 @@ export const solidMask = interleavedGradientNoise(
 /** Glass lets the light through, but fading is only a way to look: the shadow stays. */
 export const shadowMask = bool(true)
 
+/** How much of the glass is left out, from 0 to 1. The solid thing does not change. */
+const faint = uniform(0).onObjectUpdate(
+  ({ object }) => (object?.userData['faint'] as number | undefined) ?? 0,
+)
+
+/** Makes the glass of the group fainter, so that it does not hide what matters. */
+export function setFaint(group: Object3D, amount: number): void {
+  group.traverse((object) => {
+    object.userData['faint'] = amount
+  })
+}
+
 const facing = normalView.dot(positionViewDirection).abs().oneMinus()
 
 const glass = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
 glass.colorNode = mix(color(0x3a5468), color(0xa9cfe4), facing.pow(2))
-glass.opacityNode = facing.pow(3).mul(0.3).add(0.05).mul(faded)
+glass.opacityNode = facing.pow(3).mul(0.3).add(0.05).mul(faded).mul(faint.oneMinus())
 
 const outline = new LineBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
 outline.colorNode = color(0xb9dcf0)
-outline.opacityNode = faded.mul(0.35)
+outline.opacityNode = faded.mul(0.35).mul(faint.oneMinus())
 
 interface Part {
   solid: Mesh

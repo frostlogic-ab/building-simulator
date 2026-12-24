@@ -2,12 +2,34 @@ import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import type { BmsAddress, CoreAddress } from '../preload/api'
 import { BmsProcess, BmsProject } from './bms-process'
-import { builtProgram, CoreProcess } from './core-process'
+import { builtProgram, CoreProcess, packedProgram } from './core-process'
+import { appMenu } from './menu'
 import { keepOnAppPage } from './navigation'
+import { keepOwnCopy } from './user-building'
 import { connectWithoutOrigin } from './without-origin'
+
+/** The folder of the repository. The packaged app does not have it. */
+const root = join(import.meta.dirname, '../../..')
+const userFolder = app.getPath('userData')
+
+/** Where the app finds what is not in its own code. */
+const files = app.isPackaged
+  ? {
+      core: packedProgram(process.resourcesPath, 'bsim-core'),
+      bms: packedProgram(process.resourcesPath, 'bsim-bms'),
+      // The user's own, because the packed one is never changed.
+      building: join(userFolder, 'buildings/one-room'),
+      licences: join(process.resourcesPath, 'licences'),
+    }
+  : {
+      core: builtProgram(root, 'bsim-core'),
+      bms: builtProgram(root, 'bsim-bms'),
+      building: join(root, 'buildings/one-room'),
+      licences: join(root, 'app/out/licences'),
+    }
 
 /** The Vite dev server under `npm run dev`, otherwise the built page. */
 function appPageUrl(): string {
@@ -16,24 +38,36 @@ function appPageUrl(): string {
   return pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 }
 
-const root = join(import.meta.dirname, '../../..')
 /** Until the app can open buildings. */
-const buildingFolder = process.env['BSIM_BUILDING'] ?? join(root, 'buildings/one-room')
+const buildingFolder = process.env['BSIM_BUILDING'] ?? files.building
+const whenMissing = app.isPackaged ? 'Install the app again.' : undefined
 
 function createCore(): CoreProcess {
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
   // The folders are separated as in `PATH`.
   const equipment = (process.env['BSIM_EQUIPMENT'] ?? '').split(delimiter).filter(Boolean)
-  return new CoreProcess(builtProgram(root, 'bsim-core'), [
-    buildingFolder,
-    ...equipment.flatMap((folder) => ['--equipment', folder]),
-    ...(modbusPort ? ['--modbus-port', modbusPort] : []),
-  ])
+  return new CoreProcess(
+    files.core,
+    [
+      buildingFolder,
+      ...equipment.flatMap((folder) => ['--equipment', folder]),
+      ...(modbusPort ? ['--modbus-port', modbusPort] : []),
+    ],
+    whenMissing,
+  )
+}
+
+async function startCore(): Promise<CoreAddress> {
+  if (app.isPackaged) {
+    const packed = join(process.resourcesPath, 'buildings/one-room')
+    keepOwnCopy(packed, files.building, join(userFolder, 'packed-buildings/one-room'))
+  }
+  return core.start()
 }
 
 /** Starts the BMS with the building that runs now. */
-async function runBms(bmsProject: BmsProject): Promise<BmsAddress> {
+async function runBms(): Promise<BmsAddress> {
   const { time, devices } = await core.forBms(bmsProject.devices())
   const address = await bms.startWith(bmsProject.at(devices), time)
   void stopAfterReading(core.ended, bms.ended, bmsProject)
@@ -98,20 +132,23 @@ async function createWindow(appPage: string): Promise<void> {
 const appPage = appPageUrl()
 const core = createCore()
 // It has a port before it has read all of its files, so it can still find a problem in them then.
-const bms = new BmsProcess(builtProgram(root, 'bsim-bms'), (reason) => {
-  // The page says so when the building is gone.
-  if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
-})
+const bms = new BmsProcess(
+  files.bms,
+  (reason) => {
+    // The page says so when the building is gone.
+    if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
+  },
+  whenMissing,
+)
 const bmsFolder = join(buildingFolder, 'bms')
-/** Not every building has a BMS. */
-const bmsProject = existsSync(bmsFolder) ? new BmsProject(bmsFolder) : undefined
+const bmsProject = new BmsProject(bmsFolder)
 /** The building that the page has asked for last. The BMS waits for it. */
 let building: Promise<CoreAddress | null> = Promise.resolve(null)
 
 keepOnAppPage(app, appPage)
 
 ipcMain.handle('core:start', () => {
-  building = addressOrNull(core.start(), 'The building could not start')
+  building = addressOrNull(startCore(), 'The building could not start')
   return building
 })
 ipcMain.handle('core:restart', () => {
@@ -120,14 +157,19 @@ ipcMain.handle('core:restart', () => {
   return building
 })
 ipcMain.handle('bms:start', async () => {
-  if (!bmsProject) return 'absent'
-  return (await building) ? addressOrNull(runBms(bmsProject), 'The BMS could not start') : null
+  // The first start of the packaged app also makes the folder of the building.
+  const isRunning = (await building) !== null
+  // Not every building has a BMS.
+  if (!existsSync(bmsFolder)) return 'absent'
+  return isRunning ? addressOrNull(runBms(), 'The BMS could not start') : null
 })
 ipcMain.handle('bms:stop', () => bms.stop())
 ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) => {
   if (typeof equipment !== 'string' || typeof fingerprint !== 'string') return
   core.allowProgram(equipment, fingerprint)
 })
+
+Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(files.licences)))
 
 app.on('window-all-closed', () => {
   app.quit()
@@ -142,7 +184,7 @@ app.on('will-quit', (event) => {
 })
 
 app.on('quit', () => {
-  bmsProject?.removeCopy()
+  bmsProject.removeCopy()
 })
 
 app
