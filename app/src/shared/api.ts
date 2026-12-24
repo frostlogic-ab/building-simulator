@@ -13,6 +13,11 @@ export type ActivityEntry = {
   time: string
   /** `You`, `BMS`, `The device itself`, or a network address. */
   who: string
+  /**
+   * The priority of a write or a release, from 1 to 15. It is left out for 16, which
+   * everyone has who did not choose one, and for other changes.
+   */
+  priority?: number
   /** Whether it took back an earlier change. It is left out when it did not. */
   undo?: boolean
 } & ({
@@ -112,8 +117,16 @@ export type BuildingChange =
 
 /** What kind of change it was. */
 export type Change =
-  /** A write. An actuator in Hand or under protection does not follow it yet. */
+  /**
+   * A write. An actuator in Hand or under protection does not follow it yet, and nothing
+   * does while there is one with a stronger priority.
+   */
   | 'write'
+  /**
+   * What was written at one priority was taken back there. The new value is what weaker ones
+   * ask for.
+   */
+  | 'release'
   /** A physical part was changed. */
   | 'physical'
   /**
@@ -569,7 +582,7 @@ export type Construction = {
 
 /** Who decides what an actuator is commanded to do. */
 export type Decider =
-  /** The last command from the controller or the network. */
+  /** The strongest command from the network, or else the controller. */
   | 'auto'
   /** A person who has set it in the app. */
   | 'hand'
@@ -905,6 +918,20 @@ export type Position = {
   x_m: number
   y_m: number
   z_m: number
+}
+
+/**
+ * What is asked of a point, by priority. An actuator that is in Hand or held by its protection
+ * does not follow it, which the `decider` of its values says.
+ */
+export type Priorities = {
+  /** What is in force when nobody has written. */
+  default: Value
+  /**
+   * Only the priorities where something is written, the strongest first. That one is in
+   * force.
+   */
+  written: WrittenPriority[]
 }
 
 /** A program of your own that is the controller of a piece of equipment. */
@@ -1405,6 +1432,12 @@ export type State = {
    */
   points: Record<string, PointValues>
   /**
+   * What is asked of the points that the network may write, by priority. Only the points
+   * where that changed are here, and it is left out when it did in none. The first state
+   * has all of them, and so has one with changes of the model.
+   */
+  priorities?: Record<string, Priorities>
+  /**
    * The true temperature of the air in each room, in °C, whether anything measures it
    * or not. Only the rooms where it changed are here, and it is left out when it did
    * in none.
@@ -1601,6 +1634,18 @@ export type WindowType = {
    * sun shines straight at it (EN 410). A building with a location must have this.
    */
   g_value?: number
+}
+
+/** What someone asks for at one priority. */
+export type WrittenPriority = {
+  /**
+   * From 1, the strongest, to 16. Everyone who cannot choose one has 16, for example a
+   * program that speaks Modbus.
+   */
+  priority: number
+  value: Value
+  /** `You`, or a network address. */
+  who: string
 }
 
 /** What is wrong with something that a program said. */

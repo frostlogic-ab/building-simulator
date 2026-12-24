@@ -35,7 +35,7 @@ use crate::model::moment::Difference;
 use crate::model::template::Copied;
 use crate::model::{Building, Id};
 use crate::physics::network::BranchId;
-use crate::points::{Activity, PointId, Sender, Values};
+use crate::points::{Activity, Commands, PointId, Sender, Values};
 use crate::protocols::{
     Access, AddressBook, AddressList, NetworkInterface, interfaces, write_csv, write_json,
 };
@@ -396,6 +396,7 @@ struct Told {
     model: Model,
     /// In the order of the points in the model.
     values: Vec<Values>,
+    commands: Vec<(PointId, Commands)>,
     room_temperatures: BTreeMap<Id, f64>,
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
@@ -414,6 +415,8 @@ pub(crate) struct Picture {
     pub points: Option<Vec<PointInfo>>,
     /// In the order of the points.
     pub values: Vec<Values>,
+    /// Of the points that the network may write.
+    pub commands: Vec<(PointId, Commands)>,
     pub weather: WeatherNow,
     pub room_temperatures: BTreeMap<Id, f64>,
     pub flows: Vec<(BranchId, Flow)>,
@@ -467,6 +470,7 @@ impl Follower {
                         network: Arc::clone(&network),
                         model,
                         values: Vec::new(),
+                        commands: Vec::new(),
                         room_temperatures: BTreeMap::new(),
                         flows: Vec::new(),
                         refrigerant_circuits: Vec::new(),
@@ -481,6 +485,7 @@ impl Follower {
                     told.model = model;
                     // Every point may have moved in the list, so tell them all.
                     told.values.clear();
+                    told.commands.clear();
                     told.flows.clear();
                 }
             }
@@ -500,6 +505,12 @@ impl Follower {
             .map(|(_, (point, &values))| (point.id.clone(), values.into()))
             .collect();
         told.values = picture.values;
+        let commands = picture.commands.iter().enumerate();
+        let priorities: BTreeMap<_, _> = commands
+            .filter(|&(i, it)| told.commands.get(i) != Some(it))
+            .map(|(_, (id, commands))| (id.clone(), commands.into()))
+            .collect();
+        told.commands = picture.commands;
         let temperatures = picture.room_temperatures.iter();
         let temperatures: BTreeMap<_, _> = temperatures
             .filter(|&(id, it)| told.room_temperatures.get(id) != Some(it))
@@ -544,6 +555,7 @@ impl Follower {
             not_served,
             model: changes,
             points,
+            priorities: (!priorities.is_empty()).then_some(priorities),
             room_temperatures: (!temperatures.is_empty()).then_some(temperatures),
             flows: (!flows.is_empty()).then_some(flows),
             refrigerant_circuits: circuits,
@@ -614,6 +626,7 @@ impl Picture {
             building: Arc::clone(simulation.building()),
             points: (!is_known).then(|| infos().collect()),
             values: points.iter().map(|(_, _, values)| values).collect(),
+            commands: points.commands_of_all().collect(),
             weather: WeatherNow::new(simulation.building(), simulation.outdoors()),
             // Smaller changes cannot be seen.
             room_temperatures: simulation
