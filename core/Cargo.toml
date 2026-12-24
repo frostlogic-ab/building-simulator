@@ -16,12 +16,14 @@ serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
 tokio.workspace = true
+tokio-modbus.workspace = true
 tokio-tungstenite.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+tokio-modbus = { workspace = true, features = ["tcp-sync"] }
 tokio-tungstenite.workspace = true
 
 [[bench]]

@@ -44,6 +44,8 @@ Run these from the root of the repository.
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
+| Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
+| Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
@@ -85,6 +87,14 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 The app reaches the core over a WebSocket on 127.0.0.1. `core/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/api.ts` is made from it.
 
 A client offers two subprotocols: `building-simulator` and the key that the core got on standard input. The core refuses every connection with an `Origin` header, because a browser adds one for each web page.
+
+### The network protocols
+
+`bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work.
+
+- **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
+- **To add a protocol,** implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value.
+- **Listen on 127.0.0.1 only.** These protocols take commands from anyone who reaches them.
 
 ### The BMS never depends on the core
 

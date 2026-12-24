@@ -100,7 +100,8 @@ pub enum Kind {
 }
 
 /// What the network may do with a point.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Access {
     Read,
     ReadWrite,

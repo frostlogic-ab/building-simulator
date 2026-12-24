@@ -54,6 +54,11 @@ pub enum Command {
         point: PointId,
         value: Value,
     },
+    /// The same for several points: all of them, or none when one is refused.
+    WriteAll {
+        who: Sender,
+        values: Vec<(PointId, Value)>,
+    },
     /// Puts an actuator in Hand.
     SetHand { point: PointId, value: Value },
     /// Puts an actuator back in Auto.
@@ -182,6 +187,11 @@ impl Simulation {
             Command::SetAuto { point } => {
                 self.points.set_auto(now, &point)?;
                 Box::new(move |value| Command::SetHand { point, value })
+            }
+            Command::WriteAll { who, values } => {
+                self.points.write_all(now, who, &values)?;
+                // Only the network writes like this, and its writes are not yours.
+                return Ok(None);
             }
             Command::ChangePhysically { point, value } => {
                 self.points.change_physically(now, &point, value)?;

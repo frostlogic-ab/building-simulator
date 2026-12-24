@@ -162,6 +162,22 @@ impl Points {
         self.change(now, who, id, |point| point.write(value))
     }
 
+    /// The same for several points: all of them, or none when one is refused.
+    pub fn write_all(
+        &mut self,
+        now: Moment,
+        who: Sender,
+        values: &[(PointId, Value)],
+    ) -> Result<(), Refused> {
+        for (id, value) in values {
+            self.point(id)?.check_write(*value)?;
+        }
+        for (id, value) in values {
+            self.write(now, who, id, *value)?;
+        }
+        Ok(())
+    }
+
     /// Puts an actuator in Hand at `value`. Only a person in the app can do this.
     pub fn set_hand(&mut self, now: Moment, id: &PointId, value: Value) -> Result<(), Refused> {
         self.change(now, Sender::You, id, |point| point.set_hand(value))
