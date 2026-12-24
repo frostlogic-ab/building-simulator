@@ -14,7 +14,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['trial/page/**/*.ts'],
+    files: ['src/renderer/scene/**/*.ts', 'trial/page/**/*.ts'],
     rules: {
       // The types of Three.js call its shader nodes classes, but its functions give back other objects.
       '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',

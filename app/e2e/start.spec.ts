@@ -35,7 +35,10 @@ test('keeps require and process away from the page', async () => {
 })
 
 test('gives the page only the preload API', async () => {
-  expect(await page.evaluate('window.buildingSimulator')).toEqual({ platform: process.platform })
+  expect(await page.evaluate('window.buildingSimulator')).toEqual({
+    platform: process.platform,
+    forceWebGL: process.env['BSIM_FORCE_WEBGL'] === '1',
+  })
 })
 
 test('blocks inline scripts through the content security policy', async () => {

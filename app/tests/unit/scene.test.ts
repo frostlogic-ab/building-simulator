@@ -1,0 +1,342 @@
+import { Box3, Group, Mesh, MeshStandardNodeMaterial, type Object3D, Vector3 } from 'three/webgpu'
+import { describe, expect, it } from 'vitest'
+import { distanceToFit, type View, viewDuring } from '../../src/renderer/scene/camera'
+import { Fades, SHADOW_ONLY } from '../../src/renderer/scene/fade'
+import { box, cylinder, duct, Parts, pipe, roundCorners } from '../../src/renderer/scene/geometry'
+import { type Materials, tileSize } from '../../src/renderer/scene/materials'
+import { Resolution } from '../../src/renderer/scene/resolution'
+import { skyColours } from '../../src/renderer/scene/sky'
+import { sunOverStockholm } from '../../src/renderer/scene/sun'
+
+const near = (values: readonly number[]) =>
+  values.map((value) => expect.closeTo(value, 4) as number)
+
+describe('the sun over Stockholm', () => {
+  // Altitudes from 90 - 59.33 + declination: 23.44 at midsummer and -23.44 at midwinter.
+  it.each([
+    ['2026-06-21', 54.1],
+    ['2026-12-21', 7.2],
+    ['2026-03-21', 30.9],
+  ])('stands highest at %s at %d degrees', (day, altitude) => {
+    const all = Array.from({ length: 24 * 12 }, (_, i) => {
+      const time = new Date(Date.parse(`${day}T00:00:00Z`) + i * 300_000).toISOString()
+      return sunOverStockholm(time.slice(0, 19)).altitude
+    })
+    expect(Math.abs(Math.max(...all) - altitude)).toBeLessThan(1)
+  })
+
+  it('rises in the south-east and sets in the south-west in January', () => {
+    const { direction: morning } = sunOverStockholm('2026-01-20T09:30:00')
+    const { direction: afternoon } = sunOverStockholm('2026-01-20T14:30:00')
+    expect(morning[0]).toBeGreaterThan(0.3)
+    expect(afternoon[0]).toBeLessThan(-0.3)
+    expect(morning[2]).toBeGreaterThan(0)
+    expect(afternoon[2]).toBeGreaterThan(0)
+  })
+
+  it('is due south at solar noon, which moves through the year', () => {
+    // Solar noon in Stockholm is at 11:59 on 20 January and at 11:31 on 3 November.
+    expect(Math.abs(sunOverStockholm('2026-01-20T11:59:00').direction[0])).toBeLessThan(0.01)
+    expect(Math.abs(sunOverStockholm('2026-11-03T11:31:00').direction[0])).toBeLessThan(0.01)
+  })
+
+  it('is far below the horizon on a winter night, and gives a direction of length 1', () => {
+    const { altitude, direction } = sunOverStockholm('2026-01-20T22:00:00.500')
+    expect(altitude).toBeLessThan(-30)
+    expect(Math.hypot(...direction)).toBeCloseTo(1)
+  })
+
+  it('refuses something that is not a time', () => {
+    expect(() => sunOverStockholm('noon')).toThrow('"noon"')
+  })
+})
+
+describe('the colours of the sky', () => {
+  it('has no sunlight at night and the most in summer', () => {
+    expect(skyColours(-40).strength).toBe(0)
+    expect(skyColours(50).strength).toBeGreaterThan(skyColours(8).strength)
+  })
+
+  it('changes evenly: no jump anywhere', () => {
+    for (let altitude = -30; altitude < 60; altitude += 0.1) {
+      const [now, next] = [skyColours(altitude), skyColours(altitude + 0.1)]
+      expect(Math.abs(now.horizon.r - next.horizon.r)).toBeLessThan(0.02)
+      expect(Math.abs(now.strength - next.strength)).toBeLessThan(0.05)
+    }
+  })
+})
+
+describe('pipes and ducts', () => {
+  const corner = [
+    [0, 0, 0],
+    [2, 0, 0],
+    [2, 0, 2],
+  ] as const
+
+  /** Every triangle must look the same way as the normals of its corners, or it is not drawn. */
+  function expectFacingOut(shape: ReturnType<typeof pipe>): void {
+    const position = shape.getAttribute('position')
+    const normal = shape.getAttribute('normal')
+    const index = shape.getIndex()?.array ?? []
+    const corners = [new Vector3(), new Vector3(), new Vector3()] as const
+    for (let i = 0; i < index.length; i += 3) {
+      corners.forEach((at, k) => at.fromBufferAttribute(position, index[i + k] ?? 0))
+      const [a, b, c] = corners
+      const face = b.clone().sub(a).cross(c.clone().sub(a))
+      if (face.length() < 1e-9) continue
+      const drawn = new Vector3().fromBufferAttribute(normal, index[i] ?? 0)
+      expect(face.normalize().dot(drawn)).toBeGreaterThan(0.3)
+    }
+  }
+
+  it('rounds a corner and keeps both ends', () => {
+    const rounded = roundCorners(corner, 0.5)
+    expect(rounded.at(0)).toEqual([0, 0, 0])
+    expect(rounded.at(-1)).toEqual([2, 0, 2])
+    expect(rounded).not.toContainEqual([2, 0, 0])
+    expect(rounded).toContainEqual([1.5, 0, 0])
+  })
+
+  it('makes a pipe with its radius all along', () => {
+    const shape = pipe(corner, 0.1)
+    shape.computeBoundingBox()
+    expect(shape.boundingBox?.min.toArray()).toEqual(near([0, -0.1, -0.1]))
+    expect(shape.boundingBox?.max.toArray()).toEqual(near([2.1, 0.1, 2]))
+    expectFacingOut(shape)
+  })
+
+  it('makes a duct that stays upright through a bend', () => {
+    const shape = duct(corner, 0.4, 0.2)
+    shape.computeBoundingBox()
+    expect(shape.boundingBox?.min.toArray()).toEqual(near([0, -0.1, -0.2]))
+    expect(shape.boundingBox?.max.toArray()).toEqual(near([2.2, 0.1, 2]))
+    expectFacingOut(shape)
+  })
+
+  it('also makes them straight up', () => {
+    const up = [
+      [0, 0, 0],
+      [0, 3, 0],
+    ] as const
+    const shape = duct(up, 0.4, 0.2)
+    shape.computeBoundingBox()
+    expect(shape.boundingBox?.max.toArray()).toEqual(near([0.2, 3, 0.1]))
+    expectFacingOut(shape)
+    expectFacingOut(pipe(up, 0.1))
+  })
+})
+
+/** Stands in for the library, which needs a browser to load its images. */
+const materials = new Proxy({} as Materials, {
+  get: () => new MeshStandardNodeMaterial(),
+})
+
+const meshesIn = (group: Object3D) =>
+  group.children.filter((child): child is Mesh => child instanceof Mesh)
+
+describe('merging parts', () => {
+  it('makes one mesh for each material, with every part where it was put', () => {
+    const group = new Parts()
+      .add('steel', box(1, 1, 1), [5, 0, 0])
+      .add('steel', cylinder(0.5, 2), [-5, 0, 0])
+      .add(
+        'steel',
+        pipe(
+          [
+            [0, 0, 0],
+            [0, 4, 0],
+          ],
+          0.1,
+        ),
+      ) // prettier-ignore
+      .add('copper', box(1, 1, 1))
+      .build(materials)
+    expect(group.children.map((mesh) => mesh.name)).toEqual(['steel', 'copper'])
+    const bounds = new Box3().setFromObject(group)
+    expect(bounds.min.toArray()).toEqual(near([-5.5, -1, -0.5]))
+    expect(bounds.max.toArray()).toEqual(near([5.5, 4, 0.5]))
+  })
+
+  it('measures textures in metres, so they are equally large on everything', () => {
+    const [mesh] = meshesIn(new Parts().add('oak', box(6, 1, 3)).build(materials))
+    const uv = mesh?.geometry.getAttribute('uv')
+    const across = Array.from({ length: uv?.count ?? 0 }, (_, i) => uv?.getX(i) ?? 0)
+    expect(Math.max(...across) - Math.min(...across)).toBeCloseTo(6 / (tileSize('oak') ?? 0))
+  })
+
+  it('throws no shadow from glass and lamps', () => {
+    const group = new Parts()
+      .add('glass', box(1, 1, 1))
+      .add('lamp', box(1, 1, 1))
+      .add('steel', box(1, 1, 1))
+      .build(materials)
+    expect(group.children.map((mesh) => mesh.castShadow)).toEqual([false, false, true])
+  })
+})
+
+describe('fading to glass', () => {
+  const build = () => new Parts().add('steel', box(1, 1, 1)).build(materials)
+  const look = (group: Object3D) => {
+    const [solid] = meshesIn(group)
+    if (!solid) throw new Error('The group has no mesh')
+    const twins = solid.children
+    return {
+      solid,
+      glassShown: twins.map((twin) => twin.visible),
+      fade: solid.userData['fade'] as number,
+    }
+  }
+
+  it('goes to glass and back, a little in each frame', () => {
+    const group = build()
+    const fades = new Fades(() => false)
+    fades.fade(group, 'glass')
+    fades.tick(0.1)
+    expect(look(group).fade).toBeGreaterThan(0)
+    expect(look(group).fade).toBeLessThan(1)
+    expect(look(group).glassShown).toEqual([true, true])
+    for (let i = 0; i < 10; i++) fades.tick(0.1)
+    expect(look(group).fade).toBe(1)
+    fades.fade(group, 'solid')
+    for (let i = 0; i < 10; i++) fades.tick(0.1)
+    expect(look(group).fade).toBe(0)
+    expect(look(group).glassShown).toEqual([false, false])
+  })
+
+  it('never changes the material, which would need a new shader and freeze the picture', () => {
+    const group = build()
+    const { solid } = look(group)
+    const before = {
+      material: solid.material,
+      version: (solid.material as { version: number }).version,
+    }
+    const fades = new Fades(() => false)
+    fades.fade(group, 'glass')
+    for (let i = 0; i < 10; i++) fades.tick(0.1)
+    expect(solid.material).toBe(before.material)
+    expect((solid.material as { version: number }).version).toBe(before.version)
+    expect(solid.material).toMatchObject({ transparent: false, depthWrite: true })
+  })
+
+  it('leaves the picture as glass but still throws its shadow', () => {
+    const group = build()
+    const fades = new Fades(() => true)
+    fades.fade(group, 'glass')
+    fades.tick(0)
+    const { solid } = look(group)
+    expect(solid.layers.isEnabled(0)).toBe(false)
+    expect(solid.layers.isEnabled(SHADOW_ONLY)).toBe(true)
+    fades.whileSolid(() => {
+      expect(solid.layers.isEnabled(0)).toBe(true)
+      expect(look(group).fade).toBe(0)
+    })
+    expect(look(group).fade).toBe(1)
+  })
+
+  it('takes no time when the user wants less motion', () => {
+    const group = build()
+    const fades = new Fades(() => true)
+    fades.fade(group, 'glass')
+    fades.tick(0.001)
+    expect(look(group).fade).toBe(1)
+  })
+
+  it('fades only the group that is asked for, and lets go of it', () => {
+    const [one, other] = [build(), build()]
+    const both = new Group().add(one, other)
+    const fades = new Fades(() => true)
+    fades.prepare(both)
+    fades.fade(one, 'glass')
+    fades.tick(0)
+    expect([look(one).fade, look(other).fade]).toEqual([1, undefined])
+    fades.forget(both)
+    expect(look(one).solid.children).toEqual([])
+    expect(look(one).solid.layers.isEnabled(0)).toBe(true)
+  })
+})
+
+describe('the camera', () => {
+  const from: View = { position: [0, 1, 10], target: [0, 1, 0] }
+  const to: View = { position: [20, 1, 0], target: [0, 1, 0] }
+
+  it('starts and ends a flight exactly at the views', () => {
+    expect(viewDuring(from, to, 0)).toBe(from)
+    expect(viewDuring(from, to, 1)).toBe(to)
+  })
+
+  it('goes round the target, never closer than either view', () => {
+    for (let share = 0; share <= 1; share += 0.05) {
+      const [x, , z] = viewDuring(from, to, share).position
+      expect(Math.hypot(x, z)).toBeGreaterThan(9.99)
+      expect(Math.hypot(x, z)).toBeLessThan(20.01)
+    }
+  })
+
+  it('takes the shorter way round', () => {
+    const left: View = { position: [-1, 0, -10], target: [0, 0, 0] }
+    const right: View = { position: [1, 0, -10], target: [0, 0, 0] }
+    expect(viewDuring(left, right, 0.5).position[2]).toBeLessThan(-9)
+  })
+
+  it('stands so far away that a box just fits', () => {
+    const wide = new Box3(new Vector3(-5, -1, 0), new Vector3(5, 1, 0))
+    const size = { width: 1000, height: 1000 }
+    // 90 degrees: at 5 metres the picture is 10 metres wide.
+    expect(distanceToFit(wide, [0, 0, 1], 90, size)).toBeCloseTo(5)
+    expect(distanceToFit(wide, [1, 0, 0.0001], 90, size)).toBeCloseTo(6, 1)
+  })
+
+  it('goes further away when panels take room', () => {
+    const wide = new Box3(new Vector3(-5, -1, 0), new Vector3(5, 1, 0))
+    const size = { width: 1000, height: 1000 }
+    const insets = { left: 200, right: 300, top: 0, bottom: 0 }
+    expect(distanceToFit(wide, [0, 0, 1], 90, size, insets)).toBeCloseTo(10)
+  })
+})
+
+describe('the resolution', () => {
+  const run = (resolution: Resolution, duration: (scale: number) => number, seconds: number) => {
+    for (let time = 0; time < seconds * 1000;) {
+      const frame = duration(resolution.scale)
+      resolution.add(frame)
+      time += frame
+    }
+    return resolution.scale
+  }
+
+  it('stays full on a fast computer', () => {
+    expect(run(new Resolution(), () => 16.7, 60)).toBe(1)
+  })
+
+  it('goes down until frames are fast enough, and hardly ever tries more', () => {
+    const duration = (scale: number) => 70 * scale ** 2
+    const resolution = new Resolution()
+    const settled = run(resolution, duration, 20)
+    expect(duration(settled)).toBeLessThanOrEqual(34)
+    expect(settled).toBeGreaterThan(0.6)
+    let [slow, all] = [0, 0]
+    while (all < 3_600_000) {
+      const frame = duration(resolution.scale)
+      resolution.add(frame)
+      all += frame
+      if (frame > 34) slow += frame
+    }
+    expect(slow / all).toBeLessThan(0.01)
+  })
+
+  it('goes down within a few seconds on a very slow computer', () => {
+    expect(run(new Resolution(), () => 900, 8)).toBeLessThanOrEqual(0.5)
+  })
+
+  it('does not mind a single slow frame', () => {
+    const resolution = new Resolution()
+    for (let i = 0; i < 300; i++) resolution.add(i % 30 === 0 ? 400 : 10)
+    expect(resolution.scale).toBe(1)
+  })
+
+  it('gets sharp again after something else made the computer slow for a while', () => {
+    const resolution = new Resolution()
+    expect(run(resolution, () => 50, 3)).toBeLessThan(1)
+    expect(run(resolution, () => 8, 120)).toBe(1)
+  })
+})

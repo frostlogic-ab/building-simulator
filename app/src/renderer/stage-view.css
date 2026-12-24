@@ -1,0 +1,68 @@
+/* The colours of the panels in the 3D design. */
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #0c1420;
+  touch-action: none;
+  cursor: grab;
+}
+
+#stage:active {
+  cursor: grabbing;
+}
+
+#stage:focus-visible {
+  outline: 2px solid #ffc37a;
+  outline-offset: -2px;
+}
+
+#stage-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  width: 240px;
+  padding: 16px;
+  border-left: 1px solid rgb(180 208 232 / 13%);
+  background: rgb(14 22 33 / 93%);
+  color: #edf2f6;
+  color-scheme: dark;
+  accent-color: #ffc37a;
+  font-size: 13px;
+}
+
+#stage-panel > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+#stage-panel output {
+  font-variant-numeric: tabular-nums;
+}
+
+#stage-panel input[type='range'] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+
+#stage-panel fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+#stage-panel legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+#stage-panel fieldset label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

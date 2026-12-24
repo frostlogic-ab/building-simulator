@@ -1,0 +1,190 @@
+import { type Box3, Fog, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
+import { CameraRig } from './camera'
+import { Daylight } from './daylight'
+import { Fades } from './fade'
+import { createPicture } from './picture'
+import { Resolution } from './resolution'
+import { sunOverStockholm } from './sun'
+
+/** What stands on the stage. */
+export interface Content {
+  object: Object3D
+  /** The part that matters: shadows are sharp in it, and the first view shows all of it. */
+  bounds: Box3
+  /** The inside of the room. What is in it gets the light of the room, not that of the sky. */
+  room?: Box3
+}
+
+export interface StageOptions {
+  /** Draws with WebGL 2 even where WebGPU works. */
+  forceWebGL: boolean
+}
+
+/** The most pixels of a frame at full resolution. More cost a lot and are hard to see. */
+const MOST_PIXELS = 2560 * 1440
+
+/** The 3D view: a canvas with a renderer, a camera, daylight, and the loop that draws them. */
+export class Stage {
+  readonly scene = new Scene()
+  readonly rig: CameraRig
+  readonly fades: Fades
+  private readonly daylight: Daylight
+  private readonly resolution = new Resolution()
+  private readonly drawPicture: (exposure: number) => void
+  private readonly fog = new Fog(0xffffff, 40, 260)
+  private readonly sizes: ResizeObserver
+  private readonly listeners = new Set<(seconds: number) => void>()
+  private content: Content | null = null
+  private sun = sunOverStockholm('2026-01-12T12:00:00')
+  private request = 0
+  private last: number | null = null
+
+  private constructor(
+    private readonly canvas: HTMLCanvasElement,
+    readonly renderer: WebGPURenderer,
+  ) {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    // Asked each time, because the user can change it while the app is open.
+    const lessMotion = () => motion.matches
+    this.fades = new Fades(lessMotion)
+    this.rig = new CameraRig(canvas, lessMotion)
+    this.daylight = new Daylight(renderer, this.scene, this.fades)
+    this.scene.fog = this.fog
+    this.drawPicture = createPicture(renderer, this.scene, this.rig.camera)
+    this.sizes = new ResizeObserver(() => {
+      this.resize()
+    })
+    this.sizes.observe(canvas)
+    document.addEventListener('visibilitychange', this.onVisibility)
+    this.resize()
+  }
+
+  static async create(canvas: HTMLCanvasElement, { forceWebGL }: StageOptions): Promise<Stage> {
+    const renderer = new WebGPURenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'high-performance',
+      forceWebGL,
+    })
+    renderer.shadowMap.enabled = true
+    // Frames are counted in draw(), so that a film can be drawn slower than it plays.
+    renderer.frameAutoUpdate = false
+    await renderer.init()
+    return new Stage(canvas, renderer)
+  }
+
+  get rendererName(): 'WebGPU' | 'WebGL 2' {
+    return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
+  }
+
+  /** The share of the full resolution that this computer draws smoothly, from 0 to 1. */
+  get resolutionScale(): number {
+    return this.resolution.scale
+  }
+
+  /**
+   * Puts `content` on the stage in place of what was there. All its shaders are made here, so that
+   * nothing has to wait for one later.
+   */
+  show(content: Content): void {
+    if (this.content) {
+      const { object } = this.content
+      this.fades.forget(object)
+      this.scene.remove(object)
+      object.traverse((part) => {
+        if (part instanceof Mesh) (part as Mesh).geometry.dispose()
+      })
+    }
+    this.content = content
+    this.scene.add(content.object)
+    this.fades.prepare(content.object)
+    this.daylight.fit(content.bounds, content.room)
+    this.makeShaders()
+  }
+
+  /** Sets the sun for a local standard time without a time zone, as the core sends it. */
+  setTime(time: string): void {
+    this.sun = sunOverStockholm(time)
+  }
+
+  /** Call this when something that throws a shadow or gives light has moved or changed. */
+  refreshLight(): void {
+    this.daylight.refresh()
+  }
+
+  /** Calls `listener` before each frame, with the seconds since the one before. */
+  onFrame(listener: (seconds: number) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  start(): void {
+    if (this.request === 0) this.request = requestAnimationFrame(this.loop)
+  }
+
+  stop(): void {
+    cancelAnimationFrame(this.request)
+    this.request = 0
+    this.last = null
+  }
+
+  dispose(): void {
+    this.stop()
+    this.sizes.disconnect()
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.rig.dispose()
+    void this.renderer.dispose()
+  }
+
+  private readonly loop = (now: number) => {
+    this.request = requestAnimationFrame(this.loop)
+    const duration = this.last === null ? 0 : now - this.last
+    this.last = now
+    if (duration > 0 && this.resolution.add(duration)) this.resize()
+    // After a long pause things go on where they were, instead of jumping.
+    this.draw(Math.min(duration / 1000, 0.1), now)
+  }
+
+  private readonly onVisibility = () => {
+    this.last = null
+    this.resolution.restart()
+  }
+
+  private draw(seconds: number, now: number): void {
+    this.renderer.updateFrame(seconds)
+    this.rig.tick(seconds)
+    this.fades.tick(seconds)
+    for (const listener of this.listeners) listener(seconds)
+    this.daylight.update(this.sun, now)
+    this.fog.color.copy(this.daylight.sky.horizon.value)
+    this.drawPicture(this.daylight.exposure)
+  }
+
+  private makeShaders(): void {
+    const hidden: Object3D[] = []
+    this.scene.traverse((object) => {
+      if (!object.frustumCulled) return
+      object.frustumCulled = false
+      hidden.push(object)
+    })
+    this.fades.whileAllShown(() => {
+      this.draw(0, performance.now())
+    })
+    for (const object of hidden) object.frustumCulled = true
+    this.resolution.restart()
+    this.last = null
+  }
+
+  private resize(): void {
+    const { clientWidth, clientHeight } = this.canvas
+    if (clientWidth === 0 || clientHeight === 0) return
+    const full = Math.min(devicePixelRatio, Math.sqrt(MOST_PIXELS / (clientWidth * clientHeight)))
+    const scale = full * this.resolution.scale
+    this.renderer.setSize(
+      Math.max(1, Math.round(clientWidth * scale)),
+      Math.max(1, Math.round(clientHeight * scale)),
+      false,
+    )
+    this.rig.setSize(clientWidth, clientHeight)
+  }
+}
