@@ -28,7 +28,8 @@
 
 #stage-panel {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: var(--top-height) 0 var(--bottom-height) auto;
+  overflow: auto;
   box-sizing: border-box;
   width: 240px;
   padding: 16px;
