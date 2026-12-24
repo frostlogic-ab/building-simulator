@@ -65,17 +65,23 @@ export class FlowsView {
     this.built = connections
     const streams = streamsOf(connections.ways, installation.waysThroughParts, model.rooms)
     this.drawing.build(streams)
-    this.moving = streams.map((stream) => ({
-      stream,
-      travel: 0,
-      speed: 0,
-      strength: 0,
-      level: 0,
-      start: new Color(),
-      end: new Color(),
-      isNew: true,
-      isChosen: false,
-    }))
+    const before = this.moving
+    this.moving = streams.map((stream, i) => {
+      const same = before[i]
+      // A change of the building does not move anything. It goes on from where it was.
+      if (same?.stream.flow === stream.flow) return { ...same, stream }
+      return {
+        stream,
+        travel: 0,
+        speed: 0,
+        strength: 0,
+        level: 0,
+        start: new Color(),
+        end: new Color(),
+        isNew: true,
+        isChosen: false,
+      }
+    })
     this.choose()
     this.tick(0)
     this.stage.addOver(this.drawing.object)

@@ -130,6 +130,18 @@ test('says that nothing moves while time stands still', async () => {
   await expect(streams()).toContainText('Time stands still.')
   await expect(streams()).toContainText('supply air duct: air at 24 °C, standing still')
   await expect(streams()).not.toContainText(', moving')
+
+  // A change of the building moves nothing either, and takes nothing away.
+  await choose('Ventilation')
+  const { colour } = await shown('supply air duct')
+  await expect.poll(() => pixelsOf(colour), { timeout: 30_000 }).toBeGreaterThan(60)
+  const orange = await pixelsOf(colour)
+  await sendToCore(page, { type: 'resize', equipment: 'ahu-1', sizes: { 'coil-power': 5 } })
+  await page.waitForTimeout(1000)
+  expect(await pixelsOf(colour)).toBeGreaterThan(orange / 2)
+  await sendToCore(page, { type: 'undo' })
+  await choose('Everything')
+
   await sendToCore(page, { type: 'set-mode', mode: { type: 'fast', speed: 60 } })
   await expect(streams()).not.toContainText('Time stands still.')
   await expect(streams()).toContainText('supply air duct: air at 24 °C, moving')

@@ -530,6 +530,59 @@ fn a_client_gets_the_air_and_the_water_in_every_duct_pipe_and_part() {
 }
 
 #[test]
+fn a_change_of_the_building_does_not_change_what_has_passed() {
+    let mut clock = Simulation::start(building());
+    run(&mut clock, Duration::from_secs(3600));
+    let core = Core::serve(clock, Mode::Paused);
+    let mut client = core.client();
+    let before = client.state()["flows"].clone();
+    let through = |id: &str| before[id]["flow"].as_f64().expect("a number");
+    assert!(through("supply-air-duct") > 100.0);
+    assert!(through("heating-return-pipe") > 0.01);
+
+    let connection = |id: &str, medium: &str, diameter: f64, from: Value, to: Value| {
+        let sizes = json!({
+            "length": { "value": 3, "unit": "m", "source": "A test" },
+            "diameter": { "value": diameter, "unit": "mm", "source": "A test" },
+        });
+        let connection =
+            json!({ "id": id, "medium": medium, "from": from, "to": to, "sizes": sizes });
+        json!({ "type": "connect", "connection": connection })
+    };
+    // Time stands still, so nothing can flow in another way yet. The last two also
+    // change the shape of the networks.
+    for command in [
+        json!({ "type": "resize", "equipment": "ahu-1", "sizes": { "air-flow": 180 } }),
+        json!({ "type": "resize", "equipment": "ahu-1", "sizes": { "coil-power": 6 } }),
+        json!({ "type": "change-physically", "point": "shut-off-valve-1/open", "value": false }),
+        json!({ "type": "undo" }),
+        connection(
+            "second-duct",
+            "air",
+            250.0,
+            json!({ "id": "ahu-1", "port": "supply-air" }),
+            json!({ "id": "room-1", "port": "air" }),
+        ),
+        connection(
+            "second-pipe",
+            "water",
+            16.0,
+            json!({ "id": "heat-source-1", "port": "supply" }),
+            json!({ "id": "shut-off-valve-1", "port": "inlet" }),
+        ),
+    ] {
+        assert_eq!(client.command(command.clone()), Ok(()));
+        let state = client.state_where(|it| it.get("model").is_some());
+        for (id, flow) in before.as_object().expect("the flows") {
+            assert_eq!(
+                state["flows"][id]["flow"], flow["flow"],
+                "{id} after {command}"
+            );
+        }
+    }
+}
+
+#[test]
 fn water_behind_a_shut_valve_stands_still_and_is_as_warm_as_the_coil() {
     let mut clock = Simulation::start(building());
     run(&mut clock, Duration::from_secs(1800));

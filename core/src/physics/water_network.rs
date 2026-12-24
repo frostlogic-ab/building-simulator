@@ -34,7 +34,7 @@ use super::network::{self, Network, Passing};
 use crate::model::Building;
 use crate::model::connection::{Connection, End, Medium};
 use crate::model::values::Value;
-use heat::{Heat, NOTHING};
+use heat::Heat;
 
 /// A flow of 1 l/s, in kg/s.
 pub const LITRE_PER_SECOND: f64 = WATER_DENSITY / 1000.0;
@@ -113,6 +113,11 @@ impl WaterNetwork {
         self.network.start_from(&old.network);
         self.heat
             .continue_from(&self.network, &old.heat, old.network.junctions());
+        for (index, branch) in self.network.branches().iter().enumerate() {
+            if let Some(before) = old.network.find(&branch.id) {
+                self.heat.keep_flow(index, old.heat.flow(before));
+            }
+        }
     }
 
     /// Finds the pressures and flows for the present speeds and openings, starting
@@ -160,12 +165,14 @@ impl WaterNetwork {
         self.network.flow(id)
     }
 
-    /// What passed through every branch in the last step. The temperatures are those
-    /// of the water in the branch, also where it stands still.
+    /// What passed through every branch in the last step, also if the building has
+    /// changed since. The temperatures are those of the water in the branch, also where
+    /// it stands still.
     pub fn passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
         let ends = self.network.solver().ends().iter();
-        self.flows().zip(ends).map(|((branch, flow), (from, to))| {
-            let flow = if flow.abs() < NOTHING { 0.0 } else { flow };
+        let branches = self.network.branches().iter().zip(ends).enumerate();
+        branches.map(|(index, (branch, (from, to)))| {
+            let flow = self.heat.flow(index);
             let is_still = flow == 0.0;
             let (start, end) = match &branch.part {
                 Part::Pipe(it) => (it.temperature_at(false), it.temperature_at(true)),

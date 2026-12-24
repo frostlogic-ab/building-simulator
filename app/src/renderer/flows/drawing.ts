@@ -47,7 +47,10 @@ import type { Stream } from './streams'
 /** The most streams that can be drawn at once, and points of the line of each. */
 const MOST = 1024
 const POINTS = 96
-/** Numbers of four parts that each stream has: movement, both colours, and its streaks. */
+/**
+ * Numbers of four parts that each stream has: its movement, the colour of its start and whether it
+ * is water, the colour of its end, and its streaks.
+ */
 const VALUES = 4
 
 /** Streaks for each metre, by what the stream is. */
@@ -101,6 +104,7 @@ export class StreamDrawing {
   private readonly skin: MeshBasicNodeMaterial
   private readonly streak: MeshBasicNodeMaterial
   private lengths: number[] = []
+  private streams: readonly Stream[] = []
 
   /** `depth` is that of the scene, to hide what is behind something solid. */
   constructor(depth: Node<'float'>) {
@@ -118,6 +122,7 @@ export class StreamDrawing {
     this.object.clear()
     if (streams.length > MOST) console.warn(`Only the first ${String(MOST)} streams are drawn`)
     const drawn = streams.slice(0, MOST)
+    this.streams = drawn
     const rounded = drawn.map(({ route, bend }) => roundCorners(route, bend))
     this.lengths = rounded.map(lengthOf)
 
@@ -160,7 +165,8 @@ export class StreamDrawing {
     const values = dataOf(this.values)
     // A pattern that starts anew after so many metres does so once in ten minutes or more.
     values.set([travel % 1000, share - Math.floor(share), strength, level], at)
-    values.set([start.r, start.g, start.b, 0, end.r, end.g, end.b, 0], at + 4)
+    const isWater = this.streams[row]?.medium === 'water' ? 1 : 0
+    values.set([start.r, start.g, start.b, isWater, end.r, end.g, end.b, 0], at + 4)
   }
 
   /** Call this once when all streams have their look. */
@@ -246,8 +252,7 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   const read = readerOf(values)
   const [motion, start, end, streaks] = [read(0), read(1), read(2), read(3)]
   const [travel, strength, level] = [varying(motion.x), varying(motion.z), varying(motion.w)]
-  // Only the streaks of water are thinner than this.
-  const isWater = varying(streaks.x.lessThan(0.012).select(1, 0)) as unknown as Node<'float'>
+  const isWater = varying(start.w) as unknown as Node<'float'>
 
   const moved = uv().x.sub(travel)
   const pattern = smoothstep(0.45, 0.95, bands(moved.mul(2.3), 5))
@@ -330,7 +335,7 @@ function createStreak(
       .mul(motion.w),
   ) as unknown as Node<'float'>
   const colour = varying(mix(first.rgb, last.rgb, along)) as unknown as Node<'vec3'>
-  const isWater = varying(streaks.x.lessThan(0.012).select(1, 0)) as unknown as Node<'float'>
+  const isWater = varying(first.w) as unknown as Node<'float'>
   // On top of water of the same colour only a lighter one can be seen.
   material.colorNode = mix(colour, vec3(1), isWater.mul(0.55))
   // A bright head with a tail

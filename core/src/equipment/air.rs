@@ -140,6 +140,12 @@ impl AirHeat {
                 junction.left = old.left;
             }
         }
+        // What passed in the last step stays true until the next one.
+        for route in &mut self.routes {
+            if let Some(old) = old.routes.iter().find(|old| old.id == route.id) {
+                route.flow = old.flow;
+            }
+        }
     }
 
     /// The number of a place, for the functions below. `None` when no air can
@@ -193,7 +199,8 @@ impl AirHeat {
         }
     }
 
-    /// What passed through every branch in the last step.
+    /// What passed through every branch in the last step, also if the building has
+    /// changed since.
     pub fn passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
         self.routes.iter().map(|route| {
             let is_still = route.flow.abs() < STILL;
