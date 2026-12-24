@@ -25,6 +25,11 @@
       "type": "boolean",
       "default": false
     },
+    "placeable": {
+      "description": "Whether a person can take it from the library and place it in a building. It\nthen has a default for each size and setting.",
+      "type": "boolean",
+      "default": false
+    },
     "sizes": {
       "description": "What it is built for. Each building gives the values.",
       "type": "array",
@@ -379,6 +384,11 @@
           "description": "Heating water from outside the building. Path: `water`, from the return to\nthe supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa\nbetween supply and return.",
           "type": "string",
           "const": "heat-source"
+        },
+        {
+          "description": "Gives heat from water to the room that the equipment stands in. Path: `water`.\nSizes: `power` in kW at `water-in` and `water-out` in a room at `room`, all in\n°C; `water-pressure-drop` in kPa at the flow that follows from those;\n`exponent`, the power that the heat grows with when the water is warmer;\n`radiation`, the share of the heat in % that leaves as radiation; and\n`water-content` in l/kW and `metal-content` in kg/kW, for each kW at 75/65 °C\nin a room at 20 °C, as catalogues give it.",
+          "type": "string",
+          "const": "radiator"
         },
         {
           "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
@@ -754,6 +764,17 @@
             }
           ]
         },
+        "follows_room": {
+          "description": "The id of a status in % that this motor is wired to, in place of a controller\nof its own. It is that of the first equipment in the same room that has such a\nstatus, for example a room unit. In a room without any, the motor is asked for\n0%.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "source": {
           "description": "Where the values come from.",
           "type": [
@@ -907,6 +928,11 @@
           "description": "Holds a temperature with a heater that is on or off. It turns the heater off\nat the setpoint, and on again when it is more than `band` colder. Reads:\n`measured` and `setpoint` in °C, and `only-when`, a switch without which the\nheater is off. Writes: `heater`. Values: `band` in K.",
           "type": "string",
           "const": "thermostat"
+        },
+        {
+          "description": "Holds the temperature of a room with the valves of its radiators. They belong\nto other equipment in the room, whose motors follow the status that it writes.\nReads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where\nmore gives more heat. Values: `gain` in %/K, and `integral-time` in s.",
+          "type": "string",
+          "const": "room-heating"
         }
       ]
     },

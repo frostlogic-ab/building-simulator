@@ -33,6 +33,10 @@ pub struct EquipmentType {
     /// Whether it only works inside a room.
     #[serde(default)]
     pub needs_room: bool,
+    /// Whether a person can take it from the library and place it in a building. It
+    /// then has a default for each size and setting.
+    #[serde(default)]
+    pub placeable: bool,
     /// What it is built for. Each building gives the values.
     pub sizes: Vec<ValueSpec>,
     /// What a person can set on it. Each building gives the values.
@@ -67,6 +71,18 @@ impl EquipmentType {
     /// Your own program, if one is its controller.
     pub fn program(&self) -> Option<&Program> {
         self.controller.as_ref()?.program.as_ref()
+    }
+
+    /// Whether it has a status that motors of other equipment can follow: a number
+    /// from 0 to 100% with this id.
+    pub fn can_move_motors(&self, status: &Id) -> bool {
+        self.points.iter().any(|it| match it {
+            Point::Status {
+                id,
+                kind: ValueKind::Number { unit, min, max },
+            } => id == status && unit == "%" && *min >= 0.0 && *max <= 100.0,
+            _ => false,
+        })
     }
 
     /// The points that a setting decides: a setpoint that starts at it, or a part
@@ -313,6 +329,11 @@ pub struct Motor {
     /// Measures where it really is, in %.
     #[garde(dive)]
     pub position_sensor: Option<Accuracy>,
+    /// The id of a status in % that this motor is wired to, in place of a controller
+    /// of its own. It is that of the first equipment in the same room that has such a
+    /// status, for example a room unit. In a room without any, the motor is asked for
+    /// 0%.
+    pub follows_room: Option<Id>,
     /// Where the values come from.
     pub source: Option<String>,
 }

@@ -18,6 +18,7 @@ use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::heat_source::HeatSource;
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::WATER_DENSITY;
+use crate::physics::radiator::{Radiator, RadiatorSize};
 use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
 use crate::physics::water_network::{
     self, Exchanger, ExpansionVessel, Part as WaterPart, Pump, PumpSize, Valve, ValveKind,
@@ -82,6 +83,14 @@ pub enum PartType {
     /// the supply. Sizes: `temperature` in °C of the supply, and `pressure` in kPa
     /// between supply and return.
     HeatSource,
+    /// Gives heat from water to the room that the equipment stands in. Path: `water`.
+    /// Sizes: `power` in kW at `water-in` and `water-out` in a room at `room`, all in
+    /// °C; `water-pressure-drop` in kPa at the flow that follows from those;
+    /// `exponent`, the power that the heat grows with when the water is warmer;
+    /// `radiation`, the share of the heat in % that leaves as radiation; and
+    /// `water-content` in l/kW and `metal-content` in kg/kW, for each kW at 75/65 °C
+    /// in a room at 20 °C, as catalogues give it.
+    Radiator,
     /// Gives heat to the room that the equipment stands in. No paths. Size: `power`
     /// in kW when it is fully on.
     ElectricHeater,
@@ -101,6 +110,7 @@ pub enum Works {
     Nothing,
     Wheel(Wheel),
     Coil(Coil),
+    Radiator(Radiator),
     Heater(ElectricHeater),
 }
 
@@ -116,7 +126,8 @@ impl PartType {
             | Self::ShutOffValve
             | Self::BalancingValve
             | Self::ExpansionVessel
-            | Self::HeatSource => &[("water", Medium::Water)],
+            | Self::HeatSource
+            | Self::Radiator => &[("water", Medium::Water)],
             Self::ElectricHeater => &[],
         }
     }
@@ -167,13 +178,24 @@ impl PartType {
                 celsius("temperature"),
                 ValueSpec::number("pressure", "kPa", 0.1, 1000.0),
             ],
+            Self::Radiator => vec![
+                ValueSpec::number("power", "kW", 0.01, 1000.0),
+                celsius("water-in"),
+                celsius("water-out"),
+                celsius("room"),
+                ValueSpec::number("water-pressure-drop", "kPa", 0.01, 1000.0),
+                ValueSpec::number("exponent", "1", 1.0, 2.0),
+                ValueSpec::number("radiation", "%", 0.0, 100.0),
+                ValueSpec::number("water-content", "l/kW", 0.01, 100.0),
+                ValueSpec::number("metal-content", "kg/kW", 0.01, 1000.0),
+            ],
             Self::ElectricHeater => vec![ValueSpec::number("power", "kW", 0.01, 1000.0)],
         }
     }
 
     /// Whether it only works inside a room.
     pub fn needs_room(self) -> bool {
-        self == Self::ElectricHeater
+        matches!(self, Self::Radiator | Self::ElectricHeater)
     }
 
     /// Whether it has a speed, a position or a power that something must set.
@@ -187,7 +209,11 @@ impl PartType {
             | Self::ShutOffValve
             | Self::BalancingValve
             | Self::ElectricHeater => true,
-            Self::Filter | Self::HeatingCoil | Self::ExpansionVessel | Self::HeatSource => false,
+            Self::Filter
+            | Self::HeatingCoil
+            | Self::ExpansionVessel
+            | Self::HeatSource
+            | Self::Radiator => false,
         }
     }
 
@@ -301,6 +327,28 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
         PartType::HeatSource => {
             let source = HeatSource::new(size("temperature"), size("pressure") * 1000.0);
             only_water(WaterPart::HeatSource(source))
+        }
+        PartType::Radiator => {
+            let radiator_size = RadiatorSize {
+                power: size("power") * 1000.0,
+                water_in: size("water-in"),
+                water_out: size("water-out"),
+                room: size("room"),
+                exponent: size("exponent"),
+                radiant_share: size("radiation") / 100.0,
+                // From l/kW and kg/kW.
+                water_content: size("water-content") / 1000.0 * WATER_DENSITY / 1000.0,
+                metal_content: size("metal-content") / 1000.0,
+            };
+            let radiator =
+                Radiator::new(radiator_size, temperature).map_err(|error| error.to_string())?;
+            let pressure_drop = size("water-pressure-drop") * 1000.0;
+            let path = FlowCoefficient::at(radiator_size.water_flow(), pressure_drop);
+            let water = Exchanger::new(path, radiator_size.water_mass(), temperature);
+            Built {
+                works: Works::Radiator(radiator),
+                ..only_water(WaterPart::Exchanger(water))
+            }
         }
         PartType::ElectricHeater => Built {
             air: vec![],

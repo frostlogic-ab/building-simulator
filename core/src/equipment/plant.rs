@@ -19,6 +19,7 @@ use crate::physics::balance::{HeatReport, Side};
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
 use crate::physics::network::{Branch, BranchId};
+use crate::physics::radiator::Radiator;
 use crate::physics::room::{Gains, Inputs, Outdoor, Room};
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
 use crate::points::{PointId, Points};
@@ -40,6 +41,7 @@ pub struct Plant {
     rooms: Vec<RoomAtWork>,
     wheels: Vec<WheelAtWork>,
     coils: Vec<CoilAtWork>,
+    radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
     /// Pipes and pumps in a room, with the place of the room in the list above.
     warm_water: Vec<(BranchId, usize)>,
@@ -52,6 +54,15 @@ struct RoomAtWork {
     room: Room,
     /// Its number in the air. `None` when no duct ends there.
     air: Option<usize>,
+}
+
+struct RadiatorAtWork {
+    id: PartId,
+    radiator: Radiator,
+    /// Its water in the water network.
+    water: BranchId,
+    /// The room that it stands in, by its place in the list of the plant.
+    room: usize,
 }
 
 struct HeaterAtWork {
@@ -266,6 +277,7 @@ impl Plant {
         let Lists {
             wheels,
             coils,
+            radiators,
             heaters,
         } = lists;
 
@@ -291,7 +303,9 @@ impl Plant {
             },
             Some(InBody::Coil(coil)) => Passes::Coil(*coil),
             Some(InBody::InAir) if matches!(air.part(id), Some(Part::Fan(_))) => Passes::Fan,
-            Some(InBody::InAir | InBody::InWater | InBody::Heater(_)) | None => Passes::Nothing,
+            Some(InBody::InAir | InBody::InWater | InBody::Radiator | InBody::Heater(_)) | None => {
+                Passes::Nothing
+            }
         };
         let mut air_heat = AirHeat::new(&air, START_TEMPERATURE, is_space, passes);
 
@@ -337,6 +351,7 @@ impl Plant {
             rooms,
             wheels,
             coils,
+            radiators,
             heaters,
             warm_water,
             actuators: Vec::new(),
@@ -373,7 +388,9 @@ impl Plant {
                         InBody::Heater(heater) => Moves::Heater(*heater),
                         InBody::InAir => Moves::InAir(path_branch(&id, "air")),
                         InBody::InWater => Moves::InWater(path_branch(&id, "water")),
-                        InBody::Coil(_) => unreachable!("the type is checked"),
+                        InBody::Coil(_) | InBody::Radiator => {
+                            unreachable!("the type is checked")
+                        }
                     }
                 });
                 self.actuators.push(ActuatorAtWork {
@@ -455,9 +472,18 @@ impl Plant {
             self.water
                 .set_leaving(&coil.water, coil.water_out.temperature);
         }
+        for it in &mut self.radiators {
+            let water = self.water.entering(&it.water);
+            let water = water.expect("the water knows every radiator");
+            let room = &self.rooms[it.room].room;
+            let (air, surfaces) = (room.air_temperature(), room.radiant_temperature());
+            let leaving = it.radiator.step(water, air, surfaces);
+            self.water.set_leaving(&it.water, leaving.temperature);
+        }
         self.water.end_step();
         for (index, RoomAtWork { room, air, .. }) in self.rooms.iter_mut().enumerate() {
             let heaters = self.heaters.iter().filter(|it| it.room == index);
+            let radiators = self.radiators.iter().filter(|it| it.room == index);
             let warm_water = self.warm_water.iter().filter(|(_, room)| *room == index);
             let from_water: f64 = warm_water.map(|(id, _)| self.water.heat_lost(id)).sum();
             let supply = air.map(|it| self.air_heat.arrived(it));
@@ -468,6 +494,7 @@ impl Plant {
                 supply: supply.unwrap_or_default(),
                 gains: Gains {
                     heaters: heaters.map(|it| it.heater.power()).sum::<f64>() + from_water,
+                    radiators: radiators.map(|it| it.radiator.heat_to_room()).sum(),
                     ..Gains::default()
                 },
             });
@@ -517,6 +544,8 @@ impl Plant {
         reports.extend(wheels.map(|it| it.wheel.heat_report(it.id.to_string())));
         let coils = self.coils.iter();
         reports.extend(coils.map(|it| it.coil.heat_report(it.id.to_string())));
+        let radiators = self.radiators.iter();
+        reports.extend(radiators.map(|it| it.radiator.heat_report(it.id.to_string())));
         reports.extend(self.water.heat_reports());
         let heaters = self.heaters.iter();
         reports.extend(heaters.map(|it| it.heater.heat_report(it.id.to_string())));
@@ -559,6 +588,7 @@ enum InBody {
     InWater,
     Wheel(usize),
     Coil(usize),
+    Radiator,
     Heater(usize),
 }
 
@@ -566,6 +596,7 @@ enum InBody {
 struct Lists {
     wheels: Vec<WheelAtWork>,
     coils: Vec<CoilAtWork>,
+    radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
 }
 
@@ -597,6 +628,15 @@ impl Lists {
                 });
                 InBody::Coil(self.coils.len() - 1)
             }
+            Works::Radiator(radiator) => {
+                self.radiators.push(RadiatorAtWork {
+                    water: path_branch(&id, "water"),
+                    id,
+                    radiator,
+                    room: room.expect("the building is checked"),
+                });
+                InBody::Radiator
+            }
             Works::Heater(heater) => {
                 let room = room.expect("the building is checked");
                 self.heaters.push(HeaterAtWork { id, heater, room });
@@ -617,6 +657,11 @@ impl Lists {
                 it.coil.replace(&old.coil);
                 it.water_out = old.water_out;
                 it.water_in = old.water_in;
+            }
+        }
+        for it in &mut self.radiators {
+            if let Some(old) = before.radiators.iter().find(|old| old.id == it.id) {
+                it.radiator.replace(&old.radiator);
             }
         }
     }

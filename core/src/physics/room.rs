@@ -46,6 +46,7 @@ use crate::model::room::{self, Faces};
 
 use super::balance::{HeatReport, Side};
 use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY, Air};
+use super::radiator::HeatToRoom;
 use surface::{Links, Surface};
 use wall::Wall;
 use window::Windows;
@@ -84,6 +85,9 @@ pub struct Gains {
     /// Heaters, and pipes and pumps with warm water. They are parts of the building,
     /// and report the same heat themselves.
     pub heaters: f64,
+    /// Radiators, which know themselves how much is radiation. They report the same
+    /// heat.
+    pub radiators: HeatToRoom,
 }
 
 impl Gains {
@@ -96,7 +100,7 @@ impl Gains {
     const RADIANT_HEATERS: f64 = 0.3;
 
     fn total(&self) -> f64 {
-        self.people + self.lighting + self.equipment + self.heaters
+        self.people + self.lighting + self.equipment + self.heaters + self.radiators.total()
     }
 
     fn radiant(&self) -> f64 {
@@ -104,6 +108,7 @@ impl Gains {
             + Self::RADIANT_LIGHTING * self.lighting
             + Self::RADIANT_EQUIPMENT * self.equipment
             + Self::RADIANT_HEATERS * self.heaters
+            + self.radiators.radiant
     }
 }
 
@@ -127,6 +132,7 @@ struct Flows {
     supply_air: f64,
     extract_air: f64,
     heaters: f64,
+    radiators: f64,
     other_gains: f64,
     from_outdoors: f64,
 }
@@ -240,19 +246,21 @@ impl Room {
             supply_air: supply.heat(),
             extract_air: supply_capacity * self.air,
             heaters: gains.heaters,
-            other_gains: gains.total() - gains.heaters,
+            radiators: gains.radiators.total(),
+            other_gains: gains.total() - gains.heaters - gains.radiators.total(),
             from_outdoors,
         };
     }
 
     /// Heat in and out in the last step. The unit that gives and takes the air
-    /// and the heaters must report the same heat.
+    /// and the heaters and radiators must report the same heat.
     pub fn heat_report(&self) -> HeatReport {
         let in_walls: f64 = self.surfaces.iter().map(Surface::stored).sum();
         HeatReport::new(&self.name, self.air_capacity * self.air + in_walls)
             .heat_in(Side::Part, self.flows.supply_air)
             .heat_out(Side::Part, self.flows.extract_air)
             .heat_in(Side::Part, self.flows.heaters)
+            .heat_in(Side::Part, self.flows.radiators)
             .heat_in(Side::Outside, self.flows.other_gains)
             .heat_in(Side::Outside, self.flows.from_outdoors)
     }
