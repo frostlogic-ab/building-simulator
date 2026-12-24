@@ -152,7 +152,7 @@ export function createFrame(
     createProblem(store, restart),
     createPermission(store, allowProgram),
     access.dialog,
-    createSaveAsTemplate(buildings, store, say),
+    createSaveAsTemplate(buildings, store, opened.name, say),
     message,
   ]
   return {

@@ -3,10 +3,14 @@ import type { Store } from '../../state/store'
 import { html, setText } from '../dom'
 import { LONGEST_TEXT } from './options'
 
-/** Asks what to call the template that the building is saved as. `say` tells what came of it. */
+/**
+ * Asks what to call the template that the building is saved as. `name` is the one the building was
+ * opened with, for when it does not run yet. `say` tells what came of it.
+ */
 export function createSaveAsTemplate(
   buildings: BuildingsApi,
   store: Store,
+  name: string,
   say: (text: string) => void,
 ): HTMLDialogElement {
   const input = html('input', {
@@ -52,22 +56,22 @@ export function createSaveAsTemplate(
   })
   form.addEventListener('submit', (event) => {
     event.preventDefault()
-    const name = input.value.trim()
-    if (!name || save.disabled) return
+    const chosen = input.value.trim()
+    if (!chosen || save.disabled) return
     save.disabled = true
-    void buildings.saveAsTemplate(name).then((reason) => {
+    void buildings.saveAsTemplate(chosen).then((reason) => {
       check()
       if (reason !== null) {
         showProblem(`It was not saved. ${reason}`)
         return
       }
       dialog.close()
-      say(`“${name}” is one of your templates now.`)
+      say(`“${chosen}” is one of your templates now.`)
     })
   })
   buildings.onSaveAsTemplate(() => {
     if (dialog.open) return
-    input.value = store.live?.model.name ?? ''
+    input.value = store.live?.model.name ?? name
     showProblem('')
     check()
     dialog.showModal()

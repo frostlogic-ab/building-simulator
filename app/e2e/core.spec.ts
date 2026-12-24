@@ -36,7 +36,7 @@ test('runs the building, starts it again after a crash, and leaves no program be
   const systems: number[] = []
   try {
     const page = await app.firstWindow()
-    await expect(page.getByText('One room', { exact: true })).toBeVisible()
+    await expect(page.locator('.building-name')).toHaveText('One room')
     await expectChangingTime(page)
     await expect(page.getByRole('alert')).toBeEmpty()
 
