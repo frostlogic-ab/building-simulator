@@ -11,6 +11,7 @@
 //! at the same point of the step. An actuator that no program moves is in its safe
 //! position.
 
+mod compressor_protection;
 mod follow;
 mod frost_protection;
 mod limit_alarm;
@@ -62,6 +63,20 @@ pub enum FunctionType {
     /// `acknowledge`, a switch that it sets back when it has seen it. Values:
     /// `trip-below` and `release-above` in °C.
     FrostProtection,
+    /// Keeps a compressor from breaking, and wins over Hand and the network. It stops
+    /// the compressor at once when the pressure after it is more than `high-above`, and
+    /// lets it start again when someone has acknowledged that and the pressure is below
+    /// `high-release-below`. It also stops it when the pressure before it has been less
+    /// than `low-below` for `low-delay` while it ran, until that is more than
+    /// `low-release-above`. A compressor that has started runs for `shortest-run`, at
+    /// `lowest-speed` if nobody asks for it, unless a pressure stops it. One that has
+    /// stopped rests for `shortest-rest`. It must come after the functions that command
+    /// the compressor. Reads: `high-pressure` and `low-pressure` in bar. Writes:
+    /// `compressor`; `high-alarm` and `low-alarm`; and `acknowledge`, a switch that it
+    /// sets back when it has seen it. Values: `high-above`, `high-release-below`,
+    /// `low-below` and `low-release-above` in bar, `low-delay`, `shortest-run` and
+    /// `shortest-rest` in s, and `lowest-speed` in %.
+    CompressorProtection,
     /// Reports a value that has been out of its limits for some time, and stops
     /// when it has been within them for as long. Reads: `measured`, and
     /// `only-when`, a switch without which there is no alarm. Writes: `alarm`.
@@ -153,6 +168,10 @@ impl FunctionType {
                 may("only-when", Switch),
             ],
             Self::FrostProtection => vec![must("measured", Number("°C"))],
+            Self::CompressorProtection => vec![
+                must("high-pressure", Number("bar")),
+                must("low-pressure", Number("bar")),
+            ],
             Self::LimitAlarm => vec![must("measured", AnyNumber), may("only-when", Switch)],
         }
     }
@@ -169,6 +188,12 @@ impl FunctionType {
                 must("stop-supply-fan", Protection),
                 may("stop-extract-fan", Protection),
                 must("alarm", Report),
+                must("acknowledge", TakeBack),
+            ],
+            Self::CompressorProtection => vec![
+                must("compressor", Protection),
+                must("high-alarm", Report),
+                must("low-alarm", Report),
                 must("acknowledge", TakeBack),
             ],
             Self::LimitAlarm => vec![must("alarm", Report)],
@@ -193,6 +218,20 @@ impl FunctionType {
                 must("trip-below", number("°C", 0.0, 50.0)),
                 must("release-above", number("°C", 0.0, 50.0)),
             ],
+            Self::CompressorProtection => {
+                let bar = || number("bar", -1.0, 200.0);
+                let seconds = || number("s", 0.0, 86400.0);
+                vec![
+                    must("high-above", bar()),
+                    must("high-release-below", bar()),
+                    must("low-below", bar()),
+                    must("low-release-above", bar()),
+                    must("low-delay", seconds()),
+                    must("shortest-run", seconds()),
+                    must("shortest-rest", seconds()),
+                    must("lowest-speed", number("%", 1.0, 100.0)),
+                ]
+            }
             Self::LimitAlarm => vec![
                 may("below", Tunes::AsMeasured),
                 may("above", Tunes::AsMeasured),
@@ -216,6 +255,9 @@ fn logic(function: &Function) -> Box<dyn Logic> {
         FunctionType::Follow => Box::new(follow::Follow::new(function)),
         FunctionType::Sequence => Box::new(sequence::Sequence::new(function)),
         FunctionType::FrostProtection => Box::new(frost_protection::FrostProtection::new(function)),
+        FunctionType::CompressorProtection => {
+            Box::new(compressor_protection::CompressorProtection::new(function))
+        }
         FunctionType::LimitAlarm => Box::new(limit_alarm::LimitAlarm::new(function)),
         FunctionType::Thermostat => Box::new(thermostat::Thermostat::new(function)),
     }
@@ -430,6 +472,14 @@ impl Unit<'_> {
         match self.value(id) {
             Value::Switch(is_on) => is_on,
             Value::Number(_) => unreachable!("{id} is a number"),
+        }
+    }
+
+    /// What Hand or Auto asks a motor for, in %, also while a protection has taken it over.
+    fn asked(&self, id: &Id) -> f64 {
+        match self.points.asked(id.as_str()) {
+            Some(Value::Number(percent)) => percent,
+            _ => unreachable!("{id} is not a motor"),
         }
     }
 

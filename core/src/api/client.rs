@@ -17,7 +17,8 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{
-    ClientMessage, ClockMode, Command, Model, PointInfo, Program, ServerMessage, State,
+    ClientMessage, ClockMode, Command, Model, PointInfo, Program, RefrigerantCircuit,
+    ServerMessage, State,
 };
 use crate::clock::{Control, Moment};
 use crate::model::Building;
@@ -115,6 +116,7 @@ struct Told {
     model: Model,
     /// In the order of the points in the model.
     values: Vec<Values>,
+    refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// How much of the activity list.
     activity: usize,
 }
@@ -128,6 +130,7 @@ struct Picture {
     points: Option<Vec<PointInfo>>,
     /// In the order of the points.
     values: Vec<Values>,
+    refrigerant_circuits: Vec<RefrigerantCircuit>,
     programs: Vec<Program>,
     /// What is new in the list.
     activity: Vec<Activity>,
@@ -158,6 +161,7 @@ impl Follower {
                         building: picture.building,
                         model,
                         values: Vec::new(),
+                        refrigerant_circuits: Vec::new(),
                         activity: 0,
                     });
                 }
@@ -178,6 +182,11 @@ impl Follower {
             .map(|(_, (point, &values))| (point.id.clone(), values.into()))
             .collect();
         told.values = picture.values;
+        let circuits = picture.refrigerant_circuits;
+        let circuits = (circuits != told.refrigerant_circuits).then(|| {
+            told.refrigerant_circuits.clone_from(&circuits);
+            circuits
+        });
         told.activity += picture.activity.len();
 
         messages.push(ServerMessage::State(Box::new(State {
@@ -189,6 +198,7 @@ impl Follower {
             programs: picture.programs,
             model: changes,
             points,
+            refrigerant_circuits: circuits,
             activity: picture.activity.into_iter().map(Into::into).collect(),
         })));
         Some(messages)
@@ -235,6 +245,11 @@ impl Picture {
             building: Arc::clone(simulation.building()),
             points: (!is_known).then(|| infos().collect()),
             values: points.iter().map(|(_, _, values)| values).collect(),
+            refrigerant_circuits: simulation
+                .refrigerant_circuits()
+                .iter()
+                .map(RefrigerantCircuit::new)
+                .collect(),
             programs: programs.collect(),
             activity: points.activity()[activity..].to_vec(),
         }

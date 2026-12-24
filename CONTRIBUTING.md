@@ -95,6 +95,7 @@ Run these from the root of the repository.
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
+| Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
@@ -142,6 +143,12 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To add a built-in type,** make its folder in `equipment/` and add it to `BUILT_IN` in `core/src/equipment.rs`. The program contains a copy of the file, so it needs no folder when it runs.
 - **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. The rest of the code may not know any type of equipment by name.
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
+
+### Refrigerants
+
+`core/src/physics/refrigerant.rs` says how a refrigerant circuit is calculated. It knows no refrigerant: everything it needs is in a table in `core/data/refrigerants/`, which a script makes from CoolProp. The table says which version of CoolProp it comes from, and which pressures and temperatures it covers. The script also writes what CoolProp says between the points of the table, and `core/tests/refrigerant.rs` checks that the table differs by less than 0.5% there.
+
+To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its lowest temperature must be above the melting point at the highest pressure. Then add it to `RefrigerantName` in `core/src/equipment/refrigeration.rs`, let the test compare its table too, and write the JSON Schemas again. The pressure at which the table begins must be below every pressure that the circuit can get.
 
 ### Changing the building while it runs
 
@@ -242,6 +249,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
+| `src/renderer/building/` | The building in 3D, drawn from the building file |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `trial/` | The 3D trial, built apart from the app |
@@ -276,6 +284,16 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
 - **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
+
+### How the building is drawn
+
+`src/renderer/building/` draws any building from the model that the core sends. Nothing in it may know `buildings/one-room` by name.
+
+- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, floors and the plant space. The side opposite the most glass is cut open. `building-view.ts` builds everything again only when the plan has changed.
+- **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
+- **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
+- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The core has no lamps or people yet, so they follow the clock: weekdays from 07 to 19. Change `isInUse` when the core has them.
+- **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
 
 ### Test without the core
 
