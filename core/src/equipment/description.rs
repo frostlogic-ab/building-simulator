@@ -61,6 +61,22 @@ pub struct EquipmentType {
     pub look: Look,
 }
 
+impl EquipmentType {
+    /// The points that a setting decides: a setpoint that starts at it, or a part
+    /// that a hand moves.
+    pub fn points_set_by(&self, setting: &Id) -> impl Iterator<Item = &Id> {
+        let moved = self.actuators.iter().filter(move |it| match &it.by {
+            MovedBy::Hand { setting: it } => it == setting,
+            MovedBy::Motor(_) => false,
+        });
+        let asked = self.points.iter().filter(move |it| match it {
+            Point::Setpoint { start, .. } => matches!(start, Given::Setting(it) if it == setting),
+            _ => false,
+        });
+        moved.map(|it| &it.id).chain(asked.map(Point::id))
+    }
+}
+
 /// Values for some or all sizes and settings of a type.
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]

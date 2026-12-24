@@ -77,6 +77,11 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. The rest of the code may not know any type of equipment by name.
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
 
+### Changing the building while it runs
+
+- **To add a command** that changes the building, add it to `Edit` in `core/src/model/commands.rs`. It makes a new building, which is checked as a loaded one is. Undo then works by itself.
+- **After a change, the networks are built again** and everything that was there keeps its state, found by id. A new kind of part that holds heat or anything else from step to step must take it over in `Lists::continue_from` in `core/src/equipment/plant.rs`.
+
 ### The local API
 
 The app reaches the core over a WebSocket on 127.0.0.1. `core/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/api.ts` is made from it.

@@ -266,6 +266,20 @@ impl Controllers {
         Self(controllers.collect())
     }
 
+    /// The controllers after a change of the building. Those that were there go on
+    /// with what they were doing. They are found by the id of their equipment.
+    #[must_use]
+    pub fn rebuilt(self, building: &Building) -> Self {
+        let mut controllers = Self::new(building);
+        for old in self.0 {
+            let mut same = controllers.0.iter_mut();
+            if let Some(new) = same.find(|it| it.equipment == old.equipment) {
+                *new = old;
+            }
+        }
+        controllers
+    }
+
     /// Lets every controller do a round whose time it is, before anything moves in
     /// this step. It sees what the sensors measured at the end of the last one, and
     /// what was written since.

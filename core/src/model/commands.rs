@@ -1,0 +1,361 @@
+//! Changes of the building while it runs.
+//!
+//! An [`Edit`] makes a new [`Building`] and leaves the old one as it is. The new
+//! one is checked in the same way as a building that is loaded, so a change that
+//! would leave something wrong, such as an open connection, is refused as a whole.
+
+use std::collections::BTreeMap;
+
+use garde::Validate;
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use super::connection::Connection;
+use super::equipment::Equipment;
+use super::file::{CONNECTIONS, EQUIPMENT};
+use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
+use super::{Building, Id, Problem, check};
+use crate::equipment::description::MovedBy;
+use crate::points::PointId;
+
+/// One thing that a person can change in the building.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    /// Gives equipment other sizes, for example a larger fan. Sizes that are not
+    /// here stay as they are.
+    Resize {
+        equipment: Id,
+        sizes: BTreeMap<Id, Value>,
+    },
+    /// Takes equipment from the library, with the connections that it needs. It
+    /// gets the defaults of its type for the sizes and settings that it lacks.
+    Add {
+        equipment: Equipment,
+        connections: Vec<Connection>,
+    },
+    /// Takes equipment away, together with its connections.
+    Remove {
+        equipment: Id,
+    },
+    Connect {
+        connection: Connection,
+    },
+    Disconnect {
+        connection: Id,
+    },
+    /// Changes a setting. A setpoint that starts at it gets the same value.
+    ChangeSetting {
+        equipment: Id,
+        setting: Id,
+        value: Value,
+    },
+    /// Moves something that only a hand can move, for example opens or closes a
+    /// hand valve. This changes the setting that says where it stands.
+    MoveByHand {
+        equipment: Id,
+        actuator: Id,
+        value: Value,
+    },
+}
+
+/// What a change of the building did, for the activity list.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "change", rename_all = "kebab-case")]
+pub enum BuildingChange {
+    /// Equipment got another size.
+    Size {
+        equipment: Id,
+        size: Id,
+        old: Value,
+        new: Value,
+    },
+    /// Equipment got another setting. A hand valve was opened or closed, for example.
+    Setting {
+        equipment: Id,
+        setting: Id,
+        old: Value,
+        new: Value,
+    },
+    /// Equipment was added, with its connections.
+    Added {
+        equipment: Id,
+    },
+    /// Equipment was removed, with its connections.
+    Removed {
+        equipment: Id,
+    },
+    Connected {
+        connection: Id,
+    },
+    Disconnected {
+        connection: Id,
+    },
+}
+
+impl BuildingChange {
+    /// What changes when this is undone.
+    #[must_use]
+    pub fn reversed(self) -> Self {
+        match self {
+            Self::Size {
+                equipment,
+                size,
+                old,
+                new,
+            } => Self::Size {
+                equipment,
+                size,
+                old: new,
+                new: old,
+            },
+            Self::Setting {
+                equipment,
+                setting,
+                old,
+                new,
+            } => Self::Setting {
+                equipment,
+                setting,
+                old: new,
+                new: old,
+            },
+            Self::Added { equipment } => Self::Removed { equipment },
+            Self::Removed { equipment } => Self::Added { equipment },
+            Self::Connected { connection } => Self::Disconnected { connection },
+            Self::Disconnected { connection } => Self::Connected { connection },
+        }
+    }
+}
+
+/// A building after an [`Edit`].
+#[derive(Debug)]
+pub(crate) struct Edited {
+    pub building: Building,
+    /// Empty when everything was like that already.
+    pub changes: Vec<BuildingChange>,
+    pub setting: Option<ChangedSetting>,
+}
+
+/// The setting that an edit is about, also when it had that value already.
+#[derive(Debug)]
+pub(crate) struct ChangedSetting {
+    pub equipment: Id,
+    pub setting: Id,
+    pub value: Value,
+    /// What must get the same value in the running building.
+    pub points: Vec<PointId>,
+}
+
+impl Building {
+    /// This building after `edit`.
+    ///
+    /// # Errors
+    /// Why it cannot be made, in words for the person who asked.
+    pub(crate) fn edited(&self, edit: Edit) -> Result<Edited, String> {
+        let mut building = self.clone();
+        let mut problems = Vec::new();
+        let mut setting = None;
+        let changes = match edit {
+            Edit::Resize { equipment, sizes } => {
+                let (it, specs) = building.with_specs(&equipment, |it| &it.sizes)?;
+                let mut changes = Vec::new();
+                for (size, new) in sizes {
+                    if let Some(old) = change_value(&mut it.sizes, &specs, "size", &size, new)? {
+                        let equipment = equipment.clone();
+                        changes.push(BuildingChange::Size {
+                            equipment,
+                            size,
+                            old,
+                            new,
+                        });
+                    }
+                }
+                changes
+            }
+            Edit::Add {
+                mut equipment,
+                connections,
+            } => {
+                if let Some(its_type) = building.types.get(&equipment.type_id) {
+                    let defaults = &its_type.defaults;
+                    for (values, defaults) in [
+                        (&mut equipment.sizes, &defaults.sizes),
+                        (&mut equipment.settings, &defaults.settings),
+                    ] {
+                        for (id, default) in defaults {
+                            let value = values.entry(id.clone());
+                            value.or_insert_with(|| default.clone());
+                        }
+                    }
+                }
+                if let Err(report) = equipment.validate() {
+                    let wrong = report.iter().map(|(path, error)| {
+                        Problem::new(EQUIPMENT, format!("equipment.{path}"), error.message())
+                    });
+                    problems.extend(wrong);
+                }
+                let id = equipment.id.clone();
+                building.equipment.push(equipment);
+                building.connections.extend(connections);
+                vec![BuildingChange::Added { equipment: id }]
+            }
+            Edit::Remove { equipment } => {
+                let index = building.place_of(&equipment)?;
+                building.equipment.remove(index);
+                let its_own = |it: &Connection| it.from.id == equipment || it.to.id == equipment;
+                building.connections.retain(|it| !its_own(it));
+                vec![BuildingChange::Removed { equipment }]
+            }
+            Edit::Connect { connection } => {
+                let id = connection.id.clone();
+                building.connections.push(connection);
+                vec![BuildingChange::Connected { connection: id }]
+            }
+            Edit::Disconnect { connection } => {
+                let mut all = building.connections.iter();
+                let index = all.position(|it| it.id == connection);
+                let index = index.ok_or_else(|| {
+                    format!("there is no connection with the id \"{connection}\"")
+                })?;
+                building.connections.remove(index);
+                vec![BuildingChange::Disconnected { connection }]
+            }
+            Edit::ChangeSetting {
+                equipment,
+                setting: id,
+                value,
+            } => {
+                let (changes, changed) = building.change_setting(equipment, id, value)?;
+                setting = Some(changed);
+                changes
+            }
+            Edit::MoveByHand {
+                equipment,
+                actuator,
+                value,
+            } => {
+                let id = building.moved_by_hand(&equipment, &actuator)?;
+                let (changes, changed) = building.change_setting(equipment, id, value)?;
+                setting = Some(changed);
+                changes
+            }
+        };
+        check::check_all(&building, &mut problems);
+        if problems.is_empty() {
+            Ok(Edited {
+                building,
+                changes,
+                setting,
+            })
+        } else {
+            let texts: Vec<_> = problems.iter().map(reason).collect();
+            Err(texts.join("; "))
+        }
+    }
+
+    fn change_setting(
+        &mut self,
+        equipment: Id,
+        setting: Id,
+        value: Value,
+    ) -> Result<(Vec<BuildingChange>, ChangedSetting), String> {
+        let (it, specs) = self.with_specs(&equipment, |it| &it.settings)?;
+        let old = change_value(&mut it.settings, &specs, "setting", &setting, value)?;
+        let change = old.map(|old| BuildingChange::Setting {
+            equipment: equipment.clone(),
+            setting: setting.clone(),
+            old,
+            new: value,
+        });
+        let its_type = self.type_of(&self.equipment[self.place_of(&equipment)?]);
+        let points = its_type.points_set_by(&setting);
+        let points = points.map(|it| PointId::new(equipment.clone(), it.clone()));
+        let points = points.collect();
+        let changed = ChangedSetting {
+            equipment,
+            setting,
+            value,
+            points,
+        };
+        Ok((change.into_iter().collect(), changed))
+    }
+
+    /// The setting that says where `actuator` stands.
+    fn moved_by_hand(&self, equipment: &Id, actuator: &Id) -> Result<Id, String> {
+        let its_type = self.type_of(&self.equipment[self.place_of(equipment)?]);
+        let mut actuators = its_type.actuators.iter();
+        match actuators.find(|it| it.id == *actuator).map(|it| &it.by) {
+            Some(MovedBy::Hand { setting }) => Ok(setting.clone()),
+            Some(MovedBy::Motor(_)) => Err(format!(
+                "\"{actuator}\" of \"{equipment}\" has a motor, so a hand cannot move it"
+            )),
+            None => Err(format!("\"{equipment}\" has no actuator \"{actuator}\"")),
+        }
+    }
+
+    fn place_of(&self, equipment: &Id) -> Result<usize, String> {
+        let place = self.equipment.iter().position(|it| it.id == *equipment);
+        place.ok_or_else(|| format!("there is no equipment with the id \"{equipment}\""))
+    }
+
+    /// A piece of equipment, and what its type says about its sizes or settings.
+    fn with_specs(
+        &mut self,
+        equipment: &Id,
+        specs: impl Fn(&crate::equipment::EquipmentType) -> &Vec<ValueSpec>,
+    ) -> Result<(&mut Equipment, Vec<ValueSpec>), String> {
+        let index = self.place_of(equipment)?;
+        let specs = specs(self.type_of(&self.equipment[index])).clone();
+        Ok((&mut self.equipment[index], specs))
+    }
+}
+
+/// Sets one of `values`, and returns the old one. `None` when it was the same.
+fn change_value(
+    values: &mut Values,
+    specs: &[ValueSpec],
+    what: &str,
+    id: &Id,
+    new: Value,
+) -> Result<Option<Value>, String> {
+    let Some(spec) = specs.iter().find(|it| it.id == *id) else {
+        let known: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
+        return Err(format!(
+            "there is no {what} \"{id}\" here. Known: {}",
+            if known.is_empty() {
+                "none".to_owned()
+            } else {
+                known.join(", ")
+            }
+        ));
+    };
+    if let Some(problem) = spec.kind.problem_with(new) {
+        return Err(format!("the {what} \"{id}\": {problem}"));
+    }
+    let unit = match &spec.kind {
+        ValueKind::Number { unit, .. } => Some(unit.clone()),
+        ValueKind::Switch => None,
+    };
+    let quantity = Quantity {
+        value: new,
+        unit,
+        // The old source says nothing about the new value.
+        source: None,
+    };
+    let old = values.get(id).map(|it| it.value);
+    if old == Some(new) {
+        return Ok(None);
+    }
+    values.insert(id.clone(), quantity);
+    Ok(old)
+}
+
+/// What is wrong, for someone who does not see the files. The place in a list says
+/// nothing to them, but the field within it does.
+fn reason(problem: &Problem) -> String {
+    let lists = [EQUIPMENT, CONNECTIONS].contains(&problem.file.as_str());
+    match problem.field.split_once('.') {
+        Some((_, field)) if lists => format!("{field}: {}", problem.message),
+        _ => problem.message.clone(),
+    }
+}

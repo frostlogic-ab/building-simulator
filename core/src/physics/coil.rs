@@ -128,14 +128,21 @@ impl Coil {
 
     /// Replaces it by a coil of another size that has the same temperatures. If
     /// that is impossible, nothing changes.
+    pub fn resize(&mut self, size: CoilSize) -> Result<(), ImpossibleCoil> {
+        let mut coil = Self::new(size, 0.0)?;
+        coil.replace(self);
+        *self = coil;
+        Ok(())
+    }
+
+    /// Takes the place of `old`, and continues with its temperatures.
     ///
     /// New water and metal bring heat, or take it away. The next report counts
     /// that as heat from outside the building.
-    pub fn resize(&mut self, size: CoilSize) -> Result<(), ImpossibleCoil> {
-        let before = self.stored();
-        self.body = CoilBody::sized(size)?;
-        self.brought += self.stored() - before;
-        Ok(())
+    pub fn replace(&mut self, old: &Self) {
+        self.layers = old.layers;
+        self.last = old.last;
+        self.brought = old.brought + (self.stored() - old.stored());
     }
 
     /// Moves one step. Returns the air and the water that leave.

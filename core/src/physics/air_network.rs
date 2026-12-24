@@ -76,6 +76,26 @@ impl AirNetwork {
         self.arrange(branches);
     }
 
+    /// Continues from `old`, the network before a change of the building. A fan
+    /// that was there keeps its speed and temperature, also with another size.
+    pub fn continue_from(&mut self, old: &Self) {
+        for branch in &mut self.branches {
+            if let (Part::Fan(fan), Some(Part::Fan(old))) = (&mut branch.part, old.part(&branch.id))
+            {
+                fan.replace(old);
+            }
+        }
+        let ids = |it: &Self| {
+            it.branches
+                .iter()
+                .map(|it| it.id.clone())
+                .collect::<Vec<_>>()
+        };
+        if self.junctions == old.junctions && ids(self) == ids(old) {
+            self.solver.start_from(&old.solver);
+        }
+    }
+
     fn arrange(&mut self, mut branches: Vec<Branch>) {
         branches.sort_by(|a, b| a.id.cmp(&b.id));
         for pair in branches.windows(2) {

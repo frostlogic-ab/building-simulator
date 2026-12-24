@@ -16,6 +16,7 @@ use std::fmt;
 use super::balance::{HeatReport, Side};
 use super::counterflow::{self, Body, Layer, Stream, efficiency};
 use super::media::{AIR_HEAT_CAPACITY, Air};
+use crate::clock::STEP;
 
 /// Enough for an efficiency of 95%.
 const LAYERS: usize = 40;
@@ -68,16 +69,20 @@ pub struct Wheel {
     carried: f64,
     /// One half of a layer, in J/K.
     capacity: f64,
+    /// The heat that came with a new matrix since the last step, in J.
+    brought: f64,
     last: Flows,
 }
 
-/// The air in the last step.
+/// The last step.
 #[derive(Clone, Copy, Debug, Default)]
 struct Flows {
     outdoor: Air,
     supply: Air,
     extract: Air,
     exhaust: Air,
+    /// W on average.
+    brought: f64,
 }
 
 impl Wheel {
@@ -107,8 +112,19 @@ impl Wheel {
             air_conductance: -capacity_flow * (-layer_efficiency).ln_1p(),
             carried: capacity_flow / (carrying * layers),
             capacity: capacity_flow * MATRIX_SECONDS / (2.0 * layers),
+            brought: 0.0,
             last: Flows::default(),
         })
+    }
+
+    /// Takes the place of `old`, and continues with its temperatures.
+    ///
+    /// A new matrix brings heat, or takes it away. The next report counts that as
+    /// heat from outside the building.
+    pub fn replace(&mut self, old: &Self) {
+        self.layers = old.layers;
+        self.last = old.last;
+        self.brought = old.brought + (self.stored() - old.stored());
     }
 
     /// Moves one step. `speed` is the share of full speed, from 0 to 1. Returns
@@ -141,18 +157,26 @@ impl Wheel {
             supply,
             extract,
             exhaust,
+            brought: self.brought / STEP.as_secs_f64(),
         };
+        self.brought = 0.0;
         (supply, exhaust)
     }
 
     /// All air comes from other parts and goes to other parts. Whoever takes it in
     /// from outdoors reports that it passes the boundary of the building.
     pub fn heat_report(&self, part: impl Into<String>) -> HeatReport {
-        let temperatures: f64 = self.layers.iter().map(|it| it.first + it.second).sum();
-        HeatReport::new(part, temperatures * self.capacity)
+        HeatReport::new(part, self.stored())
             .heat_in(Side::Part, self.last.outdoor.heat())
             .heat_out(Side::Part, self.last.supply.heat())
             .heat_in(Side::Part, self.last.extract.heat())
             .heat_out(Side::Part, self.last.exhaust.heat())
+            .heat_in(Side::Outside, self.last.brought)
+    }
+
+    /// Counted from 0 °C, in J.
+    fn stored(&self) -> f64 {
+        let temperatures: f64 = self.layers.iter().map(|it| it.first + it.second).sum();
+        temperatures * self.capacity
     }
 }
