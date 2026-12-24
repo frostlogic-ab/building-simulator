@@ -48,20 +48,21 @@ const heading = (name: string) => page.locator('#right').getByRole('heading', { 
 /** Waits until something in the picture stands still, and gives its place. */
 async function placeOf(it: Locator) {
   await expect(it).toBeVisible()
-  // Not from the start, because the camera may be about to leave.
-  let before: Awaited<ReturnType<Locator['boundingBox']>> = null
+  const places: Awaited<ReturnType<Locator['boundingBox']>>[] = []
   await expect
     .poll(
       async () => {
-        const [last, now] = [before, await it.boundingBox()]
-        before = now
+        places.push(await it.boundingBox())
+        // The first time there is none before it, because the camera may be about to leave.
+        const [now, last] = places.toReversed()
         return last && now ? Math.hypot(now.x - last.x, now.y - last.y) < 0.2 : false
       },
       { intervals: [400], timeout: 30_000 },
     )
     .toBe(true)
-  if (!before) throw new Error('It is not in the picture')
-  return before
+  const place = places.at(-1)
+  if (!place) throw new Error('It is not in the picture')
+  return place
 }
 
 test('has the floors of the building file, and a tag with a temperature for every room', async () => {
