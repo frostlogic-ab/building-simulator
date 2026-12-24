@@ -135,7 +135,7 @@ export function createChoice(
       html('div', { class: 'chosen' }, createPicture(picture), form),
     )
     // Enter is then enough to start it as it is.
-    button.focus()
+    button.focus({ preventScroll: true })
   }
 
   function createTitle(name: string, text: string, back?: HTMLElement): HTMLElement {

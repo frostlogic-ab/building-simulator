@@ -1,8 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { BuildingSummary, Change, Choice } from '../shared/start-api'
+import type { BuildingsApi, BuildingSummary, Change, Choice } from '../shared/start-api'
 import type { BmsAddress, BuildingSimulatorApi, CoreAddress } from './api'
 
-const api: BuildingSimulatorApi = {
+const api: BuildingSimulatorApi & BuildingsApi = {
   platform: process.platform,
   forceWebGL: process.env['BSIM_FORCE_WEBGL'] === '1',
   startCore: () => ipcRenderer.invoke('core:start') as Promise<CoreAddress | null>,

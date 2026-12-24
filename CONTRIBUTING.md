@@ -101,6 +101,7 @@ Run these from the root of the repository.
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
+| List the templates and what can be chosen, or copy one. `--help` says how | `cargo run -p bsim-core -- templates --templates templates` |
 | Make the saved moments of a template again after a change to it: see [templates/README.md](templates/README.md) | `cargo run --release -p bsim-core -- make-moments templates/office` |
 | Run it from a saved moment | `cargo run -p bsim-core -- serve BUILDING --moment FILE` |
 | Print how to reach each device over the network. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
@@ -379,7 +380,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed ports. Set `BSIM_MODBUS_PORT` and `BSIM_BACNET_PORT` to give one of them other ports. With 0, they get any that are free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
-- **The app starts with another building** when `BSIM_BUILDING` has its folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
+- **The app starts with a building** when `BSIM_BUILDING` has its folder, and otherwise with the start page. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 - **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.
 
@@ -391,9 +392,19 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Nothing can be changed.** `store.commands` refuses every command but those that read recordings. Also turn the control itself off: `changes.areOff` says when.
 - **After a jump, the past is another one.** `store.past` then has another number. Whoever collects values over time must begin anew.
 
+### The start page
+
+`src/renderer/ui/start/` has the list of templates and recent buildings: on a page of its own when no building is open, and in the chooser under the name of the building. `src/shared/start-api.ts` has what the page and the main process tell each other.
+
+- **Templates come from the core,** with `bsim-core templates` and `bsim-core copy-template`, because no core with a local API runs yet. The picture, the text and the options are those in `template.json`. Never name a template or an option in the code.
+- **The page has a control for each kind of option,** in `options-form.ts`. What can be chosen is worked out in `options.ts`.
+- **A building that is left keeps its state.** `keepState` in `src/main/index.ts` saves a moment, also when the app closes, and `src/main/recent.ts` has where. That is in the user data of the app, and not in the building. The recent list goes on from there, and **Open…** begins from the start.
+- **One building runs at a time.** `changeBuilding` stops the BMS and the core before the next ones start.
+- **Tests keep their files apart** with `BSIM_BUILDINGS_FOLDER`, for copies of templates, and `--user-data-dir`. `launchApp` sets both, and opens a copy of `buildings/one-room` unless `BSIM_BUILDING` is given. With an empty one, the app begins at the start page.
+
 ### Opening and saving
 
-The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it does. The page takes no part in it, so it can neither choose a file nor name one.
+The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it does. The page can only choose from the lists of the start page, and never names a file.
 
 - **To open is to start again.** `bsim-core check` first says whether the building or the moment can run. If not, what is open goes on. Otherwise the main process starts another core and reloads the page.
 - **Saving goes through the core,** which knows the building. `withCore` in `src/main/core-link.ts` connects to it for one task.
@@ -409,10 +420,10 @@ The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it
 - **The screens show what the BMS knows, never the truth.** They read `BmsFeed` in `src/renderer/ui/bms/feed.ts` and nothing else. The linter refuses an import of the state of the core in that folder, and `tests/unit/bms.test.ts` follows the imports of the imports.
 - **The screens are built from the project of the BMS.** The heating curve and the tiles of the rooms come from `control`, and are not there when the building has none. Never name a room or a device in the code.
 - **`known` stays when the BMS stops,** and so do the trends that were read, in `feed.trend`. Mark them as old wherever they are shown: `status` is then not `running`.
-- **A change of the schedule, the heating curve or the setpoints of the rooms is written to `control.json`** in `buildings/one-room/bms`, or in the folder that `BSIM_BUILDING` names, also under `npm run dev`. Do not commit it by accident.
+- **A change of the schedule, the heating curve or the setpoints of the rooms is written to `control.json`** in the folder of the building, also under `npm run dev`. Do not commit it by accident when that is one of the repository.
 - **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
-- **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. Under `npm run dev` that is `buildings/one-room/bms/devices` too. Do not commit it by accident.
+- **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. The same goes for that list.
 - **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. Its settings and trends are put in the building when that is saved, and its trends also when a moment is. The end-to-end tests therefore change nothing in the repository.
 
 ### The frame
@@ -509,7 +520,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 - **What is packed** is in `app/electron-builder.config.mjs`. `scripts/prepare-package.mjs` first builds the core and the BMS for release, and makes the list of licences.
 - **`src/main/index.ts` knows where things are,** in the source folder and in the package. In the package, everything beside the app itself is in `process.resourcesPath`.
-- **Never write to the packed files.** An update replaces them, and on macOS a change breaks the signature. `src/main/user-building.ts` gives the user a copy of the building, which an update of the app follows until the user changes it.
+- **Never write to the packed files.** An update replaces them, and on macOS a change breaks the signature. The user works in a copy of a template.
 - **The list of licences** in the Help menu is made by `scripts/write-licence-list.mjs`, from the packages that `check-npm-licences.mjs` checks and the crates that are built into the programs. It stops when a licence is not accepted. Run it to open the list from the source folder.
 - **`npx playwright test e2e/packaged.spec.ts`** tests the last package, from a copy outside the source folder. Without a package it is skipped. An old package can fail after a change: make it again, or delete `app/dist/`.
 

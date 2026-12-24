@@ -37,16 +37,16 @@ xattr -dr com.apple.quarantine "/Applications/Building Simulator.app"
 
 ## Your own files
 
-The app never changes the buildings that come with it. It works on a copy in your own folder:
+The app never changes the templates that come with it. Each building that you start from one is a copy of your own, in the folder `Building Simulator` in your documents. A new version of the app does not change your copies. To begin again, start another one from the template.
+
+Templates and equipment of your own, and how each building was when you left it, are in another folder:
 
 | System | Folder |
 |---|---|
-| Windows | `%APPDATA%\Building Simulator\buildings` |
-| macOS | `~/Library/Application Support/Building Simulator/buildings` |
+| Windows | `%APPDATA%\Building Simulator` |
+| macOS | `~/Library/Application Support/Building Simulator` |
 
-A new version of the app also updates a building there, unless you have changed it. To get the original back, close the app and delete both `buildings` and `packed-buildings` in the `Building Simulator` folder.
-
-Removing the app leaves this folder. Delete the whole `Building Simulator` folder if you do not want to keep anything.
+Removing the app leaves both folders. Delete them if you do not want to keep anything.
 
 ## Licences
 

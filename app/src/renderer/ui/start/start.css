@@ -228,7 +228,7 @@
 .choose .chosen {
   display: grid;
   gap: 4px;
-  padding: 12px 16px 16px;
+  padding: 12px 16px 6px;
 }
 
 .choose .chosen > .picture {
@@ -270,8 +270,16 @@
   font-size: 12px;
 }
 
+/* It has the focus from the start, so it is always in sight. */
 .options .buttons {
+  position: sticky;
+  bottom: 0;
   justify-content: flex-end;
+  padding: 10px 0;
+}
+
+#chooser .options .buttons {
+  background: #111c29;
 }
 
 .options input,
