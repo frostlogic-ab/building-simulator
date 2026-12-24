@@ -1,0 +1,42 @@
+{
+  "format_version": 1,
+  "limits": [
+    {
+      "id": "room-cold",
+      "text": "The room is too cold",
+      "priority": "low",
+      "point": "room-unit-1/room-temperature",
+      "below": 16,
+      "delay_s": 600
+    },
+    {
+      "id": "room-warm",
+      "text": "The room is too warm",
+      "priority": "low",
+      "point": "room-unit-1/room-temperature",
+      "above": 26,
+      "delay_s": 600
+    }
+  ],
+  "devices": [
+    {
+      "id": "ahu-1-frost",
+      "text": "Frost protection has stopped the air handling unit",
+      "priority": "high",
+      "point": "ahu-1/frost-alarm",
+      "acknowledge": "ahu-1/alarm-acknowledge"
+    },
+    {
+      "id": "ahu-1-low-air-flow",
+      "text": "The air handling unit moves too little air",
+      "priority": "high",
+      "point": "ahu-1/low-air-flow-alarm"
+    },
+    {
+      "id": "ahu-1-filter",
+      "text": "The filter of the air handling unit is dirty",
+      "priority": "low",
+      "point": "ahu-1/filter-alarm"
+    }
+  ]
+}

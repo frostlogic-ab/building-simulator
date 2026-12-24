@@ -1,15 +1,18 @@
-use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::thread;
 
-use bsim_bms::config::{ControlFile, ControlSettings, Project};
-use bsim_bms::control::Control;
+use bsim_bms::api::protocol::TimeZone;
+use bsim_bms::api::{self, Key};
+use bsim_bms::config::Project;
 use bsim_bms::modbus_client::Poller;
 use bsim_bms::points::{Points, Quality};
+use bsim_bms::run::Bms;
 use bsim_bms::time::Clock;
 use clap::{Parser, Subcommand, value_parser};
-use tokio::runtime;
+use tokio::sync::oneshot;
+use tokio::{runtime, select};
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -27,8 +30,8 @@ enum Command {
     /// next reading. Without the file, it only reads.
     ///
     /// It prints a line when the building opens or closes, when a device goes silent
-    /// or comes back, and when a value is no longer what the BMS asked for, or is so
-    /// again. The time comes from the clock of the computer, unless it follows a
+    /// or comes back, when an alarm changes, and when a value is no longer what the
+    /// BMS asked for, or is so again. The time comes from the clock of the computer, unless it follows a
     /// simulated building.
     Run {
         project: PathBuf,
@@ -37,6 +40,13 @@ enum Command {
         /// The first line on standard input is the key for it
         #[arg(long, value_name = "PORT", value_parser = value_parser!(u16).range(1..))]
         follow: Option<u16>,
+        /// Let an app connect. The next line on standard input is the key for that:
+        /// at least 32 letters, digits, "-" and "_", made anew for each start. The
+        /// first line on standard output is the port to connect to on 127.0.0.1.
+        /// The BMS then ends when standard input is closed, which also happens when
+        /// the app is gone
+        #[arg(long)]
+        api: bool,
     },
     /// Read every device once, and print the values
     ///
@@ -65,7 +75,8 @@ fn main() -> ExitCode {
         Command::Run {
             project: folder,
             follow,
-        } => runtime.block_on(run(&folder, &project, follow)),
+            api,
+        } => runtime.block_on(run(&folder, project, follow, api)),
         Command::List { .. } => runtime.block_on(list(&project)),
     }
 }
@@ -81,18 +92,33 @@ fn load(folder: &Path) -> Option<Project> {
     }
 }
 
-async fn run(folder: &Path, project: &Project, follow: Option<u16>) -> ExitCode {
-    let mut file = ControlFile::new(folder);
-    let mut settings = None;
-    if file.exists() {
-        settings = read_again(&mut file, project, None);
-        if settings.is_none() {
+async fn run(folder: &Path, project: Project, follow: Option<u16>, api: bool) -> ExitCode {
+    let keys = match read_keys(follow.is_some(), api) {
+        Ok(keys) => keys,
+        Err(problem) => {
+            eprintln!("{problem}");
             return ExitCode::FAILURE;
         }
+    };
+    let time_zone = match follow {
+        Some(_) => TimeZone::Utc,
+        None => TimeZone::Computer,
+    };
+    let (handle, mut requests) = api::channel();
+    let told = api::protocol::Project::new(&project, time_zone);
+    if let Some(key) = keys.app {
+        match api::listen(told, handle, key).await {
+            Ok(port) => println!("{port}"),
+            Err(error) => {
+                eprintln!("cannot start the local API: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
     }
+
     let mut clock = match follow {
         None => Clock::of_computer(),
-        Some(port) => match follow_building(port).await {
+        Some(port) => match Clock::of_building(port, keys.building).await {
             Ok(clock) => clock,
             Err(error) => {
                 eprintln!("cannot follow the time of the building: {error}");
@@ -100,99 +126,60 @@ async fn run(folder: &Path, project: &Project, follow: Option<u16>) -> ExitCode 
             }
         },
     };
-    let mut poller = Poller::new(project, clock.now());
-    let mut control = Control::default();
-    let mut known = BTreeMap::new();
-    println!("{}: {} devices", project.name, project.devices.len());
-    if settings.is_none() {
+    let mut bms = match Bms::new(folder, project, clock.now()) {
+        Ok(bms) => bms,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Project { name, devices, .. } = bms.project();
+    println!("{name}: {} devices", devices.len());
+    if !bms.is_in_control() {
         println!("there is no control.json, so it only reads");
     }
-    let mut time_from = String::new();
-    loop {
-        let now = clock.wait_until(poller.next()).await;
-        let from = clock.to_string();
-        if from != time_from {
-            println!("time: {from}");
-            time_from = from;
-        }
-        poller.poll(now).await;
-        // Before new decisions, because those are not written until the next poll.
-        for line in news(poller.points(), &mut known) {
-            println!("{line}");
-        }
-
-        if settings.is_some() || file.exists() {
-            settings = read_again(&mut file, project, settings);
-        }
-        if let Some(settings) = &settings {
-            let period = settings.schedule.at(clock.on_the_wall(now));
-            if let Some(line) = tell("schedule".to_owned(), period.to_string(), &mut known) {
-                println!("{line}");
-            }
-            control.run(settings, now, period, poller.points_mut());
-        }
+    select! {
+        () = bsim_bms::run::run(&mut bms, &mut clock, &mut requests) => {}
+        () = app_is_gone(), if api => {}
     }
+    ExitCode::SUCCESS
 }
 
-/// The settings in `file`, or `old` when they have not changed or have a problem,
-/// which is printed.
-fn read_again(
-    file: &mut ControlFile,
-    project: &Project,
-    old: Option<ControlSettings>,
-) -> Option<ControlSettings> {
-    match file.changed(project) {
-        None => old,
-        Some(Ok(new)) => {
-            if old.is_some() {
-                println!("control.json has changed, and counts from now on");
-            }
-            Some(new)
-        }
-        Some(Err(problem)) => {
-            eprintln!("{problem}");
-            if old.is_some() {
-                eprintln!("the last settings still count");
-            }
-            old
-        }
-    }
+/// Waits until standard input is closed.
+async fn app_is_gone() {
+    let (left, has_left) = oneshot::channel();
+    thread::spawn(move || {
+        // It ends when the app closes its side, on purpose or because it is gone. An
+        // error means the same.
+        let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
+        left.send(())
+    });
+    // An error cannot come, and would mean the same.
+    let _ = has_left.await;
 }
 
-/// The key is on standard input, where no other program can see it.
-async fn follow_building(port: u16) -> io::Result<Clock> {
-    let mut key = String::new();
-    io::stdin().read_line(&mut key)?;
-    Clock::of_building(port, key.trim_end().to_owned()).await
+struct Keys {
+    /// Empty when no building is followed.
+    building: String,
+    app: Option<Key>,
 }
 
-/// What has changed since the last time, one line for each device or point.
-/// `known` is what was told about each.
-fn news(points: &Points, known: &mut BTreeMap<String, String>) -> Vec<String> {
-    let mut news = Vec::new();
-    for device in points.devices() {
-        let id = &device.config().id;
-        news.extend(tell(id.clone(), device.to_string(), known));
-        for point in device.points().iter().filter(|it| it.asked_for().is_some()) {
-            let state = match point.difference() {
-                Some(_) => point.to_string(),
-                None => "as asked for".to_owned(),
-            };
-            let what = format!("{id}/{}", point.config().id);
-            news.extend(tell(what, state, known));
-        }
-    }
-    news
-}
-
-/// A line about `what`, if it is not what was told the last time.
-fn tell(what: String, state: String, known: &mut BTreeMap<String, String>) -> Option<String> {
-    if known.get(&what) == Some(&state) {
-        return None;
-    }
-    let line = format!("{what}: {state}");
-    known.insert(what, state);
-    Some(line)
+/// The keys are on standard input, where no other program can see them.
+fn read_keys(follow: bool, api: bool) -> Result<Keys, String> {
+    let read_line = || {
+        let mut line = String::new();
+        let read = io::stdin().read_line(&mut line);
+        read.map_err(|error| format!("cannot read the key: {error}"))?;
+        Ok::<_, String>(line.trim_end().to_owned())
+    };
+    let building = if follow { read_line()? } else { String::new() };
+    let app = if api {
+        let key = read_line()?;
+        Some(Key::new(&key).map_err(|problem| format!("for the app: {problem}"))?)
+    } else {
+        None
+    };
+    Ok(Keys { building, app })
 }
 
 async fn list(project: &Project) -> ExitCode {

@@ -1,5 +1,8 @@
 //! The BMS with a real building: both programs run, and the test looks at the
-//! truth over the local API of the core, which the BMS cannot see.
+//! truth over the local API of the core, which the BMS cannot see. What the BMS
+//! itself knows comes from its own API.
+
+mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -11,6 +14,7 @@ use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use common::Client;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -23,6 +27,8 @@ const ROOM: &str = "room-unit-1/room-temperature";
 const ROOM_SETPOINT: &str = "room-unit-1/setpoint";
 const SETPOINT: &str = "ahu-1/supply-air-setpoint";
 const AUTO: &str = "ahu-1/auto";
+const RUNNING: &str = "ahu-1/running";
+const FROST_ALARM: &str = "ahu-1/frost-alarm";
 
 /// How the clock of the building moves.
 static LIVE: LazyLock<Value> = LazyLock::new(|| json!({ "type": "live" }));
@@ -96,6 +102,8 @@ impl Drop for Program {
 struct Building {
     /// `None` until it is started.
     bms: Option<Program>,
+    /// The port of the local API of the BMS.
+    bms_port: u16,
     _core: Program,
     /// The core ends when this is closed.
     _core_stdin: ChildStdin,
@@ -156,6 +164,7 @@ impl Building {
 
         let mut building = Self {
             bms: None,
+            bms_port: 0,
             _core: core,
             _core_stdin: core_stdin,
             app,
@@ -169,7 +178,9 @@ impl Building {
         building.look_until("the building stands still", |_, state| {
             state["mode"]["type"] == "paused"
         });
-        building.bms = Some(start_bms(&project, &followers));
+        let (bms, port) = start_bms(&project, &followers);
+        building.bms = Some(bms);
+        building.bms_port = port;
         building
     }
 
@@ -250,26 +261,27 @@ impl Building {
     }
 }
 
-/// Returns when the BMS follows the time of the building.
-fn start_bms(project: &Path, followers: &str) -> Program {
+/// Returns when the BMS follows the time of the building, with the port of its API.
+fn start_bms(project: &Path, followers: &str) -> (Program, u16) {
     let mut bms = Command::new(env!("CARGO_BIN_EXE_bsim-bms"))
         .arg("run")
         .arg(project)
-        .args(["--follow", followers])
+        .args(["--follow", followers, "--api"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .map(Program)
         .expect("bsim-bms should start");
     let stdin = bms.0.stdin.as_mut().expect("standard input");
-    writeln!(stdin, "{BMS_KEY}").expect("the key should be taken");
+    writeln!(stdin, "{BMS_KEY}\n{}", common::KEY).expect("the keys should be taken");
     let stdout = bms.0.stdout.take().expect("standard output");
     let mut lines = BufReader::new(stdout).lines().map_while(Result::ok);
+    let port = lines.next().expect("a line").parse().expect("a port");
     let follows = lines.any(|it| it.starts_with("time: from the building"));
     assert!(follows, "the BMS has ended");
     // It must always be able to print.
     thread::spawn(move || lines.for_each(drop));
-    bms
+    (bms, port)
 }
 
 fn connect(port: u16) -> WebSocket<TcpStream> {
@@ -451,4 +463,66 @@ fn a_new_schedule_counts_while_the_bms_runs() {
     building.change_control("/schedule/monday/end", json!("24:00"));
     building.look_until("the unit runs again", |it, _| it.is_on(AUTO));
     assert!(building.time.as_str() < "2026-01-12T19:00:00");
+}
+
+/// Seconds since midnight of a time such as `2026-01-12T08:05:00.500`.
+fn seconds(time: &str) -> f64 {
+    let number = |at: &str| at.parse::<f64>().expect("a number");
+    (number(&time[11..13]) * 60.0 + number(&time[14..16])) * 60.0 + number(&time[17..])
+}
+
+#[test]
+fn a_frost_alarm_reaches_the_bms_and_its_acknowledge_starts_the_unit_again() {
+    const VALVE: &str = "ahu-1/heating-valve";
+    const WHEEL: &str = "ahu-1/wheel";
+    const ALARM: &str = "ahu-1-frost";
+    /// 08:59 on that day, in milliseconds since 1970.
+    const NEARLY_NINE: i64 = 1_768_208_340_000;
+
+    let mut building = Building::start("2026-01-12T08:00:00");
+    let mut bms = Client::connect(building.bms_port);
+    let set_hand = |point: &str| json!({ "type": "set-hand", "point": point, "value": 0 });
+    let set_auto = |point: &str| json!({ "type": "set-auto", "point": point });
+    let is_true = |it: &Building, point: &str| it.points[point]["measured"] == json!(true);
+
+    // The heating is closed and the wheel stands still, at -10 °C.
+    building.command(&set_hand(VALVE));
+    building.command(&set_hand(WHEEL));
+    building.set_mode(&AT_600X);
+    building.look_until("frost protection trips", |it, _| is_true(it, FROST_ALARM));
+    let trip = building
+        .activity
+        .iter()
+        .find(|it| it["change"] == "protection");
+    let trip = trip.expect("the unit has stopped itself")["time"].clone();
+    let trip = seconds(trip.as_str().expect("a time"));
+
+    bms.wait_until("an alarm", |state| !Client::alarm(state, ALARM).is_null());
+    let alarm = Client::alarm(&bms.state, ALARM);
+    assert_eq!(alarm["state"], "active");
+    let since = alarm["since_ms"].as_f64().expect("a time") / 1000.0 % (24.0 * 3600.0);
+    // The next reading comes within 5 s, and a step of the building takes 0.5 s.
+    let late = since - trip;
+    assert!(
+        (0.0..=POLL + 0.5).contains(&late),
+        "{late} s after the trip"
+    );
+
+    // The heating is back, but nobody has seen the alarm.
+    building.command(&set_auto(VALVE));
+    building.command(&set_auto(WHEEL));
+    building.run_until("2026-01-12T09:00:00");
+    assert!(is_true(&building, FROST_ALARM) && !is_true(&building, RUNNING));
+    assert!(building.number("ahu-1/coil-return-water", "true_value") > 15.0);
+    bms.wait_until("this late", |state| {
+        state["time_ms"].as_i64() > Some(NEARLY_NINE)
+    });
+    assert_eq!(Client::alarm(&bms.state, ALARM)["state"], "active");
+
+    let command = json!({ "type": "acknowledge", "alarm": ALARM });
+    bms.command(&command).expect("accepted");
+    building.look_until("the unit runs", |it, _| is_true(it, RUNNING));
+    assert!(!is_true(&building, FROST_ALARM));
+    bms.wait_until("over", |state| Client::alarm(state, ALARM).is_null());
+    bms.wait_until("running", |state| state["points"][RUNNING]["value"] == true);
 }

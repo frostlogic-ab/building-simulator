@@ -9,10 +9,12 @@
 //! How early depends on how long the unit has been stopped, so a day after closed
 //! days can have an earlier start.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::time::SystemTime;
 
-use serde::Deserialize;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::{Deserialize, Serialize};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
@@ -22,42 +24,55 @@ const DAY: i64 = 24 * HOUR;
 const FIRST_DAY: i64 = 3;
 
 /// The hours of a week. A day that is left out is closed.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Schedule {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub monday: Option<Hours>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tuesday: Option<Hours>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wednesday: Option<Hours>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub thursday: Option<Hours>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub friday: Option<Hours>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub saturday: Option<Hours>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sunday: Option<Hours>,
 }
 
 /// The hours of one day, in seconds after midnight.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
-#[serde(try_from = "HoursInFile")]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(try_from = "HoursInFile", into = "HoursInFile")]
 pub struct Hours {
     unit_start: i64,
     start: i64,
     end: i64,
 }
 
-#[derive(Deserialize)]
+/// The hours of one day. Each time is on a clock on the wall, from `00:00` to `24:00`.
+#[derive(Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "Hours")]
 struct HoursInFile {
+    /// When the unit starts, so that the room is ready in time.
     unit_start: TimeOfDay,
+    /// When people come.
     start: TimeOfDay,
+    /// When people leave, and the unit stops.
     end: TimeOfDay,
 }
 
 /// For example `07:00`, as seconds after midnight. The last one is `24:00`.
-#[derive(Clone, Copy, Deserialize)]
-#[serde(try_from = "String")]
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(try_from = "String", into = "String")]
 struct TimeOfDay(i64);
 
 /// What the building is used for at some time.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Period {
     /// Nobody is there, and the unit is stopped.
     Closed,
@@ -117,6 +132,46 @@ impl TryFrom<HoursInFile> for Hours {
             start,
             end,
         })
+    }
+}
+
+impl From<Hours> for HoursInFile {
+    fn from(hours: Hours) -> Self {
+        Self {
+            unit_start: TimeOfDay(hours.unit_start),
+            start: TimeOfDay(hours.start),
+            end: TimeOfDay(hours.end),
+        }
+    }
+}
+
+impl JsonSchema for Hours {
+    fn schema_name() -> Cow<'static, str> {
+        HoursInFile::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        HoursInFile::json_schema(generator)
+    }
+}
+
+impl From<TimeOfDay> for String {
+    fn from(TimeOfDay(time): TimeOfDay) -> Self {
+        format!("{:02}:{:02}", time / HOUR, time % HOUR / MINUTE)
+    }
+}
+
+impl JsonSchema for TimeOfDay {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "TimeOfDay".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string" })
     }
 }
 
