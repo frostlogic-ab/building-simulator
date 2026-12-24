@@ -33,10 +33,10 @@ It runs every check below in order and stops at the first one that fails, with a
 | Part | Checks |
 |---|---|
 | `licences` | Licences of the Rust crates, the npm packages and the assets |
-| `rust` | Format, linter, tests |
+| `rust` | Format, linter, tests, deviations from the reference curves |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core, end-to-end tests |
 
-GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request and every push to `main`. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
+GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
 
 The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the computers at GitHub have no graphics card. The 3D view must then use WebGL instead of WebGPU.
 
@@ -88,6 +88,7 @@ Run these from the root of the repository.
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
+| Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
@@ -123,6 +124,13 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - Each part that holds or moves heat returns a `HeatReport` for every step, in `Simulation::heat_reports`.
 - Tests run the building with `assert_balance` from `core/tests/common/mod.rs`. It names the part that loses heat.
+
+### The engine must follow the reference
+
+`core/tests/validation.rs` runs each curve in `validation/reference/` in the engine, and [validation/deviations.md](validation/deviations.md) has the result. The cases and their limits are in `core/tests/common/deviations.rs`.
+
+- **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
+- **A new curve needs a case.** The test fails when a curve is not compared.
 
 ### Equipment
 

@@ -1,11 +1,12 @@
 # Validation
 
-Reference curves for `buildings/one-room`, made with the Modelica Buildings Library and separately from our own engine. The engine is compared with them.
+Reference curves for `buildings/one-room`, made with the Modelica Buildings Library and separately from our own engine. The engine is compared with them, and [deviations.md](deviations.md) says how far it is from each.
 
 | Folder or file | Content |
 |---|---|
 | `modelica/` | The models. `Building.mo` holds the building values and is written by the script |
 | `reference/` | The curves, as CSV files |
+| `deviations.md` | How far the engine is from the curves. Written by `cargo run -p bsim-core --example deviations` |
 | `run-reference.mjs` | Runs the models and writes the curves |
 | `parameters.mjs` | Takes the values from the building files |
 | `Dockerfile` | OpenModelica with the library |
@@ -46,7 +47,7 @@ updatePackageIndex(); installPackage(Buildings, "14.0.0", exactMatch = true);
 
 It has been tested on Linux only.
 
-**After a change in `buildings/one-room`,** the parameter test fails until you create the curves again and commit them.
+**After a change in `buildings/one-room`,** the parameter test fails until you create the curves again and commit them. Then write `deviations.md` again too.
 
 ## The curves
 
