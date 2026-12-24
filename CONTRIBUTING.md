@@ -30,12 +30,13 @@ Set up [Rust](#core-and-bms-rust), [Node.js](#app-electron) and [cargo-deny](#li
 node scripts/check.mjs
 ```
 
-It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust`, `ashrae140` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
 
 | Part | Checks |
 |---|---|
 | `licences` | Licences of the Rust crates, the npm packages and the assets |
 | `rust` | Format, linter, tests, deviations from the reference curves |
+| `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
 GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
@@ -92,6 +93,7 @@ Run these from the root of the repository.
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Run it for a week with real weather, from a day in July | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 7 --weather stockholm-2019 --weather-from 2019-07-22 --out july.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
+| Test the room model through a year against ASHRAE 140 | `cargo test -p bsim-core --release --test ashrae140 -- --include-ignored` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
@@ -139,6 +141,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
+- **Rooms with sun have no curves either.** `core/tests/ashrae140.rs` runs the cases in [validation/ashrae140/](validation/ashrae140/README.md) through a year, and compares them with published ranges. A value outside its range needs a cause in `core/tests/common/ashrae140.rs`, and one that is inside again must lose it.
 - **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Rooms, sun and people
