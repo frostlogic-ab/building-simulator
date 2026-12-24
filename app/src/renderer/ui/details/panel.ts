@@ -78,7 +78,7 @@ export function createDetails(store: Store, view: View): HTMLElement {
 
   store.subscribe(() => {
     if (!store.building) return
-    if (trends.add(store.building)) page?.draw()
+    trends.add(store.building)
     showSoon()
   })
   view.subscribe(() => {

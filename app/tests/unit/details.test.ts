@@ -319,17 +319,32 @@ describe('the charts', () => {
     for (let hour = 0; hour <= 30; hour += 1) trends.add(at(hour * 3600, hour))
     const [line, setpoint] = trendOf(at(0, 0), 'ahu-1')?.lines ?? []
     if (!line || !setpoint) throw new Error('The unit has no chart')
-    const { samples } = trends.historyOf(line)
+    const samples = trends.samplesOf(line)
     expect(samples[0]).toEqual({ seconds: 6 * 3600, value: 6 })
     expect(samples.at(-1)).toEqual({ seconds: 30 * 3600, value: 30 })
-    expect(trends.historyOf(setpoint).samples.at(-1)?.value).toBe(24)
+    expect(trends.samplesOf(setpoint).at(-1)?.value).toBe(24)
   })
 
-  it('say when there is something new to draw', () => {
+  it('end at the value now, also between two samples', () => {
     const trends = new Trends()
-    expect(trends.add(at(0, 20))).toBe(true)
-    expect(trends.add(at(1, 20))).toBe(false)
-    expect(trends.add(at(120, 20))).toBe(true)
+    const [line] = trendOf(at(0, 0), 'ahu-1')?.lines ?? []
+    if (!line) throw new Error('The unit has no chart')
+    expect(trends.samplesOf(line)).toEqual([])
+    const shown = [at(0, 20), at(1, 25), at(2, 28)].map((now) => {
+      trends.add(now)
+      return trends.samplesOf(line)
+    })
+    expect(shown).toEqual([
+      [{ seconds: 0, value: 20 }],
+      [
+        { seconds: 0, value: 20 },
+        { seconds: 1, value: 25 },
+      ],
+      [
+        { seconds: 0, value: 20 },
+        { seconds: 2, value: 28 },
+      ],
+    ])
   })
 
   it('show the temperature of a room with its setpoint', () => {

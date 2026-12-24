@@ -1,6 +1,6 @@
 import type { Model, PointId, PointValues } from '../../../shared/api'
 import type { Building } from '../../state/building'
-import { History } from '../../state/history'
+import { History, type Sample } from '../../state/history'
 import { mainPoint } from './equipment'
 import { type Point, pointsOf, setpointsBySensor } from './points'
 import { decimalsOf, words } from './words'
@@ -57,26 +57,30 @@ function trendOfPoint(point: Point, points: readonly Point[]): Trend {
  */
 export class Trends {
   readonly #histories = new Map<string, History>()
+  readonly #newest = new Map<string, Sample>()
   #lines: readonly Line[] = []
   #model: Model | undefined
 
-  /** Takes in the newest values. Gives whether there is something new to draw. */
-  add(building: Building): boolean {
+  /** Takes in the newest values. */
+  add(building: Building): void {
     if (building.model !== this.#model) this.#follow(building)
-    let isNew = false
     for (const line of this.#lines) {
       const value = building.points.get(line.point)?.[line.version]
       if (typeof value !== 'number') continue
-      isNew = this.historyOf(line).add(building.seconds, value) || isNew
+      const key = keyOf(line)
+      let history = this.#histories.get(key)
+      if (!history) this.#histories.set(key, (history = new History()))
+      history.add(building.seconds, value)
+      this.#newest.set(key, { seconds: building.seconds, value })
     }
-    return isNew
   }
 
-  historyOf({ point, version }: Line): History {
-    const key = `${point} ${version}`
-    let history = this.#histories.get(key)
-    if (!history) this.#histories.set(key, (history = new History()))
-    return history
+  /** The past of a line, the oldest first. It ends at the value now, as the numbers beside it do. */
+  samplesOf(line: Line): readonly Sample[] {
+    const samples = this.#histories.get(keyOf(line))?.samples ?? []
+    const newest = this.#newest.get(keyOf(line))
+    const isNewer = newest && newest.seconds > (samples.at(-1)?.seconds ?? -Infinity)
+    return isNewer ? [...samples, newest] : samples
   }
 
   #follow(building: Building): void {
@@ -86,8 +90,14 @@ export class Trends {
       ...rooms.map(({ id }) => roomTrend(building, id)),
     ]
     const lines = trends.flatMap((trend) => trend?.lines ?? [])
-    const byKey = new Map(lines.map((line) => [`${line.point} ${line.version}`, line]))
+    const byKey = new Map(lines.map((line) => [keyOf(line), line]))
     this.#lines = [...byKey.values()]
-    for (const key of this.#histories.keys()) if (!byKey.has(key)) this.#histories.delete(key)
+    for (const key of this.#histories.keys()) {
+      if (byKey.has(key)) continue
+      this.#histories.delete(key)
+      this.#newest.delete(key)
+    }
   }
 }
+
+const keyOf = ({ point, version }: Line) => `${point} ${version}`

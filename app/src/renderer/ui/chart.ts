@@ -1,4 +1,4 @@
-import { SPAN, type History, type Sample } from '../state/history'
+import { SPAN, type Sample } from '../state/history'
 import { html, svg } from './dom'
 import { formatNumber } from './format'
 import { hours, roundNumbers, timeOfDay } from './trend'
@@ -16,7 +16,8 @@ const SMALLEST_RANGE: Partial<Record<string, number>> = { '°C': 4, '%': 20, kW:
 
 export interface Series {
   readonly name: string
-  readonly history: History
+  /** What it shows, the oldest first. */
+  readonly samples: () => readonly Sample[]
   /** A dashed line is for what is asked for. */
   readonly dashed: boolean
 }
@@ -32,7 +33,7 @@ export interface ChartOptions {
 
 export interface Chart {
   readonly element: HTMLElement
-  /** Draws the histories again after they have changed. */
+  /** Draws the lines again after they have changed. */
   readonly draw: () => void
 }
 
@@ -44,11 +45,11 @@ export function createChart(series: readonly Series[], options: ChartOptions): C
   const { label, unit, decimals, startOfDay } = options
   const grid = svg('g', { class: 'grid' })
   const cross = svg('line', { class: 'cross' })
-  const lines = series.map(({ name, history, dashed }) => {
+  const lines = series.map(({ name, samples, dashed }) => {
     const look = dashed ? 'dashed' : 'solid'
     return {
       name,
-      history,
+      samples,
       look,
       path: svg('path', { class: `line ${look}` }),
       dot: svg('circle', { class: `dot ${look}`, r: '4' }),
@@ -72,8 +73,9 @@ export function createChart(series: readonly Series[], options: ChartOptions): C
 
   function draw(): void {
     const { clientWidth: width, clientHeight: height } = element
-    const latest = Math.max(...lines.map(({ history }) => history.samples.at(-1)?.seconds ?? 0))
-    const values = lines.flatMap(({ history }) => history.samples.map(({ value }) => value))
+    const drawn = lines.map((line) => ({ ...line, samples: line.samples() }))
+    const latest = Math.max(...drawn.map(({ samples }) => samples.at(-1)?.seconds ?? 0))
+    const values = drawn.flatMap(({ samples }) => samples.map(({ value }) => value))
     if (values.length === 0 || width <= LEFT + RIGHT || height <= TOP + BOTTOM) return
     picture.setAttribute('viewBox', `0 0 ${String(width)} ${String(height)}`)
 
@@ -111,12 +113,12 @@ export function createChart(series: readonly Series[], options: ChartOptions): C
 
     // Without a pointer, the dots are on the newest values.
     const target = pointer ?? width
-    const shown = lines.flatMap(({ name, look, history, path, dot }) => {
-      const corners = history.samples.map(
+    const shown = drawn.flatMap(({ name, look, samples, path, dot }) => {
+      const corners = samples.map(
         ({ seconds, value }) => `${x(seconds).toFixed(1)} ${y(value).toFixed(1)}`,
       )
       path.setAttribute('d', corners.length > 0 ? `M${corners.join('L')}` : '')
-      const sample = nearest(history.samples, (seconds) => Math.abs(x(seconds) - target))
+      const sample = nearest(samples, (seconds) => Math.abs(x(seconds) - target))
       if (!sample) return []
       dot.setAttribute('cx', String(x(sample.seconds)))
       dot.setAttribute('cy', String(y(sample.value)))

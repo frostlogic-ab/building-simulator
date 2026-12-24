@@ -23,8 +23,6 @@ export interface Page {
   readonly body: HTMLElement
   /** Shows the newest values. Gives nothing when the thing is not in the building any more. */
   update(building: Building): Heading | undefined
-  /** Draws the chart again after there is more to show. */
-  draw(): void
 }
 
 type Select = (selection: Selection) => void
@@ -56,7 +54,6 @@ export function createBuildingPage(): Page {
   return {
     elements: [body],
     body,
-    draw: () => undefined,
     update: (building) => {
       const words = buildingInWords(building)
       setText(rooms, words.rooms)
@@ -100,7 +97,6 @@ export function createRoomPage(id: string, trends: Trends, select: Select): Page
   return {
     elements: [body],
     body,
-    draw: chart.draw,
     update: (building) => {
       const words = roomInWords(building, id)
       if (!words) return undefined
@@ -167,7 +163,6 @@ export function createEquipmentPage(id: string, trends: Trends, select: Select):
   return {
     elements: [status, bar, body],
     body,
-    draw: live.draw,
     update: (building) => {
       newest = building
       const words = equipmentInWords(building, id)
@@ -185,7 +180,7 @@ interface Tab {
   update(building: Building): void
 }
 
-function createLiveTab(id: string, trends: Trends, select: Select): Tab & { draw: () => void } {
+function createLiveTab(id: string, trends: Trends, select: Select): Tab {
   const chart = createTrendBox(trends)
   const lines = html('tbody')
   const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
@@ -210,7 +205,6 @@ function createLiveTab(id: string, trends: Trends, select: Select): Tab & { draw
 
   return {
     elements: [chart.element, table, facts.element, nothing, place],
-    draw: chart.draw,
     update: (building) => {
       const words = equipmentInWords(building, id)
       if (!words) return
@@ -352,24 +346,30 @@ function createTrendBox(trends: Trends) {
   let chart: Chart | undefined
   let shown = ''
   let startOfDay = 0
+  /** The simulated time that the chart shows. */
+  let drawnAt: number | undefined
 
   return {
     element,
-    draw: () => chart?.draw(),
     update: (building: Building, trend: Trend | undefined, name: string) => {
       element.hidden = !trend
       const [hour = 0, minute = 0] = building.model.start.slice(11, 16).split(':').map(Number)
       startOfDay = hour * 3600 + minute * 60
       const key = JSON.stringify(trend)
-      if (key === shown) return
+      if (key === shown) {
+        if (building.seconds !== drawnAt) chart?.draw()
+        drawnAt = building.seconds
+        return
+      }
       shown = key
+      drawnAt = building.seconds
       chart?.element.remove()
       chart = undefined
       if (!trend) return
       setText(title, `${trend.title}, last 24 hours`)
       const series = trend.lines.map((line) => ({
         name: line.name,
-        history: trends.historyOf(line),
+        samples: () => trends.samplesOf(line),
         dashed: line.name === 'Commanded',
       }))
       keys.replaceChildren(
