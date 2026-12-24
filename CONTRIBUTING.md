@@ -95,6 +95,7 @@ Run these from the root of the repository.
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
+| Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane` |
 | Write the TypeScript types of the local API again after a change to its messages | `cargo run -p bsim-core --example write_api_types` |
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
@@ -145,6 +146,12 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
 - **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
 - **To test heating water in a room,** use `buildings/radiator-room`. `buildings/one-room` stays as it is, because the reference curves are made for it.
+
+### Refrigerants
+
+`core/src/physics/refrigerant.rs` says how a refrigerant circuit is calculated. It knows no refrigerant: everything it needs is in a table in `core/data/refrigerants/`, which a script makes from CoolProp. The table says which version of CoolProp it comes from, and which pressures and temperatures it covers. The script also writes what CoolProp says between the points of the table, and `core/tests/refrigerant.rs` checks that the table differs by less than 0.5% there.
+
+To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its lowest temperature must be above the melting point at the highest pressure. Then add it to `RefrigerantName` in `core/src/equipment/refrigeration.rs`, let the test compare its table too, and write the JSON Schemas again. The pressure at which the table begins must be below every pressure that the circuit can get.
 
 ### Changing the building while it runs
 

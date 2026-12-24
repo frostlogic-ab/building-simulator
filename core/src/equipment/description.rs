@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use super::controller::FunctionType;
 use super::parts::PartType;
+use super::refrigeration::RefrigerantName;
 use crate::clock::STEP;
 use crate::model::Id;
 use crate::model::connection::Port;
@@ -47,7 +48,7 @@ pub struct EquipmentType {
     pub defaults: Defaults,
     /// Where air, water, electricity and so on enter and leave.
     pub connections: Vec<Port>,
-    /// The physical parts, and how air and water pass them.
+    /// The physical parts, and how air, water and refrigerant pass them.
     #[garde(dive)]
     pub body: Vec<Part>,
     /// What it can measure.
@@ -118,11 +119,13 @@ pub struct Part {
     pub id: Id,
     #[serde(rename = "type")]
     pub part_type: PartType,
-    /// The ways that air and water take through the part. Its type decides which
+    /// The ways that air, water and refrigerant take through the part. Its type decides which
     /// it has.
     pub paths: BTreeMap<Id, Path>,
     /// What the part is built for. Its type decides which sizes it has.
     pub sizes: BTreeMap<Id, Given>,
+    /// What its circuit is filled with. Only a receiver has this.
+    pub refrigerant: Option<RefrigerantName>,
 }
 
 /// From one place to another. A place is a connection of the equipment, or any
@@ -130,7 +133,7 @@ pub struct Part {
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Path {
-    /// Where the air or water normally enters.
+    /// Where the air, water or refrigerant normally enters.
     pub from: Id,
     /// Where it normally leaves.
     pub to: Id,
@@ -226,7 +229,7 @@ pub struct Sensor {
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Measures {
-    /// Of the air or water at a place, in °C.
+    /// Of the air, water or refrigerant at a place, in °C.
     Temperature { place: Id },
     /// Along a path of a part, in l/s.
     AirFlow { part: Id, path: Id },
@@ -234,7 +237,9 @@ pub enum Measures {
     PressureDrop { part: Id, path: Id },
     /// Of the air in the room that the equipment stands in, in °C.
     RoomTemperature,
-    /// The electricity that an electric heater uses, in kW.
+    /// Of the refrigerant at a place, in bar above the air outside the pipe.
+    RefrigerantPressure { place: Id },
+    /// The electricity that an electric heater or a compressor uses, in kW.
     Power { part: Id },
 }
 
@@ -244,6 +249,7 @@ impl Measures {
             Self::Temperature { .. } | Self::RoomTemperature => "°C",
             Self::AirFlow { .. } => "l/s",
             Self::PressureDrop { .. } => "Pa",
+            Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } => "kW",
         }
     }
@@ -296,8 +302,9 @@ pub struct Accuracy {
 pub struct Actuator {
     /// Also the id of its point.
     pub id: Id,
-    /// The parts that it moves, all in the same way: the speed of a fan, a pump or
-    /// a wheel, the position of a damper or a valve, or the power of a heater.
+    /// The parts that it moves, all in the same way: the speed of a fan, a pump,
+    /// a compressor or a wheel, the position of a damper or a valve, or the power of a
+    /// heater.
     #[garde(length(min = 1))]
     pub moves: Vec<Id>,
     // Validated in `check`, because garde leaves the kind out of the path.

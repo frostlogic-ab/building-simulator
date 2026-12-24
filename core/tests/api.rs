@@ -1,6 +1,7 @@
 //! The local API: who may connect, what a client is told, and what it can do.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -9,14 +10,15 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use bsim_core::api::{Key, SUBPROTOCOL, Server, typescript};
-use bsim_core::clock::{Control, Mode, Speed};
-use bsim_core::equipment::library;
+use bsim_core::clock::{Clock, Control, Mode, Speed};
+use bsim_core::equipment::{library, load};
 use bsim_core::model::commands::Edit;
 use bsim_core::model::values::{Value as PointValue, ValueSpec};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{Access, Actuator, Kind, PointSpec, Points, SafePosition, Sensor};
 use bsim_core::simulation::{self, Request, Simulation};
 use serde_json::{Value, json};
+use tempfile::TempDir;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode};
 use tokio_tungstenite::tungstenite::{Error, HandshakeError, Message, WebSocket, client};
@@ -81,7 +83,10 @@ struct Core {
 
 impl Core {
     fn start(points: Points, mode: Mode) -> Self {
-        let mut clock = Simulation::start_with(building(), points);
+        Self::serve(Simulation::start_with(building(), points), mode)
+    }
+
+    fn serve(mut clock: Clock<Simulation>, mode: Mode) -> Self {
         let control = clock.control();
         control.set_mode(mode);
         let key = Key::new(KEY).expect("a good key");
@@ -304,6 +309,118 @@ fn a_client_gets_the_model_once_and_then_only_what_changes() {
         "only the point that changed"
     );
     assert_eq!(client.state()["points"], json!({}));
+}
+
+/// `one-room` with a closed refrigerant circuit in a box, whose compressor a hand has set
+/// to 20%.
+fn with_a_refrigerant_circuit() -> Building {
+    let quantity = |value: f64, unit: &str| json!({ "value": value, "unit": unit });
+    let path = |from: &str, to: &str| json!({ "refrigerant": { "from": from, "to": to } });
+    let description = json!({
+        "format_version": 1,
+        "name": "Box",
+        "sizes": [],
+        "settings": [{ "id": "speed", "kind": { "number": { "unit": "%", "min": 0, "max": 100 } } }],
+        "connections": [],
+        "body": [
+            {
+                "id": "receiver",
+                "type": "receiver",
+                "paths": path("in", "out"),
+                "sizes": { "volume": quantity(5.0, "l"), "charge": quantity(1.0, "kg") },
+                "refrigerant": "propane",
+            },
+            {
+                "id": "valve",
+                "type": "expansion-valve",
+                "paths": path("out", "low"),
+                "sizes": { "kvs": quantity(0.01, "m³/h") },
+            },
+            {
+                "id": "compressor",
+                "type": "compressor",
+                "paths": path("low", "in"),
+                "sizes": {
+                    "displacement": quantity(1.0, "m³/h"),
+                    "clearance": quantity(4.0, "%"),
+                    "efficiency": quantity(60.0, "%"),
+                },
+            },
+        ],
+        "sensors": [],
+        "actuators": [
+            { "id": "speed", "moves": ["compressor", "valve"], "by": { "hand": { "setting": "speed" } } },
+        ],
+        "points": [],
+        "look": { "size": { "width_m": 1, "depth_m": 1, "height_m": 1 }, "shapes": [] },
+    });
+    let folder = TempDir::new().expect("a temporary folder");
+    let box_type = folder.path().join("box");
+    fs::create_dir(&box_type).expect("a folder");
+    fs::write(box_type.join("equipment.json"), description.to_string()).expect("a file");
+    let (id, equipment) = load(&box_type).unwrap_or_else(|wrong| panic!("{wrong:#?}"));
+    let mut library = library();
+    library.insert(id, equipment);
+
+    for file in fs::read_dir(one_room()).expect("the folder") {
+        let file = file.expect("a file").path();
+        if file.is_file() {
+            let name = file.file_name().expect("a name");
+            fs::copy(&file, folder.path().join(name)).expect("a copy");
+        }
+    }
+    let path = folder.path().join("equipment.json");
+    let text = fs::read_to_string(&path).expect("a file");
+    let mut list: Value = serde_json::from_str(&text).expect("JSON");
+    list["equipment"]
+        .as_array_mut()
+        .expect("a list")
+        .push(json!({
+            "id": "box-1",
+            "name": "Box",
+            "type": "box",
+            "position": { "x_m": 1, "y_m": 1, "z_m": 1 },
+            "settings": { "speed": quantity(20.0, "%") },
+        }));
+    fs::write(path, list.to_string()).expect("a file");
+    file::load(folder.path(), &library).unwrap_or_else(|wrong| panic!("{wrong:#?}"))
+}
+
+#[test]
+fn a_client_gets_the_state_in_every_place_of_a_refrigerant_circuit() {
+    let clock = Simulation::start(with_a_refrigerant_circuit());
+    let core = Core::serve(clock, Mode::Paused);
+    let mut client = core.client();
+    let first = client.state();
+    let circuits = first["refrigerant_circuits"].as_array().expect("a list");
+    assert_eq!(circuits.len(), 1);
+    let circuit = &circuits[0];
+    assert_eq!(circuit["refrigerant"], "Propane");
+    assert_eq!(circuit["designation"], "R290");
+    let places = circuit["places"].as_array().expect("a list");
+    let at: Vec<_> = places.iter().map(|it| it["at"].clone()).collect();
+    let between = |it: &str| json!({ "type": "between", "equipment": "box-1", "place": it });
+    let receiver =
+        json!({ "type": "inside", "equipment": "box-1", "part": "receiver", "section": 0 });
+    assert_eq!(
+        at,
+        [between("in"), between("low"), between("out"), receiver]
+    );
+    assert_eq!(places[3]["phase"], "mixture");
+    // Propane boils at 20 °C at 836 kPa.
+    let pressure = places[3]["pressure"].as_f64().expect("a number");
+    assert!((pressure - 836.0).abs() < 2.0, "{pressure} kPa");
+    let through = |part: &str| json!({ "type": "part", "equipment": "box-1", "part": part });
+    let flow = json!({ "through": through("compressor"), "flow": 0.0 });
+    assert_eq!(circuit["flows"][0], flow);
+
+    // It is sent again only when something in it has changed.
+    assert!(client.state().get("refrigerant_circuits").is_none());
+    let step = json!({ "type": "set-mode", "mode": { "type": "step" } });
+    assert_eq!(client.command(step), Ok(()));
+    let next = client.state_where(|it| it.get("refrigerant_circuits").is_some());
+    let flow = &next["refrigerant_circuits"][0]["flows"][0]["flow"];
+    assert!(flow.as_f64().expect("a number") > 0.0, "{flow}");
 }
 
 #[test]
@@ -645,7 +762,7 @@ fn serve_refuses_a_bad_key() {
 #[test]
 fn the_types_of_the_app_are_up_to_date() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src/shared/api.ts");
-    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let text = fs::read_to_string(path).unwrap_or_default();
     assert!(
         text == typescript(),
         "app/src/shared/api.ts is out of date. Write it again with \
