@@ -1,0 +1,30 @@
+{
+  "source": "Modelica Buildings Library 14.0.0, Buildings/Resources/src/ThermalZones/Detailed/Validation/BESTEST/ASHRAE140_data.dat. It names as its own sources the results workbook in the supplemental files of ANSI/ASHRAE Standard 140-2023, and Addendum b of that standard for what is accepted. Only the ranges of the four cases here are taken from it.",
+  "licence": "BSD-type licence of the Modelica Buildings Library, see README.md",
+  "programs": "From the lowest to the highest of BSIMAC, CSE, DeST, EnergyPlus, ESP-r and TRNSYS",
+  "units": "MWh for heating and cooling, kW for the peaks as the mean of an hour, and °C as the mean of an hour or of the year",
+  "cases": {
+    "600": {
+      "heating": { "programs": [3.993, 4.504], "accepted": [3.75, 4.98] },
+      "cooling": { "programs": [5.432, 6.162], "accepted": [5.0, 6.83] },
+      "peak-heating": { "programs": [3.02, 3.359] },
+      "peak-cooling": { "programs": [5.422, 6.481] }
+    },
+    "900": {
+      "heating": { "programs": [1.379, 1.814], "accepted": [1.04, 2.28] },
+      "cooling": { "programs": [2.267, 2.714], "accepted": [2.35, 2.6] },
+      "peak-heating": { "programs": [2.443, 2.778] },
+      "peak-cooling": { "programs": [2.556, 3.376] }
+    },
+    "600FF": {
+      "highest": { "programs": [62.4, 68.4] },
+      "lowest": { "programs": [-13.8, -9.9] },
+      "mean": { "programs": [24.3, 26.1] }
+    },
+    "900FF": {
+      "highest": { "programs": [43.3, 46.0] },
+      "lowest": { "programs": [0.6, 2.2] },
+      "mean": { "programs": [24.5, 25.7] }
+    }
+  }
+}

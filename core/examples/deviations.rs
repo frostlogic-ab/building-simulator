@@ -7,6 +7,9 @@
 #[path = "../tests/common/deviations.rs"]
 mod deviations;
 
+#[path = "../tests/common/ashrae140.rs"]
+mod ashrae140;
+
 use std::process::ExitCode;
 use std::{env, fs, io};
 
@@ -21,12 +24,15 @@ fn main() -> io::Result<ExitCode> {
         }
     };
     let results = deviations::results();
+    let ashrae140 = ashrae140::results();
     let file = deviations::published();
     if !only_checks {
-        fs::write(&file, deviations::text(&results))?;
+        let text = deviations::text(&results) + &ashrae140::text(&ashrae140);
+        fs::write(&file, text)?;
     }
     let published = fs::read_to_string(&file).unwrap_or_default();
-    let problems = deviations::problems(&results, &published);
+    let mut problems = deviations::problems(&results, &published);
+    problems.extend(ashrae140::problems(&ashrae140, &published));
     for problem in &problems {
         eprintln!("{problem}");
     }
