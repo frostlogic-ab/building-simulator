@@ -92,7 +92,10 @@ impl Server {
 
     /// Whether it serves this device, with these points.
     pub fn is(&self, device: &Device) -> bool {
-        self.device == *device
+        let mut ours = self.device.clone();
+        // What else it speaks makes no difference here.
+        ours.protocols.clone_from(&device.protocols);
+        ours == *device
     }
 
     pub async fn stop(mut self) {

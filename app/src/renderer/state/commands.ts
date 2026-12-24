@@ -1,4 +1,4 @@
-import type { ClientMessage, Command, ServerMessage } from '../../shared/api'
+import type { ClientMessage, Command, NetworkInterface, ServerMessage } from '../../shared/api'
 
 /** What the core tells about recordings when it is asked. */
 export type AboutRecordings = Extract<
@@ -8,10 +8,17 @@ export type AboutRecordings = Extract<
 
 /**
  * What came of a command. A refused one has changed nothing, and `reason` is for the user. `text` is
- * the file that was asked for, and `about` what was asked about recordings.
+ * the file that was asked for, `about` what was asked about recordings, and `interfaces` the network
+ * cards.
  */
 export type Outcome =
-  { accepted: true; text?: string; about?: AboutRecordings } | { accepted: false; reason: string }
+  | {
+      accepted: true
+      text?: string
+      about?: AboutRecordings
+      interfaces?: readonly NetworkInterface[]
+    }
+  | { accepted: false; reason: string }
 
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the building is not running' }
 const IS_RECORDING: Outcome = {
@@ -20,14 +27,15 @@ const IS_RECORDING: Outcome = {
 }
 
 /**
- * Those that change nothing in the building: they only read files, or say how the film view shows
- * it.
+ * Those that change nothing in the building. The shots of the film view only show it, and whoever
+ * sees that the network is open must be able to close it at once.
  */
 const HARMLESS: readonly Command['type'][] = [
   'list-recordings',
   'open-recording',
   'read-recording',
   'set-film',
+  'close-network',
 ]
 
 /** Sends commands to the core, and tells who sent one what came of it. */

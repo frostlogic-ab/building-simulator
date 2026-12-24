@@ -14,6 +14,7 @@ use bsim_local_api::{Socket, close, id_of, send};
 use futures_util::StreamExt;
 use tokio::select;
 use tokio::sync::oneshot;
+use tokio::task;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
@@ -24,13 +25,16 @@ use super::protocol::{
 };
 use super::recordings::{Asked, Recordings};
 use crate::clock::{Control, Moment};
+use crate::equipment::description::ProtocolName;
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
 use crate::model::moment::Difference;
 use crate::model::{Building, Id};
 use crate::physics::network::BranchId;
 use crate::points::{Activity, PointId, Sender, Values};
-use crate::protocols::{AddressBook, AddressList, write_csv, write_json};
+use crate::protocols::{
+    Access, AddressBook, AddressList, NetworkInterface, interfaces, write_csv, write_json,
+};
 use crate::simulation::{self, Request, Simulation};
 
 /// The time between two states: 20 a second.
@@ -40,6 +44,7 @@ const STATE_INTERVAL: Duration = Duration::from_millis(50);
 enum Answer {
     Done,
     File(String),
+    Interfaces(Vec<NetworkInterface>),
     /// What a command about recordings asked for.
     Recorded(Asked),
 }
@@ -85,7 +90,6 @@ pub async fn serve(
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
                     Ok(message) => {
-                        let network = network.now();
                         carry_out(message.command, &control, &network, &files, &recordings).await
                     }
                     Err(error) => Err(error.to_string()),
@@ -93,6 +97,9 @@ pub async fn serve(
                 let answer = match done {
                     Ok(Answer::Done) => ServerMessage::Accepted { id },
                     Ok(Answer::File(text)) => ServerMessage::AddressFile { id, text },
+                    Ok(Answer::Interfaces(interfaces)) => {
+                        ServerMessage::NetworkInterfaces { id, interfaces }
+                    }
                     Ok(Answer::Recorded(asked)) => asked.into_message(id),
                     Err(reason) => ServerMessage::Refused { id, reason },
                 };
@@ -113,7 +120,7 @@ async fn send_all(socket: &mut Socket, messages: &[ServerMessage]) -> Result<(),
 async fn carry_out(
     command: Command,
     control: &Control<Request>,
-    network: &[AddressList],
+    network: &AddressBook,
     files: &Files,
     recordings: &Arc<Recordings>,
 ) -> Result<Answer, String> {
@@ -221,8 +228,43 @@ async fn carry_out(
             order(equipment, ProgramOrder::Time(timing), control).await?;
             return Ok(Answer::Done);
         }
-        Command::ExportAddresses { device, format } => {
-            return address_file(network, device.as_ref(), format).map(Answer::File);
+        Command::SetProtocol {
+            equipment,
+            protocol,
+            on,
+        } => simulation::Command::Edit(Edit::SetProtocol {
+            equipment,
+            protocol,
+            on,
+        }),
+        Command::OpenNetwork { address } => {
+            network.gate().open(address).await?;
+            return Ok(Answer::Done);
+        }
+        Command::CloseNetwork => {
+            network.gate().close().await?;
+            return Ok(Answer::Done);
+        }
+        Command::ListNetworkInterfaces => {
+            // It can take a moment on a computer with many of them.
+            let found = task::spawn_blocking(interfaces).await;
+            let found = found.map_err(|error| error.to_string())?;
+            let found = found.map_err(|error| format!("the system does not tell: {error}"))?;
+            return Ok(Answer::Interfaces(found));
+        }
+        Command::ExportAddresses {
+            device,
+            protocol,
+            for_others,
+            format,
+        } => {
+            let mut lists = network.now().to_vec();
+            if for_others {
+                lists = lists.iter().filter_map(AddressList::for_others).collect();
+            }
+            lists.retain(|it| protocol.is_none_or(|protocol| it.protocol == protocol));
+            let file = address_file(&lists, device.as_ref(), protocol, format);
+            return file.map(Answer::File);
         }
         command @ (Command::StartRecording { .. }
         | Command::StopRecording
@@ -247,6 +289,7 @@ async fn carry_out(
 fn address_file(
     network: &[AddressList],
     device: Option<&Id>,
+    protocol: Option<ProtocolName>,
     format: FileFormat,
 ) -> Result<String, String> {
     let mut file = Vec::new();
@@ -256,9 +299,11 @@ fn address_file(
             FileFormat::Json => write_json(network, &mut file),
         },
         Some(device) => {
-            // The first is that for Modbus TCP, which every device has. The BMS needs it.
             let list = network.iter().find(|it| it.device == *device);
-            let list = list.ok_or_else(|| format!("{device} is not on the network"))?;
+            let list = list.ok_or_else(|| match protocol {
+                Some(protocol) => format!("{device} cannot be reached there over {protocol}"),
+                None => format!("{device} cannot be reached there"),
+            })?;
             match format {
                 FileFormat::Csv => write_csv([list], &mut file),
                 FileFormat::Json => write_json(list, &mut file),
@@ -450,6 +495,10 @@ impl Follower {
         });
         let programs = programs.collect();
 
+        let Access {
+            open_on,
+            not_served,
+        } = self.network.gate().now();
         messages.push(ServerMessage::State(Box::new(State {
             time: picture.now.date_time(),
             seconds: picture.now.seconds(),
@@ -462,6 +511,8 @@ impl Follower {
             programs,
             equipment_problems: picture.equipment_problems,
             silent,
+            open_on,
+            not_served,
             model: changes,
             went_back,
             points,
