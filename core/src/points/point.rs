@@ -1,7 +1,8 @@
 use std::mem;
 
-use super::activity::{Change, Changed};
+use super::activity::{Change, Changed, Sender};
 use super::actuator::{Orders, SafePosition};
+use super::commands::{Commands, Priority, Weakest, Written};
 use super::sensor::Sensing;
 use super::spec::{Access, Kind, PointSpec};
 use super::{Refused, Values};
@@ -89,26 +90,55 @@ impl Point {
         }
     }
 
+    /// What is asked of it in Auto, by priority. Only for a point that the network may write.
+    pub fn commands(&self) -> Option<&Commands> {
+        let orders = self.orders.as_ref();
+        let orders = orders.filter(|_| self.spec.access() == Some(Access::ReadWrite));
+        orders.map(|it| &it.auto)
+    }
+
     /// Whether anyone may write this value.
     pub fn check_write(&self, value: Value) -> Result<(), Refused> {
-        if self.spec.access() != Some(Access::ReadWrite) {
+        if self.commands().is_none() {
             return Err(Refused::ReadOnly);
         }
         self.check(value)
     }
 
     /// A write by anyone, to follow in Auto.
-    pub fn write(&mut self, value: Value) -> Outcome {
+    pub fn write(&mut self, who: Sender, priority: Priority, value: Value) -> Outcome {
         self.check_write(value)?;
         let orders = self.orders.as_mut().ok_or(Refused::ReadOnly)?;
-        let old = mem::replace(&mut orders.auto, value);
+        let old = orders.auto.asked_from(priority);
+        orders.auto.write(priority, Written { value, who });
+        Ok(changed(Change::Write, old, value))
+    }
+
+    /// Takes back what anyone wrote at `priority`. Nothing happens when there is nothing.
+    pub fn release(&mut self, priority: Priority) -> Outcome {
+        if self.commands().is_none() {
+            return Err(Refused::ReadOnly);
+        }
+        let orders = self.orders.as_mut().ok_or(Refused::ReadOnly)?;
+        let old = orders.auto.release(priority);
+        let new = orders.auto.asked_from(priority);
+        Ok(old.and_then(|old| changed(Change::Release, old.value, new)))
+    }
+
+    /// The device itself gives one of its setpoints another value. It has done what was asked
+    /// there, so nothing of that is left.
+    pub fn write_inside(&mut self, value: Value) -> Outcome {
+        self.check_write(value)?;
+        let orders = self.orders.as_mut().ok_or(Refused::ReadOnly)?;
+        let old = orders.auto.in_force();
+        orders.auto.start_over(value);
         Ok(changed(Change::Write, old, value))
     }
 
     /// What the controller asks for in Auto.
     pub fn command(&mut self, value: Value) -> Result<(), Refused> {
         self.check(value)?;
-        self.actuator_orders()?.auto = value;
+        self.actuator_orders()?.auto.set_default(value);
         Ok(())
     }
 
@@ -125,7 +155,7 @@ impl Point {
     pub fn set_auto(&mut self) -> Outcome {
         let orders = self.actuator_orders()?;
         let hand = orders.hand.take();
-        Ok(hand.map(|old| Changed::new(Change::Auto, old, orders.auto)))
+        Ok(hand.map(|old| Changed::new(Change::Auto, old, orders.auto.in_force())))
     }
 
     pub fn protect(&mut self, value: Value) -> Outcome {
@@ -154,15 +184,27 @@ impl Point {
     }
 
     /// Gives a setpoint or a physical part the value that the building has for it
-    /// now, and returns the one it had.
-    pub fn follow_building(&mut self, value: Value) -> Result<Value, Refused> {
+    /// now, and returns what it had. What is written with a stronger priority stays in force.
+    pub fn follow_building(&mut self, value: Value) -> Result<Weakest, Refused> {
         self.check(value)?;
-        let own = match (&self.spec.kind, &mut self.orders) {
-            (Kind::Setpoint, Some(orders)) => &mut orders.auto,
-            (Kind::Physical, _) => self.true_value.as_mut().ok_or(Refused::NotPhysical)?,
-            _ => return Err(Refused::ReadOnly),
-        };
-        Ok(mem::replace(own, value))
+        self.set_weakest(Weakest::only(value))
+    }
+
+    /// Gives it back what [`Self::follow_building`] has returned.
+    pub fn set_weakest(&mut self, weakest: Weakest) -> Result<Weakest, Refused> {
+        self.check(weakest.value())?;
+        match (&self.spec.kind, &mut self.orders) {
+            (Kind::Setpoint, Some(orders)) => {
+                let old = orders.auto.weakest();
+                orders.auto.set_weakest(weakest);
+                Ok(old)
+            }
+            (Kind::Physical, _) => {
+                let own = self.true_value.as_mut().ok_or(Refused::NotPhysical)?;
+                Ok(Weakest::only(mem::replace(own, weakest.value())))
+            }
+            _ => Err(Refused::ReadOnly),
+        }
     }
 
     /// What is asked of it, by everyone but its own protection. The protection

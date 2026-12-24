@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use super::activity::{Activity, Changed, Sender};
 use super::actuator::Decider;
+use super::commands::Commands;
 use super::point::Point;
 use super::spec::{Access, Kind, PointId};
 use super::{Refused, Values};
@@ -25,6 +26,8 @@ pub struct Reading<'a> {
     pub measured: Option<Value>,
     /// Who decides what is commanded. Only actuators have this.
     pub decider: Option<Decider>,
+    /// What is asked for by priority. Only points that the network may write have this.
+    pub commands: Option<&'a Commands>,
 }
 
 impl<'a> Reading<'a> {
@@ -54,7 +57,22 @@ impl<'a> Reading<'a> {
             commanded,
             measured,
             decider,
+            commands: point.commands(),
         }
+    }
+
+    /// What anyone who reads the point is given. It is never the true value.
+    pub fn shown(&self) -> Option<Value> {
+        match self.access {
+            // An actuator without a sensor can only tell what it is asked for.
+            Access::Read => self.measured.or(self.commanded),
+            Access::ReadWrite => self.commanded,
+        }
+    }
+
+    /// Whether it is an actuator that does not follow the network now.
+    pub fn is_overridden(&self) -> bool {
+        self.decider.is_some_and(|it| it != Decider::Auto)
     }
 }
 
@@ -149,9 +167,10 @@ impl<'a> DevicePoints<'a> {
     }
 
     /// Changes a setpoint as the device itself, for example to take back an
-    /// acknowledge that it has seen.
+    /// acknowledge that it has seen. Whatever was written to it is taken back, at every
+    /// priority.
     pub fn write(&mut self, point: &str, value: Value) -> Result<(), Refused> {
-        self.change(point, |it| it.write(value))
+        self.change(point, |it| it.write_inside(value))
     }
 
     fn change(

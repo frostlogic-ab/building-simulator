@@ -27,7 +27,9 @@ use crate::physics::media::{AIR_DENSITY, WATER_DENSITY};
 use crate::physics::network::Passing;
 use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
 use crate::physics::weather;
-use crate::points::{Access, Activity, Decider, Kind, PointId, PointSpec, Values, What};
+use crate::points::{
+    Access, Activity, Commands, Decider, Kind, PointId, PointSpec, Priority, Values, What, Written,
+};
 use crate::protocols::AddressList;
 
 /// What a client sends: one command.
@@ -442,6 +444,11 @@ pub struct State {
     /// The points with a value that changed, each with all its values. The first
     /// state has every point.
     pub points: BTreeMap<PointId, PointValues>,
+    /// What is asked of the points that the network may write, by priority. Only the points
+    /// where that changed are here, and it is left out when it did in none. The first state
+    /// has all of them, and so has one with changes of the model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priorities: Option<BTreeMap<PointId, Priorities>>,
     /// The true temperature of the air in each room, in °C, whether anything measures it
     /// or not. Only the rooms where it changed are here, and it is left out when it did
     /// in none.
@@ -836,6 +843,44 @@ pub struct PointValues {
     pub decider: Option<Decider>,
 }
 
+/// What is asked of a point, by priority. An actuator that is in Hand or held by its protection
+/// does not follow it, which the `decider` of its values says.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Priorities {
+    /// What is in force when nobody has written.
+    pub default: Value,
+    /// Only the priorities where something is written, the strongest first. That one is in
+    /// force.
+    pub written: Vec<WrittenPriority>,
+}
+
+/// What someone asks for at one priority.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct WrittenPriority {
+    /// From 1, the strongest, to 16. Everyone who cannot choose one has 16, for example a
+    /// program that speaks Modbus.
+    pub priority: u8,
+    pub value: Value,
+    /// `You`, or a network address.
+    pub who: String,
+}
+
+impl From<&Commands> for Priorities {
+    fn from(commands: &Commands) -> Self {
+        let written = commands.written();
+        Self {
+            default: commands.default(),
+            written: written
+                .map(|(priority, Written { value, who })| WrittenPriority {
+                    priority: priority.get(),
+                    value,
+                    who: who.to_string(),
+                })
+                .collect(),
+        }
+    }
+}
+
 /// One accepted change of a point or of the building.
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct ActivityEntry {
@@ -845,6 +890,10 @@ pub struct ActivityEntry {
     pub who: String,
     #[serde(flatten)]
     pub what: What,
+    /// The priority of a write or a release, from 1 to 15. It is left out for 16, which
+    /// everyone has who did not choose one, and for other changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u8>,
     /// Whether it took back an earlier change. It is left out when it did not.
     #[serde(skip_serializing_if = "is_false")]
     pub undo: bool,
@@ -1026,6 +1075,7 @@ impl From<Activity> for ActivityEntry {
             time: activity.at.date_time(),
             who: activity.who.to_string(),
             what: activity.what,
+            priority: activity.priority.map(Priority::get),
             undo: activity.is_undo,
         }
     }

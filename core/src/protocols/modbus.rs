@@ -49,7 +49,7 @@ use tokio_modbus::{ExceptionCode, Request, Response};
 
 use super::{
     AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, Place,
-    PointAddress, Protocol, Serving, Table, shown,
+    PointAddress, Protocol, Serving, Table,
 };
 use crate::equipment::description::{ModbusPoint, ModbusServer, OwnServer};
 use crate::model::Id;
@@ -408,7 +408,7 @@ impl Register {
     /// `None` when the device has no such point any more.
     fn read(&self, readings: &Readings<'_>) -> Option<u16> {
         let reading = readings.get(&self.point.id)?;
-        Some(self.encode(shown(&reading)?))
+        Some(self.encode(reading.shown()?))
     }
 
     fn encode(&self, value: Value) -> u16 {
