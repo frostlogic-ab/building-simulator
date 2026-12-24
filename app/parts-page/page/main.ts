@@ -182,7 +182,7 @@ function show(moveCamera: boolean): void {
   shown.object.updateMatrixWorld(true)
   const { studio, room } = createStudio(shown.object, materials)
   const bounds = new Box3().setFromObject(shown.object)
-  stage.show({ object: new Group().add(shown.object, studio), bounds, room })
+  stage.show({ object: new Group().add(shown.object, studio), bounds, workspace: room })
   if (!moveCamera) return
   // For example `&from=0.5,0.3,1` to look from the right, and `&zoom=2` to come closer.
   const [x = -0.45, y = 0.32, z = 1] = (wanted.get('from') ?? '')

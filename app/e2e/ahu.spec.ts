@@ -57,8 +57,6 @@ async function pixelsOf(lamp: Lamp): Promise<number> {
 
 test('shows the unit, which stands still until it starts', async () => {
   await sendToCore(page, { type: 'set-mode', mode: { type: 'paused' } })
-  // At night the lamp is easy to tell from what the sun lights.
-  await page.getByRole('slider', { name: 'Time of day' }).fill(String(22 * 60))
   await page.getByRole('button', { name: 'Air handling unit' }).click()
   await expect(seen()).toContainText('Air handling unit: ')
   await expect(seen()).toContainText('supply fan standing still')

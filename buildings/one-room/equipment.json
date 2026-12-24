@@ -86,11 +86,11 @@
       "type": "room-unit",
       "room": "room-1",
       "position": {
-        "x_m": 6.25,
-        "y_m": 7.95,
+        "x_m": 0.05,
+        "y_m": 4,
         "z_m": 1.5
       },
-      "rotation_deg": 0,
+      "rotation_deg": 90,
       "settings": {
         "setpoint": {
           "value": 21,

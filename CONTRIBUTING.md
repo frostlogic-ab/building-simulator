@@ -243,6 +243,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/preload/` | The only bridge between the page and the main process. `api.ts` lists what the page can reach |
 | `src/renderer/` | The page: 3D view and panels |
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
+| `src/renderer/building/` | The building in 3D, drawn from the building file |
 | `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
@@ -279,6 +280,16 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **Give it to `stage.show`.** That makes all shaders at once, so that nothing freezes later. Call `stage.refreshLight` when something that casts a shadow has moved.
 - **Fade a group with `stage.fades.fade(group, 'glass')`.** Never change `transparent` or `depthWrite` of a material that is in use: Three.js then builds its shaders again, and the picture freezes.
 - **Images go in `assets/`,** with a row in `assets/CREDITS.md`.
+
+### How the building is drawn
+
+`src/renderer/building/` draws any building from the model that the core sends. Nothing in it may know `buildings/one-room` by name.
+
+- **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, floors and the plant space. The side opposite the most glass is cut open. `building-view.ts` builds everything again only when the plan has changed.
+- **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
+- **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
+- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The core has no lamps or people yet, so they follow the clock: weekdays from 07 to 19. Change `isInUse` when the core has them.
+- **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
 
 ### Equipment in 3D
 
