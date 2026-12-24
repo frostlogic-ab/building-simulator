@@ -543,6 +543,12 @@ abbr {
   letter-spacing: -0.01em;
 }
 
+/* What the BMS screen covers must not get the focus. That is the panel of the 3D view, and all of
+   the view in a narrow window. */
+#view:has(~ #bms:not([hidden])) #stage-panel {
+  visibility: hidden;
+}
+
 /* Messages */
 
 .problem,
@@ -595,6 +601,10 @@ abbr {
 
   #bms {
     width: calc(100vw - var(--left-width));
+  }
+
+  #view:has(~ #bms:not([hidden])) {
+    visibility: hidden;
   }
 }
 

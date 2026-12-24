@@ -94,12 +94,10 @@ test('cannot be made so narrow that the frame does not fit', async () => {
   expect(width).toBe(860)
 })
 
-test('has every control within reach of the Tab key, with a name', async () => {
-  await page.getByRole('button', { name: 'Everything' }).focus()
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Shift+Tab')
+/** The names of this many controls: the one with the focus, and those that Tab goes to next. */
+async function namesFromHere(count: number): Promise<string[]> {
   const names: string[] = []
-  for (let i = 0; i < 16; i += 1) {
+  for (let i = 0; i < count; i += 1) {
     names.push(
       await page.evaluate(`(() => {
         const it = document.activeElement
@@ -108,6 +106,14 @@ test('has every control within reach of the Tab key, with a name', async () => {
     )
     await page.keyboard.press('Tab')
   }
+  return names
+}
+
+test('has every control within reach of the Tab key, with a name', async () => {
+  await page.getByRole('button', { name: 'Everything' }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  const names = await namesFromHere(16)
   expect(names).toEqual([
     'Building',
     'BMS',
@@ -151,4 +157,45 @@ test('uses the controls from the keyboard', async () => {
 
   await page.getByRole('img', { name: 'Room temperature, last 24 hours' }).press('ArrowLeft')
   await expect(page.locator('.tip')).toHaveText(/^\d\d:\d\d \d+\.\d °C$/)
+})
+
+test('does not let the focus go behind the BMS screen', async () => {
+  const stage = 'A room in 3D. Drag to look around, and scroll to move closer or away.'
+  await page.getByRole('button', { name: 'BMS' }).click()
+  try {
+    // A part of the 3D view is still to be seen, but its panel is not.
+    await setWindowWidth(1280)
+    await page.getByRole('button', { name: 'Building only' }).focus()
+    expect(await namesFromHere(3)).toEqual(['Building only', stage, 'Pause'])
+
+    // The BMS screen now covers all of it.
+    await setWindowWidth(1100)
+    await page.getByRole('button', { name: 'Building only' }).focus()
+    expect(await namesFromHere(2)).toEqual(['Building only', 'Pause'])
+  } finally {
+    await page.getByRole('button', { name: 'Building', exact: true }).click()
+  }
+  await expect(page.getByRole('radio', { name: 'Glass' })).toBeVisible()
+})
+
+test('reads a point of the trend out when the user moves to it, not for each new sample', async () => {
+  await page.getByRole('button', { name: '600×' }).click()
+  const trend = page.getByRole('img', { name: 'Room temperature, last 24 hours' })
+  await trend.press('ArrowLeft')
+  const status = page.locator('.trend [role="status"]')
+  await expect(status).toHaveText(/^\d\d:\d\d \d+\.\d °C$/)
+
+  const messages = await page.evaluate(`new Promise((resolve) => {
+    let count = 0
+    const observer = new MutationObserver(() => (count += 1))
+    const status = document.querySelector('.trend [role="status"]')
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
+    setTimeout(() => resolve(count), 1500)
+  })`)
+  expect(messages).toBe(0)
+
+  // Back to the newest sample, which is a later one by now.
+  const before = await status.innerText()
+  await trend.press('ArrowRight')
+  await expect(status).not.toHaveText(before)
 })

@@ -265,7 +265,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **`View` has what the user looks at:** the chosen system and screen. The 3D view and the panels both follow it.
 - **The systems list comes from the points of the building,** by the name of the point. To add a system, add it to `systemsOf`.
 - **Everything must fit in a window 860 pixels wide,** which is the smallest one. `e2e/frame.spec.ts` checks that, and that every control works from the keyboard and has a name.
-- **The space bar pauses,** except on a control that uses it itself.
+- **The space bar pauses,** except on a control that uses it itself. A slider does not. `USES_SPACE` in `time-bar.ts` has the list.
 
 ### How to put something on the 3D stage
 

@@ -8,9 +8,20 @@ import { createTrend } from './trend'
 
 const PAUSE = 'M5.5 3.5v9M10.5 3.5v9'
 
-/** What has a use for the space bar itself. */
-const USES_SPACE =
-  'button, input, select, textarea, a[href], summary, [contenteditable], [role="dialog"]'
+/**
+ * What has a use for the space bar itself. A slider has none, and neither has a radio button that is
+ * chosen already. Both keep the focus after a click, and the space bar must still pause then.
+ */
+const USES_SPACE = [
+  'button',
+  'input:not([type="range"], [type="radio"]:checked)',
+  'select',
+  'textarea',
+  'a[href]',
+  'summary',
+  '[contenteditable]',
+  '[role="dialog"]',
+].join()
 
 /** The simulated time, how fast it goes, and what the rooms did in the last 24 hours of it. */
 export function createTimeBar(store: Store, refused: (reason: string) => void): HTMLElement {

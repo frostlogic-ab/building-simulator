@@ -90,3 +90,36 @@ test('the pause button pauses, and a speed goes on', async () => {
   await choose('1×')
   expect(await measureSpeed(3)).toBeGreaterThan(0.5)
 })
+
+test('the space bar also pauses after a click on a control that has no use for it', async () => {
+  // The 3D view takes a while on a computer without a graphics card.
+  test.setTimeout(120_000)
+  const pause = speed('Pause')
+  await choose('60×')
+
+  // A slider of its own, because those in the panels come and go.
+  await page.evaluate(`(() => {
+    const slider = document.createElement('input')
+    slider.type = 'range'
+    slider.ariaLabel = 'Slider of the test'
+    slider.style.cssText = 'position: fixed; top: 60px; left: 300px; z-index: 9'
+    document.body.append(slider)
+  })()`)
+  const slider = page.getByRole('slider', { name: 'Slider of the test' })
+  await slider.click()
+  await expect(slider).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(pause).toHaveAttribute('aria-pressed', 'true')
+
+  // The focus is still on the slider.
+  await choose('600×')
+  await page.keyboard.press('Space')
+  await expect(pause).toHaveAttribute('aria-pressed', 'true')
+
+  const walls = page.getByRole('radio', { name: 'Glass' })
+  await walls.click()
+  await expect(walls).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(speed('600×')).toHaveAttribute('aria-pressed', 'true')
+  await expect(walls).toBeChecked()
+})

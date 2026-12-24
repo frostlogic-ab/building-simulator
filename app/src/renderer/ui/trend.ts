@@ -35,9 +35,11 @@ export function createTrend(history: History, label: string, startOfDay: () => n
     cross,
     dot,
   )
-  // Tells it as well to those who go through the trend with the arrow keys and cannot see it.
-  const tip = html('div', { class: 'tip', role: 'status' })
-  const element = html('div', { class: 'trend' }, picture, tip)
+  const tip = html('div', { class: 'tip' })
+  // Reads the tip out to those who move through the trend with the arrow keys. It is apart from the
+  // tip, which also changes with each new sample.
+  const spoken = html('div', { class: 'visually-hidden', role: 'status' })
+  const element = html('div', { class: 'trend' }, picture, tip, spoken)
 
   /** Where the user points, in pixels from the left. */
   let pointer: number | undefined
@@ -128,6 +130,7 @@ export function createTrend(history: History, label: string, startOfDay: () => n
   })
   picture.addEventListener('blur', () => {
     point(undefined)
+    spoken.textContent = ''
   })
   picture.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
@@ -135,6 +138,7 @@ export function createTrend(history: History, label: string, startOfDay: () => n
     const end = element.clientWidth - RIGHT
     const next = (pointer ?? end) + (event.key === 'ArrowLeft' ? -KEY_STEP : KEY_STEP)
     point(Math.min(Math.max(next, LEFT), end))
+    spoken.textContent = tip.textContent
   })
   new ResizeObserver(draw).observe(element)
 
