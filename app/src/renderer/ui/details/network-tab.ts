@@ -76,7 +76,8 @@ export function createNetworkTab(id: string, store: Store, say: (text: string) =
       setText(answer, shown.answers ? 'Answers' : 'Silent')
       setText(
         note,
-        `Listens on this computer only. Any program on it that speaks ${shown.protocolName} can connect.`,
+        `Listens on this computer only. Any program on it that speaks ${shown.protocolName} can connect.` +
+          (shown.also ? ` Also on ${shown.also}.` : ''),
       )
       rows.update(shown.rows, (row, it) => {
         row.update(it)

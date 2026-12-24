@@ -87,6 +87,10 @@
         }
       ]
     },
+    "protocol": {
+      "description": "What it normally speaks on the network. So far it answers over Modbus TCP\nwhatever is here.",
+      "$ref": "#/$defs/ProtocolName"
+    },
     "points": {
       "description": "What it offers on the network, in the order of its point list. A sensor or\nan actuator that is not here is known only to its own controller.",
       "type": "array",
@@ -159,6 +163,14 @@
                 "max": {
                   "type": "number",
                   "format": "double"
+                },
+                "states": {
+                  "description": "What 1, 2 and so on mean, for a choice such as Off, Auto and Boost. `min` is\nthen 1, `max` is how many there are, and there is nothing between them.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": []
                 }
               },
               "additionalProperties": false,
@@ -1148,6 +1160,14 @@
           "type": "string",
           "const": "free-running"
         }
+      ]
+    },
+    "ProtocolName": {
+      "description": "A protocol that equipment can speak on the network.",
+      "type": "string",
+      "enum": [
+        "modbus-tcp",
+        "bacnet-ip"
       ]
     },
     "Point": {

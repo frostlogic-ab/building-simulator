@@ -560,7 +560,14 @@ fn the_app_allows_a_program_over_standard_input() {
         .arg(folders.building())
         .arg("--equipment")
         .arg(folders.equipment())
-        .args(["--modbus-port", "0", "--link-port", "0"])
+        .args([
+            "--modbus-port",
+            "0",
+            "--bacnet-port",
+            "0",
+            "--link-port",
+            "0",
+        ])
         .env(FOLDER_VARIABLE, folders.user())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

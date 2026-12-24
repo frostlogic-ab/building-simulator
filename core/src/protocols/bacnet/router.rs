@@ -27,16 +27,24 @@ pub struct Router {
 impl Router {
     /// With 0, at any port that is free.
     pub async fn start(port: u16) -> Result<Self, CannotServe> {
+        /// Another program can take a port that was free a moment ago.
+        const TRIES: usize = 10;
+
+        if port != 0 {
+            return Self::start_at(port).await;
+        }
+        let mut tries = 1;
+        loop {
+            let port = free_port().map_err(|error| failed(0, error))?;
+            match Self::start_at(port).await {
+                Err(_) if tries < TRIES => tries += 1,
+                started => return started,
+            }
+        }
+    }
+
+    async fn start_at(port: u16) -> Result<Self, CannotServe> {
         let host = Ipv4Addr::LOCALHOST;
-        let failed = |port, error| CannotServe::NoRouter {
-            address: SocketAddr::from((host, port)),
-            error,
-        };
-        // The library must know the port before it starts.
-        let port = match port {
-            0 => free_port().map_err(|error| failed(0, error))?,
-            port => port,
-        };
         let mut computer = BipTransport::new(host, port, host);
         // Without this, it opens the port on every network card and drops what comes from
         // elsewhere. On macOS it still opens one there, which only hears broadcasts and drops
@@ -57,7 +65,7 @@ impl Router {
             RouterPort::new(Side::Devices(devices.router()), DEVICES),
         ];
         let started = BACnetRouter::start(sides, RouterOptions::new()).await;
-        let started = started.map_err(|error| failed(port, into_io(error.into())))?;
+        let started = started.map_err(|error| failed(port, into_io(error)))?;
         let StartedRouter {
             router, mut apdus, ..
         } = started;
@@ -71,6 +79,14 @@ impl Router {
     }
 }
 
+fn failed(port: u16, error: io::Error) -> CannotServe {
+    CannotServe::NoRouter {
+        address: SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+        error,
+    }
+}
+
+/// The library must know the port before it starts.
 fn free_port() -> io::Result<u16> {
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
     Ok(socket.local_addr()?.port())

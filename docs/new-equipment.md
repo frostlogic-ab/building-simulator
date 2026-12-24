@@ -84,6 +84,9 @@ Here, `return` and `supply` are in `connections`, where the pipes of the buildin
 
 `sensors` measure a temperature at a place, a flow through a part, the power of a part, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see.
 
+- **`"protocol": "bacnet-ip"`** lets the equipment speak BACnet/IP too. Without it, it speaks Modbus TCP only.
+- **A `setpoint` or a `status` can be a choice between states:** `"kind": { "number": { "unit": "", "min": 1, "max": 3, "states": ["Off", "Auto", "Boost"] } }`. The value is then 1, 2 or 3.
+
 ### The look
 
 `look.size` is the box around the equipment. It can only be placed where this fits. `look.shapes` puts it together from the 3D parts of the app:

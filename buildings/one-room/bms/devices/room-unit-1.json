@@ -12,8 +12,8 @@
       "register": 30001,
       "address": 0,
       "data_type": "int16",
-      "kind": "number",
       "scale": 0.1,
+      "kind": "number",
       "unit": "°C",
       "min": 0.0,
       "max": 50.0
@@ -25,8 +25,8 @@
       "register": 30002,
       "address": 1,
       "data_type": "int16",
-      "kind": "number",
       "scale": 0.1,
+      "kind": "number",
       "unit": "%",
       "min": 0.0,
       "max": 100.0
@@ -38,8 +38,8 @@
       "register": 30003,
       "address": 2,
       "data_type": "int16",
-      "kind": "number",
       "scale": 1.0,
+      "kind": "number",
       "unit": "ppm",
       "min": 0.0,
       "max": 5000.0
@@ -51,8 +51,8 @@
       "register": 40001,
       "address": 0,
       "data_type": "int16",
-      "kind": "number",
       "scale": 0.1,
+      "kind": "number",
       "unit": "°C",
       "min": 5.0,
       "max": 35.0
