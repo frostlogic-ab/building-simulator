@@ -7,8 +7,8 @@
     uv run --locked --script client.py ADDRESSES
 
 ADDRESSES is the JSON file that `bsim-core addresses --format json` writes, or the app exports. It
-is all that the program gets. It keeps one connection to each device, and does what the lines on
-standard input ask for. Each answer is one line of JSON.
+is all that the program gets. It keeps one connection to each device that speaks Modbus TCP, and
+does what the lines on standard input ask for. Each answer is one line of JSON.
 
     {"read": "ahu-1"}                                          every register of the device
     {"write": "room-unit-1", "point": "setpoint", "value": 22}  one holding register
@@ -62,7 +62,8 @@ def do(order, devices, clients):
 
 def main():
     with open(sys.argv[1], encoding="utf-8") as file:
-        devices = {device["device"]: device for device in json.load(file)}
+        listed = [device for device in json.load(file) if device["protocol"] == "modbus-tcp"]
+    devices = {device["device"]: device for device in listed}
     clients = {name: connect(device) for name, device in devices.items()}
     print(json.dumps({"devices": list(devices)}), flush=True)
     for line in sys.stdin:

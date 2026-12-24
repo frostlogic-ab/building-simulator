@@ -15,7 +15,7 @@ test('9. The same 30 simulated days give identical data twice', async (t) => {
   const folder = temporaryFolder()
   const core = `"${program('bsim-core')}"`
   // The true value of every point, and also what the sensors report, because their noise is random.
-  const listed = await run(`${core} addresses "${oneRoom}" --format json`)
+  const listed = await run(`${core} addresses "${oneRoom}" --format json --protocol modbus-tcp`)
   const devices = JSON.parse(listed.stdout) as AddressList[]
   const sensors = devices.flatMap(({ device, points }) =>
     points.filter(({ access }) => access === 'read').map(({ point }) => `${device}/${point}`),

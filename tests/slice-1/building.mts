@@ -98,7 +98,10 @@ export class Building {
     const addresses = join(folder, 'addresses.json')
     writeFileSync(addresses, print('--format', 'json'))
 
-    const core = new CoreProcess(program('bsim-core'), [folder, '--modbus-port', port])
+    const core = new CoreProcess(program('bsim-core'), [
+      folder,
+      ...['--modbus-port', port, '--bacnet-port', '0'],
+    ])
     const { port: api, key } = await core.start()
     const socket = new WebSocket(`ws://127.0.0.1:${String(api)}`, [SUBPROTOCOL, key])
     const it = new Building(core, socket, addresses)

@@ -10,7 +10,7 @@ It takes about eleven minutes, because one test runs in real time, and about 25 
 
 ## Results
 
-Every point passes on both systems, but GitHub's Windows needs more than one second for point 8. Measured on 24 December 2026, on a computer with Windows 11 and a graphics card, and on GitHub's computers in [this run](https://github.com/frostlogic-ab/building-simulator/actions/runs/51624127165). **No Mac on a desk has been measured:** the Apple Silicon numbers are from a virtual Mac at GitHub.
+On a computer with a graphics card every point passes. On GitHub's computers, which have none, every point passes too, but on Windows there point 8 only within a wider limit, because it takes longer than one second. Measured on 24 December 2026, on a computer with Windows 11 and a graphics card, and on GitHub's computers in [this run](https://github.com/frostlogic-ab/building-simulator/actions/runs/51624127165). **No Mac on a desk has been measured:** the Apple Silicon numbers are from a virtual Mac at GitHub.
 
 | Done when | Windows 11, with a graphics card | Windows at GitHub | Apple Silicon at GitHub | Test |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@ Every point passes on both systems, but GitHub's Windows needs more than one sec
 | 6. Frost protection stops the unit, whatever the network says | stopped after about 6 min, and stayed so for 2.1 h and 100 writes. Coldest water 0.7 °C | the same | the same | `tests/slice-1/06-frost-protection.test.mts` |
 | 7. A larger fan and a new heater make no other value jump | room 0.0021 °C (limit 0.0092), 14 values within their limits | the same | the same | `core/tests/live_changes.rs`: `a_larger_fan_and_a_new_heater_make_nothing_else_jump` |
 | 8. A change in the app is visible in 3D within one second at 1× | 0.18 to 0.27 s in 6 clicks, at 164 pictures a second | **0.94 to 1.17 s**, at 3 pictures a second. 4 of 6 clicks took longer than 1 s | 0.23 to 0.37 s, at 60 pictures a second | `app/e2e/slice-1/click-to-3d.spec.ts` |
-| 9. The same 30 simulated days give identical data twice | 0 of 1,944,045 values differ | the same | the same | `tests/slice-1/09-same-run-twice.test.mts` |
+| 9. The same 30 simulated days give identical data twice | 0 of 1,944,045 values differ. With the BMS, the same 992 changes in 2 days | the same | the same | `tests/slice-1/09-same-run-twice.test.mts` |
 | 10. It works on Windows and Apple Silicon, and the licence check is clean | Windows 11, licences accepted: all crates, 8 of 8 npm packages, 18 of 18 assets | Windows Server 2025, the same | macOS on arm64, the same | `scripts/check.mjs licences` |
 
 - **1.** The curves are made with the Modelica Buildings Library. The engine gets the same inputs as the reference, so it runs without fan heat and frost protection there. [deviations.md](../validation/deviations.md) has every curve.
@@ -32,7 +32,7 @@ Every point passes on both systems, but GitHub's Windows needs more than one sec
 - **6.** The client switches the unit off and on, asks for full speed and warm air, and acknowledges the alarm, over and over. The unit stays stopped. Once the heating is open again, the same acknowledge starts it.
 - **7.** Both changes are made in the same step. The limits are what physics allows in half a second, and `core/tests/live_changes.rs` explains them. `app/e2e/place.spec.ts` checks the heater in the app too.
 - **8.** The heating is shut and opened in the panel, six times. The time runs from the click to the picture that shows the valve. Most of it is waiting for the next step of the core, which comes every half second at 1×. With a graphics card the limit is one second. GitHub's computers have none, so there each click may take as long as four of its slowest pictures on top. **On GitHub's Windows that extra time was needed,** because it draws only a few pictures a second.
-- **9.** Compared are the true value of every point and what every sensor reports, once a minute. The second line is the building with the BMS, which gives the same run as well.
+- **9.** Compared are the true value of every point and what every sensor reports, once a minute. The BMS is not there for the 30 days, so two days with it are compared as well.
 
 ## What it looks like
 
