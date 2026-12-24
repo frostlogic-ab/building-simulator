@@ -22,7 +22,8 @@ use super::protocol::{
     ServerMessage, State,
 };
 use crate::clock::{Control, Moment};
-use crate::model::Building;
+use crate::link::{self, ProgramOrder};
+use crate::model::{Building, Id};
 use crate::physics::network::BranchId;
 use crate::points::{Activity, PointId, Sender, Values};
 use crate::simulation::{self, Request, Simulation};
@@ -98,6 +99,12 @@ async fn carry_out(command: Command, control: &Control<Request>) -> Result<(), S
         },
         Command::SetHand { point, value } => simulation::Command::SetHand { point, value },
         Command::SetAuto { point } => simulation::Command::SetAuto { point },
+        Command::StartProgram { equipment } => {
+            return order(equipment, ProgramOrder::Start, control).await;
+        }
+        Command::StopProgram { equipment } => {
+            return order(equipment, ProgramOrder::Stop, control).await;
+        }
     };
     let (answer, answered) = oneshot::channel();
     // Nobody may be left to hear the answer, and that is fine.
@@ -105,6 +112,21 @@ async fn carry_out(command: Command, control: &Control<Request>) -> Result<(), S
     control.send(Request::Change(command, answer));
     let outcome = answered.await.map_err(|_| "the clock has ended")?;
     outcome.map_err(|refused| refused.to_string())
+}
+
+/// Waits until the program has been started or stopped.
+async fn order(
+    equipment: Id,
+    order: ProgramOrder,
+    control: &Control<Request>,
+) -> Result<(), String> {
+    let (answer, answered) = oneshot::channel();
+    control.send(Request::Order {
+        equipment,
+        order,
+        answer: Box::new(|outcome| drop(answer.send(outcome))),
+    });
+    answered.await.map_err(|_| "the clock has ended")?
 }
 
 /// Knows what the client was told, and finds out what is new.
@@ -122,6 +144,8 @@ struct Told {
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// How much of the activity list.
     activity: usize,
+    /// How many lines of the output of each program.
+    output: BTreeMap<Id, u64>,
 }
 
 /// What is copied from the simulation between two steps. The rest of the work is
@@ -135,7 +159,7 @@ struct Picture {
     values: Vec<Values>,
     flows: Vec<(BranchId, Flow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
-    programs: Vec<Program>,
+    programs: Vec<(Id, link::Status)>,
     /// What is new in the list.
     activity: Vec<Activity>,
 }
@@ -168,6 +192,7 @@ impl Follower {
                         flows: Vec::new(),
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
+                        output: BTreeMap::new(),
                     });
                 }
                 Some(told) => {
@@ -200,6 +225,13 @@ impl Follower {
             circuits
         });
         told.activity += picture.activity.len();
+        let programs = picture.programs.into_iter().map(|(equipment, status)| {
+            let count = told.output.entry(equipment.clone()).or_default();
+            let new_output;
+            (new_output, *count) = status.output.since(*count);
+            Program::new(equipment, status, new_output)
+        });
+        let programs = programs.collect();
 
         messages.push(ServerMessage::State(Box::new(State {
             time: picture.now.date_time(),
@@ -207,7 +239,7 @@ impl Follower {
             mode: ClockMode::from(status.mode),
             true_speed: status.true_speed,
             held_by: status.held_by,
-            programs: picture.programs,
+            programs,
             model: changes,
             points,
             flows: (!flows.is_empty()).then_some(flows),
@@ -251,7 +283,7 @@ impl Picture {
         };
         let programs = simulation.programs().iter().filter_map(|(id, program)| {
             let status = program.status.clone()?;
-            Some(Program::new(id.clone(), status))
+            Some((id.clone(), status))
         });
         let air = simulation.air_passing();
         let air = air.map(|(id, passing)| (id.clone(), Flow::of_air(passing)));

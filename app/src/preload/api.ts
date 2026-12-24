@@ -18,4 +18,9 @@ export interface BuildingSimulatorApi {
   readonly startCore: () => Promise<CoreAddress | null>
   /** Ends the core if it still runs, and starts a new one. The building begins from its start. */
   readonly restartCore: () => Promise<CoreAddress | null>
+  /**
+   * Lets the program of a piece of equipment start, and remembers that. Call it only when the user
+   * has said so. `fingerprint` tells which program they were shown.
+   */
+  readonly allowProgram: (equipment: string, fingerprint: string) => void
 }

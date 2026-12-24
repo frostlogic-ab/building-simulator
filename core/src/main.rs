@@ -9,8 +9,8 @@ use bsim_core::api::{Key, Server};
 use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::Library;
-use bsim_core::link::{self, Links};
-use bsim_core::model::{Building, Problem};
+use bsim_core::link::{self, Allower, Found, Links, Permissions};
+use bsim_core::model::{Building, Id, Problem};
 use bsim_core::points::{PointId, Points};
 use bsim_core::protocols::modbus::{self, Modbus};
 use bsim_core::protocols::{AddressList, Device, Protocol, Servers, write_csv};
@@ -18,7 +18,7 @@ use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::simulation::Simulation;
 use bsim_core::{equipment, model};
 use clap::{Parser, Subcommand, ValueEnum, value_parser};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -27,7 +27,7 @@ struct Cli {
     command: Command,
     /// A folder with a type of equipment of your own, which the building can then
     /// use. It can be given more than once. If the type has a program, "run" and
-    /// "serve" start it, or wait until you have started it
+    /// "serve" start it when you have allowed that, or wait until you have started it
     #[arg(long, global = true, value_name = "FOLDER")]
     equipment: Vec<PathBuf>,
 }
@@ -85,6 +85,11 @@ enum Command {
     /// The next lines on standard output say where, one for each device. After them
     /// comes one for each piece of equipment that waits for a program that you start
     /// yourself, for example from a debugger.
+    ///
+    /// The simulator starts no program that nobody has allowed. The local API says
+    /// which program is asked about, but it cannot allow one. For that, write a line
+    /// like this to standard input, with the "fingerprint" of the program:
+    /// {"type":"allow-program","equipment":"heater-1","fingerprint":"…"}
     Serve {
         folder: PathBuf,
         /// Let a BMS follow the simulated time, and wait for it at every speed. The
@@ -102,6 +107,25 @@ enum Command {
         #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
         link_port: u16,
     },
+    /// Allow the programs of the equipment in a building to start on this computer
+    ///
+    /// Equipment from someone else can come with a program. The simulator starts it only
+    /// when you have allowed that, and asks again when the command or a file of the
+    /// program has changed. "serve" lets the app ask you. "run" cannot ask.
+    Allow {
+        folder: PathBuf,
+        /// Allow all of them without a question
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+/// What the app writes to the standard input of "serve" while the building runs.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+enum FromApp {
+    /// A person allows the program with this fingerprint.
+    AllowProgram { equipment: Id, fingerprint: String },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -153,6 +177,10 @@ fn main() -> ExitCode {
             Some(building) => serve(building, followers, modbus_port, link_port),
             None => ExitCode::FAILURE,
         },
+        Command::Allow { folder, yes } => match load(&folder, &library) {
+            Some(building) => allow(&building, yes),
+            None => ExitCode::FAILURE,
+        },
     }
 }
 
@@ -202,6 +230,22 @@ fn run(
     link_port: u16,
     out: &Path,
 ) -> ExitCode {
+    let permissions = Permissions::of_user();
+    match link::not_allowed(&building, &permissions) {
+        Ok(programs) if programs.is_empty() => {}
+        Ok(programs) => {
+            for (equipment, program) in programs {
+                eprintln!("nobody has allowed the program of {equipment} to start:");
+                eprintln!("{}", describe(&program));
+            }
+            eprintln!("Look at it, and use \"bsim-core allow\" with this building to allow it");
+            return ExitCode::FAILURE;
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    }
     let mut clock = Simulation::start(building);
     let points = clock.simulated().points();
     let channels = if chosen.is_empty() {
@@ -222,7 +266,8 @@ fn run(
 
     // After everything that can be wrong with the options. It ends the programs
     // when it is dropped.
-    let links = match Links::start(clock.simulated(), clock.control(), link_port) {
+    let control = clock.control();
+    let links = match Links::start(clock.simulated(), control, link_port, &permissions) {
         Ok(links) => links,
         Err(problem) => {
             eprintln!("{problem}");
@@ -243,6 +288,57 @@ fn run(
     let speed = f64::from(days) * 24.0 * 3600.0 / real;
     println!("{days} simulated days in {real:.1} s ({speed:.0}x)");
     ExitCode::SUCCESS
+}
+
+/// Asks about each program that nobody has allowed yet.
+fn allow(building: &Building, yes: bool) -> ExitCode {
+    let permissions = Permissions::of_user();
+    let programs = match link::not_allowed(building, &permissions) {
+        Ok(programs) => programs,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut are_all_allowed = true;
+    for (equipment, program) in programs {
+        // Two pieces of equipment of one type have the same program.
+        if permissions.is_allowed(&program) {
+            continue;
+        }
+        println!("the program of {equipment}:\n{}", describe(&program));
+        if !yes {
+            print!("Allow it to start on this computer? [y/N] ");
+            let _ = io::stdout().flush();
+            let answer = read_line().unwrap_or_default();
+            if !matches!(answer.trim(), "y" | "Y" | "yes") {
+                are_all_allowed = false;
+                continue;
+            }
+        }
+        if let Err(error) = permissions.allow(&program) {
+            eprintln!("cannot store your permission: {error}");
+            return ExitCode::FAILURE;
+        }
+        println!("allowed");
+    }
+    if are_all_allowed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// What a person must know to decide about a program.
+fn describe(program: &Found) -> String {
+    let mut text = format!("  {}", program.path.display());
+    for argument in &program.arguments {
+        text.push_str(&format!(" {argument:?}"));
+    }
+    if let Some(folder) = &program.folder {
+        text.push_str(&format!("\n  in {}", folder.display()));
+    }
+    text
 }
 
 fn every_point(points: &Points) -> impl Iterator<Item = PointId> {
@@ -341,7 +437,9 @@ fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) 
             return ExitCode::FAILURE;
         }
     };
-    let links = match Links::start(clock.simulated(), control.clone(), link_port) {
+    let permissions = Permissions::of_user();
+    let links = Links::start(clock.simulated(), control.clone(), link_port, &permissions);
+    let links = match links {
         Ok(links) => links,
         Err(problem) => {
             eprintln!("{problem}");
@@ -368,14 +466,30 @@ fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) 
     }
 
     control.set_mode(Mode::Live);
+    let allower = links.allower();
     thread::spawn(move || {
-        // It ends when the app closes its side, on purpose or because it is gone.
-        // An error means the same.
-        let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
+        listen_to_app(&allower);
         control.stop();
     });
     clock.run();
     ExitCode::SUCCESS
+}
+
+/// Returns when the app closes its side, on purpose or because it is gone. An error
+/// means the same.
+fn listen_to_app(allower: &Allower) {
+    for line in io::stdin().lines() {
+        let Ok(line) = line else { return };
+        match serde_json::from_str(&line) {
+            Ok(FromApp::AllowProgram {
+                equipment,
+                fingerprint,
+            }) => allower.allow(&equipment, &fingerprint),
+            Err(error) => {
+                let _ = writeln!(io::stderr(), "cannot understand the app: {error}");
+            }
+        }
+    }
 }
 
 /// The key of the app, and that of the BMS if it is to follow the time.

@@ -17,6 +17,10 @@
 //! | 3, illegal data value | The value is out of range, or the number of registers is |
 //! | 4, device failure | The simulation has ended, or the device is gone |
 //!
+//! A device that is silent answers nothing at all, not even with an exception. The
+//! connection is closed instead. A device without power would keep its clients waiting,
+//! but a BMS that the building waits for would then slow down the time of all the rest.
+//!
 //! The unit number in a request is not looked at, because there is one device
 //! behind each port.
 
@@ -25,8 +29,11 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::ops::{Range, RangeInclusive};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
 use tokio::time;
@@ -35,8 +42,8 @@ use tokio_modbus::server::tcp::Server;
 use tokio_modbus::{ExceptionCode, Request, Response};
 
 use super::{
-    AddressList, CannotServe, Device, DevicePoint, Network, NotWritten, PointAddress, Protocol,
-    Table,
+    AddressList, CannotServe, Device, DevicePoint, Network, NoAnswer, NotWritten, PointAddress,
+    Protocol, Table,
 };
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
@@ -123,11 +130,14 @@ async fn run(server: Server, registers: Arc<Registers>, network: Network) {
         // Small answers must not wait for more to send. Without this it only
         // gets slower.
         let _ = stream.set_nodelay(true);
+        let is_over = Arc::new(AtomicBool::new(false));
         let connection = Connection {
             registers: Arc::clone(&registers),
             network: network.clone(),
             client,
+            is_over: Arc::clone(&is_over),
         };
+        let stream = Line { stream, is_over };
         async move { Ok(Some((connection, stream))) }
     };
     loop {
@@ -141,6 +151,7 @@ async fn run(server: Server, registers: Arc<Registers>, network: Network) {
 
 /// The registers of one device. The place in a list is the address.
 struct Registers {
+    device: Id,
     input: Vec<Register>,
     holding: Vec<Register>,
 }
@@ -155,7 +166,11 @@ impl Registers {
     fn of(device: &Device) -> Self {
         let registers = device.points.iter().cloned().map(Register::new);
         let (input, holding) = registers.partition(|it| it.point.access == Access::Read);
-        Self { input, holding }
+        Self {
+            device: device.id.clone(),
+            input,
+            holding,
+        }
     }
 
     fn address_list(&self, device: &Device, port: u16) -> AddressList {
@@ -275,41 +290,133 @@ struct Connection {
     registers: Arc<Registers>,
     network: Network,
     client: SocketAddr,
+    /// Tells the [`Line`] to close.
+    is_over: Arc<AtomicBool>,
+}
+
+/// The stream to one client. The library cannot close it, but stops when there is
+/// nothing more to read.
+struct Line {
+    stream: TcpStream,
+    is_over: Arc<AtomicBool>,
+}
+
+impl AsyncRead for Line {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        if self.is_over.load(Ordering::Relaxed) {
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut self.stream).poll_read(context, buffer)
+    }
+}
+
+impl AsyncWrite for Line {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(context, data)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(context)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(context)
+    }
+}
+
+/// Why a request does not get what it asked for.
+enum Failure {
+    Exception(ExceptionCode),
+    /// The device is silent.
+    Silent,
+}
+
+impl From<ExceptionCode> for Failure {
+    fn from(code: ExceptionCode) -> Self {
+        Self::Exception(code)
+    }
+}
+
+impl From<NoAnswer> for Failure {
+    fn from(why: NoAnswer) -> Self {
+        match why {
+            NoAnswer::Silent => Self::Silent,
+            NoAnswer::Ended => Self::Exception(ExceptionCode::ServerDeviceFailure),
+        }
+    }
 }
 
 impl Service for Connection {
     type Request = Request<'static>;
-    type Response = Response;
+    /// `None` when the device is silent.
+    type Response = Option<Response>;
     type Exception = ExceptionCode;
-    type Future = Pin<Box<dyn Future<Output = Result<Response, ExceptionCode>> + Send>>;
+    type Future = Pin<Box<dyn Future<Output = Result<Option<Response>, ExceptionCode>> + Send>>;
 
     fn call(&self, request: Self::Request) -> Self::Future {
         let registers = Arc::clone(&self.registers);
         let network = self.network.clone();
         let client = self.client;
+        let is_over = Arc::clone(&self.is_over);
         Box::pin(async move {
-            match request {
-                Request::ReadInputRegisters(first, count) => {
-                    let read = read(&network, registers, Table::Input, first, count);
-                    read.await.map(Response::ReadInputRegisters)
+            let device = registers.device.clone();
+            let failure = match answer(&network, registers, client, request).await {
+                Ok(response) => return Ok(Some(response)),
+                Err(failure) => failure,
+            };
+            // What is wrong with a request is often clear without the simulation, but
+            // a silent device does not even say that.
+            let is_silent = match failure {
+                Failure::Silent => true,
+                Failure::Exception(_) => {
+                    network.read(device, |_| ()).await == Err(NoAnswer::Silent)
                 }
-                Request::ReadHoldingRegisters(first, count) => {
-                    let read = read(&network, registers, Table::Holding, first, count);
-                    read.await.map(Response::ReadHoldingRegisters)
+            };
+            match failure {
+                Failure::Exception(code) if !is_silent => Err(code),
+                _ => {
+                    is_over.store(true, Ordering::Relaxed);
+                    Ok(None)
                 }
-                Request::WriteSingleRegister(address, register) => {
-                    write(&network, &registers, client, address, &[register]).await?;
-                    Ok(Response::WriteSingleRegister(address, register))
-                }
-                Request::WriteMultipleRegisters(first, written) => {
-                    write(&network, &registers, client, first, &written).await?;
-                    // It is at most 123, or the write would have been refused.
-                    let count = written.len() as u16;
-                    Ok(Response::WriteMultipleRegisters(first, count))
-                }
-                _ => Err(ExceptionCode::IllegalFunction),
             }
         })
+    }
+}
+
+async fn answer(
+    network: &Network,
+    registers: Arc<Registers>,
+    client: SocketAddr,
+    request: Request<'static>,
+) -> Result<Response, Failure> {
+    match request {
+        Request::ReadInputRegisters(first, count) => {
+            let read = read(network, registers, Table::Input, first, count);
+            read.await.map(Response::ReadInputRegisters)
+        }
+        Request::ReadHoldingRegisters(first, count) => {
+            let read = read(network, registers, Table::Holding, first, count);
+            read.await.map(Response::ReadHoldingRegisters)
+        }
+        Request::WriteSingleRegister(address, register) => {
+            write(network, &registers, client, address, &[register]).await?;
+            Ok(Response::WriteSingleRegister(address, register))
+        }
+        Request::WriteMultipleRegisters(first, written) => {
+            write(network, &registers, client, first, &written).await?;
+            // It is at most 123, or the write would have been refused.
+            let count = written.len() as u16;
+            Ok(Response::WriteMultipleRegisters(first, count))
+        }
+        _ => Err(ExceptionCode::IllegalFunction.into()),
     }
 }
 
@@ -319,8 +426,9 @@ async fn read(
     table: Table,
     first: u16,
     count: u16,
-) -> Result<Vec<u16>, ExceptionCode> {
+) -> Result<Vec<u16>, Failure> {
     let range = range(first, count.into(), &READABLE)?;
+    let device = registers.device.clone();
     let read = move |readings: Readings<'_>| {
         let table = match table {
             Table::Input => &registers.input,
@@ -331,8 +439,7 @@ async fn read(
         let read: Option<_> = registers.iter().map(|it| it.read(&readings)).collect();
         read.ok_or(ExceptionCode::ServerDeviceFailure)
     };
-    let read = network.read(read).await;
-    read.unwrap_or(Err(ExceptionCode::ServerDeviceFailure))
+    Ok(network.read(device, read).await??)
 }
 
 async fn write(
@@ -341,7 +448,7 @@ async fn write(
     client: SocketAddr,
     first: u16,
     written: &[u16],
-) -> Result<(), ExceptionCode> {
+) -> Result<(), Failure> {
     let range = range(first, written.len(), &WRITABLE)?;
     let registers = registers.holding.get(range);
     let registers = registers.ok_or(ExceptionCode::IllegalDataAddress)?;
@@ -354,8 +461,9 @@ async fn write(
 
     let written = network.write(client, values).await;
     written.map_err(|error| match error {
-        NotWritten::Refused(Refused::BadValue(_)) => ExceptionCode::IllegalDataValue,
-        NotWritten::Refused(_) | NotWritten::Ended => ExceptionCode::ServerDeviceFailure,
+        NotWritten::Refused(Refused::Silent) => Failure::Silent,
+        NotWritten::Refused(Refused::BadValue(_)) => ExceptionCode::IllegalDataValue.into(),
+        NotWritten::Refused(_) | NotWritten::Ended => ExceptionCode::ServerDeviceFailure.into(),
     })
 }
 

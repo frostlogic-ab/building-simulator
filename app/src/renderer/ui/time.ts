@@ -2,6 +2,7 @@ import type { ClockMode, Command } from '../../shared/api'
 import type { Building } from '../state/building'
 import type { Outcome } from '../state/commands'
 import { formatNumber } from './format'
+import { holdsTime } from './programs'
 
 /** Simulated seconds for each real second. */
 export const SPEEDS = [1, 60, 600] as const
@@ -37,13 +38,11 @@ export interface TimeInWords {
 }
 
 export function timeInWords(building: Building): TimeInWords {
-  const { time, mode, true_speed: measured, programs } = building
+  const { time, mode, true_speed: measured, held_by: heldBy, programs } = building
   const paused = mode.type === 'paused' || mode.type === 'step'
   const chosen = speedOf(mode)
   const slower = chosen !== undefined && measured !== null && measured < chosen * SLOWER
-  const waiting = programs.some(
-    ({ state }) => state === 'waiting-to-connect' || state === 'waiting-for-answer',
-  )
+  const waiting = programs.some((program) => holdsTime(program, heldBy))
 
   let pace = (chosen !== undefined && PACE[chosen]) || ''
   if (paused) pace = 'Paused'

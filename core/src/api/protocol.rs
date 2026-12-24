@@ -12,7 +12,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::clock::{Mode, Speed};
-use crate::link::{ProgramState, Status, Wrong};
+use crate::equipment::description::Timing;
+use crate::link::{self, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
@@ -45,6 +46,13 @@ pub enum Command {
     SetHand { point: PointId, value: Value },
     /// Puts an actuator back in Auto.
     SetAuto { point: PointId },
+    /// Starts the program of a piece of equipment, and ends it first if it still runs.
+    /// It is refused when no person has allowed that program. The local API cannot
+    /// allow one: that is asked outside it.
+    StartProgram { equipment: Id },
+    /// Ends the program of a piece of equipment, or answers the question about it with
+    /// no.
+    StopProgram { equipment: Id },
 }
 
 /// How the clock moves.
@@ -281,23 +289,73 @@ pub struct Program {
     /// The port on 127.0.0.1 where the simulator waits for it.
     pub port: u16,
     pub state: ProgramState,
+    pub timing: Timing,
+    /// What the simulator starts. It is left out when you start the program yourself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Launch>,
+    /// Why it does not run or answer, for example `you stopped it`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended: Option<String>,
     /// The last thing that was wrong with what it said, since it connected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<Wrong>,
+    /// What it has printed since the last such message, one line each. The first has
+    /// all that is kept: the last 200 lines. It is left out when there is nothing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub new_output: Vec<String>,
+}
+
+/// How a program is started.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct Launch {
+    /// The file that is started.
+    pub path: String,
+    pub arguments: Vec<String>,
+    /// Where it runs: the folder of the equipment type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// Another one for every other command and every change of a file.
+    pub fingerprint: String,
+    /// Whether a person has allowed an earlier version, but not this one.
+    pub has_changed: bool,
 }
 
 impl Program {
-    pub fn new(equipment: Id, status: Status) -> Self {
+    pub fn new(equipment: Id, status: Status, new_output: Vec<String>) -> Self {
         let Status {
             port,
+            timing,
             state,
+            launch,
+            ended,
             problem,
+            output: _,
         } = status;
         Self {
             equipment,
             port,
             state,
+            timing,
+            launch: launch.map(Launch::from),
+            ended,
             problem,
+            new_output,
+        }
+    }
+}
+
+impl From<link::Launch> for Launch {
+    fn from(launch: link::Launch) -> Self {
+        let link::Launch {
+            program,
+            has_changed,
+        } = launch;
+        Self {
+            path: program.path.display().to_string(),
+            arguments: program.arguments,
+            folder: program.folder.map(|it| it.display().to_string()),
+            fingerprint: program.fingerprint,
+            has_changed,
         }
     }
 }

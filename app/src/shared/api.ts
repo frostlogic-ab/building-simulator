@@ -130,6 +130,23 @@ export type Command =
     type: 'set-auto'
     point: PointId
   }
+  /**
+   * Starts the program of a piece of equipment, and ends it first if it still runs.
+   * It is refused when no person has allowed that program. The local API cannot
+   * allow one: that is asked outside it.
+   */
+  | {
+    type: 'start-program'
+    equipment: Id
+  }
+  /**
+   * Ends the program of a piece of equipment, or answers the question about it with
+   * no.
+   */
+  | {
+    type: 'stop-program'
+    equipment: Id
+  }
 
 /**
  * A duct, pipe, cable or other link. Several can meet in one port, which is how
@@ -239,6 +256,19 @@ export type Gas = 'air' | 'argon' | 'krypton'
 
 /** A stable name in lowercase words joined by hyphens, for example "room-1". It never changes once it is given. */
 export type Id = string
+
+/** How a program is started. */
+export type Launch = {
+  /** The file that is started. */
+  path: string
+  arguments: string[]
+  /** Where it runs: the folder of the equipment type. */
+  folder?: string
+  /** Another one for every other command and every change of a file. */
+  fingerprint: string
+  /** Whether a person has allowed an earlier version, but not this one. */
+  has_changed: boolean
+}
 
 export type Layer = {
   material: string
@@ -350,16 +380,28 @@ export type Program = {
   /** The port on 127.0.0.1 where the simulator waits for it. */
   port: number
   state: ProgramState
+  timing: Timing
+  /** What the simulator starts. It is left out when you start the program yourself. */
+  launch?: Launch
+  /** Why it does not run or answer, for example `you stopped it`. */
+  ended?: string
   /** The last thing that was wrong with what it said, since it connected. */
   problem?: Wrong
+  /**
+   * What it has printed since the last such message, one line each. The first has
+   * all that is kept: the last 200 lines. It is left out when there is nothing.
+   */
+  new_output?: string[]
 }
 
 /**
- * What a program is doing. In both waiting states, the time of the building
- * stands still: it is waiting for your program.
+ * What a program is doing. While the building waits for a program in step, its time
+ * stands still.
  */
 export type ProgramState =
-  /** The building waits until your program has connected. */
+  /** Nobody has allowed it to start yet. */
+  | 'needs-permission'
+  /** The program has not connected yet. */
   | 'waiting-to-connect'
   /**
    * The building has waited for an answer for more than a moment, for example
@@ -368,6 +410,13 @@ export type ProgramState =
   | 'waiting-for-answer'
   /** It answers in every round. */
   | 'in-step'
+  /** It answers, and the building does not wait for it. */
+  | 'free-running'
+  /**
+   * It has not answered within its time limit, and the building goes on without
+   * it. It is back as soon as it answers.
+   */
+  | 'not-answering'
   /** It has left, and the building goes on without it. */
   | 'gone'
 
@@ -568,6 +617,19 @@ export type State = {
    */
   activity: ActivityEntry[]
 }
+
+/** How a program and the building go together in time. */
+export type Timing =
+  /**
+   * The building stands still in each round until the program has answered. The
+   * same program then gives the same run.
+   */
+  | 'in-step'
+  /**
+   * The building waits for nothing, as real hardware does. It uses the newest
+   * answer. This is for a building that runs in real time.
+   */
+  | 'free-running'
 
 export type Value = boolean | number
 

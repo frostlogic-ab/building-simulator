@@ -101,6 +101,7 @@ Run these from the root of the repository.
 | Show the version of the core | `cargo run -p bsim-core -- --version` |
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
 | Run the BMS, while the building runs | `cargo run -p bsim-bms -- run buildings/one-room/bms` |
+| Allow the programs of that equipment to start, as the app asks | `cargo run -p bsim-core -- allow BUILDING --equipment FOLDER` |
 | Run the BMS in step with the simulated time. `--help` of both programs says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --follow PORT` |
 | Run the BMS for an app that connects to it. `--help` says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --api` |
 | Write the TypeScript types of the local API of the BMS again after a change to its messages | `cargo run -p bsim-bms --example write_bms_api_types` |
@@ -178,8 +179,11 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 Equipment can have a program of your own as its controller. [docs/equipment-link.md](docs/equipment-link.md) is for those who write one, and `core/src/link/message.rs` has the same messages in code. Change both together, and raise the version when an older program would no longer work.
 
 - **The program is a controller.** It sees only what is measured, and its answer is carried out at the same point of the step as that of a built-in one.
-- **The clock waits without a time limit,** so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
+- **The clock waits without a time limit,** unless the equipment sets one, so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
+- **A program that has ended or is late is a dead controller.** `Program::is_alive` in `core/src/equipment/controller.rs` decides. Then the actuators are not driven, and `Network` in `core/src/protocols.rs` gives `NoAnswer::Silent`. A new protocol must then not answer at all.
 - **Only `--equipment` brings in equipment of your own.** A building cannot start a program by itself.
+- **The core starts no program that a person has not allowed.** `core/src/link/permissions.rs` keeps that. Never add a way to allow one to the local API: any program that knows the key could then do it. The app writes the permission to the standard input of the core.
+- **Set `BSIM_USER_FOLDER`** to another folder in every test that allows a program. The permissions of the person who runs it are then left alone.
 
 ### The BMS never depends on the core
 
@@ -275,6 +279,8 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+- **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has the folders with equipment of your own, separated as in `PATH`.
+- **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 
 ### The frame
 
