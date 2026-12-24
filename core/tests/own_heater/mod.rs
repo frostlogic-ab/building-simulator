@@ -423,6 +423,24 @@ impl App {
         panic!("this never happened");
     }
 
+    /// Where the program of this equipment must connect, as soon as there is one.
+    #[track_caller]
+    pub fn port_of(&mut self, equipment: &str) -> u16 {
+        let begun = real_time();
+        while begun.elapsed() < PATIENCE {
+            let Message::Text(text) = self.0.read().expect("a message") else {
+                continue;
+            };
+            let message: Value = serde_json::from_str(&text).expect("JSON");
+            let mut programs = message["programs"].as_array().into_iter().flatten();
+            if let Some(program) = programs.find(|it| it["equipment"] == equipment) {
+                let port = program["port"].as_u64().expect("a port");
+                return port.try_into().expect("a port");
+            }
+        }
+        panic!("{equipment} never got a program");
+    }
+
     /// The devices that do not answer, in the next state.
     pub fn silent(&mut self) -> Value {
         loop {

@@ -9,7 +9,7 @@ use crate::physics::balance::{HeatReport, Side};
 use crate::physics::heat_source::HeatSource;
 use crate::physics::media::{WATER_HEAT_CAPACITY, Water};
 use crate::physics::network::Loss;
-use crate::physics::network::losses::{WATER, above_zero, share};
+use crate::physics::network::losses::{Drive, WATER, above_zero, share};
 use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
 
 pub use crate::physics::network::losses::ImpellerSize as PumpSize;
@@ -43,7 +43,10 @@ impl Part {
             Self::Valve(it) => square_loss(it.path(), flow),
             Self::ExpansionVessel(_) => unreachable!("it is always shut"),
             Self::HeatSource(it) => it.loss(flow),
-            Self::Exchanger(it) => square_loss(it.path, flow),
+            Self::Exchanger(it) => match &it.way {
+                Way::Passage(path) => square_loss(*path, flow),
+                Way::Drive(drive) => drive.loss(&WATER, flow),
+            },
         }
     }
 }
@@ -321,7 +324,7 @@ impl ExpansionVessel {
 /// leaves.
 #[derive(Clone, Copy, Debug)]
 pub struct Exchanger {
-    path: FlowCoefficient,
+    way: Way,
     /// The water in it, in kg.
     pub(super) mass: f64,
     pub(super) entering: Water,
@@ -331,12 +334,36 @@ pub struct Exchanger {
     pub(super) leaving: f64,
 }
 
+/// What an exchanger does to the flow.
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    Passage(FlowCoefficient),
+    Drive(Drive),
+}
+
 impl Exchanger {
     /// `path` says how easily water passes, `water` is what it holds in kg, and
     /// `temperature` is that of the water in °C.
     pub fn new(path: FlowCoefficient, water: f64, temperature: f64) -> Self {
+        Self::with(Way::Passage(path), water, temperature)
+    }
+
+    /// One that holds next to no water, and brings about its flow itself.
+    pub fn driven(drive: Drive, temperature: f64) -> Self {
+        Self::with(Way::Drive(drive), 0.0, temperature)
+    }
+
+    /// Asks for a flow in kg/s, or for none in particular. Only one that is
+    /// [driven](Self::driven) follows.
+    pub fn ask_flow(&mut self, flow: Option<f64>) {
+        if let Way::Drive(drive) = &mut self.way {
+            drive.ask(flow);
+        }
+    }
+
+    fn with(way: Way, water: f64, temperature: f64) -> Self {
         Self {
-            path,
+            way,
             mass: water,
             entering: Water {
                 flow: 0.0,

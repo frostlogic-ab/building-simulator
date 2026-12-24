@@ -150,6 +150,64 @@ impl ImpellerSize {
     }
 }
 
+/// Something that brings about the flow that it is asked for, as a pump that is
+/// controlled does.
+///
+/// It gives up to its full pressure for that. It also holds back a flow that others
+/// make larger. While nobody asks for a flow, it is only in the way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drive {
+    /// The most that it can be asked for, in kg/s.
+    flow: f64,
+    /// The most that it can give, and what it takes at that flow while nobody asks, in Pa.
+    pressure: f64,
+    asked: Option<f64>,
+}
+
+impl Drive {
+    /// How far the flow is from what is asked when the full pressure is needed for it, as
+    /// a share of the full flow.
+    const SLACK: f64 = 1e-3;
+    /// How much more pressure it gives for each such share that is missing beyond that.
+    /// Without any, the flow would have no single solution.
+    const RISE: f64 = 1e-3;
+
+    /// # Panics
+    /// If a size is not above zero.
+    #[track_caller]
+    pub fn new(flow: f64, pressure: f64) -> Self {
+        Self {
+            flow: above_zero(flow),
+            pressure: above_zero(pressure),
+            asked: None,
+        }
+    }
+
+    /// Asks for a flow in kg/s, or for none in particular. It brings about no more than its
+    /// full flow.
+    pub fn ask(&mut self, flow: Option<f64>) {
+        self.asked = flow.map(|it| it.clamp(0.0, self.flow));
+    }
+
+    pub fn loss(&self, fluid: &Fluid, flow: f64) -> Loss {
+        let Some(asked) = self.asked else {
+            return fluid.square_loss(self.pressure / (self.flow * self.flow), flow);
+        };
+        let band = Self::SLACK * self.flow;
+        let away = (flow - asked) / band;
+        // Below -1 it gives all that it can.
+        let (share, slope) = if away < -1.0 {
+            (-1.0 + Self::RISE * (away + 1.0), Self::RISE)
+        } else {
+            (away, 1.0)
+        };
+        Loss {
+            pressure: self.pressure * share,
+            slope: self.pressure * slope / band,
+        }
+    }
+}
+
 pub fn circle(diameter: f64) -> f64 {
     PI * diameter * diameter / 4.0
 }

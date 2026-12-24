@@ -5,6 +5,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, steps_in};
@@ -334,7 +335,13 @@ fn every_folder_in_equipment_is_built_in_and_loads_as_one_of_your_own() {
     let folders = fs::read_dir(repository().join("equipment")).expect("a folder");
     let folders = folders.map(|it| it.expect("a folder entry").path());
     let types = folders.filter(|it| !it.ends_with("schema"));
-    let types = types.map(|it| load(&it).unwrap_or_else(|wrong| panic!("{wrong:#?}")));
+    let types = types.map(|it| {
+        let (id, own) = load(&it).unwrap_or_else(|wrong| panic!("{wrong:#?}"));
+        let mut own = (*own).clone();
+        // Only your own keep the text of their file, for the app.
+        own.own_file = None;
+        (id, Arc::new(own))
+    });
     assert_eq!(types.collect::<Library>(), library());
 }
 

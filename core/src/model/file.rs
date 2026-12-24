@@ -288,9 +288,18 @@ fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Problem> {
     let mut json = serde_json::Deserializer::from_str(text);
     let content = serde_path_to_error::deserialize(&mut json).map_err(|error| {
         let path = error.path().to_string();
+        let error = error.inner();
+        if error.is_syntax() || error.is_eof() {
+            // The field where it was noticed is seldom the one with the mistake.
+            let message = format!(
+                "this is not JSON: {error}. Look for a comma, a quote or a bracket that is missing \
+                 or too much, there or just before"
+            );
+            return Problem::new(file, "", message);
+        }
         // "." stands for the whole file.
         let field = if path == "." { String::new() } else { path };
-        Problem::new(file, field, error.inner().to_string())
+        Problem::new(file, field, error.to_string())
     })?;
     json.end()
         .map_err(|error| Problem::new(file, "", error.to_string()))?;

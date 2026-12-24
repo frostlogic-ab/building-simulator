@@ -30,12 +30,13 @@ Set up [Rust](#core-and-bms-rust), [Node.js](#app-electron) and [cargo-deny](#li
 node scripts/check.mjs
 ```
 
-It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust`, `ashrae140` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
 
 | Part | Checks |
 |---|---|
 | `licences` | Licences of the Rust crates, the npm packages and the assets |
 | `rust` | Format, linter, tests, deviations from the reference curves |
+| `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
 GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
@@ -92,10 +93,12 @@ Run these from the root of the repository.
 | Run it for one day and record chosen points every minute | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 1 --record outdoor/temperature --interval 60 --out run.csv` |
 | Run it for a week with real weather, from a day in July | `cargo run --release -p bsim-core -- run buildings/one-room --batch --days 7 --weather stockholm-2019 --weather-from 2019-07-22 --out july.csv` |
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
+| Test the room model through a year against ASHRAE 140 | `cargo test -p bsim-core --release --test ashrae140 -- --include-ignored` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | Print how to reach each device over Modbus TCP. `--out` writes a CSV and a JSON file for each | `cargo run -p bsim-core -- addresses buildings/one-room` |
+| Make a folder for a new type of equipment of your own, which every building and the app then find | `cargo run -p bsim-core -- new-equipment "Smart heater"` |
 | Run a building with a type of equipment of your own, and its program | `cargo run -p bsim-core -- serve BUILDING --equipment FOLDER` |
 | Test for a whole minute that three Modbus clients at once get correct answers | `cargo test -p bsim-core --test modbus -- --ignored` |
 | Write the table of a refrigerant again, after `pip install CoolProp==8.1.0` | `python scripts/make-refrigerant-tables.py propane`, or `carbon-dioxide` |
@@ -138,6 +141,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
+- **Rooms with sun have no curves either.** `core/tests/ashrae140.rs` runs the cases in [validation/ashrae140/](validation/ashrae140/README.md) through a year, and compares them with published ranges. A value outside its range needs a cause in `core/tests/common/ashrae140.rs`, and one that is inside again must lose it.
 - **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Rooms, sun and people
@@ -156,7 +160,12 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 A type of equipment is a folder with an `equipment.json`: body, connections, sensors, actuators, controller, points and look. Built-in types and your own use the same format and the same code.
 
 - **To add a built-in type,** make its folder in `equipment/` and add it to `BUILT_IN` in `core/src/equipment.rs`. The program contains a copy of the file, so it needs no folder when it runs.
-- **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. The rest of the code may not know any type of equipment by name.
+- **To add a kind of part** that bodies can use, add it to `core/src/equipment/parts.rs`. Everything there can also be used in own equipment. The rest of the code may not know any type of equipment by name.
+- **[docs/new-equipment.md](docs/new-equipment.md) is for those who describe their own.** `core/tests/user_equipment.rs` loads its example, and `e2e/user-equipment.spec.ts` runs it, so that needs Python 3.
+- **Own equipment is read again when its file changes.** `core/src/equipment/own.rs` does that. A mistake never stops the building: it keeps the last version that worked, and `equipment_problems` in the local API says what is wrong. So a message about a mistake must say what can be there instead.
+- **A type can change while its equipment is in the building.** A new kind of part must therefore cope with another kind of part under the same id when the plant is built again.
+- **To add a 3D part,** add it to `app/src/renderer/equipment/parts/` and to `ShapeName` in `core/src/equipment/description.rs`, so that a wrong name is found.
+- **A `custom` part is calculated by a program.** `core/src/physics/custom.rs` keeps count of the heat that it holds, so that it cannot make energy without a report in the balance.
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
 - **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
 - **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
@@ -207,10 +216,11 @@ A client offers two subprotocols: `building-simulator` and the key that the core
 
 Equipment can have a program of your own as its controller. [docs/equipment-link.md](docs/equipment-link.md) is for those who write one, and `core/src/link/message.rs` has the same messages in code. Change both together, and raise the version when an older program would no longer work.
 
-- **The program is a controller.** It sees only what is measured, and its answer is carried out at the same point of the step as that of a built-in one.
+- **The program is a controller.** Except for a `custom` part, whose physics it is, it sees only what is measured, and its answer is carried out at the same point of the step as that of a built-in one.
 - **The clock waits without a time limit,** unless the equipment sets one, so that a breakpoint stops the building too. Never wait for a program on the thread of the clock.
 - **A program that has ended or is late is a dead controller.** `Program::is_alive` in `core/src/equipment/controller.rs` decides. Then the actuators are not driven, and `Network` in `core/src/protocols.rs` gives `NoAnswer::Silent`. A new protocol must then not answer at all.
-- **Only `--equipment` brings in equipment of your own.** A building cannot start a program by itself.
+- **Only `--equipment` and the user's own folder bring in equipment of your own.** A building cannot start a program by itself.
+- **The links follow the building.** Equipment that is added gets its program too. `Terms` in `session.rs` has all that a program was told: when it changes, the program is started again.
 - **The core starts no program that a person has not allowed.** `core/src/link/permissions.rs` keeps that. Never add a way to allow one to the local API: any program that knows the key could then do it. The app writes the permission to the standard input of the core.
 - **Set `BSIM_USER_FOLDER`** to another folder in every test that allows a program. The permissions of the person who runs it are then left alone.
 
@@ -312,7 +322,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
 - **Two apps cannot run at once,** because the devices have fixed Modbus TCP ports. Set `BSIM_MODBUS_PORT` to give one of them other ports. With 0, each device gets any port that is free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
-- **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has the folders with equipment of your own, separated as in `PATH`.
+- **Another building can be opened** with `BSIM_BUILDING`, a building folder. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 
 ### How the app follows the BMS

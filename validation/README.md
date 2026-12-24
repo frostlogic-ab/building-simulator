@@ -7,6 +7,7 @@ Reference curves for `buildings/one-room`, made with the Modelica Buildings Libr
 | `modelica/` | The models. `Building.mo` holds the building values and is written by the script |
 | `reference/` | The curves, as CSV files |
 | `deviations.md` | How far the engine is from the curves, and the electrical network from hand calculations. Written by `cargo run -p bsim-core --example deviations` |
+| `ashrae140/` | Rooms with sun through a year, compared with published ranges and not with curves. [Its own README](ashrae140/README.md) has the inputs and their sources |
 | `run-reference.mjs` | Runs the models and writes the curves |
 | `parameters.mjs` | Takes the values from the building files |
 | `Dockerfile` | OpenModelica with the library |

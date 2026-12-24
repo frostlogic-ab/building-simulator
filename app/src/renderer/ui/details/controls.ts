@@ -1,5 +1,5 @@
 import type { Command, Equipment, PointId, Range, Value, WeatherYear } from '../../../shared/api'
-import { TYPES } from '../../equipment/type'
+import { type EquipmentType, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
 import {
@@ -103,7 +103,7 @@ export function equipmentControls(building: Building, id: string): Control[] {
       .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
     ...fanControls(building, id),
     ...setpointsOf(points),
-    ...powerControls(equipment),
+    ...powerControls(equipment, typeOf(building.model, equipment.id)),
     ...sizeControls(building, equipment),
     ...wheels(building, id),
     ...handValves(building, equipment),
@@ -154,17 +154,19 @@ function people(building: Building, id: string): Slider[] {
 /** What can be switched off in the whole building. */
 export function buildingSwitches(building: Building): Switch[] {
   const { equipment } = building.model
-  const heating = equipment.filter(isHeatSource).flatMap((source) => {
-    const valves = handValves(building, source)
-    const warm = source.settings?.['supply-temperature']
-    const open = warm ? `${formatValue(warm.value, celsius)} coming in` : 'Valve open'
-    return valves.map((valve) => ({
-      ...valve,
-      id: `${source.id} ${valve.id}`,
-      name: valves.length > 1 ? `${source.name}, ${valve.name}` : source.name,
-      note: valve.isOn ? open : 'Valve shut',
-    }))
-  })
+  const heating = equipment
+    .filter((it) => isHeatSource(building, it))
+    .flatMap((source) => {
+      const valves = handValves(building, source)
+      const warm = source.settings?.['supply-temperature']
+      const open = warm ? `${formatValue(warm.value, celsius)} coming in` : 'Valve open'
+      return valves.map((valve) => ({
+        ...valve,
+        id: `${source.id} ${valve.id}`,
+        name: valves.length > 1 ? `${source.name}, ${valve.name}` : source.name,
+        note: valve.isOn ? open : 'Valve shut',
+      }))
+    })
   const units = equipment.flatMap(({ id, name }) => {
     const points = pointsOf(building, id)
     const flow = points.find((it) => it.name === 'air-flow')
@@ -252,9 +254,9 @@ const tenths = (value: number): number => Math.round(value * 10) / 10
 
 const celsius: Range = { unit: '°C', min: -50, max: 50 }
 
-const isHeatSource = ({ type }: Equipment): boolean =>
+const isHeatSource = ({ model }: Building, { id, type }: Equipment): boolean =>
   HEAT_SOURCES.includes(type) ||
-  (TYPES[type]?.body.some((part) => HEAT_SOURCES.includes(part.type)) ?? false)
+  (typeOf(model, id)?.body.some((part) => HEAT_SOURCES.includes(part.type)) ?? false)
 
 const hasRunning = (points: readonly Point[]) => points.some(({ name }) => name === 'running')
 
@@ -408,8 +410,7 @@ function sizeControls(building: Building, { id, sizes = {} }: Equipment): Slider
  * The power of an electric heater. It is what is written on it, so this is in kW and not in percent
  * of what it was.
  */
-function powerControls({ id, type: typeId, sizes = {} }: Equipment): Slider[] {
-  const type = TYPES[typeId]
+function powerControls({ id, sizes = {} }: Equipment, type: EquipmentType | undefined): Slider[] {
   const heaters = type?.body.filter((part) => part.type === 'electric-heater') ?? []
   return heaters.flatMap((part): Slider[] => {
     const size = part.sizes['power']?.size ?? ''
@@ -467,7 +468,9 @@ function handValves(building: Building, equipment: Equipment): Switch[] {
   const joined = (id: string) =>
     pipes.flatMap(({ from, to }) => (from.id === id ? to.id : to.id === id ? from.id : []))
   const feedsHeat = (valve: Equipment) =>
-    [valve, ...model.equipment.filter(({ id }) => joined(valve.id).includes(id))].some(isHeatSource)
+    [valve, ...model.equipment.filter(({ id }) => joined(valve.id).includes(id))].some((it) =>
+      isHeatSource(building, it),
+    )
   const neighbours = joined(equipment.id)
   return model.equipment
     .filter(({ id }) => id === equipment.id || neighbours.includes(id))

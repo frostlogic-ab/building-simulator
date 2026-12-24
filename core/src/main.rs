@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use bsim_core::api::{Key, Server};
 use bsim_core::clock::followers::Followers;
 use bsim_core::clock::{Clock, Mode, steps_in};
-use bsim_core::equipment::Library;
+use bsim_core::equipment::{Library, OwnEquipment};
 use bsim_core::link::{self, Allower, Found, Links, Permissions};
 use bsim_core::model::weather::RealWeather;
 use bsim_core::model::{Building, Id, Problem};
@@ -33,7 +33,8 @@ struct Cli {
     #[command(subcommand)]
     command: Command,
     /// A folder with a type of equipment of your own, which the building can then
-    /// use. It can be given more than once. If the type has a program, "run" and
+    /// use. It can be given more than once. Every type in the folder "equipment" of your
+    /// own folder is there without this: "new-equipment" says where that is. If the type has a program, "run" and
     /// "serve" start it when you have allowed that, or wait until you have started it
     #[arg(long, global = true, value_name = "FOLDER")]
     equipment: Vec<PathBuf>,
@@ -134,6 +135,19 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Make a folder for a new type of equipment of your own
+    ///
+    /// It has a small heater that works as it is. Change it into what you want. A
+    /// building that runs reads it again each time that you save it, and the app says what
+    /// is wrong with it. docs/new-equipment.md says more.
+    NewEquipment {
+        /// What it is called, for example "Smart heater"
+        name: String,
+        /// Where to make the folder. Without this, it is in your own folder, where every
+        /// building and the app find it
+        #[arg(long = "in", value_name = "FOLDER")]
+        parent: Option<PathBuf>,
+    },
 }
 
 /// What the app writes to the standard input of "serve" while the building runs.
@@ -152,7 +166,14 @@ enum Format {
 
 fn main() -> ExitCode {
     let Cli { command, equipment } = Cli::parse();
-    let library = match library_with(&equipment) {
+    if let Command::NewEquipment { name, parent } = &command {
+        return new_equipment(name, parent.clone());
+    }
+    let own = OwnEquipment {
+        types: equipment,
+        all: equipment::folder_of_user(),
+    };
+    let library = match library_with(&own) {
         Ok(library) => library,
         Err(problems) => {
             for problem in problems {
@@ -192,31 +213,58 @@ fn main() -> ExitCode {
             modbus_port,
             link_port,
         } => match load(&folder, &library) {
-            Some(building) => serve(building, followers, modbus_port, link_port),
+            Some(building) => serve(building, own, followers, modbus_port, link_port),
             None => ExitCode::FAILURE,
         },
         Command::Allow { folder, yes } => match load(&folder, &library) {
             Some(building) => allow(&building, yes),
             None => ExitCode::FAILURE,
         },
+        Command::NewEquipment { .. } => unreachable!("it needs no equipment, and is done"),
     }
 }
 
-/// The built-in equipment types, and those in `folders`.
-fn library_with(folders: &[PathBuf]) -> Result<Library, Vec<Problem>> {
-    let mut library = equipment::library();
-    for folder in folders {
-        let (id, equipment_type) = equipment::load(folder)?;
-        if library.contains_key(&id) {
-            return Err(vec![Problem {
-                file: folder.display().to_string(),
-                field: String::new(),
-                message: format!("there is already a type of equipment with the id \"{id}\""),
-            }]);
-        }
-        library.insert(id, equipment_type);
+/// The built-in equipment types, and your own. A mistake in a type that was named with
+/// `--equipment` is an error. One in your own folder is only told, because the building may
+/// not need that type.
+fn library_with(own: &OwnEquipment) -> Result<Library, Vec<Problem>> {
+    let named = OwnEquipment {
+        all: None,
+        ..own.clone()
+    };
+    let named = named.read();
+    if !named.problems.is_empty() {
+        return Err(named.problems);
     }
-    Ok(library)
+    let found = own.read();
+    for problem in &found.problems {
+        eprintln!("your own equipment has a mistake: {problem}");
+    }
+    Ok(found.with_built_in())
+}
+
+/// Makes a folder for a new type of equipment, and says how to go on.
+fn new_equipment(name: &str, parent: Option<PathBuf>) -> ExitCode {
+    let is_found = parent.is_none();
+    let Some(parent) = parent.or_else(equipment::folder_of_user) else {
+        eprintln!("you have no folder of your own. Use --in to say where to make it");
+        return ExitCode::FAILURE;
+    };
+    let folder = match equipment::create(&parent, name) {
+        Ok(folder) => folder,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("{}", folder.display());
+    println!("Change equipment.json there. docs/new-equipment.md says how.");
+    if is_found {
+        println!("It is in the app now, under \"Add equipment\".");
+    } else {
+        println!("Use --equipment with this folder to give it to a building.");
+    }
+    ExitCode::SUCCESS
 }
 
 fn id(text: &str) -> Result<Id, String> {
@@ -421,7 +469,13 @@ fn write_address_files(lists: &[AddressList], folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) -> ExitCode {
+fn serve(
+    building: Building,
+    own: OwnEquipment,
+    followers: bool,
+    modbus_port: u16,
+    link_port: u16,
+) -> ExitCode {
     let (key, followers_key) = match read_keys(followers) {
         Ok(keys) => keys,
         Err(error) => {
@@ -463,6 +517,10 @@ fn serve(building: Building, followers: bool, modbus_port: u16, link_port: u16) 
             return ExitCode::FAILURE;
         }
     };
+    if let Err(error) = own.follow(control.clone()) {
+        eprintln!("cannot follow your own equipment: {error}");
+        return ExitCode::FAILURE;
+    }
     println!("{}", server.port());
     if let Some(followers) = &followers {
         println!("{}", followers.port());

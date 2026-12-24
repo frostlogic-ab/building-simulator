@@ -1,4 +1,4 @@
-import { TYPES } from '../../equipment/type'
+import { typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { html } from '../dom'
 import type { Placement } from '../placement'
@@ -35,8 +35,7 @@ export function createPlaceActions(
   return {
     elements: [note, place],
     update: ({ model }) => {
-      const type = model.equipment.find((it) => it.id === id)?.type
-      const { placeable = false, needs_room: needsRoom = false } = TYPES[type ?? ''] ?? {}
+      const { placeable = false, needs_room: needsRoom = false } = typeOf(model, id) ?? {}
       place.hidden = !placeable
       // Only the floors of rooms can be chosen, so nothing else can be moved yet.
       move.hidden = !needsRoom

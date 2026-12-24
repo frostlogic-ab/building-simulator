@@ -66,9 +66,34 @@ pub struct EquipmentType {
     /// Its 3D shape.
     #[garde(dive)]
     pub look: Look,
+    /// The text of its file, when it is a type of your own. Built-in equipment has none.
+    #[serde(skip)]
+    pub own_file: Option<String>,
 }
 
 impl EquipmentType {
+    /// Whether equipment of this type can go on as one of `other` without starting anew,
+    /// because only its name, its look and other things that do not run are different.
+    pub fn works_like(&self, other: &Self) -> bool {
+        let working = |it: &Self| Self {
+            name: String::new(),
+            description: None,
+            placeable: false,
+            defaults: Defaults::default(),
+            look: Look {
+                size: LookSize {
+                    width_m: 1.0,
+                    depth_m: 1.0,
+                    height_m: 1.0,
+                },
+                shapes: Vec::new(),
+            },
+            own_file: None,
+            ..it.clone()
+        };
+        working(self) == working(other)
+    }
+
     /// Your own program, if one is its controller.
     pub fn program(&self) -> Option<&Program> {
         self.controller.as_ref()?.program.as_ref()
@@ -512,13 +537,36 @@ pub struct LookSize {
     pub height_m: f64,
 }
 
+/// The 3D parts that the app has. They are in `app/src/renderer/equipment/parts/`.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ShapeName {
+    /// A box with doors around an air handling unit.
+    Casing,
+    Damper,
+    Filter,
+    Wheel,
+    Fan,
+    Coil,
+    Valve,
+    Gauge,
+    Pump,
+    ControllerBox,
+    /// A round tank that stands.
+    Tank,
+    /// The app cannot draw this one yet, nor those below. It leaves them out.
+    Frame,
+    PlateHeatExchanger,
+    ExpansionVessel,
+    HeatMeter,
+}
+
 /// One 3D shape.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
 #[garde(allow_unvalidated)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
-    /// The name of a shape in the app, for example `fan`.
-    pub shape: Id,
+    pub shape: ShapeName,
     /// The part of the body that it shows. The shape moves as this part does.
     pub part: Option<Id>,
     /// Its middle, counted from the middle of the underside of the equipment.

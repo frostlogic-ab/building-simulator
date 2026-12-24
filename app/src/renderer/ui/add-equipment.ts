@@ -1,4 +1,5 @@
-import { LIBRARY } from '../equipment/library'
+import { LIBRARY, type LibraryItem, ownLibrary } from '../equipment/library'
+import type { Store } from '../state/store'
 import { html, icon, svg } from './dom'
 import type { View } from './view'
 import './add-equipment.css'
@@ -18,6 +19,7 @@ const BOX = 'M5 7h22v18H5zM5 12h22'
  * what does that on the page.
  */
 export function createAddEquipment(
+  store: Store,
   view: View,
   button: HTMLButtonElement,
 ): { element: HTMLElement; toggle: () => void } {
@@ -26,7 +28,7 @@ export function createAddEquipment(
     { type: 'button', class: 'close', 'aria-label': 'Close' },
     icon(CLOSE),
   )
-  const items = LIBRARY.map(({ id, name, summary, obstacle }) => {
+  const itemFor = ({ id, name, summary, obstacle }: LibraryItem): HTMLButtonElement => {
     const item = html(
       'button',
       { type: 'button' },
@@ -43,7 +45,23 @@ export function createAddEquipment(
       view.placing = { type: id }
     })
     return item
-  })
+  }
+  const items = LIBRARY.map(itemFor)
+  const own = html('div', { class: 'items', role: 'group', 'aria-labelledby': 'add-own' })
+  const ownTitle = html('h3', { id: 'add-own' }, 'Your own')
+  let shown: Partial<Record<string, string>> | undefined
+  const showOwn = () => {
+    const model = store.building?.model
+    const types = model?.own_equipment_types
+    // The core sends another one only after a change.
+    if (types === shown && own.hidden === !own.hasChildNodes()) return
+    shown = types
+    const made = model ? ownLibrary(model).map(itemFor) : []
+    own.replaceChildren(...made)
+    own.hidden = ownTitle.hidden = made.length === 0
+  }
+  showOwn()
+  store.subscribe(showOwn)
   const element = html(
     'section',
     { id: 'add', 'aria-label': 'Add equipment' },
@@ -59,6 +77,8 @@ export function createAddEquipment(
       close,
     ),
     html('div', { class: 'items' }, ...items),
+    ownTitle,
+    own,
   )
 
   function show(isOpen: boolean): void {

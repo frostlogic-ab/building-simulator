@@ -9,12 +9,15 @@ use chrono::NaiveDate;
 use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
-use crate::equipment::{Controllers, Plant, Program, RoomState, people_in};
+use crate::equipment::{
+    Change as TypeChange, Controllers, CustomPartNow, Decision, OwnTypes, Plant, Program,
+    RoomState, changes, file_in, people_in,
+};
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
 use crate::model::values::{Value, ValueSpec};
 use crate::model::weather::RealWeather;
-use crate::model::{Building, Id, OUTDOOR};
+use crate::model::{Building, Id, OUTDOOR, Problem};
 use crate::outdoors::{OUTDOOR_TEMPERATURE, Outdoors};
 use crate::physics::balance::{Balanced, HeatReport};
 use crate::physics::network::{BranchId, Passing};
@@ -38,6 +41,8 @@ pub struct Simulation {
     controllers: Controllers,
     /// How to take back each change that you made, the oldest first.
     undo: Vec<Undo>,
+    /// What is wrong with your own types of equipment.
+    equipment_problems: Vec<Problem>,
     /// Wakes those who follow the building when it is another one.
     replaced: watch::Sender<()>,
 }
@@ -117,13 +122,12 @@ pub enum Request {
     /// Shows the simulation as it is. It can change nothing, so a run is the
     /// same however many look at it.
     Look(Look),
-    /// What the program of this equipment asks of its actuators from the next step
-    /// on. It takes the place of a built-in controller, so it is no change from
+    /// Your own types of equipment as they are now. The building goes on with them. Only
+    /// [`OwnEquipment`](crate::equipment::OwnEquipment) sends this.
+    UseEquipment(OwnTypes),
+    /// What the program of this equipment asks for from the next step on. It takes the place of a built-in controller, so it is no change from
     /// outside. Only the [equipment link](crate::link) sends this.
-    Decide {
-        equipment: Id,
-        commands: Vec<(Id, Value)>,
-    },
+    Decide { equipment: Id, decision: Decision },
     /// How it goes with the program of this equipment, and where it takes orders.
     /// Without a program that works, the equipment has a dead controller. Only the
     /// equipment link sends this.
@@ -180,6 +184,7 @@ impl Simulation {
             plant,
             controllers,
             undo: Vec::new(),
+            equipment_problems: Vec::new(),
             replaced: watch::Sender::new(()),
         };
         Clock::new(simulation, start, seed)
@@ -232,6 +237,18 @@ impl Simulation {
     /// The programs of your own that are the controllers of equipment, by its id.
     pub(crate) fn programs(&self) -> &BTreeMap<Id, Program> {
         self.controllers.programs()
+    }
+
+    /// What reaches each part of `equipment` whose physics its program calculates.
+    pub(crate) fn custom_parts(&self, equipment: &Id) -> impl Iterator<Item = CustomPartNow<'_>> {
+        let plant = self.plant.iter();
+        plant.flat_map(move |it| it.custom_parts(equipment))
+    }
+
+    /// What is wrong with your own types of equipment now. The building goes on with the
+    /// last version that worked.
+    pub fn equipment_problems(&self) -> &[Problem] {
+        &self.equipment_problems
     }
 
     /// Whether nothing on the network can reach this device now, because the program
@@ -500,7 +517,20 @@ impl Simulation {
     }
 
     fn take_back(&mut self, now: Moment) -> Result<(), Refused> {
-        let undo = self.undo.pop().ok_or(Refused::NothingToUndo)?;
+        let mut undo = self.undo.pop().ok_or(Refused::NothingToUndo)?;
+        // Your own equipment may be of another version than before the change.
+        if let Undo::Building { building, .. } = &mut undo
+            && building.types() != self.building.types()
+        {
+            match building.with_types(self.building.types().clone()) {
+                Ok(it) => *building = Arc::new(it),
+                Err(problem) => {
+                    // It can be taken back when the files are as they were.
+                    self.undo.push(undo);
+                    return Err(Refused::BadBuilding(problem));
+                }
+            }
+        }
         let listed = self.points.activity().len();
         match undo {
             Undo::Points(commands) => {
@@ -522,7 +552,8 @@ impl Simulation {
                     self.points.restore_orders(orders);
                 }
                 for (point, value) in points {
-                    self.points.follow_building(&point, value)?;
+                    // It is gone if your own type of equipment has lost it since.
+                    let _ = self.points.follow_building(&point, value);
                 }
                 for change in changes.into_iter().rev() {
                     self.points.list(now, change.reversed());
@@ -531,6 +562,47 @@ impl Simulation {
         }
         self.points.mark_as_undo(listed);
         Ok(())
+    }
+
+    /// Goes on with your own types of equipment as they are now. Whatever is wrong with
+    /// one of them, the building keeps the version that it had.
+    fn use_equipment(&mut self, own: OwnTypes) {
+        let mut building = Arc::clone(&self.building);
+        let mut problems = Vec::new();
+        for change in changes(building.types(), &own) {
+            let mut types = building.types().clone();
+            let (id, is_gone) = match change {
+                TypeChange::Put(id, it) => {
+                    types.insert(id.clone(), it);
+                    (id, false)
+                }
+                TypeChange::Remove(id) => {
+                    types.remove(&id);
+                    (id, true)
+                }
+            };
+            match building.with_types(types) {
+                Ok(it) => building = Arc::new(it),
+                Err(reason) => {
+                    let message = if is_gone {
+                        "the folder is gone, but equipment in the building is of this type. Put \
+                         the folder back, or remove that equipment. Until then, it goes on as it was"
+                            .to_owned()
+                    } else {
+                        format!(
+                            "equipment in the building cannot be like this: {reason}. Until this is \
+                             corrected, it goes on as it was"
+                        )
+                    };
+                    problems.push(Problem::new(&file_in(id.as_str()), "", message));
+                }
+            }
+        }
+        if !Arc::ptr_eq(&building, &self.building) {
+            self.put_in(building);
+        }
+        self.equipment_problems = own.problems;
+        self.equipment_problems.extend(problems);
     }
 
     /// Replaces the building. Everything that is in both keeps its state, which is
@@ -589,12 +661,13 @@ impl Simulated for Simulation {
             Request::Change(command, answer) => answer(self.change(now, command)),
             Request::Look(look) => look(now, self),
             // The equipment may be gone by now.
+            Request::UseEquipment(own) => self.use_equipment(own),
             Request::Decide {
                 equipment,
-                commands,
+                decision,
             } => {
                 if let Some(program) = self.controllers.program_mut(&equipment) {
-                    program.decide(commands);
+                    program.decide(decision);
                 }
             }
             Request::Report {
@@ -630,6 +703,8 @@ impl Simulated for Simulation {
             self.show_outdoors();
         }
         if let Some(plant) = &mut self.plant {
+            let controllers = &self.controllers;
+            plant.ask_custom_parts(|equipment, part| controllers.asked_of(equipment, part));
             plant.step(now.date_time(), self.outdoors.now(), &mut self.points);
         }
         self.points.measure(random);
