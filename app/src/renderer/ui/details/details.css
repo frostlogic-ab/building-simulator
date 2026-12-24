@@ -409,8 +409,8 @@
   font-weight: 400;
 }
 
-#right .priorities tbody .in-force :is(th, td) {
-  color: inherit;
+#right .priorities tbody tr.in-force:not(.point) :is(th, td) {
+  color: var(--text);
   font-weight: 600;
 }
 

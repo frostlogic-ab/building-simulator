@@ -36,7 +36,11 @@ export async function bacnetClient(port: number): Promise<BacnetClient> {
       ])
       const length = message.length + 4
       const answered = once(socket, 'message', { signal: AbortSignal.timeout(10_000) })
-      socket.send(Buffer.from([0x81, 0x0a, length >> 8, length & 0xff, ...message]), port, '127.0.0.1')
+      socket.send(
+        Buffer.from([0x81, 0x0a, length >> 8, length & 0xff, ...message]),
+        port,
+        '127.0.0.1',
+      )
       const [answer] = (await answered) as [Buffer]
       const end = answer.subarray(-3).toString('hex')
       const done = Buffer.from([0x20, request, 0x0f]).toString('hex')

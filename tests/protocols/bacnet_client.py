@@ -10,17 +10,15 @@ as JSON, and judges nothing.
 """
 
 import asyncio
-import datetime
 import json
 import socket
 import sys
 
 from bacpypes3.apdu import ErrorRejectAbortNack
-from bacpypes3.basetypes import DateTime
 from bacpypes3.ipv4.app import ForeignApplication
 from bacpypes3.local.device import DeviceObject
 from bacpypes3.pdu import IPv4Address
-from bacpypes3.primitivedata import Date, Null, ObjectIdentifier, Real, Time
+from bacpypes3.primitivedata import Null, ObjectIdentifier, Real
 
 PROPERTIES = ["object-name", "present-value", "status-flags"]
 # Only objects with numbers have these.
@@ -50,14 +48,52 @@ async def read_points(app, address, device):
     return points
 
 
-async def write(app, address, one, value):
-    """What the device said about it, and what it has after that."""
+async def read_log(app, address, log):
+    """Five records of a log from the first hour of the building, found by their time."""
+    after = ("t", None, "2026-01-12", "00:19:30", 5)
+    records = await app.read_range(address, log, "log-buffer", None, after)
+    if isinstance(records, ErrorRejectAbortNack):
+        raise records
+    read = []
+    for record in records:
+        (year, month, day, _), time = record.timestamp.date, record.timestamp.time
+        at = f"{year + 1900}-{month:02}-{day:02}T{time[0]:02}:{time[1]:02}:{time[2]:02}"
+        read.append([at, plain(record.logDatum.realValue)])
+    return {"name": str(await app.read_property(address, log, "object-name")), "records": read}
+
+
+async def write(app, address, one, value, priority=None):
+    """What the device said about it, and what it has after that. None releases the priority."""
+    asked = Null(()) if value is None else Real(value)
     try:
-        refused = await app.write_property(address, one, "present-value", Real(value))
+        refused = await app.write_property(
+            address, one, "present-value", asked, priority=priority
+        )
     except ErrorRejectAbortNack as error:
         refused = error
     after = await app.read_property(address, one, "present-value")
     return {"refused": refused and str(refused), "after": plain(after)}
+
+
+async def notices(app, address, one):
+    """The values that the device tells of by itself: the first, and one for each large change."""
+    told = []
+    await app.write_property(address, one, "cov-increment", Real(1.0))
+    async with app.change_of_value(address, one, lifetime=60) as subscription:
+
+        async def listen():
+            while True:
+                name, value = await subscription.get_value()
+                if str(name) == "present-value":
+                    told.append(plain(value))
+
+        listening = asyncio.create_task(listen())
+        for value in (20.0, 20.5, 22.0):
+            await asyncio.sleep(0.5)
+            await app.write_property(address, one, "present-value", Real(value))
+        await asyncio.sleep(0.5)
+        listening.cancel()
+    return told
 
 
 async def main():
@@ -81,12 +117,17 @@ async def main():
             "name": str(await app.read_property(address, device, "object-name")),
             "description": str(await app.read_property(address, device, "description")),
             "points": await read_points(app, address, device),
+            "log": await read_log(app, address, ObjectIdentifier("trend-log,1")),
             "writes": writes,
         }
         setpoint = ObjectIdentifier("analog-value,1")
         writes["inside"] = await write(app, address, setpoint, 22.3)
         writes["outside"] = await write(app, address, setpoint, 99.0)
         writes["to a sensor"] = await write(app, address, ObjectIdentifier("analog-input,1"), 20.0)
+        writes["stronger"] = await write(app, address, setpoint, 18.0, 8)
+        writes["weaker"] = await write(app, address, setpoint, 25.0, 16)
+        writes["released"] = await write(app, address, setpoint, None, 8)
+        found["notices"] = await notices(app, address, setpoint)
         devices[str(device)] = found
     app.close()
     print(json.dumps(devices, ensure_ascii=True))

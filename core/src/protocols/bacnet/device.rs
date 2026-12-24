@@ -16,7 +16,6 @@ use bacnet_server::server::{BACnetServer, ServerConfig};
 use bacnet_types::enums::ObjectType;
 use bacnet_types::error::Error;
 use bacnet_types::primitives::ObjectIdentifier;
-use chrono::NaiveDateTime;
 use tokio::task::JoinHandle;
 use tokio::time;
 
@@ -196,7 +195,7 @@ type Objects = Arc<tokio::sync::RwLock<ObjectDatabase>>;
 #[derive(Default)]
 struct LastLook {
     /// The simulated date and time. `None` until the first look.
-    at: Option<NaiveDateTime>,
+    clock: Option<ClockFrame>,
     points: Vec<Option<Shown>>,
 }
 
@@ -231,18 +230,23 @@ impl Door {
         let mut last = self.looking.lock().await;
         let (points, seen) = (self.points.clone(), last.clone());
         let device = self.device.clone();
-        let read = self
-            .network
-            .read_with_logs(device, move |now, readings, logs| {
-                let shown = points.iter().map(|it| Shown::of(&readings.get(it)?));
-                let look = LastLook {
-                    at: Some(now.date_time()),
-                    points: shown.collect(),
-                };
-                let news = points.iter().zip(seen);
-                let news = news.map(|(point, seen)| Some(News::of(logs.get(point)?, seen)));
-                (look, news.collect::<Vec<_>>())
-            });
+        let read = self.network.look(device, move |now| {
+            let shown = points.iter().map(|it| Shown::of(&now.readings.get(it)?));
+            let (local_date, local_time) = date_and_time(now.at.date_time());
+            let look = LastLook {
+                clock: Some(ClockFrame {
+                    local_date,
+                    local_time,
+                    // BACnet counts the minutes to the west.
+                    utc_offset: (now.utc_offset_h * -60.0) as i16,
+                    daylight_savings_status: false,
+                }),
+                points: shown.collect(),
+            };
+            let news = points.iter().zip(seen);
+            let news = news.map(|(point, seen)| Some(News::of(now.logs.get(point)?, seen)));
+            (look, news.collect::<Vec<_>>())
+        });
         let read = read.await;
         self.is_silent.store(read.is_err(), Ordering::Relaxed);
         let Ok((shown, news)) = read else {
@@ -300,13 +304,6 @@ impl Door {
 impl ClockReader for Door {
     fn read_clock(&self) -> Option<ClockFrame> {
         let shown = self.shown.read().unwrap_or_else(PoisonError::into_inner);
-        let (local_date, local_time) = date_and_time(shown.at?);
-        Some(ClockFrame {
-            local_date,
-            local_time,
-            // The building does not say in which time zone it is.
-            utc_offset: 0,
-            daylight_savings_status: false,
-        })
+        shown.clock
     }
 }

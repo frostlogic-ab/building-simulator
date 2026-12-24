@@ -128,6 +128,15 @@ impl Device {
     }
 }
 
+/// What a device can know between two steps.
+struct Known<'a> {
+    at: Moment,
+    /// How far its clock is ahead of UTC.
+    utc_offset_h: f64,
+    readings: Readings<'a>,
+    logs: &'a TrendLogs,
+}
+
 /// All that a protocol server can reach of the simulation.
 #[derive(Clone)]
 pub struct Network {
@@ -169,15 +178,14 @@ impl Network {
         device: Id,
         read: impl FnOnce(Readings<'_>) -> T + Send + 'static,
     ) -> Result<T, NoAnswer> {
-        self.read_with_logs(device, |_, readings, _| read(readings))
-            .await
+        self.look(device, |now| read(now.readings)).await
     }
 
-    /// The same, with the simulated time and what the devices remember.
-    async fn read_with_logs<T: Send + 'static>(
+    /// The same for all that a device can know.
+    async fn look<T: Send + 'static>(
         &self,
         device: Id,
-        read: impl FnOnce(Moment, Readings<'_>, &TrendLogs) -> T + Send + 'static,
+        read: impl FnOnce(Known<'_>) -> T + Send + 'static,
     ) -> Result<T, NoAnswer> {
         let (show, shown) = oneshot::channel();
         let look = move |now, simulation: &Simulation| {
@@ -188,8 +196,13 @@ impl Network {
             let is_there =
                 equipment.any(|it| it.id == device && building.type_of(it).network.own().is_none());
             let is_silent = !is_there || simulation.is_silent(&device);
-            let readings = simulation.points().readings();
-            let read = (!is_silent).then(|| read(now, readings, simulation.trend_logs()));
+            let known = || Known {
+                at: now,
+                utc_offset_h: building.location().map_or(0.0, |it| it.utc_offset_h),
+                readings: simulation.points().readings(),
+                logs: simulation.trend_logs(),
+            };
+            let read = (!is_silent).then(|| read(known()));
             // The client may have left in the meantime.
             drop(show.send(read.ok_or(NoAnswer::Silent)));
         };

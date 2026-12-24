@@ -118,3 +118,76 @@ impl TrendLog {
         self.records.range(known..)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::{Clock, Mode, Simulated};
+    use crate::model::values::ValueSpec;
+    use crate::points::{Kind, PointSpec, Points};
+    use crate::random::Random;
+
+    /// Nothing but the logs. The device is silent during the second minute.
+    struct Logged {
+        points: Points,
+        logs: TrendLogs,
+    }
+
+    impl Simulated for Logged {
+        type Command = Points;
+
+        fn apply(&mut self, _: Moment, _: u64, points: Points) {
+            self.points = points;
+        }
+
+        fn step(&mut self, now: Moment, _: &mut Random) {
+            let is_silent = (60.0..120.0).contains(&now.seconds());
+            self.logs.take(now, self.points.readings(), |_| is_silent);
+        }
+    }
+
+    fn unit_with(mode: ValueSpec, first: Value) -> Points {
+        let mut points = Points::default();
+        let unit = Id::try_from("unit-1".to_owned()).expect("an id");
+        points.add(unit, PointSpec::new(mode, Kind::Setpoint), first);
+        points
+    }
+
+    fn minutes_and_values(log: &TrendLog, seen: u64) -> Vec<(f64, Value)> {
+        let start = NaiveDateTime::default();
+        let records = log.since(seen);
+        let read = records.map(|it| ((it.at - start).as_seconds_f64() / 60.0, it.value));
+        read.collect()
+    }
+
+    #[test]
+    fn a_log_has_a_gap_and_starts_over_when_the_point_is_another_one() {
+        let point: PointId = "unit-1/mode".parse().expect("a point");
+        let on = Value::Switch(true);
+        let logged = Logged {
+            points: unit_with(ValueSpec::switch("mode"), on),
+            logs: TrendLogs::default(),
+        };
+        let mut clock = Clock::new(logged, NaiveDateTime::default(), 1);
+        clock.control().set_mode(Mode::Batch);
+        let minutes = |count: u32| steps_in(count * LOG_INTERVAL);
+        clock.run_until(minutes(4));
+        let log = clock.simulated().logs.get(&point).expect("a log");
+        assert_eq!(
+            minutes_and_values(log, 0),
+            [(0.0, on), (2.0, on), (3.0, on)]
+        );
+        assert_eq!(minutes_and_values(log, 2), [(3.0, on)]);
+        assert_eq!(minutes_and_values(log, 3), []);
+
+        let number = ValueSpec::number("mode", "%", 0.0, 100.0);
+        clock.control().send(unit_with(number, Value::Number(5.0)));
+        clock.run_until(minutes(5));
+        let log = clock.simulated().logs.get(&point).expect("a log");
+        // The numbers of the records go on, for whoever has read the others.
+        assert_eq!(
+            (minutes_and_values(log, 0), log.total()),
+            (vec![(4.0, Value::Number(5.0))], 4)
+        );
+    }
+}

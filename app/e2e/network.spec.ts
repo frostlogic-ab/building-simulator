@@ -151,7 +151,7 @@ test('shows which priority is in force, and who wrote it', async () => {
   const row = (name: RegExp) => decides().getByRole('row', { name })
   // The BMS writes over Modbus.
   await openNetwork('Air handling unit')
-  await expect(row(/^16 BMS in force \d+\.\d °C$/)).toBeVisible({ timeout: 15_000 })
+  await expect(row(/^16 BMS in force (On|Off)$/)).toBeVisible({ timeout: 15_000 })
 
   // The example in Python has written over Modbus too.
   await openNetwork('Room unit')
@@ -161,7 +161,9 @@ test('shows which priority is in force, and who wrote it', async () => {
   const client = await bacnetClient(BACNET_PORT)
   try {
     await client.write(1002, 8, 19)
-    await expect(decides().getByRole('row', { name: `8 ${client.address} in force 19.0 °C` })).toBeVisible()
+    await expect(
+      decides().getByRole('row', { name: `8 ${client.address} in force 19.0 °C` }),
+    ).toBeVisible()
     await expect(row(/^16 127\.0\.0\.1:\d+ 22\.5 °C$/)).toBeVisible()
     await expect(register(/^40001 Setpoint write 19\.0 °C$/)).toBeVisible()
 
