@@ -36,6 +36,11 @@ pub enum Command {
         point: PointId,
         value: Value,
     },
+    /// The same for several points: all of them, or none when one is refused.
+    WriteAll {
+        who: Sender,
+        values: Vec<(PointId, Value)>,
+    },
     /// Puts an actuator in Hand.
     SetHand { point: PointId, value: Value },
     /// Puts an actuator back in Auto.
@@ -105,6 +110,7 @@ impl Simulation {
     fn change(&mut self, now: Moment, command: Command) -> Result<(), Refused> {
         match command {
             Command::Write { who, point, value } => self.points.write(now, who, &point, value),
+            Command::WriteAll { who, values } => self.points.write_all(now, who, &values),
             Command::SetHand { point, value } => self.points.set_hand(now, &point, value),
             Command::SetAuto { point } => self.points.set_auto(now, &point),
             Command::ChangePhysically { point, value } => {
