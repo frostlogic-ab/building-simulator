@@ -78,14 +78,23 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
   await page.evaluate(`(() => {
     const seen = document.querySelector('#equipment-in-3d')
     let clicked
+    let longest = 0
     window.took = []
-    addEventListener('click', () => { clicked = performance.now() }, { capture: true })
+    addEventListener('click', () => { [clicked, longest] = [performance.now(), 0] }, { capture: true })
+    let before = performance.now()
+    const picture = () => {
+      const now = performance.now()
+      longest = Math.max(longest, now - before)
+      before = now
+      requestAnimationFrame(picture)
+    }
+    requestAnimationFrame(picture)
     let last = seen.textContent.includes('Heating shut-off valve: valve open')
     new MutationObserver(() => {
       const [, how] = /Heating shut-off valve: valve (closed|open)/.exec(seen.textContent) ?? []
       if (!how || (how === 'open') === last) return
       last = how === 'open'
-      window.took.push(performance.now() - clicked)
+      window.took.push({ took: performance.now() - clicked, longest })
     }).observe(seen, { childList: true, characterData: true, subtree: true })
   })()`)
   for (let i = 0; i < CLICKS; i++) {
@@ -96,7 +105,10 @@ test('shows a shut valve in 3D within a second at 1x', async () => {
     // Not always at the same moment of a step.
     await page.waitForTimeout(170 * i)
   }
-  const took = (await page.evaluate<number[]>('window.took')).sort((a, b) => a - b)
+  const clicks = await page.evaluate<{ took: number; longest: number }[]>('window.took')
+  const each = clicks.map((it) => `${it.took.toFixed(0)} (${it.longest.toFixed(0)})`).join(', ')
+  console.log(`Each click, and the longest picture meanwhile, in ms: ${each}`)
+  const took = clicks.map((it) => it.took).sort((a, b) => a - b)
   expect(took).toHaveLength(CLICKS)
   const [fastest = NaN, slowest = NaN] = [took[0], took.at(-1)]
   expect(fastest).toBeGreaterThan(0)
