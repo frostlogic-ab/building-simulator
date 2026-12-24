@@ -7,8 +7,8 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, SystemTime};
 
-use bsim_bms::config::Project;
-use bsim_bms::modbus_client::Poller;
+use bsim_bms::config::{Project, Table};
+use bsim_bms::modbus_client::{self, Poller};
 use bsim_bms::points::{CannotDecide, Point, Quality, Value};
 use common::{Asked, Behaviour, INTERVAL, TRIES, TestDevice, number, project, switch};
 use serde_json::{Value as Json, json};
@@ -387,6 +387,82 @@ async fn a_write_without_an_answer_is_repeated_only_if_it_was_not_done() {
     assert_eq!(device.writes(), []);
     let difference = bms.point("unit", "setpoint").difference();
     assert_eq!(difference, Some(Value::Number(23.0)));
+}
+
+#[tokio::test]
+async fn what_a_person_asks_for_is_written_also_when_it_is_the_same() {
+    let (device, points) = with_setpoint();
+    let mut bms = Bms::new(&[("unit", device.address, points)]);
+    let value = Value::Number(22.0);
+    for _ in 0..2 {
+        let points = bms.poller.points_mut();
+        assert_eq!(points.order("unit", "setpoint", value), Ok(()));
+        bms.poll().await;
+        bms.poll().await;
+        assert_eq!(device.writes(), [(4, 220)]);
+        // Someone else changes it.
+        device.set(4, 235);
+        bms.poll().await;
+        assert_eq!(bms.point("unit", "setpoint").difference(), Some(value));
+    }
+}
+
+#[tokio::test]
+async fn a_switch_that_is_pressed_is_not_expected_to_stay_on() {
+    let device = TestDevice::start(&[], &[(3, 0), (4, 210)]);
+    let points = vec![
+        switch("acknowledge", "holding", 3),
+        number("setpoint", "holding", 4, 0.1, "°C"),
+    ];
+    let mut bms = Bms::impatient(&[("unit", device.address, points)]);
+    // The first time the request is lost, so it is sent again.
+    device.behave(Behaviour::LosesWrites);
+    let pressed = bms.poller.points_mut().press("unit", "acknowledge");
+    assert_eq!(pressed, Ok(()));
+    bms.poll().await;
+    device.behave(Behaviour::Answers);
+    bms.poll().await;
+    assert_eq!(device.writes(), [(3, 1), (3, 1)]);
+    device.set(3, 0);
+    bms.poll().await;
+    assert_eq!(device.writes(), []);
+    let point = bms.point("unit", "acknowledge");
+    assert_eq!((point.asked_for(), point.difference()), (None, None));
+
+    let points = bms.poller.points_mut();
+    for (point, expected) in [
+        ("setpoint", CannotDecide::WrongKind),
+        ("other", CannotDecide::NoSuchPoint),
+    ] {
+        assert_eq!(points.press("unit", point), Err(expected));
+    }
+}
+
+#[tokio::test]
+async fn the_last_requests_are_kept_with_their_answers() {
+    let (device, points) = with_setpoint();
+    let mut bms = Bms::impatient(&[("unit", device.address, points)]);
+    let read = modbus_client::Asked::Read {
+        table: Table::Holding,
+        first: 4,
+        count: 1,
+    };
+    bms.poll().await;
+    device.behave(Behaviour::Hangs);
+    bms.poll().await;
+    let said: Vec<_> = bms.poller.exchanges().cloned().collect();
+    assert_eq!(said[0].answer, Ok(vec![210]));
+    assert_eq!(said[1].answer, Err("no answer within 0.7 s".to_owned()));
+    let numbers: Vec<_> = said.iter().map(|it| (it.number, it.request)).collect();
+    assert_eq!(numbers, [(1, read), (2, read)]);
+    assert_eq!(said[1].at, bms.now);
+
+    device.behave(Behaviour::Answers);
+    for _ in 0..300 {
+        bms.poll().await;
+    }
+    let numbers: Vec<_> = bms.poller.exchanges().map(|it| it.number).collect();
+    assert_eq!(numbers, (103..=302).collect::<Vec<_>>());
 }
 
 #[tokio::test]

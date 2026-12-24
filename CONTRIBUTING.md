@@ -10,6 +10,7 @@ Folders that do not exist yet are added when they are first needed.
 |---|---|
 | `core/` | Engine, equipment, protocols, equipment link |
 | `bms/` | The BMS |
+| `local-api/` | What the local APIs of the core and the BMS share: who may connect, and the types for the app |
 | `app/` | Desktop app and 3D |
 | `templates/office/`, `templates/supermarket/` | The two templates. Your own buildings are saved outside the program |
 | `buildings/` | Small test buildings, and the JSON Schemas of the building files in `buildings/schema/` |
@@ -52,6 +53,8 @@ Run these from the root of the repository.
 | Print what the BMS reads from each device, while the building runs | `cargo run -p bsim-bms -- list buildings/one-room/bms` |
 | Run the BMS, while the building runs | `cargo run -p bsim-bms -- run buildings/one-room/bms` |
 | Run the BMS in step with the simulated time. `--help` of both programs says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --follow PORT` |
+| Run the BMS for an app that connects to it. `--help` says how | `cargo run -p bsim-bms -- run buildings/one-room/bms --api` |
+| Write the TypeScript types of the local API of the BMS again after a change to its messages | `cargo run -p bsim-bms --example write_bms_api_types` |
 | Test that the BMS holds the room at 21 °C, from Sunday evening to Tuesday evening at 600x and for ten minutes at 1x. Takes ten minutes | `cargo test --release -p bsim-bms --test with_core -- --include-ignored` |
 | Test for a whole simulated day at 600x that the BMS polls at exactly its interval | `cargo test -p bsim-core --test followers -- --ignored for_a_day` |
 | Measure the speed that one room reaches with the BMS | `cargo test --release -p bsim-core --test followers -- --ignored --nocapture speed` |
@@ -94,7 +97,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 
 The app reaches the core over a WebSocket on 127.0.0.1. `core/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/api.ts` is made from it.
 
-A client offers two subprotocols: `building-simulator` and the key that the core got on standard input. The core refuses every connection with an `Origin` header, because a browser adds one for each web page.
+A client offers two subprotocols: `building-simulator` and the key that the core got on standard input. The core refuses every connection with an `Origin` header, because a browser adds one for each web page. `local-api/` decides this for the core and the BMS alike.
 
 ### The network protocols
 
@@ -116,7 +119,7 @@ Equipment can have a program of your own as its controller. [docs/equipment-link
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
 
-A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule and how the supply air is adjusted. `bms/src/config.rs` has the details.
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule and how the supply air is adjusted. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
@@ -125,11 +128,19 @@ A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` say
 
 `bms/src/schedule.rs` starts and stops the unit, and `bms/src/control/supply_air.rs` adjusts its supply air setpoint once a minute from what the room unit measures. The room unit also holds the setpoint of the room.
 
-- **`control.json` can be changed while the BMS runs.** It counts from the next reading. With a mistake in it, the BMS prints the problem and goes on with the last settings. `project.json` and `devices/` are only read at the start.
+- **`control.json` can be changed while the BMS runs.** It counts from the next reading. With a mistake in it, the BMS prints the problem and goes on with the last settings. The other files are only read at the start.
 - **The unit starts early, and does not run through the night.** That is `unit_start` for each day. While it runs at −10 °C, the outdoor air costs about 1.1 kW even with 80% heat recovery, which is twice the 0.5 kW that is lost through the wall and windows. Nights also need no fans then.
 - **It starts at 04:00, and at 03:00 on Mondays.** In simulated runs the room was back at 20.5 °C within an hour, also after a night and a day and a half without heating at −13.3 °C. The rest is a margin, because the walls take longer than the air. A day after a longer closing, or a building that loses more, can need an earlier start.
 - **Schedules follow the clock on the wall.** `Clock::on_the_wall` gives it. The simulated time is like that already, and the clock of the computer is not.
 - **`bms/tests/with_core.rs` starts both programs.** It reads the true temperature from the local API of the core, never through the BMS.
+
+### Alarms, trends and the feed for the app
+
+- **Alarms** are in `bms/src/alarms.rs`. An alarm stays in the list until its cause is gone and a person has acknowledged it. If the device wants to know about that, name its switch as `acknowledge` in `alarms.json`. The list is not stored: a BMS that starts finds the alarms anew.
+- **Trends** are in `trends.sqlite` in the project folder, which Git ignores. Only values that were just read are stored, so a silent device leaves a gap.
+- **There is one line of time.** When the time goes back, as when a simulated building starts again from its beginning, the values after it are removed. Do not use one project both with `--follow` and with the clock of the computer, because values older than `keep_days` are removed too.
+- **The local API** is started with `--api`. `bms/src/api/protocol.rs` is the one definition of its messages, and `app/src/shared/bms-api.ts` is made from it. It works as that of the core does, with the subprotocol `building-simulator-bms` and a key of its own.
+- **It tells only what the BMS has read.** Never add anything that comes from the core another way.
 
 ### The clock waits for the BMS
 

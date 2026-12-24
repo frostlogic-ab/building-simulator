@@ -235,7 +235,7 @@ export type ServerMessage =
     type: 'accepted'
     id: number
   }
-  /** The command with this id was refused, and changed nothing. */
+  /** The command with this id was refused, and the BMS goes on as before. */
   | {
     type: 'refused'
     id: number

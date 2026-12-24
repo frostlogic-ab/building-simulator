@@ -157,7 +157,7 @@ impl Bms {
         }
     }
 
-    /// The error says why it was refused. Then nothing has changed.
+    /// The error says why it was refused. Then the BMS goes on as before.
     fn carry_out(&mut self, command: Command) -> Result<Answer, String> {
         match command {
             Command::SetSetpoint { point, value } => {
@@ -177,6 +177,13 @@ impl Bms {
                 let set = self.file.set_schedule(&schedule);
                 set.map_err(|why| format!("control.json: {why}"))?;
                 self.read_settings();
+                // Someone may have made a mistake in the rest of the file.
+                let counts = self.settings.as_ref();
+                if counts.is_none_or(|it| it.schedule != schedule) {
+                    return Err("control.json has a mistake in another place, \
+                                so the last settings still count"
+                        .to_owned());
+                }
             }
             Command::Acknowledge { alarm } => {
                 let points = self.poller.points_mut();

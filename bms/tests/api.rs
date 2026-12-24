@@ -453,6 +453,15 @@ fn a_new_schedule_counts_and_is_stored() {
     let command = json!({ "type": "set-schedule", "schedule": { "monday": day } });
     assert_refused(&mut client, &command, "end must be later than start");
     assert_eq!(it.control(), after);
+
+    // A person has made a mistake in the rest of the file.
+    let mut wrong = after;
+    wrong["supply_air"]["gain"] = json!(0);
+    write(it.folder.path(), "control.json", &wrong);
+    let command = json!({ "type": "set-schedule", "schedule": {} });
+    assert_refused(&mut client, &command, "a mistake in another place");
+    it.poll();
+    assert_eq!(client.state["control"]["schedule"], schedule);
 }
 
 #[test]

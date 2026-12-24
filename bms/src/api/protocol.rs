@@ -66,7 +66,7 @@ pub enum ServerMessage {
     State(Box<State>),
     /// The command with this id was accepted.
     Accepted { id: u32 },
-    /// The command with this id was refused, and changed nothing.
+    /// The command with this id was refused, and the BMS goes on as before.
     Refused { id: u32, reason: String },
     /// The stored values that the command with this id asked for, the oldest first.
     /// There are none for the time that a device was silent or the BMS was stopped.
