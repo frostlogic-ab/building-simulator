@@ -31,6 +31,14 @@ interface Moving {
   isChosen: boolean
 }
 
+/** A flow in words. A part has the medium at the end of its id, where there is only one. */
+const nameOf = (flow: string, medium: string): string =>
+  flow
+    .split('/')
+    .filter((it) => it !== medium)
+    .join(' ')
+    .replaceAll('-', ' ')
+
 /** Keeps the streams of air and water on the stage as the core has calculated them. */
 export class FlowsView {
   /** Says in words what the streams show, for those who cannot see them. */
@@ -144,16 +152,27 @@ export class FlowsView {
 
   /** With `isMoving` false, time stands still, and so does what flows. */
   private describe({ flows }: Building, isMoving: boolean): void {
-    const streams = this.moving
-      .filter(({ stream, isChosen }) => stream.isFull && isChosen)
+    // A flow can have many streams, as in a radiator. The first one starts where the flow does.
+    const told = new Set<string>()
+    const chosen = this.moving.filter(({ isChosen, stream: { flow, risesIn } }) => {
+      const key = risesIn === undefined ? flow : `${flow} air`
+      const isNew = isChosen && !told.has(key)
+      if (isNew) told.add(key)
+      return isNew
+    })
+    const streams = chosen
+      .filter(({ stream }) => stream.isFull)
       .map(({ stream: { flow, medium }, start, strength }) => {
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`
         const moves = isMoving && strength > 0.01 ? 'moving' : 'standing still'
-        // A part has the medium at the end of its name.
-        const name = flow.split('/').slice(0, 2).join(' ').replaceAll('-', ' ')
-        return `${name}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
+        return `${nameOf(flow, medium)}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
       })
+      .concat(
+        chosen
+          .filter(({ stream, strength }) => stream.risesIn !== undefined && strength > 0.01)
+          .map(({ stream: { flow } }) => `Warm air rises from ${nameOf(flow, 'water')}.`),
+      )
       .join(' ')
     const text = streams && !isMoving ? `Time stands still. ${streams}` : streams
     if (this.description.textContent !== text) this.description.textContent = text

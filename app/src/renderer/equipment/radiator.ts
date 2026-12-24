@@ -9,7 +9,7 @@ import { channelsOf, EDGE, WATER_IN_PANEL } from './parts/radiator'
 import { type EquipmentType, sizesOf } from './type'
 
 /** The pipes to and from it, and a channel in its panels, in metres. */
-const [PIPE, CHANNEL] = [0.0065, 0.008]
+const [PIPE, CHANNEL] = [0.0065, 0.006]
 /** From its side to the pipe that goes down there. */
 const BESIDE = 0.036
 

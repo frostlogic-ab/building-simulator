@@ -49,9 +49,9 @@ export function createPiped(
 
   const ports: Record<string, Port> = {}
   const branches = new Map<string, Branch[]>()
-  const lay = (way: string, route: readonly Point[], done: number, isHidden = false) => {
+  const lay = (way: string, route: readonly Point[], done: number) => {
     const line = tidyRoute(route)
-    if (!isHidden) addPipe(still, line, radius)
+    addPipe(still, line, radius)
     const all = branches.get(way) ?? []
     branches.set(way, [...all, { route: line, radius, done: [done, done], beside: 1 }])
   }
@@ -73,9 +73,8 @@ export function createPiped(
       at(ends.from, start ?? (only && { at: only, towards: [0, -1, 0] }), false)
       at(ends.to, end, true)
       if (!start || !end) continue
-      // Inside the part
-      const through = { route: [start.at, end.at], radius, done: [0, 1], beside: 1 } as const
-      branches.set(way, [through])
+      const through = throughPart(shown, start.at, end.at)
+      branches.set(way, [{ route: through, radius, done: [0, 1], beside: 1 }])
     }
   }
 
@@ -165,6 +164,15 @@ function jointOf({ joints }: JoinedPart, path: string, end: 'in' | 'out'): Port 
   return Math.abs(across) > 1e-3
     ? { at, towards: [Math.sign(across), 0, 0] }
     : { at, towards: [0, Math.sign(up), 0] }
+}
+
+/** The way through the middle of a part, where nobody sees it, and not past its outside. */
+function throughPart({ joints }: JoinedPart, from: Point, to: Point): Point[] {
+  const all = Object.values(joints).filter((it) => it !== undefined)
+  const middle = all.reduce((sum, [x]) => sum + x, 0) / all.length
+  // Two ways through the same part pass on both sides of its middle.
+  const x = middle + (from[0] - middle) * 0.3
+  return tidyRoute([from, [x, from[1], from[2]], [x, to[1], to[2]], to])
 }
 
 const isUpright = ({ towards }: Port) => Math.abs(towards[1]) > 0.5

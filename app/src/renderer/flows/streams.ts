@@ -172,7 +172,10 @@ export function streamsOf(
     way.opening ? [{ flow, radius: way.radius, opening: way.opening }] : [],
   )
   return [
-    ...[...connections, ...parts].flatMap(([flow, way]) => ofWay(flow, way)),
+    // Pipes that join the same port lie in each other there. The thickest one is seen.
+    ...[...connections, ...parts]
+      .flatMap(([flow, way]) => ofWay(flow, way))
+      .sort((a, b) => a.radius - b.radius),
     ...[...parts].flatMap(([flow, way]) => rising(flow, way, rooms)),
     ...rooms.flatMap((room) =>
       throughRoom(
