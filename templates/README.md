@@ -20,8 +20,10 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
 | **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment | `rooms.json`: `in_use` and `settings` |
 | **Weather** | The place, and the year of real weather | `building.json`: `location` and `weather` |
+| **Options** | What people choose for a copy, and which fields that changes. Also the name, version and picture of the template | `template.json`, `picture.jpg` |
+| **Starting point** | A saved moment for each season, so that a copy is at normal temperatures from the start | `moments/` |
 
-These parts are not there yet: cables, the options you choose at the start (`template.json`), a saved moment for each season, camera paths and tours.
+These parts are not there yet: cables, camera paths and tours.
 
 The setpoint of a room is in `bms/control.json`, and the BMS writes it to the room unit. The room unit starts with the one in `equipment.json`, so give both the same value.
 
@@ -51,7 +53,43 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 
 6. **Test it.** `core/tests/office.rs` and `bms/tests/office.rs` show what to test: every room reaches its setpoint on the coldest day, the heat adds up, each room gets its air, and the device list is right.
 
+7. **Describe the options** in `template.json`, make the saved moments, and add a picture. See below.
+
+## Options
+
+`template.json` lists the options in the order in which people are asked. `buildings/schema/template.schema.json` has all of its fields. There are five kinds:
+
+| Kind | What people choose | What its fields get |
+|---|---|---|
+| `text` | Any text, such as the name | The text |
+| `choice` | One of several, such as the season or the insulation | What the choice says for each field |
+| `hours` | From when to when | The start or the end |
+| `people` | How many people work there | The `area-per-person` of each room, so that all of them together have that many |
+| `weather` | A year in `assets/weather/` | The year, the day in it, or the place |
+
+- **Each change names a file and a field,** such as `rooms[open-office-2].in_use.*.start` in `rooms.json`. In brackets is an id, a number from 0, or a star for all. The file can also be one of the BMS, such as `bms/control.json`.
+- **The files have the defaults.** An option that is left at its default changes nothing, so change both together. The program refuses a template where they differ.
+- **`also` is for fields that would no longer be true,** such as the `source` of a number that was chosen.
+- **The program knows the kinds, and no option or template by name.** A test in `core/tests/template.rs` fails when the name of a template is in the code.
+
+A building that someone saves as a template asks only for its name. Other options can be added in its `template.json`, in the folder `templates` of the user's own folder.
+
+## Saved moments
+
+A copy starts from the moment that its season names. It is the building after a week, without a BMS. **Make the moments again after every change to the building or its equipment,** and when the format of saved moments changes:
+
+```
+cargo run --release -p bsim-core -- make-moments templates/NAME
+```
+
+It takes about a minute, and the first time also the build. `cargo test -p bsim-core --test template` fails when a moment does not fit its template any more. It cannot see that a size has changed, so do not wait for that.
+
+The picture is one of the 3D view, by day and without the panels, in 16:9.
+
 ## When you change one
+
+- **Raise `version` in `template.json`.** A copy remembers which version it came from, and is never changed by a newer one.
+- **Make the saved moments again.** See above.
 
 - **Add new equipment last** in `equipment.json`. The network ports follow the order there, so the others then keep theirs.
 - **Write the device list again** (step 4) after every change to the equipment. A test fails when it is out of date.
