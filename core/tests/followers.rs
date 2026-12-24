@@ -184,6 +184,35 @@ fn the_clock_runs_to_the_time_that_a_follower_asks_for_and_waits_there() {
 }
 
 #[test]
+fn it_is_known_whether_a_follower_has_come_and_has_left() {
+    let building = file::load(&one_room(), &library()).expect("one-room should be valid");
+    let mut clock = Simulation::start(building);
+    let control = clock.control();
+    let key = Key::new(KEY).expect("a good key");
+    let followers = Followers::start(control.clone(), key).expect("a port");
+    assert!(!followers.has_come() && !followers.has_lost_one());
+
+    let mut stranger = Follower::connect(followers.port());
+    stranger.say(&json!({ "type": "hello", "key": "x".repeat(40) }));
+    assert_eq!(stranger.hear(), None);
+    assert!(!followers.has_come() && !followers.has_lost_one());
+
+    let mut follower = Follower::connect(followers.port());
+    follower.say(&json!({ "type": "hello", "key": KEY }));
+    assert!(follower.hear().is_some());
+    assert!(followers.has_come() && !followers.has_lost_one());
+    control.set_mode(Mode::Batch);
+    // The clock goes on only after it is known that the follower has left.
+    thread::scope(|scope| {
+        scope.spawn(|| clock.run_until(10));
+        thread::sleep(Duration::from_millis(20));
+        assert!(!followers.has_lost_one());
+        drop(follower);
+    });
+    assert!(followers.has_lost_one());
+}
+
+#[test]
 fn a_follower_without_the_right_key_is_told_nothing_and_not_waited_for() {
     let core = Core::start(Mode::Batch);
     let hello = |key: &str| json!({ "type": "hello", "key": key }).to_string();

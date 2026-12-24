@@ -84,7 +84,6 @@ These parts of slice 2 have cards of their own:
 - The substation, the radiators and their pipes in the 3D view, and in the list under **Look at**.
 - The start page, where you choose a template and get a copy of your own.
 - Saving buildings and saved moments.
-- A test of every template over a week in winter and one in summer.
 
 ---
 
