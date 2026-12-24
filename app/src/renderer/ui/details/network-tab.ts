@@ -7,6 +7,7 @@ import { saveFile } from '../save-file'
 import { Asked } from './asked'
 import { protocolHint } from './hints'
 import { networkInWords, type PointRow, PROTOCOLS, type ProtocolRow } from './network'
+import { createPrioritiesTable } from './priorities-table'
 import { Rows, type Tab } from './rows'
 
 const FORMATS: readonly { format: FileFormat; type: 'text/csv' | 'application/json' }[] = [
@@ -64,6 +65,7 @@ export function createNetworkTab(
   )
   const rows = new Rows(lines, createRow)
   const note = html('p', { class: 'muted' })
+  const priorities = createPrioritiesTable(id)
 
   const buttons = [
     { whose: 'This device', device: id },
@@ -108,6 +110,7 @@ export function createNetworkTab(
 
   function update(building: Building): void {
     newest = building
+    priorities.update(building)
     const isRunning = store.status === 'running' || store.status === 'replay'
     const shown = networkInWords(building, id, isRunning, chosen)
     shownProtocol = shown?.shown
@@ -153,7 +156,18 @@ export function createNetworkTab(
   }
 
   return {
-    elements: [contact, spoken, answering, choice, table, note, ...access.elements, files, nothing],
+    elements: [
+      contact,
+      spoken,
+      answering,
+      choice,
+      table,
+      note,
+      priorities.element,
+      ...access.elements,
+      files,
+      nothing,
+    ],
     update,
   }
 }

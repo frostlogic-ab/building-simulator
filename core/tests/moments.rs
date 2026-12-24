@@ -362,6 +362,12 @@ fn a_run_goes_back_to_a_kept_moment_as_if_it_had_never_gone_on() {
         let (simulation, expected) = (run.clock.simulated(), whole.clock.simulated());
         assert_eq!(simulation.building(), expected.building());
         assert_eq!(simulation.points().activity(), expected.points().activity());
+        let logged = |it: &Simulation| {
+            let point = "room-unit-1/room-temperature".parse().expect("a point");
+            let log = it.trend_logs().get(&point).expect("a log");
+            log.since(0).copied().collect::<Vec<_>>()
+        };
+        assert_eq!(logged(simulation), logged(expected));
         assert!(simulation.can_undo());
         assert!(!simulation.has_unsaved_changes());
         assert_eq!(run.save(), whole.save());

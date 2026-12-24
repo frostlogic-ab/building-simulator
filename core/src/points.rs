@@ -10,7 +10,9 @@
 //! 1. A physical change. It sets the true value, whatever is commanded.
 //! 2. The equipment's own protection.
 //! 3. Hand mode, set in the app.
-//! 4. The last command in Auto, from the network, the app or the controller.
+//! 4. In Auto, the strongest of the 16 priorities that has been written, see [`Commands`]. The
+//!    app, programs that speak Modbus and the controller share the lowest one, where the last
+//!    one wins.
 //!
 //! In each step the controllers go first, with [`Points::device`]. The actuators
 //! then move, with [`Points::move_actuators`]. The
@@ -19,9 +21,11 @@
 
 mod activity;
 mod actuator;
+mod commands;
 mod point;
 mod sensor;
 mod spec;
+mod trend_log;
 mod view;
 
 use std::collections::BTreeMap;
@@ -30,8 +34,10 @@ use std::fmt;
 pub use activity::{Activity, Change, Sender, What};
 pub(crate) use actuator::Orders;
 pub use actuator::{Actuator, Decider, SafePosition};
+pub use commands::{Commands, Priority, Weakest, Written};
 pub use sensor::Sensor;
 pub use spec::{Access, Kind, PointId, PointSpec};
+pub use trend_log::{LOG_INTERVAL, LOG_LENGTH, Record, TrendLog, TrendLogs};
 pub use view::{DevicePoints, Reading, Readings};
 
 use crate::clock::Moment;
@@ -129,6 +135,21 @@ impl Points {
         self.point(id).ok().map(Point::values)
     }
 
+    /// What is asked of a point in Auto, by priority. `None` when the network may not write it.
+    pub fn commands(&self, id: &PointId) -> Option<&Commands> {
+        self.point(id).ok()?.commands()
+    }
+
+    /// The same for every point that the network may write, always in the same order.
+    pub fn commands_of_all(&self) -> impl Iterator<Item = (PointId, Commands)> {
+        self.devices.iter().flat_map(|(device, points)| {
+            points.iter().filter_map(|(point, it)| {
+                let id = PointId::new(device.clone(), point.clone());
+                Some((id, it.commands()?.clone()))
+            })
+        })
+    }
+
     /// Every point with the id of its device, always in the same order.
     pub fn iter(&self) -> impl Iterator<Item = (&Id, &PointSpec, Values)> {
         let points = self.devices.iter().flat_map(|(device, points)| {
@@ -168,7 +189,8 @@ impl Points {
 
     // Changes from outside. The clock applies them between two steps.
 
-    /// Writes to a point as anyone on the network can. The last write wins.
+    /// Writes to a point as anyone on the network can, with the lowest priority. The last such
+    /// write wins.
     ///
     /// An actuator in Hand or under protection remembers the value, and follows
     /// it when it is back in Auto.
@@ -179,7 +201,40 @@ impl Points {
         id: &PointId,
         value: Value,
     ) -> Result<(), Refused> {
-        self.change(now, who, id, |point| point.write(value))
+        self.write_at(now, who, id, Priority::LOWEST, value)
+    }
+
+    /// The same with a priority. It is in force when there is none with a stronger one, until
+    /// it is released.
+    pub fn write_at(
+        &mut self,
+        now: Moment,
+        who: Sender,
+        id: &PointId,
+        priority: Priority,
+        value: Value,
+    ) -> Result<(), Refused> {
+        self.change_at(now, who, id, priority, |it| it.write(who, priority, value))
+    }
+
+    /// Takes back what was written with this priority, by anyone. It is no mistake when
+    /// nothing was.
+    pub fn release(
+        &mut self,
+        now: Moment,
+        who: Sender,
+        id: &PointId,
+        priority: Priority,
+    ) -> Result<(), Refused> {
+        self.change_at(now, who, id, priority, |it| {
+            let mut changed = it.release(priority)?;
+            // The app has no way to release. It only takes back a write of yours, and to you
+            // that is the opposite write.
+            if let (Sender::You, Some(changed)) = (who, &mut changed) {
+                changed.change = Change::Write;
+            }
+            Ok(changed)
+        })
     }
 
     /// The same for several points: all of them, or none when one is refused.
@@ -256,9 +311,18 @@ impl Points {
     }
 
     /// Gives a setpoint or a physical part the value that the building has for it
-    /// now, and returns the one it had. It is listed as a change of the building.
-    pub(crate) fn follow_building(&mut self, id: &PointId, value: Value) -> Result<Value, Refused> {
+    /// now, and returns what it had. It is listed as a change of the building.
+    pub(crate) fn follow_building(
+        &mut self,
+        id: &PointId,
+        value: Value,
+    ) -> Result<Weakest, Refused> {
         self.point_mut(id)?.follow_building(value)
+    }
+
+    /// Gives a point back what [`Self::follow_building`] has returned.
+    pub(crate) fn put_back(&mut self, id: &PointId, had: Weakest) -> Result<(), Refused> {
+        self.point_mut(id)?.set_weakest(had).map(|_| ())
     }
 
     /// What is asked of each point of `device`: its setpoints, and its actuators in
@@ -293,6 +357,7 @@ impl Points {
             at,
             who: Sender::You,
             what: What::Building(change),
+            priority: None,
             is_undo: false,
         });
     }
@@ -381,8 +446,20 @@ impl Points {
         id: &PointId,
         change: impl FnOnce(&mut Point) -> Result<Option<Changed>, Refused>,
     ) -> Result<(), Refused> {
+        self.change_at(now, who, id, Priority::LOWEST, change)
+    }
+
+    fn change_at(
+        &mut self,
+        now: Moment,
+        who: Sender,
+        id: &PointId,
+        priority: Priority,
+        change: impl FnOnce(&mut Point) -> Result<Option<Changed>, Refused>,
+    ) -> Result<(), Refused> {
         if let Some(changed) = change(self.point_mut(id)?)? {
-            let activity = Activity::new(now, who, id.clone(), changed);
+            let mut activity = Activity::new(now, who, id.clone(), changed);
+            activity.priority = Some(priority).filter(|it| *it != Priority::LOWEST);
             self.activity.push(activity);
         }
         Ok(())

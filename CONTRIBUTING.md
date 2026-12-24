@@ -218,7 +218,7 @@ A building is saved by `core/src/model/file.rs`, and holds what someone has buil
 
 `keep-moment` and `return-to-moment` of the local API put a run back without starting another one. The film view does that before each shot, and when it closes.
 
-- **What is kept is a saved moment,** with what that leaves out: the building, the activity list, what can be undone, and what passed through the ducts and pipes. State that is missing from the moment is therefore wrong here too.
+- **What is kept is a saved moment,** with what that leaves out: the building, the activity list, the trend logs, what can be undone, and what passed through the ducts and pipes. State that is missing from the moment is therefore wrong here too.
 - **Whoever holds the clock hears the time anew.** `Hold::run_until` does nothing when the clock has gone back since the holder last waited. The BMS forgets the alarms and decisions of the time that does not count any more, and a program of your own gets a `reset`.
 - **Whoever remembers something of the run must begin anew** when `Simulation::returns` is another number. The next state in the local API has everything, and says `went_back`.
 - **Until the run goes back, saving saves the kept moment and its building,** so nothing that a shot does gets into the files. Only the shots themselves do.
@@ -260,6 +260,9 @@ A recording is one `.bsimrun` file with a run of the building. `core/src/recorde
 - **The servers follow the building.** A device that is added gets the next free port, and keeps it for the rest of the run. One that is removed stays silent there, because a closed port would slow down the BMS, and so the building. `AddressBook` in `core/src/protocols.rs` says where each device is now.
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **Every device has a BACnet number,** from 1001 up, also when it does not speak BACnet. No other number then changes when it begins to.
+- **Priorities belong to the points,** in `core/src/points/commands.rs`, so that every protocol and the app see the same. Whoever cannot choose one has the lowest, `Priority::LOWEST`.
+- **The trend logs are taken in the step,** in `core/src/points/trend_log.rs`. The BACnet server only shows them. The library has a log of its own, which would follow the clock of the computer.
+- **The library sends the notices of changes.** The device only tells it when a point shows something else, in `core/src/protocols/bacnet/device.rs`.
 - **`rusty-bacnet` is pinned to one version.** Run [its trial](docs/trials/bacnet-trial.md) again before you take another one.
 - **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` runs one against `templates/office`.
 - **To add a protocol,** add it to `ProtocolName` in `core/src/equipment/description.rs`, and implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value. Give it to `Servers::start` in `core/src/main.rs`. In the app, the type check then says what is missing in `src/renderer/ui/details/network.ts`, and the switches need nothing more.

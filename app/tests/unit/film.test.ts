@@ -391,6 +391,7 @@ describe('a building that runs', () => {
     const back = buildingOf(store)
     expect(back.time).toBe(first.time)
     expect(back.points).toEqual(first.points)
+    expect(back.priorities).toEqual(first.priorities)
     expect(back.activity).toEqual(first.activity)
     // The 3D view does not have to be built again.
     expect(back.model.rooms).toBe(first.model.rooms)

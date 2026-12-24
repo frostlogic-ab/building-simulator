@@ -459,6 +459,7 @@ fn a_client_goes_back_to_a_kept_moment_and_is_told_everything_anew() {
     let state = client.state_where(|it| it["went_back"] == true);
     assert_eq!(state["seconds"], first["seconds"]);
     assert_eq!(state["points"], first["points"]);
+    assert_eq!(state["priorities"], first["priorities"]);
     assert_eq!(state["flows"], first["flows"]);
     assert_eq!(state["room_temperatures"], first["room_temperatures"]);
     assert_eq!(state["activity"], json!([]));
