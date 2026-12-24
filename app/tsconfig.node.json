@@ -12,6 +12,7 @@
     "src/shared",
     "tests",
     "e2e",
+    "../tests/slice-1",
     "trial/*.ts",
     "parts-page/*.ts"
   ],

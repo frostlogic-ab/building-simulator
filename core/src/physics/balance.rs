@@ -226,6 +226,11 @@ impl Imbalance {
         self.heat_in - self.heat_out - self.stored
     }
 
+    /// The missing heat, as a share of the heat that passed.
+    pub fn share(&self) -> f64 {
+        self.missing().abs() / self.passed()
+    }
+
     /// The heat that passed, which the missing heat is compared with.
     pub fn passed(&self) -> f64 {
         self.heat_in.max(self.heat_out).max(self.stored.abs())
@@ -248,7 +253,7 @@ impl fmt::Display for Imbalance {
             self.heat_out / 1000.0,
             self.stored / 1000.0,
             missing.abs() / 1000.0,
-            missing.abs() / self.passed() * 100.0,
+            self.share() * 100.0,
         )
     }
 }

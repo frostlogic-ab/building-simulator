@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, Simulated, steps_in};
-use bsim_core::physics::balance::{Balance, Balanced, TOLERANCE};
+use bsim_core::physics::balance::{Balance, Balanced, Imbalance, TOLERANCE};
 
 /// Runs a building for `time`, as fast as possible, and checks that heat in, heat
 /// out and heat stored add up over that time.
@@ -39,4 +39,21 @@ pub fn assert_balance_within<S: Simulated + Balanced>(
         let lines: Vec<_> = wrong.iter().map(|it| format!("\n  {it}")).collect();
         panic!("the heat does not add up:{}", lines.concat());
     }
+    // tests/slice-1/ shows this.
+    let missing = balance.check(0.0).err().unwrap_or_default();
+    let largest = |of_building: bool| {
+        let these = missing.iter().filter(|it| it.part.is_none() == of_building);
+        let percent = these.map(Imbalance::share).fold(0.0, f64::max) * 100.0;
+        if percent < 0.0001 {
+            "less than 0.0001%".to_owned()
+        } else {
+            format!("{percent:.4}%")
+        }
+    };
+    println!(
+        "measured: {} missing in the whole building over {} h, and {} in each part",
+        largest(true),
+        time.as_secs_f64() / 3600.0,
+        largest(false)
+    );
 }

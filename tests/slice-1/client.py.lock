@@ -1,0 +1,15 @@
+version = 1
+revision = 3
+requires-python = ">=3.13, <3.14"
+
+[manifest]
+requirements = [{ name = "pymodbus", specifier = "==3.16.3" }]
+
+[[package]]
+name = "pymodbus"
+version = "3.16.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/47/968782f74b2c7aaaddd36c42d72a91fa820f764fff26444856926af14fb8/pymodbus-3.16.3.tar.gz", hash = "sha256:4f1c36b764304356e13a74732f85175c5f661aceaa25b7e7dd0faa340ac03a15", size = 172217, upload-time = "2026-12-04T21:36:56.093Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6a/18/f4abca80dcede5cdf23a5d43a57b1c33b3c744b4280be83fd433d820da6a/pymodbus-3.16.3-py3-none-any.whl", hash = "sha256:d749cd0638cc0c61e52f798cbba992725a4597e4a1717ec9776393fdc9b05f8e", size = 169883, upload-time = "2026-12-04T21:36:54.419Z" },
+]
