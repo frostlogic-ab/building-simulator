@@ -87,8 +87,12 @@
         }
       ]
     },
+    "network": {
+      "description": "Who answers for it on the network.",
+      "$ref": "#/$defs/Network"
+    },
     "points": {
-      "description": "What it offers on the network, in the order of its point list. A sensor or\nan actuator that is not here is known only to its own controller.",
+      "description": "What it offers on the network, in the order of its point list. A sensor or\nan actuator that is not here is known only to its own controller. There are none\nwhen its own program answers on the network.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Point"
@@ -1147,6 +1151,123 @@
           "description": "The building waits for nothing, as real hardware does. It uses the newest\nanswer. This is for a building that runs in real time.",
           "type": "string",
           "const": "free-running"
+        }
+      ]
+    },
+    "Network": {
+      "description": "Who answers for the equipment on the network.",
+      "oneOf": [
+        {
+          "description": "The simulator offers its `points`.",
+          "type": "string",
+          "const": "simulator"
+        },
+        {
+          "description": "Its own program has a server of its own, as the real product will. The simulator\nopens no port for it, and only tells others where it is.",
+          "type": "object",
+          "properties": {
+            "own": {
+              "$ref": "#/$defs/OwnServer"
+            }
+          },
+          "required": [
+            "own"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "OwnServer": {
+      "description": "How to reach the server of a program of your own, by the protocol that it speaks.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "modbus-tcp": {
+              "$ref": "#/$defs/ModbusServer"
+            }
+          },
+          "required": [
+            "modbus-tcp"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ModbusServer": {
+      "description": "A Modbus TCP server in a program of your own.",
+      "type": "object",
+      "properties": {
+        "address": {
+          "description": "Where the program listens, for example `127.0.0.1:5101`. It must be on this\ncomputer. The simulator does not tell the program, so it must know this itself.",
+          "type": "string"
+        },
+        "points": {
+          "description": "What it offers there.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModbusPoint"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "address",
+        "points"
+      ]
+    },
+    "ModbusPoint": {
+      "description": "A register of 16 bits with a sign.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "table": {
+          "$ref": "#/$defs/Table"
+        },
+        "address": {
+          "description": "The number that is sent, from 0 in each table.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "kind": {
+          "$ref": "#/$defs/ValueKind"
+        },
+        "scale": {
+          "description": "The value is what the register holds times this.",
+          "type": "number",
+          "format": "double",
+          "default": 1
+        },
+        "writable": {
+          "description": "Whether the network may write it. Only a holding register can be written.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "table",
+        "address",
+        "kind"
+      ]
+    },
+    "Table": {
+      "description": "A table of Modbus registers. Each has addresses of its own.",
+      "oneOf": [
+        {
+          "description": "Input registers, which can only be read.",
+          "type": "string",
+          "const": "input"
+        },
+        {
+          "description": "Holding registers, which can be read and written.",
+          "type": "string",
+          "const": "holding"
         }
       ]
     },

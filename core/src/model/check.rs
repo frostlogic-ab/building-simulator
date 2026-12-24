@@ -8,6 +8,7 @@ use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
 use super::room::{self, Faces, Room, Side, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, OUTDOOR, Problem};
+use crate::equipment::description::{ModbusServer, OwnServer};
 use crate::equipment::{self, Library};
 
 /// Rounding in sums of decimal numbers, in metres.
@@ -41,6 +42,7 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
     check_window_types(building, &mut problems);
     check_rooms(building, &mut problems);
     check_equipment(building, library, &mut problems);
+    check_own_servers(building, library, &mut problems);
     check_connections(building, library, &mut problems);
     problems
 }
@@ -288,6 +290,30 @@ fn check_equipment(building: &Building, library: &Library, problems: &mut Vec<Pr
         ] {
             let path = format!("{path}.{field}");
             check_values(EQUIPMENT, &path, values, specs, Missing::Refused, problems);
+        }
+    }
+}
+
+/// Two programs cannot listen at the same address.
+fn check_own_servers(building: &Building, library: &Library, problems: &mut Vec<Problem>) {
+    let mut listening = BTreeMap::new();
+    for (index, equipment) in building.equipment.iter().enumerate() {
+        let equipment_type = library.get(&equipment.type_id);
+        let Some(server) = equipment_type.and_then(|it| it.network.own()) else {
+            continue;
+        };
+        let OwnServer::ModbusTcp(ModbusServer { address, .. }) = server;
+        if let Some(other) = listening.get(address) {
+            let message = format!(
+                "its program answers on the network at {address}, but \"{other}\" is there already"
+            );
+            problems.push(Problem::new(
+                EQUIPMENT,
+                format!("equipment[{index}].type"),
+                message,
+            ));
+        } else {
+            listening.insert(*address, &equipment.id);
         }
     }
 }

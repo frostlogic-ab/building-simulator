@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::net::Ipv4Addr;
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::model::Id;
 use crate::model::values::ValueKind;
@@ -18,7 +18,16 @@ pub struct AddressList {
     pub protocol: &'static str,
     pub host: Ipv4Addr,
     pub port: u16,
+    /// Whether the program that is its controller answers there itself. It is left out
+    /// when the simulator answers for the device.
+    #[serde(skip_serializing_if = "is_false")]
+    pub own_server: bool,
     pub points: Vec<PointAddress>,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for it")]
+fn is_false(it: &bool) -> bool {
+    !it
 }
 
 /// Where a point is, and how to understand what is read there. So far this has
@@ -47,7 +56,7 @@ pub struct PointAddress {
 }
 
 /// A table of Modbus registers. Each has addresses of its own.
-#[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Table {
     /// Input registers, which can only be read.
@@ -95,6 +104,8 @@ pub fn write_csv<'a>(
             host,
             port,
             points,
+            // It makes no difference to whoever connects.
+            own_server: _,
         } = list;
         let name = cell(name);
         for it in points {
