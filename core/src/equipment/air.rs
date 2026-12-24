@@ -10,7 +10,7 @@
 //! Air that flows backwards through a wheel or a coil is treated as if it flowed
 //! forwards. Its heat adds up, but the efficiency is that of the normal direction.
 
-use super::water::PartId;
+use super::parts::PartId;
 use crate::model::connection::End;
 use crate::physics::air_network::{AirNetwork, BranchId, Part};
 use crate::physics::coil::Coil;
@@ -33,6 +33,8 @@ pub struct WheelAtWork {
 pub struct CoilAtWork {
     pub id: PartId,
     pub coil: Coil,
+    /// Its tubes in the water network.
+    pub water: BranchId,
     pub water_in: Water,
     pub water_out: Water,
 }

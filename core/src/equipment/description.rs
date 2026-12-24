@@ -280,8 +280,8 @@ pub struct Accuracy {
 pub struct Actuator {
     /// Also the id of its point.
     pub id: Id,
-    /// The parts that it moves, all in the same way: the speed of a fan or a
-    /// wheel, the position of a damper or a valve, or the power of a heater.
+    /// The parts that it moves, all in the same way: the speed of a fan, a pump or
+    /// a wheel, the position of a damper or a valve, or the power of a heater.
     #[garde(length(min = 1))]
     pub moves: Vec<Id>,
     // Validated in `check`, because garde leaves the kind out of the path.

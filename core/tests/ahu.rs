@@ -327,20 +327,6 @@ fn a_coil_that_cannot_exist_is_refused() {
     );
 }
 
-#[test]
-fn water_that_splits_is_refused() {
-    assert_refused(
-        |files| {
-            let connections = &mut files.get_mut("connections.json").unwrap()["connections"];
-            let mut second = connections[6].clone();
-            second["id"] = json!("heating-return-pipe-2");
-            connections.as_array_mut().unwrap().push(second);
-        },
-        "connections.json: connections",
-        "the water splits at \"heating-return\" of \"ahu-1\"",
-    );
-}
-
 // The format.
 
 #[test]

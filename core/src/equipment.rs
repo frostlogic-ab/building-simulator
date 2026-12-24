@@ -13,7 +13,6 @@ pub mod description;
 mod parts;
 mod plant;
 mod points;
-mod water;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -132,7 +131,5 @@ pub fn schema() -> (String, String) {
 /// What is wrong with a building when its equipment is put together, although
 /// every value in it is right on its own.
 pub(crate) fn problems_in(building: &Building) -> Vec<Problem> {
-    let mut problems = plant::impossible_parts(building);
-    problems.extend(water::split_circuits(building));
-    problems
+    plant::impossible_parts(building)
 }
