@@ -2,6 +2,10 @@
 //!
 //! Liquid lies at its bottom, where the outlet is, and gas is above it, where the inlet
 //! is. Only when there is hardly any liquid left does gas come out too.
+//!
+//! A branch that is a [`Part::GasOutlet`](super::Part::GasOutlet) is a second outlet at the
+//! top, for gas alone. It begins where the receiver begins, and what flows through it comes
+//! from the gas in the receiver.
 
 use std::fmt;
 
