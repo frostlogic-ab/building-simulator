@@ -110,7 +110,8 @@ function changeBmsProject(
   change: (bmsProject: BmsProject) => void,
   message: string,
 ): string[] | null {
-  if (!bmsProject) return null
+  // Not every building has a BMS.
+  if (!existsSync(bmsFolder)) return null
   try {
     change(bmsProject)
   } catch (error) {
@@ -178,7 +179,7 @@ ipcMain.handle('bms:start', async () => {
   return isRunning ? addressOrNull(runBms(), 'The BMS could not start') : null
 })
 ipcMain.handle('bms:stop', () => bms.stop())
-ipcMain.handle('bms:devices', () => (existsSync(bmsFolder) ? bmsProject?.devices() : null) ?? null)
+ipcMain.handle('bms:devices', () => (existsSync(bmsFolder) ? bmsProject.devices() : null))
 ipcMain.handle('bms:add-device', (_, addressList: unknown) =>
   changeBmsProject((it) => {
     it.add(String(addressList))
