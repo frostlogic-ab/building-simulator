@@ -4,6 +4,7 @@ import type { SensorPlace } from '../equipment/model'
 import { TYPES } from '../equipment/type'
 import { type Spot, spotOf } from '../scene/camera'
 import type { Building } from '../state/building'
+import { words } from './details/words'
 import { html, setText, svg } from './dom'
 import { formatNumber, formatTemperature } from './format'
 import { equipmentIn, type SystemId } from './systems'
@@ -43,11 +44,6 @@ const AWAY = 60
 const EDGE = 14
 /** How often the values change, in seconds, so that they can be read. */
 const READABLE = 0.18
-
-const words = (id: string): string => {
-  const text = id.replaceAll('-', ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
 
 export interface SensorLabel {
   /** Its id in equipment.json. */
