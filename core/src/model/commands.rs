@@ -472,6 +472,12 @@ impl Building {
         it.settings.retain(|id, _| same(id));
         add_defaults(&mut it.settings, &new.defaults.settings);
         it.position.z_m += new.look.above_floor_m - old.look.above_floor_m;
+        // Its back stays where it was, which is against the wall for most equipment.
+        let backwards = (old.look.size.depth_m - new.look.size.depth_m) / 2.0;
+        let (sin, cos) = it.rotation_deg.to_radians().sin_cos();
+        it.position.x_m -= backwards * sin;
+        it.position.y_m += backwards * cos;
+        self.keep_between_walls(index);
 
         // The new port for each old one: the same one, or else the only one that is like it.
         let mut ports = BTreeMap::new();
@@ -501,6 +507,39 @@ impl Building {
         });
         self.lay_again(&id);
         Ok(())
+    }
+
+    /// How far equipment reaches from its middle, towards the east and towards the north.
+    pub(super) fn reach(&self, equipment: &Equipment) -> [f64; 2] {
+        let size = self.type_of(equipment).look.size;
+        let (sin, cos) = equipment.rotation_deg.to_radians().sin_cos();
+        let (sin, cos) = (sin.abs(), cos.abs());
+        [
+            (size.width_m * cos + size.depth_m * sin) / 2.0,
+            (size.width_m * sin + size.depth_m * cos) / 2.0,
+        ]
+    }
+
+    /// Moves equipment that reaches into a wall of its room just far enough out of it. What
+    /// is larger than the room stays where it is, and `check_place` refuses it.
+    fn keep_between_walls(&mut self, index: usize) {
+        let [east, north] = self.reach(&self.equipment[index]);
+        let it = &mut self.equipment[index];
+        let room = self
+            .rooms
+            .iter()
+            .find(|room| it.room.as_ref() == Some(&room.id));
+        let Some(room) = room else { return };
+        let (corner, size) = (room.position, room.size);
+        for (at, start, length, reach) in [
+            (&mut it.position.x_m, corner.x_m, size.width_m, east),
+            (&mut it.position.y_m, corner.y_m, size.depth_m, north),
+        ] {
+            let (first, last) = (start + reach, start + length - reach);
+            if first <= last {
+                *at = at.clamp(first, last);
+            }
+        }
     }
 
     fn change_setting(

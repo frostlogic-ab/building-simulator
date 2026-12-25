@@ -340,13 +340,8 @@ pub(super) fn check_place(building: &Building, index: usize) -> Option<Problem> 
         return problem(format!("this is outside the room \"{}\"", room.name));
     }
 
-    // How far it reaches from its middle, towards the east and towards the north.
     let size = building.type_of(equipment).look.size;
-    let (sin, cos) = equipment.rotation_deg.to_radians().sin_cos();
-    let (sin, cos) = (sin.abs(), cos.abs());
-    let east = (size.width_m * cos + size.depth_m * sin) / 2.0;
-    let north = (size.width_m * sin + size.depth_m * cos) / 2.0;
-    for ((at, length), reach) in inside.into_iter().zip([east, north]) {
+    for ((at, length), reach) in inside.into_iter().zip(building.reach(equipment)) {
         if at < reach - TOLERANCE_M || at > length - reach + TOLERANCE_M {
             return problem("here it would stand in a wall".to_owned());
         }

@@ -172,3 +172,20 @@ test('is not connected either when what it is connected to waits', async () => {
   await expect(connections()).toContainText('It does nothing until New valve is connected.')
   expect(problems).toEqual([])
 })
+
+test('makes place for a deeper type when it is on a wall', async () => {
+  // As close to the wall in the south as the app puts it.
+  const position = { x_m: 3, y_m: 0.08, z_m: 0.15 }
+  const radiator = { id: 'on-wall', name: 'Wall radiator', type: 'radiator', room: 'room-1' }
+  const equipment = { ...radiator, position, rotation_deg: 180, sizes: {}, settings: {} }
+  await sendToCore(page, { type: 'add', equipment, connections: [] })
+  await lookAt('Wall radiator').click()
+  await expect(status()).toHaveText(NOT_CONNECTED)
+  await panel().getByRole('button', { name: 'Replace', exact: true }).click()
+  await panel().getByLabel('Type').selectOption('electric-heater')
+  await panel().getByRole('button', { name: 'Put it in place' }).click()
+  await expect(message()).toContainText('Wall radiator is replaced.')
+  // An electric heater needs no pipes.
+  await expect(status()).not.toHaveText(NOT_CONNECTED)
+  expect(problems).toEqual([])
+})

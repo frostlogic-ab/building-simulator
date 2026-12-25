@@ -1266,6 +1266,62 @@ fn another_type_takes_the_place_and_the_pipes() {
     assert!(heat(&run) > 30.0, "{} °C", heat(&run));
 }
 
+/// Where equipment stands, with its middle.
+#[track_caller]
+fn assert_stands(run: &Run, equipment: &str, expected: [f64; 3]) {
+    let mut all = run.building().equipment().iter();
+    let at = all.find(|it| it.id.as_str() == equipment);
+    let at = at.expect("the equipment").position;
+    for (at, expected) in [at.x_m, at.y_m, at.z_m].into_iter().zip(expected) {
+        assert_within(equipment, at, expected, 1e-9);
+    }
+}
+
+/// The radiator is 0.1 m deep and hangs 0.15 m above the floor. The electric heater is 0.34 m
+/// deep and stands on it, so its middle is 0.12 m further from the wall.
+#[test]
+fn a_radiator_on_a_wall_makes_place_for_a_deeper_heater_and_back() {
+    let office = load("templates/office", &library());
+    let mut run = Run::of(office.clone(), MINUTE);
+    for (radiator, on_wall, heater) in [
+        ("radiator-1", [4.2, 11.9, 3.75], [4.2, 11.78, 3.6]),
+        ("radiator-3", [0.1, 4.5, 3.75], [0.22, 4.5, 3.6]),
+        ("radiator-4", [4.2, 0.1, 3.75], [4.2, 0.22, 3.6]),
+    ] {
+        assert_stands(&run, radiator, on_wall);
+        run.change([replace(radiator, "electric-heater", &[])]);
+        assert_stands(&run, radiator, heater);
+        run.change([replace(radiator, "radiator", &[])]);
+        assert_stands(&run, radiator, on_wall);
+        run.change([Command::Undo]);
+        run.change([Command::Undo]);
+        assert_eq!(*run.building(), office);
+    }
+
+    // On the wall in the east, and as close to a wall as the app puts it.
+    let mut run = Run::after(MINUTE);
+    let mut on_east_wall = radiator();
+    on_east_wall.position.x_m = 12.42;
+    on_east_wall.position.y_m = 4.0;
+    on_east_wall.rotation_deg = 270.0;
+    run.change([add(on_east_wall)]);
+    run.change([replace("radiator-1", "electric-heater", &[])]);
+    assert_stands(&run, "radiator-1", [12.3, 4.0, 0.0]);
+}
+
+/// The heater is 0.95 m wide and the radiator 1.6 m.
+#[test]
+fn a_wider_replacement_in_a_corner_stays_out_of_the_other_wall() {
+    let mut run = Run::after(MINUTE);
+    let mut in_corner = heater();
+    in_corner.position.x_m = 0.5;
+    in_corner.position.y_m = 0.2;
+    in_corner.rotation_deg = 180.0;
+    run.change([add(in_corner)]);
+    run.change([replace("heater-1", "radiator", &[])]);
+    assert_stands(&run, "heater-1", [0.8, 0.08, 0.15]);
+}
+
 #[test]
 fn a_replacement_that_is_not_there_or_does_not_fit_is_refused() {
     let mut run = Run::after(MINUTE);
