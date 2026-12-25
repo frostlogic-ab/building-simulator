@@ -4,10 +4,12 @@ A version tag makes a draft release with signed files for Windows and macOS. A p
 
 ## Before the first release
 
-FrostLogic AB signs, with the same accounts and keys as [oIDE](https://github.com/frostlogic-ab/oIDE). GitHub shows a secret to nobody, so it cannot be copied from there. Someone who has the keys does one of these:
+FrostLogic AB signs, with the same accounts and keys as [oIDE](https://github.com/frostlogic-ab/oIDE). GitHub shows a secret to nobody, so it cannot be copied from there. Someone who has the keys sets them here:
 
-- **Set them in this repository,** under **Settings** > **Secrets and variables** > **Actions**. `gh secret set NAME --repo frostlogic-ab/building-simulator` asks for the value, so that it is not in the history of your terminal.
-- **Or make them secrets of the organisation,** and give both repositories access. A new key is then set in one place.
+1. In this repository, open **Settings** > **Environments** and make one with the name `release`.
+2. Under **Deployment branches and tags**, choose **Selected branches and tags**, and add the branch `main` and the tag `v*`. Without this, anyone who can push a branch can use the keys from it.
+3. Add the secrets and variables below to this environment, not to the whole repository. `gh secret set NAME --env release --repo frostlogic-ab/building-simulator` asks for the value, so that it is not in the history of your terminal.
+4. Under **Settings** > **Rules**, let only those who make releases create tags that match `v*`.
 
 ### Secrets
 
@@ -24,7 +26,7 @@ FrostLogic AB signs, with the same accounts and keys as [oIDE](https://github.co
 
 ### Variables
 
-These are not secret, and are on the tab **Variables** of the same page. Take the values from the oIDE repository.
+These are not secret, and belong to the same environment. Take the values from the oIDE repository.
 
 | Name | What it is |
 |---|---|
@@ -38,7 +40,7 @@ The names are also in `scripts/signing.mjs`, which decides what is missing.
 
 ### Try the keys
 
-On the Actions page of GitHub, open **Package**, choose **Run workflow** and turn on **Sign the packages**. It signs and checks both files without a tag or a release.
+On the Actions page of GitHub, open **Package**, choose **Run workflow** on `main` and turn on **Sign the packages**. It signs and checks both files without a tag or a release.
 
 ## Make a version
 
@@ -86,5 +88,5 @@ If something is wrong, delete the draft and make a new version. If a job failed 
 ## Keep the keys safe
 
 - **Only the two steps that sign get the keys.** Tests, build scripts and packages from others do not see them. A signed build uses no cache from earlier runs.
-- **Whoever can push a tag can make a signed file,** and whoever can change a workflow can use the keys. Give write access to this repository with that in mind.
+- **Only `main` and version tags get them,** by the rule of the environment `release`. The workflows also refuse to sign a commit that is not on `main`, but a branch could change that. The rule cannot be changed from a branch.
 - **If a key has leaked,** revoke it at Microsoft or Apple first, and then set a new one here and in oIDE.

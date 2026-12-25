@@ -19,6 +19,8 @@ jobs:
     name: Version and keys
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Its secrets and variables are only seen from here.
+    environment: release
     outputs:
       missing: ${{ steps.keys.outputs.missing }}
     steps:
@@ -89,7 +91,7 @@ jobs:
         env:
           MISSING: ${{ needs.prepare.outputs.missing }}
         run: |
-          echo "::error::There is no release, because the packages are not signed. Not set in this repository: $MISSING. docs/release.md says what they are. The unsigned packages are on the page of this run, for tests only."
+          echo "::error::There is no release, because the packages are not signed. Not set in the environment \"release\" of this repository: $MISSING. docs/release.md says what they are. The unsigned packages are on the page of this run, for tests only."
           exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
