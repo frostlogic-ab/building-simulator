@@ -55,8 +55,8 @@ export function createPlaceActions(
       const { placeable = false, needs_room: needsRoom = false } = typeOf(model, id) ?? {}
       place.hidden = !placeable
       move.disabled = remove.disabled = form.button.disabled = placement.isOff
-      // Only the floors of rooms can be chosen, so nothing else can be moved yet.
-      move.hidden = !needsRoom
+      // Only the floors of rooms can be chosen, so nothing else can be moved or replaced yet.
+      move.hidden = form.button.hidden = !needsRoom
       note.hidden = placement.isKnownToBms(id) !== false
     },
   }

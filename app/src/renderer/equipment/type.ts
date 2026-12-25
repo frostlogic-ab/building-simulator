@@ -7,7 +7,7 @@ import radiator from '../../../../equipment/radiator/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import weatherStation from '../../../../equipment/weather-station/equipment.json'
-import type { Equipment, Model, Position } from '../../shared/api'
+import type { End, Equipment, Model, Position } from '../../shared/api'
 
 /** Where a size of a part comes from: the equipment, one of its settings, or always the same. */
 interface SizeSource {
@@ -134,6 +134,20 @@ const othersAt = ({ connections }: Joined, equipment: string, port: string): str
 /** The ports of a piece of equipment that must be connected before it does anything. */
 export const openPorts = (model: Joined, equipment: string): Port[] =>
   neededPorts(model, equipment).filter(({ id }) => othersAt(model, equipment, id).length === 0)
+
+/** Whether a port of a piece of equipment is connected to `end`. */
+export const isConnectedTo = (
+  { connections }: Pick<Model, 'connections'>,
+  equipment: string,
+  port: string,
+  end: End,
+): boolean => {
+  const isPort = (it: End) => it.id === equipment && it.port === port
+  const isEnd = (it: End) => it.id === end.id && it.port === end.port
+  return connections.some(
+    ({ from, to }) => (isPort(from) && isEnd(to)) || (isPort(to) && isEnd(from)),
+  )
+}
 
 const waiting = new WeakMap<Joined, ReadonlySet<string>>()
 

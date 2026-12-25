@@ -173,6 +173,14 @@ test('is not connected either when what it is connected to waits', async () => {
   expect(problems).toEqual([])
 })
 
+test('works when it is moved to a place that does not wait', async () => {
+  await connections().getByLabel('Heating supply').selectOption('heat-source-1/supply')
+  await connections().getByRole('button', { name: 'Connect' }).click()
+  await expect(message()).toHaveText('Radiator is connected to Heating water (supply).')
+  await expect(status()).not.toHaveText(NOT_CONNECTED)
+  expect(problems).toEqual([])
+})
+
 test('makes place for a deeper type when it is on a wall', async () => {
   // As close to the wall in the south as the app puts it.
   const position = { x_m: 3, y_m: 0.08, z_m: 0.15 }

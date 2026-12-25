@@ -1,6 +1,6 @@
 import type { End, Equipment, PortPoints, Value } from '../../shared/api'
 import { inLibrary } from '../equipment/library'
-import { openPorts, waitsFor } from '../equipment/type'
+import { isConnectedTo, openPorts, waitsFor } from '../equipment/type'
 import type { Place } from '../placing/place'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
@@ -108,8 +108,9 @@ export class Placement {
     }
     const outcome = await this.#changes.make({ type: 'connect-to', equipment: id, ends: chosen })
     if (!outcome.accepted) return
+    // A port that is moved to another place is not open before that either.
     await this.#until(({ model }) =>
-      Object.keys(chosen).every((port) => !openPorts(model, id).some((it) => it.id === port)),
+      Object.entries(chosen).every(([port, end]) => isConnectedTo(model, id, port, end)),
     )
     const { building } = this.#changes
     if (!building) return
