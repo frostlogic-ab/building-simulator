@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "id": "test",
+      "name": "Test",
+      "command": "cargo test",
+      "timeoutSec": 900
+    },
+    {
+      "id": "build",
+      "name": "Build",
+      "command": "cargo build",
+      "timeoutSec": 900
+    }
+  ]
+}
