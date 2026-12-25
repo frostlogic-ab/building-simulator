@@ -22,7 +22,6 @@ export default {
   // src/main/index.ts finds these in process.resourcesPath.
   extraResources: [
     { from: '../target/release', to: 'bin', filter: programs },
-    { from: '../buildings', to: 'buildings', filter: buildingFiles },
     { from: '../templates', to: 'templates', filter: buildingFiles },
     { from: '../equipment', to: 'equipment' },
     { from: '../examples', to: 'examples', filter: ['**/*', '!test.mjs'] },

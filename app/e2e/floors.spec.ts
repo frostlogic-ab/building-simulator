@@ -140,22 +140,23 @@ async function changed(before: Buffer, after: Buffer): Promise<number> {
   )
 }
 
-test('closes the front of the building with its walls, and opens it again', async () => {
+test('closes the front of the building with its glass, and opens it again', async () => {
   const front = page.getByRole('switch', { name: 'Front wall' })
-  const { x, y } = await placeOf(tag('District heating room'))
-  // The inside of the basement, which has a wall without windows.
-  const clip = { x: x + 10, y: y - 45, width: 170, height: 40 }
+  const { x, y } = await placeOf(tag('Server room'))
+  // The inside of the server room, where the lamps are always on.
+  const clip = { x: x - 8, y: y - 50, width: 90, height: 45 }
   const look = () => page.screenshot({ clip })
 
   await expect(front).not.toBeChecked()
   const open = await look()
   // Without this, the checks below could pass because of what moves in the picture.
   await page.waitForTimeout(700)
-  expect(await changed(open, await look())).toBeLessThan(0.25)
+  expect(await changed(open, await look())).toBeLessThan(0.05)
   await front.check()
-  await expect.poll(async () => changed(open, await look())).toBeGreaterThan(0.6)
+  // The posts and the frames of the glass stand before the room, which is still seen between them.
+  await expect.poll(async () => changed(open, await look())).toBeGreaterThan(0.18)
   await front.uncheck()
-  await expect.poll(async () => changed(open, await look())).toBeLessThan(0.25)
+  await expect.poll(async () => changed(open, await look())).toBeLessThan(0.05)
 })
 
 test('draws 30 frames per second or more with the floor and the basement in view', async () => {

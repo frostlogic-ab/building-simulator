@@ -50,7 +50,7 @@ const PROBLEMS = `(() => {
   }
   for (const selector of [
     'header, nav, footer, #stage-panel, #right',
-    'header h1, .building-name, header button',
+    'header h1, header button',
     'nav button, .legend',
     '.clock, footer button, .pace, .trend',
     '.pace p',

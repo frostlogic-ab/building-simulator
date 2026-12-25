@@ -25,5 +25,29 @@
   "weather": {
     "year": "stockholm-2019",
     "from": "2019-01-14"
+  },
+  "shell": {
+    "wall": "brick",
+    "front": "glazed",
+    "roof": {
+      "shape": "flat",
+      "cover": "sedum",
+      "parapet_m": 0.55
+    },
+    "entrance": {
+      "side": "west",
+      "offset_m": 1.4,
+      "width_m": 9.2
+    }
+  },
+  "surroundings": {
+    "trees": "mixed",
+    "street_lamps": true,
+    "backdrop": "city",
+    "services": [
+      "district-heating",
+      "electricity",
+      "water"
+    ]
   }
 }

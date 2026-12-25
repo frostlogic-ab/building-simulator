@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::connection::Connection;
 use super::construction::{Construction, WindowType};
 use super::equipment::Equipment;
+use super::exterior::{Shell, Surroundings};
 use super::film::Film;
 use super::room::{Room, Stairs};
 use super::template::{self, TemplateVersion};
@@ -77,6 +78,14 @@ struct BuildingFile {
     /// comes from: a newer version of the template does not change it.
     #[serde(skip_serializing_if = "Option::is_none")]
     template: Option<TemplateVersion>,
+    /// How it looks from outside.
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Shell::is_default")]
+    shell: Shell,
+    /// What is around it.
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Surroundings::is_default")]
+    surroundings: Surroundings,
 }
 
 pub(super) fn check_start(start: &NaiveDateTime, _: &()) -> garde::Result {
@@ -188,6 +197,8 @@ pub(super) fn build(
         settings: building.settings,
         weather: building.weather,
         template: building.template,
+        shell: building.shell,
+        surroundings: building.surroundings,
         constructions: constructions.constructions,
         window_types: constructions.window_types,
         rooms: rooms.rooms,
@@ -240,6 +251,8 @@ fn texts(building: &Building) -> Vec<(&'static str, String)> {
         settings: building.settings,
         weather: building.weather,
         template: building.template,
+        shell: building.shell,
+        surroundings: building.surroundings,
     };
     let constructions = ConstructionsFile {
         constructions: building.constructions,

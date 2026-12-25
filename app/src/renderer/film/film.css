@@ -1,6 +1,6 @@
 /* The film view: nothing but the building, a caption and controls that hide. As in the 3D design. */
 
-.filming #app > :not(#view, #film) {
+.filming #app > :not(#view, #film, #opening) {
   display: none;
 }
 

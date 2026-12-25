@@ -4,7 +4,7 @@
 //! copy what is in the two folders with templates.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tokio::task::spawn_blocking;
@@ -12,6 +12,7 @@ use tokio::task::spawn_blocking;
 use super::files::{absolute, look};
 use super::protocol::TemplateInfo;
 use crate::clock::Control;
+use crate::equipment::Library;
 use crate::model::Id;
 use crate::model::template::{Chosen, Copied, Template, all_in, save_as_template};
 use crate::simulation::Request;
@@ -37,11 +38,15 @@ impl Templates {
     /// All templates, and what is wrong with the others.
     pub async fn list(self: &Arc<Self>) -> Result<(Vec<TemplateInfo>, Vec<String>), String> {
         let this = Arc::clone(self);
-        let found = blocking(move || Ok(this.find())).await;
-        let (templates, problems) = found?;
+        blocking(move || Ok(this.list_now())).await
+    }
+
+    /// The same, for a program that may wait for the files.
+    pub fn list_now(&self) -> (Vec<TemplateInfo>, Vec<String>) {
+        let (templates, problems) = self.find();
         let templates = templates.iter();
         let templates = templates.map(|it| TemplateInfo::new(&it.template, it.is_own));
-        Ok((templates.collect(), problems))
+        (templates.collect(), problems)
     }
 
     /// Makes a building in `folder` from the template `id`.
@@ -56,22 +61,34 @@ impl Templates {
         // It can have the same equipment as this building.
         let library = look(control, |_, it| it.building().types().clone()).await?;
         let this = Arc::clone(self);
-        blocking(move || {
-            let (templates, problems) = this.find();
-            let listed = templates.iter().find(|it| *it.template.id() == id);
-            let listed = listed.ok_or_else(|| {
-                let of_this = problems
-                    .iter()
-                    .filter(|it| it.starts_with(&format!("{id}/")));
-                let of_this: Vec<_> = of_this.map(String::as_str).collect();
-                match of_this.as_slice() {
-                    [] => format!("there is no template \"{id}\""),
-                    _ => of_this.join("\n"),
-                }
-            })?;
-            listed.template.copy(&folder, &options, &library)
-        })
-        .await
+        blocking(move || this.copy_now(&id, &folder, &options, &library)).await
+    }
+
+    /// The same, for a program that may wait for the files. The building can have the
+    /// equipment in `library`.
+    ///
+    /// # Errors
+    /// Why there can be no such copy.
+    pub fn copy_now(
+        &self,
+        id: &Id,
+        folder: &Path,
+        options: &BTreeMap<Id, Chosen>,
+        library: &Library,
+    ) -> Result<Copied, String> {
+        let (templates, problems) = self.find();
+        let listed = templates.iter().find(|it| it.template.id() == id);
+        let listed = listed.ok_or_else(|| {
+            let of_this = problems
+                .iter()
+                .filter(|it| it.starts_with(&format!("{id}/")));
+            let of_this: Vec<_> = of_this.map(String::as_str).collect();
+            match of_this.as_slice() {
+                [] => format!("there is no template \"{id}\""),
+                _ => of_this.join("\n"),
+            }
+        })?;
+        listed.template.copy(folder, options, library)
     }
 
     /// Saves the building as a template of the user. `folder` is where the building is

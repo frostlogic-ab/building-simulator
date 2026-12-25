@@ -59,8 +59,8 @@ fn file_of(year: &str) -> String {
     fs::read_to_string(path.join(format!("{year}.csv"))).expect("the file of the year")
 }
 
-/// Everything but the time.
-fn values(weather: &Weather) -> [f64; 6] {
+/// Everything but the time. The first seven are in the file.
+fn values(weather: &Weather) -> [f64; 9] {
     [
         weather.temperature,
         weather.humidity,
@@ -68,6 +68,9 @@ fn values(weather: &Weather) -> [f64; 6] {
         weather.global_sun,
         weather.direct_sun,
         weather.diffuse_sun,
+        weather.precipitation,
+        weather.clouds,
+        weather.snow_depth,
     ]
 }
 
@@ -85,7 +88,7 @@ fn every_hour_of_the_year_is_read_without_a_gap() {
             assert_eq!(at, expected.format("%Y-%m-%dT%H:%M").to_string());
             let numbers: Vec<f64> = numbers.split(',').map(|it| it.parse().unwrap()).collect();
             let weather = year.at(expected);
-            assert_eq!(values(&weather).as_slice(), numbers, "{id} at {at}");
+            assert_eq!(&values(&weather)[..7], numbers, "{id} at {at}");
             assert_eq!(weather.time, expected);
             expected += TimeDelta::hours(1);
         }
@@ -145,6 +148,82 @@ fn the_values_are_smooth_between_the_hours() {
             before = now;
         }
     }
+}
+
+#[test]
+fn snow_lies_when_it_did_in_reality() {
+    // What SMHI measured in the mornings at Stockholm-Observatoriekullen.
+    let depth = |date: NaiveDate| {
+        stockholm()
+            .at(date.and_hms_opt(7, 0, 0).unwrap())
+            .snow_depth
+    };
+    for date in day("2019-01-15").iter_days().take(30) {
+        assert!(depth(date) > 0.5, "{date}: {} cm", depth(date));
+    }
+    for date in day("2019-04-01").iter_days().take(200) {
+        assert_eq!(depth(date), 0.0, "{date}");
+    }
+    // The deepest snow of the year.
+    let deepest = depth(day("2019-02-04"));
+    assert!((20.0..38.0).contains(&deepest), "{deepest} cm, not 29");
+}
+
+#[test]
+fn it_snows_when_it_is_cold_and_rains_when_it_is_warm() {
+    let start = stockholm().first_day().and_hms_opt(0, 0, 0).unwrap();
+    let year = (0..365 * 24).map(|hour| stockholm().at(start + TimeDelta::hours(hour)));
+    let (mut rain, mut snow) = (0.0, 0.0);
+    for it in year {
+        assert!((it.rain() + it.snowfall() - it.precipitation).abs() < 1e-12);
+        assert!(it.rain() >= 0.0 && it.snowfall() >= 0.0);
+        if it.temperature >= 2.0 {
+            assert_eq!(it.snowfall(), 0.0, "{}", it.time);
+        }
+        if it.temperature <= 0.0 {
+            assert_eq!(it.rain(), 0.0, "{}", it.time);
+        }
+        rain += it.rain();
+        snow += it.snowfall();
+    }
+    assert!((400.0..650.0).contains(&rain), "{rain} mm");
+    assert!((40.0..200.0).contains(&snow), "{snow} mm");
+}
+
+#[test]
+fn clouds_are_what_is_missing_of_the_sun() {
+    let at = |text| stockholm().at(time(text));
+    let start = stockholm().first_day().and_hms_opt(12, 0, 0).unwrap();
+    let noons = (0..365).map(|day| stockholm().at(start + TimeDelta::days(day)));
+    let summer = noons.filter(|it| (5..=8).contains(&chrono::Datelike::month(&it.time)));
+    let (mut clear, mut covered) = (0, 0);
+    for it in summer {
+        if it.direct_sun > 800.0 {
+            assert!(it.clouds < 20.0 || it.precipitation >= 0.2, "{it:?}");
+            clear += 1;
+        } else if it.direct_sun < 10.0 {
+            assert!(it.clouds > 95.0, "{it:?}");
+            covered += 1;
+        }
+    }
+    assert!(clear >= 20 && covered >= 5, "{clear} and {covered}");
+    // At night they change from what they were in the evening to what they are in the morning.
+    let night = at("2019-07-23T00:00:00").clouds;
+    assert!((0.0..=100.0).contains(&night));
+}
+
+#[test]
+fn a_file_without_precipitation_is_dry() {
+    let text = file_of(STOCKHOLM);
+    let dry = text.lines().map(|line| match line.rsplit_once(',') {
+        Some((rest, _)) if !line.starts_with('#') => rest,
+        _ => line,
+    });
+    let year = WeatherYear::read(&dry.collect::<Vec<_>>().join("\n")).expect("it is valid");
+    let there = values(&year.at(time("2019-02-04T07:00:00")));
+    let real = values(&stockholm().at(time("2019-02-04T07:00:00")));
+    assert_eq!(there[..6], real[..6]);
+    assert_eq!((there[6], there[8]), (0.0, 0.0));
 }
 
 #[test]
@@ -332,6 +411,26 @@ fn the_building_follows_the_weather_of_the_chosen_day() {
         assert_eq!(temperature(&clock), expected.temperature, "hour {hour}");
         run_for(&mut clock, HOUR - Duration::from_millis(500));
     }
+}
+
+#[test]
+fn snow_that_is_set_by_hand_follows_the_temperature() {
+    let now = |clock: &Clock<Simulation>| *clock.simulated().outdoors().now();
+    let mut clock = batch(one_room());
+    // Before the first step too.
+    assert_eq!(now(&clock).snow_depth, 10.0);
+    assert!(now(&clock).snowfall() > 0.0);
+    change(&mut clock, by_hand(8.0)).expect("accepted");
+    run_for(&mut clock, SWITCH + MINUTE);
+    assert_eq!((now(&clock).snow_depth, now(&clock).snowfall()), (0.0, 0.0));
+
+    // The real snow is back with the real weather.
+    change(&mut clock, use_weather("2019-02-04")).expect("accepted");
+    run_for(&mut clock, SWITCH + MINUTE);
+    assert!(now(&clock).snow_depth > 15.0, "{:?}", now(&clock));
+    change(&mut clock, by_hand(8.0)).expect("accepted");
+    run_for(&mut clock, SWITCH + MINUTE);
+    assert_eq!(now(&clock).snow_depth, 0.0);
 }
 
 #[test]

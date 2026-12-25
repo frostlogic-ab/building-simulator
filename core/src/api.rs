@@ -23,6 +23,7 @@ use tokio::net::TcpListener;
 use tokio::runtime::{self, Runtime};
 
 pub use bsim_local_api::Key;
+pub use templates::Templates;
 
 use crate::clock::Control;
 use crate::protocols::AddressBook;
@@ -30,7 +31,6 @@ use crate::simulation::Request;
 use files::Files;
 use protocol::{ClientMessage, ServerMessage};
 use recordings::Recordings;
-use templates::Templates;
 
 /// The subprotocol that the server speaks.
 pub const SUBPROTOCOL: &str = "building-simulator";

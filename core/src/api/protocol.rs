@@ -19,6 +19,7 @@ use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::Connection;
 use crate::model::construction::{Construction, WindowType};
 use crate::model::equipment::Equipment;
+use crate::model::exterior::{Shell, Surroundings};
 use crate::model::film::Film;
 use crate::model::occupancy::Hours;
 use crate::model::room::{Position, Room, Stairs};
@@ -492,6 +493,14 @@ pub struct Model {
     pub settings: Settings,
     /// The real weather that there is to choose from. It never changes in a run.
     pub weather_years: Vec<WeatherYear>,
+    /// How the building looks from outside. It never changes in a run. It is left out when
+    /// the building file does not say.
+    #[serde(default, skip_serializing_if = "Shell::is_default")]
+    pub shell: Shell,
+    /// What is around the building. It never changes in a run. It is left out when the
+    /// building file does not say.
+    #[serde(default, skip_serializing_if = "Surroundings::is_default")]
+    pub surroundings: Surroundings,
     pub constructions: Vec<Construction>,
     pub window_types: Vec<WindowType>,
     pub rooms: Vec<Room>,
@@ -576,10 +585,19 @@ pub struct WeatherNow {
     pub direct_sun: f64,
     /// From the rest of the sky on level ground, in W/m².
     pub diffuse_sun: f64,
+    /// In mm in an hour.
+    pub rain: f64,
+    /// As water, in mm in an hour.
+    pub snowfall: f64,
+    /// How much of the sky they cover, in %. Calculated from the sun.
+    pub clouds: f64,
+    /// How deep the snow lies on open ground, in cm. Calculated from what fell and melted.
+    pub snow_depth: f64,
 }
 
 impl WeatherNow {
     pub(crate) fn new(building: &Building, outdoors: &Outdoors) -> Self {
+        let now = outdoors.now();
         let weather::Weather {
             time,
             temperature,
@@ -588,7 +606,10 @@ impl WeatherNow {
             global_sun,
             direct_sun,
             diffuse_sun,
-        } = *outdoors.now();
+            clouds,
+            snow_depth,
+            ..
+        } = *now;
         Self {
             real: building.weather().cloned(),
             by_hand: outdoors.by_hand(),
@@ -599,6 +620,10 @@ impl WeatherNow {
             global_sun,
             direct_sun,
             diffuse_sun,
+            rain: now.rain(),
+            snowfall: now.snowfall(),
+            clouds,
+            snow_depth,
         }
     }
 }
@@ -1166,6 +1191,8 @@ impl Model {
                     credit: it.credit().to_owned(),
                 })
                 .collect(),
+            shell: building.shell().clone(),
+            surroundings: building.surroundings().clone(),
             constructions: building.constructions().to_vec(),
             window_types: building.window_types().to_vec(),
             rooms: building.rooms().to_vec(),

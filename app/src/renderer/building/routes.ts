@@ -3,6 +3,7 @@ import type { Port } from '../equipment/model'
 import { ring } from '../equipment/parts/shapes'
 import { lengthOf, type Parts, pipe, type Point, roundCorners } from '../scene/geometry'
 import { fromStage, type Plan, siteOf, toStage } from './plan'
+import { BESIDE } from './surroundings'
 
 /** How far from the middle a thin pipe bends, in metres, and a duct, in radii. */
 const [PIPE_BEND, DUCT_BEND] = [0.05, 1.75]
@@ -72,8 +73,8 @@ export function routeOnStage(
   return tidyRoute(beginAt(begun.toReversed(), end).toReversed())
 }
 
-/** How far from the building a pipe in the ground can be seen, and how deep it lies at least. */
-const [FAR, DEPTH] = [14, -1.1]
+/** How deep a pipe in the ground lies at least. It is seen from where the ground ends. */
+const DEPTH = -1.1
 
 /**
  * The way of a pipe in the ground, from far away to `end` on the stage. It lies where the ground is
@@ -86,7 +87,7 @@ export function routeInGround(end: Point, plan: Plan, under: number): Point[] {
   const isLeft = x - from[0] <= to[0] - x
   const depth = Math.min(y, DEPTH - under)
   const route: Point[] = [
-    [isLeft ? from[0] - FAR : to[0] + FAR, depth, to[2]],
+    [isLeft ? from[0] - BESIDE : to[0] + BESIDE, depth, to[2]],
     [x, depth, to[2]],
     [x, depth, z],
     [x, y, z],
