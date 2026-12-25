@@ -9,12 +9,13 @@ use std::time::Duration;
 
 use bsim_local_api::{Socket, close, id_of, send};
 use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use tokio::select;
 use tokio::time::{MissedTickBehavior, interval};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{ClientMessage, ServerMessage};
-use super::{Answer, Handle};
+use super::{Answer, Command, Handle};
 
 /// The shortest time between two states. At a high speed the BMS reads more often
 /// than anyone can see.
@@ -36,6 +37,8 @@ pub async fn serve(
 
     let mut ticks = interval(STATE_INTERVAL);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    // Those that take long. The client gets its states in the meantime.
+    let mut searches = FuturesUnordered::new();
     loop {
         select! {
             _ = ticks.tick() => {
@@ -65,20 +68,34 @@ pub async fn serve(
                     return close(&mut socket, "send JSON with an id and a command").await;
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
+                    Ok(ClientMessage { command: Command::FindDevices, .. }) => {
+                        let handle = handle.clone();
+                        searches.push(async move {
+                            (id, handle.carry_out(Command::FindDevices).await)
+                        });
+                        continue;
+                    }
                     Ok(message) => handle.carry_out(message.command).await,
                     Err(error) => Err(error.to_string()),
                 };
-                let answer = match done {
-                    Ok(Answer::Done) => ServerMessage::Accepted { id },
-                    Ok(Answer::Trend(trend)) => ServerMessage::Trend {
-                        id,
-                        times_ms: trend.times,
-                        values: trend.values,
-                    },
-                    Err(reason) => ServerMessage::Refused { id, reason },
-                };
-                send(&mut socket, &answer).await?;
+                send(&mut socket, &answer_to(id, done)).await?;
+            }
+            Some((id, done)) = searches.next() => {
+                send(&mut socket, &answer_to(id, done)).await?;
             }
         }
+    }
+}
+
+fn answer_to(id: u32, done: Result<Answer, String>) -> ServerMessage {
+    match done {
+        Ok(Answer::Done) => ServerMessage::Accepted { id },
+        Ok(Answer::Trend(trend)) => ServerMessage::Trend {
+            id,
+            times_ms: trend.times,
+            values: trend.values,
+        },
+        Ok(Answer::Found(devices)) => ServerMessage::Found { id, devices },
+        Err(reason) => ServerMessage::Refused { id, reason },
     }
 }

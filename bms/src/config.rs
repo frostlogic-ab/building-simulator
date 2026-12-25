@@ -2,12 +2,15 @@
 //!
 //! | File | Content |
 //! |---|---|
-//! | `project.json` | The name, and how often devices are read |
-//! | `devices/*.json` | The address list of each device, as `bsim-core addresses --out` writes it |
+//! | `project.json` | The name, how often devices are read, and how the BMS uses BACnet |
+//! | `devices/*.json` | The address list of each device, as `bsim-core addresses --out` writes it, over any protocol |
 //! | `control.json` | The schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. Without it, the BMS only reads |
 //! | `alarms.json` | Which points raise an alarm, and when. Without it, only a silent device does |
 //! | `trends.json` | Which points are stored, and how often. Without it, none are |
 //! | `data/` | What the BMS stores while it runs. It makes this folder itself |
+//!
+//! All other files name a point by its device and itself, and never by its address. A device can
+//! therefore get a list for another protocol, and keeps its trends, schedules and alarms.
 //!
 //! The devices are in the order of their file names. `control.json` can be changed
 //! while the BMS runs: see [`ControlFile`]. The others are read at the start.
@@ -16,7 +19,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -30,6 +33,9 @@ use crate::schedule::Schedule;
 
 /// The version of the project format that this program reads.
 pub const FORMAT_VERSION: u32 = 1;
+
+/// The largest number that a BACnet device can have.
+const LAST_DEVICE: u32 = 4_194_302;
 
 const PROJECT: &str = "project.json";
 const DEVICES: &str = "devices";
@@ -46,6 +52,7 @@ pub(crate) const DATA: &str = "data";
 pub struct Project {
     pub name: String,
     pub poll: Poll,
+    pub bacnet: BacnetSettings,
     pub devices: Vec<Device>,
     pub alarms: Vec<AlarmSettings>,
     pub trends: Option<TrendSettings>,
@@ -63,12 +70,41 @@ pub struct Poll {
     pub tries: u32,
 }
 
+/// How the BMS uses BACnet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BacnetSettings {
+    /// Where to search for devices. The devices of the project have an address of their own.
+    pub router: SocketAddrV4,
+    /// The priority of all that the BMS writes, from 1, the strongest, to 16.
+    pub write_priority: u8,
+}
+
+impl Default for BacnetSettings {
+    fn default() -> Self {
+        Self {
+            // The usual port for BACnet.
+            router: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 47808),
+            // The last one who writes decides, as over Modbus.
+            write_priority: 16,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectFile {
     format_version: u32,
     name: String,
     poll: PollSettings,
+    #[serde(default)]
+    bacnet: BacnetInFile,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BacnetInFile {
+    router: Option<SocketAddrV4>,
+    write_priority: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -79,32 +115,88 @@ struct PollSettings {
     tries: u32,
 }
 
-/// The address list of one device. A list may say more than the BMS needs, so
-/// other fields are allowed.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+/// A device, and how to reach it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Device {
-    #[serde(rename = "device")]
     pub id: String,
     pub name: String,
     pub protocol: Protocol,
     pub host: IpAddr,
     pub port: u16,
+    /// The number of a BACnet device. All of them have the address of their router. Others have
+    /// none.
+    pub number: Option<u32>,
     pub points: Vec<Point>,
 }
 
 /// Where a point is, and how to understand what is read there.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Point {
-    #[serde(rename = "point")]
     pub id: String,
     pub access: Access,
-    pub table: Table,
-    /// The number that is sent, from 0 in each table.
-    pub address: u16,
-    pub data_type: DataType,
+    pub place: Place,
     pub kind: Kind,
+    /// The smallest difference that matters, for example 0.1. What the BMS decides is rounded to
+    /// it. Over Modbus, the register holds nothing finer.
+    pub step: f64,
+    pub unit: Option<String>,
+    pub min: f64,
+    pub max: f64,
+}
+
+/// Where a point is in its device.
+#[derive(Clone, Copy, Debug, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum Place {
+    /// Over Modbus.
+    Register {
+        table: Table,
+        /// The number that is sent, from 0 in each table.
+        address: u16,
+    },
+    /// Over BACnet. The value is its present value.
+    Object {
+        object_type: ObjectType,
+        instance: u32,
+    },
+}
+
+/// The address list of one device, as in its file. A list may say more than the BMS needs, so
+/// other fields are allowed.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+pub struct AddressList {
+    pub device: String,
+    pub name: String,
+    pub protocol: Protocol,
+    pub host: IpAddr,
+    pub port: u16,
+    /// Of a BACnet device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_number: Option<u32>,
+    pub points: Vec<PointAddress>,
+}
+
+/// One point in an [`AddressList`].
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+pub struct PointAddress {
+    pub point: String,
+    pub access: Access,
+    /// This and the next three are for Modbus.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub table: Option<Table>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_type: Option<DataType>,
     /// The value is what the register holds times this.
-    pub scale: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// This and the next one are for BACnet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object_type: Option<ObjectType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance: Option<u32>,
+    pub kind: Kind,
     pub unit: Option<String>,
     pub min: f64,
     pub max: f64,
@@ -114,9 +206,10 @@ pub struct Point {
 #[serde(rename_all = "kebab-case")]
 pub enum Protocol {
     ModbusTcp,
+    BacnetIp,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Access {
     Read,
@@ -133,14 +226,31 @@ pub enum Table {
     Holding,
 }
 
+/// The types of BACnet objects that can be points. An input can only be read.
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum ObjectType {
+    AnalogInput,
+    AnalogOutput,
+    AnalogValue,
+    BinaryInput,
+    BinaryOutput,
+    BinaryValue,
+    MultiStateInput,
+    MultiStateOutput,
+    MultiStateValue,
+}
+
 /// How the bits of a register are to be read.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DataType {
     Int16,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     Number,
@@ -447,6 +557,199 @@ impl Device {
     }
 }
 
+/// Where it is, for example `127.0.0.1:5021`, or `127.0.0.1:47808 device 1004`.
+impl fmt::Display for Device {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.address())?;
+        match self.number {
+            Some(number) => write!(f, " device {number}"),
+            None => Ok(()),
+        }
+    }
+}
+
+impl TryFrom<AddressList> for Device {
+    type Error = String;
+
+    /// Checks all that can be wrong with one device.
+    fn try_from(list: AddressList) -> Result<Self, String> {
+        let AddressList {
+            device: id,
+            name,
+            protocol,
+            host,
+            port,
+            device_number,
+            points,
+        } = list;
+        let number = match (protocol, device_number) {
+            (Protocol::ModbusTcp, _) => None,
+            (Protocol::BacnetIp, Some(number)) if number <= LAST_DEVICE => Some(number),
+            (Protocol::BacnetIp, Some(number)) => {
+                return Err(format!(
+                    "device_number: must be at most {LAST_DEVICE}, not {number}"
+                ));
+            }
+            (Protocol::BacnetIp, None) => {
+                return Err("device_number: a BACnet device needs it".to_owned());
+            }
+        };
+        if protocol == Protocol::BacnetIp && !host.is_ipv4() {
+            return Err("host: BACnet/IP needs an address with four numbers".to_owned());
+        }
+        let mut ids = BTreeSet::new();
+        let mut places = BTreeSet::new();
+        let mut checked = Vec::new();
+        for point in points {
+            let id = point.point.clone();
+            let point =
+                Point::new(point, protocol).map_err(|problem| format!("{id}: {problem}"))?;
+            if !places.insert(point.place) {
+                return Err(format!("{id}: another point has {}", point.place));
+            }
+            if !ids.insert(id.clone()) {
+                return Err(format!("{id}: there are two points with this name"));
+            }
+            checked.push(point);
+        }
+        Ok(Self {
+            id,
+            name,
+            protocol,
+            host,
+            port,
+            number,
+            points: checked,
+        })
+    }
+}
+
+impl Point {
+    fn new(it: PointAddress, protocol: Protocol) -> Result<Self, String> {
+        fn needed<T>(name: &str, value: Option<T>) -> Result<T, String> {
+            value.ok_or_else(|| format!("it needs {name}"))
+        }
+        if it.min.is_nan() || it.max.is_nan() || it.min > it.max {
+            return Err("min is more than max".to_owned());
+        }
+        let is_written = it.access == Access::ReadWrite;
+        let (place, step) = match protocol {
+            Protocol::ModbusTcp => {
+                let table = needed("table", it.table)?;
+                let address = needed("address", it.address)?;
+                let DataType::Int16 = needed("data_type", it.data_type)?;
+                let scale = needed("scale", it.scale)?;
+                if is_written && table == Table::Input {
+                    return Err("an input register cannot be written".to_owned());
+                }
+                if !(scale.is_finite() && scale > 0.0) {
+                    return Err("the scale must be more than 0".to_owned());
+                }
+                (Place::Register { table, address }, scale)
+            }
+            Protocol::BacnetIp => {
+                let object_type = needed("object_type", it.object_type)?;
+                let instance = needed("instance", it.instance)?;
+                if is_written && object_type.is_input() {
+                    return Err("an input object cannot be written".to_owned());
+                }
+                if object_type.kind() != it.kind {
+                    return Err("the object is of another kind".to_owned());
+                }
+                let step = if object_type.is_choice() {
+                    1.0
+                } else {
+                    step(it.min, it.max)
+                };
+                (
+                    Place::Object {
+                        object_type,
+                        instance,
+                    },
+                    step,
+                )
+            }
+        };
+        Ok(Self {
+            id: it.point,
+            access: it.access,
+            place,
+            kind: it.kind,
+            step,
+            unit: it.unit,
+            min: it.min,
+            max: it.max,
+        })
+    }
+}
+
+/// The step of a number whose device does not say what it can tell apart: a power of ten that
+/// divides its range in a hundred steps or more, and is 0.1 at most, but in no more steps than a
+/// Modbus register has. The BMS then decides the same whatever the protocol.
+fn step(min: f64, max: f64) -> f64 {
+    let largest = min.abs().max(max.abs());
+    let is_fine = |decimals: i32| (max - min) * 10_f64.powi(decimals) >= 100.0;
+    let fits = |decimals: i32| largest * 10_f64.powi(decimals) <= f64::from(i16::MAX);
+    let enough = (1..4).find(|&it| is_fine(it)).unwrap_or(4);
+    let decimals = (0..=enough).rev().find(|&it| fits(it)).unwrap_or(0);
+    1.0 / 10_f64.powi(decimals)
+}
+
+impl ObjectType {
+    pub fn kind(self) -> Kind {
+        match self {
+            Self::BinaryInput | Self::BinaryOutput | Self::BinaryValue => Kind::Switch,
+            _ => Kind::Number,
+        }
+    }
+
+    /// Whether it can only be read.
+    pub fn is_input(self) -> bool {
+        matches!(
+            self,
+            Self::AnalogInput | Self::BinaryInput | Self::MultiStateInput
+        )
+    }
+
+    /// Whether its number is one of some states, from 1.
+    pub fn is_choice(self) -> bool {
+        matches!(
+            self,
+            Self::MultiStateInput | Self::MultiStateOutput | Self::MultiStateValue
+        )
+    }
+}
+
+/// As the standard writes it, for example `analog-input`.
+impl fmt::Display for ObjectType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::AnalogInput => "analog-input",
+            Self::AnalogOutput => "analog-output",
+            Self::AnalogValue => "analog-value",
+            Self::BinaryInput => "binary-input",
+            Self::BinaryOutput => "binary-output",
+            Self::BinaryValue => "binary-value",
+            Self::MultiStateInput => "multi-state-input",
+            Self::MultiStateOutput => "multi-state-output",
+            Self::MultiStateValue => "multi-state-value",
+        })
+    }
+}
+
+/// For example `input register 4`, or `analog-input 1`.
+impl fmt::Display for Place {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Register { table, address } => write!(f, "{table} register {address}"),
+            Self::Object {
+                object_type,
+                instance,
+            } => write!(f, "{object_type} {instance}"),
+        }
+    }
+}
+
 impl fmt::Display for Table {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
@@ -479,19 +782,21 @@ impl Project {
     pub fn load(folder: &Path) -> Result<Self, Problem> {
         let file = folder.join(PROJECT);
         let project: ProjectFile = read(&file)?;
-        let poll = check_project(&project).map_err(|text| Problem { file, text })?;
+        let (poll, bacnet) = check_project(&project).map_err(|text| Problem { file, text })?;
 
         let mut devices: Vec<Device> = Vec::new();
         for file in device_files(&folder.join(DEVICES))? {
-            let device = read(&file)?;
-            check_device(&device, &devices).map_err(|text| Problem { file, text })?;
-            devices.push(device);
+            let list: AddressList = read(&file)?;
+            let device = Device::try_from(list);
+            let device = device.and_then(|it| check_device(&it, &devices).map(|()| it));
+            devices.push(device.map_err(|text| Problem { file, text })?);
         }
         let alarms = read_if_any(&folder.join(ALARMS), |it| check_alarms(it, &devices))?;
         let trends = read_if_any(&folder.join(TRENDS), |it| check_trends(it, &devices))?;
         Ok(Self {
             name: project.name,
             poll,
+            bacnet,
             devices,
             alarms: alarms.unwrap_or_default(),
             trends,
@@ -660,10 +965,11 @@ fn time(name: &str, seconds: f64) -> Result<Duration, String> {
     }
 }
 
-fn check_project(project: &ProjectFile) -> Result<Poll, String> {
+fn check_project(project: &ProjectFile) -> Result<(Poll, BacnetSettings), String> {
     let ProjectFile {
         format_version,
         poll,
+        bacnet,
         ..
     } = project;
     check_format(*format_version)?;
@@ -675,43 +981,35 @@ fn check_project(project: &ProjectFile) -> Result<Poll, String> {
     if poll.tries == 0 {
         return Err("poll.tries: must be at least 1".to_owned());
     }
-    Ok(Poll {
+    let poll = Poll {
         interval,
         timeout,
         tries: poll.tries,
-    })
+    };
+    let usual = BacnetSettings::default();
+    let write_priority = bacnet.write_priority.unwrap_or(usual.write_priority);
+    // The standard keeps 6 for equipment that must run or rest for a shortest time.
+    if !(1..=16).contains(&write_priority) || write_priority == 6 {
+        return Err("bacnet.write_priority: must be from 1 to 16, and not 6".to_owned());
+    }
+    let bacnet = BacnetSettings {
+        router: bacnet.router.unwrap_or(usual.router),
+        write_priority,
+    };
+    Ok((poll, bacnet))
 }
 
 fn check_device(device: &Device, others: &[Device]) -> Result<(), String> {
     if others.iter().any(|it| it.id == device.id) {
         return Err(format!("device: there are two with the name {}", device.id));
     }
-    if let Some(other) = others.iter().find(|it| it.address() == device.address()) {
-        let address = device.address();
-        return Err(format!("port: {} is already at {address}", other.id));
-    }
-    let mut ids = BTreeSet::new();
-    let mut registers = BTreeSet::new();
-    for point in &device.points {
-        let Point { id, address, .. } = point;
-        if !ids.insert(id) {
-            return Err(format!("{id}: there are two points with this name"));
-        }
-        if !registers.insert((point.table, address)) {
-            let table = point.table;
-            return Err(format!(
-                "{id}: another point has {table} register {address}"
-            ));
-        }
-        if point.access == Access::ReadWrite && point.table == Table::Input {
-            return Err(format!("{id}: an input register cannot be written"));
-        }
-        if !(point.scale.is_finite() && point.scale > 0.0) {
-            return Err(format!("{id}: the scale must be more than 0"));
-        }
-        if point.min > point.max {
-            return Err(format!("{id}: min is more than max"));
-        }
+    let is_same = |it: &&Device| it.address() == device.address() && it.number == device.number;
+    if let Some(other) = others.iter().find(is_same) {
+        let place = match device.number {
+            Some(_) => "device_number",
+            None => "port",
+        };
+        return Err(format!("{place}: {} is already at {device}", other.id));
     }
     Ok(())
 }
@@ -1010,4 +1308,23 @@ fn check_rooms(it: RoomsInFile, devices: &[Device]) -> Result<RoomsSettings, Str
         }
     }
     Ok(settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::step;
+
+    #[test]
+    fn a_step_is_as_fine_as_a_register_would_have() {
+        for (min, max, wanted) in [
+            (-50.0, 100.0, 0.1),
+            (0.0, 100.0, 0.1),
+            (0.0, 5000.0, 1.0),
+            (0.0, 100_000.0, 1.0),
+            (0.0, 5.0, 0.01),
+            (0.0, 0.0, 0.0001),
+        ] {
+            assert_eq!(step(min, max), wanted, "{min} to {max}");
+        }
+    }
 }

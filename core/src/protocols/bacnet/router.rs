@@ -94,6 +94,10 @@ impl Router {
         computer.set_mode(BipMode::Bbmd(BbmdOptions {
             foreign_device_policy: Some(ForeignDevicePolicy {
                 allowed_sources,
+                // All programs on this computer have the same address, and one that is started
+                // again counts as another one until the time of the first is over.
+                max_entries_per_source: 64,
+                max_fdt_fanout: 64,
                 ..ForeignDevicePolicy::default()
             }),
             // Nobody else hears a broadcast of this computer to itself.

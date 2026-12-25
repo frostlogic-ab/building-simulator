@@ -106,10 +106,10 @@ impl Station {
     }
 }
 
-/// Lets messages in one by one, each after the device has read its points.
+/// Lets messages in one by one, each after the device has read its points and sent its notices.
 async fn let_in(door: Arc<Door>, mut from: Receiver<ReceivedNpdu>, to: Sender<ReceivedNpdu>) {
     while let Some(message) = from.recv().await {
-        if door.look().await && to.send(message).await.is_err() {
+        if door.let_in().await && to.send(message).await.is_err() {
             return;
         }
     }

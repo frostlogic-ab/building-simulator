@@ -273,7 +273,13 @@ dependencies = [
 name = "bsim-bms"
 version = "0.1.0"
 dependencies = [
+ "bacnet-client",
+ "bacnet-encoding",
+ "bacnet-services",
+ "bacnet-transport",
+ "bacnet-types",
  "bsim-local-api",
+ "bytes",
  "clap",
  "futures-util",
  "jiff",

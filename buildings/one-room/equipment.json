@@ -91,6 +91,10 @@
         "z_m": 1.5
       },
       "rotation_deg": 90,
+      "protocols": [
+        "modbus-tcp",
+        "bacnet-ip"
+      ],
       "settings": {
         "setpoint": {
           "value": 21,

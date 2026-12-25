@@ -25,6 +25,7 @@ pub use bsim_local_api::Key;
 pub(crate) use protocol::Look;
 pub use protocol::{Command, State};
 
+use crate::config::AddressList;
 use crate::trends::Trend;
 use protocol::{ClientMessage, ServerMessage};
 
@@ -51,6 +52,7 @@ pub enum Order {
 pub enum Answer {
     Done,
     Trend(Trend),
+    Found(Vec<AddressList>),
 }
 
 /// The side of the BMS: what clients ask for.

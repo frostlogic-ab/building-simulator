@@ -9,7 +9,13 @@ publish.workspace = true
 # Never add bsim-core here. The BMS reaches the equipment only over the
 # protocols; tests/independence.rs checks this.
 [dependencies]
+bacnet-client.workspace = true
+bacnet-encoding.workspace = true
+bacnet-services.workspace = true
+bacnet-transport.workspace = true
+bacnet-types.workspace = true
 bsim-local-api.workspace = true
+bytes.workspace = true
 clap.workspace = true
 futures-util.workspace = true
 jiff.workspace = true
