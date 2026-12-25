@@ -33,8 +33,9 @@ pub enum Edit {
         sizes: BTreeMap<Id, Value>,
     },
     /// Takes equipment from the library, with its connections. It gets the defaults of its
-    /// type for the sizes and settings that it lacks. It does nothing until everything that
-    /// it needs is connected.
+    /// type for the sizes and settings that it lacks. If it needs electricity and none of its
+    /// connections bring that, it is plugged in at the nearest place. It does nothing until
+    /// everything else that it needs is connected.
     Add {
         equipment: Equipment,
         connections: Vec<Connection>,
@@ -313,6 +314,7 @@ impl Building {
                 placed = Some(building.equipment.len());
                 building.equipment.push(equipment);
                 building.connections.extend(connections);
+                building.plug_in(&id)?;
                 vec![BuildingChange::Added { equipment: id }]
             }
             Edit::Move {

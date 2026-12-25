@@ -82,6 +82,15 @@ impl ValueKind {
         }
     }
 
+    /// What a status of this kind shows until it is reported: a switch is off, and a number is
+    /// at its smallest.
+    pub fn before_any_report(&self) -> Value {
+        match self {
+            Self::Switch => Value::Switch(false),
+            Self::Number { min, .. } => Value::Number(*min),
+        }
+    }
+
     /// Why this cannot be `value`. `None` when it can.
     pub fn problem_with(&self, value: Value) -> Option<String> {
         match (self, value) {

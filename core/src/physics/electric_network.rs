@@ -25,14 +25,17 @@ use std::fmt;
 
 use num_complex::Complex64;
 
-pub use loads::{LOWEST_VOLTAGE, Lighting, Load, Motor, MotorSize, Phase, Sockets, Wiring};
+pub use loads::{
+    LOWEST_VOLTAGE, Lighting, Load, Machine, Motor, MotorSize, Phase, Sockets, Wiring,
+};
 pub use parts::{Breaker, BreakerState, Cable, Curve, Meter, Part};
 pub use solver::Outcome;
 
 use super::balance::{HeatReport, Side};
 use crate::model::Id;
 use crate::model::connection::End;
-use solver::{Conductors, DEAD, NEUTRAL, Solver};
+use crate::model::moment::{Keep, Owner, Restoring, SavedMoment, stored};
+use solver::{Conductors, DEAD, Link, NEUTRAL, Solver};
 
 /// Between a phase and neutral, in V. Between two phases it is 400 V.
 pub const NOMINAL_VOLTAGE: f64 = 230.0;
@@ -103,12 +106,40 @@ pub struct NotATree {
     pub part: PartId,
 }
 
+/// The name that the voltages have in a saved moment.
+const NAME: &str = "electricity";
+
+/// The last voltages, as they are saved. The next solution starts there.
+struct Solution {
+    /// The junctions that the supply reaches, in the order of the voltages.
+    junctions: Vec<String>,
+    /// The real and the imaginary part for each conductor.
+    voltages: Vec<[[f64; 2]; 4]>,
+}
+
+stored!(Solution: junctions, voltages);
+
+impl<'a> From<&'a PartId> for Owner<'a> {
+    fn from(id: &'a PartId) -> Self {
+        match id {
+            PartId::Cable(id) => Self::Connection(id),
+            PartId::Inside { equipment, .. } => Self::Place(equipment),
+        }
+    }
+}
+
+impl fmt::Display for PartId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Cable(id) => write!(f, "{id}"),
+            Self::Inside { equipment, part } => write!(f, "{equipment}/{part}"),
+        }
+    }
+}
+
 impl fmt::Display for NotATree {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.part {
-            PartId::Cable(id) => write!(f, "{id}")?,
-            PartId::Inside { equipment, part } => write!(f, "{equipment}/{part}")?,
-        }
+        write!(f, "{}", self.part)?;
         f.write_str(" closes a loop: electricity must have only one way to each place")
     }
 }
@@ -227,11 +258,78 @@ impl ElectricNetwork {
     /// that was there keeps its state and its heat, also with another rating, and a
     /// meter keeps its energy.
     pub fn continue_from(&mut self, old: &Self) {
+        if self.junctions == old.junctions {
+            self.solver.start_from(old.solver.voltages().to_vec());
+        }
         for branch in &mut self.branches {
             if let Some(old) = old.part(&branch.id) {
                 branch.part.continue_from(old);
             }
         }
+    }
+
+    pub(crate) fn save_in(&self, moment: &mut SavedMoment) {
+        for branch in &self.branches {
+            if let Some(part) = state_of(&branch.part) {
+                moment.put((&branch.id).into(), state_name(&branch.id), part);
+            }
+        }
+        moment.put_value(Owner::Networks, NAME.to_owned(), &self.solution());
+    }
+
+    pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
+        for branch in &mut self.branches {
+            let name = state_name(&branch.id);
+            let part: &mut dyn Keep = match &mut branch.part {
+                Part::Breaker(it) => it,
+                Part::Meter(it) => it,
+                Part::Cable(_) | Part::Joint => continue,
+            };
+            saved.restore((&branch.id).into(), &name, part);
+        }
+        let Some(solution) = saved.read::<Solution>(Owner::Networks, NAME) else {
+            return;
+        };
+        // Those of another network are no better than none.
+        if solution.junctions == self.solution().junctions {
+            let voltages = solution.voltages.into_iter();
+            let voltages = voltages.map(|it| it.map(|[re, im]| Complex64::new(re, im)));
+            self.solver.start_from(voltages.collect());
+        }
+    }
+
+    fn solution(&self) -> Solution {
+        let mut junctions = vec![String::new(); self.junctions.len()];
+        for (End { id, port }, number) in &self.junctions {
+            junctions[*number] = format!("{id}/{port}");
+        }
+        let voltages = self.solver.voltages().iter();
+        Solution {
+            junctions,
+            voltages: voltages.map(|it| it.map(|it| [it.re, it.im])).collect(),
+        }
+    }
+
+    /// Whether loads in this junction get what they ask for in the next step: every
+    /// breaker on the way there is on, and the voltage is high enough. A junction that
+    /// had no voltage in the last step has power as soon as its breakers are on.
+    pub fn has_power(&self, junction: &End) -> bool {
+        let Some(&here) = self.junctions.get(junction) else {
+            return false;
+        };
+        let mut voltages = phase_voltages(&self.solver.voltages()[here]).into_iter();
+        if voltages.any(|it| it > 0.0 && it < LOWEST_VOLTAGE) {
+            return false;
+        }
+        let mut at = here;
+        while at != 0 {
+            let feeder = self.feeders[at];
+            if matches!(self.branches[feeder].part.link(), Link::Open) {
+                return false;
+            }
+            at = self.ways[feeder].expect("the supply reaches it").0;
+        }
+        self.supply.voltage >= LOWEST_VOLTAGE
     }
 
     /// Finds the voltages and currents for what the loads ask for now. The breakers
@@ -350,7 +448,7 @@ impl ElectricNetwork {
         let branches = self.branches.iter().enumerate();
         let cables = branches.filter(|(_, it)| match &it.part {
             Part::Cable(cable) => is_there(cable.room()),
-            Part::Breaker(_) | Part::Meter(_) => false,
+            Part::Breaker(_) | Part::Meter(_) | Part::Joint => false,
         });
         cables.map(|(index, _)| self.losses_in(index)).sum()
     }
@@ -373,6 +471,22 @@ impl ElectricNetwork {
 
     fn find_load(&self, id: &PartId) -> Option<usize> {
         self.loads.binary_search_by(|it| it.id.cmp(id)).ok()
+    }
+}
+
+/// What a part has from step to step, for a saved moment.
+fn state_of(part: &Part) -> Option<&dyn Keep> {
+    match part {
+        Part::Breaker(it) => Some(it),
+        Part::Meter(it) => Some(it),
+        Part::Cable(_) | Part::Joint => None,
+    }
+}
+
+fn state_name(id: &PartId) -> String {
+    match id {
+        PartId::Cable(_) => "cable".to_owned(),
+        PartId::Inside { part, .. } => part.to_string(),
     }
 }
 

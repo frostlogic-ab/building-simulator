@@ -91,7 +91,10 @@ pub struct Gains {
     pub lighting: f64,
     /// Office equipment, such as computers.
     pub equipment: f64,
-    /// Heaters, and pipes and pumps with warm water. They are parts of the building,
+    /// How much of the lighting and the equipment has its electricity from the electrical
+    /// network, which reports the same power. The rest has it from outside the building.
+    pub from_network: f64,
+    /// Heaters, electronics, and pipes and pumps with warm water. They are parts of the building,
     /// and report the same heat themselves.
     pub heaters: f64,
     /// Radiators, which know themselves how much is radiation. They report the same
@@ -161,6 +164,7 @@ struct Flows {
     heaters: f64,
     radiators: f64,
     cables: f64,
+    from_network: f64,
     other_gains: f64,
     from_outdoors: f64,
     from_next_rooms: f64,
@@ -334,7 +338,12 @@ impl Room {
             heaters: gains.heaters,
             radiators: gains.radiators.total(),
             cables: gains.cables,
-            other_gains: gains.total() - gains.heaters - gains.radiators.total() - gains.cables,
+            from_network: gains.from_network,
+            other_gains: gains.total()
+                - gains.heaters
+                - gains.radiators.total()
+                - gains.cables
+                - gains.from_network,
             from_outdoors,
         };
     }
@@ -350,6 +359,7 @@ impl Room {
             .heat_in(Side::Part, self.flows.heaters)
             .heat_in(Side::Part, self.flows.radiators)
             .heat_in(Side::Part, self.flows.cables)
+            .heat_in(Side::Part, self.flows.from_network)
             .heat_in(Side::Part, self.flows.from_next_rooms)
             .heat_in(Side::Outside, self.flows.other_gains)
             .heat_in(Side::Outside, self.flows.from_outdoors)

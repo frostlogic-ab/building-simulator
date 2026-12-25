@@ -914,8 +914,7 @@ impl Circuit {
         equations.solve();
     }
 
-    /// Air and water come from other parts and go to other parts. The electricity comes
-    /// from outside.
+    /// Air and water come from other parts and go to other parts.
     pub fn heat_report(&self, part: impl Into<String>) -> HeatReport {
         let Last {
             passed,
@@ -923,10 +922,16 @@ impl Circuit {
             brought,
             ..
         } = self.last;
-        HeatReport::new(part, self.stored())
+        let report = self.links.iter().fold(
+            HeatReport::new(part, self.stored()),
+            |report, link| match &self.branches[link.branch].part {
+                Part::Compressor(it) => report.heat_in(it.powered_by().side(), link.power),
+                _ => report,
+            },
+        );
+        report
             .heat_in(Side::Part, passed.entering)
             .heat_out(Side::Part, passed.leaving)
-            .heat_in(Side::Outside, self.power())
             .heat_in(Side::Outside, held)
             .heat_in(Side::Outside, brought)
     }

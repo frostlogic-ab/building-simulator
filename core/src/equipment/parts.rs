@@ -14,12 +14,13 @@ use crate::model::Id;
 use crate::model::connection::Medium;
 use crate::model::equipment::Equipment;
 use crate::model::moment::Owner;
-use crate::model::values::{Value, ValueSpec};
+use crate::model::values::{Value, ValueKind, ValueSpec};
 use crate::physics::air_network::{
     Damper, Drive, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
 };
 use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::custom::{CustomPart, CustomSize};
+use crate::physics::electric_network::{Breaker, Curve, Meter, Part as ElectricPart};
 use crate::physics::heat_source::{HeatSource, SupplyCurve};
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::{AIR_HEAT_CAPACITY, WATER_DENSITY, WATER_HEAT_CAPACITY};
@@ -172,6 +173,25 @@ pub enum PartType {
     /// the program asks for no flow, the air loses that pressure at that flow. With the path
     /// `water` the same in `water-flow` in l/s and `water-pressure` in kPa.
     Custom,
+    /// The electricity that comes into the building, with three phases and neutral. A building
+    /// has at most one. Path: `electricity`, from a place in the street, which no other part
+    /// meets, to where it comes in. Size: `voltage` in V between a phase and neutral.
+    ElectricitySupply,
+    /// Lets electricity through while it is on, and switches itself off when the current is
+    /// too high for too long. A hand must then switch it on again. Path: `electricity`. Sizes:
+    /// `rating` in A, and the `curve` that says how soon it goes off: 1 is B, for lighting and
+    /// sockets, 2 is C, for small motors, and 3 is D, for motors that are hard to start.
+    Breaker,
+    /// Measures the electricity that passes, and counts it. Path: `electricity`.
+    ElectricityMeter,
+    /// The lighting of the room that the equipment stands in. It uses what the settings of the
+    /// room say, at the hours at which that is in use. Several in one room share it. No paths
+    /// and no sizes.
+    Lighting,
+    /// The sockets of the room that the equipment stands in, with the computers and all else
+    /// that is plugged in there. They use what the settings of the room say, as `lighting`
+    /// does. Path: `electricity`, to where other equipment can be plugged in. No sizes.
+    Sockets,
 }
 
 /// A part as it stands in a building, before anything has moved.
@@ -182,6 +202,8 @@ pub struct Built {
     pub water: Vec<(&'static str, WaterPart)>,
     /// What each path does to the refrigerant.
     pub refrigerant: Vec<(&'static str, Sized)>,
+    /// What each path does to the electricity.
+    pub electricity: Vec<(&'static str, ElectricPart)>,
     pub works: Works,
 }
 
@@ -199,6 +221,10 @@ pub enum Works {
     Custom(CustomPart),
     /// Between refrigerant, and air or water.
     Exchanger,
+    /// Electricity from the street, with its voltage in V.
+    ElectricitySupply(f64),
+    Lighting,
+    Sockets,
 }
 
 impl PartType {
@@ -219,7 +245,10 @@ impl PartType {
             | Self::FlowMeter
             | Self::Radiator => &[("water", Medium::Water)],
             Self::PlateHeatExchanger => &[("primary", Medium::Water), ("secondary", Medium::Water)],
-            Self::ElectricHeater => &[],
+            Self::ElectricHeater | Self::Lighting => &[],
+            Self::ElectricitySupply | Self::Breaker | Self::ElectricityMeter | Self::Sockets => {
+                &[("electricity", Medium::Electricity)]
+            }
             Self::Compressor | Self::ExpansionValve | Self::Receiver => {
                 &[("refrigerant", Medium::Refrigerant)]
             }
@@ -331,6 +360,20 @@ impl PartType {
                 ValueSpec::number("metal-content", "kg/kW", 0.01, 1000.0),
             ],
             Self::ElectricHeater => vec![ValueSpec::number("power", "kW", 0.01, 1000.0)],
+            Self::ElectricitySupply => vec![ValueSpec::number("voltage", "V", 0.0, 300.0)],
+            Self::Breaker => vec![
+                ValueSpec::number("rating", "A", 0.5, 6300.0),
+                ValueSpec {
+                    id: Id::try_from("curve".to_owned()).expect("a valid id"),
+                    kind: ValueKind::Number {
+                        unit: "curve".to_owned(),
+                        min: 1.0,
+                        max: 3.0,
+                        states: ["B", "C", "D"].map(str::to_owned).into(),
+                    },
+                },
+            ],
+            Self::ElectricityMeter | Self::Lighting | Self::Sockets => vec![],
             Self::Compressor => vec![
                 ValueSpec::number("displacement", "m³/h", 0.01, 10_000.0),
                 ValueSpec::number("clearance", "%", 0.0, 20.0),
@@ -391,7 +434,10 @@ impl PartType {
 
     /// Whether it only works inside a room.
     pub fn needs_room(self) -> bool {
-        matches!(self, Self::Radiator | Self::ElectricHeater)
+        matches!(
+            self,
+            Self::Radiator | Self::ElectricHeater | Self::Lighting | Self::Sockets
+        )
     }
 
     /// Whether it has a speed, a position or a power that something must set.
@@ -406,7 +452,8 @@ impl PartType {
             | Self::BalancingValve
             | Self::ElectricHeater
             | Self::Compressor
-            | Self::ExpansionValve => true,
+            | Self::ExpansionValve
+            | Self::Breaker => true,
             Self::Filter
             | Self::HeatingCoil
             | Self::ExpansionVessel
@@ -421,13 +468,22 @@ impl PartType {
             | Self::WaterCondenser
             | Self::Receiver
             | Self::Tank
-            | Self::Custom => false,
+            | Self::Custom
+            | Self::ElectricitySupply
+            | Self::ElectricityMeter
+            | Self::Lighting
+            | Self::Sockets => false,
         }
     }
 
-    /// Whether its paths end inside it, where no other part needs to go on.
-    pub fn is_dead_end(self) -> bool {
-        self == Self::ExpansionVessel
+    /// The end of its path that is inside it or outside the building, where no other part
+    /// needs to go on: `from` or `to`.
+    pub fn dead_end(self) -> Option<&'static str> {
+        match self {
+            Self::ExpansionVessel => Some("to"),
+            Self::ElectricitySupply => Some("from"),
+            _ => None,
+        }
     }
 }
 
@@ -442,23 +498,28 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
         Value::Switch(_) => unreachable!("the type is checked"),
     };
     let air_flow = || size("air-flow") * LITRE_PER_SECOND;
+    let only = |works| Built {
+        air: vec![],
+        water: vec![],
+        refrigerant: vec![],
+        electricity: vec![],
+        works,
+    };
     let only_air = |air| Built {
         air: vec![("air", air)],
-        water: vec![],
-        refrigerant: vec![],
-        works: Works::Nothing,
+        ..only(Works::Nothing)
     };
     let only_water = |water| Built {
-        air: vec![],
         water: vec![("water", water)],
-        refrigerant: vec![],
-        works: Works::Nothing,
+        ..only(Works::Nothing)
     };
     let only_refrigerant = |refrigerant| Built {
-        air: vec![],
-        water: vec![],
         refrigerant: vec![("refrigerant", refrigerant)],
-        works: Works::Nothing,
+        ..only(Works::Nothing)
+    };
+    let electric = |part, works| Built {
+        electricity: vec![("electricity", part)],
+        ..only(works)
     };
     let valve = |kind| only_water(WaterPart::Valve(Valve::new(kind)));
     Ok(match part.part_type {
@@ -489,9 +550,7 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             let matrix = AirPart::Resistance(Resistance::new(air_flow(), size("pressure-drop")));
             Built {
                 air: vec![("supply", matrix.clone()), ("extract", matrix)],
-                water: vec![],
-                refrigerant: vec![],
-                works: Works::Wheel(wheel),
+                ..only(Works::Wheel(wheel))
             }
         }
         PartType::HeatingCoil => {
@@ -512,8 +571,7 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 air: vec![("air", AirPart::Resistance(fins))],
                 water: vec![("water", WaterPart::Exchanger(tubes))],
-                refrigerant: vec![],
-                works: Works::Coil(coil),
+                ..only(Works::Coil(coil))
             }
         }
         PartType::Pump => {
@@ -589,10 +647,8 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
                 plate_size.secondary_water,
             );
             Built {
-                air: vec![],
-                refrigerant: vec![],
                 water: vec![("primary", primary), ("secondary", secondary)],
-                works: Works::PlateExchanger(Box::new(exchanger)),
+                ..only(Works::PlateExchanger(Box::new(exchanger)))
             }
         }
         // As a valve that always stays open.
@@ -638,10 +694,8 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
                 (name, WaterPart::Exchanger(water))
             });
             Built {
-                air: vec![],
                 water: water.collect(),
-                refrigerant: vec![],
-                works: Works::Tank(Tank::new(tank_size, temperature)),
+                ..only(Works::Tank(Tank::new(tank_size, temperature)))
             }
         }
         PartType::Custom => {
@@ -667,16 +721,28 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 air: air.into_iter().collect(),
                 water: water.into_iter().collect(),
-                refrigerant: vec![],
-                works: Works::Custom(custom),
+                ..only(Works::Custom(custom))
             }
         }
-        PartType::ElectricHeater => Built {
-            air: vec![],
-            water: vec![],
-            refrigerant: vec![],
-            works: Works::Heater(ElectricHeater::new(size("power") * 1000.0)),
-        },
+        PartType::ElectricHeater => {
+            only(Works::Heater(ElectricHeater::new(size("power") * 1000.0)))
+        }
+        PartType::ElectricitySupply => electric(
+            ElectricPart::Joint,
+            Works::ElectricitySupply(size("voltage")),
+        ),
+        PartType::Breaker => {
+            let curve = match size("curve") {
+                1.0 => Curve::B,
+                2.0 => Curve::C,
+                _ => Curve::D,
+            };
+            let breaker = Breaker::new(size("rating"), curve);
+            electric(ElectricPart::Breaker(breaker), Works::Nothing)
+        }
+        PartType::ElectricityMeter => electric(ElectricPart::Meter(Meter::new()), Works::Nothing),
+        PartType::Lighting => only(Works::Lighting),
+        PartType::Sockets => electric(ElectricPart::Joint, Works::Sockets),
         PartType::Compressor => only_refrigerant(Sized::Compressor(CompressorSize {
             displacement: size("displacement") / 3600.0,
             clearance: size("clearance") / 100.0,
@@ -705,9 +771,8 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             check_direction(part.part_type == PartType::AirEvaporator, &exchanger)?;
             Built {
                 air: vec![("air", AirPart::Resistance(fins))],
-                water: vec![],
                 refrigerant: vec![("refrigerant", Sized::HeatExchanger(exchanger))],
-                works: Works::Exchanger,
+                ..only(Works::Exchanger)
             }
         }
         PartType::WaterEvaporator | PartType::WaterCondenser => {
@@ -724,10 +789,9 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             check_direction(part.part_type == PartType::WaterEvaporator, &exchanger)?;
             let tubes = Exchanger::new(path, water_mass, temperature);
             Built {
-                air: vec![],
                 water: vec![("water", WaterPart::Exchanger(tubes))],
                 refrigerant: vec![("refrigerant", Sized::HeatExchanger(exchanger))],
-                works: Works::Exchanger,
+                ..only(Works::Exchanger)
             }
         }
     })

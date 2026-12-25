@@ -11,8 +11,8 @@ use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{
-    Change as TypeChange, Controllers, CustomPartNow, Decision, OwnTypes, Plant, Program,
-    RoomState, changes, file_in, people_in,
+    Change as TypeChange, Controllers, CustomPartNow, Decision, Electronics, OwnTypes, Plant,
+    Program, RoomState, changes, file_in, people_in,
 };
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
@@ -47,6 +47,8 @@ pub struct Simulation {
     outdoors: Outdoors,
     /// The logic inside the equipment. There is none without a plant.
     controllers: Controllers,
+    /// Whether the controllers and the network servers have power.
+    electronics: Electronics,
     /// How to take back each change that you made, the oldest first.
     undo: Vec<Undo>,
     /// Where the random numbers have come to. The clock owns them, and only shows them in
@@ -256,6 +258,7 @@ impl Simulation {
             plant.restore_from(&mut saved);
         }
         simulation.controllers.restore_from(&mut saved);
+        simulation.electronics.restore_from(&mut saved);
         simulation.random = moment.random();
         simulation.differences = Some(saved.differences().into());
         simulation
@@ -270,6 +273,7 @@ impl Simulation {
             plant.save_in(&mut moment);
         }
         self.controllers.save_in(&mut moment);
+        self.electronics.save_in(&mut moment);
         moment
     }
 
@@ -291,9 +295,9 @@ impl Simulation {
     }
 
     fn with(building: Building, outdoors: Outdoors, points: Points, plant: Option<Plant>) -> Self {
-        let controllers = match &plant {
-            Some(_) => Controllers::new(&building),
-            None => Controllers::default(),
+        let (controllers, electronics) = match &plant {
+            Some(_) => (Controllers::new(&building), Electronics::new(&building)),
+            None => (Controllers::default(), Electronics::default()),
         };
         let random = Random::new(building.random_seed());
         let building = Arc::new(building);
@@ -305,6 +309,7 @@ impl Simulation {
             logs: TrendLogs::default(),
             plant,
             controllers,
+            electronics,
             undo: Vec::new(),
             random,
             has_unsaved_changes: false,
@@ -437,11 +442,17 @@ impl Simulation {
         &self.equipment_problems
     }
 
-    /// Whether nothing on the network can reach this device now, because the program
-    /// that is its controller does not work.
+    /// Whether nothing on the network can reach this device now, because it has no power or
+    /// because the program that is its controller does not work.
     pub fn is_silent(&self, device: &Id) -> bool {
         let program = self.programs().get(device);
-        program.is_some_and(|it| !it.is_alive())
+        !self.electronics.work(device) || program.is_some_and(|it| !it.is_alive())
+    }
+
+    /// What the whole building takes from its electricity supply now, in W. `None` when it
+    /// has none.
+    pub fn electricity_supplied(&self) -> Option<f64> {
+        self.plant.as_ref()?.electricity_supplied()
     }
 
     fn change(&mut self, now: Moment, command: Command) -> Result<(), Refused> {
@@ -848,6 +859,7 @@ impl Simulation {
             points.continue_from(mem::take(&mut self.points));
             self.points = points;
             self.controllers = mem::take(&mut self.controllers).rebuilt(&building);
+            self.electronics = mem::take(&mut self.electronics).rebuilt(&building);
             self.passed = None;
         }
         self.building = building;
@@ -903,6 +915,7 @@ impl Simulation {
             mut points,
             plant,
             mut controllers,
+            electronics,
             random,
             ..
         } = Self::at_moment((*building).clone(), &kept.moment);
@@ -912,6 +925,7 @@ impl Simulation {
         self.points = points;
         self.plant = plant;
         self.controllers = controllers;
+        self.electronics = electronics;
         self.random = random;
         self.undo.clone_from(&kept.undo);
         self.passed = Some(kept.passed.clone());
@@ -1020,13 +1034,19 @@ impl Simulated for Simulation {
         self.jump.take()
     }
 
-    /// The physics and the equipment join here, in a fixed order: controllers,
+    /// The physics and the equipment join here, in a fixed order: power, controllers,
     /// actuators, physics, sensors.
     fn step(&mut self, now: Moment, random: &mut Random) {
-        let programs = self.controllers.programs();
-        let is_silent = |device: &Id| programs.get(device).is_some_and(|it| !it.is_alive());
-        self.logs.take(now, self.points.readings(), is_silent);
-        self.controllers.run(now, &mut self.points);
+        if let Some(plant) = &mut self.plant {
+            plant.follow_breakers(&self.points);
+            self.electronics
+                .step(|equipment| plant.has_power(equipment));
+        }
+        let mut logs = mem::take(&mut self.logs);
+        logs.take(now, self.points.readings(), |device| self.is_silent(device));
+        self.logs = logs;
+        self.controllers
+            .run(now, &mut self.points, &self.electronics);
         self.points.move_actuators();
         if self.plant.is_some() {
             self.outdoors.step(now, &self.building);
@@ -1035,7 +1055,16 @@ impl Simulated for Simulation {
         if let Some(plant) = &mut self.plant {
             let controllers = &self.controllers;
             plant.ask_custom_parts(|equipment, part| controllers.asked_of(equipment, part));
-            plant.step(now.date_time(), self.outdoors.now(), &mut self.points);
+            let works = |equipment: &Id| self.electronics.work(equipment);
+            plant.step(
+                now.date_time(),
+                self.outdoors.now(),
+                &mut self.points,
+                works,
+            );
+            for breaker in plant.tripped(&self.points) {
+                self.points.trip(now, &breaker);
+            }
         }
         self.passed = None;
         self.points.measure(random);

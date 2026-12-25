@@ -46,6 +46,10 @@ keep!(SupplyTemperature: state);
 stored!(State: output, error);
 
 impl Logic for SupplyTemperature {
+    fn restart(&mut self) {
+        self.state = None;
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let turns = unit.number(&self.pump) >= self.stopped_below;
         self.state = turns.then(|| {

@@ -41,6 +41,14 @@
     { "id": "power", "medium": "electricity", "direction": "in", "required": false },
     { "id": "network", "medium": "network", "direction": "both", "required": false }
   ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 40,
+    "power_factor": 0.95,
+    "start_time_s": 20,
+    "source": "Assumption: the controller, the sensors, and the motors of the dampers and the valve. The fans have drives with filters"
+  },
   "body": [
     {
       "id": "outdoor-damper",

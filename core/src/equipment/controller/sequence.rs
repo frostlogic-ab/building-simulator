@@ -73,6 +73,10 @@ keep!(Sequence: state);
 stored!(State: output, error);
 
 impl Logic for Sequence {
+    fn restart(&mut self) {
+        self.state = None;
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let output = if self.only_when.as_ref().is_none_or(|it| unit.is_on(it)) {
             self.output(unit)

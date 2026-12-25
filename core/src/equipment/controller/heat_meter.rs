@@ -40,6 +40,10 @@ impl HeatMeter {
 keep!(HeatMeter: counted);
 
 impl Logic for HeatMeter {
+    fn restart(&mut self) {
+        // What it has counted is stored.
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let flow = unit.number(&self.flow);
         let difference = unit.number(&self.supply) - unit.number(&self.returned);

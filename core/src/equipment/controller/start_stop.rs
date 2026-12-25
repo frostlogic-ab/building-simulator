@@ -37,6 +37,10 @@ impl StartStop {
 keep!(StartStop: is_running);
 
 impl Logic for StartStop {
+    fn restart(&mut self) {
+        self.is_running = false;
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let is_blocked = self.blocked_by.as_ref().is_some_and(|it| unit.is_on(it));
         let may_run = unit.is_on(&self.on) && !is_blocked;

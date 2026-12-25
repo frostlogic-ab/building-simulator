@@ -22,6 +22,14 @@
     { "id": "power", "medium": "electricity", "direction": "in", "required": false },
     { "id": "network", "medium": "network", "direction": "both", "required": false }
   ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 1,
+    "power_factor": 1,
+    "start_time_s": 2,
+    "source": "Assumption: the electronics of the thermostat. The element is a plain resistance"
+  },
   "body": [
     {
       "id": "element",

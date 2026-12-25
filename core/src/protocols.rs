@@ -6,9 +6,10 @@
 //! can. Neither can tell a true value. No other file knows which library speaks a
 //! protocol.
 //!
-//! A device whose controller is a program of your own is silent while that program does
-//! not work. [`Network`] then gives [`NoAnswer::Silent`], and the server ends the
-//! connection without an answer, as if the device had no power.
+//! A device without power is silent, and so is one whose controller is a program of your
+//! own while that does not work. [`Network`] then gives [`NoAnswer::Silent`], and the
+//! server ends the connection without an answer. A program that is a server itself has a
+//! computer of its own, so the simulator cannot silence it.
 //!
 //! The servers follow the building. A device that is added gets an address of its own,
 //! which it keeps for the rest of the run. One that is removed is silent, and has the

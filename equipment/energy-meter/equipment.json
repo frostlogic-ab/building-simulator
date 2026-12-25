@@ -1,0 +1,113 @@
+{
+  "format_version": 1,
+  "name": "Energy meter",
+  "description": "Counts the electricity that passes to what is behind it, for others on the network to read. What it has counted stays when the power is gone.",
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    {
+      "id": "supply",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "out",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "out",
+    "phases": "one",
+    "standby_w": 2,
+    "power_factor": 0.6,
+    "start_time_s": 5,
+    "source": "Assumption: a small meter on a rail"
+  },
+  "body": [
+    {
+      "id": "meter",
+      "type": "electricity-meter",
+      "paths": {
+        "electricity": {
+          "from": "supply",
+          "to": "out"
+        }
+      },
+      "sizes": {}
+    }
+  ],
+  "sensors": [
+    {
+      "id": "power",
+      "measures": {
+        "power": {
+          "part": "meter"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    },
+    {
+      "id": "energy",
+      "measures": {
+        "energy": {
+          "part": "meter"
+        }
+      },
+      "range": {
+        "unit": "kWh",
+        "min": 0,
+        "max": 30000
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    }
+  ],
+  "actuators": [],
+  "protocol": "modbus-tcp",
+  "points": [
+    {
+      "sensor": {
+        "id": "power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "energy"
+      }
+    }
+  ],
+  "look": {
+    "size": {
+      "width_m": 0.2,
+      "depth_m": 0.12,
+      "height_m": 0.3
+    },
+    "above_floor_m": 1.4,
+    "shapes": []
+  }
+}

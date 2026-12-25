@@ -55,8 +55,19 @@
         "$ref": "#/$defs/Port"
       }
     },
+    "power": {
+      "description": "The electricity that it needs to work. Without this, it runs as if it always had\npower, and the electrical network of the building knows nothing of it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PowerUse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "body": {
-      "description": "The physical parts, and how air, water and refrigerant pass them.",
+      "description": "The physical parts, and how air, water, refrigerant and electricity pass them.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Part"
@@ -317,6 +328,70 @@
         "both"
       ]
     },
+    "PowerUse": {
+      "description": "How equipment uses electricity. While it has none, its motors run down, its valves go to\ntheir safe positions, and its controller and its network server are dead. This is so in a\nbuilding with an electricity supply. In one without, all equipment has power.\n\nWhat the parts of its body use is added to `standby_w` by itself.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "The id of the connection where the electricity comes in, or of a place between two\nparts, such as the bar behind the main breaker of a switchboard.",
+          "$ref": "#/$defs/Id"
+        },
+        "phases": {
+          "$ref": "#/$defs/Phases"
+        },
+        "standby_w": {
+          "description": "What its controller and its other electronics use all the time, in W. It becomes heat\nwhere the equipment stands.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "power_factor": {
+          "description": "The share of the apparent power that is power, from 0.1 to 1.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 1
+        },
+        "start_time_s": {
+          "description": "The seconds from when the power comes back until its controller works and it answers\non the network.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 3600,
+          "default": 0
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "phases",
+        "standby_w",
+        "power_factor"
+      ]
+    },
+    "Phases": {
+      "description": "How equipment is connected to the electricity.",
+      "oneOf": [
+        {
+          "description": "Between one phase and neutral, 230 V. Which phase follows from the id of the\nequipment, so that `room-unit-1`, `room-unit-2` and `room-unit-3` have one each.",
+          "type": "string",
+          "const": "one"
+        },
+        {
+          "description": "To all three phases, 400 V, with the same load on each.",
+          "type": "string",
+          "const": "three"
+        }
+      ]
+    },
     "Part": {
       "description": "A physical part, with the equations of its type.",
       "type": "object",
@@ -328,7 +403,7 @@
           "$ref": "#/$defs/PartType"
         },
         "paths": {
-          "description": "The ways that air, water and refrigerant take through the part. Its type decides which\nit has.",
+          "description": "The ways that air, water, refrigerant and electricity take through the part. Its type\ndecides which it has.",
           "type": "object",
           "additionalProperties": false,
           "patternProperties": {
@@ -494,6 +569,31 @@
           "description": "Physics of your own, which the program in the controller calculates: see\n`docs/new-equipment.md`. Paths: `air`, `water`, both or none. With `needs_room` it\ncan also give heat to the room. Sizes: `power` in kW, the most electricity that it can\nuse; `heat` in kW, the most heat that it can give to each of air, water and room, or\ntake from them; `coldest` and `warmest` in °C, the limits for the air and the water that\nleave it; `storage` in kWh, the most heat that it can hold, and `stored` in kWh, what it\nholds when it is new. With the path `air` also `air-flow` in l/s, the most that the\nprogram can ask for, and `air-pressure` in Pa, which the part can give for that. While\nthe program asks for no flow, the air loses that pressure at that flow. With the path\n`water` the same in `water-flow` in l/s and `water-pressure` in kPa.",
           "type": "string",
           "const": "custom"
+        },
+        {
+          "description": "The electricity that comes into the building, with three phases and neutral. A building\nhas at most one. Path: `electricity`, from a place in the street, which no other part\nmeets, to where it comes in. Size: `voltage` in V between a phase and neutral.",
+          "type": "string",
+          "const": "electricity-supply"
+        },
+        {
+          "description": "Lets electricity through while it is on, and switches itself off when the current is\ntoo high for too long. A hand must then switch it on again. Path: `electricity`. Sizes:\n`rating` in A, and the `curve` that says how soon it goes off: 1 is B, for lighting and\nsockets, 2 is C, for small motors, and 3 is D, for motors that are hard to start.",
+          "type": "string",
+          "const": "breaker"
+        },
+        {
+          "description": "Measures the electricity that passes, and counts it. Path: `electricity`.",
+          "type": "string",
+          "const": "electricity-meter"
+        },
+        {
+          "description": "The lighting of the room that the equipment stands in. It uses what the settings of the\nroom say, at the hours at which that is in use. Several in one room share it. No paths\nand no sizes.",
+          "type": "string",
+          "const": "lighting"
+        },
+        {
+          "description": "The sockets of the room that the equipment stands in, with the computers and all else\nthat is plugged in there. They use what the settings of the room say, as `lighting`\ndoes. Path: `electricity`, to where other equipment can be plugged in. No sizes.",
+          "type": "string",
+          "const": "sockets"
         }
       ]
     },
@@ -502,7 +602,7 @@
       "type": "object",
       "properties": {
         "from": {
-          "description": "Where the air, water or refrigerant normally enters.",
+          "description": "Where the air, water, refrigerant or electricity normally enters.",
           "$ref": "#/$defs/Id"
         },
         "to": {
@@ -741,7 +841,7 @@
           "additionalProperties": false
         },
         {
-          "description": "The electricity that an electric heater or a compressor uses, in kW.",
+          "description": "The electricity that an electric heater, a compressor or a custom part uses, or that\npasses an electricity meter, in kW.",
           "type": "object",
           "properties": {
             "power": {
@@ -759,6 +859,80 @@
           },
           "required": [
             "power"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Between a phase and neutral at a place, in V.",
+          "type": "object",
+          "properties": {
+            "voltage": {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "$ref": "#/$defs/Id"
+                },
+                "phase": {
+                  "$ref": "#/$defs/PhaseName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "place",
+                "phase"
+              ]
+            }
+          },
+          "required": [
+            "voltage"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Of one phase through a breaker or an electricity meter, in A.",
+          "type": "object",
+          "properties": {
+            "current": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                },
+                "phase": {
+                  "$ref": "#/$defs/PhaseName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part",
+                "phase"
+              ]
+            }
+          },
+          "required": [
+            "current"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "What an electricity meter has counted, in kWh. It starts again from zero at the\nlargest value of the range.",
+          "type": "object",
+          "properties": {
+            "energy": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "energy"
           ],
           "additionalProperties": false
         },
@@ -782,6 +956,15 @@
           "type": "string",
           "const": "sun"
         }
+      ]
+    },
+    "PhaseName": {
+      "description": "One of the three phases.",
+      "type": "string",
+      "enum": [
+        "l1",
+        "l2",
+        "l3"
       ]
     },
     "Range": {
@@ -864,7 +1047,7 @@
           "$ref": "#/$defs/Id"
         },
         "moves": {
-          "description": "The parts that it moves, all in the same way: the speed of a fan, a pump,\na compressor or a wheel, the position of a damper or a valve, or the power of a\nheater.",
+          "description": "The parts that it moves, all in the same way: the speed of a fan, a pump,\na compressor or a wheel, the position of a damper or a valve, the power of a\nheater, or whether a breaker is on. Only a hand can switch a breaker on.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Id"

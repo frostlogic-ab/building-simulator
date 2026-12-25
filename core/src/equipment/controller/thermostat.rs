@@ -29,6 +29,10 @@ impl Thermostat {
 keep!(Thermostat: is_heating);
 
 impl Logic for Thermostat {
+    fn restart(&mut self) {
+        self.is_heating = false;
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let is_active = self.only_when.as_ref().is_none_or(|it| unit.is_on(it));
         let missing = unit.number(&self.setpoint) - unit.number(&self.measured);

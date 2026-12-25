@@ -43,6 +43,10 @@ keep!(FrostProtection: trip);
 stored!(Trip: is_acknowledged);
 
 impl Logic for FrostProtection {
+    fn restart(&mut self) {
+        // The trip is stored: the coil may still be cold, and nobody has looked at it.
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let water = unit.number(&self.measured);
         let acknowledge = unit.is_on(&self.acknowledge);

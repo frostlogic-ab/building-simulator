@@ -8,6 +8,7 @@ use crate::physics::balance::{HeatReport, Side};
 use crate::physics::media::AIR_HEAT_CAPACITY;
 use crate::physics::network::Loss;
 use crate::physics::network::losses::{AIR, Drive, above_zero, circle, share};
+use crate::physics::powered::PoweredBy;
 
 pub use crate::physics::network::losses::ImpellerSize as FanSize;
 
@@ -44,6 +45,7 @@ impl Part {
 pub struct Fan {
     size: FanSize,
     speed: f64,
+    powered_by: PoweredBy,
     /// Of the fan, its motor and the air that leaves it, in °C.
     temperature: f64,
     /// The heat that came with new metal since the last step, in J.
@@ -79,6 +81,7 @@ impl Fan {
         Self {
             size,
             speed: 0.0,
+            powered_by: PoweredBy::default(),
             temperature,
             brought: 0.0,
             last: Heat::default(),
@@ -105,6 +108,7 @@ impl Fan {
     /// heat from outside the building.
     pub fn replace(&mut self, old: &Self) {
         self.speed = old.speed;
+        self.powered_by = old.powered_by;
         self.temperature = old.temperature;
         self.last = old.last;
         self.brought = old.brought + (self.stored() - old.stored());
@@ -121,6 +125,18 @@ impl Fan {
         self.speed = share(speed);
     }
 
+    /// Without power it runs down by itself. It still moves air then, but uses no
+    /// electricity. The energy that was left in the turning wheel is not counted. It is
+    /// about what a few seconds at full speed use.
+    pub fn set_powered_by(&mut self, powered_by: PoweredBy) {
+        self.powered_by = powered_by;
+    }
+
+    /// The electricity that it used in the last step, in W.
+    pub fn electricity(&self) -> f64 {
+        self.last.electricity
+    }
+
     /// Of the fan and of the air that leaves it, in °C.
     pub fn temperature(&self) -> f64 {
         self.temperature
@@ -128,7 +144,11 @@ impl Fan {
 
     /// The electricity it uses at `flow`, in W.
     pub fn power(&self, flow: f64) -> f64 {
-        self.size.power(&AIR, self.speed, flow)
+        if self.powered_by.is_on() {
+            self.size.power(&AIR, self.speed, flow)
+        } else {
+            0.0
+        }
     }
 
     /// Moves its temperature for one step, and returns that of the air behind it.
@@ -159,7 +179,7 @@ impl Fan {
     /// The heat in the last step. `name` is a name that no other part has.
     pub fn heat_report(&self, name: impl Into<String>) -> HeatReport {
         HeatReport::new(name, self.stored())
-            .heat_in(Side::Outside, self.last.electricity)
+            .heat_in(self.powered_by.side(), self.last.electricity)
             .heat_in(Side::Outside, self.last.brought)
             .heat_in(Side::Part, self.last.air_in)
             .heat_out(Side::Part, self.last.air_out)

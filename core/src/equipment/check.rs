@@ -28,6 +28,7 @@ pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
     check.ids();
     check.ranges();
     check.defaults();
+    check.power();
     check.parts();
     check.places();
     check.sensors();
@@ -155,6 +156,30 @@ impl<'a> Check<'a> {
         }
     }
 
+    /// The electricity must come from somewhere.
+    fn power(&mut self) {
+        let it = self.it;
+        let Some(power) = &it.power else {
+            return;
+        };
+        let ports = it.connections.iter();
+        let ports = ports.filter(|it| it.medium == Medium::Electricity);
+        let places = ends(it).into_iter();
+        let places = places.filter(|it| it.medium == Medium::Electricity);
+        let known: BTreeSet<_> = ports
+            .map(|it| &it.id)
+            .chain(places.map(|it| it.place))
+            .collect();
+        if !known.contains(&power.from) {
+            let message = format!(
+                "there is no electricity at a place with the id \"{}\". {}",
+                power.from,
+                self::known(known.into_iter())
+            );
+            self.report("power.from", message);
+        }
+    }
+
     /// Each part must have exactly the paths and sizes of its type.
     fn parts(&mut self) {
         for (index, part) in self.it.body.iter().enumerate() {
@@ -238,10 +263,13 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Air, water and refrigerant must be able to come to each place and go on from it.
+    /// Air, water, refrigerant and electricity must be able to come to each place and go on
+    /// from it.
     fn places(&mut self) {
         let it = self.it;
         let ends = ends(it);
+        // The equipment itself takes its electricity there.
+        let is_used = |place: &Id| it.power.as_ref().is_some_and(|it| it.from == *place);
         let mut meeting: BTreeMap<&Id, usize> = BTreeMap::new();
         for end in &ends {
             *meeting.entry(end.place).or_default() += 1;
@@ -261,7 +289,7 @@ impl<'a> Check<'a> {
                 Some(connection) => Some(connection.medium),
                 None => {
                     let part_type = it.body[end.index].part_type;
-                    let is_inside = part_type.is_dead_end() && end.side == "to";
+                    let is_inside = part_type.dead_end() == Some(end.side) || is_used(place);
                     if meeting[place] == 1 && !is_inside {
                         let message = format!(
                             "\"{place}\" is not a connection of the equipment, and no other part meets there. {}",
@@ -299,7 +327,10 @@ impl<'a> Check<'a> {
 
     fn sensors(&mut self) {
         let it = self.it;
-        let places: BTreeSet<_> = ends(it).into_iter().map(|it| it.place).collect();
+        let (electric, others): (Vec<_>, Vec<_>) = ends(it)
+            .into_iter()
+            .partition(|it| it.medium == Medium::Electricity);
+        let places: BTreeSet<_> = others.into_iter().map(|it| it.place).collect();
         for (index, sensor) in it.sensors.iter().enumerate() {
             let field = format!("sensors[{index}]");
             let unit = sensor.measures.unit();
@@ -349,19 +380,53 @@ impl<'a> Check<'a> {
                 | Measures::WindSpeed
                 | Measures::Sun => {}
                 Measures::Power { part } => {
-                    let message = match self.part(part).map(|it| it.part_type) {
-                        None => self.no_part(part),
-                        Some(
-                            PartType::ElectricHeater | PartType::Compressor | PartType::Custom,
-                        ) => continue,
-                        Some(_) => format!(
-                            "\"{part}\" is not an electric heater or a compressor, nor a custom part"
-                        ),
-                    };
-                    self.report(format!("{field}.measures.power.part"), message);
+                    const FIT: [PartType; 4] = [
+                        PartType::ElectricHeater,
+                        PartType::Compressor,
+                        PartType::Custom,
+                        PartType::ElectricityMeter,
+                    ];
+                    let expected = "an electric heater or a compressor, nor an electricity meter \
+                                    or a custom part";
+                    self.measured_part(&format!("{field}.measures.power"), part, &FIT, expected);
+                }
+                Measures::Current { part, .. } => {
+                    const FIT: [PartType; 2] = [PartType::Breaker, PartType::ElectricityMeter];
+                    let expected = "a breaker or an electricity meter";
+                    self.measured_part(&format!("{field}.measures.current"), part, &FIT, expected);
+                }
+                Measures::Energy { part } => {
+                    let fit = [PartType::ElectricityMeter];
+                    let expected = "an electricity meter";
+                    self.measured_part(&format!("{field}.measures.energy"), part, &fit, expected);
+                    if sensor.range.min != 0.0 {
+                        let message = "must be 0, because the meter starts there";
+                        self.report(format!("{field}.range.min"), message);
+                    }
+                }
+                Measures::Voltage { place, .. } => {
+                    if !electric.iter().any(|it| it.place == place) {
+                        let known = known(electric.iter().map(|it| it.place));
+                        self.report(
+                            format!("{field}.measures.voltage.place"),
+                            format!(
+                                "no electricity passes a place with the id \"{place}\". {known}"
+                            ),
+                        );
+                    }
                 }
             }
         }
+    }
+
+    /// Only some parts have what a sensor measures there.
+    fn measured_part(&mut self, field: &str, part: &Id, fit: &[PartType], expected: &str) {
+        let message = match self.part(part).map(|it| it.part_type) {
+            None => self.no_part(part),
+            Some(it) if fit.contains(&it) => return,
+            Some(_) => format!("\"{part}\" is not {expected}"),
+        };
+        self.report(format!("{field}.part"), message);
     }
 
     fn path(&mut self, field: &str, part: &Id, path: &Id, medium: Medium) {
@@ -401,6 +466,14 @@ impl<'a> Check<'a> {
                     self.report(format!("actuators[{index}].moves[{place}]"), message);
                 }
             }
+            let is_breaker = |id: &Id| {
+                let part = self.part(id);
+                part.is_some_and(|it| it.part_type == PartType::Breaker)
+            };
+            if moves.iter().any(is_breaker) && !self.is_switched_by_hand(by) {
+                let message = "a breaker is switched by a hand, with a setting that is a switch";
+                self.report(format!("actuators[{index}].by"), message);
+            }
             if let MovedBy::Motor(motor) = by {
                 self.motor(&format!("actuators[{index}].by.motor"), motor);
             }
@@ -427,6 +500,14 @@ impl<'a> Check<'a> {
                 self.report(format!("body[{index}].id"), message);
             }
         }
+    }
+
+    fn is_switched_by_hand(&self, by: &MovedBy) -> bool {
+        let MovedBy::Hand { setting } = by else {
+            return false;
+        };
+        // One that does not exist is reported on its own.
+        find(&self.it.settings, setting).is_none_or(|it| it.kind == ValueKind::Switch)
     }
 
     fn motor(&mut self, field: &str, motor: &Motor) {

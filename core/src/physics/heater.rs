@@ -5,6 +5,7 @@
 //! How the heat is shared between the air and the surfaces is up to the room.
 
 use super::balance::{HeatReport, Side};
+use super::powered::PoweredBy;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ElectricHeater {
@@ -12,6 +13,7 @@ pub struct ElectricHeater {
     full_power: f64,
     /// The share of that which it gives now.
     level: f64,
+    powered_by: PoweredBy,
 }
 
 impl ElectricHeater {
@@ -20,6 +22,7 @@ impl ElectricHeater {
         Self {
             full_power,
             level: 0.0,
+            powered_by: PoweredBy::default(),
         }
     }
 
@@ -28,14 +31,23 @@ impl ElectricHeater {
         self.level = level.clamp(0.0, 1.0);
     }
 
+    /// Without power it gives no heat, whatever its level is.
+    pub fn set_powered_by(&mut self, powered_by: PoweredBy) {
+        self.powered_by = powered_by;
+    }
+
     /// The electricity that it uses, which is also the heat that it gives, in W.
     pub fn power(&self) -> f64 {
-        self.full_power * self.level
+        if self.powered_by.is_on() {
+            self.full_power * self.level
+        } else {
+            0.0
+        }
     }
 
     pub fn heat_report(&self, part: impl Into<String>) -> HeatReport {
         HeatReport::new(part, 0.0)
-            .heat_in(Side::Outside, self.power())
+            .heat_in(self.powered_by.side(), self.power())
             .heat_out(Side::Part, self.power())
     }
 }

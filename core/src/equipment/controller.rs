@@ -10,6 +10,10 @@
 //! decided comes in over the [equipment link](crate::link), and is carried out here
 //! at the same point of the step. An actuator that no program moves is in its safe
 //! position.
+//!
+//! A controller without power does nothing, and all its motors go to their safe positions.
+//! When it starts again it has its setpoints and what is [stored](Logic::restart), and
+//! begins anew with everything else.
 
 mod compressor_protection;
 mod follow;
@@ -31,6 +35,7 @@ use serde::{Deserialize, Serialize};
 
 use super::custom::PartValues;
 use super::description::{EquipmentType, Function, MovedBy};
+use super::electronics::{Electronics, Turn};
 use crate::clock::{Moment, STEP};
 use crate::link;
 use crate::model::moment::{Keep, Owner, Restoring, SavedMoment};
@@ -295,6 +300,10 @@ impl FunctionType {
 /// One function at work. What it remembers from round to round is in a saved moment, see
 /// [`Keep`].
 trait Logic: Keep + Send {
+    /// Starts again after its controller had no power. What a real controller stores stays,
+    /// such as a trip that nobody has acknowledged. The rest is as when it was new.
+    fn restart(&mut self);
+
     /// Does one round.
     fn run(&mut self, unit: &mut Unit);
 }
@@ -384,8 +393,8 @@ pub struct Program {
     /// Those of `motors` that it has commanded since it started. The others have
     /// nobody to move them.
     driven: BTreeSet<Id>,
-    /// Another one when the equipment is taken away and comes back, for it then
-    /// starts anew.
+    /// Another one when the equipment is taken away and comes back, or when it gets its
+    /// power back, for it then starts anew.
     pub life: Arc<()>,
     /// What it asks of each actuator from the next step on.
     commands: Vec<(Id, Value)>,
@@ -437,10 +446,15 @@ impl Program {
         self.status = Some(status);
         self.orders = Some(orders);
         if !self.is_alive() {
-            self.commands.clear();
-            self.driven.clear();
-            self.parts.clear();
+            self.forget();
         }
+    }
+
+    /// Nobody asks for anything any more.
+    fn forget(&mut self) {
+        self.commands.clear();
+        self.driven.clear();
+        self.parts.clear();
     }
 }
 
@@ -553,10 +567,29 @@ impl Controllers {
 
     /// Lets every controller do a round whose time it is, before anything moves in
     /// this step. It sees what the sensors measured at the end of the last one, and
-    /// what was written since.
-    pub fn run(&mut self, now: Moment, points: &mut Points) {
+    /// what was written since. Those without power, by their `electronics`, do nothing.
+    pub fn run(&mut self, now: Moment, points: &mut Points, electronics: &Electronics) {
+        for (equipment, work, motors) in electronics.iter() {
+            let Some(mut points) = points.device(now, equipment) else {
+                continue;
+            };
+            for motor in motors {
+                accepted(motor, points.set_driven(motor.as_str(), work));
+            }
+            if electronics.turn(equipment) == Some(Turn::Stopped) {
+                points.forget_reports();
+            }
+        }
         for controller in &mut self.built_in {
-            if !now.step().is_multiple_of(controller.interval) {
+            let has_started = electronics.turn(&controller.equipment) == Some(Turn::Started);
+            if has_started {
+                for (_, function) in &mut controller.functions {
+                    function.restart();
+                }
+            }
+            // One that has just started must tell its motors at once what to do now.
+            let is_time = has_started || now.step().is_multiple_of(controller.interval);
+            if !is_time || !electronics.work(&controller.equipment) {
                 continue;
             }
             let Some(points) = points.device(now, &controller.equipment) else {
@@ -571,6 +604,14 @@ impl Controllers {
             }
         }
         for (equipment, program) in &mut self.programs {
+            let has_power = electronics.work(equipment);
+            if !has_power {
+                program.forget();
+            }
+            if electronics.turn(equipment) == Some(Turn::Started) {
+                // The link sees another life, and tells the program to begin anew.
+                program.life = Arc::default();
+            }
             let Some(mut points) = points.device(now, equipment) else {
                 continue;
             };
@@ -584,6 +625,9 @@ impl Controllers {
             }
         }
         for Wire { signal, motor } in &self.wires {
+            let has_power = |it: &PointId| electronics.work(&it.device);
+            // The wire also brings the power for the motor.
+            let is_driven = signal.as_ref().is_none_or(has_power) && has_power(motor);
             let sent = signal.as_ref().and_then(|it| {
                 let points = points.device(now, &it.device)?;
                 points.get(it.point.as_str())?.measured
@@ -592,6 +636,10 @@ impl Controllers {
             let asked = sent.unwrap_or(Value::Number(0.0));
             if let Some(mut points) = points.device(now, &motor.device) {
                 accepted(&motor.point, points.command(motor.point.as_str(), asked));
+                accepted(
+                    &motor.point,
+                    points.set_driven(motor.point.as_str(), is_driven),
+                );
             }
         }
     }

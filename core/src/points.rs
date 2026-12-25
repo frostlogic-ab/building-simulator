@@ -89,8 +89,8 @@ pub enum Refused {
     NothingToUndo,
     /// Only a building with real weather can follow it.
     NoRealWeather,
-    /// The device has a program as its controller, which does not work now. Nothing
-    /// on the network can reach it.
+    /// The device has no power, or has a program as its controller, which does not work now.
+    /// Nothing on the network can reach it.
     Silent,
 }
 
@@ -287,6 +287,21 @@ impl Points {
         value: Value,
     ) -> Result<(), Refused> {
         self.change(now, Sender::You, id, |point| point.change_physically(value))
+    }
+
+    /// Lists that a breaker has switched itself off, and puts its handle there.
+    ///
+    /// # Panics
+    /// If `id` is not a physical part that is on or off.
+    pub(crate) fn trip(&mut self, now: Moment, id: &PointId) {
+        let tripped = self.change(now, Sender::Device, id, |point| {
+            let changed = point.change_physically(Value::Switch(false))?;
+            Ok(changed.map(|it| Changed {
+                change: Change::Protection,
+                ..it
+            }))
+        });
+        tripped.unwrap_or_else(|refused| panic!("{id}: {refused}"));
     }
 
     // Changes of the building.

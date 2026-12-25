@@ -197,6 +197,14 @@
       "required": false
     }
   ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 10,
+    "power_factor": 0.9,
+    "start_time_s": 20,
+    "source": "Assumption: the controller, the heat meter and the motor of the valve. The pump has a drive of its own"
+  },
   "body": [
     {
       "id": "district-valve",

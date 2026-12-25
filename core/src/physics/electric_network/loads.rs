@@ -26,7 +26,7 @@ pub enum Phase {
 pub enum Wiring {
     /// Between one phase and neutral, 230 V.
     Single(Phase),
-    /// To all phases, 400 V. A motor has no neutral. Lighting and sockets are many
+    /// To all phases, 400 V. A motor and a machine have no neutral. Lighting and sockets are many
     /// small loads between a phase and neutral, a third of the power on each.
     Three,
 }
@@ -35,6 +35,7 @@ pub enum Wiring {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Load {
     Motor(Motor),
+    Machine(Machine),
     Lighting(Lighting),
     Sockets(Sockets),
 }
@@ -45,6 +46,7 @@ impl Load {
     fn demand(&self) -> Complex64 {
         match self {
             Self::Motor(it) => it.demand(),
+            Self::Machine(it) => with_factor(it.power, it.power_factor),
             Self::Lighting(it) => with_factor(it.power * it.level, it.power_factor),
             Self::Sockets(it) => with_factor(it.power, it.power_factor),
         }
@@ -63,7 +65,7 @@ impl Load {
         };
         match (wiring, self) {
             (Wiring::Single(phase), _) => to_neutral(phase as usize, demand),
-            (Wiring::Three, Self::Motor(_)) => {
+            (Wiring::Three, Self::Motor(_) | Self::Machine(_)) => {
                 let phases = &voltage[..NEUTRAL];
                 let middle = phases.iter().sum::<Complex64>() / 3.0;
                 let squares = phases.iter().map(|it| (it - middle).norm_sqr());
@@ -166,6 +168,35 @@ impl Motor {
             power * self.load + losses,
             reactive * at_load(Self::STEADY_REACTIVE),
         )
+    }
+}
+
+/// A piece of equipment that tells itself how much power it uses, for example an air
+/// handling unit with its fans, their drives and its controller.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Machine {
+    power: f64,
+    power_factor: f64,
+}
+
+impl Machine {
+    /// A machine that uses nothing yet.
+    ///
+    /// # Panics
+    /// If the power factor is not above 0 and at most 1.
+    pub fn new(power_factor: f64) -> Self {
+        Self {
+            power: 0.0,
+            power_factor: share(above_zero(power_factor)),
+        }
+    }
+
+    /// Sets what it uses, in W.
+    ///
+    /// # Panics
+    /// If `power` is below zero.
+    pub fn set_power(&mut self, power: f64) {
+        self.power = zero_or_more(power);
     }
 }
 

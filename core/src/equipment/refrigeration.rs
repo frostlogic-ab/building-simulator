@@ -135,6 +135,12 @@ impl Refrigeration {
         &self.circuits
     }
 
+    pub fn part(&self, id: &BranchId) -> Option<&Part> {
+        self.circuits
+            .iter()
+            .find_map(|it| Some(&it.branch(id)?.part))
+    }
+
     pub fn part_mut(&mut self, id: &BranchId) -> Option<&mut Part> {
         self.circuits.iter_mut().find_map(|it| it.part_mut(id))
     }

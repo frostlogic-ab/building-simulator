@@ -36,6 +36,10 @@ impl RoomHeating {
 keep!(RoomHeating: integral);
 
 impl Logic for RoomHeating {
+    fn restart(&mut self) {
+        self.integral = 0.0;
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let missing = unit.number(&self.setpoint) - unit.number(&self.measured);
         let proportional = self.gain * missing;
