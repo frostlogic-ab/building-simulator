@@ -10,12 +10,13 @@ use std::time::Duration;
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::{Library, OwnEquipment, library, load};
 use bsim_core::model::commands::Edit;
+use bsim_core::model::film::Film;
 use bsim_core::model::moment::{Difference, FORMAT_VERSION, SavedMoment, What, Why};
 use bsim_core::model::values::Value;
 use bsim_core::model::{Building, Id, file};
 use bsim_core::points::{PointId, Sender};
 use bsim_core::recorder::{Channel, Interval, Recorder};
-use bsim_core::simulation::{Command, Request, Simulation};
+use bsim_core::simulation::{Command, Done, Request, Simulation};
 use common::assert_balance;
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
@@ -301,6 +302,151 @@ fn assert_goes_on(building: &Building, hours: u64, changes: impl Fn(u64) -> Vec<
     }
     assert_eq!(second.save(), whole.save());
     whole
+}
+
+// Back to a kept moment, in the same run.
+
+/// Gives a request an answer that must be good.
+fn granted() -> Done {
+    Box::new(|outcome| assert_eq!(outcome, Ok(())))
+}
+
+/// It gets colder and the building loses equipment. After that the run goes back, twice, and is
+/// each time as if nothing had happened.
+#[test]
+fn a_run_goes_back_to_a_kept_moment_as_if_it_had_never_gone_on() {
+    let before = |hour| match hour {
+        1 => vec![write("room-unit-1/setpoint", 23.0), set_outdoors(-9.0)],
+        _ => vec![],
+    };
+    let mut whole = Run::new(building("radiator-room"));
+    whole.work(0..2, before);
+    let mut run = Run::new(building("radiator-room"));
+    run.work(0..2, before);
+    let control = run.clock.control();
+    control.send(Request::Keep(granted()));
+    let flows = |it: &Simulation| {
+        let all = it.air_passing().chain(it.water_passing());
+        all.map(|(id, passing)| (id.to_string(), format!("{passing:?}")))
+            .collect::<Vec<_>>()
+    };
+    let passed = flows(whole.clock.simulated());
+    assert!(!passed.is_empty());
+
+    let remove = || {
+        let equipment = id("room-unit-1");
+        Command::Edit(Edit::Remove { equipment })
+    };
+    for (hours, keep) in [(4, true), (6, false)] {
+        run.send(set_outdoors(-20.0));
+        run.send(remove());
+        // The last two are of changes from before the moment.
+        for _ in 0..4 {
+            run.send(Command::Undo);
+        }
+        run.send(remove());
+        let end = steps_in(hours * HOUR);
+        run.clock.run_until(end - 1);
+        assert_ne!(run.save(), whole.save());
+
+        let answer = granted();
+        control.send(Request::Return { keep, answer });
+        let passed = passed.clone();
+        control.send(Request::Look(Box::new(move |now, simulation| {
+            assert_eq!(now.step(), steps_in(2 * HOUR));
+            assert_eq!(flows(simulation), passed, "also before the next step");
+        })));
+        // It is done before the last step, and all of them are then taken anew.
+        run.clock.run_until(end);
+        whole.clock.run_until(end);
+        let (simulation, expected) = (run.clock.simulated(), whole.clock.simulated());
+        assert_eq!(simulation.building(), expected.building());
+        assert_eq!(simulation.points().activity(), expected.points().activity());
+        let logged = |it: &Simulation| {
+            let point = "room-unit-1/room-temperature".parse().expect("a point");
+            let log = it.trend_logs().get(&point).expect("a log");
+            log.since(0).copied().collect::<Vec<_>>()
+        };
+        assert_eq!(logged(simulation), logged(expected));
+        assert!(simulation.can_undo());
+        assert!(!simulation.has_unsaved_changes());
+        assert_eq!(run.save(), whole.save());
+    }
+    assert_eq!(run.clock.simulated().returns(), 2);
+}
+
+#[test]
+fn a_run_goes_back_only_to_a_moment_that_is_kept() {
+    let mut run = Run::new(building("one-room"));
+    let control = run.clock.control();
+    let refuse = |keep| Request::Return {
+        keep,
+        answer: Box::new(|outcome| assert_eq!(outcome, Err("no moment is kept".to_owned()))),
+    };
+    control.send(refuse(true));
+    run.run(MINUTE);
+    control.send(Request::Keep(granted()));
+    control.send(Request::Return {
+        keep: false,
+        answer: granted(),
+    });
+    control.send(refuse(false));
+    run.run(MINUTE);
+    assert_eq!(run.now(), steps_in(2 * MINUTE));
+}
+
+/// The shots of the film view are made while a moment is kept. They stay, and are saved
+/// without what the shots do to the building.
+#[test]
+fn shots_stay_when_the_run_goes_back() {
+    let film: Film = serde_json::from_value(json!({ "shots": [{
+        "name": "Opening",
+        "speed": 60,
+        "camera": [{
+            "position": { "x_m": 0, "y_m": -20, "z_m": 5 },
+            "target": { "x_m": 0, "y_m": 0, "z_m": 2 },
+            "duration_s": 4
+        }]
+    }] }))
+    .expect("a film");
+    let mut run = Run::new(building("one-room"));
+    let control = run.clock.control();
+    let valve = |value| Command::ChangePhysically {
+        point: "shut-off-valve-1/open".parse().expect("a point"),
+        value: Value::Switch(value),
+    };
+    run.send(Command::Edit(Edit::Resize {
+        equipment: id("ahu-1"),
+        sizes: [(id("air-flow"), Value::Number(200.0))].into(),
+    }));
+    control.send(Request::Keep(granted()));
+    run.send(valve(false));
+    control.send(Request::SetFilm {
+        film: film.clone(),
+        answer: granted(),
+    });
+    // It is of a building without shots, and keeps those that there are now.
+    run.send(Command::Undo);
+    run.send(valve(false));
+    run.run(MINUTE);
+    let simulation = run.clock.simulated();
+    assert_eq!(simulation.building().film(), Some(&film));
+    assert!(simulation.has_unsaved_changes());
+
+    control.send(Request::Return {
+        keep: false,
+        answer: granted(),
+    });
+    run.clock.run_until(steps_in(MINUTE) + 1);
+    let simulation = run.clock.simulated();
+    assert_eq!(simulation.building().film(), Some(&film));
+    let open = simulation
+        .points()
+        .values(&"shut-off-valve-1/open".parse().expect("a point"));
+    assert_eq!(open.and_then(|it| it.true_value), Some(Value::Switch(true)));
+    run.send(Command::Undo);
+    run.run(MINUTE);
+    assert_eq!(run.clock.simulated().building().film(), Some(&film));
 }
 
 // The same as one run.

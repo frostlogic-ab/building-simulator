@@ -230,6 +230,8 @@ export interface Labelled {
   sensors(equipment: string): readonly SensorPlace[]
   /** What the panels leave free. */
   area(): Area
+  /** Where something else is written in the picture. No tag is put there. */
+  covered(): readonly Box[]
   choose(selection: Selection): void
 }
 
@@ -295,7 +297,7 @@ export class Labels {
     const { width, height } = this.element.getBoundingClientRect()
     const size = { width, height }
     const taken = this.showSensors(building, size, isTextDue, seconds)
-    this.showTags(building, size, isTextDue, taken)
+    this.showTags(building, size, isTextDue, [...taken, ...this.labelled.covered()])
   }
 
   private showSensors(building: Building, size: Size, isTextDue: boolean, seconds: number): Box[] {

@@ -54,13 +54,23 @@ pub struct Seen {
     pub total: u64,
 }
 
+/// How far a device has seen the log of one of its points.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SeenTo {
+    total: u64,
+    returns: u64,
+}
+
 impl Seen {
     /// Takes in what is new.
     pub fn add(&mut self, new: News) {
+        if new.is_all {
+            self.records.clear();
+        }
         self.records.extend(new.records);
         let too_many = self.records.len().saturating_sub(LOG_LENGTH);
         self.records.drain(..too_many);
-        self.total = new.total;
+        self.total = new.to.total;
     }
 
     /// The number of a record that is kept. The last one has the number of all that there have
@@ -73,15 +83,24 @@ impl Seen {
 /// What was logged since a device last looked.
 pub struct News {
     records: Vec<Record>,
-    total: u64,
+    /// Whether these are in place of all that it has seen.
+    is_all: bool,
+    pub to: SeenTo,
 }
 
 impl News {
-    /// For a device that has `seen` so many records.
-    pub fn of(log: &TrendLog, seen: u64) -> Self {
+    /// For a device that has `seen` the log so far. After the run has gone back to an earlier
+    /// moment, it gets all of the log anew.
+    pub fn of(log: &TrendLog, seen: SeenTo) -> Self {
+        let is_all = seen.returns != log.returns();
+        let known = if is_all { 0 } else { seen.total };
         Self {
-            records: log.since(seen).copied().collect(),
-            total: log.total(),
+            records: log.since(known).copied().collect(),
+            is_all,
+            to: SeenTo {
+                total: log.total(),
+                returns: log.returns(),
+            },
         }
     }
 }

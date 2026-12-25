@@ -104,6 +104,74 @@ fn saving_an_unchanged_building_gives_no_git_diff() {
     );
 }
 
+/// Its shots, and what is wrong with others.
+#[test]
+fn a_building_has_its_shots_in_a_file_of_their_own() {
+    let shot = json!({
+        "name": "Heating off",
+        "speed": 600,
+        "view": { "system": "temp", "top_floor": 2 },
+        "caption": { "title": "Wait", "text": "**{rooms}**" },
+        "camera": [{
+            "position": { "x_m": -18, "y_m": -30, "z_m": 8 },
+            "target": { "x_m": 5, "y_m": 5, "z_m": 1 },
+            "duration_s": 10
+        }],
+        "events": [{
+            "at_s": 1.5,
+            "action": {
+                "type": "change-physically", "point": "shut-off-valve-1/open", "value": false
+            }
+        }]
+    });
+    let folder = TempDir::new().expect("a temporary folder");
+    save(&one_room(), folder.path()).expect("the building should be saved");
+    let file = folder.path().join("film.json");
+    assert!(!file.exists(), "nobody has made a shot");
+
+    let write = |shot: &Value| {
+        let text = json!({ "shots": [shot] }).to_string();
+        fs::write(&file, text).expect("a file");
+    };
+    write(&shot);
+    let building = load(folder.path(), &library()).expect("the building is valid");
+    let film = building.film().expect("it has shots");
+    assert_eq!(film.shots.len(), 1);
+    save(&building, folder.path()).expect("the building should be saved");
+    assert_eq!(load(folder.path(), &library()), Ok(building));
+
+    for (field, value, at) in [
+        ("speed", json!(0.5), "shots[0].speed"),
+        ("camera", json!([]), "shots[0].camera"),
+        ("name", json!(""), "shots[0].name"),
+    ] {
+        let mut wrong = shot.clone();
+        wrong[field] = value;
+        write(&wrong);
+        let problems = load(folder.path(), &library()).expect_err("it is wrong");
+        assert!(
+            problems
+                .iter()
+                .any(|it| it.file == "film.json" && it.field == at),
+            "{problems:?}"
+        );
+    }
+}
+
+/// So that a new shot is the only change that Git shows.
+#[test]
+fn saving_the_shots_of_the_office_gives_no_git_diff() {
+    let office = Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/office");
+    let building = load(&office, &library()).expect("the office is valid");
+    let folder = TempDir::new().expect("a temporary folder");
+    save(&building, folder.path()).expect("the building should be saved");
+    let read = |folder: &Path| {
+        let text = fs::read_to_string(folder.join("film.json")).expect("a file");
+        text.replace("\r\n", "\n")
+    };
+    assert_eq!(read(folder.path()), read(&office));
+}
+
 #[test]
 fn schemas_match_the_rust_types() {
     let expected: BTreeMap<_, _> = schemas().into_iter().collect();

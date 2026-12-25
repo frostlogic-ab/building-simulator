@@ -110,6 +110,21 @@ export function nextMoment(before: Building, message: StateMessage): Building {
 }
 
 /**
+ * The building after it has gone back to a kept moment. `message` has everything, as the first one
+ * has. Only what programs have said is still there. The model is the same one if it did not change.
+ */
+export function momentGoneBackTo(before: Building, message: StateMessage): Building {
+  const nothing = {
+    points: new Map(),
+    priorities: new Map(),
+    flows: new Map(),
+    roomTemperatures: new Map(),
+    activity: [],
+  }
+  return nextMoment({ ...before, ...nothing }, message)
+}
+
+/**
  * Names the BMS wherever it says who wrote. The core cannot tell it from other programs: it knows
  * each of them by its address. `bms` has the addresses of the BMS. It is the same building when the
  * BMS is nowhere in it.

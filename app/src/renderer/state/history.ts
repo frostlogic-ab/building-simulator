@@ -20,10 +20,11 @@ export class History {
 
   /** Takes in the value at this time. Gives whether it became a new sample. */
   add(seconds: number, value: number): boolean {
+    // The building can go back to an earlier moment. What came after that will be another future.
     const latest = this.#samples.at(-1)
-    // The building has started again from its beginning.
-    if (latest && seconds < latest.seconds) this.#samples = []
-    else if (latest && seconds < latest.seconds + INTERVAL) return false
+    if (latest && seconds < latest.seconds) {
+      this.#samples = this.#samples.filter((sample) => sample.seconds < seconds)
+    } else if (latest && seconds < latest.seconds + INTERVAL) return false
     this.#samples = this.#samples.filter((sample) => sample.seconds >= seconds - SPAN)
     this.#samples.push({ seconds, value })
     return true

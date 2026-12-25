@@ -534,6 +534,17 @@ impl Controllers {
         }
     }
 
+    /// Takes over how it goes with the programs in `old`, which are the same ones. They start
+    /// anew here, so the link tells them to forget what was before.
+    pub(crate) fn keep_programs_of(&mut self, old: Self) {
+        for (equipment, old) in old.programs {
+            if let Some(new) = self.programs.get_mut(&equipment) {
+                new.status = old.status;
+                new.orders = old.orders;
+            }
+        }
+    }
+
     /// What the program of this equipment asks of a part whose physics it calculates.
     /// `None` when it does not work.
     pub fn asked_of(&self, equipment: &Id, part: &Id) -> Option<&PartValues> {

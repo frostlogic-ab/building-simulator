@@ -1,5 +1,5 @@
 import type { Model, PointId, ServerMessage } from '../../shared/api'
-import { firstMoment, nextMoment, withBms, type Building } from './building'
+import { firstMoment, momentGoneBackTo, nextMoment, withBms, type Building } from './building'
 import { Commands } from './commands'
 import { Smoothing } from './smoothing'
 
@@ -38,7 +38,11 @@ class Told {
       this.smoothing = new Smoothing()
       return
     }
-    if (this.building) this.building = nextMoment(this.building, message)
+    if (this.building && message.went_back) {
+      this.building = momentGoneBackTo(this.building, message)
+      // Nothing moves from where it was in a time that does not count any more.
+      this.smoothing = new Smoothing()
+    } else if (this.building) this.building = nextMoment(this.building, message)
     else if (this.model) this.building = firstMoment(this.model, message)
     else throw new Error('A state came before the model')
     this.building = withBms(this.building, this.bms)

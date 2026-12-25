@@ -31,6 +31,8 @@ pub struct TrendLog {
     records: VecDeque<Record>,
     /// How many there have ever been.
     total: u64,
+    /// How often the run has gone back to an earlier moment.
+    returns: u64,
 }
 
 /// What a point showed at one moment.
@@ -47,6 +49,20 @@ impl TrendLogs {
     /// `None` when nothing of the point has been logged yet.
     pub fn get(&self, point: &PointId) -> Option<&TrendLog> {
         self.logs.get(point)
+    }
+
+    /// Puts back the records that there were in `earlier`, because the run has gone back to
+    /// that moment. The numbers of the records go on, so that whoever has read the others
+    /// does not miss those that come now.
+    pub(crate) fn go_back_to(&mut self, earlier: &Self) {
+        let mut logs = earlier.logs.clone();
+        for (point, log) in &mut logs {
+            if let Some(it) = self.logs.get(point) {
+                log.total = log.total.max(it.total);
+                log.returns = it.returns + 1;
+            }
+        }
+        self.logs = logs;
     }
 
     /// Makes a record of every point, if it is time for one. A device that `is_silent` does
@@ -88,6 +104,7 @@ impl TrendLog {
             kind: kind.clone(),
             records: VecDeque::new(),
             total: 0,
+            returns: 0,
         }
     }
 
@@ -107,6 +124,12 @@ impl TrendLog {
     /// How many records there have ever been.
     pub fn total(&self) -> u64 {
         self.total
+    }
+
+    /// How often the run has gone back to an earlier moment. When that is another number,
+    /// some of the records that were seen are not there any more.
+    pub fn returns(&self) -> u64 {
+        self.returns
     }
 
     /// Those that are kept, for someone who has seen the first `seen` of all that there have
@@ -158,6 +181,33 @@ mod tests {
         let records = log.since(seen);
         let read = records.map(|it| ((it.at - start).as_seconds_f64() / 60.0, it.value));
         read.collect()
+    }
+
+    #[test]
+    fn a_log_that_goes_back_loses_its_last_records_but_not_their_numbers() {
+        let point: PointId = "unit-1/mode".parse().expect("a point");
+        let on = Value::Switch(true);
+        let points = unit_with(ValueSpec::switch("mode"), on);
+        let mut logs = TrendLogs::default();
+        let take = |logs: &mut TrendLogs, minute: u64| {
+            let now = Moment::at(NaiveDateTime::default(), minute * steps_in(LOG_INTERVAL));
+            logs.take(now, points.readings(), |_| false);
+        };
+        take(&mut logs, 0);
+        let earlier = logs.clone();
+        take(&mut logs, 1);
+        take(&mut logs, 2);
+        logs.go_back_to(&earlier);
+        let log = logs.get(&point).expect("a log");
+        assert_eq!(minutes_and_values(log, 0), [(0.0, on)]);
+        assert_eq!((log.total(), log.returns()), (3, 1));
+
+        // Whoever has read three gets the next one.
+        take(&mut logs, 1);
+        let log = logs.get(&point).expect("a log");
+        assert_eq!(minutes_and_values(log, 3), [(1.0, on)]);
+        logs.go_back_to(&earlier);
+        assert_eq!(logs.get(&point).map(TrendLog::returns), Some(2));
     }
 
     #[test]

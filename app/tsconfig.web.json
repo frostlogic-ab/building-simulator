@@ -14,6 +14,7 @@
     "tests/unit/building.test.ts",
     "tests/unit/connecting.test.ts",
     "tests/unit/exterior.test.ts",
+    "tests/unit/film.test.ts",
     "tests/unit/floors.test.ts",
     "tests/unit/flows.test.ts",
     "tests/unit/labels.test.ts",

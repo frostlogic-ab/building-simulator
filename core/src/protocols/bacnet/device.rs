@@ -21,7 +21,7 @@ use tokio::time;
 
 use super::network::{Station, VirtualNetwork};
 use super::object::{Object, ServedObject, present_value};
-use super::trend_log::{News, Seen, ServedLog, date_and_time};
+use super::trend_log::{News, Seen, SeenTo, ServedLog, date_and_time};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
 use crate::points::{Commands, PointId, Priority, Reading, Refused};
@@ -58,7 +58,7 @@ impl Server {
             network: network.clone(),
             shown: RwLock::default(),
             logs: RwLock::new(vec![Seen::default(); device.points.len()]),
-            looking: tokio::sync::Mutex::new(vec![0; device.points.len()]),
+            looking: tokio::sync::Mutex::new(vec![SeenTo::default(); device.points.len()]),
             // Until it has looked.
             is_silent: AtomicBool::new(true),
             objects: OnceLock::new(),
@@ -192,7 +192,7 @@ pub struct Door {
     /// The log of each point, as the device last saw it.
     logs: RwLock<Vec<Seen>>,
     /// How much of each log the device has seen. It is locked for as long as the device looks.
-    looking: tokio::sync::Mutex<Vec<u64>>,
+    looking: tokio::sync::Mutex<Vec<SeenTo>>,
     /// Whether the device may not say anything.
     is_silent: AtomicBool,
     objects: OnceLock<Objects>,
@@ -268,8 +268,8 @@ impl Door {
         let mut logs = self.logs.write().unwrap_or_else(PoisonError::into_inner);
         for ((log, last), new) in logs.iter_mut().zip(last.iter_mut()).zip(news) {
             if let Some(new) = new {
+                *last = new.to;
                 log.add(new);
-                *last = log.total;
             }
         }
         true

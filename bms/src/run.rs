@@ -8,13 +8,14 @@ use std::time::SystemTime;
 
 use tokio::select;
 
-use crate::alarms::Alarms;
+use crate::alarms::{Alarms, Memory};
 use crate::api::{Answer, Command, Look, Order, Requests};
 use crate::config::{Change, ControlFile, ControlSettings, PointId, Problem, Project};
 use crate::control::Control;
 use crate::control::rooms::{self, Mode};
 use crate::modbus_client::Poller;
-use crate::points::{Points, Value};
+use crate::past::Past;
+use crate::points::{Decisions, Points, Value};
 use crate::schedule::Period;
 use crate::time::Clock;
 use crate::trends::Trends;
@@ -32,9 +33,18 @@ pub struct Bms {
     control: Control,
     alarms: Alarms,
     trends: Option<Trends>,
+    past: Memories,
     /// The time of the last reading.
     read: Option<SystemTime>,
     told: BTreeMap<String, String>,
+}
+
+/// What the BMS had in mind at each time.
+#[derive(Default)]
+struct Memories {
+    alarms: Past<Memory>,
+    decisions: Past<Decisions>,
+    control: Past<Control>,
 }
 
 impl Bms {
@@ -65,6 +75,7 @@ impl Bms {
             rooms: None,
             control: Control::default(),
             trends,
+            past: Memories::default(),
             read: None,
             told: BTreeMap::new(),
         })
@@ -87,6 +98,10 @@ impl Bms {
     /// Reads the devices and writes what was decided, and then decides again. A
     /// clock on the wall shows `on_the_wall` at the time `now`.
     pub async fn poll(&mut self, now: SystemTime, on_the_wall: SystemTime) {
+        if self.read.is_some_and(|it| now < it) {
+            // Before the poll, which writes what is decided.
+            self.go_back_to(now);
+        }
         self.poller.poll(now).await;
         self.read = Some(now);
         self.alarms.update(self.poller.points(), now);
@@ -121,6 +136,26 @@ impl Bms {
                 self.tell("rooms", mode.to_string());
             }
         }
+        self.remember();
+    }
+
+    /// Remembers what it has in mind since the last reading.
+    fn remember(&mut self) {
+        let Some(now) = self.read else { return };
+        let past = &mut self.past;
+        past.alarms.keep(now, self.alarms.memory());
+        past.decisions.keep(now, self.poller.points().decisions());
+        past.control.keep(now, self.control.clone());
+    }
+
+    /// A simulated building can go back to an earlier moment. What was found and decided after
+    /// that is of a future that will now be another one.
+    fn go_back_to(&mut self, now: SystemTime) {
+        let past = &mut self.past;
+        self.alarms.go_back_to(past.alarms.go_back_to(now));
+        let decisions = past.decisions.go_back_to(now);
+        self.poller.points_mut().go_back_to(decisions);
+        self.control = past.control.go_back_to(now).unwrap_or_default();
     }
 
     /// Uses `control.json` if it has changed. With a problem in it, which is
@@ -183,6 +218,7 @@ impl Bms {
                 let points = self.poller.points_mut();
                 let ordered = points.order(device, id, Value::Number(value));
                 ordered.map_err(|why| format!("{point}: {why}"))?;
+                self.remember();
             }
             Command::SetSchedule { schedule } => {
                 self.change(&Change::Schedule(Box::new(schedule)))?
@@ -195,6 +231,7 @@ impl Bms {
             Command::Acknowledge { alarm } => {
                 let points = self.poller.points_mut();
                 self.alarms.acknowledge(&alarm, points)?;
+                self.remember();
             }
             Command::GetTrend {
                 point,

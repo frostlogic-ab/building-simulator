@@ -166,6 +166,27 @@ async fn a_cause_that_comes_back_is_a_new_alarm() {
     }
 }
 
+/// A simulated building can go back, for example when someone leaves the film view.
+#[tokio::test]
+async fn alarms_from_a_time_that_does_not_count_any_more_are_forgotten() {
+    let mut it = Building::new(&[limits(0)], &[frost()]);
+    it.unit.set_input(FROST, 1);
+    it.poll().await;
+    it.poll().await;
+    let (back, memory) = (it.now, it.alarms.memory());
+    assert_eq!(it.acknowledge("frost"), Ok(()));
+    it.unit.set_input(ROOM, 400);
+    it.poll().await;
+    assert_eq!(it.list().len(), 2);
+
+    it.unit.set_input(ROOM, 210);
+    it.alarms.go_back_to(Some(memory));
+    assert!(it.only().since < back);
+    it.assert_list(&[("frost", State::Active)]);
+    it.poll().await;
+    it.assert_list(&[("frost", State::Active)]);
+}
+
 #[tokio::test]
 async fn an_acknowledge_is_written_to_the_device_each_time_and_only_once() {
     let mut it = Building::new(&[], &[frost()]);

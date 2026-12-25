@@ -20,11 +20,12 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **Connections** | Ducts and pipes | `connections.json` |
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
 | **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment | `rooms.json`: `in_use` and `settings` |
+| **Film** | The shots of the film view: camera points, captions and events | `film.json` |
 | **Weather** | The place, and the year of real weather | `building.json`: `location` and `weather` |
 | **Options** | What people choose for a copy, and which fields that changes. Also the name, version and picture of the template | `template.json`, `picture.jpg` |
 | **Starting point** | A saved moment for each season, so that a copy is at normal temperatures from the start | `moments/` |
 
-These parts are not there yet: cables, camera paths and tours.
+These parts are not there yet: cables and tours.
 
 The setpoint of a room is in `bms/control.json`, and the BMS writes it to the room unit. The room unit starts with the one in `equipment.json`, so give both the same value.
 
@@ -58,6 +59,8 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 7. **Describe the options** in `template.json`, make the saved moments, and add a picture. See below.
 
 8. **Say what is normal** in `normal_temperatures`, and run `node tests/templates/run.mjs`. See [The test of every template](#the-test-of-every-template).
+
+8. **Make its shots** in the app: open the film view, and choose "Edit shots". Saving the building writes `film.json`. Move the camera in the film view and use "Add camera point from this view", rather than writing the numbers yourself. In a building with other options, a shot must still make sense.
 
 ## Options
 
@@ -120,6 +123,8 @@ It prints the energy balance, the coldest and the warmest hour of each room, and
 - **To shut off the heating of one floor,** give it valves of its own, as `floor-2-supply-valve` and `floor-2-return-valve` in the office.
 
 ## The office
+
+**Film it on a workday at about 16:30.** Every shot begins at the moment at which you open the film view. In the afternoon the ventilation runs, the rooms need heat, and people soon go home, so that the rooms cool in the shot "Heating off". Around noon, people and computers keep the rooms warm without any heat from the city. At night the ventilation stands still.
 
 | Room | Size | Heated to |
 |---|---|---|

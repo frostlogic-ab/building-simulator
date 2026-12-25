@@ -26,6 +26,7 @@ export class View {
   #topFloor: number | null = null
   #isFrontClosed = false
   #wantsProgram = false
+  #isFilming = false
   readonly #listeners = new Set<() => void>()
 
   /** The system that is highlighted in the building. */
@@ -119,6 +120,17 @@ export class View {
   set isFrontClosed(isClosed: boolean) {
     if (isClosed === this.#isFrontClosed) return
     this.#isFrontClosed = isClosed
+    this.#tell()
+  }
+
+  /** Whether the film view is open. It then decides what the building shows. */
+  get isFilming(): boolean {
+    return this.#isFilming
+  }
+
+  set isFilming(isFilming: boolean) {
+    if (isFilming === this.#isFilming) return
+    this.#isFilming = isFilming
     this.#tell()
   }
 

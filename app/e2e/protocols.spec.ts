@@ -238,6 +238,15 @@ test('opens the network only after a warning, and shows that everywhere until it
 
   // Wherever the user is.
   await expect(sign()).toBeVisible()
+  // It is a warning, so it keeps its words in the narrowest window, where the others have only icons.
+  const setWidth = (width: number) =>
+    app.evaluate(({ BrowserWindow }, wanted) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(wanted, 800)
+    }, width)
+  await setWidth(860)
+  await expect(page.locator('.actions .film-button span')).toBeHidden()
+  await expect(sign().getByText('Open to the network')).toBeVisible()
+  await setWidth(1280)
   await page.getByRole('button', { name: 'BMS', exact: true }).click()
   await expect(sign()).toBeVisible()
   await sign().click()

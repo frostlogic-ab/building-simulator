@@ -31,8 +31,9 @@ export const createMark = (): SVGSVGElement =>
 
 /**
  * The name of the building, which screen to show, and what to do with the building. `takeBack` undoes
- * the last change, and `add` is the button that opens the library. `choose` opens the list of
- * buildings. It gets the name and the place of this one, which is `opened`.
+ * the last change, `add` is the button that opens the library, and `film` the one that opens the film
+ * view. `choose` opens the list of buildings. It gets the name and the place of this one, which is
+ * `opened`.
  */
 export function createTopBar(
   store: Store,
@@ -40,6 +41,7 @@ export function createTopBar(
   feed: BmsFeed,
   takeBack: () => void,
   add: HTMLButtonElement,
+  film: HTMLButtonElement,
   choose: HTMLButtonElement,
   opened: BuildingSummary,
 ): HTMLElement {
@@ -151,6 +153,6 @@ export function createTopBar(
       unsaved,
     ),
     html('div', { class: 'choice', role: 'group', 'aria-label': 'Screen' }, building, bms),
-    html('div', { class: 'actions' }, networkOpen, undo, add),
+    html('div', { class: 'actions' }, networkOpen, undo, add, film),
   )
 }

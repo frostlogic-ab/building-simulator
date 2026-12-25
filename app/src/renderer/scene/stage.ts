@@ -2,7 +2,7 @@ import { InstancedMesh, Mesh, type Object3D, Scene, WebGPURenderer } from 'three
 import { CameraRig } from './camera'
 import { Daylight, type Lit } from './daylight'
 import { Fades } from './fade'
-import { createPicture, type Picture } from './picture'
+import { createPicture, type Focus, type Picture } from './picture'
 import { Resolution } from './resolution'
 import { sunOverStockholm } from './sun'
 
@@ -36,6 +36,8 @@ export class Stage {
   private clouds = 0
   private request = 0
   private last: number | null = null
+  /** What is sharp. `null` is everything. */
+  focus: Focus | null = null
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -172,6 +174,13 @@ export class Stage {
     return () => this.listeners.delete(listener)
   }
 
+  /** Lets everything that fades or moves to its place arrive there at once, as after a cut. */
+  settle(): void {
+    const long = 5
+    this.fades.tick(long)
+    for (const listener of this.listeners) listener(long)
+  }
+
   start(): void {
     if (this.request === 0) this.request = requestAnimationFrame(this.loop)
   }
@@ -210,7 +219,7 @@ export class Stage {
     this.fades.tick(seconds)
     for (const listener of this.listeners) listener(seconds)
     this.daylight.update(this.sun, this.clouds, now)
-    this.picture.draw(this.daylight.exposure)
+    this.picture.draw(this.daylight.exposure, this.focus)
   }
 
   private makeShaders(): void {

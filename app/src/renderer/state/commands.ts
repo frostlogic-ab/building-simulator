@@ -34,13 +34,14 @@ const IS_RECORDING: Outcome = {
 }
 
 /**
- * Those that change nothing in the building. Whoever sees that the network is open must be able to
- * close it at once.
+ * Those that change nothing in the building. The shots of the film view only show it, and whoever
+ * sees that the network is open must be able to close it at once.
  */
 const HARMLESS: readonly Command['type'][] = [
   'list-recordings',
   'open-recording',
   'read-recording',
+  'set-film',
   'close-network',
 ]
 

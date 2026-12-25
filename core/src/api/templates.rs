@@ -103,8 +103,8 @@ impl Templates {
         let own = own.ok_or("you have no folder of your own for templates")?;
         let (building, moment) = look(control, |now, simulation| {
             (
-                Arc::clone(simulation.building()),
-                simulation.save_moment(now),
+                simulation.building_to_save(),
+                simulation.moment_to_save(now),
             )
         })
         .await?;

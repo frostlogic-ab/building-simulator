@@ -12,6 +12,7 @@ pub mod construction;
 pub mod equipment;
 pub mod exterior;
 pub mod file;
+pub mod film;
 mod id;
 pub mod joining;
 mod location;
@@ -37,6 +38,7 @@ use connection::Connection;
 use construction::{Construction, WindowType};
 use equipment::Equipment;
 use exterior::{Shell, Surroundings};
+use film::Film;
 use room::{Room, Stairs};
 use template::TemplateVersion;
 use values::{ValueSpec, Values};
@@ -69,6 +71,8 @@ pub struct Building {
     stairs: Vec<Stairs>,
     equipment: Vec<Equipment>,
     connections: Vec<Connection>,
+    /// `None` when there is no file with shots, so that saving does not add one.
+    film: Option<Film>,
     /// The types that its equipment can have, as they were when it was loaded.
     types: Library,
 }
@@ -151,6 +155,19 @@ impl Building {
 
     pub fn connections(&self) -> &[Connection] {
         &self.connections
+    }
+
+    /// The shots of the film view. `None` when nobody has made any.
+    pub fn film(&self) -> Option<&Film> {
+        self.film.as_ref()
+    }
+
+    /// This building with other shots. They have no effect on anything else in it.
+    pub(crate) fn with_film(&self, film: Option<Film>) -> Self {
+        Self {
+            film,
+            ..self.clone()
+        }
     }
 
     /// The type of a piece of equipment in this building.

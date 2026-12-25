@@ -9,6 +9,7 @@
 //! same as before.
 
 use std::fmt;
+use std::iter;
 use std::time::SystemTime;
 
 use schemars::JsonSchema;
@@ -68,6 +69,10 @@ pub struct Point {
     last: Option<Reading>,
     decision: Option<Decision>,
 }
+
+/// What the BMS had decided for every point at some moment, in their order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Decisions(Vec<Option<Decision>>);
 
 /// What the BMS has decided that a point should be.
 #[derive(Clone, Debug, PartialEq)]
@@ -194,6 +199,23 @@ impl Points {
         point.encode(on)?;
         point.ask(on, true);
         Ok(())
+    }
+
+    /// What is decided for every point now, for when the building goes back to this moment.
+    pub fn decisions(&self) -> Decisions {
+        let points = self.devices.iter().flat_map(|it| &it.points);
+        Decisions(points.map(|it| it.decision.clone()).collect())
+    }
+
+    /// Puts the decisions back as they were. What is written already is not written again, so
+    /// that whatever others have set in the meantime stays. Without them, nothing is decided.
+    pub fn go_back_to(&mut self, decisions: Option<Decisions>) {
+        let decisions = decisions.map(|it| it.0).unwrap_or_default();
+        let before = decisions.into_iter().chain(iter::repeat(None));
+        let points = self.devices.iter_mut().flat_map(|it| &mut it.points);
+        for (point, decision) in points.zip(before) {
+            point.decision = decision;
+        }
     }
 
     fn find(&mut self, device: &str, point: &str) -> Result<&mut Point, CannotDecide> {

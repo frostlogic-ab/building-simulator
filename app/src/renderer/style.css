@@ -285,6 +285,16 @@ abbr {
   background: rgba(255, 255, 255, 0.09);
 }
 
+.actions .film-button {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.actions .film-button:hover:not(:disabled) {
+  background: #ffd39c;
+}
+
 /* Left */
 
 #left {
@@ -820,6 +830,12 @@ pre {
 @media (max-width: 1000px) {
   :root {
     --right-width: 288px;
+  }
+
+  /* The icons stay, and their names are still read out. That the network is open is a warning, and
+     keeps its words. */
+  .actions button:not(.network-open) span {
+    display: none;
   }
 }
 

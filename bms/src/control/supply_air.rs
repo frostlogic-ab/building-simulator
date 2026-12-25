@@ -10,7 +10,7 @@ use std::time::SystemTime;
 use crate::config::Limits;
 
 /// Finds the setpoint for the supply air.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SupplyAir {
     /// The supply air that would hold the room now that it is at its setpoint, in
     /// °C. `None` until it is known.

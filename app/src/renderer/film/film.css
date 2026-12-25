@@ -1,0 +1,440 @@
+/* The film view: nothing but the building, a caption and controls that hide. As in the 3D design. */
+
+/* Not a dialog, because the page behind an open one does nothing until it is answered. */
+.filming #app > :not(#view, #film, #opening, dialog, .message) {
+  display: none;
+}
+
+body.filming #app > .message {
+  bottom: 110px;
+  left: 50%;
+  z-index: 11;
+}
+
+.filming #view {
+  padding: 0;
+}
+
+.filming #stage {
+  cursor: none;
+}
+
+.filming.shows-bar #stage {
+  cursor: default;
+}
+
+.filming.film-is-edited #stage {
+  cursor: grab;
+}
+
+.filming #brackets,
+.filming #labels svg {
+  display: none;
+}
+
+.filming #room-labels button {
+  height: auto;
+  font-size: clamp(12px, 1.05vw, 18px);
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+#film {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  outline: none;
+  pointer-events: none;
+}
+
+/* The picture goes dark between two shots. film-view.ts knows how long that takes. */
+#film .cover {
+  position: absolute;
+  inset: 0;
+  /* Over the caption, which changes behind it, but not over what the user controls. */
+  z-index: 1;
+  background: #05080d;
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+
+#film .cover.on {
+  opacity: 1;
+}
+
+/* What the shot says */
+
+#film .caption {
+  position: absolute;
+  bottom: max(11vh, 104px);
+  left: 5vw;
+  z-index: 0;
+  max-width: 62vw;
+  text-shadow:
+    0 1px 24px rgb(0 0 0 / 55%),
+    0 0 3px rgb(0 0 0 / 35%);
+}
+
+#film .caption::before {
+  position: absolute;
+  inset: -9vh -12vw -12vh -9vw;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(4 8 14 / 62%), transparent);
+  content: '';
+}
+
+#film .caption h2 {
+  font-size: clamp(24px, 3.5vw, 62px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+#film .caption p {
+  margin-top: 0.5em;
+  font-size: clamp(15px, 1.45vw, 26px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+#film .caption b {
+  font-weight: 700;
+}
+
+#film .speed-label {
+  position: absolute;
+  top: 6vh;
+  right: 5vw;
+  font-size: clamp(16px, 1.5vw, 26px);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-shadow: 0 1px 14px rgb(0 0 0 / 60%);
+}
+
+#film .speed-label b {
+  font-weight: 600;
+}
+
+#film .speed-label span {
+  display: block;
+  font-size: 0.72em;
+  opacity: 0.85;
+}
+
+/* The licence of the weather asks to show who it is from. */
+#film .credit {
+  position: absolute;
+  right: 5vw;
+  bottom: 12px;
+  left: 5vw;
+  overflow: hidden;
+  color: rgb(255 255 255 / 60%);
+  font-size: clamp(8px, 0.6vw, 11px);
+  text-align: right;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 70%);
+}
+
+#film .film-message {
+  position: absolute;
+  z-index: 2;
+  top: 6vh;
+  left: 50%;
+  max-width: 50vw;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #22303f;
+  translate: -50% 0;
+}
+
+#film .film-message:empty {
+  display: none;
+}
+
+/* The bar */
+
+#film .bar {
+  position: absolute;
+  bottom: 46px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 96vw;
+  padding: 7px;
+  border-radius: 10px;
+  background: rgb(12 19 29 / 88%);
+  translate: -50% 0;
+  pointer-events: auto;
+  transition:
+    opacity 0.35s,
+    transform 0.35s;
+}
+
+/* It can still be reached with the keyboard, which brings it back. */
+.filming:not(.shows-bar) #film .bar {
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+}
+
+#film .bar .shots {
+  display: flex;
+  gap: 2px;
+  min-width: 90px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#film .bar button {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 11px;
+  border-radius: 6px;
+  color: #c6d3de;
+  white-space: nowrap;
+}
+
+#film .bar button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+}
+
+#film .bar button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+#film .bar i {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  background: var(--strong-line);
+}
+
+/* The editor */
+
+#film .editor {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 340px;
+  padding: 12px 14px;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  pointer-events: auto;
+}
+
+/* A preview shows the film as it will be. */
+#film:not(.editing) .editor {
+  display: none;
+}
+
+#film.editing .bar {
+  left: calc((100vw - 340px) / 2);
+  max-width: calc(100vw - 340px - 24px);
+}
+
+#film.editing .speed-label {
+  right: calc(340px + 3vw);
+}
+
+#film.editing .credit {
+  right: calc(340px + 24px);
+}
+
+#film .editor h2 {
+  font-size: 17px;
+  outline: none;
+}
+
+#film .editor h3 {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#film .editor .title,
+#film .editor .shot-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#film .editor button {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 9%);
+}
+
+#film .editor button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 16%);
+}
+
+#film .editor button.main-action {
+  background: var(--accent);
+}
+
+#film .editor button.main-action:hover {
+  background: #ffd39c;
+}
+
+#film .editor button[aria-label] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+}
+
+#film .editor button[aria-label]:hover:not(:disabled) {
+  background: rgb(255 255 255 / 12%);
+}
+
+#film .editor ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#film .editor li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+#film .editor .shot-list {
+  flex: none;
+  max-height: 24vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#film .editor .shot-list button:first-child {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  min-width: 0;
+  background: none;
+}
+
+#film .editor .shot-list button:first-child:hover {
+  background: rgb(255 255 255 / 8%);
+}
+
+#film .editor .shot-list button[aria-pressed='true'] {
+  background: #26364a;
+}
+
+#film .editor small,
+#film .editor label > span,
+#film .editor li span,
+#film .editor .none,
+#film .editor .editor-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#film .editor .editor-status.refused {
+  color: var(--bad);
+}
+
+#film .editor .shot-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  margin-right: -8px;
+  padding: 2px 8px 2px 2px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#film .editor .shot-form > * {
+  flex: none;
+}
+
+#film .editor label {
+  display: grid;
+  gap: 3px;
+}
+
+#film .editor label.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#film .editor input:not([type='checkbox']),
+#film .editor select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: #0b121b;
+  color: inherit;
+  font: inherit;
+}
+
+#film .editor li input:not([type='checkbox']) {
+  flex: none;
+  width: 60px;
+  height: 26px;
+  padding: 0 4px;
+}
+
+#film .editor li span {
+  flex: 1;
+  min-width: 0;
+}
+
+#film .editor .new-event {
+  display: grid;
+  gap: 6px;
+}
+
+#film .editor .new-event input:not([type='checkbox']) {
+  width: 100px;
+}
+
+/* The list in the editor has the same shots. */
+@media (max-width: 1100px) {
+  #film.editing .bar .shots {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  #film .caption {
+    max-width: 88vw;
+  }
+}
+
+@media (max-height: 560px) {
+  #film .caption {
+    bottom: 90px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #film .cover,
+  #film .bar {
+    transition-duration: 0.01s;
+  }
+}

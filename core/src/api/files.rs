@@ -58,7 +58,7 @@ impl Files {
 }
 
 async fn save_in(folder: PathBuf, control: &Control<Request>) -> Result<(), String> {
-    let building = look(control, |_, simulation| Arc::clone(simulation.building())).await?;
+    let building = look(control, |_, simulation| simulation.building_to_save()).await?;
     let saved = Arc::clone(&building);
     write(move || file::save(&building, &folder)).await?;
     // It may have changed again in the meantime. The simulation compares the two.
@@ -70,7 +70,7 @@ async fn save_in(folder: PathBuf, control: &Control<Request>) -> Result<(), Stri
 /// Saves the state of the run in this file.
 pub async fn save_moment(path: &str, control: &Control<Request>) -> Result<(), String> {
     let path = absolute(path)?;
-    let moment = look(control, |now, simulation| simulation.save_moment(now)).await?;
+    let moment = look(control, |now, simulation| simulation.moment_to_save(now)).await?;
     write(move || {
         if let Some(folder) = path.parent() {
             // If it cannot be made, the file cannot be written, and that says why.

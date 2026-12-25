@@ -6,6 +6,7 @@ import { formatTemperature } from './format'
 import { roomTemperature } from './systems'
 import { SPEEDS, TimeControl, timeInWords } from './time'
 import { createTrend } from './trend'
+import type { View } from './view'
 
 const PAUSE = 'M5.5 3.5v9M10.5 3.5v9'
 
@@ -32,6 +33,7 @@ const USES_SPACE = [
  */
 export function createTimeBar(
   store: Store,
+  view: View,
   replay: Replay,
   record: HTMLElement,
   timeline: HTMLElement,
@@ -96,7 +98,8 @@ export function createTimeBar(
     }
     if (!building) return
 
-    control.follow(building.mode)
+    // The film view sets its own speeds, and then puts back the one from before.
+    if (!view.isFilming) control.follow(building.mode)
     const now = timeInWords(building)
     clock.dateTime = building.time
     setText(minutes, now.clock)
@@ -111,8 +114,9 @@ export function createTimeBar(
     measured.hidden = isReplay
     others.hidden = isReplay || !now.tooFastForOthers
     rooms.hidden = isReplay
-    // The history is that of the building that runs.
-    if (isReplay) return
+    // The history is that of the building that runs. What happens in a shot is put back, and would
+    // push the oldest hours out of it.
+    if (isReplay || view.isFilming) return
 
     const average = roomTemperature(building)
     if (average === undefined) return

@@ -1,3 +1,5 @@
+import type { FilmParts } from '../film/film-view'
+import { createFilmButton } from '../film/film-button'
 import type { BuildingsApi, BuildingSummary } from '../../shared/start-api'
 import type { Place } from '../placing/place'
 import { Replay } from '../state/replay'
@@ -53,6 +55,8 @@ export function createFrame(
   stage: HTMLElement
   side: HTMLElement
   place: (placing: Placing, place: Place) => void
+  /** What the film view needs of the frame. */
+  film: FilmParts
 } {
   const stage = html('main', { id: 'view' })
   const side = html('div', { id: 'left' })
@@ -90,10 +94,14 @@ export function createFrame(
     isBmsRunning = feed.status === 'running'
     if (isBmsRunning && !wasRunning) void bms.load()
   })
+  let wasFilming = false
   const placement = new Placement(store, view, changes, bms, say)
   view.subscribe(() => {
     // What to do now is said in the same place.
     if (view.placing) message.replaceChildren()
+    // What was said is about what the film view hides.
+    if (view.isFilming && !wasFilming) message.replaceChildren()
+    wasFilming = view.isFilming
   })
 
   // A click with the mouse does not move the focus to the button. The space bar then still pauses,
@@ -109,6 +117,7 @@ export function createFrame(
   const addButton = createAddButton()
   const library = createAddEquipment(store, view, addButton, examples)
   addButton.addEventListener('click', library.toggle)
+  const filmButton = createFilmButton()
 
   const chooseButton = html('button', { type: 'button' })
 
@@ -133,6 +142,7 @@ export function createFrame(
         void changes.undo()
       },
       addButton,
+      filmButton,
       chooseButton,
       opened,
     ),
@@ -144,7 +154,7 @@ export function createFrame(
     createBmsScreen(view, feed, runBms, say),
     recordings.panel,
     banner,
-    createTimeBar(store, replay, recordings.control, timeline, (reason) => {
+    createTimeBar(store, view, replay, recordings.control, timeline, (reason) => {
       say(`The speed was not changed: ${reason}.`)
     }),
     createDifferences(store),
@@ -160,5 +170,6 @@ export function createFrame(
     stage,
     side,
     place: (placing, place) => void placement.place(placing, place),
+    film: { button: filmButton, replay, say },
   }
 }

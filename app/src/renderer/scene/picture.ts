@@ -45,18 +45,30 @@ import {
   velocityViewZ,
 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js'
 import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js'
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js'
 import { ssr } from 'three/addons/tsl/display/SSRNode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
 import { fadeFrame } from './fade'
 
+/** What is sharp in the picture. */
+export interface Focus {
+  /** How far away that is, in metres. */
+  distance: number
+  /** How blurred the rest is, from 0 to 1. */
+  blur: number
+}
+
 export interface Picture {
-  /** Draws one frame. */
-  draw: (exposure: number) => void
+  /** Draws one frame. Without a `focus`, everything is sharp. */
+  draw: (exposure: number, focus: Focus | null) => void
   /** The depth of the solid things in the frame, for what is drawn over it. */
   depth: Node<'float'>
 }
+
+/** The size of the blur, in pixels of a picture that is 1080 high. */
+const MOST_BLUR = 4
 
 /** Rougher surfaces than this get their reflections from the indirect light only. */
 const ROUGHEST_MIRROR = 0.45
@@ -142,7 +154,22 @@ export function createPicture(
     shapes.getTextureNode('velocity'),
     camera,
   ) as unknown as Node<'vec4'>
-  const glowing = smooth.add(bloom(smooth, 0.34, 0.65, 1.15))
+  const [hasFocus, focusDistance, focusRange, blurSize] = [
+    uniform(0),
+    uniform(10),
+    uniform(5),
+    uniform(2),
+  ]
+  const lens = dof(smooth, shapes.getViewZNode(), focusDistance, focusRange, blurSize)
+  // It is in the picture from the start, because another shader would freeze the first shot. While
+  // everything is sharp it has nothing to do, and then costs nothing.
+  const blurFrame = lens.updateBefore.bind(lens)
+  lens.updateBefore = (nodeFrame) => {
+    if (hasFocus.value > 0) blurFrame(nodeFrame)
+  }
+  // The types leave out that this node has a colour, like any other.
+  const focused = mix(smooth, lens as unknown as Node<'vec4'>, hasFocus)
+  const glowing = focused.add(bloom(focused, 0.34, 0.65, 1.15))
 
   // The smoothing moves the camera a little in each frame. What is not smoothed needs one of its own.
   const steady = camera.clone()
@@ -155,7 +182,15 @@ export function createPicture(
   const colour = vec3(sRGBTransferOETF(over.rgb.div(max(over.a, 1e-4))) as unknown as Node<'vec3'>)
   pipeline.outputNode = vec4(mix(graded, colour, over.a), 1)
 
-  const draw = (exposure: number) => {
+  const draw = (exposure: number, focus: Focus | null) => {
+    hasFocus.value = focus && focus.blur > 0 ? 1 : 0
+    if (focus) {
+      focusDistance.value = focus.distance
+      // What is far away may differ more in distance and still be sharp.
+      focusRange.value = 1.5 + focus.distance * 0.9
+      // The blur is as large in every size of the picture.
+      blurSize.value = (focus.blur * MOST_BLUR * renderer.domElement.height) / 1080
+    }
     steady.copy(camera, false)
     renderer.toneMappingExposure = exposure
     frame.value = (frame.value + 1) % 600

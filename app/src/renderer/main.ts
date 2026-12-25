@@ -41,7 +41,7 @@ function showBuilding(root: Element, opened: BuildingSummary, opening: Opening):
     store.knowBms(feed.addresses)
   })
   const view = new View()
-  const { elements, stage, side, place } = createFrame(
+  const { elements, stage, side, place, film } = createFrame(
     store,
     view,
     () => {
@@ -72,7 +72,7 @@ function showBuilding(root: Element, opened: BuildingSummary, opening: Opening):
     void connectBms(feed, startBms)
   })
 
-  const isDrawn = showStage(stage, store, view, side, place)
+  const isDrawn = showStage(stage, store, view, side, place, film)
   void hasStarted.then(async () => {
     const longest = new Promise((resolve) => setTimeout(resolve, LONGEST_COVER))
     // What went wrong must be seen at once.

@@ -19,6 +19,7 @@ use super::connection::Connection;
 use super::construction::{Construction, WindowType};
 use super::equipment::Equipment;
 use super::exterior::{Shell, Surroundings};
+use super::film::Film;
 use super::room::{Room, Stairs};
 use super::template::{self, TemplateVersion};
 use super::upgrade::{UPGRADES, Upgrade, keep_original, upgrade};
@@ -35,9 +36,11 @@ pub(super) const CONSTRUCTIONS: &str = "constructions.json";
 pub(super) const ROOMS: &str = "rooms.json";
 pub(crate) const EQUIPMENT: &str = "equipment.json";
 pub(crate) const CONNECTIONS: &str = "connections.json";
+/// Only in a building with shots for the film view.
+const FILM: &str = "film.json";
 
-/// All files of a building.
-pub(super) const FILES: [&str; 5] = [BUILDING, CONSTRUCTIONS, ROOMS, EQUIPMENT, CONNECTIONS];
+/// All files of a building. The last one is not always there.
+pub(super) const FILES: [&str; 6] = [BUILDING, CONSTRUCTIONS, ROOMS, EQUIPMENT, CONNECTIONS, FILM];
 
 /// The text of each of [`FILES`], or why it cannot be read.
 pub(super) type Texts = BTreeMap<&'static str, Result<String, Problem>>;
@@ -154,8 +157,9 @@ pub fn load_with(
 }
 
 pub(super) fn texts_in(folder: &Path) -> Texts {
-    let texts = FILES.map(|file| (file, read_text(folder, file)));
-    texts.into()
+    let files = FILES.into_iter();
+    let files = files.filter(|it| *it != FILM || folder.join(FILM).exists());
+    files.map(|file| (file, read_text(folder, file))).collect()
 }
 
 /// The building that these files describe.
@@ -172,6 +176,11 @@ pub(super) fn build(
     let rooms = read::<RoomsFile>(&texts, ROOMS, &mut problems);
     let equipment = read::<EquipmentFile>(&texts, EQUIPMENT, &mut problems);
     let connections = read::<ConnectionsFile>(&texts, CONNECTIONS, &mut problems);
+    let film = if texts.contains_key(FILM) {
+        read::<Film>(&texts, FILM, &mut problems)
+    } else {
+        None
+    };
     let (Some(building), Some(constructions), Some(rooms), Some(equipment), Some(connections)) =
         (building, constructions, rooms, equipment, connections)
     else {
@@ -196,6 +205,7 @@ pub(super) fn build(
         stairs: rooms.stairs,
         equipment: equipment.equipment,
         connections: connections.connections,
+        film,
         types: library.clone(),
     };
     check::check_all(&building, &mut problems);
@@ -228,7 +238,7 @@ pub fn save(building: &Building, folder: &Path) -> Result<(), Problem> {
 }
 
 /// The name and the content of each file.
-fn texts(building: &Building) -> [(&'static str, String); 5] {
+fn texts(building: &Building) -> Vec<(&'static str, String)> {
     let building = building.clone();
     let start = BuildingFile {
         format_version: FORMAT_VERSION,
@@ -258,13 +268,15 @@ fn texts(building: &Building) -> [(&'static str, String); 5] {
     let connections = ConnectionsFile {
         connections: building.connections,
     };
-    [
+    let film = building.film.map(|it| (FILM, to_text(&it)));
+    let files = [
         (BUILDING, to_text(&start)),
         (CONSTRUCTIONS, to_text(&constructions)),
         (ROOMS, to_text(&rooms)),
         (EQUIPMENT, to_text(&equipment)),
         (CONNECTIONS, to_text(&connections)),
-    ]
+    ];
+    files.into_iter().chain(film).collect()
 }
 
 /// The JSON Schema of each file in the folder of a building or a template, as file name and
@@ -276,6 +288,7 @@ pub fn schemas() -> Vec<(String, String)> {
         (ROOMS, schema_for!(RoomsFile)),
         (EQUIPMENT, schema_for!(EquipmentFile)),
         (CONNECTIONS, schema_for!(ConnectionsFile)),
+        (FILM, schema_for!(Film)),
         (template::FILE, template::schema()),
     ]
     .into_iter()

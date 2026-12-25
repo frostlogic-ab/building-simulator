@@ -27,7 +27,7 @@ use super::protocol::{
 };
 use super::recordings::{Asked, Recordings};
 use super::templates::Templates;
-use crate::clock::{Control, Moment};
+use crate::clock::{Control, Mode, Moment};
 use crate::equipment::description::ProtocolName;
 use crate::link::{self, ProgramOrder};
 use crate::model::commands::Edit;
@@ -58,16 +58,59 @@ enum Answer {
     Copied(Copied),
 }
 
-/// Serves a client until it leaves or the clock ends.
+/// Serves a client until it leaves or the clock ends. Puts the run back when the client has kept
+/// a moment and leaves without doing so, for example because its window was closed: nobody else
+/// knows that the building is not as people have left it.
 pub async fn serve(
-    mut socket: Socket,
+    socket: Socket,
     control: Control<Request>,
     network: AddressBook,
     files: Arc<Files>,
     templates: Arc<Templates>,
     recordings: Arc<Recordings>,
 ) -> Result<(), Error> {
-    let mut follower = Follower::new(control.clone(), network.clone(), Arc::clone(&recordings));
+    let mut has_kept = false;
+    let served = talk(
+        socket,
+        &control,
+        network,
+        files,
+        templates,
+        &recordings,
+        &mut has_kept,
+    );
+    let served = served.await;
+    if has_kept && go_back(false, &control, &recordings).await.is_ok() {
+        // As when a building is opened, because its pace was that of the client too.
+        control.set_mode(Mode::Live);
+    }
+    served
+}
+
+/// Goes back to the kept moment. A recording ends before that, because it has one line of time.
+/// Its file is complete up to now.
+async fn go_back(
+    keep: bool,
+    control: &Control<Request>,
+    recordings: &Arc<Recordings>,
+) -> Result<(), String> {
+    if recordings.now().is_some() {
+        recordings.carry_out(Command::StopRecording).await?;
+    }
+    ask(control, |answer| Request::Return { keep, answer }).await
+}
+
+/// `has_kept` says whether the client has kept a moment that it has not gone back to for good.
+async fn talk(
+    mut socket: Socket,
+    control: &Control<Request>,
+    network: AddressBook,
+    files: Arc<Files>,
+    templates: Arc<Templates>,
+    recordings: &Arc<Recordings>,
+    has_kept: &mut bool,
+) -> Result<(), Error> {
+    let mut follower = Follower::new(control.clone(), network.clone(), Arc::clone(recordings));
     // Before the loop, so that the model comes before the answer to any command.
     let Some(news) = follower.news().await else {
         return Ok(());
@@ -100,8 +143,17 @@ pub async fn serve(
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
                     Ok(message) => {
-                        let stored = (&*files, &templates, &recordings);
-                        carry_out(message.command, &control, &network, stored).await
+                        let stored = (&*files, &templates, recordings);
+                        let keeps = match message.command {
+                            Command::KeepMoment => true,
+                            Command::ReturnToMoment { keep } => keep,
+                            _ => *has_kept,
+                        };
+                        let done = carry_out(message.command, control, &network, stored).await;
+                        if done.is_ok() {
+                            *has_kept = keeps;
+                        }
+                        done
                     }
                     Err(error) => Err(error.to_string()),
                 };
@@ -233,6 +285,21 @@ async fn carry_out(
         }
         Command::SaveAs { folder } => {
             files.save_as(&folder, control).await?;
+            return Ok(Answer::Done);
+        }
+        Command::SetFilm { film } => {
+            ask(control, |answer| Request::SetFilm { film, answer }).await?;
+            return Ok(Answer::Done);
+        }
+        Command::KeepMoment => {
+            if recordings.now().is_some() {
+                return Err("the run is being recorded, and a recording cannot go back".to_owned());
+            }
+            ask(control, Request::Keep).await?;
+            return Ok(Answer::Done);
+        }
+        Command::ReturnToMoment { keep } => {
+            go_back(keep, control, recordings).await?;
             return Ok(Answer::Done);
         }
         Command::SaveMoment { file } => {
@@ -373,12 +440,21 @@ async fn order(
     order: ProgramOrder,
     control: &Control<Request>,
 ) -> Result<(), String> {
-    let (answer, answered) = oneshot::channel();
-    control.send(Request::Order {
+    let request = |answer| Request::Order {
         equipment,
         order,
-        answer: Box::new(|outcome| drop(answer.send(outcome))),
-    });
+        answer,
+    };
+    ask(control, request).await
+}
+
+/// Sends the request that `make` makes, and waits for the answer.
+async fn ask(
+    control: &Control<Request>,
+    make: impl FnOnce(simulation::Done) -> Request,
+) -> Result<(), String> {
+    let (answer, answered) = oneshot::channel();
+    control.send(make(Box::new(|outcome| drop(answer.send(outcome)))));
     answered.await.map_err(|_| "the clock has ended")?
 }
 
@@ -404,6 +480,8 @@ struct Told {
     activity: usize,
     /// How much each program has said.
     programs: BTreeMap<Id, Known>,
+    /// How often the run had gone back to a kept moment.
+    returns: u64,
 }
 
 /// What is copied from the simulation between two steps. The rest of the work is
@@ -432,6 +510,8 @@ pub(crate) struct Picture {
     pub silent: Vec<Id>,
     /// What is new in the list.
     pub activity: Vec<Activity>,
+    /// How often the run has gone back to a kept moment.
+    pub returns: u64,
 }
 
 impl Follower {
@@ -476,6 +556,7 @@ impl Follower {
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
                         programs: BTreeMap::new(),
+                        returns: picture.returns,
                     });
                 }
                 Some(told) => {
@@ -491,6 +572,17 @@ impl Follower {
             }
         }
         let told = self.told.as_mut()?;
+        let went_back = told.returns != picture.returns;
+        if went_back {
+            // All of this is of a time that does not count any more.
+            told.returns = picture.returns;
+            told.values.clear();
+            told.commands.clear();
+            told.room_temperatures.clear();
+            told.flows.clear();
+            told.refrigerant_circuits.clear();
+            told.activity = 0;
+        }
         // A device gets its address a moment after it came to the building.
         if !Arc::ptr_eq(&told.network, &network) {
             told.model.network = network.to_vec();
@@ -554,6 +646,7 @@ impl Follower {
             open_on,
             not_served,
             model: changes,
+            went_back,
             points,
             priorities: (!priorities.is_empty()).then_some(priorities),
             room_temperatures: (!temperatures.is_empty()).then_some(temperatures),
@@ -568,11 +661,13 @@ impl Follower {
     async fn look(&self) -> Option<Picture> {
         let told = self.told.as_ref();
         let building = told.map(|told| Arc::clone(&told.building));
-        let activity = told.map_or(0, |told| told.activity);
+        let (activity, returns) = told.map_or((0, 0), |told| (told.activity, told.returns));
 
         let (show, shown) = oneshot::channel();
         self.control
             .send(Request::Look(Box::new(move |now, simulation| {
+                let is_same_run = simulation.returns() == returns;
+                let activity = if is_same_run { activity } else { 0 };
                 let picture = Picture::take(now, simulation, building.as_ref(), activity);
                 // The client may have left in the meantime.
                 drop(show.send(picture));
@@ -650,7 +745,9 @@ impl Picture {
             has_unsaved_changes: simulation.has_unsaved_changes(),
             differences: simulation.differences().cloned(),
             silent: silent.cloned().collect(),
-            activity: points.activity()[activity..].to_vec(),
+            // The list is shorter again after the run has gone back.
+            activity: points.activity().get(activity..).unwrap_or(&[]).to_vec(),
+            returns: simulation.returns(),
         }
     }
 }

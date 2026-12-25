@@ -22,6 +22,7 @@
 //! there. The list is not stored, so a BMS that starts finds the alarms anew.
 
 use std::fmt;
+use std::iter;
 use std::time::{Duration, SystemTime};
 
 use schemars::JsonSchema;
@@ -84,7 +85,11 @@ enum Cause {
     NoContact(String),
 }
 
-#[derive(Clone, Debug)]
+/// The alarms that there were at some moment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Memory(Vec<(Option<Raised>, Option<SystemTime>)>);
+
+#[derive(Clone, Debug, PartialEq)]
 struct Raised {
     state: State,
     since: SystemTime,
@@ -137,6 +142,22 @@ impl Alarms {
     pub fn update(&mut self, points: &Points, now: SystemTime) {
         for it in &mut self.watched {
             it.update(points, now);
+        }
+    }
+
+    /// What there is to remember of the list, for when the building goes back to this moment.
+    pub fn memory(&self) -> Memory {
+        let watched = self.watched.iter();
+        Memory(watched.map(|it| (it.raised.clone(), it.opposed)).collect())
+    }
+
+    /// Puts the list back as it was. Without a memory, the alarms are found anew.
+    pub fn go_back_to(&mut self, memory: Option<Memory>) {
+        let memory = memory.map(|it| it.0).unwrap_or_default();
+        let before = memory.into_iter().chain(iter::repeat((None, None)));
+        for (it, (raised, opposed)) in self.watched.iter_mut().zip(before) {
+            it.raised = raised;
+            it.opposed = opposed;
         }
     }
 
