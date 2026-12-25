@@ -205,7 +205,8 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 
 - **To add a place or a year,** run `node scripts/fetch-weather.mjs NAME LATITUDE LONGITUDE YEAR`. It takes SMHI's measurements from the nearest stations that have nearly every hour, and the sun from SMHI's model. Then add the file to `YEARS` in `weather.rs`, and to `assets/CREDITS.md` with the credit text that the script prints.
 - **The credit text must be shown** wherever the weather is, also in a video. The app takes it from the file.
-- **A temperature set by hand wins** until it is let go with `follow-weather`, also when the start date changes. The humidity, the wind and the sun stay real. With real weather, nothing outdoors jumps: every change takes the ten minutes of `SWITCH_TIME`, and so does undoing it. Without real weather, a change by hand is there at once. The sky is then clear over a building with a `location`, and there is no sun on any other.
+- **Clouds and lying snow are calculated** once for each hour of the year, from the sun and from what fell and melted. What falls is snow below 0 °C, rain above 2 °C, and some of each between. A file may leave out its last column, `precipitation_mm`: then it never rains or snows there.
+- **A temperature set by hand wins** until it is let go with `follow-weather`, also when the start date changes. The humidity, the wind and the sun stay real. With real weather, nothing outdoors jumps: every change takes the ten minutes of `SWITCH_TIME`, and so does undoing it. Without real weather, a change by hand is there at once. The sky is then clear over a building with a `location`, and there is no sun on any other. Whether snow lies follows a temperature that is set by hand, because it fell in other weather.
 - **The weather has a date of its own.** July weather can run on a January day. The sun stands as it does at `Weather::time`, not at the time of the building.
 - **In `building.json`,** `weather` has the year and the day to begin with. Without it, the outdoor temperature is set by hand.
 
@@ -510,7 +511,11 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
-- **`conditions.ts` says what the state looks like.** Snow follows the outdoor temperature. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.
+- **The outside comes from `shell` and `surroundings` in `building.json`.** `core/src/model/exterior.rs` lists the choices, and `Plan.exterior` holds them. To add a wall or roof cover, add it there, give it a material in `plan.ts`, and generate the schemas and the types again. No building may need code of its own.
+- **What covers the walls is drawn outside them,** so the rooms and the heat through the walls do not change. `facade.ts` draws the glass front, the edge of the roof and the roof over the doors, and `roof.ts` sloping roofs. A roof with equipment on it is always flat.
+- **A glass front closes only what is above the ground.** A basement stays open below it, with the soil and the rock around it.
+- **`surroundings.ts` draws the ground around any building,** cut off along its open side, with `trees.ts` and `city.ts`. Take every random number there from `random.ts`, so that a building always looks the same.
+- **`conditions.ts` says what the state looks like.** `weatherLook` takes snow, rain and clouds from the weather that the core has calculated, never from the temperature. The season follows the date of the weather. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.
 - **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
 
 ### Air, water and temperatures in 3D

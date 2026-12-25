@@ -1,5 +1,6 @@
 import { BackSide, Color, Mesh, MeshBasicNodeMaterial, SphereGeometry, Vector3 } from 'three/webgpu'
 import {
+  cameraPosition,
   dot,
   exp,
   float,
@@ -10,6 +11,7 @@ import {
   mix,
   normalize,
   positionLocal,
+  positionWorld,
   sin,
   smoothstep,
   step,
@@ -82,16 +84,40 @@ export function skyColours(altitude: number): SkyColours {
 /** Closer than what the camera sees, so that the sky is always there. */
 const RADIUS = 700
 
-/** The sky with its sun glow, thin clouds and stars. */
-export class Sky {
-  readonly horizon = uniform(new Color())
+/** What the sky is like now. Materials outside use it too, for what fades into the distance. */
+const now = {
+  top: uniform(new Color()),
+  middle: uniform(new Color()),
+  horizon: uniform(new Color()),
   /** What the horizon fades to below the ground. */
-  readonly ground = uniform(new Color())
-  private readonly top = uniform(new Color())
-  private readonly middle = uniform(new Color())
-  private readonly sun = uniform(new Color())
-  private readonly towardsSun = uniform(new Vector3(0, 1, 0))
-  private readonly stars = uniform(0)
+  ground: uniform(new Color()),
+  sun: uniform(new Color()),
+  towardsSun: uniform(new Vector3(0, 1, 0)),
+  stars: uniform(0),
+  /** How much of it clouds cover, from 0 to 1. */
+  clouds: uniform(0),
+}
+
+/** How light it is outside: 0 at night, 1 by day. */
+export const daytime = uniform(1)
+
+/** How strongly the lamps outside shine, from 0 to 1, when it is as light as `daytime` says. */
+export function lampsOutsideAt(day: number): number {
+  const share = clamp01((day - 0.25) / 0.35)
+  return 1 - share * share * (3 - 2 * share)
+}
+
+/** The light of the sun on something far away that faces it, and towards where it is. */
+export const farSun = { colour: uniform(new Vector3()), towards: now.towardsSun }
+
+/** Under a closed cover of clouds all is grey, and this much darker. */
+const OVERCAST = { grey: 0.86, dark: 0.9 }
+
+/** The light of the sun that gets through the clouds, from 0 to 1. */
+export const throughClouds = (clouds: number): number => 1 - 0.94 * clouds ** 1.5
+
+/** The sky with its sun glow, clouds and stars. */
+export class Sky {
   /** What the camera sees of its brightness. The light that it gives stays the same. */
   readonly brightness = uniform(1)
 
@@ -100,16 +126,30 @@ export class Sky {
   /** The sky as a source of light: with the sun itself, and with the ground below it. */
   readonly light = this.createMesh(true)
 
-  set({ altitude, direction }: Sun): void {
+  /** `clouds` says how much of the sky they cover, from 0 to 1. */
+  set({ altitude, direction }: Sun, clouds: number): void {
     const colours = skyColours(altitude)
-    this.top.value.copy(colours.top)
-    this.middle.value.copy(colours.middle)
-    this.horizon.value.copy(colours.horizon)
-    this.sun.value.copy(colours.sun).multiplyScalar(clamp01((altitude + 14) / 14))
-    this.towardsSun.value.set(...direction)
-    this.stars.value = clamp01((-altitude - 5) / 6)
+    const { grey: share, dark } = OVERCAST
+    for (const colour of [colours.top, colours.middle, colours.horizon]) {
+      const light = colour.r * 0.3 + colour.g * 0.5 + colour.b * 0.2
+      const grey = new Color(light * 0.95, light, light * 1.07)
+      colour.lerp(grey.multiplyScalar(dark), share * clouds ** 1.5)
+    }
+    now.top.value.copy(colours.top)
+    now.middle.value.copy(colours.middle)
+    now.horizon.value.copy(colours.horizon)
+    // Clouds also stand between the user and the glow around the sun.
+    const glow = clamp01((altitude + 14) / 14) * throughClouds(clouds)
+    now.sun.value.copy(colours.sun).multiplyScalar(glow)
+    now.towardsSun.value.set(...direction)
+    now.stars.value = clamp01((-altitude - 5) / 6) * (1 - clouds)
+    now.clouds.value = clouds
+    daytime.value = clamp01((altitude + 8) / 14)
+    farSun.colour.value
+      .setFromColor(colours.sun)
+      .multiplyScalar(clamp01((altitude + 0.6) / 3) * throughClouds(clouds))
 
-    const ground = this.ground.value.copy(colours.top).lerp(colours.middle, 0.3)
+    const ground = now.ground.value.copy(colours.top).lerp(colours.middle, 0.3)
     const grey = ground.r * 0.3 + ground.g * 0.5 + ground.b * 0.2
     ground.lerp(new Color(grey * 0.92, grey, grey * 1.16), 0.5).multiplyScalar(0.42)
   }
@@ -128,43 +168,70 @@ export class Sky {
       const direction = normalize(positionLocal)
       const height = direction.y
       const up = max(height, 0)
-      const nearSun = max(dot(direction, this.towardsSun), 0)
-      const flat = (towards: Node<'vec3'>) => normalize(vec3(towards.x, 0.0001, towards.z))
-      const sameSide = max(dot(flat(direction), flat(this.towardsSun)), 0)
-        .pow(3)
-        .mul(0.35)
-
-      const sky = mix(this.horizon, this.middle, smoothstep(0, 0.22, height)).toVar()
-      sky.assign(mix(sky, this.top, smoothstep(0.12, 0.75, height)))
-      const glow = nearSun.pow(6).mul(0.22).add(nearSun.pow(90).mul(0.7))
-      sky.addAssign(this.sun.mul(glow.add(sameSide.mul(exp(up.mul(-7))))))
+      const nearSun = max(dot(direction, now.towardsSun), 0)
+      const sky = clearSky(direction).toVar()
 
       const at = direction.xz.div(up.add(0.22))
       const thickness = noise(at.mul(1.6))
         .mul(0.55)
         .add(noise(at.mul(3.9).add(7)).mul(0.3))
         .add(noise(at.mul(9).add(3)).mul(0.15))
-      const cloud = smoothstep(0.5, 0.92, thickness)
+      // A few thin ones on a clear day, and more and thicker ones until there is no gap left.
+      const cloud = smoothstep(
+        now.clouds.mul(-0.62).add(0.5),
+        now.clouds.mul(-0.55).add(0.92),
+        thickness,
+      )
         .mul(smoothstep(0.02, 0.2, height))
-        .mul(float(1).sub(this.stars.mul(0.6)))
-      const lit = this.horizon.mul(1.05).add(this.sun.mul(nearSun.pow(3).mul(0.4)))
-      sky.assign(mix(sky, lit, cloud.mul(0.55)))
+        .mul(float(1).sub(now.stars.mul(0.6)))
+      const relief = mix(1.05, thickness.mul(-0.5).add(1.2), now.clouds)
+      const lit = now.horizon.mul(relief).add(now.sun.mul(nearSun.pow(3).mul(0.4)))
+      sky.assign(mix(sky, lit, cloud.mul(now.clouds.mul(0.35).add(0.55))))
 
       const cell = floor(direction.mul(260))
       const star = step(0.9975, random(cell)).mul(smoothstep(0.1, 0.4, height))
-      sky.addAssign(vec3(0.7, 0.8, 1).mul(star.mul(this.stars).mul(random(cell.add(1)))))
+      sky.addAssign(vec3(0.7, 0.8, 1).mul(star.mul(now.stars).mul(random(cell.add(1)))))
 
-      const depth = asLight
-        ? smoothstep(0, 0.2, height.negate())
-        : smoothstep(-0.03, 0.3, height.negate())
-      const below = mix(this.horizon, this.ground, depth).add(
-        this.sun.mul(sameSide.mul(exp(height.mul(5)))),
-      )
-      const all = height.lessThan(0).select(below, sky)
-      return asLight ? all.add(this.sun.mul(step(0.995, nearSun).mul(6))) : all.mul(this.brightness)
+      const all = height.lessThan(0).select(underHorizon(direction, asLight), sky)
+      return asLight ? all.add(now.sun.mul(step(0.995, nearSun).mul(6))) : all.mul(this.brightness)
     })()
   }
 }
+
+/** How much a direction is on the side of the sun, where the sky is lighter close to the ground. */
+function onSunSide(direction: Node<'vec3'>): Node<'float'> {
+  const flat = (towards: Node<'vec3'>) => normalize(vec3(towards.x, 0.0001, towards.z))
+  return max(dot(flat(direction), flat(vec3(now.towardsSun))), 0)
+    .pow(3)
+    .mul(0.35)
+}
+
+/** The sky above the horizon, without clouds. */
+function clearSky(direction: Node<'vec3'>): Node<'vec3'> {
+  const height = direction.y
+  const nearSun = max(dot(direction, now.towardsSun), 0)
+  const low = mix(now.horizon, now.middle, smoothstep(0, 0.22, height))
+  const glow = nearSun.pow(6).mul(0.22).add(nearSun.pow(90).mul(0.7))
+  const wide = onSunSide(direction).mul(exp(max(height, 0).mul(-7)))
+  return mix(low, now.top, smoothstep(0.12, 0.75, height)).add(now.sun.mul(glow.add(wide)))
+}
+
+/** What there is where no ground is: the haze far below. */
+function underHorizon(direction: Node<'vec3'>, asLight: boolean): Node<'vec3'> {
+  const down = direction.y.negate()
+  const depth = asLight ? smoothstep(0, 0.2, down) : smoothstep(-0.03, 0.3, down)
+  const wide = onSunSide(direction).mul(exp(down.mul(-5)))
+  return mix(now.horizon, now.ground, depth).add(now.sun.mul(wide))
+}
+
+/**
+ * The sky that the camera would see behind a point, without its clouds. What takes on this colour
+ * can no longer be seen: it is how things outside end in the haze.
+ */
+export const skyBehind = Fn(() => {
+  const direction = normalize(positionWorld.sub(cameraPosition))
+  return mix(clearSky(direction), underHorizon(direction, false), step(direction.y, 0))
+})
 
 function random(at: Node<'vec3'>): Node<'float'> {
   return fract(sin(dot(at, vec3(12.9898, 78.233, 37.719))).mul(43758.5453))

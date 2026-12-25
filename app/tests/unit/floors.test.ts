@@ -467,7 +467,7 @@ describe('the building on the stage', () => {
         content = shown
         times += 1
       },
-      setTime: nothing,
+      setSky: nothing,
       setLamps: nothing,
       setSkyDim: nothing,
       refreshLight: nothing,

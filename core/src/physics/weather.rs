@@ -1,4 +1,4 @@
-//! The weather outdoors: temperature, humidity, wind and sun.
+//! The weather outdoors: temperature, humidity, wind, sun, rain and snow.
 //!
 //! A [`WeatherYear`] is real weather for each hour of a year, from a file in
 //! `assets/weather/`. The program contains a copy of each file, so it never
@@ -8,14 +8,18 @@
 //! Fritsch and Carlson). It never goes above the higher or below the lower of the two
 //! hours it is between, so there is no sun at night and no humidity above 100%.
 //! After the last hour, the year begins again.
+//!
+//! Clouds and lying snow are not in the files. They are calculated for each hour from
+//! what is: see [`clouds`] and [`lying_snow`].
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
 
-use crate::model::Id;
 use crate::model::moment::stored;
+use crate::model::{Id, Location};
+use crate::physics::sun::Sunshine;
 
 /// The id and the file of each year that comes with the program.
 const YEARS: [(&str, &str); 1] = [(
@@ -23,15 +27,21 @@ const YEARS: [(&str, &str); 1] = [(
     include_str!("../../../assets/weather/stockholm-2019.csv"),
 )];
 
-/// The columns of a file, after the time.
-const COLUMNS: [Column; 6] = [
+/// The columns of a file, after the time. The last one may be left out, and is then 0.
+const COLUMNS: [Column; 7] = [
     Column::new("temperature_c", -50.0, 50.0),
     Column::new("humidity_percent", 0.0, 100.0),
     Column::new("wind_speed_m_s", 0.0, 100.0),
     Column::new("global_sun_w_m2", 0.0, 1500.0),
     Column::new("direct_sun_w_m2", 0.0, 1500.0),
     Column::new("diffuse_sun_w_m2", 0.0, 1500.0),
+    Column::new(PRECIPITATION, 0.0, 500.0),
 ];
+/// Rain, and snow as water, in the hour before.
+const PRECIPITATION: &str = "precipitation_mm";
+
+/// What a [`Weather`] has: the columns, and then what is calculated from them.
+const VALUES: usize = COLUMNS.len() + 2;
 
 struct Column {
     name: &'static str,
@@ -63,18 +73,60 @@ pub struct Weather {
     pub direct_sun: f64,
     /// From the rest of the sky on level ground, in W/m².
     pub diffuse_sun: f64,
+    /// Rain, and snow as water, in mm in an hour.
+    pub precipitation: f64,
+    /// How much of the sky they cover, in %.
+    pub clouds: f64,
+    /// How deep the snow lies on open ground, in cm. See [`lying_snow`].
+    pub snow_depth: f64,
 }
 
-stored!(Weather: time, temperature, humidity, wind_speed, global_sun, direct_sun, diffuse_sun);
+stored!(Weather: time, temperature, humidity, wind_speed, global_sun, direct_sun, diffuse_sun, precipitation, clouds, snow_depth);
 
 impl Weather {
     /// The weather when a person sets only the temperature, in °C. There is no wind
     /// and no sun. The humidity is an assumption: about the mean of January in Stockholm.
+    ///
+    /// Nobody has said what fell before, so the temperature decides whether snow lies. As in
+    /// the 3D design, it snows a little when it is colder than 1 °C.
     pub fn by_hand(time: NaiveDateTime, temperature: f64) -> Self {
-        Self::new(time, [temperature, 85.0, 0.0, 0.0, 0.0, 0.0])
+        const SOME_CLOUDS: f64 = 40.0;
+        /// In mm in an hour, when it is −3 °C or colder.
+        const LIGHT_SNOW: f64 = 0.5;
+
+        let snowfall = LIGHT_SNOW * ((1.0 - temperature) / 4.0).clamp(0.0, 1.0);
+        let snow = Self::usual_snow_depth(temperature);
+        let values = [
+            temperature,
+            85.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            snowfall,
+            SOME_CLOUDS,
+            snow,
+        ];
+        Self::new(time, values)
     }
 
-    fn new(time: NaiveDateTime, values: [f64; COLUMNS.len()]) -> Self {
+    /// How deep the snow lies when only the temperature is known, in cm. It is all gone at
+    /// 3.5 °C, as in the 3D design. 10 cm is an assumption: enough to cover everything.
+    pub fn usual_snow_depth(temperature: f64) -> f64 {
+        10.0 * ((3.5 - temperature) / 5.0).clamp(0.0, 1.0)
+    }
+
+    /// What falls as rain, in mm in an hour.
+    pub fn rain(&self) -> f64 {
+        self.precipitation - self.snowfall()
+    }
+
+    /// What falls as snow, as water in mm in an hour.
+    pub fn snowfall(&self) -> f64 {
+        self.precipitation * snow_share(self.temperature)
+    }
+
+    fn new(time: NaiveDateTime, values: [f64; VALUES]) -> Self {
         let [
             temperature,
             humidity,
@@ -82,6 +134,9 @@ impl Weather {
             global_sun,
             direct_sun,
             diffuse_sun,
+            precipitation,
+            clouds,
+            snow_depth,
         ] = values;
         Self {
             time,
@@ -91,10 +146,13 @@ impl Weather {
             global_sun,
             direct_sun,
             diffuse_sun,
+            precipitation,
+            clouds,
+            snow_depth,
         }
     }
 
-    fn values(&self) -> [f64; COLUMNS.len()] {
+    fn values(&self) -> [f64; VALUES] {
         [
             self.temperature,
             self.humidity,
@@ -102,6 +160,9 @@ impl Weather {
             self.global_sun,
             self.direct_sun,
             self.diffuse_sun,
+            self.precipitation,
+            self.clouds,
+            self.snow_depth,
         ]
     }
 
@@ -124,7 +185,7 @@ pub struct WeatherYear {
     longitude: f64,
     first_day: NaiveDate,
     /// From the first hour of the first day.
-    hours: Vec<[f64; COLUMNS.len()]>,
+    hours: Vec<[f64; VALUES]>,
 }
 
 impl WeatherYear {
@@ -157,14 +218,18 @@ impl WeatherYear {
         let names = COLUMNS.iter().map(|it| it.name);
         let names: Vec<_> = ["time"].into_iter().chain(names).collect();
         let names = names.join(",");
-        if lines.next().map(|(_, line)| line) != Some(&names) {
+        let found = lines.next().map(|(_, line)| line);
+        let is_dry = found.is_some_and(|it| format!("{it},{PRECIPITATION}") == names);
+        if found != Some(&names) && !is_dry {
             return Err(format!("the columns must be {names}"));
         }
+        let columns = &COLUMNS[..COLUMNS.len() - usize::from(is_dry)];
 
         let mut first = None;
         let mut hours = Vec::new();
         for (number, line) in lines {
-            let (time, values) = read_hour(line).map_err(|it| format!("line {number}: {it}"))?;
+            let (time, values) =
+                read_hour(line, columns).map_err(|it| format!("line {number}: {it}"))?;
             let first = *first.get_or_insert(time);
             let expected = first + TimeDelta::hours(hours.len() as i64);
             if time != expected {
@@ -181,14 +246,26 @@ impl WeatherYear {
                 "must have every hour of one year, not {count} hours from {first}"
             ));
         }
-        Ok(Self {
+        let mut year = Self {
             place: said("place")?,
             credit: said("credit")?,
             latitude: degrees("latitude")?,
             longitude: degrees("longitude")?,
             first_day: first.date(),
             hours,
-        })
+        };
+        let calculated: Vec<_> = clouds(&year).into_iter().zip(lying_snow(&year)).collect();
+        for (hour, (clouds, snow)) in year.hours.iter_mut().zip(calculated) {
+            [hour[COLUMNS.len()], hour[COLUMNS.len() + 1]] = [clouds, snow];
+        }
+        Ok(year)
+    }
+
+    /// The weather at each full hour.
+    fn each_hour(&self) -> impl DoubleEndedIterator<Item = Weather> + ExactSizeIterator {
+        let start = self.first_day.and_time(NaiveTime::MIN);
+        let hours = self.hours.iter().enumerate();
+        hours.map(move |(i, values)| Weather::new(start + TimeDelta::hours(i as i64), *values))
     }
 
     pub fn place(&self) -> &str {
@@ -245,14 +322,99 @@ impl WeatherYear {
     }
 }
 
-/// The time and the values in one line.
-fn read_hour(line: &str) -> Result<(NaiveDateTime, [f64; COLUMNS.len()]), String> {
+/// How much of what falls at this temperature is snow, from 0 to 1. It is common to take
+/// half of it at 1 °C.
+fn snow_share(temperature: f64) -> f64 {
+    ((2.0 - temperature) / 2.0).clamp(0.0, 1.0)
+}
+
+/// How deep the snow lies at each hour, in cm.
+///
+/// It is a degree-day model: what falls as snow stays, and melts by [`MELTS`] for each day
+/// and each °C above zero. Fresh snow is ten times as deep as its water, so 1 mm is 1 cm.
+/// SMHI measured on 142 days of 2019 at Stockholm-Observatoriekullen, and it is right on 134
+/// of them whether snow lay there. The depth can be some centimetres off. The year runs
+/// twice, because it begins with the snow that was there at its end.
+fn lying_snow(year: &WeatherYear) -> Vec<f64> {
+    /// In mm of water. From 2 to 5 is common for open ground (Hock, "Temperature index melt
+    /// modelling in mountain areas", 2003).
+    const MELTS: f64 = 2.0;
+
+    let mut snow = 0.0;
+    let mut after = |it: Weather| {
+        let melted = MELTS / 24.0 * it.temperature.max(0.0);
+        snow = f64::max(snow + it.snowfall() - melted, 0.0);
+        snow
+    };
+    year.each_hour().for_each(|it| {
+        after(it);
+    });
+    year.each_hour().map(after).collect()
+}
+
+/// How much of the sky clouds cover at each hour, in %.
+///
+/// By day it is what is missing of the direct sun of a clear sky. That says nothing while
+/// the sun is low or down, so there it changes evenly from the evening to the morning. When
+/// it rains or snows, the sky is covered.
+fn clouds(year: &WeatherYear) -> Vec<f64> {
+    /// Lower than this, in degrees, too little is left of the sun to compare.
+    const LOWEST_SUN: f64 = 4.0;
+    /// In mm in an hour. Less can come from a sky with gaps.
+    const RAINS: f64 = 0.2;
+
+    let location = Location {
+        latitude_deg: year.latitude,
+        longitude_deg: year.longitude,
+        // Time zones follow the sun, near enough for this.
+        utc_offset_h: (year.longitude / 15.0).round(),
+        source: None,
+    };
+    let seen: Vec<(usize, f64)> = year
+        .each_hour()
+        .enumerate()
+        .filter_map(|(i, it)| {
+            let clear = Sunshine::clear(&location, it.time);
+            let is_high = clear.position.height >= LOWEST_SUN;
+            is_high.then(|| {
+                (
+                    i,
+                    100.0 * (1.0 - it.direct_sun / clear.direct).clamp(0.0, 1.0),
+                )
+            })
+        })
+        .collect();
+    let mut next = 0;
+    let hours = year.each_hour().enumerate().map(|(i, it)| {
+        while seen.get(next).is_some_and(|(at, _)| *at < i) {
+            next += 1;
+        }
+        let before = next.checked_sub(1).and_then(|it| seen.get(it));
+        let clouds = match (before, seen.get(next)) {
+            (Some((from, a)), Some((to, b))) => {
+                a + (b - a) * (i - from) as f64 / (to - from) as f64
+            }
+            (Some((_, only)), None) | (None, Some((_, only))) => *only,
+            // The sun never rises that high.
+            (None, None) => 50.0,
+        };
+        if it.precipitation >= RAINS {
+            100.0
+        } else {
+            clouds
+        }
+    });
+    hours.collect()
+}
+
+/// The time and the values in one line. What is calculated is still 0.
+fn read_hour(line: &str, columns: &[Column]) -> Result<(NaiveDateTime, [f64; VALUES]), String> {
     let mut fields = line.split(',');
     let time = fields.next().unwrap_or_default();
     let time = NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%M")
         .map_err(|_| format!("\"{time}\" is not a time such as 2019-01-01T00:00"))?;
-    let mut values = [0.0; COLUMNS.len()];
-    for (value, Column { name, min, max }) in values.iter_mut().zip(&COLUMNS) {
+    let mut values = [0.0; VALUES];
+    for (value, Column { name, min, max }) in values.iter_mut().zip(columns) {
         let field = fields.next().unwrap_or_default();
         let number = field.parse::<f64>();
         let number = number.map_err(|_| format!("{name} is not a number: \"{field}\""))?;

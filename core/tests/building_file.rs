@@ -340,6 +340,39 @@ fn missing_size() {
 }
 
 #[test]
+fn the_outside_is_kept_and_left_out_when_nothing_is_said() {
+    let shell = json!({ "wall": "plank", "roof": { "shape": "gable", "cover": "sheet-metal" } });
+    let from = changed("building.json", |json| {
+        json["shell"] = shell;
+        json["surroundings"] = json!({ "trees": "birch" });
+    });
+    let building = load(from.path(), &library()).expect("a valid building");
+    let folder = TempDir::new().expect("a temporary folder");
+    save(&building, folder.path()).expect("it can be written");
+    let text = |folder: &Path| fs::read_to_string(folder.join("building.json")).expect("a file");
+    let json: Value = serde_json::from_str(&text(folder.path())).expect("JSON");
+    assert_eq!(json["shell"]["roof"]["shape"], "gable");
+    assert_eq!(json["shell"]["front"], "walls");
+    assert_eq!(json["surroundings"]["street_lamps"], false);
+    assert_eq!(load(folder.path(), &library()), Ok(building));
+    // Nothing is said in one-room.
+    let plain = load(&buildings().join("one-room"), &library()).expect("a valid building");
+    save(&plain, folder.path()).expect("it can be written");
+    assert!(!text(folder.path()).contains("shell"));
+}
+
+#[test]
+fn an_entrance_that_does_not_fit() {
+    let entrance = json!({ "side": "south", "offset_m": 1, "width_m": 40 });
+    assert_problem(
+        "building.json",
+        |json| json["shell"] = json!({ "entrance": entrance }),
+        "shell.entrance",
+        "must end within the side",
+    );
+}
+
+#[test]
 fn unknown_setting() {
     assert_problem(
         "building.json",

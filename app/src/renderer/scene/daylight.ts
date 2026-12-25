@@ -10,6 +10,7 @@ import {
   Scene,
   Sphere,
   Vector3,
+  Vector4,
   type WebGPURenderer,
 } from 'three/webgpu'
 import {
@@ -32,18 +33,21 @@ import {
   step,
   textureLoad,
   uniform,
+  uniformArray,
   vec3,
   vec4,
 } from 'three/tsl'
 import { type Fades, SHADOW_ONLY } from './fade'
 import type { Point } from './geometry'
-import { Sky, skyColours } from './sky'
+import { daytime, lampsOutsideAt, Sky, skyColours, throughClouds } from './sky'
 import type { Sun } from './sun'
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 /** The light is taken again when the sun has moved this many degrees. */
 const SUN_STEP = 0.25
+/** Or when so much more or less of the sky is covered by clouds. */
+const CLOUDS_STEP = 0.04
 /** The fewest milliseconds between two times, for when a day goes by in a minute. */
 const PAUSE = 300
 
@@ -74,7 +78,13 @@ export interface Lit {
   workspace?: Box3
   /** Towards the viewer, level with the ground. The moon shines from there. */
   front?: Point
+  /** The lamps outside, which are on when it is dark. No more than `MOST_LAMPS` of them count. */
+  lampsOutside?: readonly Point[]
 }
+
+const MOST_LAMPS = 4
+/** The light of a street lamp on what is one metre below it. */
+const STREET_LIGHT = [5.2, 3.3, 1.5] as const
 
 /** The moon is high on the open side of the building, so that a winter night is not black. */
 const MOON = { left: 34, up: 40, front: 48, color: [0.5, 0.68, 1] } as const
@@ -149,7 +159,13 @@ export class Daylight {
   private readonly moon = new Vector3(0, 1, 0)
   private readonly bounds = new Sphere(new Vector3(), 10)
   private readonly towardsLight = new Vector3(0, 1, 0)
+  private readonly lampPlaces = Array.from({ length: MOST_LAMPS }, () => new Vector3())
+  private readonly lampsOutside = uniformArray(this.lampPlaces, 'vec3')
+  /** How strongly each of them shines, from 0 to 1. */
+  private readonly lampsOutsideOn = uniform(new Vector4())
+  private lampCount = 0
   private readonly photographedSun = new Vector3()
+  private photographedClouds = 0
   private photographedAt = -Infinity
   private outdated = true
 
@@ -194,6 +210,7 @@ export class Daylight {
     scene.environmentNode = mix(
       vec3(this.skyNode)
         .mul(this.skyBrightness)
+        .add(this.streetLight())
         .add(workLight.mul(within(workspaceFrom, workspaceTo))),
       vec3(this.roomNode)
         .mul(this.daylightAt(roomFrom, roomTo, windows))
@@ -212,7 +229,9 @@ export class Daylight {
   }
 
   /** Gets ready to light a building. */
-  fit({ bounds, rooms, workspace, front = [0, 0, 1] }: Lit): void {
+  fit({ bounds, rooms, workspace, front = [0, 0, 1], lampsOutside = [] }: Lit): void {
+    this.lampCount = Math.min(MOST_LAMPS, lampsOutside.length)
+    this.lampPlaces.forEach((place, i) => place.set(...(lampsOutside[i] ?? [0, 0, 0])))
     bounds.getBoundingSphere(this.bounds)
     this.setRooms(rooms)
     const left = new Vector3(-front[2], 0, front[0])
@@ -236,36 +255,66 @@ export class Daylight {
     this.outdated = true
   }
 
-  /** Follows the sun. The costly part waits until the sun has moved enough. */
-  update(sun: Sun, now: number): void {
+  /**
+   * Follows the sun and the clouds, which cover from 0 to 1 of the sky. The costly part waits until
+   * they have changed enough.
+   */
+  update(sun: Sun, clouds: number, now: number): void {
     const { altitude, direction } = sun
-    this.sky.set(sun)
-    const day = clamp01((altitude + 8) / 14)
+    this.sky.set(sun, clouds)
+    const day = daytime.value
+    const lampsOn = lampsOutsideAt(day)
+    this.lampsOutsideOn.value.fromArray(
+      Array.from({ length: MOST_LAMPS }, (_, i) => (i < this.lampCount ? lampsOn : 0)),
+    )
     const moon = clamp01((-altitude - 5) / 5)
     // By day the lamps give about half of the light.
     this.daylightShare.value = day * (1 - 0.5 * this.lamps.value)
     this.exposure = 1.3 + (1.06 - 1.3) * day
-    this.skyBrightness.value = 0.55 + 0.35 * day + 0.65 * moon
+    // The picture is as bright under clouds, as it would be for an eye.
+    this.skyBrightness.value = 0.55 + (0.35 + 0.5 * clouds) * day + 0.65 * moon * (1 - 0.4 * clouds)
     if (moon > 0) {
       this.light.color.setRGB(...MOON.color)
-      this.light.intensity = moon * 0.85
+      this.light.intensity = moon * 0.85 * (1 - 0.6 * clouds)
       this.towardsLight.copy(this.moon)
     } else {
       const { sun: colour, strength } = skyColours(altitude)
       this.light.color.copy(colour satisfies Color)
-      this.light.intensity = clamp01((altitude + 0.6) / 3) * (2.6 + strength)
+      this.light.intensity =
+        clamp01((altitude + 0.6) / 3) * (2.6 + strength) * throughClouds(clouds)
       this.towardsLight.set(direction[0], Math.max(direction[1], LOWEST_SUN), direction[2])
       this.towardsLight.normalize()
     }
 
     const sunNow = new Vector3(...direction)
     const moved = (sunNow.angleTo(this.photographedSun) * 180) / Math.PI
-    if (!this.outdated && (moved < SUN_STEP || now - this.photographedAt < PAUSE)) return
+    const isAsBefore = moved < SUN_STEP && Math.abs(clouds - this.photographedClouds) < CLOUDS_STEP
+    if (!this.outdated && (isAsBefore || now - this.photographedAt < PAUSE)) return
     this.photographedSun.copy(sunNow)
+    this.photographedClouds = clouds
     this.photographedAt = now
     this.placeShadow()
     this.photograph(this.outdated ? 2 : 1)
     this.outdated = false
+  }
+
+  /** The light of the lamps outside. They throw no shadows. */
+  private streetLight(): Node<'vec3'> {
+    const at = positionWorld
+    const strengths = this.lampsOutsideOn
+    const each = [strengths.x, strengths.y, strengths.z, strengths.w].map((on, i) => {
+      const lamp = this.lampsOutside.element(int(i)) as unknown as Node<'vec3'>
+      const towards = lamp.sub(at)
+      const squared = max(towards.dot(towards), 0.3)
+      const direction = towards.div(squared.sqrt())
+      const facing = clamp(normalWorld.dot(direction).mul(0.8).add(0.2), 0, 1)
+      // The shade over it lets no light go up.
+      const below = smoothstep(-0.05, 0.35, direction.y)
+      return on.mul(facing).mul(below).div(squared.mul(0.35).add(0.65))
+    })
+    const [first, ...others] = each
+    const all = others.reduce((sum, one) => sum.add(one), first ?? float(0))
+    return vec3(...STREET_LIGHT).mul(all)
   }
 
   /**
