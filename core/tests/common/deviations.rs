@@ -64,7 +64,7 @@ pub struct Deviation {
 
 /// The reasons for wider limits. The first minutes after a stop differ by design.
 const STORED_IN_WHEEL: &str = "In the engine the matrix of the wheel holds heat, as a real one does, and gives it away for some seconds after the wheel has slowed down. The wheel of the library holds none. Tried without that heat, the engine stays within 0.15 °C, as in the rows for each settled speed.";
-const STORED_IN_UNIT: &str = "In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air stays within 0.25 °C.";
+const STORED_IN_UNIT: &str = "In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air after the wheel stays within 0.2 °C and the supply air within 0.8 °C. The rest is because the curve has the position of the valve only once a minute: tried with a curve that has it every 10 s, both stay within 0.3 °C.";
 const STORED_BEFORE_COIL: &str = "The coil gets the warmer air of the rows above. The curve also has the position of the valve only once a minute, although it moves all the time.";
 
 impl Deviation {
