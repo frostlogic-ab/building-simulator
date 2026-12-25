@@ -4,11 +4,11 @@ Slice 2 makes the simulator a building: several rooms with radiators, and a dist
 
 ## Try it
 
-The app opens `buildings/one-room` unless told otherwise. To open the office:
+1. Run `cargo build` in the root of the repository, and `npm run dev` in `app/`.
+2. On the start page, choose **Office**.
+3. Change the options if you want to, and choose **Start building**. You get a copy of your own, in the folder `Building Simulator` in your documents. The template stays as it is.
 
-1. Copy the folder `templates/office` to a place outside the repository. The app writes to the BMS project in the building that it opens, and the template must stay as it is.
-2. Run `cargo build` in the root of the repository.
-3. Set `BSIM_BUILDING` to the full path of your copy, and run `npm run dev` in `app/`.
+The name of the building in the top bar opens the same list. A building that you leave keeps its state, and goes on from there when you choose it under **Recent buildings**. **File** > **Save as Template** adds the building to the list, for more copies of it.
 
 ### Turn off the heating for a floor
 
@@ -82,7 +82,6 @@ The spec asks for 60× with a whole building, or 8.3 ms for each step. On an Int
 These parts of slice 2 have cards of their own:
 
 - The substation, the radiators and their pipes in the 3D view, and in the list under **Look at**.
-- The start page, where you choose a template and get a copy of your own.
 - Saving buildings and saved moments.
 
 ---

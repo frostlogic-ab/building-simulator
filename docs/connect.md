@@ -34,7 +34,7 @@ cargo run -p bsim-core -- addresses buildings/one-room
 
 `--format json` prints it as JSON, and `--protocol modbus-tcp` or `--protocol bacnet-ip` leaves out the other one. `--out FOLDER` writes both files for each device. Those for BACnet/IP go in the folder `bacnet-ip` in it.
 
-In `buildings/one-room`, the air handling unit is on port 5021 and the room unit on port 5022.
+In `buildings/one-room`, which you can open in the app with **Open…**, the air handling unit is on port 5021 and the room unit on port 5022.
 
 A device that you add in the app gets the next free port, and keeps it until the building is started again. The app says which one it is.
 
@@ -145,7 +145,7 @@ Each device keeps a log of each of its points: one record for each simulated min
 
 ### With Python
 
-`tests/protocols/bacnet_client.py` in the repository is a complete example, with the library `bacpypes3`. This shorter one reads the room unit of `buildings/one-room`, and asks for 22.5 °C in the room. Start the app first, install the library with `pip install bacpypes3`, save this as `connect_bacnet.py` and run it.
+`tests/protocols/bacnet_client.py` in the repository is a complete example, with the library `bacpypes3`. This shorter one reads the room unit of `buildings/one-room`, and asks for 22.5 °C in the room. Open that building in the app first, install the library with `pip install bacpypes3`, save this as `connect_bacnet.py` and run it.
 
 ```py
 import asyncio
@@ -182,7 +182,7 @@ asyncio.run(main())
 
 ## Example in Python for Modbus TCP
 
-This reads both devices of `buildings/one-room`, and asks for 22.5 °C in the room. It needs Python 3 and nothing else. Start the app first, save this as `connect.py` and run `python connect.py`.
+This reads both devices of `buildings/one-room`, and asks for 22.5 °C in the room. It needs Python 3 and nothing else. Open that building in the app first, save this as `connect.py` and run `python connect.py`.
 
 ```python
 import socket

@@ -36,7 +36,7 @@ test('runs the building, starts it again after a crash, and leaves no program be
   const systems: number[] = []
   try {
     const page = await app.firstWindow()
-    await expect(page.getByText('One room', { exact: true })).toBeVisible()
+    await expect(page.locator('.building-name')).toHaveText('One room')
     await expectChangingTime(page)
     await expect(page.getByRole('alert')).toBeEmpty()
 
@@ -99,6 +99,8 @@ test('says why the building cannot start, and starts it when it can', async () =
     const again = page.getByRole('button', { name: 'Start again' })
     await again.click()
     await expect(page.getByRole('alert')).toContainText(NOT_STARTED)
+    // Another building can still be chosen.
+    await expect(page.locator('header').getByRole('button', { name: /^One room/ })).toBeVisible()
     const shown = await app.evaluate(() => (globalThis as { shown?: { detail: string } }).shown)
     expect(shown?.detail).toContain(String(port))
 

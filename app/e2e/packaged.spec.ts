@@ -3,6 +3,7 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -30,7 +31,7 @@ let folder: string
 /** The packaged app, away from the source folder. */
 let copy: string
 let resources: string
-let ownBuilding: string
+let buildings: string
 let app: ElectronApplication
 let page: Page
 
@@ -42,7 +43,7 @@ test.beforeAll(async () => {
   // A changed link would break the signature on macOS.
   cpSync(packed, copy, { recursive: true, verbatimSymlinks: true })
   resources = join(copy, onMac ? 'Contents/Resources' : 'resources')
-  ownBuilding = join(folder, 'user/buildings/one-room')
+  buildings = join(folder, 'buildings')
   await start()
 })
 
@@ -63,7 +64,13 @@ async function start(): Promise<void> {
     ),
     args: [`--user-data-dir=${join(folder, 'user')}`],
     cwd: folder,
-    env: { ...env, BSIM_MODBUS_PORT: '0', BSIM_BACNET_PORT: '0' },
+    env: {
+      ...env,
+      BSIM_MODBUS_PORT: '0',
+      BSIM_BACNET_PORT: '0',
+      BSIM_BUILDINGS_FOLDER: buildings,
+      BSIM_USER_FOLDER: join(folder, 'own'),
+    },
   })
   page = await app.firstWindow()
 }
@@ -90,7 +97,9 @@ function runningPrograms(): string[] {
     .filter((path) => path.startsWith(folder))
 }
 
-test('runs the building with the packed core and BMS, in the folder of the user', async () => {
+test('starts a copy of a packed template with the packed core and BMS', async () => {
+  await page.locator('.card').first().click()
+  await page.getByRole('button', { name: 'Start building' }).click()
   await expectRunningBuilding()
   expect(await app.evaluate((electron) => electron.app.isPackaged)).toBe(true)
   await expect
@@ -101,7 +110,7 @@ test('runs the building with the packed core and BMS, in the folder of the user'
         packedProgram(resources, 'bsim-bms'),
       ]),
     )
-  expect(existsSync(join(ownBuilding, 'building.json'))).toBe(true)
+  expect(readdirSync(buildings)).toHaveLength(1)
 })
 
 test('has the equipment, the examples and the licence texts with it', () => {
@@ -149,16 +158,15 @@ test('leaves no program behind, and keeps what the user has changed', async () =
   await app.close()
   await expect.poll(runningPrograms).toEqual([])
 
-  const file = join(ownBuilding, 'building.json')
-  const changed = readFileSync(file, 'utf8').replace('"One room"', '"My room"')
+  const [name = ''] = readdirSync(buildings)
+  const file = join(buildings, name, 'building.json')
+  const changed = readFileSync(file, 'utf8').replace(/"name": *"[^"]*"/, '"name": "My house"')
   writeFileSync(file, changed)
   await start()
-  await expect(page.getByText('My room', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /^My house/ }).click()
+  await expect(page.locator('header').getByRole('button', { name: /^My house/ })).toBeVisible()
   await expectRunningBuilding()
   await app.close()
   await expect.poll(runningPrograms).toEqual([])
-
   expect(readFileSync(file, 'utf8')).toBe(changed)
-  const packedFile = join(resources, 'buildings/one-room/building.json')
-  expect(readFileSync(packedFile, 'utf8')).toContain('"One room"')
 })

@@ -4,14 +4,16 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { dialog, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import type { CoreAddress } from '../preload/api'
+import type { ChosenOptions } from '../shared/start-api'
 import { withCore, type CoreLink } from './core-link'
+import type { Copied } from './templates'
 
 const MOMENT_FILES = [{ name: 'Saved moments', extensions: ['json'] }]
 
 /** The building that the app runs, as far as its files matter. */
 export interface OpenBuilding {
-  /** The folder that it is saved in. */
-  readonly folder: string
+  /** The folder that it is saved in. `undefined` when no building is open. */
+  readonly folder: string | undefined
   /** Where its core is. `null` when it does not run. */
   readonly core: () => Promise<CoreAddress | null>
   /** Whether the BMS has settings that are not in the folder. */
@@ -20,13 +22,22 @@ export interface OpenBuilding {
   readonly saveBms: (settings: boolean) => Promise<void>
   /** Fails with the reason if this building, or this moment of it, cannot run. */
   readonly check: (folder: string, moment?: string) => Promise<void>
-  /** Runs this building in the place of the one that is open. */
-  readonly change: (folder: string, moment?: string) => Promise<void>
+  /**
+   * Runs this building in the place of the one that is open, whose state is kept. Without a folder,
+   * no building is open after that.
+   */
+  readonly change: (folder?: string, moment?: string) => Promise<void>
   /** Goes on in another folder, where the core has saved the building already. */
   readonly moveTo: (folder: string) => Promise<void>
+  /** Whether this building was open before. */
+  readonly isKnown: (folder: string) => boolean
+  /** The saved moment at which it was left, if there is one. */
+  readonly stateOf: (folder: string) => string | undefined
+  /** Makes a building from this template, in a folder of its own. */
+  readonly copyTemplate: (template: string, options: ChosenOptions) => Promise<Copied>
 }
 
-/** What the File menu does. */
+/** What the File menu and the start page do. */
 export class Files {
   readonly #building: OpenBuilding
   readonly #window: () => BrowserWindow | undefined
@@ -66,6 +77,61 @@ export class Files {
       await this.#building.check(folder)
       if (await this.#mayLoseChanges(window)) await this.#building.change(folder)
     })
+  }
+
+  /** Opens a building that was open before, as it was when it was left. */
+  openRecent(folder: string): Promise<void> {
+    return this.#run('The building was not opened', async (window) => {
+      if (folder === this.#building.folder) return
+      if (!this.#building.isKnown(folder)) throw new Error(`${folder} was not open before.`)
+      const { state, problem } = await this.#usableState(folder)
+      if (!(await this.#mayLoseChanges(window))) return
+      await this.#building.change(folder, state)
+      if (problem !== undefined) this.#showProblem('The building begins from its start', problem)
+    })
+  }
+
+  /** Makes a building from a template, and opens it. */
+  startFromTemplate(template: string, options: ChosenOptions): Promise<void> {
+    return this.#run('The building was not made', async (window) => {
+      if (!(await this.#mayLoseChanges(window))) return
+      const { folder, moment } = await this.#building.copyTemplate(template, options)
+      await this.#building.change(folder, moment ?? undefined)
+    })
+  }
+
+  /** Closes the building, and goes to the start page. */
+  close(): Promise<void> {
+    return this.#run('The building was not closed', async (window) => {
+      if (!this.#building.folder) return
+      if (await this.#mayLoseChanges(window)) await this.#building.change()
+    })
+  }
+
+  /** Saves the building as a template of the user. Gives the reason when it could not. */
+  async saveAsTemplate(name: string): Promise<string | null> {
+    const window = this.#window()
+    if (!window || this.#isBusy) return 'Something else is being saved or opened.'
+    this.#isBusy = true
+    try {
+      await this.#withCore(async (core) => {
+        if (this.#building.hasUnsavedSettings()) {
+          const answer = await ask(window, {
+            message: 'Save the building first?',
+            detail:
+              'The settings of the BMS have changes that are not saved. The template gets the settings that are saved.',
+            buttons: ['Save Building', 'Leave Them Out'],
+          })
+          if (answer === 0) await this.#save(core)
+        }
+        await core.send({ type: 'save-as-template', name })
+      })
+      return null
+    } catch (error) {
+      return reasonOf(error)
+    } finally {
+      this.#isBusy = false
+    }
   }
 
   save(): Promise<void> {
@@ -115,16 +181,17 @@ export class Files {
   /** Goes on from a saved moment. It is next to its building, or belongs to the one that is open. */
   openMoment(): Promise<void> {
     return this.#run('The moment was not opened', async (window) => {
+      const open = this.#folder
       const { filePaths } = await dialog.showOpenDialog(window, {
         title: 'Open a saved moment',
-        defaultPath: existingFolder(join(this.#building.folder, 'moments'), this.#building.folder),
+        defaultPath: existingFolder(join(open, 'moments'), open),
         filters: MOMENT_FILES,
         properties: ['openFile'],
       })
       const [moment] = filePaths
       if (!moment) return
       const near = [dirname(moment), dirname(dirname(moment))].find(isBuilding)
-      const folder = near ?? this.#building.folder
+      const folder = near ?? open
       await this.#building.check(folder, moment)
       if (await this.#mayLoseChanges(window)) await this.#building.change(folder, moment)
     })
@@ -160,6 +227,32 @@ export class Files {
     }
   }
 
+  /** The folder of the building that is open. */
+  get #folder(): string {
+    const { folder } = this.#building
+    if (!folder) throw new Error('No building is open.')
+    return folder
+  }
+
+  /**
+   * The state at which this building was left, unless it cannot go on from that. `problem` then says
+   * why. It fails when the building cannot run at all.
+   */
+  async #usableState(folder: string): Promise<{ state?: string; problem?: string }> {
+    const state = this.#building.stateOf(folder)
+    if (state === undefined) {
+      await this.#building.check(folder)
+      return {}
+    }
+    try {
+      await this.#building.check(folder, state)
+      return { state }
+    } catch (error) {
+      await this.#building.check(folder)
+      return { problem: reasonOf(error) }
+    }
+  }
+
   async #withCore<Result>(task: (core: CoreLink) => Promise<Result>): Promise<Result> {
     const address = await this.#building.core()
     if (!address) throw new Error('The building does not run.')
@@ -172,7 +265,7 @@ export class Files {
   }
 
   async #keepMoment(window: BrowserWindow, file: string, core: CoreLink): Promise<void> {
-    const moments = join(this.#building.folder, 'moments')
+    const moments = join(this.#folder, 'moments')
     // For example `2026-01-12 12.30.json`, because Windows allows no colon.
     const name = core.time.slice(0, 16).replace('T', ' ').replace(':', '.')
     const chosen = await withFolder(moments, async () => {

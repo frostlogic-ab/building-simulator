@@ -8,7 +8,10 @@ export interface CoreAddress {
 /** Where the page reaches the BMS, in the same way. Its key is another one. */
 export type BmsAddress = CoreAddress
 
-/** What the page can reach outside its sandbox, as `window.buildingSimulator`. */
+/**
+ * What the page can reach outside its sandbox, as `window.buildingSimulator`, together with the
+ * `BuildingsApi`.
+ */
 export interface BuildingSimulatorApi {
   /** The operating system, for example `win32` or `darwin`. */
   readonly platform: string

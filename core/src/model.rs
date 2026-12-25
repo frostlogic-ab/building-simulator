@@ -10,6 +10,7 @@ pub mod commands;
 pub mod connection;
 pub mod construction;
 pub mod equipment;
+pub mod exterior;
 pub mod file;
 mod id;
 pub mod joining;
@@ -35,6 +36,7 @@ use chrono::NaiveDateTime;
 use connection::Connection;
 use construction::{Construction, WindowType};
 use equipment::Equipment;
+use exterior::{Shell, Surroundings};
 use room::{Room, Stairs};
 use template::TemplateVersion;
 use values::{ValueSpec, Values};
@@ -59,6 +61,8 @@ pub struct Building {
     settings: Values,
     weather: Option<RealWeather>,
     template: Option<TemplateVersion>,
+    shell: Shell,
+    surroundings: Surroundings,
     constructions: Vec<Construction>,
     window_types: Vec<WindowType>,
     rooms: Vec<Room>,
@@ -113,6 +117,16 @@ impl Building {
     /// The template that it was copied from.
     pub fn template(&self) -> Option<&TemplateVersion> {
         self.template.as_ref()
+    }
+
+    /// How it looks from outside.
+    pub fn shell(&self) -> &Shell {
+        &self.shell
+    }
+
+    /// What is around it.
+    pub fn surroundings(&self) -> &Surroundings {
+        &self.surroundings
     }
 
     pub fn constructions(&self) -> &[Construction] {

@@ -1,31 +1,30 @@
 import { cpSync, existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import type { BmsAddress, CoreAddress } from '../preload/api'
+import type { Change, Choice, ChosenOptions } from '../shared/start-api'
 import { BmsProcess, BmsProject } from './bms-process'
-import { checkBuilding } from './core-link'
+import { checkBuilding, withCore } from './core-link'
 import { builtProgram, CoreProcess, packedProgram } from './core-process'
 import { copyExample, examplesIn } from './examples'
-import { fileMenu } from './file-menu'
-import { Files } from './files'
+import { fileMenu, followBuilding } from './file-menu'
+import { fileName, Files } from './files'
 import { appMenu } from './menu'
 import { keepOnAppPage } from './navigation'
-import { keepOwnCopy } from './user-building'
+import { Recent, summaryOf } from './recent'
+import { copyTemplate, freeFolder, nameOfCopy, templatesIn } from './templates'
 import { connectWithoutOrigin } from './without-origin'
 
 /** The folder of the repository. The packaged app does not have it. */
 const root = join(import.meta.dirname, '../../..')
-const userFolder = app.getPath('userData')
 
 /** Where the app finds what is not in its own code. */
 const files = app.isPackaged
   ? {
       core: packedProgram(process.resourcesPath, 'bsim-core'),
       bms: packedProgram(process.resourcesPath, 'bsim-bms'),
-      // The user's own, because the packed one is never changed.
-      building: join(userFolder, 'buildings/one-room'),
       templates: join(process.resourcesPath, 'templates'),
       examples: join(process.resourcesPath, 'examples'),
       licences: join(process.resourcesPath, 'licences'),
@@ -33,7 +32,6 @@ const files = app.isPackaged
   : {
       core: builtProgram(root, 'bsim-core'),
       bms: builtProgram(root, 'bsim-bms'),
-      building: join(root, 'buildings/one-room'),
       templates: join(root, 'templates'),
       examples: join(root, 'examples'),
       licences: join(root, 'app/out/licences'),
@@ -46,8 +44,14 @@ function appPageUrl(): string {
   return pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 }
 
-/** The folder of the building that is open. */
-let buildingFolder = process.env['BSIM_BUILDING'] ?? files.building
+/** Where the user finds their buildings, unless they choose another place. */
+const ownFolder =
+  process.env['BSIM_BUILDINGS_FOLDER'] ?? join(app.getPath('documents'), 'Building Simulator')
+const recent = new Recent(app.getPath('userData'))
+
+const wantedFirst = process.env['BSIM_BUILDING']
+/** The folder of the building that is open. Without one, the page shows the start page. */
+let buildingFolder = wantedFirst ? resolve(wantedFirst) : undefined
 const whenMissing = app.isPackaged ? 'Install the app again.' : undefined
 
 /** What the core is started with, to run the building in `folder`, from `moment` if there is one. */
@@ -62,7 +66,8 @@ function coreOptions(folder: string, moment?: string): string[] {
 }
 
 function createCore(): CoreProcess {
-  return new CoreProcess(files.core, serveOptions(buildingFolder), whenMissing)
+  const options = buildingFolder === undefined ? [] : serveOptions(buildingFolder)
+  return new CoreProcess(files.core, options, whenMissing)
 }
 
 function serveOptions(folder: string, moment?: string): string[] {
@@ -79,7 +84,8 @@ function serveOptions(folder: string, moment?: string): string[] {
 }
 
 /** Not every building has a BMS. */
-function bmsProjectIn(folder: string): BmsProject | undefined {
+function bmsProjectIn(folder: string | undefined): BmsProject | undefined {
+  if (folder === undefined) return undefined
   const bmsFolder = join(folder, 'bms')
   return existsSync(bmsFolder) ? new BmsProject(bmsFolder) : undefined
 }
@@ -87,13 +93,11 @@ function bmsProjectIn(folder: string): BmsProject | undefined {
 /** Starts the core, after a change of the building if there is one. */
 async function startCore(): Promise<CoreAddress> {
   await changed
-  if (app.isPackaged) {
-    const packed = join(process.resourcesPath, 'buildings/one-room')
-    keepOwnCopy(packed, files.building, join(userFolder, 'packed-buildings/one-room'))
-    // The first start has only now made the folder.
-    bmsProject ??= bmsProjectIn(buildingFolder)
-  }
-  return core.start()
+  const folder = buildingFolder
+  if (folder === undefined) throw new Error('No building is open.')
+  const address = await core.start()
+  recent.opened(folder)
+  return address
 }
 
 /** Starts the BMS with the building that runs now. */
@@ -182,7 +186,8 @@ async function createWindow(appPage: string): Promise<void> {
     event.preventDefault()
     if (isAsking) return
     isAsking = true
-    void fileCommands.mayClose(window).then((answer) => {
+    void fileCommands.mayClose(window).then(async (answer) => {
+      if (answer) await keepState()
       isAsking = false
       mayClose = answer
       if (answer) window.close()
@@ -191,13 +196,47 @@ async function createWindow(appPage: string): Promise<void> {
   await window.loadURL(appPage)
 }
 
-/** Runs another building, or another moment. The page then starts anew, and asks for the core. */
-async function changeBuilding(folder: string, moment?: string): Promise<void> {
-  changed = Promise.all([bms.stop(), core.stop()]).then(() => {
+/**
+ * Keeps how the building is now, so that it can go on from there when it is opened again. The trends
+ * of the BMS up to now belong to that.
+ */
+async function keepState(): Promise<void> {
+  const folder = buildingFolder
+  const address = core.isRunning ? await building : null
+  if (folder === undefined || !address) return
+  try {
+    await withCore(address, async ({ send, time }) => {
+      await send({ type: 'set-mode', mode: { type: 'paused' } })
+      await send({ type: 'save-moment', file: recent.newState(folder) })
+      recent.left(folder, time)
+    })
+    await bmsProject?.save(false)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    showProblem('The building begins from its start when you open it again', reason)
+  }
+}
+
+/**
+ * Runs another building, or another moment. The page then starts anew, and asks for the core.
+ * Without a folder, no building runs after that.
+ */
+async function changeBuilding(folder?: string, moment?: string): Promise<void> {
+  const next = folder ?? buildingFolder
+  const change: Change = {
+    kind: folder === undefined ? 'closing' : 'opening',
+    name: (next === undefined ? undefined : summaryOf(next)?.name) ?? 'the building',
+  }
+  appWindow?.webContents.send('buildings:change', change)
+  await keepState()
+  const stopped = Promise.all([bms.stop(), core.stop()])
+  buildingFolder = folder
+  building = Promise.resolve(null)
+  changed = stopped.then(() => {
     bmsProject?.removeCopy()
-    buildingFolder = folder
-    core.options = serveOptions(folder, moment)
+    core.options = folder === undefined ? [] : serveOptions(folder, moment)
     bmsProject = bmsProjectIn(folder)
+    followBuilding(folder !== undefined)
   })
   // Before the core is gone, so that the page does not say that the building has stopped.
   appWindow?.webContents.reload()
@@ -207,6 +246,7 @@ async function changeBuilding(folder: string, moment?: string): Promise<void> {
 /** Goes on in `folder`, where the core has saved the building. The rest of its files follow here. */
 async function moveBuilding(folder: string): Promise<void> {
   const before = buildingFolder
+  if (before === undefined) return
   const hadBms = bms.isRunning
   await bms.stop()
   try {
@@ -218,6 +258,7 @@ async function moveBuilding(folder: string): Promise<void> {
     buildingFolder = folder
     core.options = serveOptions(folder)
     bmsProject = bmsProjectIn(folder)
+    recent.opened(folder)
     if (hadBms) appWindow?.webContents.send('bms:moved')
   }
 }
@@ -251,11 +292,32 @@ const fileCommands = new Files(
     check: (folder, moment) => checkBuilding(files.core, coreOptions(folder, moment)),
     change: changeBuilding,
     moveTo: moveBuilding,
+    isKnown: (folder) => recent.has(folder),
+    stateOf: (folder) => recent.stateOf(folder),
+    copyTemplate: async (id, options) => {
+      const { templates } = await templatesIn(files.core, files.templates)
+      const template = templates.find((it) => it.id === id)
+      if (!template) throw new Error(`There is no template ${id}.`)
+      const folder = freeFolder(ownFolder, fileName(nameOfCopy(template, options)))
+      return copyTemplate(files.core, files.templates, id, options, folder)
+    },
   },
   () => appWindow,
-  join(app.getPath('documents'), 'Building Simulator'),
+  ownFolder,
   showProblem,
 )
+
+/** Everything that the start page shows. */
+async function choice(): Promise<Choice> {
+  const found = await templatesIn(files.core, files.templates).catch((error: unknown) => ({
+    templates: [],
+    problems: [error instanceof Error ? error.message : String(error)],
+  }))
+  const folder = buildingFolder
+  const open =
+    folder === undefined ? null : { folder, template: summaryOf(folder)?.template ?? null }
+  return { ...found, recent: recent.all(), open, copiesIn: ownFolder }
+}
 
 keepOnAppPage(app, appPage)
 
@@ -265,13 +327,12 @@ ipcMain.handle('core:start', () => {
 })
 ipcMain.handle('core:restart', () => {
   // It begins from its start, also when a moment was opened.
-  core.options = serveOptions(buildingFolder)
+  if (buildingFolder !== undefined) core.options = serveOptions(buildingFolder)
   const restarted = bms.stop().then(() => core.restart())
   building = addressOrNull(restarted, 'The building could not start')
   return building
 })
 ipcMain.handle('bms:start', async () => {
-  // The first start of the packaged app also makes the folder of the building.
   const isRunning = (await building) !== null
   if (!bmsProject) return 'absent'
   return isRunning ? addressOrNull(runBms(bmsProject), 'The BMS could not start') : null
@@ -306,7 +367,28 @@ ipcMain.on('core:allow-program', (_, equipment: unknown, fingerprint: unknown) =
   core.allowProgram(equipment, fingerprint)
 })
 
-Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(fileMenu(fileCommands), files.licences)))
+ipcMain.handle('buildings:open', async () => {
+  // Another one can only be opened when the last one has stopped.
+  if (buildingFolder === undefined) await changed
+  if (buildingFolder === undefined) return null
+  const unknown = { name: 'Building', place: null, template: null }
+  return summaryOf(buildingFolder) ?? unknown
+})
+ipcMain.handle('buildings:choice', choice)
+ipcMain.handle('buildings:from-template', (_, template: unknown, options: unknown) =>
+  fileCommands.startFromTemplate(String(template), options as ChosenOptions),
+)
+ipcMain.handle('buildings:recent', (_, folder: unknown) => fileCommands.openRecent(String(folder)))
+ipcMain.handle('buildings:browse', () => fileCommands.open())
+ipcMain.handle('buildings:save-as-template', (_, name: unknown) =>
+  fileCommands.saveAsTemplate(String(name)),
+)
+
+const menu = fileMenu(fileCommands, () => {
+  appWindow?.webContents.send('buildings:name-template')
+})
+Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(menu, files.licences)))
+followBuilding(buildingFolder !== undefined)
 
 app.on('window-all-closed', () => {
   app.quit()

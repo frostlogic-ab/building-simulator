@@ -169,7 +169,7 @@ const [stage, materials] = await Promise.all([
   loadMaterials(),
 ])
 // The low winter sun would shine straight into the studio.
-stage.setTime('2026-01-20T22:00:00')
+stage.setSky('2026-01-20T22:00:00', 0)
 stage.rig.setInsets({ right: panel.offsetWidth })
 
 let shown: Shown

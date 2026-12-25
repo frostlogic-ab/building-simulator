@@ -1,0 +1,14 @@
+{
+  "shell": {
+    "wall": "plank",
+    "front": "glazed",
+    "roof": { "shape": "gable", "cover": "sheet-metal", "parapet_m": 0 },
+    "entrance": { "side": "east", "offset_m": 2, "width_m": 3 }
+  },
+  "surroundings": {
+    "trees": "birch",
+    "street_lamps": true,
+    "backdrop": "open",
+    "services": ["water"]
+  }
+}

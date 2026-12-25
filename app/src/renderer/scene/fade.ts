@@ -39,7 +39,7 @@ export const faded = uniform(0).onObjectUpdate(({ object }) => fadeOf(object))
  * How far what is drawn is dimmed, for example what is around a building while one of its systems
  * is looked at: 0 not at all, 1 black. It goes for the group and everything in it.
  */
-const dimmed = uniform(0).onObjectUpdate(
+export const dimmed = uniform(0).onObjectUpdate(
   ({ object }) => (object?.userData['dim'] as number | undefined) ?? 0,
 )
 
@@ -134,10 +134,10 @@ export class Fades {
   /** With `instantly`, for example because the user wants less motion, fades take no time. */
   constructor(private readonly instantly: () => boolean) {}
 
-  /** Gets everything in the group ready to fade. */
+  /** Gets everything in the group ready to fade. What is outside never fades. */
   prepare(group: Object3D): void {
     for (const solid of this.solidsIn(group)) {
-      if (this.parts.has(solid)) continue
+      if (this.parts.has(solid) || solid.userData['uncut'] === true) continue
       const twins: Object3D[] = [glassOf(solid)]
       const edges = edgesOf(solid)
       if (edges) twins.push(new LineSegments(edges, outline))

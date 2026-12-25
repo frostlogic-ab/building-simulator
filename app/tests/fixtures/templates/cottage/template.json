@@ -1,0 +1,41 @@
+{
+  "format_version": 1,
+  "name": "Cottage",
+  "description": "A small house by a lake",
+  "version": 3,
+  "picture": "picture.png",
+  "options": [
+    {
+      "id": "sign",
+      "name": "Name on the door",
+      "kind": {
+        "text": {
+          "default": "Lake cottage",
+          "changes": [{ "file": "building.json", "field": "name" }]
+        }
+      }
+    },
+    {
+      "id": "roof",
+      "name": "Roof",
+      "description": "What the roof is made of",
+      "kind": {
+        "choice": {
+          "default": "tiles",
+          "choices": [
+            {
+              "id": "tiles",
+              "name": "Tiles",
+              "changes": [{ "file": "building.json", "field": "description", "value": "Tiles" }]
+            },
+            {
+              "id": "grass",
+              "name": "Grass",
+              "changes": [{ "file": "building.json", "field": "description", "value": "Grass" }]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

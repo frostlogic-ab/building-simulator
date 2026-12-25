@@ -6,7 +6,7 @@ pub mod clock;
 pub mod equipment;
 pub mod link;
 pub mod model;
-mod outdoors;
+pub mod outdoors;
 pub mod physics;
 pub mod points;
 pub mod protocols;

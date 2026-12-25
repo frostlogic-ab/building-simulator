@@ -15,6 +15,7 @@ A template is a building folder like those in `buildings/`, with the same files.
 | Part | Content | Files |
 |---|---|---|
 | **Building** | Rooms with their use, stairs, walls and windows | `building.json`, `rooms.json`, `constructions.json` |
+| **Outside** | The walls, the front, the roof and the entrance, and the trees, lamps, city and services around the building | `building.json`: `shell` and `surroundings` |
 | **Equipment** | Which units, their size, settings and place | `equipment.json` |
 | **Connections** | Ducts and pipes | `connections.json` |
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
@@ -31,6 +32,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 
 1. **Describe the building.** Copy the folder that is most like it, and change `building.json`, `rooms.json` and `constructions.json`. The JSON Schemas are in `buildings/schema/`.
    The ground is at `z_m` 0. The `use` of a room, such as `office` or `server-room`, chooses its furniture in the 3D view: see `app/src/renderer/building/rooms/index.ts`. The list `stairs` has the stair and lift cores.
+   `shell` and `surroundings` say how the building looks from outside, and change nothing that is calculated. Without them it has the outside of its real walls, a flat roof and trees around it.
 2. **Add equipment and connect it,** in `equipment.json` and `connections.json`. The `route` of a duct or a pipe is for the 3D view: the port where it starts, each bend, and the port where it ends. The physics uses its `length`. When its equipment is moved in the app, both are worked out again. Size it for the coldest day, −13.3 °C in Stockholm. Give each number a `source`, and begin it with "Assumption" when it is one.
 3. **Check it** until this prints "ok":
 
