@@ -46,8 +46,8 @@
     }
   },
   "connections": [
-    { "id": "supply", "medium": "water", "direction": "out" },
-    { "id": "return", "medium": "water", "direction": "in" }
+    { "id": "supply", "medium": "water", "direction": "out", "line": "district-supply" },
+    { "id": "return", "medium": "water", "direction": "in", "line": "district-return" }
   ],
   "body": [
     {

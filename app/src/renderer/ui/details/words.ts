@@ -1,4 +1,4 @@
-import type { PointId, Range, Value } from '../../../shared/api'
+import type { End, Model, PointId, Range, Value } from '../../../shared/api'
 import { formatNumber } from '../format'
 
 /** What stands where a point has no such value. */
@@ -28,6 +28,24 @@ export function codeOf(equipment: string): string {
   const [first = '', ...rest] = equipment.split('-')
   return first.length <= 3 ? [first.toUpperCase(), ...rest].join('-') : words(equipment)
 }
+
+/** `a`, `a and b`, or `a, b and c`. */
+export const listed = (names: readonly string[]): string =>
+  [names.slice(0, -1).join(', '), names.at(-1) ?? ''].filter(Boolean).join(' and ')
+
+/** What a pipe or a duct ends at, for example "Shut-off valve (outlet)". */
+export function endInWords(
+  { equipment, rooms }: Pick<Model, 'equipment' | 'rooms'>,
+  { id, port }: End,
+): string {
+  const found = equipment.find((it) => it.id === id)
+  if (found) return `${found.name} (${spaced(port)})`
+  return rooms.find((it) => it.id === id)?.name ?? words(id)
+}
+
+/** The names of equipment, for example "Radiator and Shut-off valve". */
+export const namesOf = ({ equipment }: Pick<Model, 'equipment'>, ids: readonly string[]): string =>
+  listed(ids.map((id) => equipment.find((it) => it.id === id)?.name ?? id))
 
 /** The name of a point in its equipment: `ahu-1/supply-air` gives `supply-air`. */
 export const nameIn = (point: PointId): string => point.slice(point.indexOf('/') + 1)

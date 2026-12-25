@@ -65,11 +65,11 @@
   padding-top: 4px;
 }
 
-#add h3 + .items button {
+#add .own button {
   background: rgb(255 195 122 / 10%);
 }
 
-#add h3 + .items button:hover:not(:disabled) {
+#add .own button:hover:not(:disabled) {
   background: rgb(255 195 122 / 20%);
 }
 
@@ -109,7 +109,14 @@
   stroke-linejoin: round;
 }
 
-#add .items b {
+#add .items :is(b, small) {
   display: block;
+}
+
+#add .items b {
   font-weight: 600;
+}
+
+#add .items small:empty {
+  display: none;
 }

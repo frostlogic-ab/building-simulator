@@ -14,7 +14,10 @@
         "wind_speed": 2.0,
         "global_sun": 0.0,
         "direct_sun": 0.0,
-        "diffuse_sun": 0.0
+        "diffuse_sun": 0.0,
+        "precipitation": 0.0,
+        "clouds": 49.99930555555556,
+        "snow_depth": 7.530000000000003
       },
       "on_the_way": null
     },

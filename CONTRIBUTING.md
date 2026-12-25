@@ -196,6 +196,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **A `custom` part is calculated by a program.** `core/src/physics/custom.rs` keeps count of the heat that it holds, so that it cannot make energy without a report in the balance.
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
 - **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
+- **Give a water port its `line`,** such as `heating-supply`. The app then offers only ports on the same line. A valve needs none: it is on the line of what it is connected to.
 - **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
 - **To test heating water in a room,** use `buildings/radiator-room`. `buildings/one-room` stays as it is, because the reference curves are made for it.
 
@@ -219,7 +220,10 @@ To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its l
 ### Changing the building while it runs
 
 - **To add a command** that changes the building, add it to `Edit` in `core/src/model/commands.rs`. It makes a new building, which is checked as a loaded one is. Undo then works by itself.
-- **Equipment that is added or moved must fit in its room.** `check_place` in `core/src/model/check.rs` uses `look.size` from the `equipment.json`, so that box must be around all of its 3D model. A building that is loaded is not checked for this, so that older ones still open.
+- **Equipment can wait for its connections.** With an open port that is `required`, it is in the building but not in the physics: `Building::at_work` leaves it out with its pipes, and what is connected only to it. Everything else then has exactly the values that it has without it. `bsim-core check` gives a warning.
+- **A change that cuts off equipment in use is refused.** In use is what `at_work` has. So it counts too when equipment is connected only to something that waits. Equipment that is removed or replaced by another type may stop itself, but not what depends on it.
+- **`core/src/model/joining.rs` says what a port can be connected to,** and `routing.rs` lays the pipe or duct along the floor and the walls. Its length is that of the route, so the pressure loss and the 3D view follow from one line. Equipment that moves gets its routes laid again.
+- **Equipment that is added or moved must fit in its room.** `check_place` in `core/src/model/check.rs` uses `look.size` from the `equipment.json`, so that box must be around all of its 3D model. A building that is loaded is not checked for this, so that older ones still open. Equipment of another type keeps its back where the old one had it, so what stands against a wall still does.
 - **After a change, the networks are built again** and everything that was there keeps its state, found by id. A new kind of part that holds heat or anything else from step to step must take it over in `Lists::continue_from` in `core/src/equipment/plant.rs`, or in `continue_from` of its network.
 
 ### Saved buildings and moments
@@ -477,7 +481,7 @@ A click in the picture, on a tag or in the list on the left only sets `selected`
 
 ### Placing equipment
 
-The library in `ui/add-equipment.ts` has every type in `equipment/` that is `placeable`. A type that needs ducts or pipes, or that does not stand in a room, is shown but cannot be chosen yet. A click there sets `placing` in `View`, and anything else that the user looks at ends it.
+The library in `ui/add-equipment.ts` has every type in `equipment/` that is `placeable`. They are in groups by the kinds of parts that they have, from `GROUPS` in `equipment/library.ts`. A type that does not stand in a room is shown but cannot be chosen yet. A click there sets `placing` in `View`, and anything else that the user looks at ends it.
 
 - **`placing/place.ts` decides where equipment would stand,** as plain numbers in the coordinates of the building file. Close to a wall it gets its back against it, and it never reaches into one. The core checks the place again.
 - **`placing/placing-view.ts` follows the pointer and the arrow keys.** The model is the same as in the building, drawn by `scene/guide.ts`.
@@ -496,6 +500,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Changes of both fans are one entry in the activity list.** `groups.ts` finds the entries that one command made. Sizes are in percent of what they were when the building started.
 - **"How it works" has a text for each kind of part,** in `how.ts`. Add one there with a new kind of part. Without the equipment.json, the points take the place of the parts.
 - **The Network tab shows what a program reads in each register,** which is never a true value. The core writes the files of the export, with the same code as `bsim-core addresses`.
+- **`connection-choices.ts` asks the core what each open port can be connected to,** nearest first, and `replace-form.ts` which type and size to put in the same place.
 - **A chart has its past from the moment it is opened,** because `trends.ts` remembers what all charts show. `ui/chart.ts` draws it.
 
 ### How the building is drawn
@@ -524,7 +529,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 
 - **Speed and strength** come from the flow, and the colour from the temperature: see `lookOf` and `colourStream` in `streams.ts`. Never add a movement or a colour of your own, not even while a valve closes.
 - **The lines** along which air and water move come from the connections in the model. What draws a duct, a pipe or a part also gives the middle of it as a `Way`.
-- **A route** in `connections.json` says where a duct or a pipe goes. `src/renderer/building/routes.ts` draws it, with its bends, insulation and clips, and brings it to the ports of the equipment, wherever that is now. Without a route, `connections.ts` finds a simple way itself.
+- **A route** in `connections.json` says where a duct or a pipe goes. `src/renderer/building/routes.ts` draws it, with its bends, insulation and clips, and brings it to the ports of the equipment, wherever that is now. The core lays the route of what is connected or moved in the app. Without a route, `connections.ts` finds a simple way itself.
 - **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, by how much warmer the water is than the room.
 - **In a room** the core mixes all air. The streams there show how much air passes and how warm it is, and not where exactly it goes.
 - **The colours** are in `scales.ts`, for the 3D view and the legend alike. The streams are drawn after the light and the exposure, so they look the same at night. `tests/unit/flows.test.ts` simulates three forms of colour blindness, and fails when two temperatures of a scale can no longer be told apart.

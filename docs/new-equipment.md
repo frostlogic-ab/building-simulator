@@ -78,7 +78,17 @@ A path goes from one place to another. A place is a connection of the equipment,
 ]
 ```
 
-Here, `return` and `supply` are in `connections`, where the pipes of the building join.
+Here, `return` and `supply` are in `connections`, where the pipes of the building join:
+
+```json
+"connections": [
+  { "id": "supply", "medium": "water", "direction": "out", "line": "heating-supply" },
+  { "id": "return", "medium": "water", "direction": "in", "line": "heating-return" }
+]
+```
+
+- **After you place it, the app suggests the nearest place for each connection.** `line` says which line of the building it belongs on: `heating-supply`, `heating-return`, `district-supply` or `district-return`. Without it, the app offers every port for the same medium that the water can come from or go to.
+- **The equipment does nothing until everything is connected.** Set `"required": false` for what it can do without.
 
 ### Sensors and actuators
 
@@ -89,7 +99,7 @@ Here, `return` and `supply` are in `connections`, where the pipes of the buildin
 
 ### The look
 
-`look.size` is the box around the equipment. It can only be placed where this fits. `look.shapes` puts it together from the 3D parts of the app:
+`look.size` is the box around the equipment. It can only be placed where this fits. `look.above_floor_m` is how high it hangs, and 0 without it. `look.shapes` puts it together from the 3D parts of the app:
 
 ```json
 "look": {
@@ -164,7 +174,7 @@ In each `step`, the program is told what truly reaches the part, and answers wha
 
 ## 3. Place it in the building
 
-In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. Equipment that needs ducts or pipes cannot be placed in the app yet. Write it into the files of the building instead.
+In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. If it needs ducts or pipes, choose what to connect it to under **Connections** and press **Connect**. It does nothing until then.
 
 If it has a program, the app asks before it starts that. When the program or any other file in the folder changes, the app asks again. See [Permission](equipment-link.md#permission).
 

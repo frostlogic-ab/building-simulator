@@ -87,6 +87,13 @@ export type BuildingChange =
     change: 'moved'
     equipment: Id
   }
+  /** Equipment of another type took the place of the old one. Both are ids of types. */
+  | {
+    change: 'replaced'
+    equipment: Id
+    old: Id
+    new: Id
+  }
   /** Equipment was removed, with its connections. */
   | {
     change: 'removed'
@@ -273,8 +280,9 @@ export type Command =
     value: Value
   }
   /**
-   * Takes equipment from the library, with the connections that it needs. It gets
-   * the defaults of its type for the sizes and settings that it lacks.
+   * Takes equipment from the library, with its connections. It gets the defaults of its
+   * type for the sizes and settings that it lacks. It does nothing until everything that
+   * it needs is connected, for example with `connect-to`.
    */
   | {
     type: 'add'
@@ -282,9 +290,21 @@ export type Command =
     connections: Connection[]
   }
   /**
-   * Puts equipment in another place. It keeps its connections and its state. Like
-   * equipment that is added, it is refused where it would stand in a wall or outside
-   * its room.
+   * Puts another size or type in the place of equipment. It keeps the id, the name, the
+   * connections that fit and what else is the same in both.
+   */
+  | {
+    type: 'replace'
+    equipment: Id
+    /** The id of a type in the library. */
+    with: Id
+    /** Those that are not here stay as they are, or get the default of another type. */
+    sizes: Record<string, Value>
+  }
+  /**
+   * Puts equipment in another place. It keeps its connections and its state, and its
+   * pipes and ducts are laid again. Like equipment that is added, it is refused where it
+   * would stand in a wall or outside its room.
    */
   | {
     type: 'move'
@@ -309,6 +329,23 @@ export type Command =
   | {
     type: 'disconnect'
     connection: Id
+  }
+  /**
+   * Connects ports of equipment, by their ids, and lays the pipes and ducts. This takes
+   * the place of what was connected to them.
+   */
+  | {
+    type: 'connect-to'
+    equipment: Id
+    ends: Record<string, End>
+  }
+  /**
+   * Asks what each port of a piece of equipment can be connected to. The answer is
+   * `connection-points`.
+   */
+  | {
+    type: 'find-connection-points'
+    equipment: Id
   }
   /**
    * Takes back your last change that is not taken back yet. It is refused when there
@@ -523,10 +560,22 @@ export type Connection = {
   sizes?: Record<string, Quantity>
   /**
    * The middle of the duct or pipe from `from` to `to`: the port where it starts, each
-   * bend, and the port where it ends. It is only for the 3D view, and has no effect on
-   * the physics, which uses the `length`. Without it, the 3D view finds a way itself.
+   * bend, and the port where it ends. The physics uses the `length`, which is that of the
+   * route when the simulator has laid it. Without a route, the 3D view finds a way itself.
    */
   route?: Position[]
+}
+
+/** A place where a port can be connected. */
+export type ConnectionPoint = {
+  at: End
+  /** Of the pipe or the duct to there, in metres. */
+  length_m: number
+  /**
+   * Whether what is there works. Otherwise it waits for a connection itself, and so
+   * would what is connected to it.
+   */
+  is_at_work: boolean
 }
 
 /** The layers of a wall, floor or ceiling. */
@@ -545,6 +594,9 @@ export type Decider =
   | 'hand'
   /** The equipment's own protection. */
   | 'protection'
+
+/** Which way the medium normally goes, as seen from the equipment. */
+export type Direction = 'in' | 'out' | 'both'
 
 /** One end of a connection. */
 export type End = {
@@ -876,6 +928,22 @@ export type PointValues = {
   measured?: Value
   /** Who decides what is commanded. Only actuators have this. */
   decider?: Decider
+}
+
+/** A port of a piece of equipment, with everything that it can be connected to. */
+export type PortPoints = {
+  port: Id
+  medium: Medium
+  direction: Direction
+  /** Whether the equipment does nothing until this is connected. */
+  required: boolean
+  /** What it is connected to now. */
+  connected_to: End[]
+  /**
+   * What suits it, the best first: that is the nearest one on the same line of the
+   * building.
+   */
+  points: ConnectionPoint[]
 }
 
 /** A point in the building. */
@@ -1241,6 +1309,12 @@ export type ServerMessage =
     type: 'address-file'
     id: number
     text: string
+  }
+  /** What the command with this id asked for: every port that must be connected, or can be. */
+  | {
+    type: 'connection-points'
+    id: number
+    ports: PortPoints[]
   }
   /** The network cards that the command with this id asked for. */
   | {

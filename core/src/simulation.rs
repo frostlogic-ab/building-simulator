@@ -604,7 +604,9 @@ impl Simulation {
         } = edited;
         let before = Arc::clone(&self.building);
         let removed = changes.iter().filter_map(|it| match it {
-            BuildingChange::Removed { equipment } => Some(self.points.orders_of(equipment)),
+            BuildingChange::Removed { equipment } | BuildingChange::Replaced { equipment, .. } => {
+                Some(self.points.orders_of(equipment))
+            }
             _ => None,
         });
         let orders = removed.flatten().collect();

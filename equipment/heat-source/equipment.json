@@ -11,8 +11,8 @@
     { "id": "pressure", "kind": { "number": { "unit": "kPa", "min": 1, "max": 1000 } } }
   ],
   "connections": [
-    { "id": "supply", "medium": "water", "direction": "out" },
-    { "id": "return", "medium": "water", "direction": "in" }
+    { "id": "supply", "medium": "water", "direction": "out", "line": "heating-supply" },
+    { "id": "return", "medium": "water", "direction": "in", "line": "heating-return" }
   ],
   "body": [
     {

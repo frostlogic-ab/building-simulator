@@ -1,16 +1,20 @@
 import type { Model } from '../../shared/api'
-import { type Described, type EquipmentType, ownTypesIn } from './type'
+import { type Described, ownTypesIn } from './type'
 
 /** What the panel to add equipment says of a type in the `equipment/` folder. */
 export interface LibraryItem {
   /** The name of its folder. */
   readonly id: string
   readonly name: string
-  /** What it is made for, in a few words. */
+  /** How large it is, in a few words. */
   readonly summary: string
+  /** What must be connected before it does anything, such as "heating supply". */
+  readonly needs: readonly string[]
+  /** The heading that it stands under. */
+  readonly group: string
   /** Why it cannot be placed yet. Empty when it can. */
   readonly obstacle: string
-  readonly type: EquipmentType
+  readonly type: Described
 }
 
 const files = import.meta.glob<Described>('../../../../equipment/*/equipment.json', {
@@ -18,8 +22,39 @@ const files = import.meta.glob<Described>('../../../../equipment/*/equipment.jso
   import: 'default',
 })
 
-/** What must be connected before it works, by the name of the medium. */
-const JOINED_BY: Partial<Record<string, string>> = { air: 'ducts', water: 'pipes' }
+/** The headings of the library, each with the parts that a type under it has. The first that fits counts. */
+const GROUPS: readonly { name: string; parts: readonly string[] }[] = [
+  {
+    name: 'Heating',
+    parts: [
+      'radiator',
+      'electric-heater',
+      'heat-source',
+      'district-heating',
+      'plate-heat-exchanger',
+    ],
+  },
+  {
+    name: 'Ventilation',
+    parts: ['fan', 'damper', 'filter', 'heat-recovery-wheel', 'heating-coil'],
+  },
+  {
+    name: 'Cooling and heat pumps',
+    parts: [
+      'compressor',
+      'expansion-valve',
+      'air-evaporator',
+      'air-condenser',
+      'water-evaporator',
+      'water-condenser',
+    ],
+  },
+  {
+    name: 'Pipes and valves',
+    parts: ['pump', 'control-valve', 'shut-off-valve', 'balancing-valve'],
+  },
+]
+const [SENSORS, OTHER] = ['Sensors', 'Other']
 
 /** The types that a person can take from the library, in the order of their names. */
 export function placeableIn(types: Readonly<Partial<Record<string, Described>>>): LibraryItem[] {
@@ -29,6 +64,10 @@ export function placeableIn(types: Readonly<Partial<Record<string, Described>>>)
       id,
       name: type.name,
       summary: summaryOf(type),
+      needs: type.connections
+        .filter(({ required = true }) => required)
+        .map(({ id }) => id.replaceAll('-', ' ')),
+      group: groupOf(type),
       obstacle: obstacleOf(type),
       type,
     }))
@@ -43,12 +82,23 @@ function summaryOf({ sizes, settings, defaults }: Described): string {
   return [large, hasThermostat ? 'thermostat' : ''].filter(Boolean).join(', ')
 }
 
-function obstacleOf({ connections, needs_room: needsRoom }: Described): string {
-  const open = connections.find(({ required = true, medium }) => required && JOINED_BY[medium])
-  const joint = open && JOINED_BY[open.medium]
-  if (joint) return `Needs ${joint}, which cannot be added here yet`
-  // Only the floors of rooms can be chosen.
-  return needsRoom ? '' : 'Stands outside the rooms, where nothing can be placed yet'
+/** Only the floors of rooms can be chosen. */
+const obstacleOf = ({ needs_room: needsRoom }: Described): string =>
+  needsRoom ? '' : 'Stands outside the rooms, where nothing can be placed yet'
+
+function groupOf({ body, sensors }: Described): string {
+  const has = (parts: readonly string[]) => body.some(({ type }) => parts.includes(type))
+  const group = GROUPS.find(({ parts }) => has(parts))
+  return group?.name ?? (body.length === 0 && sensors.length > 0 ? SENSORS : OTHER)
+}
+
+/** The headings of these items in their order, each with what stands under it. */
+export function inGroups(
+  items: readonly LibraryItem[],
+): { name: string; items: readonly LibraryItem[] }[] {
+  return [...GROUPS.map(({ name }) => name), SENSORS, OTHER]
+    .map((name) => ({ name, items: items.filter(({ group }) => group === name) }))
+    .filter((group) => group.items.length > 0)
 }
 
 const BUILT_IN: Readonly<Partial<Record<string, Described>>> = Object.fromEntries(

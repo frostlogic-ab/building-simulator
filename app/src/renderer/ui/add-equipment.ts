@@ -1,5 +1,6 @@
-import { LIBRARY, type LibraryItem, ownLibrary } from '../equipment/library'
+import { inGroups, LIBRARY, type LibraryItem, ownLibrary } from '../equipment/library'
 import type { Store } from '../state/store'
+import { listed } from './details/words'
 import { html, icon, svg } from './dom'
 import { createMistakes } from './equipment-problems'
 import type { View } from './view'
@@ -47,15 +48,23 @@ export function createAddEquipment(
     view.placing = { type }
   }
   const itemFor = (
-    { id, name, summary, obstacle }: LibraryItem,
+    { id, name, summary, needs, obstacle }: LibraryItem,
     drawing = DRAWINGS[id] ?? BOX,
     choose = place,
   ): HTMLButtonElement => {
+    const more = obstacle || needsInWords(needs)
     const item = html(
       'button',
       { type: 'button' },
       svg('svg', { viewBox: '0 0 32 32', 'aria-hidden': 'true' }, svg('path', { d: drawing })),
-      html('span', {}, html('b', {}, name), ' ', html('small', {}, obstacle || summary)),
+      html(
+        'span',
+        {},
+        html('b', {}, name),
+        ' ',
+        html('small', {}, summary),
+        ...(more ? [' ', html('small', {}, more)] : []),
+      ),
     )
     item.disabled = obstacle !== ''
     item.addEventListener('click', () => {
@@ -63,9 +72,19 @@ export function createAddEquipment(
     })
     return item
   }
-  const items = LIBRARY.map((it) => itemFor(it))
+  const groups = inGroups(LIBRARY).map(({ name, items }, index) => {
+    const title = html('h3', { id: `add-group-${String(index)}` }, name)
+    const buttons = items.map((it) => itemFor(it))
+    const list = html(
+      'div',
+      { class: 'items', role: 'group', 'aria-labelledby': title.id },
+      ...buttons,
+    )
+    return { elements: [title, list], buttons }
+  })
+  const items = groups.flatMap(({ buttons }) => buttons)
 
-  const own = html('div', { class: 'items', role: 'group', 'aria-labelledby': 'add-own' })
+  const own = html('div', { class: 'items own', role: 'group', 'aria-labelledby': 'add-own' })
   const ownTitle = html('h3', { id: 'add-own' }, 'Your own software')
   const ownNote = html(
     'p',
@@ -123,7 +142,7 @@ export function createAddEquipment(
       ),
       close,
     ),
-    html('div', { class: 'items' }, ...items),
+    ...groups.flatMap(({ elements }) => elements),
     ownTitle,
     own,
     mistakes.element,
@@ -170,6 +189,10 @@ export function createAddEquipment(
     },
   }
 }
+
+/** For example "Connect to heating supply and heating return". Empty when it needs nothing. */
+const needsInWords = (needs: readonly string[]): string =>
+  needs.length > 0 ? `Connect to ${listed(needs)}` : ''
 
 /** Waits until the building knows this type of the user's own. Gives whether it does. */
 function untilFound(store: Store, type: string): Promise<boolean> {

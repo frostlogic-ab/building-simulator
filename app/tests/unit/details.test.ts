@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { openPorts, waitsFor } from '../../src/renderer/equipment/type'
 import {
   firstMoment,
   withBms,
@@ -119,6 +120,31 @@ describe('the status', () => {
     expect(statusOf(building(), 'shut-off-valve-1').text).toBe('Open')
     const shut = building({ 'shut-off-valve-1/open': { true_value: false } })
     expect(statusOf(shut, 'shut-off-valve-1')).toEqual({ light: 'warn', text: 'Shut' })
+  })
+})
+
+describe('equipment that is not connected', () => {
+  const without = (gone: string) =>
+    building(RUNNING, [], { connections: model.connections.filter(({ id }) => id !== gone) })
+
+  it('says so first, and in a list', () => {
+    expect(statusOf(building(RUNNING), 'ahu-1').text).toBe('Running')
+    const open = without('supply-air-duct')
+    expect(statusOf(open, 'ahu-1')).toEqual({ light: 'warn', text: 'Not connected' })
+    expect(headline(open, 'ahu-1')).toBe('Not connected')
+    // It can do without its electricity and its network.
+    expect(statusOf(open, 'room-unit-1').text).toBe('In operation')
+  })
+
+  it('says so too of what is connected only to that', () => {
+    // The valve has lost its inlet, and the unit gets its water through the valve.
+    const open = without('heating-supply-pipe-1')
+    expect(openPorts(open.model, 'ahu-1')).toEqual([])
+    expect(waitsFor(open.model, 'ahu-1').sort()).toEqual(['heat-source-1', 'shut-off-valve-1'])
+    expect(statusOf(open, 'ahu-1')).toEqual({ light: 'warn', text: 'Not connected' })
+    expect(headline(open, 'ahu-1')).toBe('Not connected')
+    expect(waitsFor(open.model, 'room-unit-1')).toEqual([])
+    expect(waitsFor(building().model, 'ahu-1')).toEqual([])
   })
 })
 
@@ -636,5 +662,14 @@ describe('the activity list', () => {
       { time: '07:30', who: 'You', what: 'Heater 1', change: 'Added, undo' },
       { time: '07:30', who: 'You', what: 'AHU-1 air flow', change: '150 l/s → 200 l/s' },
     ])
+  })
+
+  it('names the types of what was replaced', () => {
+    const replaced = { change: 'replaced', old: 'electric-heater', new: 'radiator' } as const
+    const entries: ActivityEntry[] = [{ time, who: 'You', equipment: 'heater-1', ...replaced }]
+    expect(lastChanges(building({}, entries), 1)[0]).toMatchObject({
+      what: 'Heater 1',
+      change: 'Electric heater → Radiator',
+    })
   })
 })

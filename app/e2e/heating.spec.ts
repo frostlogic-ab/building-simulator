@@ -117,3 +117,18 @@ test('shows the substation and a radiator from close by, with how they work', as
   }
   expect(problems).toEqual([])
 })
+
+test('offers to replace a radiator, but not what stands in no room', async () => {
+  const actions = page.locator('#right').getByRole('region', { name: 'Place' })
+  const replace = actions.getByRole('button', { name: 'Replace', exact: true })
+  const remove = actions.getByRole('button', { name: 'Remove from the building' })
+  for (const [name, isOffered] of [
+    ['Radiator 1, open office 2', true],
+    ['Weather station', false],
+  ] as const) {
+    await page.locator('.look-at').getByRole('button', { name, exact: true }).click()
+    await expect(page.locator('#right').getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(remove).toBeVisible()
+    await expect(replace).toBeVisible({ visible: isOffered })
+  }
+})

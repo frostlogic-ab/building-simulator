@@ -1,10 +1,12 @@
-import type { Equipment } from '../../shared/api'
+import type { End, Equipment, PortPoints, Value } from '../../shared/api'
 import { inLibrary } from '../equipment/library'
+import { isConnectedTo, openPorts, waitsFor } from '../equipment/type'
 import type { Place } from '../placing/place'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import type { BmsList } from './bms-list'
 import type { Changes, Say } from './changes'
+import { endInWords, listed, namesOf, spaced } from './details/words'
 import type { Placing, View } from './view'
 
 /** How long the core may take to give a new device its address, in milliseconds. */
@@ -20,6 +22,14 @@ export function nextId(type: string, equipment: readonly Pick<Equipment, 'id'>[]
 
 /** So far, the BMS speaks only this. */
 const FOR_BMS = 'modbus-tcp'
+
+/** The best place for each port that must be connected and is not. */
+export const nearestOf = (ports: readonly PortPoints[]): Record<string, End> =>
+  Object.fromEntries(
+    ports
+      .filter((it) => it.required && it.connected_to.length === 0)
+      .flatMap(({ port, points: [best] }) => (best ? [[port, best.at]] : [])),
+  )
 
 const addressOf = (building: Building, device: string): string | undefined => {
   const lists = building.model.network
@@ -70,8 +80,68 @@ export class Placement {
     const isThere = await this.#until(({ model }) => model.equipment.some((it) => it.id === id))
     if (!isThere) return
     this.#view.selected = { kind: 'equipment', id }
+    if (this.#openPortsOf(id).length > 0) {
+      this.#say(`${name} does nothing until it is connected.`, {
+        name: 'Connect it',
+        run: () => void this.connect(id),
+      })
+      return
+    }
     await this.#until((now) => addressOf(now, id) !== undefined)
     this.#tellAddress(id, name, room)
+  }
+
+  /** What each port of a piece of equipment can be connected to, the best first. */
+  async portsOf(id: string): Promise<readonly PortPoints[]> {
+    const command = { type: 'find-connection-points', equipment: id } as const
+    const outcome = await this.#store.commands.send(command)
+    return (outcome.accepted && outcome.ports) || []
+  }
+
+  /** Connects ports to `ends`. Without that, each open port goes to the nearest place that suits it. */
+  async connect(id: string, ends?: Readonly<Record<string, End>>): Promise<void> {
+    const name = this.#nameOf(id)
+    const chosen = ends ?? nearestOf(await this.portsOf(id))
+    if (Object.keys(chosen).length === 0) {
+      this.#say(`There is nothing in this building that ${name} can be connected to.`)
+      return
+    }
+    const outcome = await this.#changes.make({ type: 'connect-to', equipment: id, ends: chosen })
+    if (!outcome.accepted) return
+    // A port that is moved to another place is not open before that either.
+    await this.#until(({ model }) =>
+      Object.entries(chosen).every(([port, end]) => isConnectedTo(model, id, port, end)),
+    )
+    const { building } = this.#changes
+    if (!building) return
+    const open = this.#openPortsOf(id)
+    const to = listed(Object.values(chosen).map((end) => endInWords(building.model, end)))
+    const others = waitsFor(building.model, id)
+    if (open.length > 0) {
+      this.#say(`${name} still needs ${listed(open.map((port) => spaced(port.id)))}.`)
+    } else if (others.length > 0) {
+      const names = namesOf(building.model, others)
+      this.#say(`${name} is connected to ${to}, but does nothing until ${names} is connected.`)
+    } else this.#say(`${name} is connected to ${to}.`)
+  }
+
+  /** Puts another size or type in its place, with the same pipes and ducts. */
+  async replace(
+    id: string,
+    type: string,
+    sizes: Readonly<Record<string, Value>>,
+  ): Promise<boolean> {
+    const name = this.#nameOf(id)
+    const outcome = await this.#changes.make({ type: 'replace', equipment: id, with: type, sizes })
+    if (!outcome.accepted) return false
+    // Who looks at it now must see the new one.
+    await this.#until(({ model }) => {
+      const now = model.equipment.find((it) => it.id === id)
+      const hasSizes = Object.entries(sizes).every(([size, to]) => now?.sizes?.[size]?.value === to)
+      return now?.type === type && hasSizes
+    })
+    this.#say(`${name} is replaced. What fits is still connected.`)
+    return true
   }
 
   move(id: string): void {
@@ -128,6 +198,11 @@ export class Placement {
 
   async removeFromBms(id: string, name: string): Promise<void> {
     if (await this.#bms.remove(id)) this.#say(`The BMS does not look for ${name} any more.`)
+  }
+
+  #openPortsOf(id: string) {
+    const { building } = this.#changes
+    return building ? openPorts(building.model, id) : []
   }
 
   #tellAddress(id: string, name: string, room: string): void {

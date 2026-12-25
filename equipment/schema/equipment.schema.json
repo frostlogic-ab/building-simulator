@@ -272,9 +272,21 @@
           "$ref": "#/$defs/Direction"
         },
         "required": {
-          "description": "Whether the building is wrong when nothing is connected here.",
+          "description": "Whether the equipment does nothing until something is connected here.",
           "type": "boolean",
           "default": true
+        },
+        "line": {
+          "description": "The line of the building that it belongs on, such as `heating-supply` or\n`heating-return`. The app offers only ports on the same line to connect to. Without\nit, it offers every port for the same medium.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
@@ -1410,6 +1422,14 @@
         "size": {
           "description": "The box around it, before it is turned.",
           "$ref": "#/$defs/LookSize"
+        },
+        "above_floor_m": {
+          "description": "How high above the floor it hangs when it is taken from the library, for example to\nleave room for pipes from below. 0 stands on the floor.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
         },
         "shapes": {
           "description": "What it is drawn with. Without any, it is a plain box.",
