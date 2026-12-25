@@ -34,7 +34,7 @@ async function open(): Promise<Page> {
     BSIM_USER_FOLDER: join(folder, 'user'),
   })
   const page = await app.firstWindow()
-  await expect(page.getByText('Heated room', { exact: true })).toBeVisible()
+  await expect(page.locator('.building-name')).toHaveText('Heated room')
   return page
 }
 
