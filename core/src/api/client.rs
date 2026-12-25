@@ -58,48 +58,65 @@ enum Answer {
     Copied(Copied),
 }
 
-/// Puts the run back when the client that has kept a moment leaves without doing so, for
-/// example because its window was closed. Nobody else knows that the building is not as people
-/// have left it.
-struct Keeper {
-    control: Control<Request>,
-    has_kept: bool,
-}
-
-impl Drop for Keeper {
-    fn drop(&mut self) {
-        if self.has_kept {
-            let answer = Box::new(drop);
-            self.control.send(Request::Return {
-                keep: false,
-                answer,
-            });
-            // As when a building is opened, because its pace was that of the client too.
-            self.control.set_mode(Mode::Live);
-        }
-    }
-}
-
-/// Serves a client until it leaves or the clock ends.
+/// Serves a client until it leaves or the clock ends. Puts the run back when the client has kept
+/// a moment and leaves without doing so, for example because its window was closed: nobody else
+/// knows that the building is not as people have left it.
 pub async fn serve(
-    mut socket: Socket,
+    socket: Socket,
     control: Control<Request>,
     network: AddressBook,
     files: Arc<Files>,
     templates: Arc<Templates>,
     recordings: Arc<Recordings>,
 ) -> Result<(), Error> {
-    let mut follower = Follower::new(control.clone(), network.clone(), Arc::clone(&recordings));
+    let mut has_kept = false;
+    let served = talk(
+        socket,
+        &control,
+        network,
+        files,
+        templates,
+        &recordings,
+        &mut has_kept,
+    );
+    let served = served.await;
+    if has_kept && go_back(false, &control, &recordings).await.is_ok() {
+        // As when a building is opened, because its pace was that of the client too.
+        control.set_mode(Mode::Live);
+    }
+    served
+}
+
+/// Goes back to the kept moment. A recording ends before that, because it has one line of time.
+/// Its file is complete up to now.
+async fn go_back(
+    keep: bool,
+    control: &Control<Request>,
+    recordings: &Arc<Recordings>,
+) -> Result<(), String> {
+    if recordings.now().is_some() {
+        recordings.carry_out(Command::StopRecording).await?;
+    }
+    ask(control, |answer| Request::Return { keep, answer }).await
+}
+
+/// `has_kept` says whether the client has kept a moment that it has not gone back to for good.
+async fn talk(
+    mut socket: Socket,
+    control: &Control<Request>,
+    network: AddressBook,
+    files: Arc<Files>,
+    templates: Arc<Templates>,
+    recordings: &Arc<Recordings>,
+    has_kept: &mut bool,
+) -> Result<(), Error> {
+    let mut follower = Follower::new(control.clone(), network.clone(), Arc::clone(recordings));
     // Before the loop, so that the model comes before the answer to any command.
     let Some(news) = follower.news().await else {
         return Ok(());
     };
     send_all(&mut socket, &news).await?;
 
-    let mut keeper = Keeper {
-        control: control.clone(),
-        has_kept: false,
-    };
     let mut ticks = interval_at(Instant::now() + STATE_INTERVAL, STATE_INTERVAL);
     // A late state is not made up for, and the ones after it keep their times.
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -126,15 +143,15 @@ pub async fn serve(
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
                     Ok(message) => {
-                        let stored = (&*files, &templates, &recordings);
-                        let has_kept = match message.command {
+                        let stored = (&*files, &templates, recordings);
+                        let keeps = match message.command {
                             Command::KeepMoment => true,
                             Command::ReturnToMoment { keep } => keep,
-                            _ => keeper.has_kept,
+                            _ => *has_kept,
                         };
-                        let done = carry_out(message.command, &control, &network, stored).await;
+                        let done = carry_out(message.command, control, &network, stored).await;
                         if done.is_ok() {
-                            keeper.has_kept = has_kept;
+                            *has_kept = keeps;
                         }
                         done
                     }
@@ -282,11 +299,7 @@ async fn carry_out(
             return Ok(Answer::Done);
         }
         Command::ReturnToMoment { keep } => {
-            // Another client may have started one. Its file is complete up to now.
-            if recordings.now().is_some() {
-                recordings.carry_out(Command::StopRecording).await?;
-            }
-            ask(control, |answer| Request::Return { keep, answer }).await?;
+            go_back(keep, control, recordings).await?;
             return Ok(Answer::Done);
         }
         Command::SaveMoment { file } => {

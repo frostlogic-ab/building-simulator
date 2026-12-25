@@ -6,6 +6,7 @@ pub mod api;
 pub mod config;
 pub mod control;
 pub mod modbus_client;
+pub mod past;
 pub mod points;
 pub mod run;
 pub mod schedule;

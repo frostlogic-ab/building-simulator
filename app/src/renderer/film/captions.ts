@@ -11,13 +11,16 @@ export interface Piece {
 }
 
 /** What can be in braces besides a point. */
-const OTHERS: Readonly<Record<string, (building: Building) => string>> = {
-  time: ({ time }) => time.slice(11, 16),
-  rooms: (building) => {
-    const celsius = roomTemperature(building)
-    return celsius === undefined ? NOTHING : formatTemperature(celsius)
-  },
-}
+const OTHERS = new Map<string, (building: Building) => string>([
+  ['time', ({ time }) => time.slice(11, 16)],
+  [
+    'rooms',
+    (building) => {
+      const celsius = roomTemperature(building)
+      return celsius === undefined ? NOTHING : formatTemperature(celsius)
+    },
+  ],
+])
 
 /**
  * The text of a caption with the values of the building now. `{outdoor/temperature}` stands for the
@@ -36,7 +39,7 @@ export function captionNow(text: string, building: Building): Piece[] {
 
 /** What is true, as everything in the 3D view. Only what nothing in the physics has is measured. */
 function valueOf(name: string, decimals: number | undefined, building: Building): string {
-  const other = OTHERS[name]
+  const other = OTHERS.get(name)
   if (other) return other(building)
   const values = building.points.get(name)
   const value = values?.true_value ?? values?.measured ?? values?.commanded

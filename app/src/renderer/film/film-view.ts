@@ -124,11 +124,14 @@ export function createFilmView(
       void hold(index)
     },
     show: (wanted) => {
+      // What is chosen in the building brings a view of its own, but the user has one already.
+      const { view: camera } = stage.rig
       showNow(wanted)
-      stage.settle()
+      settle()
+      stage.rig.fly(camera, 0)
     },
-    save: (film) => {
-      saving = save(film)
+    save: (film, index) => {
+      saving = save(film, index)
     },
     preview: (index) => {
       void preview(index)
@@ -263,7 +266,12 @@ export function createFilmView(
     const { building: now } = store
     // While the picture goes dark, it is still that of the shot before.
     const shot = player?.shown
-    if (!now || !shot) return
+    if (!now || !shot) {
+      // Nothing of the last time that the film view was open, or of a shot that was deleted.
+      caption.hidden = label.hidden = true
+      covered = []
+      return
+    }
     write(title, captionNow(shot.caption?.title ?? '', now))
     write(text, captionNow(shot.caption?.text ?? '', now))
     caption.hidden = !hasCaptions || (title.textContent === '' && text.textContent === '')
@@ -400,8 +408,8 @@ export function createFilmView(
     stage.focus = null
   }
 
-  async function save(film: Film): Promise<void> {
-    player?.setShots(film.shots)
+  async function save(film: Film, index: number): Promise<void> {
+    player?.setShots(film.shots, index)
     const outcome = await store.commands.send({ type: 'set-film', film })
     if (outcome.accepted) taken = film.shots
     editor.saved(outcome)
@@ -486,6 +494,9 @@ export function createFilmView(
       if (!view.isFilming) return
       // A question, for example of the File menu, has the keys for itself.
       if (document.querySelector('dialog[open]')) return
+      // The camera has these keys while the user moves it.
+      const isAtPicture = event.target instanceof Element && event.target.closest('canvas') !== null
+      if (isFree() && isAtPicture && event.key.startsWith('Arrow')) return
       event.stopImmediatePropagation()
       // The File menu may be about to save.
       if (event.ctrlKey || event.metaKey) editor.commit()
@@ -499,8 +510,7 @@ export function createFilmView(
         return
       }
       const isIn = (what: string) => target instanceof Element && target.closest(what) !== null
-      // The camera has these keys while the user moves it.
-      if (isIn('input, select, textarea') || (isEditing && isIn('canvas'))) return
+      if (isIn('input, select, textarea')) return
       if (key === ' ' && isIn('button')) return
       const number = Number(key)
       const act =

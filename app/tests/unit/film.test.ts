@@ -117,7 +117,10 @@ describe('captions', () => {
   })
 
   it('have a dash for a point that is not in the building', () => {
-    expect(textOf('{gone-1/heat} goes through', running().store)).toBe('– goes through')
+    const { store } = running()
+    expect(textOf('{gone-1/heat} goes through', store)).toBe('– goes through')
+    // Every object has these, and they are no values either.
+    expect(textOf('{toString} {valueOf} {__proto__}', store)).toBe('– – –')
   })
 })
 
@@ -286,6 +289,14 @@ describe('the player', () => {
     // A change of the shot in the editor is seen at once.
     player.setShots([shot('One'), shot('New name')])
     expect(player.shown?.name).toBe('New name')
+  })
+
+  it('stays at its shot when that gets another place in the list', async () => {
+    const [one, two, three] = [shot('One'), shot('Two'), shot('Three')]
+    const player = new Player([one, two, three], run, screen)
+    await player.begin(2, { still: true })
+    player.setShots([one, three, two], 1)
+    expect([player.index, player.shot?.name, player.shown?.name]).toEqual([1, 'Three', 'Three'])
   })
 
   it('lets each event happen once, at its time', async () => {

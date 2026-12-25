@@ -243,7 +243,7 @@ A building is saved by `core/src/model/file.rs`, and holds what someone has buil
 `keep-moment` and `return-to-moment` of the local API put a run back without starting another one. The film view does that before each shot, and when it closes.
 
 - **What is kept is a saved moment,** with what that leaves out: the building, the activity list, the trend logs, what can be undone, and what passed through the ducts and pipes. State that is missing from the moment is therefore wrong here too.
-- **Whoever holds the clock hears the time anew.** `Hold::run_until` does nothing when the clock has gone back since the holder last waited. The BMS forgets the alarms and decisions of the time that does not count any more, and a program of your own gets a `reset`.
+- **Whoever holds the clock hears the time anew.** `Hold::run_until` does nothing when the clock has gone back since the holder last waited. The BMS goes back to the alarms and decisions that it had at that moment, which it keeps in `bms/src/past.rs`. If it only forgot them, it would decide anew and write over what people have set. A program of your own gets a `reset`.
 - **Whoever remembers something of the run must begin anew** when `Simulation::returns` is another number. The next state in the local API has everything, and says `went_back`.
 - **Until the run goes back, saving saves the kept moment and its building,** so nothing that a shot does gets into the files. Only the shots themselves do.
 - **It is refused while the run is recorded,** because a recording has one line of time.
@@ -439,7 +439,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **With a recording, each shot begins at the time that was shown when the film view opened.** Events that would change the building are left out, and those of the type `show` are not. The shots can still be changed, because they belong to the building that runs.
 - **A shot can name something that is gone.** Then its value is a dash, and an event says that it was left out. The core does not refuse such a shot, or equipment could not be removed any more.
 - **The credit of the weather is in the picture,** also without captions. Its licence asks for that.
-- **While `view.isFilming`,** no other part of the page may react to the keyboard or remember the speed.
+- **While `view.isFilming`,** no other part of the page may react to the keyboard, or remember the speed or the values. What happens in a shot is put back.
 
 ### The start page
 

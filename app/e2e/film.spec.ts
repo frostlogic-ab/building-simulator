@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { Film, Shot, State } from '../src/shared/api'
 import { goToTime } from './core-clock'
-import { sendToCore } from './core-commands'
+import { readFromCore, sendToCore } from './core-commands'
 import { launchApp } from './launch'
 
 // One app for all, because each test goes on where the one before it has stopped. Drawing takes a
@@ -224,6 +224,11 @@ test('makes a new shot from the view, and previews it', async () => {
     editor().getByRole('spinbutton', { name: 'Seconds from camera point 1' }),
   ).toHaveValue('2')
   await editor().getByRole('button', { name: 'Move My shot up' }).click()
+  // The shot that is edited has moved, and the bar and the picture still have that one.
+  await expect(shotButton('My shot')).toHaveAttribute('aria-pressed', 'true')
+  await expect(shotButton('Heating off')).toHaveAttribute('aria-pressed', 'false')
+  await expect(film()).toHaveAttribute('data-shot', '2')
+  await expect(caption()).toContainText(/^It is 10:/)
 
   // A click on a button does not take the focus from the field, and still nothing typed is lost.
   const shots = editor().getByRole('list', { name: 'Shots', exact: true })
@@ -335,5 +340,103 @@ test('plays a shot with a recording, and changes nothing in it', async () => {
   await button('Back to the building').click()
   await expect(banner()).toBeEmpty()
   expect((await everything()).points).toEqual(live.points)
+})
+
+/** The shots that the core has now. */
+const filmInCore = () =>
+  page.evaluate<Film>(`(async () => {
+    const { port, key } = await window.buildingSimulator.startCore()
+    const socket = new WebSocket('ws://127.0.0.1:' + port, ['building-simulator', key])
+    const model = await new Promise((resolve, reject) => {
+      socket.addEventListener('close', () => reject(new Error('The core has gone')))
+      socket.addEventListener('message', ({ data }) => resolve(JSON.parse(data)), { once: true })
+    })
+    socket.close()
+    return model.film
+  })()`)
+
+test('has nothing of the last film in the picture when it is opened again', async () => {
+  const wasHidden = await page.evaluate(`(async () => {
+    const film = document.querySelector('#film')
+    document.querySelector('.film-button').click()
+    while (film.hidden) await new Promise(requestAnimationFrame)
+    return ['.caption', '.speed-label'].map((it) => film.querySelector(it).hidden)
+  })()`)
+  expect(wasHidden).toEqual([true, true])
+  await shotIs(1)
+})
+
+test('leaves the camera and the focus where the user has them in the editor', async () => {
+  await page.keyboard.press('e')
+  await shotIs(1, 'editing')
+  const add = editor().getByRole('button', { name: 'Add camera point from this view' })
+  const title = editor().getByLabel('Caption', { exact: true })
+  /** Where the last camera point of the first shot is, after another one is added. */
+  const addPoint = async () => {
+    // The camera may still glide a little.
+    await page.waitForTimeout(800)
+    const count = (await filmInCore()).shots[0]?.camera.length ?? 0
+    await add.click()
+    await expect.poll(async () => (await filmInCore()).shots[0]?.camera.length).toBe(count + 1)
+    return (await filmInCore()).shots[0]?.camera.at(-1)
+  }
+  await lookFromElsewhere()
+  const framed = await addPoint()
+  await editor().getByLabel('Highest floor').selectOption('Floor 1')
+  await editor().getByLabel('Open up').selectOption('Air handling unit')
+  const [from, to] = [framed?.position, (await addPoint())?.position]
+  // The last of the glide takes a while.
+  const apart = Math.hypot(
+    ...(['x_m', 'y_m', 'z_m'] as const).map((it) => (from?.[it] ?? NaN) - (to?.[it] ?? NaN)),
+  )
+  expect(apart).toBeLessThan(0.1)
+
+  await page.locator('#stage').focus()
+  await page.keyboard.press('ArrowRight')
+  expect((await addPoint())?.target).not.toEqual(framed?.target)
+
+  // A number that was changed does not take the next field away.
+  await editor().getByRole('spinbutton', { name: 'Seconds from camera point 1' }).fill('3')
+  await title.click()
+  await expect(title).toBeFocused()
+  await title.press('End')
+  await page.keyboard.type(' for all')
+  // Without waiting for anything.
+  await editor().getByRole('button', { name: 'Done' }).click()
+  await shotIs(1)
+  await expect(caption()).toContainText('Fresh air for all')
+  const first = (await filmInCore()).shots[0]
+  expect(first?.caption?.title).toBe('Fresh air for all')
+  expect(first?.camera[0]?.duration_s).toBe(3)
+  await page.keyboard.press('Escape')
+  await expect(film()).toBeHidden()
+})
+
+test('lets the BMS go on from what it had decided before the film', async () => {
+  await page.evaluate(`window.buildingSimulator.startBms()`)
+  await goToTime(page, '2026-01-12T18:45')
+  // Someone switches the unit off, which the BMS had asked for before and leaves alone.
+  await sendToCore(page, { type: 'write', point: 'ahu-1/auto', value: false })
+  const minutesLater = async (minutes: number) => {
+    const from = (await everything()).seconds
+    await button('60×').click()
+    await expect.poll(async () => (await everything()).seconds - from).toBeGreaterThan(minutes * 60)
+    await button('Pause').click()
+  }
+  await minutesLater(1)
+  const isOn = async () => (await readFromCore(page, 'ahu-1/auto'))?.commanded
+  expect(await isOn()).toBe(false)
+
+  // At 19:00 in the shot, the BMS decides that the unit stops for the night.
+  await button('Film view').click()
+  await shotIs(1)
+  await page.keyboard.press('3')
+  await shotIs(3)
+  await expect(label()).toContainText(/19:\d\d/)
+  await page.keyboard.press('Escape')
+  await expect(film()).toBeHidden()
+  await minutesLater(1)
+  expect((await everything()).time < '2026-01-12T19:00').toBe(true)
+  expect(await isOn()).toBe(false)
   expect(problems).toEqual([])
 })

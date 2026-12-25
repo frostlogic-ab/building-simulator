@@ -39,7 +39,7 @@ pub struct Curve {
 }
 
 /// Follows the curve.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct HeatingCurve {
     /// Where on the curve the BMS is. `None` until the weather station has answered.
     place: Option<CurvePoint>,

@@ -133,10 +133,13 @@ export class Player {
     } else void this.begin(this.#index + 1)
   }
 
-  /** Takes other shots, for example after a change of one. What is played goes on until it ends. */
-  setShots(shots: readonly Shot[]): void {
+  /**
+   * Takes other shots, for example after a change of one. What is played goes on until it ends.
+   * `index` is where that shot is now, if it has moved.
+   */
+  setShots(shots: readonly Shot[], index = this.#index): void {
     this.#shots = shots
-    this.#index = Math.min(this.#index, Math.max(shots.length - 1, 0))
+    this.#index = Math.min(index, Math.max(shots.length - 1, 0))
     if (!this.#isBetween) this.#shown = this.shot
     this.#screen.changed()
   }

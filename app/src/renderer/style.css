@@ -832,8 +832,9 @@ pre {
     --right-width: 288px;
   }
 
-  /* The icons stay, and their names are still read out. */
-  .actions button span {
+  /* The icons stay, and their names are still read out. That the network is open is a warning, and
+     keeps its words. */
+  .actions button:not(.network-open) span {
     display: none;
   }
 }

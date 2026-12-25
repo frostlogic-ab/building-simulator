@@ -173,13 +173,15 @@ async fn alarms_from_a_time_that_does_not_count_any_more_are_forgotten() {
     it.unit.set_input(FROST, 1);
     it.poll().await;
     it.poll().await;
-    let back = it.now;
+    let (back, memory) = (it.now, it.alarms.memory());
+    assert_eq!(it.acknowledge("frost"), Ok(()));
     it.unit.set_input(ROOM, 400);
     it.poll().await;
     assert_eq!(it.list().len(), 2);
 
     it.unit.set_input(ROOM, 210);
-    it.alarms.go_back(back);
+    it.alarms.go_back_to(Some(memory));
+    assert!(it.only().since < back);
     it.assert_list(&[("frost", State::Active)]);
     it.poll().await;
     it.assert_list(&[("frost", State::Active)]);

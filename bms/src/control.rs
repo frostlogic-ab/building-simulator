@@ -17,7 +17,7 @@ use heating_curve::{CurvePoint, HeatingCurve};
 use supply_air::SupplyAir;
 
 /// Runs one air handling unit for its rooms, and their heating water.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Control {
     supply_air: SupplyAir,
     heating_curve: HeatingCurve,

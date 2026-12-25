@@ -492,6 +492,33 @@ fn the_run_goes_back_when_the_client_that_kept_a_moment_leaves() {
     other.assert_refused(again, "no moment is kept");
 }
 
+/// Someone else records the run in the meantime. A recording has one line of time.
+#[test]
+fn a_recording_ends_before_the_run_goes_back_because_a_client_has_left() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let folders = recordings_in(folder.path());
+    let core = Core::serve_in(
+        folders,
+        Simulation::start(building()),
+        Mode::Fast(Speed::MAX),
+    );
+    let mut other = core.client();
+    other.state_where(|it| it["seconds"].as_f64() > Some(60.0));
+    let mut client = core.client();
+    assert_eq!(client.command(json!({ "type": "keep-moment" })), Ok(()));
+    let record = json!({ "type": "start-recording", "interval": 1 });
+    assert_eq!(other.command(record), Ok(()));
+    other.state_where(|it| it["recording"]["seconds"].as_f64() > Some(300.0));
+
+    drop(client);
+    let back = other.state_where(|it| it["went_back"] == true);
+    assert_eq!(back["recording"], Value::Null);
+    let list = other.ask(json!({ "type": "list-recordings" }));
+    let made = &list["recordings"][0];
+    // Its end is known, so its file is complete.
+    assert!(made["length"].as_f64() > Some(300.0), "{list}");
+}
+
 fn try_connect(core: &Core, headers: &[(&'static str, &str)]) -> Option<StatusCode> {
     let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, core.port)).expect("a connection");
     Client::connect_over(stream, headers).err()

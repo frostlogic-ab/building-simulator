@@ -481,3 +481,57 @@ async fn settings_with_a_mistake_say_where_it_is() {
         assert!(problem.text.contains(expected), "{problem}");
     }
 }
+
+/// Every holding register that the BMS writes.
+fn registers(it: &Building) -> Vec<u16> {
+    let rooms = it.rooms.iter().map(|room| room.holding(ROOM_SETPOINT));
+    let others = [
+        it.substation.holding(SUPPLY),
+        it.unit.holding(AUTO),
+        it.unit.holding(SUPPLY_AIR),
+    ];
+    rooms.chain(others).collect()
+}
+
+fn set_registers(it: &Building, registers: &[u16]) {
+    for (room, &register) in it.rooms.iter().zip(registers) {
+        room.set(ROOM_SETPOINT, register);
+    }
+    it.substation.set(SUPPLY, registers[3]);
+    it.unit.set(AUTO, registers[4]);
+    it.unit.set(SUPPLY_AIR, registers[5]);
+}
+
+/// Someone has switched off the unit and wants it warmer in the office. In the film view, a shot
+/// then goes on until night, when the BMS decides otherwise, and the building goes back.
+#[tokio::test]
+async fn a_building_that_goes_back_keeps_what_people_had_set() {
+    let mut it = Building::new(16);
+    it.run(HOUR).await;
+    assert_eq!(it.unit.holding(AUTO), 1);
+    it.unit.set(AUTO, 0);
+    it.rooms[0].set(ROOM_SETPOINT, 230);
+    it.run(MINUTE).await;
+    let (before, back) = (registers(&it), it.now);
+    assert_eq!(before[..5], [230, 220, 150, 450, 0]);
+
+    // As the film view does before each shot, also when a decision is still to be written.
+    for shot in [2 * HOUR, 3 * HOUR + INTERVAL, 30 * HOUR] {
+        it.run(shot).await;
+        assert_ne!(registers(&it)[0], 230, "it is night, or another day");
+        set_registers(&it, &before);
+        it.now = back;
+        it.bms.poll(back, back).await;
+        it.run(10 * MINUTE).await;
+        // It still adjusts the supply air, but nothing that it had left alone.
+        assert_eq!(registers(&it)[..5], before[..5]);
+        set_registers(&it, &before);
+        it.now = back;
+        it.bms.poll(back, back).await;
+    }
+
+    // It goes on as on any other day: at night, the unit stops and the rooms get colder.
+    it.run(3 * HOUR).await;
+    assert_eq!(registers(&it)[..3], [190, 200, 150]);
+    assert_eq!(it.unit.holding(AUTO), 0);
+}

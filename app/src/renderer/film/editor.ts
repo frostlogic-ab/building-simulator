@@ -43,7 +43,8 @@ export interface EditorParts {
   readonly choose: (index: number) => void
   /** Shows what a shot highlights and cuts open. */
   readonly show: (view: ShotView | undefined) => void
-  readonly save: (film: Film) => void
+  /** Gives the building these shots. The one at `index` is chosen. */
+  readonly save: (film: Film, index: number) => void
   readonly preview: (index: number) => void
   readonly finish: () => void
 }
@@ -95,10 +96,12 @@ export function createEditor(parts: EditorParts): Editor {
     status,
   )
 
-  function change(shots: Shot[]): void {
+  /** `at` is where the chosen shot is among them. */
+  function change(shots: Shot[], at = index): void {
     film = { shots }
+    index = at
     showList()
-    parts.save(film)
+    parts.save(film, index)
   }
 
   /** Puts other values in the shot that is chosen. One that is `undefined` is left out. */
@@ -123,10 +126,9 @@ export function createEditor(parts: EditorParts): Editor {
         name.append(' ', html('small', {}, `${formatNumber(lengthOf(shot), 1)} s`))
         name.setAttribute('aria-pressed', String(at === index))
         const move = (by: 1 | -1) => () => {
-          change(moved(film.shots, at, by))
-          if (index === at) index = at + by
-          else if (index === at + by) index = at
-          showList()
+          // Two shots change places, and the chosen one can be either of them.
+          const chosen = index === at ? at + by : index === at + by ? at : index
+          change(moved(film.shots, at, by), chosen)
         }
         return html(
           'li',
@@ -177,15 +179,13 @@ export function createEditor(parts: EditorParts): Editor {
       },
     )
     values.setAttribute('aria-label', 'Insert a value in the text')
+    const nameField = textField(shot.name, 60, (name) => {
+      if (name) changeShot({ name })
+      // A shot without a name could not be found in the bar.
+      else nameField.value = film.shots[index]?.name ?? ''
+    })
     form.replaceChildren(
-      field(
-        'Name',
-        textField(shot.name, 60, (name) => {
-          // A shot without a name could not be found in the bar.
-          if (name) changeShot({ name })
-          else showForm()
-        }),
-      ),
+      field('Name', nameField),
       field(
         'Speed of time (×)',
         numberField(shot.speed, 1, 600, 1, (speed) => {
@@ -266,14 +266,25 @@ export function createEditor(parts: EditorParts): Editor {
 
   // The camera.
 
+  /** In the order of the camera points. */
+  let secondsFields: HTMLInputElement[] = []
+
   /**
    * Gives the shot other camera points. `make` gets those that it has now: a field may have changed
    * them since the button was made.
    */
   function changeCamera(make: (camera: CameraPoint[]) => CameraPoint[]): void {
-    changeShot({ camera: withUsableTimes(make(film.shots[index]?.camera ?? [])) })
-    // The numbers and what can be moved are other ones now.
-    refreshForm()
+    const before = film.shots[index]?.camera ?? []
+    const camera = withUsableTimes(make(before))
+    changeShot({ camera })
+    if (camera.length === before.length) {
+      // Whoever changes a number is on the way to another field, which must therefore stay.
+      camera.forEach((point, at) => {
+        const field = secondsFields[at]
+        if (field) field.valueAsNumber = point.duration_s
+      })
+      // The numbers and what can be moved are other ones now.
+    } else refreshForm()
   }
 
   function cameraList({ camera }: Shot): HTMLElement {
@@ -281,6 +292,7 @@ export function createEditor(parts: EditorParts): Editor {
       changeCamera((now) => now.map((it, place) => (place === at ? make(it) : it)))
     }
     const last = camera.length - 1
+    secondsFields = []
     return html(
       'ol',
       { class: 'camera-points', 'aria-label': 'Camera points' },
@@ -289,6 +301,7 @@ export function createEditor(parts: EditorParts): Editor {
         const seconds = numberField(point.duration_s, 0, LONGEST, 0.5, (duration) => {
           change(at, (it) => ({ ...it, duration_s: duration }))
         })
+        secondsFields.push(seconds)
         seconds.setAttribute(
           'aria-label',
           at === last ? `Seconds at ${name}` : `Seconds from ${name} to the next`,
@@ -300,7 +313,7 @@ export function createEditor(parts: EditorParts): Editor {
           seconds,
           html('span', {}, at === last ? 's here' : 's to next'),
           iconButton(LOOK, `Go to ${name}`, () => {
-            parts.look(cameraViewOf(point))
+            parts.look(cameraViewOf(film.shots[index]?.camera[at] ?? point))
           }),
           iconButton(HERE, `Set ${name} to this view`, () => {
             change(at, (it) => cameraPointOf(parts.camera(), it.duration_s))
@@ -351,9 +364,10 @@ export function createEditor(parts: EditorParts): Editor {
       ...events.map((event, at) => {
         const what = inWords(event, building)
         const time = numberField(event.at_s, 0, LONGEST, 0.5, (seconds) => {
-          changeEvents((now) =>
-            now.map((it, place) => (place === at ? { ...it, at_s: seconds } : it)),
-          )
+          // The form stays as it is, for the same reason as for the camera points.
+          const now = film.shots[index]?.events ?? []
+          const events = now.map((it, place) => (place === at ? { ...it, at_s: seconds } : it))
+          changeShot({ events })
         })
         time.setAttribute('aria-label', `Seconds until: ${what}`)
         return html(

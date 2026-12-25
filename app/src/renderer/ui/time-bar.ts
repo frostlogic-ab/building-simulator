@@ -114,8 +114,9 @@ export function createTimeBar(
     measured.hidden = isReplay
     others.hidden = isReplay || !now.tooFastForOthers
     rooms.hidden = isReplay
-    // The history is that of the building that runs.
-    if (isReplay) return
+    // The history is that of the building that runs. What happens in a shot is put back, and would
+    // push the oldest hours out of it.
+    if (isReplay || view.isFilming) return
 
     const average = roomTemperature(building)
     if (average === undefined) return

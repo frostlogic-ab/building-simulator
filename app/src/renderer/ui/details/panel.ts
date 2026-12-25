@@ -107,6 +107,8 @@ export function createDetails(
 
   store.subscribe(() => {
     if (!store.building) return
+    // The film view hides the charts, and puts the building back.
+    if (view.isFilming) return
     trends.add(store.building, store.past)
     showSoon()
   })
