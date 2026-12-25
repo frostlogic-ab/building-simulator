@@ -48,7 +48,7 @@ A device that you add in the app gets the next free port, and keeps it until the
 
 - **The app says "Open to the network" at the top** for as long as it lasts. Click it to find the switch.
 - **It ends when you close the building,** or turn the switch off. Everyone who is connected from outside is then cut off. It is never saved.
-- **Your firewall may ask** whether to let `bsim-core` through. The other computer cannot connect until you allow that. If nobody asked, look in the settings of the firewall.
+- **Windows or macOS may ask** whether to allow this. The other computer gets no answer until you do. [What each one asks, and why](install.md#when-the-system-asks-about-the-network). If nobody asked, look in the settings that are named there.
 - **Only the devices are opened.** What the app itself uses stays on this computer, and so does a device with a server of its own.
 
 ## Read and write a register

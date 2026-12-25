@@ -1,10 +1,19 @@
 name: Package
 
-# Started by hand on the Actions page of GitHub, or by a version tag such as v0.1.0.
+# Makes, installs and tests both packages. Started by hand on the Actions page of GitHub, or by
+# release.yml. docs/release.md says which keys it signs with.
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+    inputs:
+      sign:
+        description: Sign the packages, as for a release
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      sign:
+        type: boolean
+        required: true
 
 permissions:
   contents: read
@@ -17,7 +26,8 @@ jobs:
   package:
     name: Package (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Apple can take a while to notarise.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -34,18 +44,65 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          # What people install is made from nothing that an earlier run has left.
+          cache: ${{ !inputs.sign && 'npm' || '' }}
           cache-dependency-path: app/package-lock.json
       - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.sign }}
       # The list of licences is only made when the licence checks pass.
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny@0.22.3
       - run: npm ci
         working-directory: app
-      - run: npm run package
+      - run: npm run package:prepare
         working-directory: app
+
+      # Only the steps that sign get the keys, so that no package, build script or test sees them.
+      - name: Make the package
+        if: ${{ !inputs.sign }}
+        run: npm run package:pack
+        working-directory: app
+      - name: Make the signed package (Windows)
+        if: inputs.sign && runner.os == 'Windows'
+        run: npm run package:pack
+        working-directory: app
+        env:
+          BSIM_SIGN: 'true'
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+      - name: Make the signed and notarised package (macOS)
+        if: inputs.sign && runner.os == 'macOS'
+        working-directory: app
+        env:
+          BSIM_SIGN: 'true'
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          MAC_SIGNING_IDENTITY: ${{ vars.MAC_SIGNING_IDENTITY }}
+          NOTARY_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          # The tools want the key as a file.
+          umask 077
+          key="$RUNNER_TEMP/notary-key.p8"
+          trap 'rm -f "$key"' EXIT
+          if [ -n "$NOTARY_KEY" ]; then
+            printf '%s\n' "$NOTARY_KEY" > "$key"
+            export APPLE_API_KEY="$key"
+          fi
+          # This signs and notarises the app. The disk image that people download is a file of its own.
+          npm run package:pack
+          xcrun notarytool submit dist/*.dmg --wait \
+            --key "$key" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER"
+          # It fails when Apple has refused the disk image.
+          xcrun stapler staple dist/*.dmg
 
       # The tests run what the installer or the disk image contains, not what it was made from.
       - name: Install the app (Windows)
@@ -65,6 +122,46 @@ jobs:
           # Apple Silicon starts no program without a valid signature.
           codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/Building Simulator.app"
           echo "BSIM_INSTALLED_APP=$RUNNER_TEMP/Building Simulator.app" >> "$GITHUB_ENV"
+
+      # A signed package that the system would still warn about must not become a release.
+      - name: Check the signatures (Windows)
+        if: inputs.sign && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          $programs = @(Get-Item app/dist/*.exe) + @(Get-ChildItem $env:BSIM_INSTALLED_APP -Recurse -Filter *.exe)
+          foreach ($name in 'Building Simulator.exe', 'bsim-core.exe', 'bsim-bms.exe', 'Uninstall Building Simulator.exe') {
+            if ($programs.Name -notcontains $name) { throw "$name is not in the installed app" }
+          }
+          foreach ($program in $programs) {
+            $signature = Get-AuthenticodeSignature $program.FullName
+            "$($program.Name): $($signature.Status), $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne 'Valid') { throw "$($program.Name) is not signed: $($signature.StatusMessage)" }
+            $signer = $signature.SignerCertificate.GetNameInfo('SimpleName', $false)
+            if ($signer -ne $env:PUBLISHER) { throw "$($program.Name) is signed by $signer" }
+            # The certificate itself is only valid for a few days.
+            if (-not $signature.TimeStamperCertificate) { throw "$($program.Name) has no time stamp" }
+          }
+      - name: Check the signatures (macOS)
+        if: inputs.sign && runner.os == 'macOS'
+        env:
+          IDENTITY: ${{ vars.MAC_SIGNING_IDENTITY }}
+        run: |
+          app="$BSIM_INSTALLED_APP"
+          for program in "$app" "$app/Contents/Resources/bin/bsim-core" "$app/Contents/Resources/bin/bsim-bms"; do
+            codesign --verify --strict --verbose=2 "$program"
+            details="$(codesign --display --verbose=2 "$program" 2>&1)"
+            echo "$details"
+            grep -qF "Authority=Developer ID Application: $IDENTITY" <<< "$details"
+            grep -q 'flags=.*runtime' <<< "$details"
+          done
+          # What Gatekeeper says about an app and a disk image from the internet.
+          spctl --assess --type execute --verbose=2 "$app"
+          spctl --assess --type open --context context:primary-signature --verbose=2 app/dist/*.dmg
+          # With the tickets, that also works without a connection.
+          xcrun stapler validate "$app"
+          xcrun stapler validate app/dist/*.dmg
 
       - name: Test the installed app
         run: npx playwright test e2e/packaged.spec.ts
