@@ -471,18 +471,11 @@ fn a_coil_can_be_replaced_by_a_larger_one_while_it_runs() {
 }
 
 /// The reference opens the valve from 0% to 100%, to 50% and back to 0%.
-///
-/// Its coil has only 0.1 kg of metal, not the 4 kg of the building: the library
-/// divides the time constant of the metal by the number of elements, 40.
 #[test]
 fn the_coil_follows_the_reference() {
     let rows = reference("valve-step.csv");
     let mut unit = Unit::new();
-    let size = CoilSize {
-        metal_mass: COIL.metal_mass / 40.0,
-        ..COIL
-    };
-    let mut coil = Coil::new(size, 20.0).expect("a possible coil");
+    let mut coil = Coil::new(COIL, 20.0).expect("a possible coil");
     for pair in rows.windows(2) {
         let (from, to) = (&pair[0], &pair[1]);
         let air = Air {
