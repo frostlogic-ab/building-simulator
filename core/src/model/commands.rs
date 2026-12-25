@@ -2,7 +2,9 @@
 //!
 //! An [`Edit`] makes a new [`Building`] and leaves the old one as it is. The new
 //! one is checked in the same way as a building that is loaded, so a change that
-//! would leave something wrong, such as an open connection, is refused as a whole.
+//! would leave something wrong is refused as a whole. So is one that would cut off
+//! equipment that is in use. Equipment that is added can have open ports until it is
+//! connected, and does nothing before that.
 
 use std::collections::BTreeMap;
 
@@ -10,7 +12,7 @@ use garde::Validate;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::connection::Connection;
+use super::connection::{Connection, End, Port};
 use super::equipment::Equipment;
 use super::file::{CONNECTIONS, EQUIPMENT};
 use super::room::Position;
@@ -30,14 +32,23 @@ pub enum Edit {
         equipment: Id,
         sizes: BTreeMap<Id, Value>,
     },
-    /// Takes equipment from the library, with the connections that it needs. It
-    /// gets the defaults of its type for the sizes and settings that it lacks.
+    /// Takes equipment from the library, with its connections. It gets the defaults of its
+    /// type for the sizes and settings that it lacks. It does nothing until everything that
+    /// it needs is connected.
     Add {
         equipment: Equipment,
         connections: Vec<Connection>,
     },
+    /// Puts another size or type in the place of equipment. It keeps the id, the name, the
+    /// connections that fit and what else is the same in both.
+    Replace {
+        equipment: Id,
+        type_id: Id,
+        /// Those that are not here stay as they are, or get the default of another type.
+        sizes: BTreeMap<Id, Value>,
+    },
     /// Puts equipment in another place, also in another room. It keeps its connections
-    /// and its state.
+    /// and its state, and its pipes and ducts are laid again.
     Move {
         equipment: Id,
         room: Option<Id>,
@@ -50,6 +61,12 @@ pub enum Edit {
     },
     Connect {
         connection: Connection,
+    },
+    /// Connects ports of equipment, by their ids, and lays the pipes and ducts. This takes
+    /// the place of what was connected to them.
+    ConnectTo {
+        equipment: Id,
+        ends: BTreeMap<Id, End>,
     },
     Disconnect {
         connection: Id,
@@ -103,6 +120,12 @@ pub enum BuildingChange {
     Moved {
         equipment: Id,
     },
+    /// Equipment of another type took the place of the old one. Both are ids of types.
+    Replaced {
+        equipment: Id,
+        old: Id,
+        new: Id,
+    },
     /// Equipment was removed, with its connections.
     Removed {
         equipment: Id,
@@ -155,6 +178,15 @@ impl BuildingChange {
             },
             Self::Added { equipment } => Self::Removed { equipment },
             Self::Moved { equipment } => Self::Moved { equipment },
+            Self::Replaced {
+                equipment,
+                old,
+                new,
+            } => Self::Replaced {
+                equipment,
+                old: new,
+                new: old,
+            },
             Self::Removed { equipment } => Self::Added { equipment },
             Self::Connected { connection } => Self::Disconnected { connection },
             Self::Disconnected { connection } => Self::Connected { connection },
@@ -230,6 +262,9 @@ impl Building {
         let mut problems = Vec::new();
         check::check_all(&building, &mut problems);
         if problems.is_empty() {
+            problems.extend(building.cut_off_since(self));
+        }
+        if problems.is_empty() {
             Ok(building)
         } else {
             Err(reasons(&problems))
@@ -297,8 +332,30 @@ impl Building {
                 if *it == before {
                     vec![]
                 } else {
+                    if problems.is_empty() {
+                        building.lay_again(&equipment);
+                    }
                     vec![BuildingChange::Moved { equipment }]
                 }
+            }
+            Edit::Replace {
+                equipment,
+                type_id,
+                sizes,
+            } => {
+                let index = building.place_of(&equipment)?;
+                let old = building.equipment[index].type_id.clone();
+                if old == type_id {
+                    let edit = Edit::Resize { equipment, sizes };
+                    return self.edited(edit);
+                }
+                building.replace(index, &type_id, sizes)?;
+                placed = Some(index);
+                vec![BuildingChange::Replaced {
+                    equipment,
+                    old,
+                    new: type_id,
+                }]
             }
             Edit::Remove { equipment } => {
                 let index = building.place_of(&equipment)?;
@@ -311,6 +368,14 @@ impl Building {
                 let id = connection.id.clone();
                 building.connections.push(connection);
                 vec![BuildingChange::Connected { connection: id }]
+            }
+            Edit::ConnectTo { equipment, ends } => {
+                let (gone, new) = building.connect_ports(&equipment, ends)?;
+                let gone = gone.into_iter();
+                let gone = gone.map(|connection| BuildingChange::Disconnected { connection });
+                let new = new.into_iter();
+                let new = new.map(|connection| BuildingChange::Connected { connection });
+                gone.chain(new).collect()
             }
             Edit::Disconnect { connection } => {
                 let mut all = building.connections.iter();
@@ -363,6 +428,9 @@ impl Building {
             }
         };
         check::check_all(&building, &mut problems);
+        if problems.is_empty() {
+            problems.extend(building.cut_off_since(self));
+        }
         if let Some(index) = placed.filter(|_| problems.is_empty()) {
             problems.extend(check::check_place(&building, index));
         }
@@ -374,6 +442,103 @@ impl Building {
             })
         } else {
             Err(reasons(&problems))
+        }
+    }
+
+    /// Puts equipment of another type in the place of that with this `index`.
+    fn replace(
+        &mut self,
+        index: usize,
+        type_id: &Id,
+        sizes: BTreeMap<Id, Value>,
+    ) -> Result<(), String> {
+        let new = self.types.get(type_id).cloned();
+        let new =
+            new.ok_or_else(|| format!("there is no equipment type with the id \"{type_id}\""))?;
+        let old = self.type_of(&self.equipment[index]).clone();
+        let it = &mut self.equipment[index];
+        it.type_id = type_id.clone();
+        it.sizes = new.defaults.sizes.clone();
+        for (size, value) in sizes {
+            change_value(&mut it.sizes, &new.sizes, "size", &size, value)?;
+        }
+        let same = |id: &Id| {
+            let kind = |specs: &[ValueSpec]| {
+                let spec = specs.iter().find(|it| it.id == *id);
+                spec.map(|it| it.kind.clone())
+            };
+            kind(&new.settings).is_some_and(|it| kind(&old.settings) == Some(it))
+        };
+        it.settings.retain(|id, _| same(id));
+        add_defaults(&mut it.settings, &new.defaults.settings);
+        it.position.z_m += new.look.above_floor_m - old.look.above_floor_m;
+        // Its back stays where it was, which is against the wall for most equipment.
+        let backwards = (old.look.size.depth_m - new.look.size.depth_m) / 2.0;
+        let (sin, cos) = it.rotation_deg.to_radians().sin_cos();
+        it.position.x_m -= backwards * sin;
+        it.position.y_m += backwards * cos;
+        self.keep_between_walls(index);
+
+        // The new port for each old one: the same one, or else the only one that is like it.
+        let mut ports = BTreeMap::new();
+        for port in &old.connections {
+            let is_like_it = |it: &&Port| {
+                let has_same_line =
+                    it.line.is_none() || port.line.is_none() || it.line == port.line;
+                it.medium == port.medium && it.direction == port.direction && has_same_line
+            };
+            let like_it: Vec<_> = new.connections.iter().filter(is_like_it).collect();
+            let same = like_it.iter().find(|it| it.id == port.id);
+            let only = || (like_it.len() == 1).then(|| &like_it[0]);
+            if let Some(found) = same.or_else(only) {
+                ports.insert(port.id.clone(), found.id.clone());
+            }
+        }
+        let id = self.equipment[index].id.clone();
+        self.connections.retain_mut(|connection| {
+            let ends = [&mut connection.from, &mut connection.to];
+            ends.into_iter().all(|end| {
+                if end.id != id {
+                    return true;
+                }
+                let port = ports.get(&end.port);
+                port.map(|it| end.port = it.clone()).is_some()
+            })
+        });
+        self.lay_again(&id);
+        Ok(())
+    }
+
+    /// How far equipment reaches from its middle, towards the east and towards the north.
+    pub(super) fn reach(&self, equipment: &Equipment) -> [f64; 2] {
+        let size = self.type_of(equipment).look.size;
+        let (sin, cos) = equipment.rotation_deg.to_radians().sin_cos();
+        let (sin, cos) = (sin.abs(), cos.abs());
+        [
+            (size.width_m * cos + size.depth_m * sin) / 2.0,
+            (size.width_m * sin + size.depth_m * cos) / 2.0,
+        ]
+    }
+
+    /// Moves equipment that reaches into a wall of its room just far enough out of it. What
+    /// is larger than the room stays where it is, and `check_place` refuses it.
+    fn keep_between_walls(&mut self, index: usize) {
+        let [east, north] = self.reach(&self.equipment[index]);
+        let it = &mut self.equipment[index];
+        let room = self
+            .rooms
+            .iter()
+            .find(|room| it.room.as_ref() == Some(&room.id));
+        let Some(room) = room else { return };
+        let (corner, size) = (room.position, room.size);
+        for (at, start, length, reach) in [
+            (&mut it.position.x_m, corner.x_m, size.width_m, east),
+            (&mut it.position.y_m, corner.y_m, size.depth_m, north),
+        ] {
+            let (first, last) = (start + reach, start + length - reach);
+            if first <= last {
+                *at = at.clamp(first, last);
+            }
         }
     }
 
@@ -446,7 +611,7 @@ impl Building {
         }
     }
 
-    fn place_of(&self, equipment: &Id) -> Result<usize, String> {
+    pub(super) fn place_of(&self, equipment: &Id) -> Result<usize, String> {
         let place = self.equipment.iter().position(|it| it.id == *equipment);
         place.ok_or_else(|| format!("there is no equipment with the id \"{equipment}\""))
     }

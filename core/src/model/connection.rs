@@ -61,13 +61,18 @@ pub struct Port {
     pub id: Id,
     pub medium: Medium,
     pub direction: Direction,
-    /// Whether the building is wrong when nothing is connected here.
+    /// Whether the equipment does nothing until something is connected here.
     #[serde(default = "yes")]
     pub required: bool,
+    /// The line of the building that it belongs on, such as `heating-supply` or
+    /// `heating-return`. The app offers only ports on the same line to connect to. Without
+    /// it, it offers every port for the same medium.
+    #[serde(default)]
+    pub line: Option<Id>,
 }
 
 /// Which way the medium normally goes, as seen from the equipment.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
     In,
@@ -90,6 +95,7 @@ impl Port {
             medium,
             direction,
             required: true,
+            line: None,
         }
     }
 
@@ -117,8 +123,8 @@ pub struct Connection {
     #[serde(default, skip_serializing_if = "Values::is_empty")]
     pub sizes: Values,
     /// The middle of the duct or pipe from `from` to `to`: the port where it starts, each
-    /// bend, and the port where it ends. It is only for the 3D view, and has no effect on
-    /// the physics, which uses the `length`. Without it, the 3D view finds a way itself.
+    /// bend, and the port where it ends. The physics uses the `length`, which is that of the
+    /// route when the simulator has laid it. Without a route, the 3D view finds a way itself.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub route: Vec<Position>,
 }

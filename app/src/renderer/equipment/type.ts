@@ -7,7 +7,7 @@ import radiator from '../../../../equipment/radiator/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import weatherStation from '../../../../equipment/weather-station/equipment.json'
-import type { Equipment, Model, Position } from '../../shared/api'
+import type { End, Equipment, Model, Position } from '../../shared/api'
 
 /** Where a size of a part comes from: the equipment, one of its settings, or always the same. */
 interface SizeSource {
@@ -32,14 +32,26 @@ export interface Shape {
   position: Position
 }
 
+/** A place where something can be connected. */
+export interface Port {
+  id: string
+  medium: string
+  direction: string
+  /** Whether the equipment does nothing until something is connected here. It does without this. */
+  required?: boolean
+  /** The line of the building that it belongs on, such as `heating-supply`. */
+  line?: string
+}
+
 /** What the 3D view uses of an equipment.json. */
 export interface EquipmentType {
+  name: string
   /** Whether a person can take it from the library and place it. */
   placeable?: boolean
   /** Whether it stands in a room. A weather station, for example, does not. */
   needs_room?: boolean
   sizes: { id: string; kind: { number?: { unit: string; min: number; max: number } } }[]
-  connections: { id: string; medium: string; direction: string; required?: boolean }[]
+  connections: Port[]
   body: BodyPart[]
   sensors: {
     id: string
@@ -49,6 +61,8 @@ export interface EquipmentType {
   actuators: { id: string; moves: string[]; by: { motor?: object; hand?: object } }[]
   look: {
     size: { width_m: number; depth_m: number; height_m: number }
+    /** How high it hangs when it is placed. It stands on the floor without this. */
+    above_floor_m?: number
     shapes: Shape[]
   }
 }
@@ -68,7 +82,6 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
 
 /** The part of an equipment.json that only the library and the types of the user need. */
 export interface Described extends EquipmentType {
-  name: string
   defaults?: { sizes?: Partial<Record<string, { value: number | boolean; unit?: string }>> }
   settings: { id: string }[]
 }
@@ -104,6 +117,77 @@ export const typeOf = (
   equipment: string | null,
 ): EquipmentType | undefined =>
   typeIn(model, model.equipment.find(({ id }) => id === equipment)?.type)
+
+type Joined = OwnTypes & Pick<Model, 'equipment' | 'connections'>
+
+/** The ports that a piece of equipment does nothing without. */
+const neededPorts = (model: Joined, equipment: string): Port[] =>
+  (typeOf(model, equipment)?.connections ?? []).filter(({ required = true }) => required)
+
+/** The ids of what is connected to a port. */
+const othersAt = ({ connections }: Joined, equipment: string, port: string): string[] =>
+  connections.flatMap(({ from, to }) => {
+    if (from.id === equipment && from.port === port) return [to.id]
+    return to.id === equipment && to.port === port ? [from.id] : []
+  })
+
+/** The ports of a piece of equipment that must be connected before it does anything. */
+export const openPorts = (model: Joined, equipment: string): Port[] =>
+  neededPorts(model, equipment).filter(({ id }) => othersAt(model, equipment, id).length === 0)
+
+/** Whether a port of a piece of equipment is connected to `end`. */
+export const isConnectedTo = (
+  { connections }: Pick<Model, 'connections'>,
+  equipment: string,
+  port: string,
+  end: End,
+): boolean => {
+  const isPort = (it: End) => it.id === equipment && it.port === port
+  const isEnd = (it: End) => it.id === end.id && it.port === end.port
+  return connections.some(
+    ({ from, to }) => (isPort(from) && isEnd(to)) || (isPort(to) && isEnd(from)),
+  )
+}
+
+const waiting = new WeakMap<Joined, ReadonlySet<string>>()
+
+/**
+ * The equipment that does nothing: what has an open port, and what is connected only to such
+ * equipment. The core leaves out the same, in `Building::at_work`.
+ */
+function waitingIn(model: Joined): ReadonlySet<string> {
+  const known = waiting.get(model)
+  if (known) return known
+  const found = new Set<string>()
+  let before = -1
+  while (found.size > before) {
+    before = found.size
+    for (const { id } of model.equipment) {
+      const ports = neededPorts(model, id).map((port) => othersAt(model, id, port.id))
+      if (ports.some((others) => others.every((it) => found.has(it)))) found.add(id)
+    }
+  }
+  waiting.set(model, found)
+  return found
+}
+
+/**
+ * The equipment with open ports that keeps this piece of equipment from working, by its ids. That can
+ * be the equipment itself. Empty when it works.
+ */
+export function waitsFor(model: Joined, equipment: string): string[] {
+  const all = waitingIn(model)
+  if (!all.has(equipment)) return []
+  const seen = new Set([equipment])
+  // What is added to a set while it is read is read too.
+  for (const id of seen) {
+    for (const port of neededPorts(model, id)) {
+      const others = othersAt(model, id, port.id)
+      if (others.every((it) => all.has(it))) for (const it of others) seen.add(it)
+    }
+  }
+  return [...seen].filter((id) => openPorts(model, id).length > 0)
+}
 
 /** The sizes of one part of the body in this piece of equipment. Only numbers are given. */
 export function sizesOf(part: BodyPart, equipment: Equipment): Record<string, number> {

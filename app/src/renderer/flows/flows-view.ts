@@ -155,6 +155,8 @@ export class FlowsView {
     // A flow can have many streams, as in a radiator. The first one starts where the flow does.
     const told = new Set<string>()
     const chosen = this.moving.filter(({ isChosen, stream: { flow, risesIn } }) => {
+      // Nothing is in equipment that is not connected.
+      if (!flows.has(flow)) return false
       const key = risesIn === undefined ? flow : `${flow} air`
       const isNew = isChosen && !told.has(key)
       if (isNew) told.add(key)

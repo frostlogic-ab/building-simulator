@@ -136,14 +136,14 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
   const library = page.getByRole('region', { name: 'Add equipment' })
   await expect(library.locator('.items button')).toHaveText([
     /^Electric heater 2 kW, thermostat$/,
-    /^Radiator Needs pipes/,
-    /^Weather station Stands outside the rooms/,
+    /^Radiator 1.5 kW Connect to heating supply and heating return$/,
+    /^Weather station\s+Stands outside the rooms/,
     /^Smart heater \(C\) Example, 2 kW$/,
+    /^Smart heater \(Modbus\) Example, 2 kW$/,
     /^Smart heater \(Python\) Example, 2 kW$/,
   ])
-  for (const name of ['Radiator', 'Weather station']) {
-    await expect(library.getByRole('button', { name })).toBeDisabled()
-  }
+  await expect(library.getByRole('group', { name: 'Heating' }).getByRole('button')).toHaveCount(2)
+  await expect(library.getByRole('button', { name: 'Weather station' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(library).toBeHidden()
   await expect(add).toBeFocused()

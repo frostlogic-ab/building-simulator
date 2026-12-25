@@ -15,7 +15,18 @@ export type Found = { readonly place: Place } | { readonly refusal: string }
 export interface Footprint {
   readonly width_m: number
   readonly depth_m: number
+  /** How high above the floor it hangs. It stands on the floor without this. */
+  readonly above_m?: number
 }
+
+/** The footprint of a type of equipment, from the `look` in its equipment.json. */
+export const footprintOf = ({
+  size,
+  above_floor_m: above = 0,
+}: {
+  size: Footprint
+  above_floor_m?: number
+}): Footprint => ({ width_m: size.width_m, depth_m: size.depth_m, above_m: above })
 
 /** A point on the ground, in the coordinates of the building file: x to the east, y to the north. */
 interface Ground {
@@ -86,7 +97,7 @@ export function placeAlong(
 export function placeIn(
   { id, position: corner, size }: Room,
   at: Ground,
-  { width_m: width, depth_m: depth }: Footprint,
+  { width_m: width, depth_m: depth, above_m: above = 0 }: Footprint,
   front: number,
   holds: (turn: number) => boolean = () => true,
 ): Found {
@@ -127,7 +138,7 @@ export function placeIn(
       position: {
         x_m: rounded(corner.x_m + x),
         y_m: rounded(corner.y_m + y),
-        z_m: corner.z_m,
+        z_m: rounded(corner.z_m + above),
       },
       rotation_deg: turn,
     },

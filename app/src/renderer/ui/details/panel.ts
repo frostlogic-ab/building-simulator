@@ -5,6 +5,7 @@ import { html, icon, setText } from '../dom'
 import type { NetworkAccess } from '../network-access'
 import type { Placement } from '../placement'
 import { isSame, type Selection, type View } from '../view'
+import { createConnectionChoices } from './connection-choices'
 import { createMissedDevices } from './missed-devices'
 import { createNetworkTab } from './network-tab'
 import { createBuildingPage, createEquipmentPage, createRoomPage, type Page } from './pages'
@@ -59,7 +60,11 @@ export function createDetails(
     if (selection?.kind === 'equipment') {
       const program = createProgramTab(selection.id, store, say)
       const network = createNetworkTab(selection.id, store, changes, access.createSetting(), say)
-      const place = createPlaceActions(selection.id, placement)
+      const place = createPlaceActions(
+        selection.id,
+        placement,
+        createConnectionChoices(selection.id, placement),
+      )
       return createEquipmentPage(selection.id, trends, select, changes, program, network, place)
     }
     if (selection) return createRoomPage(selection.id, trends, select, changes)

@@ -44,7 +44,7 @@
           }
         },
         "route": {
-          "description": "The middle of the duct or pipe from `from` to `to`: the port where it starts, each\nbend, and the port where it ends. It is only for the 3D view, and has no effect on\nthe physics, which uses the `length`. Without it, the 3D view finds a way itself.",
+          "description": "The middle of the duct or pipe from `from` to `to`: the port where it starts, each\nbend, and the port where it ends. The physics uses the `length`, which is that of the\nroute when the simulator has laid it. Without a route, the 3D view finds a way itself.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Position"

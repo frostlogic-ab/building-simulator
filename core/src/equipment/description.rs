@@ -106,6 +106,7 @@ impl EquipmentType {
                     depth_m: 1.0,
                     height_m: 1.0,
                 },
+                above_floor_m: 0.0,
                 shapes: Vec::new(),
             },
             own_file: None,
@@ -646,6 +647,11 @@ pub struct Look {
     /// The box around it, before it is turned.
     #[garde(dive)]
     pub size: LookSize,
+    /// How high above the floor it hangs when it is taken from the library, for example to
+    /// leave room for pipes from below. 0 stands on the floor.
+    #[garde(range(min = 0.0, max = 100.0))]
+    #[serde(default)]
+    pub above_floor_m: f64,
     /// What it is drawn with. Without any, it is a plain box.
     #[garde(dive)]
     pub shapes: Vec<Shape>,

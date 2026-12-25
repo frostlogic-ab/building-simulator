@@ -22,8 +22,8 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use super::files::{Files, save_moment};
 use super::protocol::{
     ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Known, Model,
-    ModelChanges, PointInfo, Program, RefrigerantCircuit, ServerMessage, State, TemplateInfo,
-    WeatherNow,
+    ModelChanges, PointInfo, PortPoints, Program, RefrigerantCircuit, ServerMessage, State,
+    TemplateInfo, WeatherNow,
 };
 use super::recordings::{Asked, Recordings};
 use super::templates::Templates;
@@ -48,6 +48,8 @@ const STATE_INTERVAL: Duration = Duration::from_millis(50);
 enum Answer {
     Done,
     File(String),
+    /// What the ports of a piece of equipment can be connected to.
+    Points(Vec<PortPoints>),
     Interfaces(Vec<NetworkInterface>),
     /// What a command about recordings asked for.
     Recorded(Asked),
@@ -141,6 +143,7 @@ pub async fn serve(
                 let answer = match done {
                     Ok(Answer::Done) => ServerMessage::Accepted { id },
                     Ok(Answer::File(text)) => ServerMessage::AddressFile { id, text },
+                    Ok(Answer::Points(ports)) => ServerMessage::ConnectionPoints { id, ports },
                     Ok(Answer::Interfaces(interfaces)) => {
                         ServerMessage::NetworkInterfaces { id, interfaces }
                     }
@@ -213,6 +216,15 @@ async fn carry_out(
             equipment: *equipment,
             connections,
         }),
+        Command::Replace {
+            equipment,
+            with,
+            sizes,
+        } => simulation::Command::Edit(Edit::Replace {
+            equipment,
+            type_id: with,
+            sizes,
+        }),
         Command::Move {
             equipment,
             room,
@@ -230,6 +242,14 @@ async fn carry_out(
         }),
         Command::Disconnect { connection } => {
             simulation::Command::Edit(Edit::Disconnect { connection })
+        }
+        Command::ConnectTo { equipment, ends } => {
+            simulation::Command::Edit(Edit::ConnectTo { equipment, ends })
+        }
+        Command::FindConnectionPoints { equipment } => {
+            return connection_points(&equipment, control)
+                .await
+                .map(Answer::Points);
         }
         Command::UseWeather { year, from } => simulation::Command::UseWeather { year, from },
         Command::FollowWeather => simulation::Command::FollowWeather,
@@ -354,6 +374,22 @@ async fn carry_out(
     let outcome = answered.await.map_err(|_| "the clock has ended")?;
     outcome.map_err(|refused| refused.to_string())?;
     Ok(Answer::Done)
+}
+
+/// What the ports of `equipment` can be connected to. The routes are worked out here, and
+/// not on the thread of the clock.
+async fn connection_points(
+    equipment: &Id,
+    control: &Control<Request>,
+) -> Result<Vec<PortPoints>, String> {
+    let (show, shown) = oneshot::channel();
+    control.send(Request::Look(Box::new(move |_, simulation| {
+        // The client may have left in the meantime.
+        drop(show.send(Arc::clone(simulation.building())));
+    })));
+    let building = shown.await.map_err(|_| "the clock has ended")?;
+    let ports = building.connection_points(equipment)?;
+    Ok(ports.into_iter().map(PortPoints::from).collect())
 }
 
 /// What `bsim-core addresses` writes for `device`, or for all of them.

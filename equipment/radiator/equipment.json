@@ -30,8 +30,8 @@
     }
   },
   "connections": [
-    { "id": "heating-supply", "medium": "water", "direction": "in" },
-    { "id": "heating-return", "medium": "water", "direction": "out" }
+    { "id": "heating-supply", "medium": "water", "direction": "in", "line": "heating-supply" },
+    { "id": "heating-return", "medium": "water", "direction": "out", "line": "heating-return" }
   ],
   "body": [
     {
@@ -107,6 +107,7 @@
   "points": [],
   "look": {
     "size": { "width_m": 1.6, "depth_m": 0.1, "height_m": 0.6 },
+    "above_floor_m": 0.15,
     "shapes": [
       {
         "shape": "radiator",

@@ -2,11 +2,17 @@ import { typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { html } from '../dom'
 import type { Placement } from '../placement'
+import { createReplaceForm } from './replace-form'
+import type { Tab } from './rows'
 
-/** Moves and removes a piece of equipment that came from the library, and tells the BMS about it. */
+/**
+ * Moves, replaces and removes a piece of equipment that came from the library, and tells the BMS about
+ * it. `connections` says what it is connected to.
+ */
 export function createPlaceActions(
   id: string,
   placement: Placement,
+  connections: Tab,
 ): { elements: readonly HTMLElement[]; update: (building: Building) => void } {
   const add = html('button', { type: 'button', class: 'main-action' }, 'Add to the BMS')
   const note = html(
@@ -30,16 +36,27 @@ export function createPlaceActions(
   remove.addEventListener('click', () => {
     void placement.remove(id)
   })
-  const place = html('section', { class: 'place-actions', 'aria-label': 'Place' }, move, remove)
+  const form = createReplaceForm(id, placement)
+  const place = html(
+    'section',
+    { class: 'place-actions', 'aria-label': 'Place' },
+    move,
+    form.button,
+    remove,
+    form.element,
+  )
 
   return {
-    elements: [note, place],
-    update: ({ model }) => {
+    elements: [...connections.elements, note, place],
+    update: (building) => {
+      const { model } = building
+      connections.update(building)
+      form.update(building)
       const { placeable = false, needs_room: needsRoom = false } = typeOf(model, id) ?? {}
       place.hidden = !placeable
-      move.disabled = remove.disabled = placement.isOff
-      // Only the floors of rooms can be chosen, so nothing else can be moved yet.
-      move.hidden = !needsRoom
+      move.disabled = remove.disabled = form.button.disabled = placement.isOff
+      // Only the floors of rooms can be chosen, so nothing else can be moved or replaced yet.
+      move.hidden = form.button.hidden = !needsRoom
       note.hidden = placement.isKnownToBms(id) !== false
     },
   }

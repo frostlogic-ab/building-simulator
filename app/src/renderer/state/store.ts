@@ -151,6 +151,9 @@ export class Store {
       case 'network-interfaces':
         this.commands.answered(message.id, { accepted: true, interfaces: message.interfaces })
         return
+      case 'connection-points':
+        this.commands.answered(message.id, { accepted: true, ports: message.ports })
+        return
       case 'recordings':
       case 'recording':
       case 'recording-part':

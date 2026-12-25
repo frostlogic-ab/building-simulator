@@ -168,10 +168,10 @@
     }
   },
   "connections": [
-    { "id": "district-supply", "medium": "water", "direction": "in" },
-    { "id": "district-return", "medium": "water", "direction": "out" },
-    { "id": "building-supply", "medium": "water", "direction": "out" },
-    { "id": "building-return", "medium": "water", "direction": "in" },
+    { "id": "district-supply", "medium": "water", "direction": "in", "line": "district-supply" },
+    { "id": "district-return", "medium": "water", "direction": "out", "line": "district-return" },
+    { "id": "building-supply", "medium": "water", "direction": "out", "line": "heating-supply" },
+    { "id": "building-return", "medium": "water", "direction": "in", "line": "heating-return" },
     {
       "id": "to-hot-water-exchanger",
       "medium": "water",

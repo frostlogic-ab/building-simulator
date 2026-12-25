@@ -37,27 +37,59 @@ export function direction(a: Point, b: Point): [Point, number] {
   return [[(b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length], length]
 }
 
-/** The same line without the points that lie on it or on top of each other. */
+/** The same line without the points that lie on it or on top of each other. It never goes back. */
 export function tidyRoute(route: readonly Point[]): Point[] {
-  const apart = route.filter((point, i) => {
-    const before = route[i - 1]
-    return !before || direction(before, point)[1] > 1e-4
-  })
-  return apart.filter((point, i) => {
-    const [before, after] = [apart[i - 1], apart[i + 1]]
-    if (!before || !after) return true
-    const [[a], [b]] = [direction(before, point), direction(point, after)]
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 1 - 1e-9
-  })
+  const tidy: Point[] = []
+  for (const point of route) {
+    let [before, last] = [tidy.at(-2), tidy.at(-1)]
+    if (last && direction(last, point)[1] <= 1e-4) continue
+    while (before && last && isOnLine(before, last, point)) {
+      tidy.pop()
+      ;[before, last] = [tidy.at(-2), tidy.at(-1)]
+    }
+    if (!last || direction(last, point)[1] > 1e-4) tidy.push(point)
+  }
+  return tidy
 }
 
-/** Lets a route begin at a port, also when the equipment has moved since the route was written. */
+/** Whether the line does not turn at `b`, or goes back there. */
+function isOnLine(a: Point, b: Point, c: Point): boolean {
+  const [[p], [q]] = [direction(a, b), direction(b, c)]
+  return Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) > 1 - 1e-9
+}
+
+/**
+ * Lets a route begin at a port. The route only knows about where that is, so its first pieces are
+ * moved sideways, as far as the next bend each way. That makes no corner that was not there.
+ */
 function beginAt(route: readonly Point[], port: Port | undefined): Point[] {
-  const [first, next, ...others] = route
+  const [first, next] = route
   if (!port || !first || !next) return [...route]
-  if (direction(first, port.at)[1] < SAME) return [port.at, next, ...others]
-  const out = add(port.at, port.towards, OUT)
-  return [port.at, out, [out[0], next[1], out[2]], [next[0], next[1], out[2]], next, ...others]
+  const [towards] = direction(first, next)
+  const leaves = port.towards.reduce((sum, it, axis) => sum + it * (towards[axis] ?? 0), 0)
+  // It first goes straight out of equipment that it would leave at another side.
+  return leaves > 0.9
+    ? movedTo(route, port.at)
+    : [port.at, ...movedTo(route, add(port.at, port.towards, OUT))]
+}
+
+/** The same route from another place, with all its pieces still along the axes. */
+function movedTo(route: readonly Point[], start: Point): Point[] {
+  const moved = route.map(([x, y, z]): Vector => [x, y, z])
+  const [first, last] = [route[0], route.at(-1)]
+  if (!first || !last) return moved
+  for (const axis of [0, 1, 2] as const) {
+    const bend = route.findIndex((point) => Math.abs(point[axis] - first[axis]) > SAME)
+    for (const point of moved.slice(0, bend < 0 ? undefined : bend)) point[axis] = start[axis]
+  }
+  // Where it never bends that way, it does so at its end.
+  for (const axis of [0, 1, 2] as const) {
+    const end: Vector = [...(moved.at(-1) ?? last)]
+    if (Math.abs(end[axis] - last[axis]) < 1e-6) continue
+    end[axis] = last[axis]
+    moved.push(end)
+  }
+  return moved
 }
 
 /**
