@@ -2,7 +2,7 @@ import { InstancedMesh, Mesh, type Object3D, Scene, WebGPURenderer } from 'three
 import { CameraRig } from './camera'
 import { Daylight, type Lit } from './daylight'
 import { Fades } from './fade'
-import { createPicture, type Focus, type Picture } from './picture'
+import { createPicture, type Focus, type Picture, type Quality } from './picture'
 import { Resolution } from './resolution'
 import { sunOverStockholm } from './sun'
 
@@ -18,6 +18,18 @@ export interface StageOptions {
 
 /** The most pixels of a frame at full resolution. More cost a lot and are hard to see. */
 const MOST_PIXELS = 2560 * 1440
+
+/** The size of a picture, in pixels. */
+export interface PictureSize {
+  readonly width: number
+  readonly height: number
+}
+
+/**
+ * The size of a film for what is measured in CSS pixels, such as the names in the picture. They
+ * take the same share of it whatever its resolution.
+ */
+export const FILM_LAYOUT: PictureSize = { width: 1920, height: 1080 }
 
 /** The 3D view: a canvas with a renderer, a camera, daylight, and the loop that draws them. */
 export class Stage {
@@ -36,6 +48,8 @@ export class Stage {
   private clouds = 0
   private request = 0
   private last: number | null = null
+  /** The time in the film that is being exported, in milliseconds. */
+  private filmTime: number | null = null
   /** What is sharp. `null` is everything. */
   focus: Focus | null = null
 
@@ -45,7 +59,8 @@ export class Stage {
   ) {
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     // Asked each time, because the user can change it while the app is open.
-    const lessMotion = () => motion.matches
+    // A film is for others, and has all of its movement.
+    const lessMotion = () => motion.matches && this.filmTime === null
     this.fades = new Fades(lessMotion)
     this.rig = new CameraRig(canvas, lessMotion)
     this.daylight = new Daylight(renderer, this.scene, this.fades)
@@ -79,6 +94,43 @@ export class Stage {
   /** The share of the full resolution that this computer draws smoothly, from 0 to 1. */
   get resolutionScale(): number {
     return this.resolution.scale
+  }
+
+  /**
+   * The time of the frame that is drawn, in milliseconds. It is that of `performance.now()`, except
+   * while a film is exported: then it goes on evenly, however long a frame takes.
+   */
+  get now(): number {
+    return this.filmTime ?? performance.now()
+  }
+
+  /**
+   * Draws in Film quality and in this size from now on, and only when `drawFilm` is called. What the
+   * canvas looks like on the page does not matter for that.
+   */
+  beginFilm({ width, height }: PictureSize): void {
+    this.stop()
+    this.filmTime = performance.now()
+    this.setQuality('film')
+    this.renderer.setSize(width, height, false)
+    this.rig.setSize(FILM_LAYOUT.width, FILM_LAYOUT.height)
+  }
+
+  /** Draws the frame that comes so many seconds after the one before it, in film time. */
+  drawFilm(seconds: number): void {
+    if (this.filmTime === null) return
+    this.filmTime += seconds * 1000
+    this.draw(seconds)
+  }
+
+  /** Draws by itself again, as before the film. */
+  endFilm(): void {
+    if (this.filmTime === null) return
+    this.filmTime = null
+    this.setQuality('live')
+    this.resolution.restart()
+    this.resize()
+    this.start()
   }
 
   /**
@@ -205,7 +257,7 @@ export class Stage {
     this.last = now
     if (duration > 0 && this.resolution.add(duration)) this.resize()
     // After a long pause things go on where they were, instead of jumping.
-    this.draw(Math.min(duration / 1000, 0.1), now)
+    this.draw(Math.min(duration / 1000, 0.1))
   }
 
   private readonly onVisibility = () => {
@@ -213,12 +265,12 @@ export class Stage {
     this.resolution.restart()
   }
 
-  private draw(seconds: number, now: number): void {
+  private draw(seconds: number): void {
     this.renderer.updateFrame(seconds)
     this.rig.tick(seconds)
     this.fades.tick(seconds)
     for (const listener of this.listeners) listener(seconds)
-    this.daylight.update(this.sun, this.clouds, now)
+    this.daylight.update(this.sun, this.clouds, this.now)
     this.picture.draw(this.daylight.exposure, this.focus)
   }
 
@@ -230,14 +282,21 @@ export class Stage {
       hidden.push(object)
     })
     this.fades.whileAllShown(() => {
-      this.draw(0, performance.now())
+      this.draw(0)
     })
     for (const object of hidden) object.frustumCulled = true
     this.resolution.restart()
     this.last = null
   }
 
+  private setQuality(quality: Quality): void {
+    this.picture.setQuality(quality)
+    this.daylight.setQuality(quality)
+  }
+
   private resize(): void {
+    // A film keeps its size, whatever happens to the window.
+    if (this.filmTime !== null) return
     const { clientWidth, clientHeight } = this.canvas
     if (clientWidth === 0 || clientHeight === 0) return
     const full = Math.min(devicePixelRatio, Math.sqrt(MOST_PIXELS / (clientWidth * clientHeight)))

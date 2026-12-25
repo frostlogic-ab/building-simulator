@@ -12,10 +12,14 @@ import type { Box } from '../ui/labels'
 import type { Selection, View } from '../ui/view'
 import { captionNow, type Piece, speedLabel } from './captions'
 import { createEditor } from './editor'
+import { canEncode, exportFilm } from './export'
+import { createExportPanel, type VideoChoices } from './export-panel'
+import { Overlay } from './overlay'
 import { type Screen, Player } from './player'
 import { LiveRun, ReplayRun, type Run } from './run'
 import { shotAround, shotsIn, showIn } from './shots'
 import './film.css'
+import './picture.css'
 
 /** What the film view needs of the frame around the 3D view. */
 export interface FilmParts {
@@ -89,6 +93,9 @@ export function createFilmView(
     if (isEditing) void finishEditing()
     else void startEditing()
   })
+  const exportButton = barButton('Export', () => {
+    void openExport()
+  })
   const full = barButton('Full screen', () => {
     toggleFullScreen()
   })
@@ -98,6 +105,7 @@ export function createFilmView(
   captions.title = 'C'
   speeds.title = 'S'
   edit.title = 'E'
+  exportButton.title = 'Export a video (X)'
   full.title = 'F'
   exit.title = 'Esc'
   const line = () => html('i', { 'aria-hidden': 'true' })
@@ -110,6 +118,7 @@ export function createFilmView(
     captions,
     speeds,
     edit,
+    exportButton,
     full,
     line(),
     exit,
@@ -140,16 +149,27 @@ export function createFilmView(
       void finishEditing()
     },
   })
+  const exporter = createExportPanel({
+    start: (choices) => {
+      void startExport(choices)
+    },
+    cancel: () => {
+      exporting?.stop.abort(new Error('It was cancelled'))
+    },
+    close: () => {
+      void closeExport()
+    },
+  })
+  const picture = html('div', { class: 'picture' }, caption, label, credit)
   const element = html(
     'section',
     { id: 'film', 'aria-label': 'Film view', tabindex: '-1', hidden: '' },
     cover,
-    caption,
-    label,
-    credit,
+    picture,
     message,
     bar,
     editor.element,
+    exporter.element,
   )
   host.after(element)
 
@@ -161,6 +181,8 @@ export function createFilmView(
   let hasSpeed = true
   let isEditing = false
   let isPreview = false
+  /** The export that runs. `done` never fails, and comes when all is as before. */
+  let exporting: { readonly stop: AbortController; readonly done: Promise<void> } | undefined
   /** Whether it is about to open or to close. Nobody can do anything in the meantime. */
   let isBusy = false
   let sinceText = 0
@@ -323,6 +345,9 @@ export function createFilmView(
   async function close(isGone = false): Promise<void> {
     if (isBusy || !run || !before) return
     isBusy = true
+    exporting?.stop.abort(new Error('The recording is gone'))
+    await exporting?.done
+    exporter.close()
     editor.commit()
     player?.stop()
     const back: Outcome = isGone ? { accepted: true } : await run.leave()
@@ -384,6 +409,98 @@ export function createFilmView(
     document.documentElement.requestFullscreen().catch(() => {
       tell('Full screen does not work here.')
     })
+  }
+
+  // The export.
+
+  async function openExport(): Promise<void> {
+    if (!player || !run || isBusy || !exporter.element.hidden) return
+    if (isEditing) await finishEditing()
+    await player.setPlaying(false)
+    const { shots } = player
+    const recorded = run instanceof ReplayRun ? run.left : null
+    exporter.open({ shots, recorded, hasCaptions, hasSpeed })
+  }
+
+  /** The film goes on from the beginning of its shot. */
+  async function closeExport(): Promise<void> {
+    if (exporting || exporter.element.hidden) return
+    exporter.close()
+    element.focus({ preventScroll: true })
+    wake()
+    if (player) await player.begin(player.index)
+  }
+
+  /** What can be exported now. */
+  const exportable = () =>
+    player && run instanceof ReplayRun && !exporting && !isBusy ? { player, run } : null
+
+  async function startExport(choices: VideoChoices): Promise<void> {
+    if (!exportable()) return
+    const { format } = choices
+    if (!(await canEncode(format).catch(() => false))) {
+      const other = format.size.width > 1920 ? ' Choose Full HD.' : ''
+      exporter.end(`This computer has no encoder for a video of this size.${other}`, true)
+      return
+    }
+    const name = store.building?.model.name ?? 'Building'
+    let video
+    try {
+      video = await window.buildingSimulator.createVideo(name)
+    } catch (error) {
+      exporter.end(`The video could not be begun: ${reasonOf(error)}.`, true)
+      return
+    }
+    // The user may have changed their mind, and the recording may have ended.
+    const filmed = exportable()
+    if (!video || !filmed) {
+      await video?.discard()
+      return
+    }
+
+    const usual = { player: filmed.player, hasCaptions, hasSpeed }
+    const stop = new AbortController()
+    const shots = choices.shots.flatMap((at) => usual.player.shots[at] ?? [])
+    usual.player.stop()
+    player = new Player(shots, filmed.run, { ...screen, cover: () => Promise.resolve() })
+    ;({ hasCaptions, hasSpeed } = choices)
+    exporter.begin(video.name)
+    document.body.classList.add('is-exporting')
+    const roomLabels = document.querySelector('#room-labels')
+    const film = exportFilm({
+      stage,
+      replay,
+      player,
+      overlay: new Overlay(() => [...(roomLabels ? [roomLabels] : []), picture]),
+      format,
+      video,
+      canvas: exporter.canvas,
+      signal: stop.signal,
+      onProgress: (done, total) => {
+        exporter.progress(done, total)
+      },
+    })
+    const { name: file } = video
+    const done = film
+      .then(
+        () => {
+          exporter.end(`The video is saved as ${file}.`)
+        },
+        (error: unknown) => {
+          if (stop.signal.aborted) exporter.end('The export was cancelled. Nothing is left of it.')
+          else exporter.end(`The video was not made: ${reasonOf(error)}.`, true)
+        },
+      )
+      .then(async () => {
+        document.body.classList.remove('is-exporting')
+        player?.stop()
+        ;({ player, hasCaptions, hasSpeed } = usual)
+        exporting = undefined
+        // When the film view is about to close, the building is put back there.
+        if (!isBusy) await player.begin(player.index, { still: true })
+      })
+    exporting = { stop, done }
+    await done
   }
 
   // The editor.
@@ -476,6 +593,7 @@ export function createFilmView(
     c: toggleCaptions,
     s: toggleSpeed,
     f: toggleFullScreen,
+    x: () => void openExport(),
     e: () => {
       edit.click()
     },
@@ -502,6 +620,11 @@ export function createFilmView(
       if (event.ctrlKey || event.metaKey) editor.commit()
       if (!player || event.ctrlKey || event.metaKey || event.altKey) return
       const { key, target } = event
+      if (!exporter.element.hidden) {
+        // While a video is made, only its button stops it, and not a key that was pressed in passing.
+        if (key === 'Escape') void closeExport()
+        return
+      }
       if (key === 'Escape') {
         event.preventDefault()
         if (isPreview) void stopPreview()
@@ -542,7 +665,8 @@ export function createFilmView(
 
   stage.onFrame((seconds) => {
     if (!player || isSettling) return
-    player.tick(seconds)
+    // The export lets the time pass itself, before it draws a frame.
+    if (!exporting) player.tick(seconds)
     sinceText += seconds
     if (sinceText < READABLE) return
     sinceText = 0
@@ -555,6 +679,9 @@ const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, milliseconds)
   })
+
+const reasonOf = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).replace(/\.$/, '')
 
 /** Close to something small, a lens blurs more of what is around it than far away. */
 const blurAt = (distance: number): number => Math.min(0.8, Math.max(0.3, 0.95 - distance * 0.014))

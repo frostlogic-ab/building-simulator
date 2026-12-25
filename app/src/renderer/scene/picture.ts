@@ -5,12 +5,14 @@ import {
   type Node,
   type PerspectiveCamera,
   RenderPipeline,
+  type RenderTarget,
   RGBAFormat,
   RGFormat,
   type Scene,
   SRGBColorSpace,
   type TextureNode,
   UnsignedByteType,
+  type Vector2,
   type WebGPURenderer,
 } from 'three/webgpu'
 import {
@@ -60,7 +62,36 @@ export interface Focus {
   blur: number
 }
 
+/** Live is for smooth use, and Film for a video, which may take any time to draw. */
+export type Quality = 'live' | 'film'
+
+/**
+ * How well each part of the light is traced. `samples` is how many pictures make one frame. In each,
+ * the camera is moved by a part of a pixel and the light is traced in other directions.
+ */
+const QUALITY = {
+  live: {
+    samples: 1,
+    indirectScale: 0.5,
+    slices: 1,
+    steps: 8,
+    reflectionScale: 0.5,
+    reflectionQuality: 0.3,
+    lensScale: 0.5,
+  },
+  film: {
+    samples: 8,
+    indirectScale: 1,
+    slices: 2,
+    steps: 12,
+    reflectionScale: 1,
+    reflectionQuality: 0.8,
+    lensScale: 1,
+  },
+} as const
+
 export interface Picture {
+  setQuality: (quality: Quality) => void
   /** Draws one frame. Without a `focus`, everything is sharp. */
   draw: (exposure: number, focus: Focus | null) => void
   /** The depth of the solid things in the frame, for what is drawn over it. */
@@ -118,9 +149,6 @@ export function createPicture(
   const previous = rtt(reprojectedBeauty(lit, shapes))
 
   const indirect = ssgi(previous, depth, normal, camera)
-  indirect.resolutionScale = 0.5
-  indirect.sliceCount.value = 1
-  indirect.stepCount.value = 8
   indirect.radius.value = 3
   indirect.thickness.value = 0.35
   indirect.giIntensity.value = 5
@@ -132,8 +160,6 @@ export function createPicture(
     metalnessNode: mirrorLike,
     roughnessNode: surface.g,
   })
-  reflections.resolutionScale = 0.5
-  reflections.quality.value = 0.3
   reflections.maxDistance.value = 6
   reflections.thickness.value = 0.12
 
@@ -162,11 +188,14 @@ export function createPicture(
   ]
   const lens = dof(smooth, shapes.getViewZNode(), focusDistance, focusRange, blurSize)
   // It is in the picture from the start, because another shader would freeze the first shot. While
-  // everything is sharp it has nothing to do, and then costs nothing.
+  // everything is sharp it has nothing to do, and then costs nothing. The same goes for all samples
+  // of a frame but the last one.
   const blurFrame = lens.updateBefore.bind(lens)
+  let isLastSample = true
   lens.updateBefore = (nodeFrame) => {
-    if (hasFocus.value > 0) blurFrame(nodeFrame)
+    if (hasFocus.value > 0 && isLastSample) blurFrame(nodeFrame)
   }
+  const setLensScale = blurAtScale(lens)
   // The types leave out that this node has a colour, like any other.
   const focused = mix(smooth, lens as unknown as Node<'vec4'>, hasFocus)
   const glowing = focused.add(bloom(focused, 0.34, 0.65, 1.15))
@@ -182,6 +211,19 @@ export function createPicture(
   const colour = vec3(sRGBTransferOETF(over.rgb.div(max(over.a, 1e-4))) as unknown as Node<'vec3'>)
   pipeline.outputNode = vec4(mix(graded, colour, over.a), 1)
 
+  let samples = 1
+  const setQuality = (quality: Quality) => {
+    const level = QUALITY[quality]
+    samples = level.samples
+    indirect.resolutionScale = level.indirectScale
+    indirect.sliceCount.value = level.slices
+    indirect.stepCount.value = level.steps
+    reflections.resolutionScale = level.reflectionScale
+    reflections.quality.value = level.reflectionQuality
+    setLensScale(level.lensScale)
+  }
+  setQuality('live')
+
   const draw = (exposure: number, focus: Focus | null) => {
     hasFocus.value = focus && focus.blur > 0 ? 1 : 0
     if (focus) {
@@ -193,11 +235,53 @@ export function createPicture(
     }
     steady.copy(camera, false)
     renderer.toneMappingExposure = exposure
-    frame.value = (frame.value + 1) % 600
-    fadeFrame.value = frame.value % 64
-    pipeline.render()
+    for (let sample = 1; sample <= samples; sample++) {
+      // The smoothing over time puts them together. Nothing moves in between.
+      if (sample > 1) renderer.updateFrame(0)
+      isLastSample = sample === samples
+      frame.value = (frame.value + 1) % 600
+      fadeFrame.value = frame.value % 64
+      pipeline.render()
+    }
   }
-  return { draw, depth: depth.sample(screenUV).r }
+  return { setQuality, draw, depth: depth.sample(screenUV).r }
+}
+
+/** What Three.js keeps to itself of its lens. The version is pinned, so it cannot change unseen. */
+interface LensTargets {
+  setSize: (width: number, height: number) => void
+  _invSize: { value: Vector2 }
+  _CoCRT: RenderTarget
+  _compositeRT: RenderTarget
+  _CoCBlurredRT: RenderTarget
+  _blur64RT: RenderTarget
+  _blur16NearRT: RenderTarget
+  _blur16FarRT: RenderTarget
+}
+
+/**
+ * Lets the blur of the lens be drawn at another share of the resolution than half of it, where the
+ * edges of what is out of focus are coarse.
+ */
+function blurAtScale(lens: ReturnType<typeof dof>): (scale: number) => void {
+  const targets = lens as unknown as LensTargets
+  let scale = 0.5
+  targets.setSize = (width, height) => {
+    targets._invSize.value.set(1 / width, 1 / height)
+    for (const target of [targets._CoCRT, targets._compositeRT]) target.setSize(width, height)
+    const blurred = [
+      targets._CoCBlurredRT,
+      targets._blur64RT,
+      targets._blur16NearRT,
+      targets._blur16FarRT,
+    ]
+    for (const target of blurred) {
+      target.setSize(Math.round(width * scale), Math.round(height * scale))
+    }
+  }
+  return (wanted) => {
+    scale = wanted
+  }
 }
 
 const readOne = (picture: TextureNode): Node<'vec4'> => picture.sample(screenUV)

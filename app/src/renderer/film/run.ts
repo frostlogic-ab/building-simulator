@@ -82,9 +82,16 @@ export class ReplayRun implements Run {
     this.#replay = replay
   }
 
+  /** So many simulated seconds of the recording come after a shot has begun. */
+  get left(): number {
+    return (this.#replay.recording?.last ?? this.#seconds) - this.#seconds
+  }
+
   enter(): Promise<Outcome> {
     this.#mode = this.#store.building?.mode ?? this.#mode
-    this.#seconds = this.#replay.seconds
+    const { recording, seconds } = this.#replay
+    // At its end nothing is left to be filmed, and playing begins it again.
+    this.#seconds = recording && seconds >= recording.last ? recording.first : seconds
     return this.go(0)
   }
 

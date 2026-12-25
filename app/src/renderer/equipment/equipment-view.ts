@@ -133,7 +133,7 @@ export class EquipmentView {
   private tick(seconds: number): void {
     const { building } = this.store
     if (!building) return
-    const now = performance.now()
+    const { now } = this.stage
     const readings: Readings = {
       number: (point) => this.store.smoothed(point, now),
       isOn: (point) => {

@@ -8,6 +8,17 @@ export interface CoreAddress {
 /** Where the page reaches the BMS, in the same way. Its key is another one. */
 export type BmsAddress = CoreAddress
 
+/** A video that is being written to where the user has chosen. The page does not learn where that is. */
+export interface VideoFile {
+  readonly name: string
+  /** Puts bytes at this place in the video. It fails with a reason for the user. */
+  readonly write: (bytes: Uint8Array, position: number) => Promise<void>
+  /** The video is whole. Only then is there a file with its name. */
+  readonly finish: () => Promise<void>
+  /** Leaves nothing of the video. */
+  readonly discard: () => Promise<void>
+}
+
 /**
  * What the page can reach outside its sandbox, as `window.buildingSimulator`, together with the
  * `BuildingsApi`.
@@ -62,4 +73,10 @@ export interface BuildingSimulatorApi {
    * has said so. `fingerprint` tells which program they were shown.
    */
   readonly allowProgram: (equipment: string, fingerprint: string) => void
+  /**
+   * Asks the user where to save a video, and begins to write it. `null` when they do not want to. There
+   * is one at a time. Until it is finished or discarded, the page goes on at full speed behind other
+   * windows, and the computer does not go to sleep.
+   */
+  readonly createVideo: (suggestedName: string) => Promise<VideoFile | null>
 }

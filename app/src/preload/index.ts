@@ -1,6 +1,29 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { BuildingsApi, BuildingSummary, Change, Choice } from '../shared/start-api'
-import type { BmsAddress, BuildingSimulatorApi, CoreAddress } from './api'
+import type { BmsAddress, BuildingSimulatorApi, CoreAddress, VideoFile } from './api'
+
+/** As `ipcRenderer.invoke`, but it fails with only what the main process has said. */
+async function ask(channel: string, ...values: unknown[]): Promise<unknown> {
+  try {
+    return (await ipcRenderer.invoke(channel, ...values)) as unknown
+  } catch (error) {
+    const said = error instanceof Error ? error.message : String(error)
+    throw new Error(said.replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, ''), {
+      cause: error,
+    })
+  }
+}
+
+async function createVideo(suggestedName: string): Promise<VideoFile | null> {
+  const name = (await ask('video:create', suggestedName)) as string | null
+  if (name === null) return null
+  return {
+    name,
+    write: (bytes, position) => ask('video:write', bytes, position) as Promise<void>,
+    finish: () => ask('video:finish') as Promise<void>,
+    discard: () => ask('video:discard') as Promise<void>,
+  }
+}
 
 const api: BuildingSimulatorApi & BuildingsApi = {
   platform: process.platform,
@@ -24,6 +47,7 @@ const api: BuildingSimulatorApi & BuildingsApi = {
   allowProgram: (equipment, fingerprint) => {
     ipcRenderer.send('core:allow-program', equipment, fingerprint)
   },
+  createVideo,
   openBuilding: () => ipcRenderer.invoke('buildings:open') as Promise<BuildingSummary | null>,
   choice: () => ipcRenderer.invoke('buildings:choice') as Promise<Choice>,
   startFromTemplate: (template, options) =>
