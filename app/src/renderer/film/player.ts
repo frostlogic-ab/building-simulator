@@ -27,6 +27,8 @@ export class Player {
   readonly #screen: Screen
   #shots: readonly Shot[]
   #index = 0
+  /** Whose picture it is, until the next one has begun behind the cover. */
+  #shown: Shot | undefined
   #path: Waypoint[] = []
   /** Since the shot began, in seconds of the film. */
   #seconds = 0
@@ -56,6 +58,14 @@ export class Player {
 
   get shot(): Shot | undefined {
     return this.#shots[this.#index]
+  }
+
+  /**
+   * The shot in the picture. On the way to another one, that is still the shot from before, until
+   * the picture is covered.
+   */
+  get shown(): Shot | undefined {
+    return this.#shown
   }
 
   get isPlaying(): boolean {
@@ -127,6 +137,7 @@ export class Player {
   setShots(shots: readonly Shot[]): void {
     this.#shots = shots
     this.#index = Math.min(this.#index, Math.max(shots.length - 1, 0))
+    if (!this.#isBetween) this.#shown = this.shot
     this.#screen.changed()
   }
 
@@ -141,11 +152,13 @@ export class Player {
   #start(): void {
     const { shot } = this
     if (!shot) return
+    this.#shown = shot
     this.#path = pathOf(shot)
     this.#seconds = 0
     this.#done = 0
     this.#screen.show(shot.view, true)
     this.#screen.look(viewAlong(this.#path, 0))
+    this.#screen.changed()
   }
 
   async #carryOn(): Promise<void> {

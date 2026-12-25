@@ -120,6 +120,7 @@ async function fill(
     front: () => rooms.front,
     place,
   })
+  let filmView: ReturnType<typeof createFilmView> = { covered: () => [] }
   const labels = new Labels(stage.rig.camera, {
     building: () => store.building,
     system: () => view.system,
@@ -136,6 +137,7 @@ async function fill(
     ],
     sensors: (id) => (view.isFilming ? [] : (equipment.get(id)?.sensors ?? [])),
     area: () => stage.rig.free,
+    covered: () => filmView.covered(),
     choose: (selection) => {
       view.selected = selection
     },
@@ -243,7 +245,7 @@ async function fill(
   })
   stage.start()
   await frames(stage, 3)
-  createFilmView(host, stage, rooms, store, view, film, keepRoomForPanels)
+  filmView = createFilmView(host, stage, rooms, store, view, film, keepRoomForPanels)
   canvas.dataset['renderer'] = stage.rendererName
 }
 

@@ -87,6 +87,23 @@ async function shotIs(number: number, state = 'playing'): Promise<void> {
   await expect(film().locator('.cover')).not.toHaveClass(/on/)
 }
 
+/** Drags the picture, which moves the camera round what it looks at. */
+async function lookFromElsewhere(): Promise<void> {
+  await page.mouse.move(400, 300)
+  await page.mouse.down()
+  await page.mouse.move(520, 340, { steps: 5 })
+  await page.mouse.up()
+}
+
+/** Chooses an item of the File menu. */
+async function choose(item: string): Promise<void> {
+  await app.evaluate(({ Menu }, id) => {
+    const found = Menu.getApplicationMenu()?.getMenuItemById(id)
+    if (!found) throw new Error(`The menu has no ${id}`)
+    ;(found.click as () => void)()
+  }, item)
+}
+
 /** Everything that the core knows of the building now, asked for past the app itself. */
 function everything(): Promise<State> {
   return page.evaluate(`(async () => {
@@ -162,6 +179,19 @@ test('hides the bar, and follows the keyboard', async () => {
   await page.keyboard.press('c')
   await expect(caption()).toBeVisible()
 
+  // A question of the File menu is seen, and has the keys for itself.
+  await choose('save-as-template')
+  const question = page.getByRole('dialog', { name: 'Save this building as a template' })
+  await expect(question).toBeVisible()
+  await question.getByRole('textbox').fill('')
+  await page.keyboard.type('cs')
+  await expect(question.getByRole('textbox')).toHaveValue('cs')
+  await expect(caption()).toBeVisible()
+  await expect(label()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(question).toBeHidden()
+  await expect(film()).toBeVisible()
+
   await page.keyboard.press('ArrowLeft')
   await shotIs(1)
 })
@@ -183,10 +213,7 @@ test('makes a new shot from the view, and previews it', async () => {
   await expect(shotButton('My shot')).toBeVisible()
 
   // The user looks at the building from another side, and adds that view.
-  await page.mouse.move(400, 300)
-  await page.mouse.down()
-  await page.mouse.move(520, 340, { steps: 5 })
-  await page.mouse.up()
+  await lookFromElsewhere()
   await editor().getByRole('button', { name: 'Add camera point from this view' }).click()
   const points = editor().getByRole('list', { name: 'Camera points' }).getByRole('listitem')
   await expect(points).toHaveCount(2)
@@ -197,6 +224,34 @@ test('makes a new shot from the view, and previews it', async () => {
     editor().getByRole('spinbutton', { name: 'Seconds from camera point 1' }),
   ).toHaveValue('2')
   await editor().getByRole('button', { name: 'Move My shot up' }).click()
+
+  // A click on a button does not take the focus from the field, and still nothing typed is lost.
+  const shots = editor().getByRole('list', { name: 'Shots', exact: true })
+  const seconds = editor().getByRole('spinbutton', { name: 'Seconds from camera point 1' })
+  const title = editor().getByLabel('Caption', { exact: true })
+  await title.fill('Typed, and then another shot')
+  await shots.getByRole('button', { name: /^Heating off/ }).click()
+  await expect(title).toHaveValue('Turn off the heating')
+  await shotIs(3, 'editing')
+  await shots.getByRole('button', { name: /^My shot/ }).click()
+  await expect(title).toHaveValue('Typed, and then another shot')
+  await shotIs(2, 'editing')
+  await title.fill('It is {time}')
+  await editor().getByRole('button', { name: 'Add camera point from this view' }).click()
+  await expect(points).toHaveCount(3)
+  await expect(title).toHaveValue('It is {time}')
+  await seconds.fill('0')
+  await editor().getByRole('button', { name: 'Remove camera point 3' }).click()
+  await editor().getByRole('button', { name: 'Remove camera point 2' }).click()
+  await expect(points).toHaveCount(1)
+  // What is left would take no time, which no building may have.
+  await expect(editor().getByRole('spinbutton', { name: 'Seconds at camera point 1' })).toHaveValue(
+    '4',
+  )
+  await expect(editor().getByRole('status')).toContainText('The building has these shots now')
+  await lookFromElsewhere()
+  await editor().getByRole('button', { name: 'Add camera point from this view' }).click()
+  await seconds.fill('2')
   await expect(bar().locator('.shots button')).toHaveText(['Real time', 'My shot', 'Heating off'])
 
   await editor().getByRole('button', { name: 'Preview' }).click()
@@ -224,10 +279,7 @@ test('leaves the building as it was, and saves the shot with it', async () => {
   expect(await shownView()).toEqual(viewBefore)
   await expect(page.locator('.clock time')).toHaveAttribute('datetime', before.time)
 
-  await app.evaluate(({ Menu }) => {
-    const item = Menu.getApplicationMenu()?.getMenuItemById('save')
-    ;(item?.click as (() => void) | undefined)?.()
-  })
+  await choose('save')
   await expect(page.locator('.unsaved')).toBeHidden()
   const { shots } = JSON.parse(readFileSync(join(building, 'film.json'), 'utf8')) as Film
   expect(shots.map(({ name }) => name)).toEqual(['Real time', 'My shot', 'Heating off'])

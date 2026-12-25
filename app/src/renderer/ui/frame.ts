@@ -94,10 +94,14 @@ export function createFrame(
     isBmsRunning = feed.status === 'running'
     if (isBmsRunning && !wasRunning) void bms.load()
   })
+  let wasFilming = false
   const placement = new Placement(store, view, changes, bms, say)
   view.subscribe(() => {
     // What to do now is said in the same place.
     if (view.placing) message.replaceChildren()
+    // What was said is about what the film view hides.
+    if (view.isFilming && !wasFilming) message.replaceChildren()
+    wasFilming = view.isFilming
   })
 
   // A click with the mouse does not move the focus to the button. The space bar then still pauses,

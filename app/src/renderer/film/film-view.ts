@@ -8,6 +8,7 @@ import type { Store } from '../state/store'
 import type { Say } from '../ui/changes'
 import { weatherCredit } from '../ui/details/controls'
 import { html, icon, setPressed, setText } from '../ui/dom'
+import type { Box } from '../ui/labels'
 import type { Selection, View } from '../ui/view'
 import { captionNow, type Piece, speedLabel } from './captions'
 import { createEditor } from './editor'
@@ -49,7 +50,8 @@ interface Before {
 /**
  * The film view: the building alone, with shots that move the camera, captions, and a bar that hides
  * itself. When it closes, the building and the picture are as they were before. `host` is the
- * element of the 3D view, and `makeRoom` keeps the picture clear of the panels around it.
+ * element of the 3D view, and `makeRoom` keeps the picture clear of the panels around it. `covered`
+ * says where the picture has text over it, so that no name of a room is put there.
  */
 export function createFilmView(
   host: HTMLElement,
@@ -59,7 +61,7 @@ export function createFilmView(
   view: View,
   { button, replay, say }: FilmParts,
   makeRoom: () => void,
-): void {
+): { covered: () => readonly Box[] } {
   const cover = html('div', { class: 'cover', 'aria-hidden': 'true' })
   const [title, text] = [html('h2'), html('p')]
   const caption = html('div', { class: 'caption' }, title, text)
@@ -126,7 +128,7 @@ export function createFilmView(
       stage.settle()
     },
     save: (film) => {
-      void save(film)
+      saving = save(film)
     },
     preview: (index) => {
       void preview(index)
@@ -162,15 +164,19 @@ export function createFilmView(
   let idle: ReturnType<typeof setTimeout> | undefined
   let messageTimer: ReturnType<typeof setTimeout> | undefined
   let isSettling = false
+  /** Where the caption and the label of the speed are. */
+  let covered: readonly Box[] = []
+  /** The shots that the building has taken last from the editor. */
+  let taken: readonly Shot[] = []
+  /** The change that was sent last. */
+  let saving = Promise.resolve()
 
   /** Whether the user moves the camera, and the shot waits. */
   const isFree = () => isEditing && !isPreview
 
   /** The shots of the building, or one round it when it has none. */
-  const shotsNow = (): Shot[] => {
-    const { shots } = shotsIn(store).film
-    return shots.length > 0 ? shots : [shotAround(building.around(5))]
-  }
+  const orAround = (shots: readonly Shot[]): readonly Shot[] =>
+    shots.length > 0 ? shots : [shotAround(building.around(5))]
 
   const showNow = (wanted: ShotView | undefined) => {
     if (store.building) showIn(view, wanted, store.building)
@@ -231,7 +237,8 @@ export function createFilmView(
       shotButtons.replaceChildren(
         ...names.map((shot, at) =>
           barButton(shot, () => {
-            void player?.begin(at)
+            if (isEditing) editor.choose(at)
+            else void player?.begin(at)
           }),
         ),
       )
@@ -254,7 +261,8 @@ export function createFilmView(
 
   function writeCaption(): void {
     const { building: now } = store
-    const shot = player?.shot
+    // While the picture goes dark, it is still that of the shot before.
+    const shot = player?.shown
     if (!now || !shot) return
     write(title, captionNow(shot.caption?.title ?? '', now))
     write(text, captionNow(shot.caption?.text ?? '', now))
@@ -266,6 +274,7 @@ export function createFilmView(
       setText(time, fast.time)
     }
     setText(credit, weatherCredit(now))
+    covered = [caption, label].filter((it) => !it.hidden).map((it) => it.getBoundingClientRect())
   }
 
   async function open(): Promise<void> {
@@ -292,7 +301,7 @@ export function createFilmView(
     }
     run = entered
     view.placing = null
-    player = new Player(shotsNow(), run, screen)
+    player = new Player(orAround(shotsIn(store).film.shots), run, screen)
     element.hidden = false
     document.body.classList.add('filming')
     makeRoom()
@@ -306,11 +315,13 @@ export function createFilmView(
   async function close(isGone = false): Promise<void> {
     if (isBusy || !run || !before) return
     isBusy = true
+    editor.commit()
     player?.stop()
     const back: Outcome = isGone ? { accepted: true } : await run.leave()
     player = undefined
     run = undefined
     isEditing = isPreview = false
+    covered = []
     editor.close()
     clearTimeout(idle)
     clearTimeout(messageTimer)
@@ -373,6 +384,7 @@ export function createFilmView(
     if (!player || isBusy || !shotsIn(store).canChange) return
     isEditing = true
     const { index } = player
+    taken = player.shots
     editor.open({ shots: [...player.shots] }, index)
     await hold(index)
   }
@@ -391,6 +403,7 @@ export function createFilmView(
   async function save(film: Film): Promise<void> {
     player?.setShots(film.shots)
     const outcome = await store.commands.send({ type: 'set-film', film })
+    if (outcome.accepted) taken = film.shots
     editor.saved(outcome)
   }
 
@@ -408,14 +421,28 @@ export function createFilmView(
   }
 
   async function finishEditing(): Promise<void> {
-    if (!player || !isEditing) return
-    const { index } = player
-    isEditing = isPreview = false
+    if (!isEditing) return
+    // It also takes in what is still being typed.
     editor.close()
-    player.setShots(shotsNow())
+    isEditing = isPreview = false
+    await saving
+    // The film view may have been closed in the meantime.
+    if (!player) return
+    const { index } = player
+    // Without a change that the building did not take.
+    player.setShots(orAround(taken))
     element.focus({ preventScroll: true })
     await player.begin(index)
   }
+
+  // Before the button itself acts.
+  element.addEventListener(
+    'click',
+    ({ target }) => {
+      if (isEditing && target instanceof Element && target.closest('button')) editor.commit()
+    },
+    true,
+  )
 
   // The bar.
 
@@ -457,7 +484,11 @@ export function createFilmView(
     'keydown',
     (event) => {
       if (!view.isFilming) return
+      // A question, for example of the File menu, has the keys for itself.
+      if (document.querySelector('dialog[open]')) return
       event.stopImmediatePropagation()
+      // The File menu may be about to save.
+      if (event.ctrlKey || event.metaKey) editor.commit()
       if (!player || event.ctrlKey || event.metaKey || event.altKey) return
       const { key, target } = event
       if (key === 'Escape') {
@@ -507,6 +538,7 @@ export function createFilmView(
     sinceText = 0
     writeCaption()
   })
+  return { covered: () => covered }
 }
 
 const wait = (milliseconds: number) =>

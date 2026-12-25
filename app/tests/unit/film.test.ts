@@ -13,6 +13,7 @@ import {
   shotsIn,
   showIn,
   withPoint,
+  withUsableTimes,
 } from '../../src/renderer/film/shots'
 import { type View as CameraView, viewAlong, type Waypoint } from '../../src/renderer/scene/camera'
 import type { Outcome } from '../../src/renderer/state/commands'
@@ -269,6 +270,24 @@ describe('the player', () => {
     expect(player.index).toBe(0)
   })
 
+  it('has the shot from before in the picture until that is dark', async () => {
+    const shown: string[] = []
+    const seen = () => shown.push(`${log.at(-1) ?? ''}: ${player.shown?.name ?? '-'}`)
+    const player: Player = new Player([shot('One'), shot('Two')], run, {
+      ...screen,
+      changed: () => void seen(),
+    })
+    await player.begin(0)
+    log = ['One plays']
+    shown.length = 0
+    await player.begin(1)
+    expect(player.index).toBe(1)
+    expect(shown).toEqual(['One plays: One', 'show all: Two', 'go 1: Two'])
+    // A change of the shot in the editor is seen at once.
+    player.setShots([shot('One'), shot('New name')])
+    expect(player.shown?.name).toBe('New name')
+  })
+
   it('lets each event happen once, at its time', async () => {
     const events: Shot['events'] = [
       { at_s: 1.5, action: { type: 'change-physically', point: 'valve-1/open', value: false } },
@@ -460,6 +479,18 @@ describe('shots', () => {
     expect(two.map((it) => it.duration_s)).toEqual([4, 0])
     expect(withPoint(two, view).map((it) => it.duration_s)).toEqual([4, 4, 0])
     expect(lengthOf({ camera: withPoint(two, view) })).toBe(8)
+  })
+
+  it('always have a length that the building file allows', () => {
+    const points = (...times: number[]) => times.map((seconds) => cameraPointOf(view, seconds))
+    const timesOf = (...times: number[]) =>
+      withUsableTimes(points(...times)).map((it) => it.duration_s)
+    // The first of two points was removed, and the one that is left took no time.
+    expect(timesOf(0)).toEqual([4])
+    expect(timesOf(0, 0)).toEqual([0, 4])
+    expect(timesOf(0.5, 0)).toEqual([0.5, 0])
+    expect(timesOf(100, 550, 0)).toEqual([100, 500, 0])
+    expect(lengthOf({ camera: withUsableTimes(points(600, 600, 600)) })).toBe(600)
   })
 
   it('change places, and stay at the ends of the list', () => {

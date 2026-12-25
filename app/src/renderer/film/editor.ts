@@ -16,7 +16,16 @@ import { formatValue, spaced } from '../ui/details/words'
 import { html, icon, setText } from '../ui/dom'
 import { formatNumber } from '../ui/format'
 import { systemsOf } from '../ui/systems'
-import { actionOn, cameraPointOf, cameraViewOf, lengthOf, moved, withPoint } from './shots'
+import {
+  actionOn,
+  cameraPointOf,
+  cameraViewOf,
+  lengthOf,
+  LONGEST,
+  moved,
+  withPoint,
+  withUsableTimes,
+} from './shots'
 
 const UP = 'M4 10l4-4 4 4'
 const DOWN = 'M4 6l4 4 4-4'
@@ -24,9 +33,6 @@ const REMOVE = 'm4 4 8 8M12 4l-8 8'
 const LOOK =
   'M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z'
 const HERE = 'M8 2v12M2 8h12M8 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z'
-
-/** The longest shot that the building file allows, in seconds. */
-const LONGEST = 600
 
 export interface EditorParts {
   readonly store: Store
@@ -46,6 +52,13 @@ export interface Editor {
   readonly element: HTMLElement
   open(film: Film, index: number): void
   close(): void
+  /** Chooses the shot at this place in the list. */
+  choose(index: number): void
+  /**
+   * Takes in what is typed in a field that still has the focus. A click on a button does not take
+   * the focus away in this app, so a field would not tell of it before the button acts.
+   */
+  commit(): void
   /** Plays the shot that is chosen. */
   preview(): void
   /** Goes to where the keyboard was. */
@@ -232,7 +245,7 @@ export function createEditor(parts: EditorParts): Editor {
       button(
         'Add camera point from this view',
         () => {
-          changeCamera(withPoint(film.shots[index]?.camera ?? [], parts.camera()))
+          changeCamera((now) => withPoint(now, parts.camera()))
         },
         'main-action',
       ),
@@ -253,15 +266,20 @@ export function createEditor(parts: EditorParts): Editor {
 
   // The camera.
 
-  function changeCamera(camera: CameraPoint[]): void {
-    changeShot({ camera })
+  /**
+   * Gives the shot other camera points. `make` gets those that it has now: a field may have changed
+   * them since the button was made.
+   */
+  function changeCamera(make: (camera: CameraPoint[]) => CameraPoint[]): void {
+    changeShot({ camera: withUsableTimes(make(film.shots[index]?.camera ?? [])) })
     // The numbers and what can be moved are other ones now.
     refreshForm()
   }
 
   function cameraList({ camera }: Shot): HTMLElement {
-    const replace = (at: number, point: CameraPoint) =>
-      camera.map((it, place) => (place === at ? point : it))
+    const change = (at: number, make: (point: CameraPoint) => CameraPoint) => {
+      changeCamera((now) => now.map((it, place) => (place === at ? make(it) : it)))
+    }
     const last = camera.length - 1
     return html(
       'ol',
@@ -269,7 +287,7 @@ export function createEditor(parts: EditorParts): Editor {
       ...camera.map((point, at) => {
         const name = `camera point ${String(at + 1)}`
         const seconds = numberField(point.duration_s, 0, LONGEST, 0.5, (duration) => {
-          changeCamera(replace(at, { ...point, duration_s: duration }))
+          change(at, (it) => ({ ...it, duration_s: duration }))
         })
         seconds.setAttribute(
           'aria-label',
@@ -285,13 +303,13 @@ export function createEditor(parts: EditorParts): Editor {
             parts.look(cameraViewOf(point))
           }),
           iconButton(HERE, `Set ${name} to this view`, () => {
-            changeCamera(replace(at, cameraPointOf(parts.camera(), point.duration_s)))
+            change(at, (it) => cameraPointOf(parts.camera(), it.duration_s))
           }),
           iconButton(
             UP,
             `Move ${name} up`,
             () => {
-              changeCamera(swapped(camera, at, -1))
+              changeCamera((now) => swapped(now, at, -1))
             },
             at === 0,
           ),
@@ -299,7 +317,7 @@ export function createEditor(parts: EditorParts): Editor {
             DOWN,
             `Move ${name} down`,
             () => {
-              changeCamera(swapped(camera, at, 1))
+              changeCamera((now) => swapped(now, at, 1))
             },
             at === last,
           ),
@@ -307,8 +325,7 @@ export function createEditor(parts: EditorParts): Editor {
             REMOVE,
             `Remove ${name}`,
             () => {
-              const left = camera.filter((_, place) => place !== at)
-              changeCamera(left)
+              changeCamera((now) => now.filter((_, place) => place !== at))
             },
             last === 0,
           ),
@@ -319,7 +336,9 @@ export function createEditor(parts: EditorParts): Editor {
 
   // What happens in the shot.
 
-  function changeEvents(events: ShotEvent[]): void {
+  /** As `changeCamera`, for the events. */
+  function changeEvents(make: (events: ShotEvent[]) => ShotEvent[]): void {
+    const events = make(film.shots[index]?.events ?? [])
     changeShot({ events: events.length > 0 ? events : undefined })
     refreshForm()
   }
@@ -332,7 +351,9 @@ export function createEditor(parts: EditorParts): Editor {
       ...events.map((event, at) => {
         const what = inWords(event, building)
         const time = numberField(event.at_s, 0, LONGEST, 0.5, (seconds) => {
-          changeEvents(events.map((it, place) => (place === at ? { ...it, at_s: seconds } : it)))
+          changeEvents((now) =>
+            now.map((it, place) => (place === at ? { ...it, at_s: seconds } : it)),
+          )
         })
         time.setAttribute('aria-label', `Seconds until: ${what}`)
         return html(
@@ -341,7 +362,7 @@ export function createEditor(parts: EditorParts): Editor {
           time,
           html('span', {}, `s: ${what}`),
           iconButton(REMOVE, `Remove: ${what}`, () => {
-            changeEvents(events.filter((_, place) => place !== at))
+            changeEvents((now) => now.filter((_, place) => place !== at))
           }),
         )
       }),
@@ -364,8 +385,7 @@ export function createEditor(parts: EditorParts): Editor {
         value.append(input.element)
         add.onclick = () => {
           const action = actionOn(info, input.value())
-          const events = film.shots[index]?.events ?? []
-          if (action) changeEvents([...events, { at_s: 1, action }])
+          if (action) changeEvents((now) => [...now, { at_s: 1, action }])
         }
       },
     )
@@ -380,6 +400,11 @@ export function createEditor(parts: EditorParts): Editor {
     showForm()
     form.scrollTop = top
     if (label) form.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`)?.focus()
+  }
+
+  function commit(): void {
+    const { activeElement: field } = document
+    if (field instanceof HTMLInputElement && element.contains(field)) field.blur()
   }
 
   function preview(): void {
@@ -398,8 +423,11 @@ export function createEditor(parts: EditorParts): Editor {
       heading.focus({ preventScroll: true })
     },
     close: () => {
+      commit()
       element.hidden = true
     },
+    choose,
+    commit,
     preview,
     focus: () => {
       heading.focus({ preventScroll: true })

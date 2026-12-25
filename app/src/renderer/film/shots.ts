@@ -15,6 +15,10 @@ import type { Store } from '../state/store'
 import { systemsOf } from '../ui/systems'
 import type { Selection, View } from '../ui/view'
 
+/** The shortest and the longest shot that the building file allows, in seconds. */
+export const SHORTEST = 0.5
+export const LONGEST = 600
+
 /** A new camera point is this many seconds after the one before it. */
 export const USUAL_SECONDS = 4
 
@@ -97,6 +101,23 @@ export function moved<Item>(list: readonly Item[], index: number, by: 1 | -1): I
   const [item] = items.splice(index, 1)
   if (item !== undefined) items.splice(Math.min(Math.max(index + by, 0), items.length), 0, item)
   return items
+}
+
+/**
+ * The camera points with times that the building file allows. A shot that would take no time stays
+ * at its last point, and one that would take too long gets shorter where it is longest.
+ */
+export function withUsableTimes(camera: readonly CameraPoint[]): CameraPoint[] {
+  const total = lengthOf({ camera: [...camera] })
+  const times = camera.map((point) => point.duration_s)
+  if (total < SHORTEST) times[times.length - 1] = USUAL_SECONDS
+  for (let excess = total - LONGEST; excess > 0;) {
+    const longest = Math.max(...times)
+    const less = Math.min(longest, excess)
+    times[times.indexOf(longest)] = longest - less
+    excess -= less
+  }
+  return camera.map((point, index) => ({ ...point, duration_s: times[index] ?? 0 }))
 }
 
 /** The camera points with a new one at the end, to which the camera then moves. */

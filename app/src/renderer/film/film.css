@@ -1,7 +1,14 @@
 /* The film view: nothing but the building, a caption and controls that hide. As in the 3D design. */
 
-.filming #app > :not(#view, #film, #opening) {
+/* Not a dialog, because the page behind an open one does nothing until it is answered. */
+.filming #app > :not(#view, #film, #opening, dialog, .message) {
   display: none;
+}
+
+body.filming #app > .message {
+  bottom: 110px;
+  left: 50%;
+  z-index: 11;
 }
 
 .filming #view {
@@ -44,6 +51,8 @@
 #film .cover {
   position: absolute;
   inset: 0;
+  /* Over the caption, which changes behind it, but not over what the user controls. */
+  z-index: 1;
   background: #05080d;
   opacity: 0;
   transition: opacity 0.45s;
@@ -129,6 +138,7 @@
 
 #film .film-message {
   position: absolute;
+  z-index: 2;
   top: 6vh;
   left: 50%;
   max-width: 50vw;
@@ -148,6 +158,7 @@
   position: absolute;
   bottom: 46px;
   left: 50%;
+  z-index: 2;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -211,6 +222,7 @@
 #film .editor {
   position: absolute;
   inset: 0 0 0 auto;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 10px;
