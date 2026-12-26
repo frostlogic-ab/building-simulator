@@ -97,7 +97,15 @@ impl Core {
         let mut process = Command::new(env!("CARGO_BIN_EXE_bsim-core"))
             .arg("serve")
             .arg(one_room())
-            .args(["--followers", "--modbus-port", "0", "--bacnet-port", "0"])
+            .args([
+                "--followers",
+                "--modbus-port",
+                "0",
+                "--bacnet-port",
+                "0",
+                "--opcua-port",
+                "0",
+            ])
             .env("BSIM_USER_FOLDER", user.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

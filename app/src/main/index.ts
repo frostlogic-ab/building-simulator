@@ -77,12 +77,14 @@ function serveOptions(folder: string, moment?: string): string[] {
   // Two apps cannot give their devices the same ports. The tests therefore ask for free ones.
   const modbusPort = process.env['BSIM_MODBUS_PORT']
   const bacnetPort = process.env['BSIM_BACNET_PORT']
+  const opcuaPort = process.env['BSIM_OPCUA_PORT']
   return [
     ...coreOptions(folder, moment),
     '--templates',
     files.templates,
     ...(modbusPort ? ['--modbus-port', modbusPort] : []),
     ...(bacnetPort ? ['--bacnet-port', bacnetPort] : []),
+    ...(opcuaPort ? ['--opcua-port', opcuaPort] : []),
   ]
 }
 

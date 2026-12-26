@@ -82,6 +82,13 @@ pub enum Place {
         /// The number of the object, from 1 for each type.
         instance: u32,
     },
+    /// Over OPC UA.
+    Node {
+        /// For example `ns=2;s=supply-air`.
+        node_id: String,
+        /// `Double`, `UInt32` or `Boolean`.
+        data_type: &'static str,
+    },
 }
 
 /// A table of Modbus registers. Each has addresses of its own.
@@ -146,7 +153,7 @@ pub fn write_csv<'a>(
     writeln!(
         out,
         "device,name,protocol,host,port,point,access,table,register,address,data_type,kind,scale,unit,min,max,\
-         device_number,object_type,instance,states"
+         device_number,object_type,instance,states,node_id"
     )?;
     for list in lists {
         let AddressList {
@@ -174,7 +181,7 @@ pub fn write_csv<'a>(
                 "{device},{name},{protocol},{host},{port},{},{access},",
                 it.point
             )?;
-            let (register, scale, object) = match &it.place {
+            let (register, scale, object, node) = match &it.place {
                 Place::Register {
                     table,
                     register,
@@ -185,6 +192,7 @@ pub fn write_csv<'a>(
                     format!("{table},{register},{address},{data_type}"),
                     scale.to_string(),
                     ",".to_owned(),
+                    "",
                 ),
                 Place::Object {
                     object_type,
@@ -193,13 +201,20 @@ pub fn write_csv<'a>(
                     ",,,".to_owned(),
                     String::new(),
                     format!("{object_type},{instance}"),
+                    "",
+                ),
+                Place::Node { node_id, data_type } => (
+                    format!(",,,{data_type}"),
+                    String::new(),
+                    ",".to_owned(),
+                    node_id.as_str(),
                 ),
             };
             let (kind, min, max) = (it.kind, it.min, it.max);
             let unit = cell(it.unit.as_deref().unwrap_or_default());
             let states = cell(&it.states.join(", "));
             write!(out, "{register},{kind},{scale},{unit},{min},{max},")?;
-            writeln!(out, "{device_number},{object},{states}")?;
+            writeln!(out, "{device_number},{object},{states},{node}")?;
         }
     }
     Ok(())

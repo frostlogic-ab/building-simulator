@@ -103,7 +103,7 @@ export class Building {
 
     const core = new CoreProcess(program('bsim-core'), [
       folder,
-      ...['--modbus-port', port, '--bacnet-port', '0'],
+      ...['--modbus-port', port, '--bacnet-port', '0', '--opcua-port', '0'],
     ])
     let it: Building | undefined
     try {

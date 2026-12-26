@@ -39,7 +39,7 @@ before(async () => {
   expected = JSON.parse(lists)
 
   // Another building, or another BACnet program, may run on this computer.
-  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--link-port', '0']
+  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--opcua-port', '0', '--link-port', '0']
   building = spawn(core, ['serve', office, ...ports], {
     stdio: ['pipe', 'pipe', 'inherit'],
   })

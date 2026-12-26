@@ -34,6 +34,7 @@ export async function launchApp(extra: Record<string, string> = {}): Promise<Ele
     // Other tests, or an app that is open, may use the usual ports.
     BSIM_MODBUS_PORT: '0',
     BSIM_BACNET_PORT: '0',
+    BSIM_OPCUA_PORT: '0',
     BSIM_USER_FOLDER: nobody,
     BSIM_BUILDINGS_FOLDER: join(own, 'buildings'),
     ...extra,

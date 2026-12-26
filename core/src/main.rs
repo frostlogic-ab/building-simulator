@@ -20,6 +20,7 @@ use bsim_core::physics::weather;
 use bsim_core::points::{PointId, Points};
 use bsim_core::protocols::bacnet::{self, Bacnet};
 use bsim_core::protocols::modbus::{self, Modbus};
+use bsim_core::protocols::opcua::{self, Opcua};
 use bsim_core::protocols::{
     AddressBook, AddressList, CannotServe, Device, Protocol, Servers, write_csv, write_json,
 };
@@ -119,6 +120,10 @@ enum Command {
         /// 0, it gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = bacnet::PORT)]
         bacnet_port: u16,
+        /// With --followers, the OPC UA port of the first device. With 0, each gets any port
+        /// that is free
+        #[arg(long, value_name = "PORT", default_value_t = opcua::FIRST_PORT)]
+        opcua_port: u16,
     },
     /// Print how to reach each device and its points over the network
     Addresses {
@@ -129,7 +134,7 @@ enum Command {
         #[arg(long, value_enum, value_name = "PROTOCOL")]
         protocol: Option<ProtocolName>,
         /// Write a CSV and a JSON file for each device to this folder instead. Those for
-        /// BACnet/IP go in the folder "bacnet-ip" in it
+        /// BACnet/IP and OPC UA go in the folders "bacnet-ip" and "opc-ua" in it
         #[arg(long, value_name = "FOLDER", conflicts_with = "format")]
         out: Option<PathBuf>,
         /// Write the device list of a BMS project to this folder instead: a JSON file for each
@@ -142,6 +147,9 @@ enum Command {
         /// The BACnet/IP port of the router that all BACnet devices are behind
         #[arg(long, value_name = "PORT", default_value_t = bacnet::PORT, value_parser = value_parser!(u16).range(1..))]
         bacnet_port: u16,
+        /// The OPC UA port of the first device. The others follow
+        #[arg(long, value_name = "PORT", default_value_t = opcua::FIRST_PORT, value_parser = value_parser!(u16).range(1..))]
+        opcua_port: u16,
     },
     /// Run a building in real time for an app that connects to it
     ///
@@ -179,6 +187,10 @@ enum Command {
         /// it gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = bacnet::PORT)]
         bacnet_port: u16,
+        /// The OPC UA port of the first device. The others follow. With 0, each gets any
+        /// port that is free
+        #[arg(long, value_name = "PORT", default_value_t = opcua::FIRST_PORT)]
+        opcua_port: u16,
         /// The port for the first program that you start yourself. The others
         /// follow. With 0, each gets any port that is free
         #[arg(long, value_name = "PORT", default_value_t = link::FIRST_PORT)]
@@ -317,12 +329,13 @@ fn main() -> ExitCode {
             report,
             modbus_port,
             bacnet_port,
+            opcua_port,
         } => match load(&folder, &library)
             .and_then(|it| with_weather(it, weather, weather_from))
             .map(|it| start(it, moment.as_deref()))
         {
             Some(Ok(clock)) => {
-                let network = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
+                let network = Protocols::at(modbus_port, bacnet_port, opcua_port);
                 let options = RunOptions {
                     days,
                     record,
@@ -348,10 +361,11 @@ fn main() -> ExitCode {
             for_bms,
             modbus_port,
             bacnet_port,
+            opcua_port,
         } => match load(&folder, &library) {
             Some(building) => {
-                let (modbus, bacnet) = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
-                let mut protocols: Vec<&dyn Protocol> = vec![&modbus, &bacnet];
+                let all = Protocols::at(modbus_port, bacnet_port, opcua_port);
+                let mut protocols = all.all().to_vec();
                 protocols.retain(|it| protocol.is_none_or(|chosen| chosen == it.name()));
                 match for_bms {
                     Some(folder) => addresses_for_bms(building, &folder, &protocols),
@@ -366,11 +380,12 @@ fn main() -> ExitCode {
             followers,
             modbus_port,
             bacnet_port,
+            opcua_port,
             link_port,
             templates,
         } => match load(&folder, &library).map(|it| start(it, moment.as_deref())) {
             Some(Ok(clock)) => {
-                let protocols = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
+                let protocols = Protocols::at(modbus_port, bacnet_port, opcua_port);
                 let folders = Folders {
                     building: std::path::absolute(folder).ok(),
                     recordings: recorder::folder_of_user(),
@@ -561,7 +576,29 @@ struct RunOptions {
     out: Option<PathBuf>,
     report: Option<PathBuf>,
     /// `None` when no BMS runs along.
-    network: Option<(Modbus, Bacnet)>,
+    network: Option<Protocols>,
+}
+
+/// Every protocol that devices can speak.
+struct Protocols {
+    modbus: Modbus,
+    bacnet: Bacnet,
+    opcua: Opcua,
+}
+
+impl Protocols {
+    /// At these ports.
+    fn at(modbus: u16, bacnet: u16, opcua: u16) -> Self {
+        Self {
+            modbus: Modbus::new(modbus),
+            bacnet: Bacnet::new(bacnet),
+            opcua: Opcua::new(opcua, opcua::folder_of_user()),
+        }
+    }
+
+    fn all(&self) -> [&dyn Protocol; 3] {
+        [&self.modbus, &self.bacnet, &self.opcua]
+    }
 }
 
 fn run(mut clock: Clock<Simulation>, options: RunOptions) -> ExitCode {
@@ -645,14 +682,11 @@ struct Along {
 
 impl Along {
     /// Serves the devices, says where they are, and waits until the BMS has come.
-    fn start(
-        clock: &Clock<Simulation>,
-        (modbus, bacnet): (Modbus, Bacnet),
-    ) -> Result<Self, String> {
+    fn start(clock: &Clock<Simulation>, protocols: Protocols) -> Result<Self, String> {
         let key = read_line().and_then(|it| Key::new(&it));
         let key = key.map_err(|error| format!("no key on standard input: {error}"))?;
         let control = clock.control();
-        let devices = Servers::start(&[&modbus, &bacnet], clock.simulated(), control.clone());
+        let devices = Servers::start(&protocols.all(), clock.simulated(), control.clone());
         let devices = devices.map_err(|problem| problem.to_string())?;
         let followers = Followers::start(control, key)
             .map_err(|error| format!("cannot let a BMS follow the time: {error}"))?;
@@ -915,7 +949,7 @@ fn serve(
     folders: Folders,
     own: OwnEquipment,
     followers: bool,
-    (modbus, bacnet): (Modbus, Bacnet),
+    protocols: Protocols,
     link_port: u16,
 ) -> ExitCode {
     let (key, followers_key) = match read_keys(followers) {
@@ -926,11 +960,15 @@ fn serve(
         }
     };
     let control = clock.control();
-    let devices = match Servers::start(&[&modbus, &bacnet], clock.simulated(), control.clone()) {
+    let devices = match Servers::start(&protocols.all(), clock.simulated(), control.clone()) {
         Ok(devices) => devices,
         Err(problem) => {
             let option = match problem {
                 CannotServe::NoRouter { .. } => "--bacnet-port to choose another port",
+                CannotServe::CannotListen {
+                    protocol: ProtocolName::OpcUa,
+                    ..
+                } => "--opcua-port to choose other ports",
                 _ => "--modbus-port to choose other ports",
             };
             eprintln!("{problem}. Use {option}");

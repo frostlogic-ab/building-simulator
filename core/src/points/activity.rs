@@ -1,5 +1,6 @@
 use std::fmt;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -40,7 +41,7 @@ pub enum What {
 }
 
 /// Who made a change.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Sender {
     /// The person who uses the app.
     You,
@@ -49,6 +50,24 @@ pub enum Sender {
     Device,
     /// Another program on the network.
     Address(SocketAddr),
+    /// One that has said who uses it, with a password.
+    User {
+        name: Arc<str>,
+        address: SocketAddr,
+    },
+}
+
+impl Sender {
+    /// Whether it is a program that reaches a device over the network.
+    pub fn is_on_network(&self) -> bool {
+        matches!(self, Self::Address(_) | Self::User { .. })
+    }
+}
+
+impl From<SocketAddr> for Sender {
+    fn from(address: SocketAddr) -> Self {
+        Self::Address(address)
+    }
 }
 
 impl fmt::Display for Sender {
@@ -58,6 +77,7 @@ impl fmt::Display for Sender {
             Self::Bms => f.write_str("BMS"),
             Self::Device => f.write_str("The device itself"),
             Self::Address(address) => address.fmt(f),
+            Self::User { name, address } => write!(f, "{name} ({address})"),
         }
     }
 }

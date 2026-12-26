@@ -480,6 +480,8 @@ impl Serve {
                 &modbus_port.to_string(),
                 "--bacnet-port",
                 "0",
+                "--opcua-port",
+                "0",
             ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

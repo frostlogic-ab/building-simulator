@@ -42,7 +42,7 @@ impl fmt::Display for Priority {
 }
 
 /// What someone asks for at one priority.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Written {
     pub value: Value,
     pub who: Sender,
@@ -57,7 +57,7 @@ pub struct Commands {
 }
 
 /// What a point has from those who have no priority to choose.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Weakest {
     default: Value,
     written: Option<Written>,
@@ -72,8 +72,8 @@ impl Weakest {
         }
     }
 
-    pub fn value(self) -> Value {
-        self.written.map_or(self.default, |it| it.value)
+    pub fn value(&self) -> Value {
+        self.written.as_ref().map_or(self.default, |it| it.value)
     }
 }
 
@@ -97,12 +97,14 @@ impl Commands {
 
     /// What is written at `priority`. `None` when nothing is, or when it was released.
     pub fn at(&self, priority: Priority) -> Option<Written> {
-        self.written.get(&priority).copied()
+        self.written.get(&priority).cloned()
     }
 
     /// All that is written, the strongest first. That one is in force.
     pub fn written(&self) -> impl Iterator<Item = (Priority, Written)> {
-        self.written.iter().map(|(&priority, &it)| (priority, it))
+        self.written
+            .iter()
+            .map(|(&priority, it)| (priority, it.clone()))
     }
 
     /// What is asked for by `strongest` and those that are weaker.
@@ -184,7 +186,15 @@ impl Stored for Sender {
         let text = json.as_str()?;
         let mut known = [Self::You, Self::Bms, Self::Device].into_iter();
         let known = known.find(|it| it.to_string() == text);
-        known.or_else(|| text.parse().ok().map(Self::Address))
+        known
+            .or_else(|| text.parse().ok().map(Self::Address))
+            .or_else(|| {
+                let (name, address) = text.strip_suffix(')')?.rsplit_once(" (")?;
+                Some(Self::User {
+                    name: name.into(),
+                    address: address.parse().ok()?,
+                })
+            })
     }
 }
 
@@ -199,7 +209,11 @@ mod tests {
         assert_eq!(Commands::read(&commands.store()), Some(commands.clone()));
 
         let address = "127.0.0.1:50000".parse().expect("an address");
-        for (priority, who) in [(8, Sender::Address(address)), (16, Sender::You)] {
+        let user = Sender::User {
+            name: "operator (night)".into(),
+            address,
+        };
+        for (priority, who) in [(8, Sender::Address(address)), (9, user), (16, Sender::You)] {
             let value = Value::Number(f64::from(priority));
             let priority = Priority::new(priority).expect("a priority");
             commands.write(priority, Written { value, who });
