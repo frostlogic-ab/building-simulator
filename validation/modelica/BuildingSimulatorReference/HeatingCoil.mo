@@ -57,7 +57,8 @@ protected
     dpFixed_nominal = dpCoilAndPipes,
     y_start = yValve_start);
   // The library defines the time constants of the metal and the water as
-  // C = 2 UA tau_m and V = m_flow tau1 / rho.
+  // C = 2 UA tau_m and V = m_flow tau1 / rho. It has the first in each element, and divides
+  // both UA and tau_m by their number.
   Buildings.Fluid.HeatExchangers.DryCoilCounterFlow coil(
     redeclare package Medium1 = Water,
     redeclare package Medium2 = Air,
@@ -69,7 +70,7 @@ protected
     UA_nominal = UA_nominal,
     tau1 = Building.coilWaterVolume/1000*Water.d_const/mWater_nominal,
     tau2 = 0.5/elements,
-    tau_m = Building.coilMetalMass*cpCopper/(2*UA_nominal),
+    tau_m = elements*Building.coilMetalMass*cpCopper/(2*UA_nominal),
     allowFlowReversal1 = false,
     allowFlowReversal2 = false,
     energyDynamics = Modelica.Fluid.Types.Dynamics.FixedInitial);
