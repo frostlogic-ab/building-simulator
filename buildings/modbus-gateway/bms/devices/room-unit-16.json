@@ -1,0 +1,63 @@
+{
+  "device": "room-unit-16",
+  "name": "Room unit 16",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5022,
+  "unit_number": 16,
+  "gateway": "gateway-1",
+  "points": [
+    {
+      "point": "room-temperature",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": 0.0,
+      "max": 50.0
+    },
+    {
+      "point": "radiator-valve",
+      "access": "read",
+      "table": "input",
+      "register": 30002,
+      "address": 1,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "co2",
+      "access": "read",
+      "table": "input",
+      "register": 30003,
+      "address": 2,
+      "data_type": "int16",
+      "scale": 1.0,
+      "kind": "number",
+      "unit": "ppm",
+      "min": 0.0,
+      "max": 5000.0
+    },
+    {
+      "point": "setpoint",
+      "access": "read-write",
+      "table": "holding",
+      "register": 40001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": 5.0,
+      "max": 35.0
+    }
+  ]
+}

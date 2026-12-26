@@ -1,0 +1,22 @@
+{
+  "device": "floor-board-1",
+  "name": "Floor board",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5021,
+  "points": [
+    {
+      "point": "power",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 100.0
+    }
+  ]
+}

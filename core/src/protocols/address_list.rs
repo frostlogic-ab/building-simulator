@@ -27,6 +27,14 @@ pub struct AddressList {
     /// those of the router in front of them. It is left out for other protocols.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_number: Option<u32>,
+    /// The unit number of a device behind a Modbus gateway. All devices there have the same
+    /// host and port, which are those of the gateway. It is left out for a device with a port
+    /// of its own, which answers to any unit number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit_number: Option<u8>,
+    /// The gateway that the device is behind. It is left out for others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<Id>,
     /// Whether the program that is its controller answers there itself. It is left out
     /// when the simulator answers for the device.
     #[serde(skip_serializing_if = "is_false")]
@@ -146,7 +154,7 @@ pub fn write_csv<'a>(
     writeln!(
         out,
         "device,name,protocol,host,port,point,access,table,register,address,data_type,kind,scale,unit,min,max,\
-         device_number,object_type,instance,states"
+         device_number,object_type,instance,states,unit_number,gateway"
     )?;
     for list in lists {
         let AddressList {
@@ -156,6 +164,8 @@ pub fn write_csv<'a>(
             host,
             port,
             device_number,
+            unit_number,
+            gateway,
             points,
             // It makes no difference to whoever connects.
             own_server: _,
@@ -163,6 +173,8 @@ pub fn write_csv<'a>(
             network_host: _,
         } = list;
         let device_number = device_number.map(|it| it.to_string()).unwrap_or_default();
+        let unit_number = unit_number.map(|it| it.to_string()).unwrap_or_default();
+        let gateway = gateway.as_ref().map_or("", Id::as_str);
         let name = cell(name);
         for it in points {
             let access = match it.access {
@@ -199,7 +211,10 @@ pub fn write_csv<'a>(
             let unit = cell(it.unit.as_deref().unwrap_or_default());
             let states = cell(&it.states.join(", "));
             write!(out, "{register},{kind},{scale},{unit},{min},{max},")?;
-            writeln!(out, "{device_number},{object},{states}")?;
+            writeln!(
+                out,
+                "{device_number},{object},{states},{unit_number},{gateway}"
+            )?;
         }
     }
     Ok(())
