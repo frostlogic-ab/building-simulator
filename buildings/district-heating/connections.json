@@ -239,6 +239,54 @@
           "source": "Assumption: beside the pipes to ahu-1"
         }
       }
+    },
+    {
+      "id": "ahu-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "electricity-supply-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "substation-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "electricity-supply-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
     }
   ]
 }

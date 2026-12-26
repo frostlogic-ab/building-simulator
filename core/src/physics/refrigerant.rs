@@ -925,7 +925,7 @@ impl Circuit {
         let report = self.links.iter().fold(
             HeatReport::new(part, self.stored()),
             |report, link| match &self.branches[link.branch].part {
-                Part::Compressor(it) => report.heat_in(it.powered_by().side(), link.power),
+                Part::Compressor(it) => report.electricity_in(it.powered_by().side(), link.power),
                 _ => report,
             },
         );

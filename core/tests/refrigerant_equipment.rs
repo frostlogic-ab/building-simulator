@@ -607,8 +607,8 @@ fn a_circuit_that_cannot_be_filled_is_refused() {
         it["body"][1]["paths"]["refrigerant"]["to"] = json!("liquid");
     });
     let field = |index: usize| format!("equipment[{index}].sizes");
-    // Behind the four of `one-room`.
-    let first = field(4);
+    // Behind the five of `one-room`.
+    let first = field(5);
     let message = "its circuit has no receiver";
     let problems = coolers(&without_receiver.expect("a valid type"));
     assert_problem(problems, &first, message);

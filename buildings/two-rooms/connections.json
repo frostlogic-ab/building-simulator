@@ -215,6 +215,78 @@
           "source": "Assumption: follows from the positions"
         }
       }
+    },
+    {
+      "id": "room-unit-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "electricity-supply-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "room-unit-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "room-unit-2-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "electricity-supply-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "room-unit-2",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "substation-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "electricity-supply-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
     }
   ]
 }

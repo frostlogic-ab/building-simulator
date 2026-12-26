@@ -97,6 +97,8 @@ pub enum PartId {
         equipment: Id,
         part: Id,
     },
+    /// All that a piece of equipment uses. No part of its body can have the same id.
+    Load(Id),
 }
 
 /// There are two ways to a junction, also when a breaker on one of them is off.
@@ -123,7 +125,7 @@ impl<'a> From<&'a PartId> for Owner<'a> {
     fn from(id: &'a PartId) -> Self {
         match id {
             PartId::Cable(id) => Self::Connection(id),
-            PartId::Inside { equipment, .. } => Self::Place(equipment),
+            PartId::Inside { equipment, .. } | PartId::Load(equipment) => Self::Place(equipment),
         }
     }
 }
@@ -133,6 +135,7 @@ impl fmt::Display for PartId {
         match self {
             Self::Cable(id) => write!(f, "{id}"),
             Self::Inside { equipment, part } => write!(f, "{equipment}/{part}"),
+            Self::Load(equipment) => write!(f, "{equipment}"),
         }
     }
 }
@@ -290,8 +293,12 @@ impl ElectricNetwork {
         let Some(solution) = saved.read::<Solution>(Owner::Networks, NAME) else {
             return;
         };
-        // Those of another network are no better than none.
-        if solution.junctions == self.solution().junctions {
+        // Those of another network are no better than none. The file may say anything.
+        let numbers = solution.voltages.iter().flatten().flatten();
+        let fits = solution.junctions == self.solution().junctions
+            && solution.voltages.len() == solution.junctions.len()
+            && numbers.clone().all(|it| it.is_finite());
+        if fits {
             let voltages = solution.voltages.into_iter();
             let voltages = voltages.map(|it| it.map(|[re, im]| Complex64::new(re, im)));
             self.solver.start_from(voltages.collect());
@@ -485,8 +492,8 @@ fn state_of(part: &Part) -> Option<&dyn Keep> {
 
 fn state_name(id: &PartId) -> String {
     match id {
-        PartId::Cable(_) => "cable".to_owned(),
         PartId::Inside { part, .. } => part.to_string(),
+        PartId::Cable(_) | PartId::Load(_) => id.to_string(),
     }
 }
 

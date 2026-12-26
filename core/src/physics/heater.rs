@@ -47,7 +47,7 @@ impl ElectricHeater {
 
     pub fn heat_report(&self, part: impl Into<String>) -> HeatReport {
         HeatReport::new(part, 0.0)
-            .heat_in(self.powered_by.side(), self.power())
+            .electricity_in(self.powered_by.side(), self.power())
             .heat_out(Side::Part, self.power())
     }
 }

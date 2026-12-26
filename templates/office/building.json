@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "A Swedish office in Stockholm. So far the second floor, with an open office, a meeting room, a quiet room and a server room, and the plant room in the basement. An air handling unit and radiators warm it with heat from the district heating network.",
+  "description": "A Swedish office in Stockholm. So far the second floor, with an open office, a meeting room, a quiet room and a server room, and a plant room and an electrical room in the basement. An air handling unit and radiators warm it with heat from the district heating network.",
   "start": "2026-01-12T00:00:00",
   "random_seed": 1,
   "location": {

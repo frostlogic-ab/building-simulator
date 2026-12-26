@@ -292,7 +292,7 @@ impl CustomPart {
             brought,
         } = self.last;
         HeatReport::new(part, self.stored)
-            .heat_in(self.powered_by.side(), power)
+            .electricity_in(self.powered_by.side(), power)
             .heat_in(Side::Outside, brought)
             .heat_in(Side::Part, air.heat_in)
             .heat_out(Side::Part, air.heat_out)

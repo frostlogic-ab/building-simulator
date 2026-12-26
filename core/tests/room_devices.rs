@@ -35,15 +35,33 @@ fn read_json(path: &Path) -> Json {
     serde_json::from_str(&text).unwrap_or_else(|error| panic!("{path:?}: {error}"))
 }
 
-/// `one-room` with more rooms and equipment.
+/// `one-room` with more rooms and equipment, which has electricity.
 fn one_room_with(rooms: &[Json], equipment: &[Json]) -> Result<Building, Vec<Problem>> {
     let from = repository().join("buildings/one-room");
     let folder = TempDir::new().expect("a temporary folder");
-    for name in ["building", "constructions", "connections"] {
+    for name in ["building", "constructions"] {
         let name = format!("{name}.json");
         fs::copy(from.join(&name), folder.path().join(&name)).expect("a copy");
     }
-    for (list, more) in [("rooms", rooms), ("equipment", equipment)] {
+    // Everything here needs electricity.
+    let cables = equipment.iter().map(|it| {
+        json!({
+            "id": format!("{}-cable", it["id"].as_str().expect("an id")),
+            "medium": "electricity",
+            "from": { "id": "electricity-supply-1", "port": "out" },
+            "to": { "id": it["id"], "port": "power" },
+            "sizes": {
+                "length": { "value": 10, "unit": "m" },
+                "cross-section": { "value": 2.5, "unit": "mm²" },
+            },
+        })
+    });
+    let cables: Vec<_> = cables.collect();
+    for (list, more) in [
+        ("rooms", rooms),
+        ("equipment", equipment),
+        ("connections", cables.as_slice()),
+    ] {
         let name = format!("{list}.json");
         let mut json = read_json(&from.join(&name));
         json[list].as_array_mut().unwrap().extend_from_slice(more);
@@ -144,7 +162,7 @@ impl Run {
     fn heater_power(&self) -> f64 {
         let reports = self.clock.simulated().heat_reports();
         let mut heaters = reports.iter().filter(|it| it.part() == "heater-1/element");
-        heaters.next().expect("a heater").from_outside()
+        heaters.next().expect("a heater").electricity()
     }
 
     /// The points of a device that the network has this access to.

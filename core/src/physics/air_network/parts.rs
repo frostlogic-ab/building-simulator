@@ -179,7 +179,7 @@ impl Fan {
     /// The heat in the last step. `name` is a name that no other part has.
     pub fn heat_report(&self, name: impl Into<String>) -> HeatReport {
         HeatReport::new(name, self.stored())
-            .heat_in(self.powered_by.side(), self.last.electricity)
+            .electricity_in(self.powered_by.side(), self.last.electricity)
             .heat_in(Side::Outside, self.last.brought)
             .heat_in(Side::Part, self.last.air_in)
             .heat_out(Side::Part, self.last.air_out)

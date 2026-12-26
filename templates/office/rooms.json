@@ -744,6 +744,54 @@
           "end": "24:00"
         }
       }
+    },
+    {
+      "id": "electrical-room",
+      "name": "Electrical room",
+      "use": "plant-room",
+      "position": {
+        "x_m": 23.3,
+        "y_m": 0,
+        "z_m": -3.6
+      },
+      "size": {
+        "width_m": 7,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "basement-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "basement-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "basement-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "basement-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 16,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
     }
   ],
   "stairs": [

@@ -12,8 +12,9 @@ use crate::clock::STEP;
 use crate::model::moment::{Owner, Restoring, SavedMoment, keep};
 use crate::model::{Building, Id};
 
-/// The name that the state of the electronics has in a saved moment.
-const NAME: &str = "electronics";
+/// The name that the state of the electronics has in a saved moment. No part of a body can
+/// have it, because no id has a space.
+const NAME: &str = "its electronics";
 
 /// The electronics of all equipment that needs power. That of all other equipment always
 /// works, and so does all of it in a building without an electricity supply.
@@ -111,6 +112,7 @@ impl Electronics {
     pub(crate) fn restore_from(&mut self, saved: &mut Restoring) {
         for (equipment, one) in &mut self.0 {
             saved.restore(Owner::Place(equipment), NAME, one);
+            one.left = one.left.min(one.start_time);
         }
     }
 

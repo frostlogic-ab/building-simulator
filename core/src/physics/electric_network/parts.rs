@@ -1,11 +1,12 @@
 //! What the current passes on its way to the loads.
 
 use num_complex::Complex64;
+use serde_json::{Value as Json, json};
 
 use super::solver::Link;
 use crate::clock::STEP;
 use crate::model::Id;
-use crate::model::moment::keep;
+use crate::model::moment::{Keep, Stored, field, keep};
 
 /// Something between two junctions.
 #[derive(Clone, Debug, PartialEq)]
@@ -110,7 +111,17 @@ pub struct Meter {
     energy: f64,
 }
 
-keep!(Meter: energy);
+impl Keep for Meter {
+    fn save(&self) -> Json {
+        json!({ "energy": self.energy.store() })
+    }
+
+    fn restore(&mut self, saved: &Json) -> Option<()> {
+        let energy: f64 = field(saved, "energy")?;
+        self.energy = Some(energy).filter(|it| it.is_finite())?;
+        Some(())
+    }
+}
 
 impl Meter {
     /// A meter that shows zero.

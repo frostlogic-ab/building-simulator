@@ -135,6 +135,13 @@ fn power(clock: &Clock<Simulation>, part: &str) -> f64 {
     report.unwrap_or_else(|| panic!("no {part}")).from_outside()
 }
 
+/// What a fan uses, in W.
+fn electricity(clock: &Clock<Simulation>, part: &str) -> f64 {
+    let reports = clock.simulated().heat_reports();
+    let report = reports.iter().find(|it| it.part() == part);
+    report.unwrap_or_else(|| panic!("no {part}")).electricity()
+}
+
 #[track_caller]
 fn assert_near(value: f64, expected: f64, tolerance: f64) {
     assert!(
@@ -163,7 +170,7 @@ fn the_unit_and_the_room_settle_at_the_values_of_the_spec() {
     let coil = power(&clock, "heat-source-1/water");
     assert_near(coil, 1700.0, 170.0);
     // The hand calculation has no fan heat. The coil gives that much less.
-    let fan = power(&clock, "ahu-1/supply-fan");
+    let fan = electricity(&clock, "ahu-1/supply-fan");
     assert_near(coil + fan, 1700.0, 50.0);
     // The wheel recovers 80%.
     let after_wheel = true_value(&clock, "ahu-1/after-wheel");
@@ -203,7 +210,7 @@ fn a_shut_valve_in_the_pipe_takes_the_heat_away() {
     hold(&clock, 100.0);
     run(&mut clock, 2 * HOUR);
     assert_eq!(power(&clock, "heat-source-1/water"), 0.0);
-    let fan = power(&clock, "ahu-1/supply-fan") / (0.18 * 1006.0);
+    let fan = electricity(&clock, "ahu-1/supply-fan") / (0.18 * 1006.0);
     let supply = true_value(&clock, "ahu-1/supply-air");
     assert_near(supply, true_value(&clock, "ahu-1/after-wheel") + fan, 0.05);
     // The coil has taken the temperature of the air that enters it.

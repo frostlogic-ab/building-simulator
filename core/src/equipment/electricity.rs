@@ -25,10 +25,6 @@ use crate::points::{PointId, Points};
 /// The name of the network in the heat reports. No id has a space.
 const NETWORK: &str = "electrical network";
 
-/// The name of the electronics of a piece of equipment in the heat reports, and of what
-/// it uses in the network.
-const ELECTRONICS: &str = "electronics";
-
 /// The equipment that brings electricity to a building, with the part that does so.
 pub fn supplies_of(building: &Building) -> impl Iterator<Item = (usize, &Equipment, &Part)> {
     let equipment = building.equipment().iter().enumerate();
@@ -139,7 +135,8 @@ impl Electricity {
                     all.position(|it| it.id == *id)
                         .map(|index| (CONNECTIONS, format!("connections[{index}]")))
                 }
-                electric_network::PartId::Inside { equipment, .. } => {
+                electric_network::PartId::Inside { equipment, .. }
+                | electric_network::PartId::Load(equipment) => {
                     let mut all = building.equipment().iter();
                     all.position(|it| it.id == *equipment)
                         .map(|index| (EQUIPMENT, format!("equipment[{index}]")))
@@ -275,7 +272,7 @@ impl Electricity {
                 Some(_) => Side::Part,
                 None => Side::Outside,
             };
-            HeatReport::new(format!("{}/{ELECTRONICS}", it.equipment), 0.0)
+            HeatReport::new(format!("{} electronics", it.equipment), 0.0)
                 .heat_in(Side::Part, heat)
                 .heat_out(around, heat)
         });
@@ -307,8 +304,7 @@ fn consumer(
     room: Option<usize>,
 ) -> Option<(Consumer, LoadAt)> {
     let power = equipment_type.power.as_ref()?;
-    let electronics = Id::try_from(ELECTRONICS.to_owned()).expect("a valid id");
-    let load = id_in(equipment, &electronics);
+    let load = electric_network::PartId::Load(equipment.id.clone());
     let at = place(equipment, &power.from);
     let wiring = match power.phases {
         Phases::One => Wiring::Single(phase_of(&equipment.id)),

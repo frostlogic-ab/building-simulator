@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "One floor and a plant room, warmed by district heating",
-  "version": 1,
+  "description": "One floor, a plant room and an electrical room, warmed by district heating",
+  "version": 2,
   "picture": "picture.jpg",
   "options": [
     {
@@ -177,6 +177,11 @@
           "min_c": 18,
           "max_c": 28,
           "reason": "Only the heat of its servers, without heating or cooling, until slice 6 brings its cooling"
+        },
+        "electrical-room": {
+          "min_c": 14,
+          "max_c": 20,
+          "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
         }
       }
     },
@@ -207,6 +212,11 @@
           "min_c": 20,
           "max_c": 46,
           "reason": "Wider until slice 6 brings its cooling: it has the heat of its servers day and night, and no ventilation. Then make it 26 °C"
+        },
+        "electrical-room": {
+          "min_c": 14,
+          "max_c": 22,
+          "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
         }
       }
     }

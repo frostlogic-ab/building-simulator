@@ -45,6 +45,7 @@ pub struct HeatReport {
     stored: f64,
     with_parts: Flows,
     with_outside: Flows,
+    electricity: f64,
 }
 
 impl HeatReport {
@@ -57,6 +58,7 @@ impl HeatReport {
             stored,
             with_parts: Flows::default(),
             with_outside: Flows::default(),
+            electricity: 0.0,
         }
     }
 
@@ -69,6 +71,19 @@ impl HeatReport {
     /// there, in W.
     pub fn from_outside(&self) -> f64 {
         self.with_outside.heat_in - self.with_outside.heat_out
+    }
+
+    /// How much of the heat that came in was electricity, in W.
+    pub fn electricity(&self) -> f64 {
+        self.electricity
+    }
+
+    /// Adds electricity that the part uses, in W, all of which becomes heat in it.
+    pub fn electricity_in(self, from: Side, watts: f64) -> Self {
+        Self {
+            electricity: self.electricity + watts,
+            ..self.heat_in(from, watts)
+        }
     }
 
     /// Adds a flow into the part, in W on average over the step. A flow below
