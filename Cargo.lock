@@ -275,6 +275,8 @@ version = "0.1.0"
 dependencies = [
  "bacnet-client",
  "bacnet-encoding",
+ "bacnet-objects",
+ "bacnet-server",
  "bacnet-services",
  "bacnet-transport",
  "bacnet-types",
