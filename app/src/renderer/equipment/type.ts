@@ -7,6 +7,8 @@ import heatSource from '../../../../equipment/heat-source/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
+import vavDamper from '../../../../equipment/vav-damper/equipment.json'
+import vavExtractDamper from '../../../../equipment/vav-extract-damper/equipment.json'
 import weatherStation from '../../../../equipment/weather-station/equipment.json'
 import type { End, Equipment, Model, Position } from '../../shared/api'
 
@@ -88,6 +90,8 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   radiator,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
+  'vav-damper': vavDamper,
+  'vav-extract-damper': vavExtractDamper,
   'weather-station': weatherStation,
 }
 
