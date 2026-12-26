@@ -310,9 +310,10 @@ abbr {
   background: var(--panel);
 }
 
+/* All systems with their legend are seen, as long as some of what is below fits too. */
 #left nav {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  max-height: max(35%, calc(100% - 240px));
   overflow: auto;
   padding: 8px;
   scrollbar-width: thin;
@@ -393,6 +394,15 @@ abbr {
   padding: 14px 8px 0;
   color: var(--muted);
   font-size: 11.5px;
+}
+
+/* What the pulses mean must be seen at once, also where the list above has to be scrolled. */
+#left .legend:not(:empty) {
+  position: sticky;
+  bottom: -8px;
+  margin-inline: -8px;
+  padding: 10px 16px 8px;
+  background: #131c27;
 }
 
 .legend .scale {

@@ -1,5 +1,6 @@
 import type {
   ActivityEntry,
+  ElectricFlow,
   Flow,
   LinkMessage,
   Model,
@@ -31,7 +32,16 @@ export interface OwnProgram extends Omit<Program, 'new_output' | 'new_messages'>
 /** The whole building at one moment. It never changes: the next moment is a new one. */
 export interface Building extends Omit<
   State,
-  'model' | 'points' | 'priorities' | 'flows' | 'room_temperatures' | 'activity' | 'programs'
+  | 'model'
+  | 'points'
+  | 'priorities'
+  | 'flows'
+  | 'electricity'
+  | 'tripped'
+  | 'without_power'
+  | 'room_temperatures'
+  | 'activity'
+  | 'programs'
 > {
   readonly model: Model
   readonly points: ReadonlyMap<PointId, PointValues>
@@ -45,6 +55,15 @@ export interface Building extends Omit<
    * a part is, for example, `ahu-1/coil/water`.
    */
   readonly flows: ReadonlyMap<string, Flow>
+  /**
+   * What truly passes each cable, breaker and meter. A cable has the id of its connection, and a
+   * breaker is, for example, `main-board-1/breaker-2`. It is empty without an electricity supply.
+   */
+  readonly electricity: ReadonlyMap<string, ElectricFlow>
+  /** The breakers that switched themselves off, by the point of their handle. */
+  readonly tripped: ReadonlySet<PointId>
+  /** The equipment that needs electricity and gets none. */
+  readonly withoutPower: ReadonlySet<string>
   /** The true temperature of the air in °C, by the id of the room. */
   readonly roomTemperatures: ReadonlyMap<string, number>
   readonly programs: readonly OwnProgram[]
@@ -61,6 +80,9 @@ export function firstMoment(model: Model, message: StateMessage): Building {
       points: new Map(),
       priorities: new Map(),
       flows: new Map(),
+      electricity: new Map(),
+      tripped: new Set(),
+      withoutPower: new Set(),
       roomTemperatures: new Map(),
       activity: [],
       programs: [],
@@ -77,6 +99,9 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     points: changed,
     priorities,
     flows,
+    electricity,
+    tripped = [],
+    without_power: withoutPower = [],
     room_temperatures: temperatures,
     activity: added,
     programs,
@@ -101,6 +126,12 @@ export function nextMoment(before: Building, message: StateMessage): Building {
         : before.priorities,
     flows:
       flows || changes ? new Map([...flowsBefore, ...Object.entries(flows ?? {})]) : before.flows,
+    electricity:
+      electricity || changes
+        ? new Map([...(changes ? [] : before.electricity), ...Object.entries(electricity ?? {})])
+        : before.electricity,
+    tripped: new Set(tripped),
+    withoutPower: new Set(withoutPower),
     roomTemperatures: temperatures
       ? new Map([...before.roomTemperatures, ...Object.entries(temperatures)])
       : before.roomTemperatures,
@@ -118,6 +149,7 @@ export function momentGoneBackTo(before: Building, message: StateMessage): Build
     points: new Map(),
     priorities: new Map(),
     flows: new Map(),
+    electricity: new Map(),
     roomTemperatures: new Map(),
     activity: [],
   }

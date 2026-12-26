@@ -9,7 +9,16 @@ import {
   routeOnStage,
   tidyRoute,
 } from '../building/routes'
-import { box, cylinder, Parts, type Point, roundedBox, torus } from '../scene/geometry'
+import {
+  box,
+  cylinder,
+  Parts,
+  pipe,
+  type Point,
+  roundCorners,
+  roundedBox,
+  torus,
+} from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { EquipmentModel, Port, Way } from './model'
 import { tapWaterOf } from './tap-water'
@@ -21,6 +30,9 @@ const [NEAR, FAR] = [0.42, 0.92]
 const [INTAKE, EXHAUST] = [1.05, 3.55]
 /** From the top of a unit to the pipes above it. */
 const PIPES_ABOVE = [0.28, 0.36] as const
+
+/** How thick a cable is drawn, and how it bends. From the 3D design: the real one is thinner. */
+export const CABLE = { radius: 0.017, bend: 0.08 }
 
 type Vector = [number, number, number]
 
@@ -52,7 +64,7 @@ export interface Opening {
   isOutlet: boolean
 }
 
-/** A duct or a pipe as it is drawn. */
+/** A duct, a pipe or a cable as it is drawn. */
 export interface ConnectionWay extends Way {
   opening?: Opening
 }
@@ -64,7 +76,7 @@ export interface Connections {
 }
 
 /**
- * Draws the ducts and the water pipes between the equipment, the rooms and the outdoors. Each
+ * Draws the ducts, the water pipes and the cables between the equipment, the rooms and the outdoors. Each
  * connection is a group with its id as its name, so that it can fade by itself.
  */
 export function createConnections(
@@ -101,6 +113,13 @@ export function createConnections(
       }
       if (route) ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
     }
+    if (medium === 'electricity') {
+      const route = given ?? cableBetween(equipment.get(from.id), equipment.get(to.id))
+      if (route.length > 1) {
+        parts.add('black', pipe(roundCorners(route, CABLE.bend), CABLE.radius, 0, 8))
+        ways.set(id, { medium, route, ...CABLE, isOpen: false })
+      }
+    }
     const port = start ?? end
     if (medium === 'air' && port && !(start && end)) {
       const radius = sizeOf(connection, 'diameter', 250) / 2000
@@ -129,6 +148,16 @@ export function createConnections(
     group.add(drawn)
   }
   return { object: group, ways }
+}
+
+/** A way for a cable that has none in its file: over the higher one of the two, and down on both. */
+function cableBetween(from: EquipmentModel | undefined, to: EquipmentModel | undefined): Point[] {
+  if (!from || !to) return []
+  const [start, end] = [from, to].map(({ bounds: { min, max } }): Point => {
+    return [(min.x + max.x) / 2, max.y, (min.z + max.z) / 2]
+  }) as [Point, Point]
+  const high = Math.max(start[1], end[1]) + 0.25
+  return [start, [start[0], high, start[2]], [end[0], high, start[2]], [end[0], high, end[2]], end]
 }
 
 /** Whether a pipe takes the water back to where it is heated. The names of its ports tell. */

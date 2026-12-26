@@ -8,6 +8,7 @@ const LAMP: Record<Status, { colour: number; seen: string }> = {
   running: { colour: 0x35ff8a, seen: 'lamp green: running' },
   stopped: { colour: 0xffb020, seen: 'lamp yellow: stopped' },
   frost: { colour: 0xff3b30, seen: 'lamp red: stopped to protect the coil from frost' },
+  dead: { colour: 0x101010, seen: 'lamp dark: no power' },
 }
 
 const [WIDTH, HEIGHT, DEPTH] = [0.3, 0.38, 0.09]
@@ -80,4 +81,5 @@ const COLOURS: Record<Status, Color> = {
   running: new Color(LAMP.running.colour),
   stopped: new Color(LAMP.stopped.colour),
   frost: new Color(LAMP.frost.colour),
+  dead: new Color(LAMP.dead.colour),
 }

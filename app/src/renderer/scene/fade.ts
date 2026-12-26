@@ -90,6 +90,9 @@ const faint = uniform(0).onObjectUpdate(
   ({ object }) => (object?.userData['faint'] as number | undefined) ?? 0,
 )
 
+/** For what is around the thin cables of the electricity: the pulses in them must be the brightest. */
+export const AROUND_CABLES = 0.86
+
 /** Makes the glass of the group fainter, so that it does not hide what matters. */
 export function setFaint(group: Object3D, amount: number): void {
   group.traverse((object) => {

@@ -691,6 +691,22 @@ export type Door = {
   source?: string
 }
 
+/**
+ * The electricity that passes a cable, a breaker or a meter, for the 3D view. It is what is
+ * true. The network sees only what sensors measure.
+ */
+export type ElectricFlow = {
+  /** Of all phases, in kW in the normal direction. Below zero, it goes the other way. */
+  power: number
+  /**
+   * Between each phase and neutral on the side of the supply, in V. A breaker that is off
+   * can have voltage there.
+   */
+  voltages: number[]
+  /** In each phase, in A. */
+  currents: number[]
+}
+
 /** One end of a connection. */
 export type End = {
   /** The id of a piece of equipment or a room, or `outdoor`. */
@@ -1420,6 +1436,13 @@ export type Sample = {
   points: Record<string, PointValues>
   /** After a change of the model, all of them. */
   flows?: Record<string, Flow>
+  /**
+   * After a change of the model, all of them. Recordings from before there was electricity do
+   * not have it.
+   */
+  electricity?: Record<string, ElectricFlow>
+  tripped?: PointId[]
+  without_power?: Id[]
   /** All of them in every sample. It is left out when there are none. */
   refrigerant_circuits?: RefrigerantCircuit[]
   /**
@@ -1751,6 +1774,26 @@ export type State = {
    * by the equipment, the part and the path, for example `ahu-1/coil/water`.
    */
   flows?: Record<string, Flow>
+  /**
+   * The electricity in every cable, breaker and meter. Only what changed is here, and it is
+   * left out when nothing did. The first state has all of them, and so has one with changes
+   * of the model. There are none in a building without an electricity supply.
+   *
+   * A cable has the id of its connection. A breaker or a meter is named by the equipment
+   * and the part, for example `main-board-1/breaker-2`.
+   */
+  electricity?: Record<string, ElectricFlow>
+  /**
+   * The breakers that switched themselves off, by the point of their handle. One is here
+   * until somebody switches it on again. All of them are in every state, and it is left out
+   * when there are none.
+   */
+  tripped?: PointId[]
+  /**
+   * The equipment that needs electricity and gets none, or too little. All of it is in every
+   * state, and it is left out when there is none.
+   */
+  without_power?: Id[]
   /**
    * All refrigerant circuits, if anything in them changed. It is left out when
    * nothing did, and when there are none.

@@ -8,6 +8,7 @@ import type { Changes } from '../changes'
 import { buildingInWords, lastChanges, roomInWords } from './building'
 import { createControls } from './control-panel'
 import {
+  breakerSwitches,
   buildingSwitches,
   conditions,
   equipmentControls,
@@ -278,6 +279,7 @@ function createLiveTab(
   const rows = new Rows(lines, createRow)
   const controls = createControls(changer)
   const facts = createValues()
+  const breakers = createControls(changer, 'Breakers')
   const nothing = html('p', { class: 'muted' }, 'It measures nothing, and has no controls.')
   let room: string | undefined
   const link = createLink(() => {
@@ -293,6 +295,7 @@ function createLiveTab(
       ...actions.elements,
       table,
       facts.element,
+      breakers.element,
       nothing,
       place,
     ],
@@ -308,8 +311,12 @@ function createLiveTab(
       table.hidden = words.rows.length === 0
       const changeable = equipmentControls(building, id)
       controls.update(building, changeable)
+      const switches = breakerSwitches(building, id)
+      breakers.update(building, switches)
       // A switch says itself what it is at.
-      const shown = new Set<string>(changeable.flatMap(({ points = [] }) => points))
+      const shown = new Set<string>(
+        [...changeable, ...switches].flatMap(({ points = [] }) => points),
+      )
       facts.update(words.facts.filter((it) => !shown.has(it.id)))
       nothing.hidden = words.rows.length + words.facts.length + changeable.length > 0
       room = building.model.equipment.find((it) => it.id === id)?.room

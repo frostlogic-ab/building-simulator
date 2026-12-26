@@ -395,6 +395,20 @@ impl ElectricNetwork {
         self.find_load(id).map(|index| self.taken[index])
     }
 
+    /// What passes every cable, breaker and meter, from [`Branch::from`] to [`Branch::to`]:
+    /// the power is below zero in one that is drawn towards the supply.
+    pub fn flows(&self) -> impl Iterator<Item = (&PartId, Flow)> {
+        let branches = self.branches.iter().zip(&self.ways);
+        let parts = branches.filter(|(it, _)| !matches!(it.part, Part::Joint));
+        parts.map(|(branch, way)| {
+            let mut flow = through(&self.solver, *way);
+            if way.is_some_and(|(near, _)| self.junctions[&branch.from] != near) {
+                flow.power = -flow.power;
+            }
+            (&branch.id, flow)
+        })
+    }
+
     /// The voltage between each phase and neutral in a junction, in V. `None` when the
     /// supply does not reach it, also with every breaker on.
     pub fn voltages(&self, junction: &End) -> Option<[f64; 3]> {

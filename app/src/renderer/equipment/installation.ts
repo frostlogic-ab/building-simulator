@@ -2,18 +2,20 @@ import { Group, type Mesh, type Object3D } from 'three/webgpu'
 import type { Equipment, Model } from '../../shared/api'
 import { planOf } from '../building/plan'
 import { routeInGround } from '../building/routes'
-import type { Materials } from '../scene/materials'
+import { type Materials, setLight } from '../scene/materials'
 import { airStreams, createAhu } from './ahu'
 import { canAssemble, createAssembled } from './assembled'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
 import { type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
+import { createElectric, isElectric } from './electric'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
 import type { EquipmentModel, Readings, Way } from './model'
 import { turnBack } from './parts/part'
 import { createPiped, isPiped } from './piped'
 import { createRadiator, isRadiator } from './radiator'
 import { createPlainBox, createShutOffValve } from './small'
+import { createSwitchboard, isSwitchboard } from './switchboard'
 import { createTaps, isTaps } from './taps'
 import { asWideAs, type EquipmentType, isMovedByHand, typeIn } from './type'
 import { createWaterMain, isWaterMain } from './water-main'
@@ -22,7 +24,7 @@ type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_
   Partial<Pick<Model, 'constructions' | 'window_types' | 'stairs'>>
 
 /**
- * All equipment of a building in 3D, with its ducts and pipes. It stands in the coordinates of the
+ * All equipment of a building in 3D, with its ducts, pipes and cables. It stands in the coordinates of the
  * building in metres: x to the east, y up and z to the south.
  */
 export class Installation {
@@ -30,6 +32,8 @@ export class Installation {
   private models: ReadonlyMap<string, EquipmentModel> = new Map()
   private built: Built | undefined
   private connected: Connections | undefined
+  /** The equipment whose screens are dark, because it has no power. */
+  private readonly dark = new Set<string>()
 
   constructor(private readonly materials: Materials) {
     this.object.name = 'installation'
@@ -52,6 +56,7 @@ export class Installation {
       if ('isMesh' in object) (object as Mesh).geometry.dispose()
     })
     this.object.clear()
+    this.dark.clear()
     const { equipment } = model
     this.built = model
     this.models = new Map(
@@ -70,7 +75,7 @@ export class Installation {
     return this.models.get(id)
   }
 
-  /** Its ducts and pipes. `undefined` before anything is built. */
+  /** Its ducts, pipes and cables. `undefined` before anything is built. */
   get connections(): Connections | undefined {
     return this.connected
   }
@@ -89,7 +94,7 @@ export class Installation {
     return [...this.models.values()]
   }
 
-  /** The equipment with this id, its ducts and pipes, and the equipment at their other ends. */
+  /** The equipment with this id, its ducts, pipes and cables, and the equipment at their other ends. */
   connectedTo(id: string): Object3D[] {
     const joined = (this.built?.connections ?? []).filter(
       ({ from, to }) => from.id === id || to.id === id,
@@ -104,7 +109,15 @@ export class Installation {
 
   /** Moves everything on by so many seconds. With 0, nothing turns. */
   update(readings: Readings, seconds: number): void {
-    for (const model of this.models.values()) model.update(readings, seconds)
+    for (const model of this.models.values()) {
+      const isDark = readings.hasPower?.(model.id) === false
+      if (isDark !== this.dark.has(model.id)) {
+        setLight(model.object, isDark ? 0 : 1)
+        if (isDark) this.dark.add(model.id)
+        else this.dark.delete(model.id)
+      }
+      model.update(readings, seconds)
+    }
   }
 
   /** Turns everything that goes round back to where it began. */
@@ -115,7 +128,12 @@ export class Installation {
   /** What can be seen of the equipment that changes, in words. */
   describe(): string {
     return [...this.models.values()]
-      .map((model) => model.describe())
+      .map((model) => {
+        const text = model.describe()
+        // What has nothing else to tell still has a screen or a small lamp.
+        const isDark = this.dark.has(model.id) && !text.includes(':')
+        return isDark ? `${text}: dark, no power` : text
+      })
       .filter((text) => text.includes(':'))
       .map((text) => `${text}.`)
       .join(' ')
@@ -151,6 +169,8 @@ export function createEquipment(
   if (isPiped(type)) return createPiped(equipment, type, materials)
   if (isValve(type)) return createShutOffValve(equipment, type, materials, side)
   if (canAssemble(type)) return createAssembled(equipment, type, materials)
+  if (isSwitchboard(type)) return createSwitchboard(equipment, type, materials)
+  if (isElectric(type)) return createElectric(equipment, type, materials)
   if (isElectricHeater(type)) return createElectricHeater(equipment, type, materials)
   return createPlainBox(equipment, type, materials)
 }

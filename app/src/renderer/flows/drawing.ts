@@ -50,7 +50,8 @@ const MOST = 1024
 const POINTS = 96
 /**
  * Numbers of four parts that each stream has: its movement, the colour of its start and whether it
- * is water, the colour of its end, and its streaks.
+ * is water, the colour of its end and which way its pulses go, and its streaks. Only electricity has
+ * pulses.
  */
 const VALUES = 4
 
@@ -61,14 +62,20 @@ const STREAKS = {
   room: 14,
   outdoors: 34,
   pipe: 70,
+  cable: 0,
   rising: 11,
   falling: 8,
 } as const
+
+/** After 1000 m the pattern starts anew, so this many metres hold a whole number of pulses. */
+const PULSES_PER_METRE = 0.55
 
 /** What the shader needs of a stream at one moment. */
 export interface Shown {
   /** How far it has moved, in metres. */
   travel: number
+  /** In m/s. Below zero, it goes backwards. */
+  speed: number
   /** How strongly it moves, from 0 to 1. */
   strength: number
   /** How much of it can be seen in the chosen view, from 0 to 1. */
@@ -101,8 +108,8 @@ function numbers(width: number, height: number): DataTexture {
 const dataOf = (map: DataTexture) => map.image.data as Float32Array
 
 /**
- * Draws all streams with two meshes: a skin of colour in each duct and pipe, and streaks that move
- * along. What changes from frame to frame is in one small texture, so more streams cost little.
+ * Draws all streams with two meshes: a skin of colour in each duct and pipe and on each cable, and
+ * streaks that move along. What changes from frame to frame is in one small texture, so more streams cost little.
  */
 export class StreamDrawing {
   readonly object = new Group()
@@ -149,8 +156,13 @@ export class StreamDrawing {
     const skins = drawn.flatMap((stream, row) => {
       if (!stream.isFull) return []
       const { medium, radius } = stream
-      // Air is seen around its duct, and water inside its pipe, which is cut open.
-      const [size, sides] = medium === 'air' ? [radius * 1.04, 40] : [radius * 0.84, 14]
+      // Air is seen around its duct and pulses around their cable. Water is seen inside its pipe,
+      // which is cut open.
+      const [size, sides] = {
+        air: [radius * 1.04, 40] as const,
+        water: [radius * 0.84, 14] as const,
+        electricity: [radius * 1.35, 8] as const,
+      }[medium]
       const skin = pipe(rounded[row] ?? [], size, 0, sides)
       const metres = skin.getAttribute('uv')
       const length = this.lengths[row] ?? 1
@@ -167,15 +179,17 @@ export class StreamDrawing {
   }
 
   /** Sets how the stream with this number looks now. */
-  show(row: number, { travel, strength, level, start, end }: Shown): void {
+  show(row: number, { travel, speed, strength, level, start, end }: Shown): void {
     if (row >= this.lengths.length) return
     const share = travel / (this.lengths[row] ?? 1)
     const at = row * VALUES * 4
     const values = dataOf(this.values)
     // A pattern that starts anew after so many metres does so once in ten minutes or more.
     values.set([travel % 1000, share - Math.floor(share), strength, level], at)
-    const isWater = this.streams[row]?.medium === 'water' ? 1 : 0
-    values.set([start.r, start.g, start.b, isWater, end.r, end.g, end.b, 0], at + 4)
+    const medium = this.streams[row]?.medium
+    const isWater = medium === 'water' ? 1 : 0
+    const pulses = medium === 'electricity' ? (speed < 0 ? -1 : 1) : 0
+    values.set([start.r, start.g, start.b, isWater, end.r, end.g, end.b, pulses], at + 4)
   }
 
   /** Call this once when all streams have their look. */
@@ -219,6 +233,7 @@ function kindOf(stream: Stream): keyof typeof STREAKS {
   if (fallsIn !== undefined) return 'falling'
   if (risesIn !== undefined) return 'rising'
   if (medium === 'water') return 'pipe'
+  if (medium === 'electricity') return 'cable'
   if (isFull) return 'duct'
   if (spreads === 'evenly') return 'part'
   return endsAs === undefined ? 'outdoors' : 'room'
@@ -266,27 +281,36 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   const [motion, start, end, streaks] = [read(0), read(1), read(2), read(3)]
   const [travel, strength, level] = [varying(motion.x), varying(motion.z), varying(motion.w)]
   const isWater = varying(start.w) as unknown as Node<'float'>
+  const pulses = varying(end.w) as unknown as Node<'float'>
+  const isCable = pulses.abs()
 
   const moved = uv().x.sub(travel)
   const pattern = smoothstep(0.45, 0.95, bands(moved.mul(2.3), 5))
     .mul(0.6)
     .add(smoothstep(0.6, 1, bands(moved.mul(5), 9)).mul(0.4))
 
+  // A bright head with a tail behind it, whichever way it goes. All of the cable glows a little.
+  const pulse = fract(moved.mul(pulses).mul(PULSES_PER_METRE)).pow(10)
+
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
   material.maskNode = belowCut
   // From far away a thin pipe would be less than a pixel wide.
   const away = cameraPosition.sub(positionGeometry).length()
-  const wider = max(0, away.mul(0.0011).sub(streaks.z.div(0.7))).mul(isWater)
+  const wider = max(0, away.mul(mix(0.0011, 0.0019, isCable)).sub(streaks.z.div(0.7))).mul(
+    max(isWater, isCable),
+  )
   material.positionNode = positionGeometry.add(normalGeometry.mul(wider))
   const share = varying(attribute<'float'>('along', 'float')) as unknown as Node<'float'>
   const colour = mix(varying(start.rgb), varying(end.rgb), share)
   // Brighter bands that move along, of the same colour, so that it still tells the temperature.
-  material.colorNode = mix(colour, vec3(1), pattern.mul(strength).mul(isWater).mul(0.3))
+  const lighter = mix(pattern.mul(strength).mul(isWater).mul(0.3), pulse.mul(0.6), isCable)
+  material.colorNode = mix(colour, vec3(1), lighter)
   const air = pattern.mul(0.4).add(0.42).mul(strength)
   const water = float(0.92)
-  material.opacityNode = mix(air, water, isWater)
+  const cable = pulse.mul(2).add(0.45).mul(strength).min(1)
+  material.opacityNode = mix(mix(air, water, isWater), cable, isCable)
     .mul(level)
-    .mul(isInSight(depth, mix(0.02, 0.002, isWater)))
+    .mul(isInSight(depth, mix(0.02, 0.002, max(isWater, isCable))))
   return material
 }
 

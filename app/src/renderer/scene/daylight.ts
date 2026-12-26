@@ -65,8 +65,8 @@ export interface Room {
   /** How the window area is shared between the south, east, north and west side. */
   windows: readonly [south: number, east: number, north: number, west: number]
   /**
-   * The lamps follow `setLamps`. They can also be always on, or follow it but be so dim that the room
-   * can just be seen.
+   * The lamps follow `setLamps`. Those of a room that are on day and night say so here, and those of
+   * a dim one follow the lamps of the largest room, so that it can just be seen.
    */
   lamps?: 'always-on' | 'dim'
 }
@@ -160,8 +160,10 @@ export class Daylight {
   private viewpoint: Vector3 | null = null
   private readonly workspaceFrom = uniform(NOWHERE.min.clone())
   private readonly workspaceTo = uniform(NOWHERE.max.clone())
-  /** 0 when the lamps are off, 1 when they are on. */
+  /** How strongly the lamps shine where the photo is taken: 0 when they are off, 1 when they are on. */
   private readonly lamps = uniform(0)
+  /** The room where that is, by its place in the list. */
+  private photographed = 0
   /** How much of the light in the room comes through the windows, from 0 to 1. */
   private readonly daylightShare = uniform(0)
   private readonly moon = new Vector3(0, 1, 0)
@@ -214,7 +216,8 @@ export class Daylight {
     const room = found.greaterThan(0).select(found, int(0))
     const [low, high, windows] = [inRow(room, 0), inRow(room, 1), inRow(room, 2)]
     const [roomFrom, roomTo] = [low.xyz, high.xyz]
-    const lamps = max(low.w, this.lamps).mul(high.w)
+    // Below zero is a room that has no lamps of its own.
+    const lamps = low.w.lessThan(0).select(this.lamps, low.w).mul(high.w)
     const workLight = lampLight(workspaceFrom, workspaceTo).mul(0.6)
     scene.environmentNode = mix(
       vec3(this.skyNode)
@@ -254,9 +257,14 @@ export class Daylight {
     this.refresh()
   }
 
-  /** Sets how strongly the lamps of the rooms shine, from 0 to 1. */
-  setLamps(level: number): void {
-    this.lamps.value = level
+  /** Sets how strongly the lamps of each room shine, from 0 to 1, in the order given to `fit`. */
+  setLamps(levels: readonly number[]): void {
+    const data = this.rooms.image.data as Float32Array
+    levels.slice(0, this.roomCount.value).forEach((level, i) => {
+      data[i * 4 + 3] = level
+    })
+    this.rooms.needsUpdate = true
+    this.lamps.value = levels[this.photographed] ?? 0
   }
 
   /** Film has sharper shadows, and light that follows the sun in each frame. */
@@ -356,14 +364,16 @@ export class Daylight {
     const data = this.rooms.image.data as Float32Array
     const known = rooms.slice(0, MOST_ROOMS)
     known.forEach(({ inside: { min, max }, windows, lamps }, i) => {
-      const [isOn, strength] = [lamps === 'always-on' ? 1 : 0, lamps === 'dim' ? DIM : 1]
+      const [isOn, strength] = [lamps === 'always-on' ? 1 : -1, lamps === 'dim' ? DIM : 1]
       data.set([...min.toArray(), isOn], i * 4)
       data.set([...max.toArray(), strength], (MOST_ROOMS + i) * 4)
       data.set(windows, (2 * MOST_ROOMS + i) * 4)
     })
     this.rooms.needsUpdate = true
     this.roomCount.value = known.length
-    this.viewpoint = viewpointIn(known)
+    const viewpoint = (this.viewpoint = viewpointIn(known))
+    const isThere = ({ inside }: Room) => viewpoint !== null && inside.containsPoint(viewpoint)
+    this.photographed = Math.max(0, known.findIndex(isThere))
   }
 
   private placeShadow(): void {

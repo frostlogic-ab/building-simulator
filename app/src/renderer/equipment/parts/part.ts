@@ -3,7 +3,7 @@ import type { Parts, Point } from '../../scene/geometry'
 import type { Materials } from '../../scene/materials'
 
 /** What the lamp of a piece of equipment tells. */
-export type Status = 'running' | 'stopped' | 'frost'
+export type Status = 'running' | 'stopped' | 'frost' | 'dead'
 
 /** How large something is, in metres. The air in a unit goes along its length. */
 export interface Extent {

@@ -323,6 +323,41 @@ fn every_sample_has_the_temperature_of_every_room() {
     }
 }
 
+#[test]
+fn it_has_the_electricity_of_the_run() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let path = folder.path().join("office.bsimrun");
+    let mut clock = Simulation::start(building("templates/office"));
+    let network = addresses(&clock);
+    let control = clock.control();
+    control.set_mode(Mode::Batch);
+    let mut writer = RunWriter::new(File::create_new(&path).expect("a file"), every(1.0));
+    for step in [20, 22, 24] {
+        if step == 24 {
+            let off = Command::ChangePhysically {
+                point: "main-board-1/breaker-6".parse().expect("a point"),
+                value: Value::Switch(false),
+            };
+            change(&clock, off);
+        }
+        clock.run_until(step);
+        let written = writer.record(control.status().now, clock.simulated(), &network);
+        written.expect("it should be written");
+    }
+    writer.finish().expect("it should be completed");
+
+    let run = RunFile::open(&path).expect("it can be opened");
+    let samples = run.read(0).expect("it can be read").expect("a part");
+    let samples: Vec<_> = samples.iter().map(parse).collect();
+    let power =
+        |sample: usize| samples[sample]["electricity"]["floor-board-2-cable"]["power"].as_f64();
+    assert!(power(0).expect("a number") > 0.0);
+    assert_eq!(power(2), Some(0.0));
+    assert!(samples[0].get("without_power").is_none());
+    let dead = samples[2]["without_power"].as_array().expect("a list");
+    assert!(dead.contains(&json!("lighting-1")));
+}
+
 /// Undo asks the same of the equipment as before. Its values are then as they were, and
 /// have to be in the file all the same, because a reader forgot them.
 #[test]

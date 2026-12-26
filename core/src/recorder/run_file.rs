@@ -27,8 +27,8 @@ use serde::{Deserialize, Serialize};
 use super::Interval;
 use crate::api::client::Picture;
 use crate::api::protocol::{
-    ActivityEntry, Flow, Json, Model, ModelChanges, PointValues, Program, RecordedActivity,
-    RecordedChange, RefrigerantCircuit, Sample, WeatherNow,
+    ActivityEntry, ElectricFlow, Flow, Json, Model, ModelChanges, PointValues, Program,
+    RecordedActivity, RecordedChange, RefrigerantCircuit, Sample, WeatherNow,
 };
 use crate::clock::{Moment, STEP};
 use crate::model::Building;
@@ -120,6 +120,7 @@ struct Told {
     model: Model,
     points: BTreeMap<PointId, PointValues>,
     flows: BTreeMap<String, Flow>,
+    electricity: BTreeMap<String, ElectricFlow>,
     /// How much of the activity list.
     activity: usize,
     first: u64,
@@ -260,6 +261,7 @@ impl<W: Write> RunWriter<W> {
                 model,
                 points: BTreeMap::new(),
                 flows: BTreeMap::new(),
+                electricity: BTreeMap::new(),
                 activity: 0,
                 first: step,
                 last: step,
@@ -290,6 +292,7 @@ impl<W: Write> RunWriter<W> {
             // can have the same values as before, and they have to be told again.
             told.points.clear();
             told.flows.clear();
+            told.electricity.clear();
         }
         let points = told.model.points.iter().map(|it| it.id.clone());
         let values = picture
@@ -300,6 +303,9 @@ impl<W: Write> RunWriter<W> {
         let flows = picture.flows.into_iter();
         let flows = flows.map(|(id, flow)| (id.to_string(), rounded_flow(flow)));
         let flows = changed(flows, &mut told.flows);
+        let electricity = picture.electricity.into_iter();
+        let electricity = electricity.map(|(id, flow)| (id.to_string(), flow));
+        let electricity = changed(electricity, &mut told.electricity);
         let circuits: Vec<_> = picture.refrigerant_circuits;
         let circuits: Vec<_> = circuits.into_iter().map(rounded_circuit).collect();
         let programs = picture.programs.into_iter().map(|(id, status)| Program {
@@ -320,6 +326,9 @@ impl<W: Write> RunWriter<W> {
             silent,
             points,
             flows: (!flows.is_empty()).then_some(flows),
+            electricity: (!electricity.is_empty()).then_some(electricity),
+            tripped: picture.tripped,
+            without_power: picture.without_power,
             refrigerant_circuits: (!circuits.is_empty()).then_some(circuits),
             room_temperatures: Some(picture.room_temperatures),
         };

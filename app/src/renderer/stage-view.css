@@ -61,9 +61,10 @@
 
 #stage-panel {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
-  max-height: 57%;
+  min-height: 0;
+  max-height: 65%;
 }
 
 #stage-panel fieldset {

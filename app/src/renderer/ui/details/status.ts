@@ -1,6 +1,7 @@
 import type { ActivityEntry, PointId } from '../../../shared/api'
+import { breakersIn, breakerState } from '../../equipment/electricity'
 import { litresIn, tapsOf, tapWaterOf } from '../../equipment/tap-water'
-import { waitsFor } from '../../equipment/type'
+import { typeOf, waitsFor } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
 
@@ -11,6 +12,7 @@ export interface Status {
 }
 
 export const NOT_CONNECTED: Status = { light: 'warn', text: 'Not connected' }
+export const NO_POWER: Status = { light: 'bad', text: 'No power' }
 
 /** The switches that turn a whole piece of equipment on and off, by the name of the point. */
 const SWITCHES = ['auto', 'on']
@@ -19,6 +21,9 @@ const SWITCHES = ['auto', 'on']
 export function statusOf(building: Building, equipment: string): Status {
   // It does nothing then, whatever its points say.
   if (waitsFor(building.model, equipment).length > 0) return NOT_CONNECTED
+  const broken = breakersOf(building, equipment)
+  if (broken) return broken
+  if (building.withoutPower.has(equipment)) return NO_POWER
   const points = pointsOf(building, equipment)
   const isShut = tapWaterOf(building.model).supplyValves.some(
     (valve) =>
@@ -68,6 +73,40 @@ export function statusOf(building: Building, equipment: string): Status {
     return open ? { light: 'good', text: 'Open' } : { light: 'warn', text: 'Shut' }
   }
   return { light: 'good', text: decidedBy('hand') ? 'In operation, by hand' : 'In operation' }
+}
+
+/** What a breaker that is not closed says about its board. Nothing when all of them are. */
+function breakersOf(building: Building, equipment: string): Status | undefined {
+  const { model, points, tripped, withoutPower } = building
+  const type = typeOf(model, equipment)
+  if (!type) return undefined
+  const breakers = breakersIn(type, equipment).map(({ point, isMain }) => {
+    const isOn = points.get(point)?.true_value !== false
+    return { isMain, state: breakerState(isOn, tripped.has(point)) }
+  })
+  const main = breakers.find(({ isMain, state }) => isMain && state !== 'closed')
+  if (main) {
+    return main.state === 'tripped'
+      ? { light: 'bad', text: 'Main breaker tripped' }
+      : { light: 'warn', text: 'Main breaker open' }
+  }
+  // Without power, that says more than a breaker for a part of it.
+  if (withoutPower.has(equipment)) return undefined
+  const count = (state: string) => breakers.filter((it) => it.state === state).length
+  const [trips, open] = [count('tripped'), count('open')]
+  if (trips > 0) {
+    return {
+      light: 'bad',
+      text: trips === 1 ? 'A breaker tripped' : `${String(trips)} breakers tripped`,
+    }
+  }
+  if (open > 0) {
+    return {
+      light: 'warn',
+      text: open === 1 ? 'A breaker is open' : `${String(open)} breakers are open`,
+    }
+  }
+  return undefined
 }
 
 export const isSwitch = ({ kind, name, range }: Point): boolean =>
