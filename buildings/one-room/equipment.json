@@ -91,17 +91,17 @@
         "z_m": 1.5
       },
       "rotation_deg": 90,
-      "protocols": [
-        "modbus-tcp",
-        "bacnet-ip"
-      ],
       "settings": {
         "setpoint": {
           "value": 21,
           "unit": "°C",
           "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
         }
-      }
+      },
+      "protocols": [
+        "modbus-tcp",
+        "bacnet-ip"
+      ]
     },
     {
       "id": "heat-source-1",
