@@ -403,8 +403,8 @@
         "writes": { "alarm": "low-air-flow-alarm" },
         "values": {
           "below": {
-            "value": 30,
-            "unit": "l/s",
+            "size": "air-flow",
+            "percent": 20,
             "source": "Assumption: less than any speed in use gives"
           },
           "delay": { "value": 120, "unit": "s", "source": "Assumption: the fans have had time to start" }

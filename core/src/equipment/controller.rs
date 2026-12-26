@@ -34,12 +34,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::custom::PartValues;
-use super::description::{EquipmentType, Function, MovedBy};
+use super::description::{EquipmentType, Function, MovedBy, Tuning};
 use super::electronics::{Electronics, Turn};
 use crate::clock::{Moment, STEP};
 use crate::link;
+use crate::model::equipment::Equipment;
 use crate::model::moment::{Keep, Owner, Restoring, SavedMoment};
-use crate::model::values::{Value, ValueKind};
+use crate::model::values::{Quantity, Value, ValueKind};
 use crate::model::{Building, Id};
 use crate::points::{DevicePoints, PointId, Points, Refused};
 
@@ -308,8 +309,9 @@ trait Logic: Keep + Send {
     fn run(&mut self, unit: &mut Unit);
 }
 
-/// Makes the logic of a function that has been checked.
-fn logic(function: &Function) -> Box<dyn Logic> {
+/// Makes the logic of a function that has been checked, for this piece of equipment.
+fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
+    let function = &function.tuned_for(equipment);
     match function.function_type {
         FunctionType::StartStop => Box::new(start_stop::StartStop::new(function)),
         FunctionType::Follow => Box::new(follow::Follow::new(function)),
@@ -330,6 +332,22 @@ fn logic(function: &Function) -> Box<dyn Logic> {
 
 /// How a function finds what it was given.
 impl Function {
+    /// The same function, with each share of a size worked out.
+    fn tuned_for(&self, equipment: &Equipment) -> Self {
+        let values = self.values.iter().map(|(role, tuning)| {
+            let quantity = Quantity {
+                value: tuning.value(equipment),
+                unit: None,
+                source: None,
+            };
+            (role.clone(), Tuning::Fixed(quantity))
+        });
+        Self {
+            values: values.collect(),
+            ..self.clone()
+        }
+    }
+
     fn read(&self, role: &str) -> Id {
         self.reads[role].clone()
     }
@@ -351,9 +369,12 @@ impl Function {
     }
 
     fn value_if_any(&self, role: &str) -> Option<f64> {
-        match self.values.get(role)?.value {
-            Value::Number(number) => Some(number),
-            Value::Switch(_) => unreachable!("the type is checked"),
+        match self.values.get(role)? {
+            Tuning::Fixed(quantity) => match quantity.value {
+                Value::Number(number) => Some(number),
+                Value::Switch(_) => unreachable!("the type is checked"),
+            },
+            Tuning::Share { .. } => unreachable!("it is worked out"),
         }
     }
 }
@@ -383,6 +404,16 @@ struct Controller {
     /// The number of steps from one round to the next.
     interval: u64,
     functions: Vec<(FunctionType, Box<dyn Logic>)>,
+}
+
+impl Controller {
+    /// Goes on with what `old` was doing, which has the same functions. Only what they are
+    /// tuned with can be different.
+    fn take_over(&mut self, old: &Self) {
+        for ((_, new), (_, old)) in self.functions.iter_mut().zip(&old.functions) {
+            new.restore(&old.save()).expect("the same function");
+        }
+    }
 }
 
 /// Your own program, as the simulation knows it.
@@ -476,7 +507,7 @@ impl Controllers {
                     equipment: id,
                     interval: controller.interval_steps(),
                     functions: (controller.functions.iter())
-                        .map(|it| (it.function_type, logic(it)))
+                        .map(|it| (it.function_type, logic(it, equipment)))
                         .collect(),
                 });
             }
@@ -496,8 +527,9 @@ impl Controllers {
     }
 
     /// The controllers after a change of the building. Those that were there go on
-    /// with what they were doing. They are found by the id of their equipment. Where that is
-    /// of another type now, they start anew.
+    /// with what they were doing, tuned for the sizes that their equipment has now. They are
+    /// found by the id of their equipment. Where that is of another type now, they start
+    /// anew.
     #[must_use]
     pub fn rebuilt(self, building: &Building) -> Self {
         let mut controllers = Self::new(building);
@@ -513,7 +545,7 @@ impl Controllers {
             }
             let mut same = controllers.built_in.iter_mut();
             if let Some(new) = same.find(|it| it.equipment == old.equipment) {
-                *new = old;
+                new.take_over(&old);
             }
         }
         for (equipment, old) in self.programs {
