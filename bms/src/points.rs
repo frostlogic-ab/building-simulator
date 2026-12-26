@@ -7,6 +7,8 @@
 //!
 //! What the person at the BMS asks for is written every time, also when it is the
 //! same as before.
+//!
+//! All of it is in values. Only the client of each protocol knows how they are sent.
 
 use std::fmt;
 use std::iter;
@@ -15,7 +17,7 @@ use std::time::SystemTime;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::config::{self, Access, Kind, Project};
+use crate::config::{self, Access, Kind, Place, Project};
 
 /// A value in the unit of its point.
 #[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
@@ -77,11 +79,20 @@ pub struct Decisions(Vec<Option<Decision>>);
 /// What the BMS has decided that a point should be.
 #[derive(Clone, Debug, PartialEq)]
 struct Decision {
-    /// Rounded to what the register can hold.
-    value: Value,
+    /// Rounded to the step of the point.
+    order: Order,
     progress: Progress,
     /// The device takes the value back by itself, so nobody expects it to stay.
     is_momentary: bool,
+}
+
+/// What a device is told about a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Order {
+    Write(Value),
+    /// To forget what the BMS has written. The next one in the order of priorities then
+    /// decides.
+    LetGo,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +124,8 @@ pub enum CannotDecide {
     ReadOnly,
     WrongKind,
     OutOfRange,
+    /// It has no priorities, so nothing would take the place of what the BMS wrote.
+    NoPriorities,
 }
 
 impl Points {
@@ -166,11 +179,11 @@ impl Points {
     /// If the point cannot have this value. Then the last decision stands.
     pub fn decide(&mut self, device: &str, point: &str, value: Value) -> Result<(), CannotDecide> {
         let point = self.find(device, point)?;
-        // The steps of a register are coarser than the calculations of the BMS.
-        // A change too small for it is no change.
-        let value = point.decode(point.encode(value)?);
+        // The calculations of the BMS are finer than what matters. A change too small for that is
+        // no change.
+        let value = point.rounded(value)?;
         if point.asked_for() != Some(value) {
-            point.ask(value, false);
+            point.ask(Order::Write(value), false);
         }
         Ok(())
     }
@@ -183,8 +196,24 @@ impl Points {
     /// If the point cannot have this value. Then the last decision stands.
     pub fn order(&mut self, device: &str, point: &str, value: Value) -> Result<(), CannotDecide> {
         let point = self.find(device, point)?;
-        let value = point.decode(point.encode(value)?);
-        point.ask(value, false);
+        let value = point.rounded(value)?;
+        point.ask(Order::Write(value), false);
+        Ok(())
+    }
+
+    /// Lets go of a point: the BMS no longer wants anything of it. At the next poll its device
+    /// forgets what the BMS wrote, and then does what the next one in the order of priorities
+    /// asks for.
+    ///
+    /// # Errors
+    /// If the point has no priorities. Then the last decision stands.
+    pub fn let_go(&mut self, device: &str, point: &str) -> Result<(), CannotDecide> {
+        let point = self.find(device, point)?;
+        point.check_writable()?;
+        if !point.has_priorities() {
+            return Err(CannotDecide::NoPriorities);
+        }
+        point.ask(Order::LetGo, false);
         Ok(())
     }
 
@@ -195,9 +224,8 @@ impl Points {
     /// If the point is no switch that can be written.
     pub fn press(&mut self, device: &str, point: &str) -> Result<(), CannotDecide> {
         let point = self.find(device, point)?;
-        let on = Value::Switch(true);
-        point.encode(on)?;
-        point.ask(on, true);
+        let on = point.rounded(Value::Switch(true))?;
+        point.ask(Order::Write(on), true);
         Ok(())
     }
 
@@ -275,7 +303,10 @@ impl Point {
     /// What the BMS wants the point to stay at, if it has decided anything.
     pub fn asked_for(&self) -> Option<Value> {
         let lasting = self.decision.as_ref().filter(|it| !it.is_momentary);
-        lasting.map(|it| it.value)
+        match lasting?.order {
+            Order::Write(value) => Some(value),
+            Order::LetGo => None,
+        }
     }
 
     /// What the BMS wants, while the last value that was read is something else.
@@ -292,16 +323,15 @@ impl Point {
         }
     }
 
-    fn ask(&mut self, value: Value, is_momentary: bool) {
+    fn ask(&mut self, order: Order, is_momentary: bool) {
         self.decision = Some(Decision {
-            value,
+            order,
             progress: Progress::Waiting,
             is_momentary,
         });
     }
 
-    pub(crate) fn read(&mut self, register: u16, at: SystemTime) {
-        let value = self.decode(register);
+    pub(crate) fn read(&mut self, value: Value, at: SystemTime) {
         self.last = Some(Reading { value, at });
         self.contact.tried(true);
     }
@@ -310,17 +340,21 @@ impl Point {
         self.contact.tried(false);
     }
 
-    /// What to write now, just after the point was read.
-    pub(crate) fn next_write(&mut self) -> Option<u16> {
+    /// What to tell the device now, just after the point was read.
+    pub(crate) fn next_order(&mut self) -> Option<Order> {
         let is_fresh = self.contact.failed == 0;
         let read = self.last.map(|it| it.value).filter(|_| is_fresh);
         let decision = self.decision.as_mut()?;
-        let value = decision.value;
+        let order = decision.order;
         match decision.progress {
             Progress::Waiting => {}
             Progress::Unanswered { before } => {
                 // Nobody knows if it was done, until it can be read.
                 let read = read?;
+                // To let go twice does no harm, and nobody could see that it was done.
+                let Order::Write(value) = order else {
+                    return Some(order);
+                };
                 // A value that has changed means that it was done, and perhaps that
                 // someone else has written after that.
                 if read == value || before.is_some_and(|it| it != read) {
@@ -330,11 +364,22 @@ impl Point {
             }
             Progress::Written | Progress::Refused(_) => return None,
         }
-        self.encode(value).ok()
+        Some(order)
     }
 
+    /// The device has done what [`Self::next_order`] said.
     pub(crate) fn written(&mut self) {
-        self.progress(Progress::Written);
+        let has_priorities = self.has_priorities();
+        match &mut self.decision {
+            // The device can only take back what is written at the lowest priority, so the BMS
+            // lets go of the switch itself. It does that at the next poll, because the device
+            // must have time to see it.
+            Some(it) if it.is_momentary && has_priorities && it.order != Order::LetGo => {
+                it.order = Order::LetGo;
+                it.progress = Progress::Waiting;
+            }
+            _ => self.progress(Progress::Written),
+        }
     }
 
     pub(crate) fn write_refused(&mut self, why: String) {
@@ -353,34 +398,34 @@ impl Point {
         }
     }
 
-    fn decode(&self, register: u16) -> Value {
-        match self.config.kind {
-            Kind::Switch => Value::Switch(register != 0),
-            Kind::Number => {
-                let number = f64::from(register.cast_signed());
-                let scale = self.config.scale;
-                // 213 / 10 is 21.3, but 213 * 0.1 is 21.300000000000001.
-                Value::Number(if scale < 1.0 {
-                    number / (1.0 / scale)
-                } else {
-                    number * scale
-                })
-            }
+    fn has_priorities(&self) -> bool {
+        matches!(self.config.place, Place::Object { .. })
+    }
+
+    fn check_writable(&self) -> Result<(), CannotDecide> {
+        match self.config.access {
+            Access::Read => Err(CannotDecide::ReadOnly),
+            Access::ReadWrite => Ok(()),
         }
     }
 
-    fn encode(&self, value: Value) -> Result<u16, CannotDecide> {
+    /// The nearest value that the BMS can ask for.
+    fn rounded(&self, value: Value) -> Result<Value, CannotDecide> {
+        self.check_writable()?;
         let config = &self.config;
-        if config.access == Access::Read {
-            return Err(CannotDecide::ReadOnly);
-        }
         match (config.kind, value) {
-            (Kind::Switch, Value::Switch(on)) => Ok(u16::from(on)),
+            (Kind::Switch, Value::Switch(_)) => Ok(value),
             (Kind::Number, Value::Number(number)) => {
-                let register = (number / config.scale).round();
-                let fits = (f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&register);
+                let steps = (number / config.step).round();
+                let fits = match config.place {
+                    // It has 16 bits.
+                    Place::Register { .. } => {
+                        (f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&steps)
+                    }
+                    Place::Object { .. } => true,
+                };
                 if fits && (config.min..=config.max).contains(&number) {
-                    Ok((register as i16).cast_unsigned())
+                    Ok(Value::Number(in_steps(steps, config.step)))
                 } else {
                     Err(CannotDecide::OutOfRange)
                 }
@@ -395,13 +440,23 @@ impl Point {
             Value::Switch(true) => "on".to_owned(),
             Value::Switch(false) => "off".to_owned(),
             Value::Number(number) => {
-                let decimals = (-self.config.scale.log10()).ceil().max(0.0) as usize;
+                let decimals = (-self.config.step.log10()).ceil().max(0.0) as usize;
                 match &self.config.unit {
                     Some(unit) => format!("{number:.decimals$} {unit}"),
                     None => format!("{number:.decimals$}"),
                 }
             }
         }
+    }
+}
+
+/// So many steps, as a number.
+pub(crate) fn in_steps(steps: f64, step: f64) -> f64 {
+    // 213 / 10 is 21.3, but 213 * 0.1 is 21.300000000000001.
+    if step < 1.0 {
+        steps / (1.0 / step)
+    } else {
+        steps * step
     }
 }
 
@@ -472,6 +527,7 @@ impl fmt::Display for CannotDecide {
             Self::ReadOnly => "the point can only be read",
             Self::WrongKind => "a number was given for a switch, or a switch for a number",
             Self::OutOfRange => "the value is out of range",
+            Self::NoPriorities => "the point has no priorities, so the last value would stay",
         })
     }
 }

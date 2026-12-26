@@ -40,6 +40,8 @@ const PARTS: Partial<Record<string, string>> = {
   pump: 'Keeps the water moving through the building.',
   'expansion-vessel': 'Takes up the extra water when it gets warmer and needs more room.',
   radiator: 'Warm water heats the metal, and the metal heats the room.',
+  'ceiling-panel':
+    'Heating water keeps the plate warm. It radiates down on people and goods, so nothing stands in the way on the floor.',
   'electric-heater': 'Turns electricity into heat.',
   tank: 'Holds warm water for later. All of it has the same temperature.',
   custom: 'Your own program calculates what this part does.',
@@ -79,7 +81,12 @@ const SENSORS: Partial<Record<string, string>> = {
 }
 
 /** The parts where water gives off heat or takes it up, so that its temperatures tell something. */
-const HEATS: ReadonlySet<string> = new Set(['radiator', 'plate-heat-exchanger', 'district-heating'])
+const HEATS: ReadonlySet<string> = new Set([
+  'radiator',
+  'ceiling-panel',
+  'plate-heat-exchanger',
+  'district-heating',
+])
 
 const FROST: Omit<Step, 'live'> = {
   id: 'frost-protection',

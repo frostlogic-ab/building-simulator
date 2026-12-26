@@ -1,8 +1,16 @@
+import type { Protocol } from '../shared/bms-api'
+
 /** Where the page reaches the core: a WebSocket on 127.0.0.1. */
 export interface CoreAddress {
   readonly port: number
   /** The core lets in only those who know it. It is made anew for each start. */
   readonly key: string
+}
+
+/** A device in the project of the BMS, and the protocol that the BMS uses for it. */
+export interface BmsDevice {
+  readonly id: string
+  readonly protocol: Protocol
 }
 
 /** Where the page reaches the BMS, in the same way. Its key is another one. */
@@ -51,16 +59,17 @@ export interface BuildingSimulatorApi {
   readonly startBms: () => Promise<BmsAddress | 'absent' | null>
   /** Ends the BMS. The building goes on without it. */
   readonly stopBms: () => Promise<void>
-  /** The ids of the devices in the project of the BMS, or `null` when the building has no BMS. */
-  readonly bmsDevices: () => Promise<readonly string[] | null>
+  /** The devices in the project of the BMS, or `null` when the building has no BMS. */
+  readonly bmsDevices: () => Promise<readonly BmsDevice[] | null>
   /**
-   * Adds a device to the project of the BMS, which reads it at its next start. `addressList` is what
-   * the core exports for the device as JSON. Gives the devices after that. When the device is not
-   * among them, the app has told the user why.
+   * Adds a device to the project of the BMS, which reads it at its next start. One that is there
+   * already gets the new addresses, also over another protocol. `addressList` is what the core
+   * exports for the device as JSON, or what the BMS has found. Gives the devices after that. When
+   * the device is not among them as it was given, the app has told the user why.
    */
-  readonly addToBms: (addressList: string) => Promise<readonly string[] | null>
+  readonly addToBms: (addressList: string) => Promise<readonly BmsDevice[] | null>
   /** Takes a device out of the project of the BMS, in the same way. */
-  readonly removeFromBms: (device: string) => Promise<readonly string[] | null>
+  readonly removeFromBms: (device: string) => Promise<readonly BmsDevice[] | null>
   /**
    * Calls `listener` when the app has ended the BMS and it is to start again, because the building
    * is saved in another folder.

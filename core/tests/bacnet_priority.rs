@@ -161,7 +161,7 @@ fn the_activity_list_says_with_which_priority() {
 fn modbus_and_a_write_without_a_priority_have_the_lowest() {
     let served = Served::paused();
     let client = Setpoint::new(&served);
-    let list = served.list(UNIT, "modbus-tcp");
+    let list = served.with_modbus(UNIT);
     let mut points = list.points.iter();
     let register = points.find(|it| it.point.as_str() == "supply-air-setpoint");
     let Some(Place::Register { address, .. }) = register.map(|it| &it.place) else {

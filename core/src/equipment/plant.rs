@@ -175,6 +175,9 @@ enum Feels {
     RefrigerantPressure(End),
     CompressorPower(BranchId),
     CustomPower(usize),
+    /// By its place in the list of the radiators.
+    SurfaceTemperature(usize),
+    HeatToRoom(usize),
     OutdoorTemperature,
     OutdoorHumidity,
     WindSpeed,
@@ -187,11 +190,14 @@ enum Feels {
 /// something outside the equipment, which is there all the same.
 fn nothing_of(sensor: &Sensor) -> Option<f64> {
     match &sensor.measures {
-        Measures::Temperature { .. } => Some(START_TEMPERATURE),
+        Measures::Temperature { .. } | Measures::SurfaceTemperature { .. } => {
+            Some(START_TEMPERATURE)
+        }
         Measures::RefrigerantPressure { .. }
         | Measures::AirFlow { .. }
         | Measures::WaterFlow { .. }
         | Measures::PressureDrop { .. }
+        | Measures::HeatToRoom { .. }
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
         | Measures::RoomCo2
@@ -712,6 +718,10 @@ impl Plant {
             Measures::OutdoorHumidity => Feels::OutdoorHumidity,
             Measures::WindSpeed => Feels::WindSpeed,
             Measures::Sun => Feels::Sun,
+            Measures::SurfaceTemperature { part } => {
+                Feels::SurfaceTemperature(self.radiator(&id(part)))
+            }
+            Measures::HeatToRoom { part } => Feels::HeatToRoom(self.radiator(&id(part))),
             Measures::Power { part } => {
                 let id = id(part);
                 if let Some(custom) = self.custom.iter().position(|it| it.id == id) {
@@ -724,6 +734,12 @@ impl Plant {
                 )
             }
         }
+    }
+
+    /// The place of a part in the list of all that water warms and that warms a room.
+    fn radiator(&self, id: &PartId) -> usize {
+        let mut all = self.radiators.iter();
+        all.position(|it| it.id == *id).expect("checked")
     }
 
     /// The true value now, in the unit of the sensor.
@@ -748,6 +764,13 @@ impl Plant {
                 self.refrigeration.power(branch).map(|it| it / 1000.0)
             }
             Feels::CustomPower(custom) => Some(self.custom[*custom].part.power() / 1000.0),
+            Feels::SurfaceTemperature(radiator) => {
+                Some(self.radiators[*radiator].radiator.temperature())
+            }
+            Feels::HeatToRoom(radiator) => {
+                let radiator = &self.radiators[*radiator].radiator;
+                Some(radiator.heat_to_room().total() / 1000.0)
+            }
             Feels::OutdoorTemperature => Some(self.weather.temperature),
             Feels::OutdoorHumidity => Some(self.weather.humidity),
             Feels::WindSpeed => Some(self.weather.wind_speed),

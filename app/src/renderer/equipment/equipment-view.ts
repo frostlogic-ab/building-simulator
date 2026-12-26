@@ -10,9 +10,12 @@ import { holdsTime } from '../ui/programs'
 import { equipmentIn, type SystemId } from '../ui/systems'
 import { Installation } from './installation'
 import type { EquipmentModel, Readings } from './model'
+import { typeOf } from './type'
 
 /** From where a piece of equipment is looked at: to the right, up and to its front. */
 const VIEW = [-0.22, 0.27, 1] as const
+/** The same for what hangs from the ceiling, which would hide it from above. The camera goes no lower. */
+const VIEW_FROM_BELOW = [-0.15, -0.045, 1] as const
 /** Something as small as a room unit still has some of its surroundings in the picture. */
 const CLOSEST = 1.4
 /** The room for the values of the sensors on both sides, in CSS pixels. */
@@ -95,8 +98,12 @@ export class EquipmentView {
     const model = this.installation.get(id)
     if (!model) return
     const { object, bounds, sensors } = model
+    const { building } = this.store
+    const hangs = building && typeOf(building.model, id)?.look.below_ceiling_m !== undefined
     object.updateWorldMatrix(true, false)
-    const direction: Point = new Vector3(...VIEW).transformDirection(object.matrixWorld).toArray()
+    const direction: Point = new Vector3(...(hangs ? VIEW_FROM_BELOW : VIEW))
+      .transformDirection(object.matrixWorld)
+      .toArray()
     const beside = sensors.length > 0 ? BESIDE : 0
     this.stage.rig.flyTo(bounds, direction, { beside, closest: CLOSEST })
   }

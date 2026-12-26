@@ -6,7 +6,15 @@ import type { Store } from '../state/store'
 import { formatNumber } from '../ui/format'
 import type { SystemId } from '../ui/systems'
 import { StreamDrawing } from './drawing'
-import { colourRising, colourStream, lookOf, lookOfRising, type Stream, streamsOf } from './streams'
+import {
+  colourFalling,
+  colourRising,
+  colourStream,
+  lookOf,
+  lookOfRising,
+  type Stream,
+  streamsOf,
+} from './streams'
 
 /** The systems that show each medium. */
 const SHOWN_IN: Record<Stream['medium'], readonly SystemId[]> = {
@@ -16,6 +24,9 @@ const SHOWN_IN: Record<Stream['medium'], readonly SystemId[]> = {
 
 /** What is left of the movement when the user wants less of it. From the 3D design. */
 const LESS_MOTION = 0.35
+
+/** The room that a stream heats, from above or from below. */
+const heatedBy = ({ risesIn, fallsIn }: Stream): string | undefined => risesIn ?? fallsIn
 
 /** A stream with what is shown of it now. It follows the state within a moment. */
 interface Moving {
@@ -108,9 +119,9 @@ export class FlowsView {
     const joined = selected === null ? [] : installation.connectedTo(selected)
     const names = new Set(joined.map(({ name }) => name))
     for (const it of this.moving) {
-      const { flow, risesIn } = it.stream
-      // Warm air above a radiator belongs to the heating.
-      const medium = risesIn === undefined ? it.stream.medium : 'water'
+      const { flow } = it.stream
+      // What rises from a radiator, or falls from a warm plate, belongs to the heating.
+      const medium = heatedBy(it.stream) === undefined ? it.stream.medium : 'water'
       // Either the id of a connection, or it begins with that of the equipment.
       const [owner = ''] = flow.split('/')
       it.isChosen = selected === null ? SHOWN_IN[medium].includes(system) : names.has(owner)
@@ -127,7 +138,8 @@ export class FlowsView {
     this.moving.forEach((it, row) => {
       const { stream } = it
       const flow = flows.get(stream.flow)
-      const room = stream.risesIn === undefined ? undefined : roomTemperatures.get(stream.risesIn)
+      const heated = heatedBy(stream)
+      const room = heated === undefined ? undefined : roomTemperatures.get(heated)
       const { speed, strength } =
         flow && room !== undefined ? lookOfRising(flow, room) : lookOf(stream, flow?.flow ?? 0)
       const level = flow && it.isChosen ? 1 : 0
@@ -137,8 +149,10 @@ export class FlowsView {
       it.level += (level - it.level) * near
       if (flow) {
         const { wantedStart, wantedEnd } = this
-        if (room !== undefined) colourRising(flow, room, wantedStart, wantedEnd)
-        else colourStream(stream, flow, flows, wantedStart, wantedEnd)
+        if (room !== undefined) {
+          const colour = stream.fallsIn === undefined ? colourRising : colourFalling
+          colour(flow, room, wantedStart, wantedEnd)
+        } else colourStream(stream, flow, flows, wantedStart, wantedEnd)
         it.start.lerp(this.wantedStart, near)
         it.end.lerp(this.wantedEnd, near)
         it.isNew = false
@@ -154,10 +168,11 @@ export class FlowsView {
   private describe({ flows }: Building, isMoving: boolean): void {
     // A flow can have many streams, as in a radiator. The first one starts where the flow does.
     const told = new Set<string>()
-    const chosen = this.moving.filter(({ isChosen, stream: { flow, risesIn } }) => {
+    const chosen = this.moving.filter(({ isChosen, stream }) => {
+      const { flow } = stream
       // Nothing is in equipment that is not connected.
       if (!flows.has(flow)) return false
-      const key = risesIn === undefined ? flow : `${flow} air`
+      const key = heatedBy(stream) === undefined ? flow : `${flow} air`
       const isNew = isChosen && !told.has(key)
       if (isNew) told.add(key)
       return isNew
@@ -172,8 +187,13 @@ export class FlowsView {
       })
       .concat(
         chosen
-          .filter(({ stream, strength }) => stream.risesIn !== undefined && strength > 0.01)
-          .map(({ stream: { flow } }) => `Warm air rises from ${nameOf(flow, 'water')}.`),
+          .filter(({ stream, strength }) => heatedBy(stream) !== undefined && strength > 0.01)
+          .map(({ stream: { flow, fallsIn } }) => {
+            const name = nameOf(flow, 'water')
+            return fallsIn === undefined
+              ? `Warm air rises from ${name}.`
+              : `Heat falls from ${name} towards the floor.`
+          }),
       )
       .join(' ')
     const text = streams && !isMoving ? `Time stands still. ${streams}` : streams

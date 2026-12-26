@@ -3,7 +3,7 @@ import { delimiter, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
-import type { BmsAddress, CoreAddress } from '../preload/api'
+import type { BmsAddress, BmsDevice, CoreAddress } from '../preload/api'
 import type { Change, Choice, ChosenOptions } from '../shared/start-api'
 import { BmsProcess, BmsProject } from './bms-process'
 import { checkBuilding, withCore } from './core-link'
@@ -103,8 +103,8 @@ async function startCore(): Promise<CoreAddress> {
 
 /** Starts the BMS with the building that runs now. */
 async function runBms(bmsProject: BmsProject): Promise<BmsAddress> {
-  const { time, devices } = await core.forBms(bmsProject.devices())
-  const address = await bms.startWith(await bmsProject.at(devices), time)
+  const { time, network } = await core.forBms(bmsProject.devices())
+  const address = await bms.startWith(await bmsProject.at(network), time)
   void stopAfterReading(core.ended, bms.ended, bmsProject)
   return address
 }
@@ -144,7 +144,7 @@ async function addressOrNull(
 function changeBmsProject(
   change: (bmsProject: BmsProject) => void,
   message: string,
-): string[] | null {
+): BmsDevice[] | null {
   // Not every building has a BMS.
   if (!bmsProject) return null
   try {

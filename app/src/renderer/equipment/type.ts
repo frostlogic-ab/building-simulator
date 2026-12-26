@@ -1,4 +1,5 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
+import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
 import electricHeater from '../../../../equipment/electric-heater/equipment.json'
@@ -51,6 +52,7 @@ export interface EquipmentType {
   /** Whether it stands in a room. A weather station, for example, does not. */
   needs_room?: boolean
   sizes: { id: string; kind: { number?: { unit: string; min: number; max: number } } }[]
+  settings: { id: string; kind: string | { number?: { unit: string; min: number; max: number } } }[]
   connections: Port[]
   body: BodyPart[]
   sensors: {
@@ -58,11 +60,19 @@ export interface EquipmentType {
     measures: string | Partial<Record<string, { part?: string; place?: string }>>
     accuracy: { rounding: number }
   }[]
-  actuators: { id: string; moves: string[]; by: { motor?: object; hand?: object } }[]
+  actuators: {
+    id: string
+    moves: string[]
+    by: { motor?: { travel_time_s: number; follows_room?: string }; hand?: object }
+  }[]
   look: {
     size: { width_m: number; depth_m: number; height_m: number }
     /** How high it hangs when it is placed. It stands on the floor without this. */
     above_floor_m?: number
+    /** How far below the ceiling its top hangs. The height of its room then decides where it is. */
+    below_ceiling_m?: number
+    /** The size that is its width, in metres. `size` has the width of a new one. */
+    width_from?: string
     shapes: Shape[]
   }
 }
@@ -70,6 +80,7 @@ export interface EquipmentType {
 /** The built-in types that the 3D view can show, by id. */
 export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
+  'ceiling-panel': ceilingPanel,
   'district-heating': districtHeating,
   'district-heating-substation': substation,
   'electric-heater': electricHeater,
@@ -83,7 +94,6 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
 /** The part of an equipment.json that only the library and the types of the user need. */
 export interface Described extends EquipmentType {
   defaults?: { sizes?: Partial<Record<string, { value: number | boolean; unit?: string }>> }
-  settings: { id: string }[]
 }
 
 type OwnTypes = Pick<Model, 'own_equipment_types'>
@@ -187,6 +197,17 @@ export function waitsFor(model: Joined, equipment: string): string[] {
     }
   }
   return [...seen].filter((id) => openPorts(model, id).length > 0)
+}
+
+/** The type with the width that this piece of equipment has, when one of its sizes decides that. */
+export function asWideAs<Type extends Pick<EquipmentType, 'look'>>(
+  type: Type,
+  { sizes }: Pick<Equipment, 'sizes'>,
+): Type {
+  const { size, width_from: from } = type.look
+  const width = from === undefined ? undefined : sizes?.[from]?.value
+  if (typeof width !== 'number') return type
+  return { ...type, look: { ...type.look, size: { ...size, width_m: width } } }
 }
 
 /** The sizes of one part of the body in this piece of equipment. Only numbers are given. */

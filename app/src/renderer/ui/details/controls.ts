@@ -1,5 +1,5 @@
 import type { Command, Equipment, PointId, Range, Value, WeatherYear } from '../../../shared/api'
-import { type EquipmentType, typeOf } from '../../equipment/type'
+import { type EquipmentType, typeIn, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
 import {
@@ -14,6 +14,7 @@ import {
   type Hint,
   outdoorHint,
   peopleHint,
+  radiationHint,
   setpointHint,
   ventilationHint,
   weatherHint,
@@ -103,6 +104,8 @@ export function equipmentControls(building: Building, id: string): Control[] {
       .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
     ...fanControls(building, id),
     ...setpointsOf(points),
+    ...setpointOfRoom(building, equipment),
+    ...radiationControls(building, equipment),
     ...powerControls(equipment, typeOf(building.model, equipment.id)),
     ...sizeControls(building, equipment),
     ...wheels(building, id),
@@ -114,9 +117,7 @@ export function equipmentControls(building: Building, id: string): Control[] {
 export function roomControls(building: Building, room: string): Control[] {
   const devices = building.model.equipment.filter((it) => it.room === room)
   const all = devices.flatMap(({ id, name: device }) => {
-    const points = pointsOf(building, id)
-    const own = points.filter(({ name }) => /^(room-temperature|setpoint)$/.test(name))
-    return setpointsOf(own).map((control) => ({ device, control }))
+    return roomSetpointsOf(building, id).map((control) => ({ device, control }))
   })
   // A heater has a thermostat of its own beside the room unit.
   const setpoints =
@@ -124,6 +125,31 @@ export function roomControls(building: Building, room: string): Control[] {
       ? all.map(({ device, control }) => ({ ...control, name: `${control.name}, ${device}` }))
       : all.map(({ control }) => control)
   return [...setpoints, ...people(building, room)]
+}
+
+/** What a device in a room holds the temperature of it at. */
+const roomSetpointsOf = (building: Building, device: string): Slider[] =>
+  setpointsOf(
+    pointsOf(building, device).filter(({ name }) => /^(room-temperature|setpoint)$/.test(name)),
+  )
+
+/**
+ * The setpoint that equipment without its own follows: that of the first device in its room that
+ * tells its valve how far to open. The core finds it in the same way.
+ */
+function setpointOfRoom(building: Building, { id, room }: Equipment): Slider[] {
+  const actuators = typeOf(building.model, id)?.actuators ?? []
+  const followed = actuators.flatMap(({ by }) => by.motor?.follows_room ?? [])
+  if (room === undefined || followed.length === 0) return []
+  const device = building.model.equipment.find(
+    (it) =>
+      it.room === room &&
+      pointsOf(building, it.id).some(
+        ({ kind, name }) => kind === 'status' && followed.includes(name),
+      ),
+  )
+  if (!device) return []
+  return roomSetpointsOf(building, device.id).map((it) => ({ ...it, name: 'Room setpoint' }))
 }
 
 /** How many people work in a room. The core allows more than there are desks for. */
@@ -429,6 +455,33 @@ function powerControls({ id, sizes = {} }: Equipment, type: EquipmentType | unde
         format: (it) => formatValue(it, range),
         command: (it) => ({ type: 'resize', equipment: id, sizes: { [size]: it } }),
         hint: (it) => heaterSizeHint(it > value),
+      },
+    ]
+  })
+}
+
+/** How much of the heat of a warm plate is radiation, where that is a setting. */
+function radiationControls({ model }: Building, { id, type: typeId, settings }: Equipment) {
+  const type = typeIn(model, typeId)
+  const parts = type?.body.filter((part) => part.sizes['radiation']?.setting !== undefined) ?? []
+  return parts.flatMap((part): Slider[] => {
+    const setting = part.sizes['radiation']?.setting ?? ''
+    const kind = type?.settings.find((it) => it.id === setting)?.kind
+    const range = typeof kind === 'object' ? kind.number : undefined
+    const value = settings?.[setting]?.value
+    if (!range || typeof value !== 'number') return []
+    return [
+      {
+        kind: 'slider',
+        id: `${id} ${setting}`,
+        name: 'Heat by radiation',
+        value,
+        min: range.min,
+        max: range.max,
+        step: 1,
+        format: (it) => formatValue(it, range),
+        command: (it) => ({ type: 'change-setting', equipment: id, setting, value: it }),
+        hint: (it) => radiationHint(it > value),
       },
     ]
   })

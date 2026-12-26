@@ -15,11 +15,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::alarms;
-use crate::config::{self, Access, ControlSettings, Kind, PointId, Priority, Protocol, Table};
+use crate::bacnet_client::{self, Service};
+use crate::config::{
+    self, Access, AddressList, ControlSettings, Kind, ObjectType, Place, PointId, Priority,
+    Protocol, Table,
+};
 use crate::control::heating_curve::CurvePoint;
 use crate::control::rooms::Mode;
-use crate::modbus_client::{self, Asked, Poller};
+use crate::modbus_client;
 use crate::points::{Quality, Value};
+use crate::poller::{Answer, Asked, Exchange, Poller};
 use crate::schedule::{Period, Schedule};
 use crate::time::to_milliseconds;
 
@@ -38,6 +43,10 @@ pub enum Command {
     /// Writes a setpoint at the next reading, for example that of the room. One that
     /// the BMS adjusts itself is refused.
     SetSetpoint { point: PointId, value: f64 },
+    /// Takes back what the BMS has written to a point, at the next reading. What the next one
+    /// in the order of priorities asks for is then in force. Only a BACnet device has
+    /// priorities, and one that the BMS adjusts itself is refused.
+    LetGo { point: PointId },
     /// Replaces the whole week. It is stored in `control.json`, and counts from the
     /// next reading.
     SetSchedule { schedule: Schedule },
@@ -61,6 +70,9 @@ pub enum Command {
         #[serde(skip_serializing_if = "Option::is_none")]
         to_ms: Option<i64>,
     },
+    /// Searches the BACnet network for devices, and asks each what points it has. The answer is
+    /// `found`. It takes a few seconds, and the BMS goes on in the meantime.
+    FindDevices,
 }
 
 /// What the BMS sends.
@@ -85,6 +97,10 @@ pub enum ServerMessage {
         /// One for each time. A switch is 0 or 1.
         values: Vec<f64>,
     },
+    /// The devices that the command with this id found, in the order of their numbers. Those
+    /// that the BMS has already are here too. Each is as its file in the project would be, but
+    /// the BMS changes no project itself.
+    Found { id: u32, devices: Vec<AddressList> },
 }
 
 /// The devices of the building, and what is stored.
@@ -115,8 +131,11 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub protocol: Protocol,
-    /// For example `127.0.0.1:5021`.
+    /// For example `127.0.0.1:5021`. For a BACnet device it is that of its router.
     pub address: String,
+    /// The number of a BACnet device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_number: Option<u32>,
     pub points: Vec<Point>,
 }
 
@@ -124,9 +143,7 @@ pub struct Device {
 pub struct Point {
     pub id: PointId,
     pub writable: bool,
-    pub table: Table,
-    /// Its register, from 0 in each table.
-    pub address: u16,
+    pub place: Place,
     /// What a number can be. A switch has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<Range>,
@@ -139,7 +156,7 @@ pub struct Range {
     pub unit: Option<String>,
     pub min: f64,
     pub max: f64,
-    /// The smallest difference that the device can tell, for example 0.1.
+    /// The smallest difference that the BMS makes, for example 0.1.
     pub step: f64,
 }
 
@@ -282,7 +299,7 @@ pub struct Alarm {
     pub refusal: Option<String>,
 }
 
-/// A request to a device, and its answer.
+/// A request to a device, and its answer. Or a notice from a device that a value has changed.
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
 pub struct Request {
     /// Counts all requests, from 1.
@@ -293,21 +310,50 @@ pub struct Request {
     /// this address. It is left out when there was no connection.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
-    pub action: Action,
-    pub table: Table,
-    /// The first register, from 0 in each table.
-    pub address: u16,
-    /// How many registers.
-    pub count: u16,
-    /// What the registers hold, as they were sent. It is left out when there was no
-    /// good answer to a read.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub registers: Option<Vec<u16>>,
+    pub message: Message,
     /// Whether the device answered at all. It also does that to refuse a request.
     pub answered: bool,
     /// Why it did not succeed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+}
+
+/// What was said, as the protocol has it.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+#[serde(tag = "protocol", rename_all = "kebab-case")]
+pub enum Message {
+    ModbusTcp {
+        action: Action,
+        table: Table,
+        /// The first register, from 0 in each table.
+        address: u16,
+        /// How many registers.
+        count: u16,
+        /// What the registers hold, as they were sent. It is left out when there was no
+        /// good answer to a read.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        registers: Option<Vec<u16>>,
+    },
+    BacnetIp {
+        service: Service,
+        /// Those that it is about, with their present values. There are none in a search for the
+        /// device.
+        objects: Vec<ObjectValue>,
+        /// Of a write.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        priority: Option<u8>,
+    },
+}
+
+/// An object of a BACnet device.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct ObjectValue {
+    pub object_type: ObjectType,
+    pub instance: u32,
+    /// What was read or written. It is left out when nothing was read, and when a write lets go
+    /// of the object.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, JsonSchema, PartialEq, Serialize)]
@@ -349,13 +395,12 @@ impl Device {
         let points = device.points.iter().map(|point| Point {
             id: id(device, point),
             writable: point.access == Access::ReadWrite,
-            table: point.table,
-            address: point.address,
+            place: point.place,
             range: (point.kind == Kind::Number).then(|| Range {
                 unit: point.unit.clone(),
                 min: point.min,
                 max: point.max,
-                step: point.scale,
+                step: point.step,
             }),
         });
         Self {
@@ -363,6 +408,7 @@ impl Device {
             name: device.name.clone(),
             protocol: device.protocol,
             address: device.address().to_string(),
+            device_number: device.number,
             points: points.collect(),
         }
     }
@@ -501,8 +547,8 @@ impl Alarm {
 }
 
 impl Request {
-    fn new(exchange: &modbus_client::Exchange) -> Self {
-        let modbus_client::Exchange {
+    fn new(exchange: &Exchange) -> Self {
+        let Exchange {
             number,
             at,
             device,
@@ -511,36 +557,72 @@ impl Request {
             answer,
             answered,
         } = exchange.clone();
-        let (registers, problem) = match answer {
-            Ok(registers) => (Some(registers), None),
+        let (answer, problem) = match answer {
+            Ok(answer) => (Some(answer), None),
             Err(problem) => (None, Some(problem)),
-        };
-        let (action, table, address, count, registers) = match request {
-            Asked::Read {
-                table,
-                first,
-                count,
-            } => (Action::Read, table, first, count, registers),
-            Asked::Write { address, register } => (
-                Action::Write,
-                Table::Holding,
-                address,
-                1,
-                Some(vec![register]),
-            ),
         };
         Self {
             number,
             time_ms: to_milliseconds(at),
             device,
             from: from.map(|it| it.to_string()),
-            action,
-            table,
-            address,
-            count,
-            registers,
+            message: match request {
+                Asked::Modbus(asked) => Message::over_modbus(asked, answer),
+                Asked::Bacnet(asked) => Message::over_bacnet(asked, answer),
+            },
             answered,
             problem,
+        }
+    }
+}
+
+impl Message {
+    fn over_modbus(asked: modbus_client::Asked, answer: Option<Answer>) -> Self {
+        match asked {
+            modbus_client::Asked::Read {
+                table,
+                first,
+                count,
+            } => Self::ModbusTcp {
+                action: Action::Read,
+                table,
+                address: first,
+                count,
+                registers: match answer {
+                    Some(Answer::Registers(registers)) => Some(registers),
+                    _ => None,
+                },
+            },
+            modbus_client::Asked::Write { address, register } => Self::ModbusTcp {
+                action: Action::Write,
+                table: Table::Holding,
+                address,
+                count: 1,
+                registers: Some(vec![register]),
+            },
+        }
+    }
+
+    fn over_bacnet(asked: bacnet_client::Asked, answer: Option<Answer>) -> Self {
+        let bacnet_client::Asked {
+            service,
+            objects,
+            value: written,
+            priority,
+        } = asked;
+        let values = match answer {
+            Some(Answer::Values(values)) => values,
+            _ => Vec::new(),
+        };
+        let objects = objects.into_iter().enumerate().map(|(at, it)| ObjectValue {
+            object_type: it.object_type,
+            instance: it.instance,
+            value: written.or_else(|| values.get(at).copied().flatten()),
+        });
+        Self::BacnetIp {
+            service,
+            objects: objects.collect(),
+            priority,
         }
     }
 }

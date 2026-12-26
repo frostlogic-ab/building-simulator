@@ -59,7 +59,14 @@ export function createDetails(
   function createPage(selection: Selection | null): Page {
     if (selection?.kind === 'equipment') {
       const program = createProgramTab(selection.id, store, say)
-      const network = createNetworkTab(selection.id, store, changes, access.createSetting(), say)
+      const network = createNetworkTab(
+        selection.id,
+        store,
+        changes,
+        access.createSetting(),
+        say,
+        (device, protocol) => placement.isUsedByBms(device, protocol),
+      )
       const place = createPlaceActions(
         selection.id,
         placement,

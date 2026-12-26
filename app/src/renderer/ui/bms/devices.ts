@@ -3,11 +3,14 @@ import { createMark } from './controls'
 import type { Known } from './feed'
 import { headings } from './overview'
 import type { Context, Screen } from './screen'
-import { contactMark, headline, nameOf, PROTOCOLS } from './words'
+import { createSearch } from './search'
+import { contactMark, headline, inNetwork, nameOf, PROTOCOLS } from './words'
 
-/** Every device, how the BMS reaches it, and whether it answers. */
-export function createDevices({ feed }: Context, first: Known): Screen {
-  const rows = first.project.devices.map(({ id, name, protocol, address }) => {
+/** Every device, how the BMS reaches it, and whether it answers. New ones can be added. */
+export function createDevices(context: Context, first: Known): Screen {
+  const { feed } = context
+  const rows = first.project.devices.map((device) => {
+    const { id, name, protocol, address } = device
     const reads = html('td')
     const mark = createMark()
     const problem = html('small')
@@ -16,21 +19,23 @@ export function createDevices({ feed }: Context, first: Known): Screen {
       {},
       html('th', { scope: 'row' }, nameOf(id), html('small', {}, name)),
       html('td', {}, html('i', { class: `protocol-dot ${protocol}` }), PROTOCOLS[protocol]),
-      html('td', {}, html('code', {}, address)),
+      html('td', {}, html('code', { title: address }, inNetwork(device))),
       reads,
       html('td', {}, mark.element, problem),
     )
     return { id, row, reads, mark, problem }
   })
-  const element = html(
+  const table = html(
     'table',
     { class: 'devices' },
     html('thead', {}, headings('Device', 'Protocol', 'Address', 'Reads', 'Contact')),
     html('tbody', {}, ...rows.map(({ row }) => row)),
   )
+  const search = createSearch(context)
   return {
-    element,
+    element: html('div', {}, table, search.element),
     update: (known) => {
+      search.update(known)
       for (const { id, reads, mark, problem } of rows) {
         const state = known.devices[id]
         setText(reads, headline(known, id))

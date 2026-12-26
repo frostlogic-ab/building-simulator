@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use bsim_bms::config::{PointId, Project};
-use bsim_bms::modbus_client::Poller;
+use bsim_bms::poller::Poller;
 use bsim_bms::trends::{Trend, Trends};
 use common::{Behaviour, Client, INTERVAL, Program, TestDevice, number, project, switch, write};
 use serde_json::{Value as Json, json};

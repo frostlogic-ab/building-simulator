@@ -135,6 +135,7 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
   await add.click()
   const library = page.getByRole('region', { name: 'Add equipment' })
   await expect(library.locator('.items button')).toHaveText([
+    /^Ceiling heating panel 4 m Connect to heating supply and heating return$/,
     /^Electric heater 2 kW, thermostat$/,
     /^Radiator 1.5 kW Connect to heating supply and heating return$/,
     /^Weather station\s+Stands outside the rooms/,
@@ -142,7 +143,7 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
     /^Smart heater \(Modbus\) Example, 2 kW$/,
     /^Smart heater \(Python\) Example, 2 kW$/,
   ])
-  await expect(library.getByRole('group', { name: 'Heating' }).getByRole('button')).toHaveCount(2)
+  await expect(library.getByRole('group', { name: 'Heating' }).getByRole('button')).toHaveCount(3)
   await expect(library.getByRole('button', { name: 'Weather station' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(library).toBeHidden()
