@@ -36,6 +36,7 @@ export interface Row {
 const HEADLINES: readonly { point: string; setpoint?: string }[] = [
   { point: 'supply-air', setpoint: 'supply-air-setpoint' },
   { point: 'building-supply', setpoint: 'supply-setpoint' },
+  { point: 'cold-water-out', setpoint: 'cold-water-setpoint' },
   { point: 'room-temperature', setpoint: 'setpoint' },
   { point: 'air-flow' },
   { point: 'outdoor-air' },

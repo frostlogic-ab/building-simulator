@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "One floor, a plant room and an electrical room, warmed by district heating",
-  "version": 2,
+  "description": "One floor and three plant rooms, warmed by district heating, with a chiller for cold water",
+  "version": 3,
   "picture": "picture.jpg",
   "options": [
     {
@@ -182,6 +182,11 @@
           "min_c": 14,
           "max_c": 20,
           "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
+        },
+        "cooling-plant": {
+          "min_c": 14,
+          "max_c": 20,
+          "reason": "Heated to 15 °C, and warmed by the electrical room and the electronics. The ground around it keeps it even"
         }
       }
     },
@@ -217,6 +222,11 @@
           "min_c": 14,
           "max_c": 22,
           "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
+        },
+        "cooling-plant": {
+          "min_c": 14,
+          "max_c": 22,
+          "reason": "Heated to 15 °C, and warmed by the electrical room and the electronics. The ground around it keeps it even"
         }
       }
     }

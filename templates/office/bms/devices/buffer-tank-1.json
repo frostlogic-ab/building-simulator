@@ -1,0 +1,30 @@
+{
+  "device": "buffer-tank-1",
+  "name": "Cold water tank",
+  "protocol": "bacnet-ip",
+  "host": "127.0.0.1",
+  "port": 47808,
+  "device_number": 1013,
+  "points": [
+    {
+      "point": "top",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 1,
+      "kind": "number",
+      "unit": "°C",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "bottom",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 2,
+      "kind": "number",
+      "unit": "°C",
+      "min": 0.0,
+      "max": 100.0
+    }
+  ]
+}

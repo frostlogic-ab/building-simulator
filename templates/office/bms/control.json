@@ -68,6 +68,10 @@
     "max_c": 65,
     "interval_s": 600
   },
+  "cold_water": {
+    "setpoint": "chiller-1/cold-water-setpoint",
+    "setpoint_c": 14.5
+  },
   "rooms": {
     "shift_k": 0,
     "night_setback_k": 2,
@@ -103,6 +107,13 @@
         "temperature": "room-unit-5/room-temperature",
         "setpoint": "room-unit-5/setpoint",
         "setpoint_c": 16,
+        "occupied": false
+      },
+      {
+        "name": "Cooling plant",
+        "temperature": "room-unit-6/room-temperature",
+        "setpoint": "room-unit-6/setpoint",
+        "setpoint_c": 15,
         "occupied": false
       }
     ]

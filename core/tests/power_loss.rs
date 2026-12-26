@@ -322,6 +322,10 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "floor-board-2",
         "energy-meter-1",
         "room-unit-5",
+        "chiller-1",
+        "buffer-tank-1",
+        "dry-cooler-1",
+        "room-unit-6",
     ];
     assert_eq!(run.silent(), devices);
     run.run(5 * MINUTE);
