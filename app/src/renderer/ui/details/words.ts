@@ -23,13 +23,10 @@ export function words(id: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/**
- * `ahu-1` is AHU-1, and `room-unit-1` is Room unit 1. A short word before the
- * number is an abbreviation.
- */
+/** `ahu-1` is AHU-1, and `room-unit-1` is Room unit 1. A short word before the number is an abbreviation. */
 export function codeOf(equipment: string): string {
   const [first = '', ...rest] = equipment.split('-')
-  const isShort = first.length <= 3 && rest.length < 2
+  const isShort = first.length <= 3 && rest.length <= 1
   return isShort ? [first.toUpperCase(), ...rest].join('-') : words(equipment)
 }
 

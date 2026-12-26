@@ -21,6 +21,7 @@ mod cooling_compressor;
 mod follow;
 mod frost_protection;
 mod heat_meter;
+mod hot_water_temperature;
 mod limit_alarm;
 mod room_heating;
 mod sequence;
@@ -28,6 +29,7 @@ mod start_stop;
 mod superheat;
 mod supply_temperature;
 mod thermostat;
+mod water_meter;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -108,12 +110,24 @@ pub enum FunctionType {
     /// `integral-time` in s, and `stopped-below` in %, where the pump counts as
     /// stopped.
     SupplyTemperature,
+    /// Holds the temperature of hot tap water with one valve, which also moves at once when
+    /// people open or shut a tap. It shuts the valve while the water stands still. Reads:
+    /// `measured` and `setpoint` in °C; `pump` in %, which keeps the water going round; and
+    /// `draw` in l/s, the hot water that people take. Writes: `valve`, where more gives more
+    /// heat. Values: `gain` in %/K, `draw-gain` in % for each l/s, `integral-time` in s,
+    /// `stopped-below` in %, where the pump counts as stopped, and `least-draw` in l/s, below
+    /// which nobody takes any.
+    HotWaterTemperature,
     /// Measures heat from a flow of water and how much it cools, and counts it. It
     /// starts again from zero when `energy` is at its largest value. Reads: `flow` in
     /// l/s, and `supply` and `return` in °C. Writes: `heat`, a status in kW, and
     /// `energy`, a status in MWh. Values: `least-flow` in l/s, below which it counts
     /// nothing.
     HeatMeter,
+    /// Shows a flow of water, and counts it. It starts again from zero when `volume` is at its
+    /// largest value. Reads: `measured`, a flow in l/s. Writes: `flow`, a status in l/min, and
+    /// `volume`, a status in m³. Values: `least-flow` in l/s, below which it counts nothing.
+    WaterMeter,
     /// Holds the temperature of a room with the valves of its radiators. They belong
     /// to other equipment in the room, whose motors follow the status that it writes.
     /// Reads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where
@@ -239,11 +253,18 @@ impl FunctionType {
                 must("setpoint", Number("°C")),
                 must("pump", Number("%")),
             ],
+            Self::HotWaterTemperature => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                must("pump", Number("%")),
+                must("draw", Number("l/s")),
+            ],
             Self::HeatMeter => vec![
                 must("flow", Number("l/s")),
                 must("supply", Number("°C")),
                 must("return", Number("°C")),
             ],
+            Self::WaterMeter => vec![must("measured", Number("l/s"))],
             Self::RoomHeating => vec![
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
@@ -291,10 +312,14 @@ impl FunctionType {
             ],
             Self::LimitAlarm => vec![must("alarm", Report)],
             Self::Thermostat => vec![must("heater", Command)],
-            Self::SupplyTemperature => vec![must("valve", Command)],
+            Self::SupplyTemperature | Self::HotWaterTemperature => vec![must("valve", Command)],
             Self::HeatMeter => vec![
                 must("heat", ReportNumber("kW")),
                 must("energy", ReportNumber("MWh")),
+            ],
+            Self::WaterMeter => vec![
+                must("flow", ReportNumber("l/min")),
+                must("volume", ReportNumber("m³")),
             ],
             Self::RoomHeating => vec![must("valve", ReportNumber("%"))],
             Self::Cooling => vec![must("motor", Command)],
@@ -347,7 +372,16 @@ impl FunctionType {
                 must("integral-time", number("s", 1.0, 86400.0)),
                 must("stopped-below", number("%", 1.0, 100.0)),
             ],
-            Self::HeatMeter => vec![must("least-flow", number("l/s", 0.0, 100.0))],
+            Self::HotWaterTemperature => vec![
+                must("gain", gain()),
+                must("draw-gain", number("%/(l/s)", 0.0, 10_000.0)),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                must("stopped-below", number("%", 1.0, 100.0)),
+                must("least-draw", number("l/s", 0.0001, 100.0)),
+            ],
+            Self::HeatMeter | Self::WaterMeter => {
+                vec![must("least-flow", number("l/s", 0.0, 100.0))]
+            }
             Self::RoomHeating => vec![
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
@@ -402,7 +436,11 @@ fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
         FunctionType::SupplyTemperature => {
             Box::new(supply_temperature::SupplyTemperature::new(function))
         }
+        FunctionType::HotWaterTemperature => {
+            Box::new(hot_water_temperature::HotWaterTemperature::new(function))
+        }
         FunctionType::HeatMeter => Box::new(heat_meter::HeatMeter::new(function)),
+        FunctionType::WaterMeter => Box::new(water_meter::WaterMeter::new(function)),
         FunctionType::RoomHeating => Box::new(room_heating::RoomHeating::new(function)),
         FunctionType::Cooling => Box::new(cooling::Cooling::new(function)),
         FunctionType::CoolingCompressor => {

@@ -4,7 +4,7 @@
   "protocol": "bacnet-ip",
   "host": "127.0.0.1",
   "port": 47808,
-  "device_number": 1015,
+  "device_number": 1017,
   "points": [
     {
       "point": "room-temperature",

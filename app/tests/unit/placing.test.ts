@@ -226,12 +226,14 @@ describe('The library', () => {
       ['ceiling-panel', 'Ceiling heating panel', '4 m'],
       ['electric-heater', 'Electric heater', '2 kW, thermostat'],
       ['radiator', 'Radiator', '1.5 kW'],
+      ['tap', 'Taps', '1 pcs'],
       ['weather-station', 'Weather station', ''],
     ])
   })
 
   it('says why something cannot be placed yet', () => {
     expect(LIBRARY.map(({ obstacle }) => obstacle)).toEqual([
+      '',
       '',
       '',
       '',
@@ -244,6 +246,7 @@ describe('The library', () => {
       ['heating supply', 'heating return'],
       [],
       ['heating supply', 'heating return'],
+      ['cold water', 'hot water'],
       [],
     ])
   })
@@ -252,6 +255,7 @@ describe('The library', () => {
     const groups = inGroups(LIBRARY).map(({ name, items }) => [name, items.map(({ id }) => id)])
     expect(groups).toEqual([
       ['Heating', ['ceiling-panel', 'electric-heater', 'radiator']],
+      ['Tap water', ['tap']],
       ['Sensors', ['weather-station']],
     ])
   })

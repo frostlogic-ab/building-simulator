@@ -827,6 +827,45 @@ fn the_bms_reads_and_writes_a_program_that_is_a_modbus_server_by_itself() {
     bms.wait_until("online again", |state| contact(state) == "online");
 }
 
+/// Someone shuts the district heating of the building by hand. The BMS cannot see the valve, only
+/// that the hot water comes back colder and colder.
+#[test]
+fn without_district_heating_the_hot_water_cools_and_the_bms_raises_an_alarm() {
+    const VALVE: &str = "substation-1/district-valve";
+    const LEAVING: &str = "hot-water-station-1/hot-water";
+    const BACK: &str = "hot-water-station-1/circulation";
+    const ALARM: &str = "hot-water-station-1-circulation-cold";
+    let mut building = Building::start_office("2026-01-12T20:00:00", "2019-01-14");
+    let mut bms = Client::connect(building.bms_port);
+    let turn = |open: bool| json!({ "type": "change-physically", "point": VALVE, "value": open });
+    building.set_mode(&AT_600X);
+    building.look_until("the hot water is warm", |it, _| {
+        it.number(BACK, "true_value") > 55.0
+    });
+    bms.wait_until("the BMS sees that", |state| {
+        state["points"][BACK]["value"].as_f64() > Some(54.0)
+            && Client::alarm(state, ALARM).is_null()
+    });
+
+    building.command(&turn(false));
+    building.look_until("the hot water has cooled", |it, _| {
+        it.number(LEAVING, "true_value") < 50.0 && it.number(BACK, "true_value") < 50.0
+    });
+    println!("below 50 °C at {}", building.time);
+    bms.wait_until("an alarm", |state| !Client::alarm(state, ALARM).is_null());
+    let alarm = Client::alarm(&bms.state, ALARM);
+    assert_eq!(alarm["state"], "active");
+    assert_eq!(alarm["priority"], "high");
+
+    building.command(&turn(true));
+    building.look_until("the hot water is warm again", |it, _| {
+        it.number(BACK, "true_value") > 55.0
+    });
+    bms.wait_until("back to normal", |state| {
+        Client::alarm(state, ALARM)["state"] == "back-to-normal"
+    });
+}
+
 /// 08:39 on that day, in milliseconds since 1970.
 const NEARLY_TWENTY_TO_NINE: i64 = 1_768_207_140_000;
 

@@ -28,10 +28,13 @@ use crate::physics::plate_exchanger::{PlateExchanger, PlateExchangerSize};
 use crate::physics::radiator::{Radiator, RadiatorSize};
 use crate::physics::refrigerant::{Around, CompressorSize, HeatExchangerSize, Receiver, Width};
 use crate::physics::tank::{LayeredTank, LayeredTankSize, Tank, TankSize};
-use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
+use crate::physics::tap::{TapUse, Taps};
+use crate::physics::valve::{
+    BalancingValve, CheckValve, ControlValve, FlowCoefficient, ShutOffValve,
+};
 use crate::physics::water_network::{
-    self, Exchanger, ExpansionVessel, Part as WaterPart, Pump, PumpSize, Valve, ValveKind,
-    VesselSize,
+    self, Exchanger, ExpansionVessel, Outlet, Part as WaterPart, Pump, PumpSize, Valve, ValveKind,
+    VesselSize, WaterMain,
 };
 use crate::physics::wheel::{Wheel, WheelSize};
 
@@ -92,6 +95,9 @@ pub enum PartType {
     /// Set once by hand, so that each part of a network gets its share. Path:
     /// `water`. Size: `kvs`, as for `control-valve`.
     BalancingValve,
+    /// Lets water through in one direction only, from the start of its path to the end.
+    /// Path: `water`. Size: `kvs`, as for `control-valve`.
+    CheckValve,
     /// Gives the water of a circuit room to expand, and holds the pressure where it
     /// is joined. Path: `water`, from there to a place inside the vessel, which no
     /// other part meets. Sizes: `volume` in l, and above the air outside it
@@ -109,6 +115,18 @@ pub enum PartType {
     /// or milder, with a straight line between them; and `pressure` in kPa between
     /// supply and return.
     DistrictHeating,
+    /// Cold water from the main in the street. Path: `water`, from a place in the street, which
+    /// no other part meets, to where it comes in. Sizes: `temperature` in °C, and `pressure`
+    /// in kPa above the air.
+    WaterMain,
+    /// Taps of one kind, for example basins, where water leaves the building. The people in
+    /// the building use them: all taps whose parts have the same id share all the people. Paths:
+    /// `cold`, and `hot` for taps that also have hot water, each to a place in the sink, which
+    /// is in the open air. Sizes: `number` in taps, how many there are; `flow` in l/s, cold and hot
+    /// together, through one open tap at `pressure` in kPa; `uses` in 1/h, how often one person
+    /// uses such a tap, and the `time` in s that it then runs; and with the path `hot` also
+    /// `hot-share`, how much of the flow is hot, in %. An actuator can hold the taps open.
+    Tap,
     /// Moves heat from one water to another through thin plates, without mixing
     /// them. Paths: `primary`, which gives the heat, and `secondary`. Sizes: `power`
     /// in kW at `primary-in`, `primary-out`, `secondary-in` and `secondary-out` in
@@ -235,6 +253,7 @@ pub enum Works {
     Heater(ElectricHeater),
     Tank(Tank),
     LayeredTank(Box<LayeredTank>),
+    Taps(Taps),
     Custom(CustomPart),
     /// Between refrigerant, and air or water.
     Exchanger,
@@ -256,9 +275,11 @@ impl PartType {
             | Self::ControlValve
             | Self::ShutOffValve
             | Self::BalancingValve
+            | Self::CheckValve
             | Self::ExpansionVessel
             | Self::HeatSource
             | Self::DistrictHeating
+            | Self::WaterMain
             | Self::FlowMeter
             | Self::Radiator
             | Self::CeilingPanel => &[("water", Medium::Water)],
@@ -279,6 +300,7 @@ impl PartType {
             ],
             Self::Tank => &[("water", Medium::Water), ("second", Medium::Water)],
             Self::LayeredTank => &[(UP, Medium::Water), (DOWN, Medium::Water)],
+            Self::Tap => &[("cold", Medium::Water), ("hot", Medium::Water)],
             Self::Custom => &[("air", Medium::Air), ("water", Medium::Water)],
         }
     }
@@ -287,6 +309,7 @@ impl PartType {
     pub fn is_optional(self, path: &str) -> bool {
         match self {
             Self::Tank => path == "second",
+            Self::Tap => path == "hot",
             Self::Custom => true,
             _ => false,
         }
@@ -336,9 +359,11 @@ impl PartType {
                 ValueSpec::number("pressure", "kPa", 0.1, 5000.0),
                 ValueSpec::number("efficiency", "%", 1.0, 100.0),
             ],
-            Self::ControlValve | Self::ShutOffValve | Self::BalancingValve | Self::FlowMeter => {
-                vec![ValueSpec::number("kvs", "m³/h", 0.01, 10_000.0)]
-            }
+            Self::ControlValve
+            | Self::ShutOffValve
+            | Self::BalancingValve
+            | Self::CheckValve
+            | Self::FlowMeter => vec![ValueSpec::number("kvs", "m³/h", 0.01, 10_000.0)],
             Self::ExpansionVessel => vec![
                 ValueSpec::number("volume", "l", 0.1, 100_000.0),
                 ValueSpec::number("pre-charge", "kPa", 0.0, 2000.0),
@@ -355,6 +380,23 @@ impl PartType {
                 celsius("mildest-outdoor"),
                 ValueSpec::number("pressure", "kPa", 0.1, 1000.0),
             ],
+            Self::WaterMain => vec![
+                celsius("temperature"),
+                ValueSpec::number("pressure", "kPa", 0.0, 2000.0),
+            ],
+            Self::Tap => {
+                let mut sizes = vec![
+                    ValueSpec::number("number", "pcs", 0.0, 1000.0),
+                    ValueSpec::number("flow", "l/s", 0.001, 100.0),
+                    ValueSpec::number("pressure", "kPa", 1.0, 2000.0),
+                    ValueSpec::number("uses", "1/h", 0.0, 1000.0),
+                    ValueSpec::number("time", "s", 0.5, 86400.0),
+                ];
+                if paths.contains_key("hot") {
+                    sizes.push(ValueSpec::number("hot-share", "%", 1.0, 99.0));
+                }
+                sizes
+            }
             Self::PlateHeatExchanger => vec![
                 ValueSpec::number("power", "kW", 0.01, 10_000.0),
                 celsius("primary-in"),
@@ -494,12 +536,15 @@ impl PartType {
             | Self::ElectricHeater
             | Self::Compressor
             | Self::ExpansionValve
+            | Self::Tap
             | Self::Breaker => true,
             Self::Filter
             | Self::HeatingCoil
             | Self::ExpansionVessel
+            | Self::CheckValve
             | Self::HeatSource
             | Self::DistrictHeating
+            | Self::WaterMain
             | Self::PlateHeatExchanger
             | Self::FlowMeter
             | Self::Radiator
@@ -519,12 +564,12 @@ impl PartType {
         }
     }
 
-    /// The end of its path that is inside it or outside the building, where no other part
+    /// The end of its paths that is inside it or outside the building, where no other part
     /// needs to go on: `from` or `to`.
     pub fn dead_end(self) -> Option<&'static str> {
         match self {
-            Self::ExpansionVessel => Some("to"),
-            Self::ElectricitySupply => Some("from"),
+            Self::ExpansionVessel | Self::Tap => Some("to"),
+            Self::ElectricitySupply | Self::WaterMain => Some("from"),
             _ => None,
         }
     }
@@ -653,6 +698,9 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
         PartType::BalancingValve => valve(ValveKind::Balancing(BalancingValve {
             open: from_kvs(size("kvs")),
         })),
+        PartType::CheckValve => valve(ValveKind::Check(CheckValve {
+            open: from_kvs(size("kvs")),
+        })),
         PartType::ExpansionVessel => {
             let size = VesselSize {
                 volume: size("volume") / 1000.0,
@@ -678,6 +726,35 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 works: Works::DistrictHeating(curve),
                 ..only_water(WaterPart::HeatSource(source))
+            }
+        }
+        PartType::WaterMain => only_water(WaterPart::WaterMain(WaterMain::new(
+            size("temperature"),
+            size("pressure") * 1000.0,
+        ))),
+        PartType::Tap => {
+            let has_hot = part.paths.contains_key("hot");
+            let hot_share = if has_hot {
+                size("hot-share") / 100.0
+            } else {
+                0.0
+            };
+            let side = |path, share: f64| {
+                let flow = size("flow") * share * water_network::LITRE_PER_SECOND;
+                let outlet = Outlet::new(flow, size("pressure") * 1000.0);
+                (path, WaterPart::Outlet(outlet))
+            };
+            let taps = Taps::new(TapUse {
+                number: size("number") as usize,
+                uses_per_hour: size("uses"),
+                time: size("time"),
+            });
+            Built {
+                water: [side("cold", 1.0 - hot_share)]
+                    .into_iter()
+                    .chain(has_hot.then(|| side("hot", hot_share)))
+                    .collect(),
+                ..only(Works::Taps(taps))
             }
         }
         PartType::PlateHeatExchanger => {
