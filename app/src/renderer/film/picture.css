@@ -2,7 +2,7 @@
    its size from this too: see overlay.ts. So these sizes follow the picture (cqw, cqh) and not the
    window, and nothing here may depend on a style elsewhere. */
 
-.picture,
+.film-texts,
 .filming #room-labels {
   position: absolute;
   inset: 0;
@@ -16,7 +16,7 @@
   pointer-events: none;
 }
 
-.picture .caption {
+.film-texts .caption {
   position: absolute;
   bottom: max(11cqh, 104px);
   left: 5cqw;
@@ -27,7 +27,7 @@
     0 0 3px rgb(0 0 0 / 35%);
 }
 
-.picture .caption::before {
+.film-texts .caption::before {
   position: absolute;
   inset: -9cqh -12cqw -12cqh -9cqw;
   z-index: -1;
@@ -35,7 +35,7 @@
   content: '';
 }
 
-.picture .caption h2 {
+.film-texts .caption h2 {
   font-size: clamp(24px, 3.5cqw, 62px);
   font-weight: 600;
   letter-spacing: -0.025em;
@@ -43,18 +43,18 @@
   text-wrap: balance;
 }
 
-.picture .caption p {
+.film-texts .caption p {
   margin-top: 0.5em;
   font-size: clamp(15px, 1.45cqw, 26px);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
 
-.picture .caption b {
+.film-texts .caption b {
   font-weight: 700;
 }
 
-.picture .speed-label {
+.film-texts .speed-label {
   position: absolute;
   top: 6cqh;
   right: 5cqw;
@@ -64,18 +64,18 @@
   text-shadow: 0 1px 14px rgb(0 0 0 / 60%);
 }
 
-.picture .speed-label b {
+.film-texts .speed-label b {
   font-weight: 600;
 }
 
-.picture .speed-label span {
+.film-texts .speed-label span {
   display: block;
   font-size: 0.72em;
   opacity: 0.85;
 }
 
 /* The licence of the weather asks to show who it is from. */
-.picture .credit {
+.film-texts .credit {
   position: absolute;
   right: 5cqw;
   bottom: 12px;
@@ -89,13 +89,13 @@
 }
 
 @container (max-width: 860px) {
-  .picture .caption {
+  .film-texts .caption {
     max-width: 88cqw;
   }
 }
 
 @container (max-height: 560px) {
-  .picture .caption {
+  .film-texts .caption {
     bottom: 90px;
   }
 }

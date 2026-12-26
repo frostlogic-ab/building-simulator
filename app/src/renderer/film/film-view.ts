@@ -160,7 +160,7 @@ export function createFilmView(
       void closeExport()
     },
   })
-  const picture = html('div', { class: 'picture' }, caption, label, credit)
+  const picture = html('div', { class: 'film-texts' }, caption, label, credit)
   const element = html(
     'section',
     { id: 'film', 'aria-label': 'Film view', tabindex: '-1', hidden: '' },

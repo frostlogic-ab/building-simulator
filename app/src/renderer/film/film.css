@@ -357,7 +357,7 @@ body.filming #app > .message {
 /* The export */
 
 /* The names in the picture are laid out for the video, whatever the size of the window. */
-.is-exporting .picture,
+.is-exporting .film-texts,
 .is-exporting #labels {
   position: fixed;
   inset: 0 auto auto 0;
