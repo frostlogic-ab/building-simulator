@@ -9,7 +9,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **Largest** is the largest difference in either direction, and **when** is its time in the curve. **Average** is the mean size of the difference over the time of the case.
 - **The limit** is for the largest difference. It is 0.5 °C, which the spec asks of the room over 48 h with the heating off. A wider one has a number that leads to its reason.
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
-- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
+- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 - **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
 - **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
@@ -34,8 +34,8 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 
 | Case | Value | Largest | When | Average | Limit | Result |
 |---|---|---|---|---|---|---|
-| [The valve opens, goes to half and closes](reference/valve-step.csv) | Supply air | 0.45 °C | 90.8 min | 0.08 °C | 0.5 °C | Pass |
-| [The valve opens, goes to half and closes](reference/valve-step.csv) | Return water | 0.35 °C | 11.7 min | 0.16 °C | 0.5 °C | Pass |
+| [The valve opens, goes to half and closes](reference/valve-step.csv) | Supply air | 0.28 °C | 91.0 min | 0.08 °C | 0.5 °C | Pass |
+| [The valve opens, goes to half and closes](reference/valve-step.csv) | Return water | 0.30 °C | 12.0 min | 0.16 °C | 0.5 °C | Pass |
 
 ### Whole unit
 
@@ -47,17 +47,17 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 | [Steady heating for 24 h](reference/unit-steady-heating.csv) | Return water | 0.13 °C | 24.0 h | 0.11 °C | 0.5 °C | Pass |
 | [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Room air | 0.26 °C | 0 s | 0.09 °C | 0.5 °C | Pass |
 | [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Air after the wheel | 0.20 °C | 300 s | 0.06 °C | 0.5 °C | Pass |
-| [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Supply air | 0.23 °C | 300 s | 0.07 °C | 0.5 °C | Pass |
+| [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Supply air | 0.22 °C | 300 s | 0.07 °C | 0.5 °C | Pass |
 | [The heating is shut for 48 h](reference/unit-heating-shut.csv) | Return water | 0.16 °C | 15.0 min | 0.07 °C | 0.5 °C | Pass |
 | [The unit is stopped for 48 h](reference/unit-stopped.csv) | Room air | 0.26 °C | 0 s | 0.22 °C | 0.5 °C | Pass |
-| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Room air | 0.38 °C | 120 s | 0.33 °C | 0.5 °C | Pass |
+| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Room air | 0.38 °C | 120 s | 0.32 °C | 0.5 °C | Pass |
 | [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Air after the wheel | 7.67 °C | 60 s | 0.78 °C | 8.0 °C (2) | Pass |
-| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Supply air | 10.85 °C | 60 s | 1.27 °C | 11.0 °C (2) | Pass |
-| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Return water | 4.13 °C | 60 s | 0.82 °C | 4.5 °C (3) | Pass |
+| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Supply air | 9.70 °C | 60 s | 1.14 °C | 11.0 °C (2) | Pass |
+| [The wheel stops, first 10 minutes](reference/unit-wheel-stop.csv) | Return water | 2.98 °C | 60 s | 0.70 °C | 4.5 °C (3) | Pass |
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Room air | 0.28 °C | 10.0 min | 0.21 °C | 0.5 °C | Pass |
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Air after the wheel | 0.00 °C | 10.0 min | 0.00 °C | 0.5 °C | Pass |
 | [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Supply air | 0.22 °C | 10.0 min | 0.22 °C | 0.5 °C | Pass |
-| [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Return water | 0.36 °C | 10.0 min | 0.36 °C | 0.5 °C | Pass |
+| [The wheel stops, from 10 minutes to 6 h](reference/unit-wheel-stop.csv) | Return water | 0.36 °C | 45.0 min | 0.36 °C | 0.5 °C | Pass |
 
 ### Radiator
 
@@ -91,7 +91,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 ### Why some limits are wider
 
 1. In the engine the matrix of the wheel holds heat, as a real one does, and gives it away for some seconds after the wheel has slowed down. The wheel of the library holds none. Tried without that heat, the engine stays within 0.15 °C, as in the rows for each settled speed.
-2. In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air stays within 0.25 °C.
+2. In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air after the wheel stays within 0.2 °C and the supply air within 0.8 °C. The rest is because the curve has the position of the valve only once a minute: tried with a curve that has it every 10 s, both stay within 0.3 °C.
 3. The coil gets the warmer air of the rows above. The curve also has the position of the valve only once a minute, although it moves all the time.
 4. How still water between the plates passes heat on is an assumption in both models: 5% of what it does at full flow in the engine, and 7.6% in the library. The water gets 30 °C warmer within a minute, so on the way the two can be some degrees apart. Later the library lets heat creep along the plates from the warm end to the cold one, which the engine leaves out.
 5. The limit was 0.5 °C, and was widened after the first comparison. The curve begins 0.4 °C warmer, because the exchanger of the library is cut into 40 parts and so passes a little less heat than it is built for. In the hour after, heat creeps along its plates to the cold end, and its shut valve leaks a little.
