@@ -15,7 +15,10 @@
 //! When it starts again it has its setpoints and what is [stored](Logic::restart), and
 //! begins anew with everything else.
 
+mod air_demand;
 mod compressor_protection;
+mod fan_control;
+mod flow_control;
 mod follow;
 mod frost_protection;
 mod heat_meter;
@@ -23,6 +26,7 @@ mod limit_alarm;
 mod room_heating;
 mod sequence;
 mod start_stop;
+mod steering;
 mod supply_temperature;
 mod thermostat;
 
@@ -60,6 +64,29 @@ pub enum FunctionType {
     /// switch without which it asks for 0%. Writes: `first`, and `second` if there
     /// is one.
     Follow,
+    /// Runs the supply fan and the extract fan of a unit, both at a fixed speed or each by the
+    /// pressure in its duct. Reads: `speed-setpoint` in %; `by-pressure`, a switch that says
+    /// which of the two; `pressure-setpoint` in Pa, how far the supply air duct is held above
+    /// the outdoors and the extract air duct below it; `supply-pressure` and
+    /// `extract-pressure` in Pa; and `only-when`, a switch without which it asks for 0%.
+    /// Writes: `supply-fan` and `extract-fan`. Values, all for the pressure: `gain` in %/Pa,
+    /// `integral-time` in s, and `lowest-speed` in %.
+    FanControl,
+    /// Works out how much air a room needs: a smallest flow by its people and its floor while
+    /// it is in use, and more by its CO₂ and by its temperature. Reads: `co2` and
+    /// `co2-setpoint` in ppm; `temperature`, `cooling-setpoint` and `supply-air` in °C, for
+    /// supply air that is warmer than the room cannot cool it; and `in-use`, a switch without
+    /// which there is no smallest flow. Writes: `flow-setpoint`, a status in l/s. Values:
+    /// `people`, `flow-per-person` in l/s, `floor-area` in m², `flow-per-area` in l/s per m²,
+    /// `largest-flow` in l/s, and `co2-band` in ppm and `temperature-band` in K, how far above
+    /// its setpoint each one asks for the largest flow.
+    AirDemand,
+    /// Holds a flow of air with a damper. When no air is asked for, the damper is shut. Reads:
+    /// `measured` and `setpoint` in l/s, and `position`, that of the damper in %. Writes:
+    /// `damper`, and `signal` if there is one, a status in % that tells where the damper
+    /// stands, for motors of other equipment that follow it. Values: `largest-flow` in l/s,
+    /// `gain` in % of the way for each % of the largest flow, and `integral-time` in s.
+    FlowControl,
     /// Holds a temperature with two motors in sequence. The second one starts when
     /// the first one gives all it can. Reads: `measured` and `setpoint` in °C, and
     /// `only-when`, a switch without which it asks for 0%. Writes: `first` and
@@ -188,6 +215,27 @@ impl FunctionType {
                 may("blocked-by", Switch),
             ],
             Self::Follow => vec![must("setpoint", Number("%")), may("only-when", Switch)],
+            Self::FanControl => vec![
+                must("speed-setpoint", Number("%")),
+                must("by-pressure", Switch),
+                must("pressure-setpoint", Number("Pa")),
+                must("supply-pressure", Number("Pa")),
+                must("extract-pressure", Number("Pa")),
+                may("only-when", Switch),
+            ],
+            Self::AirDemand => vec![
+                must("co2", Number("ppm")),
+                must("co2-setpoint", Number("ppm")),
+                must("temperature", Number("°C")),
+                must("cooling-setpoint", Number("°C")),
+                must("supply-air", Number("°C")),
+                may("in-use", Switch),
+            ],
+            Self::FlowControl => vec![
+                must("measured", Number("l/s")),
+                must("setpoint", Number("l/s")),
+                must("position", Number("%")),
+            ],
             Self::Sequence | Self::Thermostat => vec![
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
@@ -221,6 +269,9 @@ impl FunctionType {
         match self {
             Self::StartStop => vec![must("dampers", Command), must("running", Report)],
             Self::Follow => vec![must("first", Command), may("second", Command)],
+            Self::FanControl => vec![must("supply-fan", Command), must("extract-fan", Command)],
+            Self::AirDemand => vec![must("flow-setpoint", ReportNumber("l/s"))],
+            Self::FlowControl => vec![must("damper", Command), may("signal", ReportNumber("%"))],
             Self::Sequence => vec![must("first", Command), must("second", Command)],
             Self::FrostProtection => vec![
                 must("open", Protection),
@@ -255,6 +306,25 @@ impl FunctionType {
                 must("stopped-below", number("%", 1.0, 100.0)),
             ],
             Self::Follow => vec![],
+            Self::FanControl => vec![
+                must("gain", number("%/Pa", 0.0001, 100.0)),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                must("lowest-speed", number("%", 0.0, 100.0)),
+            ],
+            Self::AirDemand => vec![
+                must("people", number("people", 0.0, 100_000.0)),
+                must("flow-per-person", number("l/s", 0.0, 1000.0)),
+                must("floor-area", number("m²", 0.0, 1_000_000.0)),
+                must("flow-per-area", number("l/s per m²", 0.0, 100.0)),
+                must("largest-flow", number("l/s", 1.0, 100_000.0)),
+                must("co2-band", number("ppm", 1.0, 5000.0)),
+                must("temperature-band", number("K", 0.1, 20.0)),
+            ],
+            Self::FlowControl => vec![
+                must("largest-flow", number("l/s", 1.0, 100_000.0)),
+                must("gain", number("%/%", 0.001, 100.0)),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
             Self::Sequence => vec![
                 must("first-gain", gain()),
                 must("second-gain", gain()),
@@ -315,6 +385,9 @@ fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
     match function.function_type {
         FunctionType::StartStop => Box::new(start_stop::StartStop::new(function)),
         FunctionType::Follow => Box::new(follow::Follow::new(function)),
+        FunctionType::FanControl => Box::new(fan_control::FanControl::new(function)),
+        FunctionType::AirDemand => Box::new(air_demand::AirDemand::new(function)),
+        FunctionType::FlowControl => Box::new(flow_control::FlowControl::new(function)),
         FunctionType::Sequence => Box::new(sequence::Sequence::new(function)),
         FunctionType::FrostProtection => Box::new(frost_protection::FrostProtection::new(function)),
         FunctionType::CompressorProtection => {

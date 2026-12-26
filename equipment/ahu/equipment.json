@@ -29,8 +29,26 @@
       "id": "supply-air-setpoint",
       "kind": { "number": { "unit": "°C", "min": 10, "max": 40 } }
     },
-    { "id": "fan-speed-setpoint", "kind": { "number": { "unit": "%", "min": 0, "max": 100 } } }
+    { "id": "fan-speed-setpoint", "kind": { "number": { "unit": "%", "min": 0, "max": 100 } } },
+    { "id": "pressure-control", "kind": "switch" },
+    {
+      "id": "duct-pressure-setpoint",
+      "kind": { "number": { "unit": "Pa", "min": 10, "max": 500 } }
+    }
   ],
+  "defaults": {
+    "settings": {
+      "pressure-control": {
+        "value": false,
+        "source": "The fans have a fixed speed, as in all units from before there was a choice"
+      },
+      "duct-pressure-setpoint": {
+        "value": 100,
+        "unit": "Pa",
+        "source": "Assumption: common in the ducts of an office. It counts only with pressure-control"
+      }
+    }
+  },
   "connections": [
     { "id": "outdoor-air", "medium": "air", "direction": "in" },
     { "id": "supply-air", "medium": "air", "direction": "out" },
@@ -237,6 +255,54 @@
         "rounding": 1,
         "source": "Assumption: a common pressure sensor"
       }
+    },
+    {
+      "id": "supply-duct-pressure",
+      "measures": { "air-pressure": { "place": "supply-air" } },
+      "range": { "unit": "Pa", "min": -1000, "max": 2000 },
+      "accuracy": {
+        "delay_s": 2,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a common pressure sensor that shows the mean of many readings"
+      }
+    },
+    {
+      "id": "extract-duct-pressure",
+      "measures": { "air-pressure": { "place": "extract-air" } },
+      "range": { "unit": "Pa", "min": -2000, "max": 1000 },
+      "accuracy": {
+        "delay_s": 2,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a common pressure sensor that shows the mean of many readings"
+      }
+    },
+    {
+      "id": "supply-fan-power",
+      "measures": { "power": { "part": "supply-fan" } },
+      "range": { "unit": "kW", "min": 0, "max": 30 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.001,
+        "source": "Assumption: what the drive of the fan reports"
+      }
+    },
+    {
+      "id": "extract-fan-power",
+      "measures": { "power": { "part": "extract-fan" } },
+      "range": { "unit": "kW", "min": 0, "max": 30 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.001,
+        "source": "Assumption: what the drive of the fan reports"
+      }
     }
   ],
   "actuators": [
@@ -352,9 +418,29 @@
       },
       {
         "id": "fan-speed",
-        "type": "follow",
-        "reads": { "setpoint": "fan-speed-setpoint", "only-when": "running" },
-        "writes": { "first": "supply-fan", "second": "extract-fan" }
+        "type": "fan-control",
+        "reads": {
+          "speed-setpoint": "fan-speed-setpoint",
+          "by-pressure": "pressure-control",
+          "pressure-setpoint": "duct-pressure-setpoint",
+          "supply-pressure": "supply-duct-pressure",
+          "extract-pressure": "extract-duct-pressure",
+          "only-when": "running"
+        },
+        "writes": { "supply-fan": "supply-fan", "extract-fan": "extract-fan" },
+        "values": {
+          "gain": {
+            "value": 0.3,
+            "unit": "%/Pa",
+            "source": "Tuned on templates/office: a damper that opens or shuts leaves the flow to the other rooms nearly as it was"
+          },
+          "integral-time": { "value": 8, "unit": "s", "source": "Tuned together with the gain" },
+          "lowest-speed": {
+            "value": 10,
+            "unit": "%",
+            "source": "Assumption: slower, the drive cannot cool the motor"
+          }
+        }
       },
       {
         "id": "supply-air-temperature",
@@ -458,7 +544,25 @@
         "start": { "setting": "fan-speed-setpoint" }
       }
     },
-    { "setpoint": { "id": "alarm-acknowledge", "kind": "switch", "start": { "value": false } } }
+    { "setpoint": { "id": "alarm-acknowledge", "kind": "switch", "start": { "value": false } } },
+    { "sensor": { "id": "supply-duct-pressure" } },
+    { "sensor": { "id": "extract-duct-pressure" } },
+    { "sensor": { "id": "supply-fan-power" } },
+    { "sensor": { "id": "extract-fan-power" } },
+    {
+      "setpoint": {
+        "id": "pressure-control",
+        "kind": "switch",
+        "start": { "setting": "pressure-control" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "duct-pressure-setpoint",
+        "kind": { "number": { "unit": "Pa", "min": 10, "max": 500 } },
+        "start": { "setting": "duct-pressure-setpoint" }
+      }
+    }
   ],
   "look": {
     "size": { "width_m": 3, "depth_m": 0.8, "height_m": 1.15 },

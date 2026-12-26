@@ -355,6 +355,15 @@ impl<'a> Check<'a> {
                         );
                     }
                 }
+                Measures::AirPressure { place } => {
+                    let mut ends = ends(it).into_iter();
+                    if !ends.any(|it| it.place == place && it.medium == Medium::Air) {
+                        self.report(
+                            format!("{field}.measures.air-pressure.place"),
+                            format!("no air passes a place with the id \"{place}\""),
+                        );
+                    }
+                }
                 Measures::AirFlow { part, path } => {
                     let field = format!("{field}.measures.air-flow");
                     self.path(&field, part, path, Medium::Air);
@@ -389,13 +398,14 @@ impl<'a> Check<'a> {
                     self.report(format!("{field}.measures.{quantity}.part"), message);
                 }
                 Measures::Power { part } => {
-                    const FIT: [PartType; 4] = [
+                    const FIT: [PartType; 5] = [
+                        PartType::Fan,
                         PartType::ElectricHeater,
                         PartType::Compressor,
                         PartType::Custom,
                         PartType::ElectricityMeter,
                     ];
-                    let expected = "an electric heater or a compressor, nor an electricity meter \
+                    let expected = "a fan, an electric heater or a compressor, nor an electricity meter \
                                     or a custom part";
                     self.measured_part(&format!("{field}.measures.power"), part, &FIT, expected);
                 }
@@ -870,6 +880,9 @@ impl<'a> Check<'a> {
             FunctionType::LimitAlarm => &[("below", "above")],
             FunctionType::StartStop
             | FunctionType::Follow
+            | FunctionType::FanControl
+            | FunctionType::AirDemand
+            | FunctionType::FlowControl
             | FunctionType::Sequence
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature

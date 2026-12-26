@@ -415,7 +415,7 @@ fn a_power_sensor_without_a_heater_is_refused() {
             json["sensors"][0]["range"]["unit"] = json!("kW");
         },
         field,
-        "\"coil\" is not an electric heater",
+        "\"coil\" is not a fan, an electric heater",
     );
 }
 

@@ -1,0 +1,254 @@
+{
+  "format_version": 1,
+  "name": "Supply air damper",
+  "description": "Sits in the supply air duct of one room and gives it the air that it needs. It measures the flow, and the CO₂ and the temperature in the room. The extract air damper of the same room follows it.",
+  "needs_room": true,
+  "sizes": [
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 10, "max": 3000 } } },
+    { "id": "people", "kind": { "number": { "unit": "people", "min": 0, "max": 1000 } } },
+    { "id": "floor-area", "kind": { "number": { "unit": "m²", "min": 1, "max": 10000 } } }
+  ],
+  "settings": [
+    {
+      "id": "co2-setpoint",
+      "kind": { "number": { "unit": "ppm", "min": 400, "max": 2000 } }
+    },
+    {
+      "id": "cooling-setpoint",
+      "kind": { "number": { "unit": "°C", "min": 15, "max": 35 } }
+    }
+  ],
+  "defaults": {
+    "settings": {
+      "co2-setpoint": {
+        "value": 800,
+        "unit": "ppm",
+        "source": "Assumption: a little above what a room in normal use has with the smallest flow, and low enough to stay below 1,000 ppm"
+      },
+      "cooling-setpoint": {
+        "value": 23,
+        "unit": "°C",
+        "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
+      }
+    }
+  },
+  "connections": [
+    { "id": "air-in", "medium": "air", "direction": "in" },
+    { "id": "air-out", "medium": "air", "direction": "out" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 3,
+    "power_factor": 0.6,
+    "start_time_s": 10,
+    "source": "Assumption: a small controller with its sensors and a damper motor"
+  },
+  "body": [
+    {
+      "id": "damper",
+      "type": "damper",
+      "paths": { "air": { "from": "air-in", "to": "air-out" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "velocity": {
+          "value": 5,
+          "unit": "m/s",
+          "source": "Assumption: common for the largest flow through such a damper. It is then still quiet, and the flow can be measured down to a tenth of that"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "air-flow",
+      "measures": { "air-flow": { "part": "damper", "path": "air" } },
+      "range": { "unit": "l/s", "min": 0, "max": 3000 },
+      "accuracy": {
+        "delay_s": 3,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: from the pressure at a cross in the duct, as the mean of many readings"
+      }
+    },
+    {
+      "id": "supply-air",
+      "measures": { "temperature": { "place": "air-in" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in a duct"
+      }
+    },
+    {
+      "id": "room-temperature",
+      "measures": "room-temperature",
+      "range": { "unit": "°C", "min": 0, "max": 50 },
+      "accuracy": {
+        "delay_s": 300,
+        "noise": 0,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: as the sensor of the room unit"
+      }
+    },
+    {
+      "id": "co2",
+      "measures": "room-co2",
+      "range": { "unit": "ppm", "min": 0, "max": 5000 },
+      "accuracy": {
+        "delay_s": 120,
+        "noise": 0,
+        "offset": 20,
+        "rounding": 10,
+        "source": "Assumption: as the sensor of the room unit"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "damper",
+      "moves": ["damper"],
+      "by": {
+        "motor": {
+          "travel_time_s": 120,
+          "safe_position": "stay",
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "The linked design (js/sim.js): 120 s from shut to open. A common motor without a spring, which stays where it is without power"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "air-demand",
+        "type": "air-demand",
+        "reads": {
+          "in-use": "in-use",
+          "co2": "co2",
+          "co2-setpoint": "co2-setpoint",
+          "temperature": "room-temperature",
+          "cooling-setpoint": "cooling-setpoint",
+          "supply-air": "supply-air"
+        },
+        "writes": { "flow-setpoint": "flow-setpoint" },
+        "values": {
+          "people": {
+            "size": "people",
+            "percent": 100,
+            "source": "Everyone whom the room is made for"
+          },
+          "flow-per-person": {
+            "value": 7,
+            "unit": "l/s",
+            "source": "Swedish Work Environment Authority, general ventilation: the least outdoor air for seated work"
+          },
+          "floor-area": {
+            "size": "floor-area",
+            "percent": 100,
+            "source": "The whole floor"
+          },
+          "flow-per-area": {
+            "value": 0.35,
+            "unit": "l/s per m²",
+            "source": "Swedish Work Environment Authority, general ventilation: added for each m² of floor"
+          },
+          "largest-flow": {
+            "size": "air-flow",
+            "percent": 100,
+            "source": "What the damper is made for"
+          },
+          "co2-band": {
+            "value": 120,
+            "unit": "ppm",
+            "source": "Assumption: fully open at 920 ppm with the usual setpoint, well before 1,000 ppm"
+          },
+          "temperature-band": {
+            "value": 1.5,
+            "unit": "K",
+            "source": "Assumption: wide enough that the damper follows the slow room without swinging"
+          }
+        }
+      },
+      {
+        "id": "flow",
+        "type": "flow-control",
+        "reads": { "measured": "air-flow", "setpoint": "flow-setpoint", "position": "damper" },
+        "writes": { "damper": "damper", "signal": "damper-signal" },
+        "values": {
+          "largest-flow": {
+            "size": "air-flow",
+            "percent": 100,
+            "source": "As above. The gain is for a share of it"
+          },
+          "gain": {
+            "value": 0.3,
+            "unit": "%/%",
+            "source": "Tuned on templates/office: the flow settles without swinging, also when the pressure in the duct changes"
+          },
+          "integral-time": { "value": 20, "unit": "s", "source": "Tuned together with the gain" }
+        }
+      }
+    ]
+  },
+  "protocol": "bacnet-ip",
+  "points": [
+    { "sensor": { "id": "air-flow" } },
+    {
+      "status": {
+        "id": "flow-setpoint",
+        "kind": { "number": { "unit": "l/s", "min": 0, "max": 3000 } }
+      }
+    },
+    { "actuator": { "id": "damper" } },
+    { "sensor": { "id": "co2" } },
+    { "sensor": { "id": "room-temperature" } },
+    { "sensor": { "id": "supply-air" } },
+    { "setpoint": { "id": "in-use", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "co2-setpoint",
+        "kind": { "number": { "unit": "ppm", "min": 400, "max": 2000 } },
+        "start": { "setting": "co2-setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "cooling-setpoint",
+        "kind": { "number": { "unit": "°C", "min": 15, "max": 35 } },
+        "start": { "setting": "cooling-setpoint" }
+      }
+    },
+    {
+      "status": {
+        "id": "damper-signal",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 0.6, "depth_m": 0.7, "height_m": 0.42 },
+    "below_ceiling_m": 0.01,
+    "shapes": [
+      {
+        "shape": "duct-damper",
+        "part": "damper",
+        "position": { "x_m": 0, "y_m": 0, "z_m": 0.21 }
+      }
+    ]
+  }
+}

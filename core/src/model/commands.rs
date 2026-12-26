@@ -281,6 +281,16 @@ impl Building {
         }
     }
 
+    /// Gives equipment the settings that have come to its type since the building was written,
+    /// where the type has a default for them.
+    pub(super) fn add_new_settings(&mut self) {
+        for equipment in &mut self.equipment {
+            if let Some(its_type) = self.types.get(&equipment.type_id) {
+                add_defaults(&mut equipment.settings, &its_type.defaults.settings);
+            }
+        }
+    }
+
     /// This building after `edit`.
     ///
     /// # Errors

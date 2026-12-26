@@ -45,7 +45,7 @@
       }
     },
     "defaults": {
-      "description": "Sizes and settings to begin with when it is taken from the library. A\nbuilding says all its values itself, also those that are the same.",
+      "description": "Sizes and settings to begin with when it is taken from the library. A\nbuilding says all its values itself, also those that are the same. A setting that a\nbuilding does not have gets its default here, because the building can be older than\nthe setting.",
       "$ref": "#/$defs/Defaults"
     },
     "connections": {
@@ -814,6 +814,28 @@
           "additionalProperties": false
         },
         {
+          "description": "Of the air at a place, in Pa above the outdoors. Below zero, the air is sucked there.",
+          "type": "object",
+          "properties": {
+            "air-pressure": {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "place"
+              ]
+            }
+          },
+          "required": [
+            "air-pressure"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "Of the air in the room that the equipment stands in, in °C.",
           "type": "string",
           "const": "room-temperature"
@@ -846,7 +868,7 @@
           "additionalProperties": false
         },
         {
-          "description": "The electricity that an electric heater, a compressor or a custom part uses, or that\npasses an electricity meter, in kW.",
+          "description": "The electricity that a fan, an electric heater, a compressor or a custom part uses, or that\npasses an electricity meter, in kW.",
           "type": "object",
           "properties": {
             "power": {
@@ -1322,6 +1344,21 @@
           "description": "Sends a setpoint in % on to motors. Reads: `setpoint`, and `only-when`, a\nswitch without which it asks for 0%. Writes: `first`, and `second` if there\nis one.",
           "type": "string",
           "const": "follow"
+        },
+        {
+          "description": "Runs the supply fan and the extract fan of a unit, both at a fixed speed or each by the\npressure in its duct. Reads: `speed-setpoint` in %; `by-pressure`, a switch that says\nwhich of the two; `pressure-setpoint` in Pa, how far the supply air duct is held above\nthe outdoors and the extract air duct below it; `supply-pressure` and\n`extract-pressure` in Pa; and `only-when`, a switch without which it asks for 0%.\nWrites: `supply-fan` and `extract-fan`. Values, all for the pressure: `gain` in %/Pa,\n`integral-time` in s, and `lowest-speed` in %.",
+          "type": "string",
+          "const": "fan-control"
+        },
+        {
+          "description": "Works out how much air a room needs: a smallest flow by its people and its floor while\nit is in use, and more by its CO₂ and by its temperature. Reads: `co2` and\n`co2-setpoint` in ppm; `temperature`, `cooling-setpoint` and `supply-air` in °C, for\nsupply air that is warmer than the room cannot cool it; and `in-use`, a switch without\nwhich there is no smallest flow. Writes: `flow-setpoint`, a status in l/s. Values:\n`people`, `flow-per-person` in l/s, `floor-area` in m², `flow-per-area` in l/s per m²,\n`largest-flow` in l/s, and `co2-band` in ppm and `temperature-band` in K, how far above\nits setpoint each one asks for the largest flow.",
+          "type": "string",
+          "const": "air-demand"
+        },
+        {
+          "description": "Holds a flow of air with a damper. When no air is asked for, the damper is shut. Reads:\n`measured` and `setpoint` in l/s, and `position`, that of the damper in %. Writes:\n`damper`, and `signal` if there is one, a status in % that tells where the damper\nstands, for motors of other equipment that follow it. Values: `largest-flow` in l/s,\n`gain` in % of the way for each % of the largest flow, and `integral-time` in s.",
+          "type": "string",
+          "const": "flow-control"
         },
         {
           "description": "Holds a temperature with two motors in sequence. The second one starts when\nthe first one gives all it can. Reads: `measured` and `setpoint` in °C, and\n`only-when`, a switch without which it asks for 0%. Writes: `first` and\n`second`, where more gives more heat. Values: `first-gain` and `second-gain`\nin %/K, and `integral-time` in s.",
@@ -1832,6 +1869,11 @@
           "description": "A box with doors around an air handling unit.",
           "type": "string",
           "const": "casing"
+        },
+        {
+          "description": "A round piece of duct with one blade in it, and a box with its motor and its electronics\non the side.",
+          "type": "string",
+          "const": "duct-damper"
         },
         {
           "description": "A round tank that stands.",

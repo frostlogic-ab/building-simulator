@@ -203,8 +203,10 @@ enum Feels {
     AirFlow(BranchId),
     WaterFlow(BranchId),
     PressureDrop(BranchId),
+    AirPressure(End),
     RoomTemperature(usize),
     RoomCo2(usize),
+    FanPower(BranchId),
     HeaterPower(usize),
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
@@ -238,6 +240,7 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         | Measures::AirFlow { .. }
         | Measures::WaterFlow { .. }
         | Measures::PressureDrop { .. }
+        | Measures::AirPressure { .. }
         | Measures::HeatToRoom { .. }
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
@@ -823,6 +826,7 @@ impl Plant {
             Measures::AirFlow { part, path } => Feels::AirFlow(branch(part, path)),
             Measures::WaterFlow { part, path } => Feels::WaterFlow(branch(part, path)),
             Measures::PressureDrop { part, path } => Feels::PressureDrop(branch(part, path)),
+            Measures::AirPressure { place } => Feels::AirPressure(end(&equipment.id, place)),
             Measures::RoomTemperature => {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
             }
@@ -845,6 +849,10 @@ impl Plant {
                 let id = id(part);
                 if let Some(custom) = self.custom.iter().position(|it| it.id == id) {
                     return Feels::CustomPower(custom);
+                }
+                let fan = path_branch(&id, "air");
+                if matches!(self.air.part(&fan), Some(Part::Fan(_))) {
+                    return Feels::FanPower(fan);
                 }
                 let heater = self.heaters.iter().position(|it| it.id == id);
                 heater.map_or_else(
@@ -872,6 +880,8 @@ impl Plant {
                 flow.map(|it| it / water_network::LITRE_PER_SECOND)
             }
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
+            Feels::AirPressure(place) => self.air.pressure(place),
+            Feels::FanPower(fan) => Some(self.electricity_of(&Uses::Fan(fan.clone())) / 1000.0),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
             Feels::RoomCo2(room) => Some(self.rooms[*room].content.content().co2),
             Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),

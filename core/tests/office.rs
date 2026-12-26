@@ -243,11 +243,20 @@ fn the_heat_of_the_office_adds_up_over_a_day() {
     assert_balance(&mut Run::new(office()).clock, 24 * HOUR);
 }
 
+/// The dampers give less while less is enough: see `vav.rs`. Here all rooms are too warm at
+/// once, so that each asks for all the air it can get.
 #[test]
-fn each_room_gets_the_outdoor_air_it_is_planned_for() {
+fn each_room_can_get_the_outdoor_air_it_is_planned_for() {
     let building = office();
     let mut run = Run::new(building.clone());
-    run.run(HOUR / 4);
+    for number in 1..=4 {
+        run.change(Command::Write {
+            who: Sender::You,
+            point: point(&format!("supply-damper-{number}/cooling-setpoint")),
+            value: Value::Number(15.0),
+        });
+    }
+    run.run(HOUR / 2);
     for room in building.rooms() {
         let air = room.settings.get(&id("outdoor-air")).map(|it| it.value);
         let planned = match air {
