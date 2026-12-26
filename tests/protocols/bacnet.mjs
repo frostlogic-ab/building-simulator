@@ -38,8 +38,8 @@ const seenOf = ({ device_number }) => seen[`device,${device_number}`]
 const objectOf = ({ object_type, instance }) => `${object_type},${instance}`
 
 test('the client finds every device that has BACnet on, and no other', () => {
-  // The five room units.
-  assert.equal(expected.length, 5)
+  // The six room units.
+  assert.equal(expected.length, 6)
   const numbers = expected.map((it) => `device,${it.device_number}`)
   assert.deepEqual(Object.keys(seen).sort(), numbers.sort())
   for (const list of expected) {

@@ -598,7 +598,7 @@ fn addresses_lists_the_numbers_of_devices_and_objects() {
     // Those for Modbus TCP come first.
     let mut lines = csv.lines().filter(|it| it.contains(",bacnet-ip,"));
     let first = "room-unit-1,Room unit,bacnet-ip,127.0.0.1,47808,room-temperature,read,\
-                 ,,,,number,,°C,0,50,1002,analog-input,1,,";
+                 ,,,,number,,°C,0,50,1002,analog-input,1,,,,";
     assert_eq!(lines.next(), Some(first));
     assert_eq!(lines.count(), 3);
 

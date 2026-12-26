@@ -760,6 +760,27 @@ fn the_ports_are_in_the_order_of_the_building_also_for_those_that_do_not_speak_i
 }
 
 #[test]
+fn a_modbus_gateway_has_no_port_and_the_devices_behind_it_have_their_own() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/modbus-gateway");
+    let building = file::load(&folder, &library()).expect("it should be valid");
+    let mut devices = Device::all(Simulation::start(building).simulated());
+    let mut expected = Vec::new();
+    for device in &mut devices {
+        device.protocols = [ProtocolName::OpcUa].into();
+        if device.gateway.is_none() {
+            expected.push(device.id.clone());
+        }
+    }
+    assert!(expected.len() >= 40 && expected.len() < devices.len());
+    let lists = Opcua::new(FIRST_PORT, None).address_lists(&devices);
+    let found: Vec<_> = lists.iter().map(|it| it.device.clone()).collect();
+    assert_eq!(found, expected);
+    for (list, port) in lists.iter().zip(FIRST_PORT..) {
+        assert_eq!((list.port, list.unit_number), (port, None));
+    }
+}
+
+#[test]
 fn switchboards_speak_it_at_first_and_the_bms_still_reads_them_over_modbus() {
     let library = library();
     for id in ["main-switchboard", "floor-board"] {

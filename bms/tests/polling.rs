@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -548,6 +549,116 @@ fn a_project_with_a_mistake_says_where_it_is() {
     }
     let problem = Project::load(Path::new("no-such-folder")).expect_err("no folder");
     assert!(problem.file.ends_with("project.json"), "{problem}");
+}
+
+/// Changes the address lists of a project, by the id of the device.
+fn with_units(folder: &Path, units: &[(&str, Json)]) {
+    for (id, unit) in units {
+        let file = folder.join(format!("devices/{id}.json"));
+        let text = std::fs::read_to_string(&file).expect("a file");
+        let mut list: Json = serde_json::from_str(&text).expect("JSON");
+        list["unit_number"] = unit.clone();
+        std::fs::write(file, list.to_string()).expect("a file");
+    }
+}
+
+/// Three devices behind one gateway, with the unit numbers 7, 8 and 9.
+fn behind(gateway: SocketAddr) -> Bms {
+    let points = || vec![number("setpoint", "holding", 4, 0.1, "°C")];
+    let devices = ["a", "b", "c"].map(|id| (id, gateway, points()));
+    let folder = project(0.7, &devices);
+    with_units(
+        folder.path(),
+        &[("a", json!(7)), ("b", json!(8)), ("c", json!(9))],
+    );
+    let project = Project::load(folder.path()).expect("a project");
+    let now = SystemTime::UNIX_EPOCH;
+    Bms {
+        poller: Poller::new(&project, now),
+        now,
+    }
+}
+
+#[tokio::test]
+async fn devices_behind_a_gateway_are_asked_in_turn_over_one_connection() {
+    let (gateway, _) = with_setpoint();
+    let mut bms = behind(gateway.address);
+    bms.poll().await;
+    let points = bms.poller.points_mut();
+    let decided = points.decide("b", "setpoint", Value::Number(22.0));
+    decided.expect("a value that is possible");
+    bms.poll().await;
+    for id in ["a", "b", "c"] {
+        assert_eq!(bms.quality(id), Quality::Online, "{id}");
+    }
+    let state = gateway.state();
+    assert_eq!(state.connections, 1);
+    // The write to the second one, and what it became, come before the third one.
+    assert_eq!(state.units, [7, 8, 9, 7, 8, 8, 8, 9]);
+}
+
+#[tokio::test]
+async fn a_device_that_its_gateway_cannot_reach_is_silent_and_the_others_are_not() {
+    let (gateway, _) = with_setpoint();
+    let mut bms = behind(gateway.address);
+    bms.poll().await;
+    gateway.state().dead_units.insert(8);
+    for _ in 0..TRIES {
+        bms.poll().await;
+    }
+    assert_eq!(bms.quality("a"), Quality::Online);
+    assert_eq!(bms.quality("b"), Quality::Silent);
+    assert_eq!(bms.quality("c"), Quality::Online);
+    let last = bms.poller.exchanges().filter(|it| it.device == "b").last();
+    let last = last.expect("a request");
+    assert!(!last.answered);
+    assert_eq!(
+        last.answer,
+        Err("the gateway gets no answer from it".to_owned())
+    );
+    // The gateway has answered, so there is no reason to connect again.
+    assert_eq!(gateway.state().connections, 1);
+
+    gateway.state().dead_units.clear();
+    bms.poll().await;
+    assert_eq!(bms.quality("b"), Quality::Online);
+}
+
+#[tokio::test]
+async fn a_gateway_that_is_gone_makes_all_its_devices_silent_at_once() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let address = listener.local_addr().expect("an address");
+    drop(listener);
+    let mut bms = behind(address);
+    for _ in 0..TRIES {
+        bms.poll().await;
+    }
+    for id in ["a", "b", "c"] {
+        assert_eq!(bms.quality(id), Quality::Silent, "{id}");
+    }
+    // Only the first one is worth trying.
+    let asked = bms.poller.exchanges().map(|it| it.device.as_str());
+    assert_eq!(asked.collect::<BTreeSet<_>>(), BTreeSet::from(["a"]));
+}
+
+#[test]
+fn unit_numbers_must_make_sense() {
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, 5021));
+    let points = || vec![number("setpoint", "holding", 4, 0.1, "°C")];
+    for (units, expected) in [
+        ([json!(3), json!(3)], "unit_number: a is already at"),
+        // One of them has the port for itself, and answers to any number.
+        ([json!(null), json!(3)], "unit_number: a is already at"),
+        ([json!(3), json!(null)], "port: a is already at"),
+        ([json!(3), json!(0)], "unit_number: must be from 1 to 247"),
+        ([json!(3), json!(248)], "unit_number: must be from 1 to 247"),
+    ] {
+        let folder = project(1.0, &[("a", address, points()), ("b", address, points())]);
+        let [a, b] = units;
+        with_units(folder.path(), &[("a", a), ("b", b)]);
+        let problem = Project::load(folder.path()).expect_err("it should be refused");
+        assert!(problem.text.contains(expected), "{problem}");
+    }
 }
 
 fn list(folder: &Path) -> (Output, String) {

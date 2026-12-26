@@ -100,9 +100,14 @@ impl Opcua {
     }
 }
 
-/// Those that have a port here, also when it is not open.
+/// Whether a device has a port here, also when that is not open. A Modbus gateway has no points
+/// and passes on nothing else, so the devices behind it have ports of their own.
+fn has_port(device: &Device) -> bool {
+    device.own_server.is_none() && device.gateway.is_none()
+}
+
 fn served(devices: &[Device]) -> impl Iterator<Item = &Device> {
-    devices.iter().filter(|it| it.own_server.is_none())
+    devices.iter().filter(|it| has_port(it))
 }
 
 fn address_list(device: &Device, port: u16, network_host: Option<Ipv4Addr>) -> AddressList {
@@ -121,6 +126,8 @@ fn address_list(device: &Device, port: u16, network_host: Option<Ipv4Addr>) -> A
         network_host,
         port,
         device_number: None,
+        unit_number: None,
+        gateway: None,
         own_server: false,
         points: points.collect(),
     }
@@ -329,7 +336,7 @@ impl Serving for Ports {
         let common = (self.network.clone(), Arc::clone(&self.opcua.secrets));
         let mut followed = Followed::default();
         for device in devices {
-            if device.own_server.is_some() {
+            if !has_port(device) {
                 // The type of the device may have been another one until now.
                 if let Some(served) = self.served.remove(&device.id) {
                     served.close_all(&self.runtime);

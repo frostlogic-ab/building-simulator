@@ -434,7 +434,8 @@ impl InMemoryNodeManagerImpl for Nodes {
         let new = new.filter_map(|it| self.point_of(it.node_id()));
         let points: Vec<_> = new.map(|it| it.id.clone()).collect();
         let read = self.logs(points).await.map_err(|error| match error {
-            NoAnswer::Silent => StatusCode::BadNoCommunication,
+            // None of these requests comes through a gateway.
+            NoAnswer::Silent | NoAnswer::NotBehindGateway => StatusCode::BadNoCommunication,
             NoAnswer::Ended => StatusCode::BadShutdown,
         })?;
         let (utc_offset_h, logs) = read;

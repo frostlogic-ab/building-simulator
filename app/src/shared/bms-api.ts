@@ -20,6 +20,8 @@ export type AddressList = {
   port: number
   /** Of a BACnet device. */
   device_number?: number
+  /** Of a device behind a Modbus gateway. */
+  unit_number?: number
   points: PointAddress[]
 }
 
@@ -159,6 +161,8 @@ export type Device = {
   address: string
   /** The number of a BACnet device. */
   device_number?: number
+  /** The unit number of a device behind a Modbus gateway, whose address it has. */
+  unit_number?: number
   points: Point[]
 }
 

@@ -356,6 +356,9 @@ pub enum Measures {
     AirFlow { part: Id, path: Id },
     /// Along a path of a part, in l/s.
     WaterFlow { part: Id, path: Id },
+    /// Of the water at a place, in kPa above the air outside the pipe. It is counted at the
+    /// height of the street.
+    WaterPressure { place: Id },
     /// The air pressure lost along a path of a part, in Pa.
     PressureDrop { part: Id, path: Id },
     /// Of the air in the room that the equipment stands in, in °C.
@@ -398,6 +401,7 @@ impl Measures {
             | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
+            Self::WaterPressure { .. } => "kPa",
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } | Self::HeatToRoom { .. } => "kW",
@@ -731,16 +735,35 @@ pub enum Network {
     /// Its own program has a server of its own, as the real product will. The simulator
     /// opens no port for it, and only tells others where it is.
     Own(OwnServer),
+    /// It passes on Modbus requests to other devices, and has no `points` itself. Each
+    /// building lists them in the `devices` of the equipment, with a unit number each.
+    ModbusGateway(ModbusGateway),
 }
 
 impl Network {
     /// The server of its own program, if that answers.
     pub fn own(&self) -> Option<&OwnServer> {
         match self {
-            Self::Simulator => None,
             Self::Own(server) => Some(server),
+            Self::Simulator | Self::ModbusGateway(_) => None,
         }
     }
+
+    pub fn gateway(&self) -> Option<&ModbusGateway> {
+        match self {
+            Self::ModbusGateway(gateway) => Some(gateway),
+            Self::Simulator | Self::Own(_) => None,
+        }
+    }
+}
+
+/// One port on the network, with a serial line to many small devices behind it.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ModbusGateway {
+    /// How long the serial line is busy with one request and its answer, in ms. The next
+    /// request waits until then.
+    pub request_time: Given,
 }
 
 /// How to reach the server of a program of your own, by the protocol that it speaks.
@@ -889,6 +912,8 @@ pub enum ShapeName {
     /// A floor plate with an open rack behind it, for equipment without a casing.
     Frame,
     PlateHeatExchanger,
+    /// A valve that lets water through one way only.
+    CheckValve,
     ExpansionVessel,
     HeatMeter,
     /// Two steel panels with folded plates between them.

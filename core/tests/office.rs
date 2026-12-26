@@ -1,12 +1,12 @@
-//! The office template, `templates/office`: one floor and the plant room under it.
+//! The office template, `templates/office`: one floor and the plant rooms under it.
 //!
 //! ```text
 //!   floor 2    ┌───────────────┬──────────────┬────────────┬─────────────┐ N
 //!              │ open-office-2 │ meeting-room │ quiet-room │ server-room │ ↑
 //!              └───────────────┴──────────────┴────────────┴─────────────┘
-//!   basement   ┌───────────────────────┐
-//!              │ district-heating-room │  with the substation and the unit
-//!              └───────────────────────┘
+//!   basement   ┌───────────────────────┬────────────┐         ┌─────────────────┐
+//!              │ district-heating-room │ water-room │         │ electrical-room │
+//!              └───────────────────────┴────────────┘         └─────────────────┘
 //! ```
 
 mod common;
@@ -35,11 +35,12 @@ const HOUR: Duration = Duration::from_secs(3600);
 const COLD: f64 = -13.3;
 
 /// Each room with a room unit, and the setpoint that the unit has, in °C.
-const HEATED: [(&str, f64); 4] = [
+const HEATED: [(&str, f64); 5] = [
     ("open-office-2", 21.0),
     ("meeting-room", 21.0),
     ("quiet-room", 21.0),
     ("district-heating-room", 15.0),
+    ("water-room", 15.0),
 ];
 const SERVER_ROOM: &str = "server-room";
 
@@ -165,7 +166,7 @@ fn every_heated_room_reaches_its_setpoint_on_the_coldest_day() {
     let mut run = Run::on_a_cold_weekend();
     run.switch_the_heating(false);
     run.run(8 * HOUR);
-    // The plant room is under the ground and hardly cools, so it is not among these.
+    // The plant rooms are under the ground and hardly cool, so they are not among these.
     for (id, setpoint) in &HEATED[..3] {
         let cold = run.room(id).temperature;
         println!("{id}: {cold:.2} °C without heating");

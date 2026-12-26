@@ -15,7 +15,7 @@ No part of these is in the program or linked to it, so their licences do not hav
 | [CoolProp](https://github.com/CoolProp/CoolProp) 8.1.0 | `scripts/make-refrigerant-tables.py` calculates the tables in `core/data/refrigerants/` and the values that their test compares them with. Only these numbers are in the repository, and only the tables are in the program | MIT |
 | cargo-deny | Checks the licences of the Rust crates | MIT or Apache-2.0 |
 | bacpypes3 | A client in the BACnet trial, `trials/bacnet/`, and in the test `tests/protocols/bacnet.mjs` | MIT |
-| [pymodbus](https://github.com/pymodbus-dev/pymodbus) 3.16.3 | The unrelated Modbus client in the tests of the first slice, `tests/slice-1/client.py` | BSD-3-Clause |
+| [pymodbus](https://github.com/pymodbus-dev/pymodbus) 3.16.3 | The unrelated Modbus client in the tests of the first slice, `tests/slice-1/client.py`, and of the gateway, `tests/protocols/modbus_gateway_client.py` | BSD-3-Clause |
 | [asyncua](https://github.com/FreeOpcUa/opcua-asyncio) 3.0.1 | The unrelated OPC UA client in the test `tests/protocols/opcua.mjs`. It runs as a program of its own | LGPL-3.0-or-later |
 | uv | Gets Python, and bacpypes3, pymodbus and asyncua for those tests | MIT or Apache-2.0 |
 | npm packages in `DEVELOPER_TOOLS` in `scripts/check-npm-licences.mjs`, and the packages they need | Build, lint and test the app | Mostly MIT. `app/package-lock.json` has the licence of each |

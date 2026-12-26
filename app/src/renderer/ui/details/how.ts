@@ -31,11 +31,14 @@ const PARTS: Partial<Record<string, string>> = {
     'Hot water runs through its tubes and warms the air between them. It adds the heat that is still missing.',
   'control-valve': 'A motor opens it for more heating water, and closes it for less.',
   'shut-off-valve': 'Lets all of the water through, or none. Only a hand can turn it.',
+  'check-valve': 'Lets the water through in one direction only.',
   'heat-source': 'Hot water comes from here, and returns when it has given off its heat.',
   'district-heating':
     'Hot water arrives from the network in the street. It is hottest when it is coldest outdoors.',
   'plate-heat-exchanger':
     'Thin steel plates pass heat from one water to the other, without mixing the two.',
+  'water-main': 'Cold water arrives from the street, and its pressure pushes it to the taps.',
+  tap: 'Water leaves the building here when someone opens it.',
   'flow-meter': 'Measures how much water passes. With both temperatures, that gives the heat.',
   pump: 'Keeps the water moving through the building.',
   'expansion-vessel': 'Takes up the extra water when it gets warmer and needs more room.',
@@ -55,6 +58,7 @@ const MOVES: Partial<Record<string, string>> = {
   'heat-recovery-wheel': 'Speed',
   fan: 'Speed',
   pump: 'Speed',
+  tap: 'Open',
   'electric-heater': 'Power',
 }
 

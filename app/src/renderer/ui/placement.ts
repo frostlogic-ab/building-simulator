@@ -36,12 +36,17 @@ const listOf = ({ model }: Building, device: string) =>
 const listForBms = ({ model }: Building, device: string) =>
   model.network.find((it) => it.device === device && it.protocol !== 'opc-ua')
 
-/** For example `127.0.0.1:5021`, or `127.0.0.1:47808 as device 1004` over BACnet. */
+/**
+ * For example `127.0.0.1:5021`, `127.0.0.1:5022 as unit 3` behind a gateway, or
+ * `127.0.0.1:47808 as device 1004` over BACnet.
+ */
 const addressOf = (building: Building, device: string): string | undefined => {
   const list = listOf(building, device)
   if (!list) return undefined
-  const number = list.device_number === undefined ? '' : ` as device ${String(list.device_number)}`
-  return `${list.host}:${String(list.port)}${number}`
+  const address = `${list.host}:${String(list.port)}`
+  if (list.unit_number !== undefined) return `${address} as unit ${String(list.unit_number)}`
+  if (list.device_number !== undefined) return `${address} as device ${String(list.device_number)}`
+  return address
 }
 
 /** Adds, moves and removes equipment, and keeps the BMS informed when the user wants that. */

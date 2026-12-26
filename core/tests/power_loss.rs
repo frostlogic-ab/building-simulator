@@ -322,6 +322,8 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "floor-board-2",
         "energy-meter-1",
         "room-unit-5",
+        "hot-water-station-1",
+        "room-unit-7",
     ];
     assert_eq!(run.silent(), devices);
     run.run(5 * MINUTE);

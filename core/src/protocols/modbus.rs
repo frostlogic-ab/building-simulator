@@ -1,4 +1,4 @@
-//! Modbus TCP: each device has a port of its own, on 127.0.0.1. When the devices are open to the
+//! Modbus TCP: each device has a port of its own, on 127.0.0.1, or shares that of a gateway. When the devices are open to the
 //! local network, it has the same one at another address of this computer too.
 //!
 //! Every point is one register of 16 bits with a sign. Points that can only be
@@ -17,13 +17,19 @@
 //! | 2, illegal data address | There is no such register, or, for a write, the point can only be read |
 //! | 3, illegal data value | The value is out of range, or the number of registers is |
 //! | 4, device failure | The simulation has ended |
+//! | 11, gateway target device failed to respond | Only from a gateway: the device with this unit number has no power, or there is none |
 //!
 //! A device that is silent, does not speak Modbus or was removed answers nothing at all, not even with an
 //! exception. The connection is closed instead. A device without power would keep its clients waiting,
 //! but a BMS that the building waits for would then slow down the time of all the rest.
 //!
-//! The unit number in a request is not looked at, because there is one device
-//! behind each port.
+//! The unit number in a request is not looked at when there is one device behind the port.
+//!
+//! A gateway has one port for many devices, and the unit number says which of them is meant.
+//! Behind it is a serial line, which carries one request at a time: whoever asks waits until
+//! those before are done, whichever device they are for. The line is part of the building, so it
+//! is as much faster as the building runs. A gateway without power is silent like any device,
+//! and so is everything behind it.
 //!
 //! A device whose own program is a Modbus server gets no port here, and nobody else gets
 //! the one of that program. Its address list is what its type says.
@@ -41,13 +47,13 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
-use tokio::sync::watch;
+use tokio::sync::{Mutex, watch};
 use tokio::task::JoinHandle;
-use tokio::time;
+use tokio::time::{self, Instant};
 use tokio_modbus::client::{Client as _, tcp};
 use tokio_modbus::server::Service;
 use tokio_modbus::server::tcp::Server;
-use tokio_modbus::{ExceptionCode, Request, Response};
+use tokio_modbus::{ExceptionCode, Request, Response, SlaveRequest};
 
 use super::{
     AddressList, CannotServe, Device, DevicePoint, Followed, Network, NoAnswer, NotServed,
@@ -107,7 +113,53 @@ pub(super) fn own_ports(devices: &[Device]) -> BTreeSet<u16> {
 /// Those that have a port here. One that does not speak Modbus has one too. Nobody else's port
 /// then changes when it begins to, and a program that looks for it there does not have to wait.
 fn served(devices: &[Device]) -> impl Iterator<Item = &Device> {
-    devices.iter().filter(|it| it.own_server.is_none())
+    let behind = behind_gateways(devices);
+    let has_port = move |it: &&Device| it.own_server.is_none() && !behind.contains_key(&it.id);
+    devices.iter().filter(has_port)
+}
+
+/// The gateway in front of each device that is behind one, and its unit number there.
+fn behind_gateways(devices: &[Device]) -> BTreeMap<&Id, (&Device, u8)> {
+    let all = devices.iter().flat_map(|gateway| {
+        let behind = gateway.gateway.iter().flat_map(|it| &it.devices);
+        behind.map(move |(&number, device)| (device, (gateway, number)))
+    });
+    all.collect()
+}
+
+/// Where a port is: here, and on the local network if it is open to that.
+#[derive(Clone, Copy)]
+struct At {
+    port: u16,
+    network_host: Option<Ipv4Addr>,
+}
+
+/// The address list of every device that a client can find, when those with a port have it
+/// where `at` says.
+fn all_address_lists(devices: &[Device], at: &BTreeMap<&Id, At>) -> Vec<AddressList> {
+    let behind = behind_gateways(devices);
+    let lists = devices.iter().filter_map(|device| {
+        if let Some(server) = own_server(device) {
+            return Some(own_address_list(device, server));
+        }
+        // A gateway has no points to list.
+        if !device.speaks(PROTOCOL) || device.gateway.is_some() {
+            return None;
+        }
+        let registers = Registers::of(device);
+        let Some(&(gateway, number)) = behind.get(&device.id) else {
+            return Some(registers.address_list(device, *at.get(&device.id)?));
+        };
+        if !gateway.speaks(PROTOCOL) {
+            return None;
+        }
+        Some(AddressList {
+            unit_number: Some(number),
+            gateway: Some(gateway.id.clone()),
+            ..registers.address_list(device, *at.get(&gateway.id)?)
+        })
+    });
+    lists.collect()
 }
 
 /// Whether a Modbus server answers at this address. A refusal is an answer too. It is
@@ -144,16 +196,13 @@ impl Protocol for Modbus {
 
     fn address_lists(&self, devices: &[Device]) -> Vec<AddressList> {
         let taken = own_ports(devices);
-        let mut ports = self.ports(&taken);
-        let lists = devices.iter().filter_map(|device| {
-            if let Some(server) = own_server(device) {
-                return Some(own_address_list(device, server));
-            }
-            let port = ports.next()?;
-            let speaks = device.speaks(PROTOCOL);
-            speaks.then(|| Registers::of(device).address_list(device, port, None))
-        });
-        lists.collect()
+        let at = |port| At {
+            port,
+            network_host: None,
+        };
+        let ports = served(devices).zip(self.ports(&taken));
+        let ports = ports.map(|(device, port)| (&device.id, at(port)));
+        all_address_lists(devices, &ports.collect())
     }
 
     fn serve(
@@ -207,14 +256,41 @@ struct Served {
     port: u16,
     listening: JoinHandle<()>,
     /// Shared with the connections to it.
-    registers: SharedRegisters,
+    answers: SharedAnswers,
+    /// The one behind it, if it is a gateway.
+    line: Arc<SerialLine>,
     /// The same port for others on the local network.
     outside: Option<Outside>,
 }
 
-/// Another device can come under the same id, with other points. There are none while the
-/// device does not speak Modbus.
-type SharedRegisters = Arc<RwLock<Option<Arc<Registers>>>>;
+/// Another device can come under the same id, with other points.
+type SharedAnswers = Arc<RwLock<Answers>>;
+
+/// Who answers at a port.
+#[derive(Clone, Default)]
+enum Answers {
+    /// The device does not speak Modbus.
+    #[default]
+    Nobody,
+    Device(Arc<Registers>),
+    Gateway(Arc<Units>),
+}
+
+/// The devices behind a gateway.
+struct Units {
+    gateway: Id,
+    /// By unit number. One that does not speak Modbus is left out.
+    devices: BTreeMap<u8, Arc<Registers>>,
+    request_time: Duration,
+    line: Arc<SerialLine>,
+}
+
+/// The wire behind a gateway. Whoever holds the lock has it, and the others get it in the order
+/// in which they came.
+///
+/// It keeps how much longer than it had to the last request took, because the timer of a
+/// computer can be many milliseconds late. The next ones are so much shorter.
+type SerialLine = Mutex<Duration>;
 
 /// A port that is open to the local network. The connections from there end when this is
 /// dropped.
@@ -253,13 +329,14 @@ impl Listener {
 
 impl Ports {
     fn listen(&mut self, device: &Device, Listener { port, server }: Listener) {
-        let registers = SharedRegisters::default();
-        let connected = Arc::clone(&registers);
+        let answers = SharedAnswers::default();
+        let connected = Arc::clone(&answers);
         let running = run(server, connected, self.network.clone(), None);
         let served = Served {
             port,
             listening: self.runtime.spawn(running),
-            registers,
+            answers,
+            line: Arc::default(),
             outside: None,
         };
         self.served.insert(device.id.clone(), served);
@@ -297,10 +374,9 @@ impl Ports {
             }
         })?;
         let (open, closed) = watch::channel(());
-        let registers = Arc::clone(&served.registers);
         let running = run(
             listener.server,
-            registers,
+            Arc::clone(&served.answers),
             self.network.clone(),
             Some(closed),
         );
@@ -316,34 +392,43 @@ impl Ports {
 impl Serving for Ports {
     fn follow(&mut self, devices: &[Device], open_on: Option<Ipv4Addr>) -> Followed {
         self.taken = own_ports(devices);
-        let mut followed = Followed::default();
+        let behind = behind_gateways(devices);
         for device in devices {
-            if let Some(server) = own_server(device) {
-                // The type of the device may have been another one until now.
-                if let Some(Served {
+            // The type of the device may have been another one until now, or its gateway may
+            // have come back.
+            if (device.own_server.is_some() || behind.contains_key(&device.id))
+                && let Some(Served {
                     listening, outside, ..
                 }) = self.served.remove(&device.id)
-                {
-                    let outside = outside.map(|it| it.listening);
-                    for it in [Some(listening), outside].into_iter().flatten() {
-                        close(&self.runtime, it);
-                    }
+            {
+                let outside = outside.map(|it| it.listening);
+                for it in [Some(listening), outside].into_iter().flatten() {
+                    close(&self.runtime, it);
                 }
-                followed.lists.push(own_address_list(device, server));
-                continue;
             }
+        }
+        let mut followed = Followed::default();
+        let mut at = BTreeMap::new();
+        for device in served(devices) {
             let speaks = device.speaks(PROTOCOL);
-            let not_served = |only_from_network, reason| NotServed {
-                device: device.id.clone(),
-                protocol: PROTOCOL,
-                only_from_network,
-                reason,
+            // What a gateway cannot do, nobody behind it can either.
+            let units = units_of(device, devices);
+            let not_served = |only_from_network, reason: String| {
+                let behind = units.values().map(|it| it.id.clone());
+                let all = [device.id.clone()].into_iter().chain(behind);
+                let all = all.map(move |device| NotServed {
+                    device,
+                    protocol: PROTOCOL,
+                    only_from_network,
+                    reason: reason.clone(),
+                });
+                all.collect::<Vec<_>>()
             };
             if !self.served.contains_key(&device.id) {
                 let Some(listener) = self.next_free() else {
                     if speaks {
                         let reason = "this computer has no free port for it".to_owned();
-                        followed.not_served.push(not_served(false, reason));
+                        followed.not_served.extend(not_served(false, reason));
                     }
                     continue;
                 };
@@ -352,17 +437,29 @@ impl Serving for Ports {
             let opened = self.open(&device.id, open_on.filter(|_| speaks));
             let network_host = open_on.filter(|_| opened.is_ok());
             if let Err(reason) = opened {
-                followed.not_served.push(not_served(true, reason));
+                followed.not_served.extend(not_served(true, reason));
             }
             let served = &self.served[&device.id];
-            let registers = speaks.then(|| Arc::new(Registers::of(device)));
-            if let Some(registers) = &registers {
-                let list = registers.address_list(device, served.port, network_host);
-                followed.lists.push(list);
-            }
-            let shared = served.registers.write();
-            *shared.unwrap_or_else(PoisonError::into_inner) = registers;
+            let port = served.port;
+            at.insert(&device.id, At { port, network_host });
+            let answers = match &device.gateway {
+                _ if !speaks => Answers::Nobody,
+                None => Answers::Device(Arc::new(Registers::of(device))),
+                Some(gateway) => {
+                    let registers = |it: &Device| Arc::new(Registers::of(it));
+                    let units = units.iter().map(|(&number, it)| (number, registers(it)));
+                    Answers::Gateway(Arc::new(Units {
+                        gateway: device.id.clone(),
+                        devices: units.collect(),
+                        request_time: gateway.request_time,
+                        line: Arc::clone(&served.line),
+                    }))
+                }
+            };
+            let shared = served.answers.write();
+            *shared.unwrap_or_else(PoisonError::into_inner) = answers;
         }
+        followed.lists = all_address_lists(devices, &at);
         // Nobody finds those that were removed, but their ports are still there.
         let is_there = |id: &Id| devices.iter().any(|it| it.id == *id);
         let gone = self.served.keys().filter(|&id| !is_there(id)).cloned();
@@ -374,10 +471,20 @@ impl Serving for Ports {
     }
 }
 
+/// The devices behind `gateway` that speak Modbus, by unit number.
+fn units_of<'a>(gateway: &Device, devices: &'a [Device]) -> BTreeMap<u8, &'a Device> {
+    let behind = gateway.gateway.iter().flat_map(|it| &it.devices);
+    let units = behind.filter_map(|(&number, id)| {
+        let device = devices.iter().find(|it| it.id == *id)?;
+        device.speaks(PROTOCOL).then_some((number, device))
+    });
+    units.collect()
+}
+
 /// Serves those who connect. When `closed` has no sender any more, their connections end.
 async fn run(
     server: Server,
-    registers: SharedRegisters,
+    answers: SharedAnswers,
     network: Network,
     closed: Option<watch::Receiver<()>>,
 ) {
@@ -387,7 +494,7 @@ async fn run(
         let _ = stream.set_nodelay(true);
         let is_over = Arc::new(AtomicBool::new(false));
         let connection = Connection {
-            registers: Arc::clone(&registers),
+            answers: Arc::clone(&answers),
             network: network.clone(),
             client,
             is_over: Arc::clone(&is_over),
@@ -435,12 +542,7 @@ impl Registers {
         }
     }
 
-    fn address_list(
-        &self,
-        device: &Device,
-        port: u16,
-        network_host: Option<Ipv4Addr>,
-    ) -> AddressList {
+    fn address_list(&self, device: &Device, At { port, network_host }: At) -> AddressList {
         let tables = [(Table::Input, &self.input), (Table::Holding, &self.holding)];
         let points = tables.into_iter().flat_map(|(table, registers)| {
             let registers = (0..).zip(registers);
@@ -454,6 +556,8 @@ impl Registers {
             network_host,
             port,
             device_number: None,
+            unit_number: None,
+            gateway: None,
             own_server: false,
             points: points.collect(),
         }
@@ -473,6 +577,8 @@ fn own_address_list(
         network_host: None,
         port: address.port(),
         device_number: None,
+        unit_number: None,
+        gateway: None,
         own_server: true,
         points: points.iter().map(own_point_address).collect(),
     }
@@ -584,9 +690,9 @@ fn decimals(min: f64, max: f64) -> i32 {
     (-300..=enough).rev().find(|&it| fits(it)).unwrap_or(0)
 }
 
-/// One client that is connected to one device.
+/// One client that is connected to one device, or to a gateway.
 struct Connection {
-    registers: SharedRegisters,
+    answers: SharedAnswers,
     network: Network,
     client: SocketAddr,
     /// Tells the [`Line`] to close.
@@ -642,6 +748,9 @@ impl AsyncWrite for Line {
     }
 }
 
+/// What a gateway answers when the device that is meant does not.
+const NOT_BEHIND_GATEWAY: ExceptionCode = ExceptionCode::GatewayTargetDevice;
+
 /// Why a request does not get what it asked for.
 enum Failure {
     Exception(ExceptionCode),
@@ -659,51 +768,102 @@ impl From<NoAnswer> for Failure {
     fn from(why: NoAnswer) -> Self {
         match why {
             NoAnswer::Silent => Self::Silent,
+            NoAnswer::NotBehindGateway => NOT_BEHIND_GATEWAY.into(),
             NoAnswer::Ended => Self::Exception(ExceptionCode::ServerDeviceFailure),
         }
     }
 }
 
 impl Service for Connection {
-    type Request = Request<'static>;
+    type Request = SlaveRequest<'static>;
     /// `None` when the device is silent.
     type Response = Option<Response>;
     type Exception = ExceptionCode;
     type Future = Pin<Box<dyn Future<Output = Result<Option<Response>, ExceptionCode>> + Send>>;
 
-    fn call(&self, request: Self::Request) -> Self::Future {
-        let registers = self.registers.read();
-        let registers = registers.unwrap_or_else(PoisonError::into_inner).clone();
+    fn call(&self, SlaveRequest { slave, request }: Self::Request) -> Self::Future {
+        let answers = self.answers.read();
+        let answers = answers.unwrap_or_else(PoisonError::into_inner).clone();
         let network = self.network.clone();
         let client = self.client;
         let is_over = Arc::clone(&self.is_over);
         Box::pin(async move {
-            let Some(registers) = registers else {
-                is_over.store(true, Ordering::Relaxed);
-                return Ok(None);
-            };
-            let device = registers.device.clone();
-            let failure = match answer(&network, registers, client, request).await {
-                Ok(response) => return Ok(Some(response)),
-                Err(failure) => failure,
-            };
-            // What is wrong with a request is often clear without the simulation, but
-            // a silent device does not even say that.
-            let is_silent = match failure {
-                Failure::Silent => true,
-                Failure::Exception(_) => {
-                    network.read(device, |_| ()).await == Err(NoAnswer::Silent)
+            let answer = match answers {
+                Answers::Nobody => Err(Failure::Silent),
+                Answers::Device(registers) => {
+                    answer_of_device(&network, registers, client, request).await
                 }
+                Answers::Gateway(units) => units.answer(&network, slave, client, request).await,
             };
-            match failure {
-                Failure::Exception(code) if !is_silent => Err(code),
-                _ => {
+            match answer {
+                Ok(response) => Ok(Some(response)),
+                Err(Failure::Exception(code)) => Err(code),
+                Err(Failure::Silent) => {
                     is_over.store(true, Ordering::Relaxed);
                     Ok(None)
                 }
             }
         })
     }
+}
+
+impl Units {
+    /// Passes the request on when the line is free, and returns when it is free again.
+    async fn answer(
+        &self,
+        network: &Network,
+        number: u8,
+        client: SocketAddr,
+        request: Request<'static>,
+    ) -> Result<Response, Failure> {
+        let mut late = self.line.lock().await;
+        let begun = Instant::now();
+        let answer = match self.devices.get(&number) {
+            Some(registers) => {
+                let network = network.behind(self.gateway.clone());
+                answer_of_device(&network, Arc::clone(registers), client, request).await
+            }
+            None => {
+                network.read(self.gateway.clone(), |_| ()).await?;
+                Err(NOT_BEHIND_GATEWAY.into())
+            }
+        };
+        if matches!(answer, Err(Failure::Silent)) {
+            // Nothing was sent on the line.
+            return answer;
+        }
+        let left = network.in_real_time(self.request_time);
+        let left = left.saturating_sub(begun.elapsed());
+        let wait = left.saturating_sub(*late);
+        if wait.is_zero() {
+            *late -= left;
+        } else {
+            let asleep = Instant::now();
+            time::sleep(wait).await;
+            *late = asleep.elapsed().saturating_sub(wait);
+        }
+        answer
+    }
+}
+
+/// What the device answers, or its gateway in its place.
+async fn answer_of_device(
+    network: &Network,
+    registers: Arc<Registers>,
+    client: SocketAddr,
+    request: Request<'static>,
+) -> Result<Response, Failure> {
+    let device = registers.device.clone();
+    let answer = answer(network, registers, client, request).await;
+    // What is wrong with a request is often clear without the simulation, but a silent device
+    // does not even say that.
+    if let Err(Failure::Exception(_)) = answer
+        && let Err(why @ (NoAnswer::Silent | NoAnswer::NotBehindGateway)) =
+            network.read(device, |_| ()).await
+    {
+        return Err(why.into());
+    }
+    answer
 }
 
 async fn answer(
@@ -765,17 +925,24 @@ async fn write(
     written: &[u16],
 ) -> Result<(), Failure> {
     let range = range(first, written.len(), &WRITABLE)?;
-    let registers = registers.holding.get(range);
-    let registers = registers.ok_or(ExceptionCode::IllegalDataAddress)?;
-    let values = registers.iter().zip(written).map(|(register, &written)| {
+    let holding = registers.holding.get(range);
+    let holding = holding.ok_or(ExceptionCode::IllegalDataAddress)?;
+    let values = holding.iter().zip(written).map(|(register, &written)| {
         let value = register.decode(written)?;
         Some((register.point.id.clone(), value))
     });
     let values: Option<_> = values.collect();
     let values = values.ok_or(ExceptionCode::IllegalDataValue)?;
 
+    if network.gateway.is_some() {
+        // A write says nothing about the gateway.
+        network.read(registers.device.clone(), |_| ()).await?;
+    }
     let written = network.write(client, values).await;
     written.map_err(|error| match error {
+        NotWritten::Refused(Refused::Silent) if network.gateway.is_some() => {
+            NOT_BEHIND_GATEWAY.into()
+        }
         NotWritten::Refused(Refused::Silent) => Failure::Silent,
         NotWritten::Refused(Refused::BadValue(_)) => ExceptionCode::IllegalDataValue.into(),
         NotWritten::Refused(_) | NotWritten::Ended => ExceptionCode::ServerDeviceFailure.into(),

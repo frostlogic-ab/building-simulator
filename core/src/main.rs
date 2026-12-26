@@ -1034,11 +1034,15 @@ fn say_where(lists: &[AddressList], said: &mut BTreeSet<String>) {
             host,
             port,
             device_number,
+            unit_number,
             ..
         } = list;
         let mut line = format!("{device} {protocol} {host}:{port}");
         if let Some(number) = device_number {
             line.push_str(&format!(" device {number}"));
+        }
+        if let Some(number) = unit_number {
+            line.push_str(&format!(" unit {number}"));
         }
         if !said.contains(&line) {
             // An app that only wanted the first line may not listen any more.

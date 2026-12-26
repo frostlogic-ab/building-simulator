@@ -1,0 +1,268 @@
+{
+  "connections": [
+    {
+      "id": "water-main-pipe",
+      "medium": "water",
+      "from": {
+        "id": "water-main-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "hot-water-station-1",
+        "port": "water-main"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: from the street to the building"
+        }
+      }
+    },
+    {
+      "id": "district-pipe-1",
+      "medium": "water",
+      "from": {
+        "id": "district-heating-1",
+        "port": "supply"
+      },
+      "to": {
+        "id": "district-valve",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "district-pipe-2",
+      "medium": "water",
+      "from": {
+        "id": "district-valve",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "hot-water-station-1",
+        "port": "district-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "district-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "hot-water-station-1",
+        "port": "district-return"
+      },
+      "to": {
+        "id": "district-heating-1",
+        "port": "return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "cold-pipe-1",
+      "medium": "water",
+      "from": {
+        "id": "hot-water-station-1",
+        "port": "cold-water"
+      },
+      "to": {
+        "id": "taps-1",
+        "port": "cold-water"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 18,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "cold-pipe-2",
+      "medium": "water",
+      "from": {
+        "id": "hot-water-station-1",
+        "port": "cold-water"
+      },
+      "to": {
+        "id": "taps-2",
+        "port": "cold-water"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 45,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "hot-pipe-1",
+      "medium": "water",
+      "from": {
+        "id": "hot-water-station-1",
+        "port": "hot-water"
+      },
+      "to": {
+        "id": "hot-valve-1",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 15,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "hot-pipe-2",
+      "medium": "water",
+      "from": {
+        "id": "hot-valve-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "hot-valve-2",
+        "port": "inlet"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: the taps of the second group are 40 m from the station"
+        }
+      }
+    },
+    {
+      "id": "hot-branch-1",
+      "medium": "water",
+      "from": {
+        "id": "hot-valve-1",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "taps-1",
+        "port": "hot-water"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 3,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "hot-branch-2",
+      "medium": "water",
+      "from": {
+        "id": "hot-valve-2",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "taps-2",
+        "port": "hot-water"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "circulation-pipe",
+      "medium": "water",
+      "from": {
+        "id": "hot-valve-2",
+        "port": "outlet"
+      },
+      "to": {
+        "id": "hot-water-station-1",
+        "port": "circulation"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 15,
+          "unit": "mm",
+          "source": "Assumption"
+        },
+        "length": {
+          "value": 40,
+          "unit": "m",
+          "source": "Assumption"
+        }
+      }
+    }
+  ]
+}
