@@ -10,6 +10,7 @@ import { type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
 import type { EquipmentModel, Readings, Way } from './model'
+import { turnBack } from './parts/part'
 import { createPiped, isPiped } from './piped'
 import { createRadiator, isRadiator } from './radiator'
 import { createPlainBox, createShutOffValve } from './small'
@@ -102,6 +103,11 @@ export class Installation {
   /** Moves everything on by so many seconds. With 0, nothing turns. */
   update(readings: Readings, seconds: number): void {
     for (const model of this.models.values()) model.update(readings, seconds)
+  }
+
+  /** Turns everything that goes round back to where it began. */
+  turnBack(): void {
+    this.object.traverse(turnBack)
   }
 
   /** What can be seen of the equipment that changes, in words. */

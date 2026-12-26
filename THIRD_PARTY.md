@@ -21,6 +21,14 @@ No part of these is in the program or linked to it, so their licences do not hav
 
 Never move one of these into the program. `validation/tests/independence.test.mjs` checks that nothing in `app/`, `core/` or `bms/` refers to OpenModelica.
 
+## Video
+
+The app exports videos as MP4 with H.264, because the standard players of Windows and macOS play it. Nothing was added for the encoder:
+
+- **The encoder is in Electron already.** The app asks for it with WebCodecs. Chromium uses the encoder of the graphics card or of the system where there is one: Media Foundation on Windows and VideoToolbox on macOS. Otherwise it uses OpenH264, which is compiled into Chromium. Its licence is BSD-2-Clause, and it is in `LICENSES.chromium.html`. FFmpeg is not used to encode.
+- **[mediabunny](https://github.com/Vanilagy/mediabunny) writes the MP4 file.** It is in the page, under MPL-2.0. The app uses it unchanged. Whoever changes one of its files must publish that file under the same licence.
+- **H.264 has patents, and a software licence does not cover them.** Via LA licenses most of them: [its terms](https://www.via-la.com/licensing-2/avc-h-264/). According to them, videos that everyone can watch on the internet without paying cost nothing. The offer of Cisco to pay for OpenH264 is only for the files that Cisco has built, and not for the copy in Chromium. Before the app is sold or given to very many people, whoever publishes it must check whether it needs a licence of its own.
+
 ## What the checks cannot see
 
 The checks read the licence that each package states for itself. Some packages contain other software too:

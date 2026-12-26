@@ -409,7 +409,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/flows/` | The air and the water that move, and the colours of temperatures |
 | `src/renderer/placing/` | Choosing where equipment is to stand |
-| `src/renderer/film/` | The [film view](#the-film-view): shots, captions and their editor |
+| `src/renderer/film/` | The [film view](#the-film-view): shots, captions, their editor, and the [export of a video](#how-a-video-is-exported) |
 | `src/renderer/state/` | What the page knows of the building, and the commands to the core |
 | `src/renderer/ui/` | The frame around the 3D view, and its panels |
 | `src/renderer/ui/bms/` | The screens of the BMS, and what the BMS tells the page |
@@ -451,6 +451,19 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **A shot can name something that is gone.** Then its value is a dash, and an event says that it was left out. The core does not refuse such a shot, or equipment could not be removed any more.
 - **The credit of the weather is in the picture,** also without captions. Its licence asks for that.
 - **While `view.isFilming`,** no other part of the page may react to the keyboard, or remember the speed or the values. What happens in a shot is put back.
+
+### How a video is exported
+
+`exportFilm` in `src/renderer/film/export.ts` plays the shots over a recording and writes an MP4. The computer may be as slow as it likes, because nothing in it follows the real time.
+
+- **The film has a clock of its own.** Each frame is exactly 1/30 or 1/60 of a second after the one before it. `stage.now` is that time while the film is exported. Whatever moves in the 3D view must use it, and never `performance.now()`, or it jumps in the video. It must also ask `stage.lessMotion`, and never the browser: a video has all of its movement, whatever the user has chosen for the app.
+- **It needs a recording,** so that the same shot can be exported again and shows the same. `replay.advance` waits for the parts of the file that a frame needs. Each shot begins with a cut, `Stage.settle`: what fades or moves to its place arrives there, and what goes on all the time, such as a fan or the streaks in a duct, begins again with `stage.onCut`.
+- **Film quality is in `QUALITY` in `src/renderer/scene/picture.ts`,** and the shadows are in `daylight.ts`. Each frame is drawn several times, a part of a pixel apart. The live view must never use it.
+- **What is written in the picture comes from the film view itself.** `overlay.ts` makes an image of its elements, with the styles in `picture.css` and `labels.css` and nothing else. The names of the rooms stand in an element with the id `labels` there too, because `labels.css` asks for it. In `picture.css`, give sizes in `cqw` and `cqh`, which are parts of the picture, and never in `vw`, which are parts of the window.
+- **The page never sees a path.** `createVideo` in the preload API asks the user where to save the video, and gives functions that only write in that file. `src/main/videos.ts` calls it `.part` until it is whole. Whatever goes wrong before that, `discard` leaves nothing of it. A whole video is never removed: when it cannot replace the file that has its name, it gets another one.
+- **Nobody can change the film while it is exported.** The bar, the picture and the shot editor are `inert` behind the panel, also for the keyboard.
+- **The encoder is the one in Electron,** which uses that of the system or of the graphics card where there is one. [THIRD_PARTY.md](THIRD_PARTY.md#video) says what that means for licences.
+- **Tests can make drafts.** With `BSIM_DRAFT_VIDEOS=1`, the frames are small and in the quality of the live view. `e2e/export.spec.ts` uses that only on computers without a graphics card, where a frame in Film quality takes many seconds. It answers the window of the system by itself.
 
 ### The start page
 
