@@ -22,6 +22,11 @@ use tokio_modbus::client::sync::{Context, Reader, Writer, tcp};
 use tokio_modbus::slave::{Slave, SlaveContext};
 use tokio_modbus::{ExceptionCode, ProtocolError};
 
+#[expect(clippy::disallowed_methods, reason = "the servers run in real time")]
+fn now() -> Instant {
+    Instant::now()
+}
+
 /// Longer than anything here takes, also on a busy computer.
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -189,7 +194,7 @@ impl Client {
 
 /// Asks again until this is so. Something that lost its power needs a while to start.
 fn wait_until(what: &str, mut is_so: impl FnMut() -> bool) {
-    let begun = Instant::now();
+    let begun = now();
     while !is_so() {
         assert!(begun.elapsed() < PATIENCE, "this never happened: {what}");
         thread::sleep(Duration::from_millis(20));
@@ -293,7 +298,7 @@ fn a_unit_number_that_nobody_has_gives_an_exception() {
 /// How long four clients at once need for five requests each, all to other devices.
 fn time_for_twenty(served: &Served) -> Duration {
     let mut clients: Vec<_> = (0..4).map(|_| served.client()).collect();
-    let begun = Instant::now();
+    let begun = now();
     thread::scope(|scope| {
         for (first, client) in (1..).step_by(5).zip(&mut clients) {
             scope.spawn(move || {
@@ -315,7 +320,7 @@ fn requests_wait_in_turn_for_as_long_as_is_set() {
     let twenty = Duration::from_millis(20 * 100);
     let slack = Duration::from_millis(50);
     wait_until("the new time counts", || {
-        let begun = Instant::now();
+        let begun = now();
         served.client().setpoint(1);
         begun.elapsed() > slack
     });
