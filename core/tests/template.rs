@@ -359,7 +359,11 @@ fn a_later_change_of_the_template_leaves_the_copy_as_it_is() {
     copy(&load(&source), &to, json!({}));
     let (files, building) = (files_in(&to), building_in(&to));
 
-    change(&source, "template.json", |it| it["version"] = json!(3));
+    let version = |folder| building_in(folder).template().map(|it| it.version);
+    let first = version(&to).expect("a version");
+    change(&source, "template.json", |it| {
+        it["version"] = json!(first + 1);
+    });
     change(&source, "building.json", |it| it["random_seed"] = json!(7));
     change(&source, "rooms.json", |it| {
         it["rooms"][1]["settings"]["heat-to"]["value"] = json!(19);
@@ -371,8 +375,8 @@ fn a_later_change_of_the_template_leaves_the_copy_as_it_is() {
     copy(&load(&source), &second, json!({}));
     assert!(files_in(&to) == files);
     assert_eq!(building_in(&to), building);
-    let version = |folder| building_in(folder).template().map(|it| it.version);
-    assert_eq!((version(&to), version(&second)), (Some(2), Some(3)));
+    assert_eq!(version(&to), Some(first));
+    assert_eq!(version(&second), Some(first + 1));
     assert_ne!(building_in(&second).rooms(), building.rooms());
 
     // And the other way round.
