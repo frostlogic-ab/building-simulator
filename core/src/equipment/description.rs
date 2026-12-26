@@ -53,7 +53,11 @@ pub struct EquipmentType {
     pub defaults: Defaults,
     /// Where air, water, electricity and so on enter and leave.
     pub connections: Vec<Port>,
-    /// The physical parts, and how air, water and refrigerant pass them.
+    /// The electricity that it needs to work. Without this, it runs as if it always had
+    /// power, and the electrical network of the building knows nothing of it.
+    #[garde(dive)]
+    pub power: Option<PowerUse>,
+    /// The physical parts, and how air, water, refrigerant and electricity pass them.
     #[garde(dive)]
     pub body: Vec<Part>,
     /// What it can measure.
@@ -162,6 +166,55 @@ impl EquipmentType {
     }
 }
 
+/// How equipment uses electricity. While it has none, its motors run down, its valves go to
+/// their safe positions, and its controller and its network server are dead. This is so in a
+/// building with an electricity supply. In one without, all equipment has power.
+///
+/// What the parts of its body use is added to `standby_w` by itself.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct PowerUse {
+    /// The id of the connection where the electricity comes in, or of a place between two
+    /// parts, such as the bar behind the main breaker of a switchboard.
+    pub from: Id,
+    pub phases: Phases,
+    /// What its controller and its other electronics use all the time, in W. It becomes heat
+    /// where the equipment stands.
+    #[garde(range(min = 0.0, max = 100_000.0))]
+    pub standby_w: f64,
+    /// The share of the apparent power that is power, from 0.1 to 1.
+    #[garde(range(min = 0.1, max = 1.0))]
+    pub power_factor: f64,
+    /// The seconds from when the power comes back until its controller works and it answers
+    /// on the network.
+    #[garde(range(min = 0.0, max = 3600.0))]
+    #[serde(default)]
+    pub start_time_s: f64,
+    /// Where the values come from.
+    pub source: Option<String>,
+}
+
+/// How equipment is connected to the electricity.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phases {
+    /// Between one phase and neutral, 230 V. Which phase follows from the id of the
+    /// equipment, so that `room-unit-1`, `room-unit-2` and `room-unit-3` have one each.
+    One,
+    /// To all three phases, 400 V, with the same load on each.
+    Three,
+}
+
+/// One of the three phases.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhaseName {
+    L1,
+    L2,
+    L3,
+}
+
 /// Values for some or all sizes and settings of a type.
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -180,8 +233,8 @@ pub struct Part {
     pub id: Id,
     #[serde(rename = "type")]
     pub part_type: PartType,
-    /// The ways that air, water and refrigerant take through the part. Its type decides which
-    /// it has.
+    /// The ways that air, water, refrigerant and electricity take through the part. Its type
+    /// decides which it has.
     pub paths: BTreeMap<Id, Path>,
     /// What the part is built for. Its type decides which sizes it has.
     pub sizes: BTreeMap<Id, Given>,
@@ -194,7 +247,7 @@ pub struct Part {
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Path {
-    /// Where the air, water or refrigerant normally enters.
+    /// Where the air, water, refrigerant or electricity normally enters.
     pub from: Id,
     /// Where it normally leaves.
     pub to: Id,
@@ -304,8 +357,16 @@ pub enum Measures {
     RoomCo2,
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
-    /// The electricity that an electric heater or a compressor uses, in kW.
+    /// The electricity that an electric heater, a compressor or a custom part uses, or that
+    /// passes an electricity meter, in kW.
     Power { part: Id },
+    /// Between a phase and neutral at a place, in V.
+    Voltage { place: Id, phase: PhaseName },
+    /// Of one phase through a breaker or an electricity meter, in A.
+    Current { part: Id, phase: PhaseName },
+    /// What an electricity meter has counted, in kWh. It starts again from zero at the
+    /// largest value of the range.
+    Energy { part: Id },
     /// Of the metal of a radiator or a ceiling panel, on average, in °C.
     SurfaceTemperature { part: Id },
     /// What a radiator or a ceiling panel gives to its room, by radiation and to the air, in
@@ -333,6 +394,9 @@ impl Measures {
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } | Self::HeatToRoom { .. } => "kW",
+            Self::Voltage { .. } => "V",
+            Self::Current { .. } => "A",
+            Self::Energy { .. } => "kWh",
             Self::OutdoorHumidity => "%",
             Self::WindSpeed => "m/s",
             Self::Sun => "W/m²",
@@ -384,8 +448,8 @@ pub struct Actuator {
     /// Also the id of its point.
     pub id: Id,
     /// The parts that it moves, all in the same way: the speed of a fan, a pump,
-    /// a compressor or a wheel, the position of a damper or a valve, or the power of a
-    /// heater.
+    /// a compressor or a wheel, the position of a damper or a valve, the power of a
+    /// heater, or whether a breaker is on. Only a hand can switch a breaker on.
     #[garde(length(min = 1))]
     pub moves: Vec<Id>,
     // Validated in `check`, because garde leaves the kind out of the path.

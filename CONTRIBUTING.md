@@ -200,6 +200,9 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
 - **Give a water port its `line`,** such as `heating-supply`. The app then offers only ports on the same line. A valve needs none: it is on the line of what it is connected to.
 - **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator and the ceiling panel work this way.
+- **To let it need electricity,** give it a port for a cable, and `power` with what its electronics use. What its parts use is added by itself. Without `power` it runs as if it always had some. Its controller then stops with a breaker: say in `restart` of each [function](core/src/equipment/controller.rs) what a real one still knows when the power comes back.
+- **In a building without an `electricity-supply` everything has power,** as in those from before there was electricity. In one with a supply, equipment without a cable is dead. What is added from the library is plugged in at the nearest place.
+- **Radiators and hand valves have no cable.** The room unit feeds the small motor of a radiator valve through its signal wire, so the valve shuts when the room unit has no power.
 - **To test heating water in a room,** use `buildings/radiator-room`. `buildings/one-room` stays as it is, because the reference curves are made for it.
 
 ### Weather
@@ -226,6 +229,7 @@ To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its l
 - **A change that cuts off equipment in use is refused.** In use is what `at_work` has. So it counts too when equipment is connected only to something that waits. Equipment that is removed or replaced by another type may stop itself, but not what depends on it.
 - **`core/src/model/joining.rs` says what a port can be connected to,** and `routing.rs` lays the pipe or duct along the floor and the walls. Its length is that of the route, so the pressure loss and the 3D view follow from one line. Equipment that moves gets its routes laid again.
 - **Equipment that is added or moved must fit in its room.** `check_place` in `core/src/model/check.rs` uses `look.size` from the `equipment.json`, so that box must be around all of its 3D model. A building that is loaded is not checked for this, so that older ones still open. Equipment of another type keeps its back where the old one had it, so what stands against a wall still does.
+- **A breaker is a setting that a hand changes,** so opening one is an `Edit::MoveByHand` that can be undone. When it switches itself off, only its point changes. The building in the files still has it on.
 - **After a change, the networks are built again** and everything that was there keeps its state, found by id. A new kind of part that holds heat or anything else from step to step must take it over in `Lists::continue_from` in `core/src/equipment/plant.rs`, or in `continue_from` of its network.
 
 ### Saved buildings and moments

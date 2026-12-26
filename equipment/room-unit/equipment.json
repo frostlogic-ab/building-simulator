@@ -24,6 +24,14 @@
       "required": false
     }
   ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 1,
+    "power_factor": 0.6,
+    "start_time_s": 10,
+    "source": "Assumption: a small controller with a screen. It also feeds the motors of the radiator valves"
+  },
   "body": [],
   "sensors": [
     {

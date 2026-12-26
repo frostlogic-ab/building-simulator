@@ -607,8 +607,8 @@ fn a_circuit_that_cannot_be_filled_is_refused() {
         it["body"][1]["paths"]["refrigerant"]["to"] = json!("liquid");
     });
     let field = |index: usize| format!("equipment[{index}].sizes");
-    // Behind the four of `one-room`.
-    let first = field(4);
+    // Behind the five of `one-room`.
+    let first = field(5);
     let message = "its circuit has no receiver";
     let problems = coolers(&without_receiver.expect("a valid type"));
     assert_problem(problems, &first, message);
@@ -625,7 +625,7 @@ fn a_circuit_that_cannot_be_filled_is_refused() {
     let message = "\"evaporator\" is impossible: the refrigerant must boil colder";
     assert_problem(
         coolers(&too_warm.expect("a valid type")),
-        &field(5),
+        &field(6),
         message,
     );
 
@@ -635,7 +635,7 @@ fn a_circuit_that_cannot_be_filled_is_refused() {
     let message = "\"evaporator\" is impossible: no heat exchanger can";
     assert_problem(
         coolers(&too_strong.expect("a valid type")),
-        &field(5),
+        &field(6),
         message,
     );
 }

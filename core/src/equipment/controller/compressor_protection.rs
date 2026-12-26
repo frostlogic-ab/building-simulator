@@ -99,6 +99,13 @@ keep!(CompressorProtection: is_running, since, too_low, high_trip, has_low_trip)
 stored!(HighTrip: is_acknowledged);
 
 impl Logic for CompressorProtection {
+    fn restart(&mut self) {
+        // It has stopped, and nobody knows for how long. Its trips are stored.
+        self.is_running = false;
+        self.since = 0.0;
+        self.too_low = 0.0;
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         self.since += unit.interval;
         self.watch_the_pressures(unit);

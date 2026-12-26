@@ -239,6 +239,13 @@ impl Point {
         Ok(())
     }
 
+    /// Only a status is reported.
+    pub fn forget_report(&mut self) {
+        if matches!(self.spec.kind, Kind::Status) {
+            self.measured = Some(self.spec.value.kind.before_any_report());
+        }
+    }
+
     pub fn set_driven(&mut self, driven: bool) -> Result<(), Refused> {
         self.actuator_orders()?;
         self.driven = driven;

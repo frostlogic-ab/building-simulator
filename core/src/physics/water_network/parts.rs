@@ -11,6 +11,7 @@ use crate::physics::heat_source::HeatSource;
 use crate::physics::media::{WATER_HEAT_CAPACITY, Water};
 use crate::physics::network::Loss;
 use crate::physics::network::losses::{Drive, WATER, above_zero, share};
+use crate::physics::powered::PoweredBy;
 use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
 
 pub use crate::physics::network::losses::ImpellerSize as PumpSize;
@@ -89,6 +90,7 @@ fn square_loss(path: FlowCoefficient, flow: f64) -> Loss {
 pub struct Pump {
     size: PumpSize,
     speed: f64,
+    powered_by: PoweredBy,
     /// Of the pump and of the water that leaves it, in °C.
     temperature: f64,
     pub(super) surroundings: Surroundings,
@@ -130,6 +132,7 @@ impl Pump {
         Self {
             size,
             speed: 0.0,
+            powered_by: PoweredBy::default(),
             temperature,
             surroundings: Surroundings::default(),
             brought: 0.0,
@@ -163,6 +166,17 @@ impl Pump {
         self.speed = share(speed);
     }
 
+    /// Without power it runs down by itself. It still moves water then, but uses no
+    /// electricity, as a [fan](crate::physics::air_network::Fan::set_powered_by).
+    pub fn set_powered_by(&mut self, powered_by: PoweredBy) {
+        self.powered_by = powered_by;
+    }
+
+    /// The electricity that it used in the last step, in W.
+    pub fn electricity(&self) -> f64 {
+        self.last.electricity
+    }
+
     /// Of the pump and of the water that leaves it, in °C.
     pub fn temperature(&self) -> f64 {
         self.temperature
@@ -170,7 +184,11 @@ impl Pump {
 
     /// The electricity it uses at `flow`, in W.
     pub fn power(&self, flow: f64) -> f64 {
-        self.size.power(&WATER, self.speed, flow)
+        if self.powered_by.is_on() {
+            self.size.power(&WATER, self.speed, flow)
+        } else {
+            0.0
+        }
     }
 
     /// The heat that it gave to its surroundings in the last step, in W.
@@ -202,7 +220,7 @@ impl Pump {
 
     pub fn heat_report(&self, name: impl Into<String>) -> HeatReport {
         HeatReport::new(name, self.stored())
-            .heat_in(Side::Outside, self.last.electricity)
+            .electricity_in(self.powered_by.side(), self.last.electricity)
             .heat_in(Side::Outside, self.last.brought)
             .heat_in(Side::Part, self.last.water_in)
             .heat_out(Side::Part, self.last.water_out)

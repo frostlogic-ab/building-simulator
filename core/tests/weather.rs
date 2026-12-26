@@ -727,6 +727,14 @@ fn one_room_with_a_station(from: Option<&str>) -> Building {
                 "position": { "x_m": 2, "y_m": 2, "z_m": 3.3 },
             }));
         }
+        ("connections", _) => {
+            let list = json["connections"].as_array_mut().expect("a list");
+            let mut cables = list.iter().filter(|it| it["id"] == "ahu-1-cable");
+            let mut cable = cables.next().expect("a cable").clone();
+            cable["id"] = json!("weather-station-1-cable");
+            cable["to"]["id"] = json!("weather-station-1");
+            list.push(cable);
+        }
         _ => {}
     });
     file::load(folder.path(), &library()).expect("a valid building")

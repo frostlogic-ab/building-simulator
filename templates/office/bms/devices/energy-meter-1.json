@@ -1,0 +1,35 @@
+{
+  "device": "energy-meter-1",
+  "name": "Energy meter, server room",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5030,
+  "points": [
+    {
+      "point": "power",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "energy",
+      "access": "read",
+      "table": "input",
+      "register": 30002,
+      "address": 1,
+      "data_type": "int16",
+      "scale": 1.0,
+      "kind": "number",
+      "unit": "kWh",
+      "min": 0.0,
+      "max": 30000.0
+    }
+  ]
+}

@@ -13,6 +13,7 @@ mod heating;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -258,7 +259,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **Largest** is the largest difference in either direction, and **when** is its time in the curve. **Average** is the mean size of the difference over the time of the case.
 - **The limit** is for the largest difference. It is 0.5 °C, which the spec asks of the room over 48 h with the heating off. A wider one has a number that leads to its reason.
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
-- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
+- **It also gets what the reference has instead of the building:** no fan heat, no heat from the electronics of the equipment, no frost protection, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 - **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
 - **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
@@ -467,6 +468,17 @@ fn size(building: &Building, name: &str) -> f64 {
         Value::Number(number) => number,
         Value::Switch(_) => panic!("{name} is a switch"),
     }
+}
+
+/// The built-in types without the heat of their controllers. The reference has none.
+fn without_electronics() -> Library {
+    let mut types = library();
+    for it in types.values_mut() {
+        if let Some(power) = &mut Arc::make_mut(it).power {
+            power.standby_w = 0.0;
+        }
+    }
+    types
 }
 
 fn one_room() -> Building {
@@ -786,7 +798,7 @@ fn without_fan_heat() -> Building {
     let folder = temporary.path().join("ahu");
     write(&folder, "equipment.json", &unit);
     let (id, unit) = equipment::load(&folder).unwrap_or_else(|wrong| panic!("{wrong:#?}"));
-    let mut library: Library = library();
+    let mut library = without_electronics();
     library.insert(id, unit);
 
     let folder = temporary.path().join("one-room");

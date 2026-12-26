@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "name": "Sockets",
+  "description": "The sockets of the room that they are in, with the computers and all else that is plugged in. They follow the hours at which the room is in use, and use what its settings say. Other equipment can be plugged in here.",
+  "needs_room": true,
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "outlet",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 0,
+    "power_factor": 0.95,
+    "source": "Assumption: many small power supplies, a third of them on each phase"
+  },
+  "body": [
+    {
+      "id": "sockets",
+      "type": "sockets",
+      "paths": {
+        "electricity": {
+          "from": "power",
+          "to": "outlet"
+        }
+      },
+      "sizes": {}
+    }
+  ],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": {
+    "size": {
+      "width_m": 0.3,
+      "depth_m": 0.05,
+      "height_m": 0.1
+    },
+    "above_floor_m": 0.3,
+    "shapes": []
+  }
+}

@@ -829,3 +829,79 @@ fn the_bms_reads_and_writes_a_program_that_is_a_modbus_server_by_itself() {
 
 /// 08:39 on that day, in milliseconds since 1970.
 const NEARLY_TWENTY_TO_NINE: i64 = 1_768_207_140_000;
+
+/// A person opens breakers in the app, which nobody on the network can see. The BMS only finds
+/// that devices do not answer.
+#[test]
+fn a_device_without_power_is_silent_and_starts_again_with_what_the_bms_asked_for() {
+    const FAN: &str = "ahu-1/supply-fan";
+    const ALARM: &str = "contact/ahu-1";
+    let mut building = Building::start_office("2026-01-12T16:00:00", "2019-01-14");
+    let mut bms = Client::connect(building.bms_port);
+    let switch = |breaker: &str, on: bool| json!({ "type": "change-physically", "point": breaker, "value": on });
+    let contact = |state: &Value, device: &str| state["devices"][device]["contact"].clone();
+    building.set_mode(&AT_600X);
+    building.look_until("the unit runs", |it, _| {
+        it.number(FAN, "true_value") == 100.0
+    });
+    bms.wait_until("online", |state| contact(state, "ahu-1") == "online");
+
+    building.command(&switch("main-board-1/breaker-2", false));
+    building.look_until("the fans stand still", |it, state| {
+        it.number(FAN, "true_value") == 0.0 && state["silent"] == json!(["ahu-1"])
+    });
+    bms.wait_until("silent", |state| contact(state, "ahu-1") == "silent");
+    let alarm = Client::alarm(&bms.state, ALARM);
+    assert_eq!(alarm["state"], "active");
+    assert_eq!(alarm["priority"], "high");
+    for device in ["substation-1", "room-unit-1", "main-board-1"] {
+        assert_eq!(contact(&bms.state, device), "online", "{device}");
+    }
+    let setpoint = building.number(SETPOINT, "commanded");
+
+    building.command(&switch("main-board-1/breaker-2", true));
+    building.look_until("the unit runs again", |it, _| {
+        it.number(FAN, "true_value") == 100.0
+    });
+    assert!(building.is_on(AUTO));
+    let after = building.number(SETPOINT, "commanded");
+    println!("the setpoint was {setpoint} °C, and is {after} °C");
+    assert!((after - setpoint).abs() < 3.0, "{setpoint} °C, {after} °C");
+    bms.wait_until("online again", |state| contact(state, "ahu-1") == "online");
+    bms.wait_until("back to normal", |state| {
+        Client::alarm(state, ALARM)["state"] == "back-to-normal"
+    });
+
+    // Now everything but the BMS and the core.
+    building.command(&switch("main-board-1/main-breaker", false));
+    let devices: Vec<_> = bms.state["devices"]
+        .as_object()
+        .expect("devices")
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(devices.len(), 11);
+    bms.wait_until("all of them silent", |state| {
+        devices.iter().all(|it| contact(state, it) == "silent")
+    });
+    // The clock waits for the BMS, which waits for each device that says nothing over BACnet. So
+    // this is a short time. `core/tests/power_loss.rs` shows how the building cools.
+    let time = |state: &Value| state["time_ms"].as_i64().expect("a time");
+    let (begun, fans) = (time(&bms.state), building.number(FAN, "true_value"));
+    bms.wait_until("a minute later", |state| time(state) >= begun + 60_000);
+    building.look_until("the building has gone on too", |it, _| {
+        it.number(FAN, "true_value") == 0.0
+    });
+    println!("the fans were at {fans:.0}%, and stand still now");
+    // The BMS has gone on all the time, and has an alarm for each device.
+    for device in &devices {
+        let alarm = Client::alarm(&bms.state, &format!("contact/{device}"));
+        assert_eq!(alarm["state"], "active", "{device}");
+    }
+
+    building.command(&switch("main-board-1/main-breaker", true));
+    building.set_mode(&AT_600X);
+    bms.wait_until("all of them online", |state| {
+        devices.iter().all(|it| contact(state, it) == "online")
+    });
+}

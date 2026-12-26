@@ -1,0 +1,87 @@
+{
+  "device": "main-board-1",
+  "name": "Main switchboard",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5028,
+  "points": [
+    {
+      "point": "power",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "voltage-l1",
+      "access": "read",
+      "table": "input",
+      "register": 30002,
+      "address": 1,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "V",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "current-l1",
+      "access": "read",
+      "table": "input",
+      "register": 30003,
+      "address": 2,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "A",
+      "min": 0.0,
+      "max": 1000.0
+    },
+    {
+      "point": "energy",
+      "access": "read",
+      "table": "input",
+      "register": 30004,
+      "address": 3,
+      "data_type": "int16",
+      "scale": 1.0,
+      "kind": "number",
+      "unit": "kWh",
+      "min": 0.0,
+      "max": 30000.0
+    },
+    {
+      "point": "current-l2",
+      "access": "read",
+      "table": "input",
+      "register": 30005,
+      "address": 4,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "A",
+      "min": 0.0,
+      "max": 1000.0
+    },
+    {
+      "point": "current-l3",
+      "access": "read",
+      "table": "input",
+      "register": 30006,
+      "address": 5,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "A",
+      "min": 0.0,
+      "max": 1000.0
+    }
+  ]
+}

@@ -207,9 +207,16 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const dateTime = (text) =>
   `${DAYS[new Date(`${text}Z`).getUTCDay()]} ${text.slice(0, 16).replace('T', ' ')}`
 
-/** Everything that is wrong in the report of a run. `limits` has those of each room, by its id. */
-export function problemsIn(report, limits) {
+/**
+ * Everything that is wrong in the report of a run. `limits` has those of each room, by its id.
+ * `hasCables` says whether the building has any, so that electricity must have come in.
+ */
+export function problemsIn(report, limits, hasCables = false) {
   const problems = report.energy.wrong.map((it) => `the heat does not add up in ${it}`)
+  // A number that is none is null in JSON, and so is that of a building without a supply.
+  if (hasCables && !(report.energy.electricity_kwh > 0)) {
+    problems.push('it has cables, but no electricity came in from a supply')
+  }
   for (const { id, name, hours } of report.rooms) {
     const normal = limits?.[id]
     if (!normal) {
@@ -270,6 +277,9 @@ function describe(report, limits) {
     `  Energy balance: ${kwh(energy.in_kwh)} in, ${kwh(energy.out_kwh)} out, ` +
       `${kwh(energy.stored_kwh)} more stored. Missing: ${energy.missing_percent.toFixed(4)}% ` +
       `(at most ${energy.allowed_percent}%)`,
+    ...(energy.electricity_kwh === null
+      ? []
+      : [`  Of what came in, ${kwh(energy.electricity_kwh)} was electricity from the supply`]),
     `  Time per step: ${((took / steps) * 1000).toFixed(3)} ms with the BMS, ` +
       `${took.toFixed(0)} s for ${steps} steps`,
   ]
@@ -344,7 +354,9 @@ async function testAll(folder, days) {
         const report = await runCopy(copy, days, join(temporary, 'user'))
         reports.set(name, report)
         console.log([`\n${name}`, ...describe(report, limits)].join('\n'))
-        return problemsIn(report, limits).map((it) => `${name}: ${it}`)
+        const { connections } = await readJson(join(copy.folder, 'connections.json'))
+        const hasCables = connections.some(({ medium }) => medium === 'electricity')
+        return problemsIn(report, limits, hasCables).map((it) => `${name}: ${it}`)
       } catch (error) {
         return [`${name}: ${error.message}`]
       }

@@ -33,14 +33,16 @@ pub enum Edit {
         sizes: BTreeMap<Id, Value>,
     },
     /// Takes equipment from the library, with its connections. It gets the defaults of its
-    /// type for the sizes and settings that it lacks. It does nothing until everything that
-    /// it needs is connected.
+    /// type for the sizes and settings that it lacks. If it needs electricity and none of its
+    /// connections bring that, it is plugged in at the nearest place. It does nothing until
+    /// everything else that it needs is connected.
     Add {
         equipment: Equipment,
         connections: Vec<Connection>,
     },
     /// Puts another size or type in the place of equipment. It keeps the id, the name, the
-    /// connections that fit and what else is the same in both.
+    /// connections that fit and what else is the same in both. If the new one needs
+    /// electricity and the old one had none, it is plugged in as with [`Self::Add`].
     Replace {
         equipment: Id,
         type_id: Id,
@@ -234,12 +236,13 @@ impl Building {
 
     /// This building with other types of equipment. Equipment that is there gets the
     /// defaults for sizes and settings that are new in its type, and loses those that are not
-    /// there any more.
+    /// there any more. Where the type needs electricity from now on, it is plugged in.
     ///
     /// # Errors
     /// Why the building cannot be with these types, in words for people.
     pub(crate) fn with_types(&self, types: Library) -> Result<Self, String> {
         let mut building = self.clone();
+        let mut need_power = Vec::new();
         for equipment in &mut building.equipment {
             let its_type = types.get(&equipment.type_id);
             let Some(new) = its_type.filter(|it| self.types.get(&equipment.type_id) != Some(*it))
@@ -257,8 +260,15 @@ impl Building {
                 values.retain(|id, _| specs.iter().any(|it| it.id == *id));
                 add_defaults(values, defaults);
             }
+            let old = self.types.get(&equipment.type_id);
+            if new.power.is_some() && old.is_some_and(|it| it.power.is_none()) {
+                need_power.push(equipment.id.clone());
+            }
         }
         building.types = types;
+        for equipment in need_power {
+            building.plug_in(&equipment)?;
+        }
         let mut problems = Vec::new();
         check::check_all(&building, &mut problems);
         if problems.is_empty() {
@@ -321,6 +331,7 @@ impl Building {
                 placed = Some(building.equipment.len());
                 building.equipment.push(equipment);
                 building.connections.extend(connections);
+                building.plug_in(&id)?;
                 vec![BuildingChange::Added { equipment: id }]
             }
             Edit::Move {
@@ -527,7 +538,7 @@ impl Building {
             })
         });
         self.lay_again(&id);
-        Ok(())
+        self.plug_in(&id)
     }
 
     /// The box around the equipment with this `index`, before it is turned.

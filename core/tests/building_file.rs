@@ -193,7 +193,14 @@ fn one_room_is_the_building_of_the_first_slice() {
         .iter()
         .map(|it| it.type_id.as_str())
         .collect();
-    assert_eq!(types, ["ahu", "room-unit", "heat-source", "shut-off-valve"]);
+    let expected = [
+        "ahu",
+        "room-unit",
+        "heat-source",
+        "shut-off-valve",
+        "electricity-supply",
+    ];
+    assert_eq!(types, expected);
 }
 
 #[test]
@@ -242,7 +249,7 @@ fn unknown_equipment_in_a_connection() {
             extra["from"]["id"] = json!("ahu-2");
             json["connections"].as_array_mut().unwrap().push(extra);
         },
-        "connections[7].from.id",
+        "connections[9].from.id",
         "no room or equipment with the id \"ahu-2\"",
     );
 }
@@ -281,8 +288,11 @@ fn unknown_equipment_type_is_reported_once() {
 fn id_used_twice() {
     assert_problem(
         "equipment.json",
-        |json| json["equipment"][1]["id"] = json!("room-1"),
-        "equipment[1].id",
+        |json| {
+            let same = json["equipment"][1].clone();
+            json["equipment"].as_array_mut().unwrap().push(same);
+        },
+        "equipment[5].id",
         "already used",
     );
 }
@@ -309,7 +319,7 @@ fn connection_between_unlike_ports() {
             extra["to"] = json!({ "id": "ahu-1", "port": "heating-supply" });
             json["connections"].as_array_mut().unwrap().push(extra);
         },
-        "connections[7].to.port",
+        "connections[9].to.port",
         "is for water, but the connection is for air",
     );
 }
@@ -324,7 +334,7 @@ fn connection_from_an_inlet() {
             extra["from"]["port"] = json!("extract-air");
             json["connections"].as_array_mut().unwrap().push(extra);
         },
-        "connections[7].from.port",
+        "connections[9].from.port",
         "is an inlet",
     );
 }

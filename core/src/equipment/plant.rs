@@ -1,20 +1,21 @@
 //! All equipment of a building at work, joined with the rooms, the outdoors, the
-//! water and the refrigerant.
+//! water, the refrigerant and the electricity.
 //!
 //! Nothing here knows a type of equipment. It knows only the parts that the types
 //! are made of.
 
 use super::air::{AirHeat, CoilAtWork, Passes, WheelAtWork};
 use super::custom::{CustomAtWork, KILOWATT_HOUR, PartValues, Reaching};
-use super::description::{Measures, Sensor};
-use super::parts::{Built, PartId, Works, build};
+use super::description::{EquipmentType, Measures, PhaseName, Sensor};
+use super::electricity::{Consumer, Electricity};
+use super::parts::{Built, PartId, PartType, Works, build};
 use super::points;
 use super::refrigeration::{ExchangerAtWork, Impossible, Refrigeration};
 use crate::model::connection::{End, Medium};
 use crate::model::equipment::Equipment;
 use crate::model::file::EQUIPMENT;
 use crate::model::moment::{Owner, Restoring, SavedMoment};
-use crate::model::occupancy::Occupancy;
+use crate::model::occupancy::{InRoom, Occupancy};
 use crate::model::room as model;
 use crate::model::values::Value;
 use crate::model::{Building, Id, Location, OUTDOOR, Problem};
@@ -27,6 +28,7 @@ use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
 use crate::physics::network::{Branch, BranchId, Passing};
 use crate::physics::plate_exchanger::PlateExchanger;
+use crate::physics::powered::PoweredBy;
 use crate::physics::radiator::Radiator;
 use crate::physics::refrigerant;
 use crate::physics::room::{Gains, Inputs, Outdoor, Passage, Room};
@@ -72,6 +74,12 @@ pub struct Plant {
     tanks: Vec<TankAtWork>,
     /// Parts whose physics a program calculates.
     custom: Vec<CustomAtWork>,
+    lamps: Vec<LampsAtWork>,
+    /// `None` in a building without an electricity supply, where everything has power.
+    electricity: Option<Electricity>,
+    /// What uses the electricity of each consumer of the network, by its place in the list
+    /// there.
+    uses: Vec<Vec<Uses>>,
     /// Pipes and pumps in a room, with the place of the room in the list above.
     warm_water: Vec<(BranchId, usize)>,
     actuators: Vec<ActuatorAtWork>,
@@ -147,6 +155,33 @@ struct TankAtWork {
     room: Option<usize>,
 }
 
+/// The lighting or the sockets of a room, or the share of them that one piece of equipment
+/// has.
+struct LampsAtWork {
+    kind: Lamps,
+    /// The room, by its place in the list of the plant.
+    room: usize,
+    powered_by: PoweredBy,
+    /// In the last step, in W.
+    power: f64,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Lamps {
+    Lighting,
+    Sockets,
+}
+
+/// A part that uses electricity, by its place in the lists of the plant.
+enum Uses {
+    Fan(BranchId),
+    Pump(BranchId),
+    Compressor(BranchId),
+    Heater(usize),
+    Custom(usize),
+    Lamps(usize),
+}
+
 struct ActuatorAtWork {
     point: PointId,
     moves: Vec<Moves>,
@@ -175,6 +210,11 @@ enum Feels {
     RefrigerantPressure(End),
     CompressorPower(BranchId),
     CustomPower(usize),
+    MeteredPower(PartId),
+    Voltage(End, PhaseName),
+    Current(PartId, PhaseName),
+    /// With the number at which the meter starts again.
+    Energy(PartId, f64),
     /// By its place in the list of the radiators.
     SurfaceTemperature(usize),
     HeatToRoom(usize),
@@ -188,8 +228,9 @@ enum Feels {
 
 /// What a sensor feels inside equipment that is not connected. `None` when it measures
 /// something outside the equipment, which is there all the same.
-fn nothing_of(sensor: &Sensor) -> Option<f64> {
+fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
     match &sensor.measures {
+        Measures::Power { part } if is_meter(equipment_type, part) => None,
         Measures::Temperature { .. } | Measures::SurfaceTemperature { .. } => {
             Some(START_TEMPERATURE)
         }
@@ -204,8 +245,16 @@ fn nothing_of(sensor: &Sensor) -> Option<f64> {
         | Measures::OutdoorTemperature
         | Measures::OutdoorHumidity
         | Measures::WindSpeed
-        | Measures::Sun => None,
+        | Measures::Sun
+        | Measures::Voltage { .. }
+        | Measures::Current { .. }
+        | Measures::Energy { .. } => None,
     }
+}
+
+fn is_meter(equipment_type: &EquipmentType, part: &Id) -> bool {
+    let mut body = equipment_type.body.iter();
+    body.any(|it| it.id == *part && it.part_type == PartType::ElectricityMeter)
 }
 
 /// A part of a piece of equipment with what it became.
@@ -238,6 +287,11 @@ pub fn impossible_parts(building: &Building) -> Vec<Problem> {
     }
     let joined = building.at_work();
     parts.retain(|it| joined.equipment().iter().any(|at| at.id == it.id.equipment));
+    if problems.is_empty()
+        && let Err(problem) = Electricity::of(building, |it| room_of(building, it))
+    {
+        problems.push(problem);
+    }
     if problems.is_empty()
         && let Err(impossible) = refrigeration_of(&joined, &parts)
     {
@@ -435,6 +489,9 @@ impl Plant {
         for it in &self.custom {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.part);
         }
+        if let Some(electricity) = &self.electricity {
+            electricity.save_in(moment);
+        }
     }
 
     /// Gives everything that is in a saved moment its state from there. Speeds and
@@ -466,6 +523,9 @@ impl Plant {
         for it in &mut self.custom {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.part);
         }
+        if let Some(electricity) = &mut self.electricity {
+            electricity.restore_from(saved);
+        }
         self.feel_the_rooms();
     }
 
@@ -494,6 +554,14 @@ impl Plant {
             refrigeration.continue_from(&before.refrigeration);
         }
         let warm_water = warm_water_in(&joined, &parts);
+        let electricity = Electricity::of(building, |it| room_of(building, it));
+        let mut electricity = electricity.unwrap_or_else(|_| unreachable!("checked"));
+        if let (Some(new), Some(old)) = (
+            &mut electricity,
+            before.and_then(|it| it.electricity.as_ref()),
+        ) {
+            new.continue_from(old);
+        }
 
         let mut lists = Lists::default();
         let mut moved = Vec::new();
@@ -516,6 +584,7 @@ impl Plant {
             heaters,
             tanks,
             custom,
+            lamps,
             ..
         } = lists;
 
@@ -550,10 +619,47 @@ impl Plant {
                 | InBody::PlateExchanger
                 | InBody::Radiator
                 | InBody::Tank
-                | InBody::Heater(_),
+                | InBody::Heater(_)
+                | InBody::Lamps(_)
+                | InBody::InElectricity,
             )
             | None => Passes::Nothing,
         };
+        let uses = |(id, moves): &(PartId, InBody)| match moves {
+            InBody::InAir => {
+                let branch = path_branch(id, "air");
+                matches!(air.part(&branch), Some(Part::Fan(_))).then_some(Uses::Fan(branch))
+            }
+            InBody::InWater => {
+                let branch = path_branch(id, "water");
+                let is_pump = matches!(water.part(&branch), Some(water_network::Part::Pump(_)));
+                is_pump.then_some(Uses::Pump(branch))
+            }
+            InBody::InRefrigerant => {
+                let branch = path_branch(id, "refrigerant");
+                let part = refrigeration.part(&branch);
+                let is_compressor = matches!(part, Some(refrigerant::Part::Compressor(_)));
+                is_compressor.then_some(Uses::Compressor(branch))
+            }
+            InBody::Heater(heater) => Some(Uses::Heater(*heater)),
+            InBody::Custom(custom) => Some(Uses::Custom(*custom)),
+            InBody::Lamps(lamps) => Some(Uses::Lamps(*lamps)),
+            InBody::Wheel(_)
+            | InBody::Coil(_)
+            | InBody::PlateExchanger
+            | InBody::Radiator
+            | InBody::Tank
+            | InBody::Exchanger(_)
+            | InBody::InElectricity => None,
+        };
+        let consumers = electricity.iter().flat_map(Electricity::consumers);
+        let uses = consumers.map(|consumer| {
+            let its_own = moved
+                .iter()
+                .filter(|(it, _)| it.equipment == consumer.equipment);
+            its_own.filter_map(uses).collect()
+        });
+        let uses = uses.collect();
         let outdoor_air = Content::outdoors(weather.temperature, weather.humidity / 100.0);
         let mut air_heat = AirHeat::new(&air, START_TEMPERATURE, outdoor_air, is_space, passes);
 
@@ -618,6 +724,9 @@ impl Plant {
             heaters,
             tanks,
             custom,
+            lamps,
+            electricity,
+            uses,
             warm_water,
             actuators: Vec::new(),
             sensors: Vec::new(),
@@ -640,7 +749,7 @@ impl Plant {
             let equipment_type = building.type_of(equipment);
             let is_at_work = joined.equipment().iter().any(|it| it.id == equipment.id);
             let point = |id: &Id| PointId::new(equipment.id.clone(), id.clone());
-            let feels = |sensor: &Sensor| match nothing_of(sensor) {
+            let feels = |sensor: &Sensor| match nothing_of(sensor, equipment_type) {
                 Some(nothing) if !is_at_work => Feels::Nothing(nothing),
                 _ => self.feels(building, equipment, sensor),
             };
@@ -655,13 +764,14 @@ impl Plant {
             self.sensors.extend(sensors);
             for actuator in &equipment_type.actuators {
                 // Its motors move, but nothing follows them.
-                let moves = actuator.moves.iter().filter(|_| is_at_work).map(|part| {
+                let moves = actuator.moves.iter().filter(|_| is_at_work);
+                let moves = moves.filter_map(|part| {
                     let id = PartId {
                         equipment: equipment.id.clone(),
                         part: part.clone(),
                     };
                     let (_, moves) = moved.iter().find(|(it, _)| *it == id).expect("checked");
-                    match moves {
+                    Some(match moves {
                         InBody::Wheel(wheel) => Moves::Wheel(*wheel),
                         InBody::Heater(heater) => Moves::Heater(*heater),
                         InBody::InAir => Moves::InAir(path_branch(&id, "air")),
@@ -669,7 +779,10 @@ impl Plant {
                         InBody::InRefrigerant => {
                             Moves::InRefrigerant(path_branch(&id, "refrigerant"))
                         }
-                        InBody::Coil(_)
+                        // The electricity follows its breakers itself.
+                        InBody::InElectricity => return None,
+                        InBody::Lamps(_)
+                        | InBody::Coil(_)
                         | InBody::PlateExchanger
                         | InBody::Exchanger(_)
                         | InBody::Tank
@@ -677,7 +790,7 @@ impl Plant {
                         | InBody::Radiator => {
                             unreachable!("the type is checked")
                         }
-                    }
+                    })
                 });
                 self.actuators.push(ActuatorAtWork {
                     point: point(&actuator.id),
@@ -718,6 +831,12 @@ impl Plant {
             Measures::OutdoorHumidity => Feels::OutdoorHumidity,
             Measures::WindSpeed => Feels::WindSpeed,
             Measures::Sun => Feels::Sun,
+            Measures::Voltage { place, phase } => Feels::Voltage(end(&equipment.id, place), *phase),
+            Measures::Current { part, phase } => Feels::Current(id(part), *phase),
+            Measures::Energy { part } => Feels::Energy(id(part), sensor.range.max),
+            Measures::Power { part } if is_meter(building.type_of(equipment), part) => {
+                Feels::MeteredPower(id(part))
+            }
             Measures::SurfaceTemperature { part } => {
                 Feels::SurfaceTemperature(self.radiator(&id(part)))
             }
@@ -764,6 +883,10 @@ impl Plant {
                 self.refrigeration.power(branch).map(|it| it / 1000.0)
             }
             Feels::CustomPower(custom) => Some(self.custom[*custom].part.power() / 1000.0),
+            Feels::MeteredPower(part) => Some(self.electric(|it| it.power(part))),
+            Feels::Voltage(place, phase) => Some(self.electric(|it| it.voltage(place, *phase))),
+            Feels::Current(part, phase) => Some(self.electric(|it| it.current(part, *phase))),
+            Feels::Energy(part, full) => Some(self.electric(|it| it.energy(part)) % full),
             Feels::SurfaceTemperature(radiator) => {
                 Some(self.radiators[*radiator].radiator.temperature())
             }
@@ -776,6 +899,120 @@ impl Plant {
             Feels::WindSpeed => Some(self.weather.wind_speed),
             Feels::Sun => Some(self.weather.global_sun),
             Feels::Nothing(value) => Some(*value),
+        }
+    }
+
+    /// Nothing flows in a building without an electricity supply.
+    fn electric(&self, look: impl Fn(&Electricity) -> f64) -> f64 {
+        self.electricity.as_ref().map_or(0.0, look)
+    }
+
+    /// Switches every breaker as its handle stands. It comes before anyone asks who
+    /// [has power](Self::has_power) in the next step.
+    pub fn follow_breakers(&mut self, points: &Points) {
+        if let Some(electricity) = &mut self.electricity {
+            electricity.follow_handles(points);
+        }
+    }
+
+    /// Whether this equipment has all the electricity that it needs in the next step.
+    pub fn has_power(&self, equipment: &Id) -> bool {
+        let electricity = self.electricity.as_ref();
+        electricity.is_none_or(|it| it.has_power(equipment))
+    }
+
+    /// Every breaker that switched itself off in the last step, by its handle.
+    pub fn tripped(&self, points: &Points) -> Vec<PointId> {
+        let electricity = self.electricity.iter();
+        electricity
+            .flat_map(|it| it.tripped(points).cloned())
+            .collect()
+    }
+
+    /// What the whole building takes from its electricity supply, in W. `None` without one.
+    pub fn electricity_supplied(&self) -> Option<f64> {
+        self.electricity.as_ref().map(Electricity::supplied)
+    }
+
+    /// Tells every part that gets its electricity from the network whether it has any.
+    /// `works` says it of the electronics that switch the parts of a piece of equipment.
+    fn switch_parts(&mut self, works: impl Fn(&Id) -> bool) {
+        let Some(electricity) = &mut self.electricity else {
+            return;
+        };
+        electricity.begin_step();
+        for (consumer, uses) in electricity.consumers().iter().zip(&self.uses) {
+            let powered_by = PoweredBy::Network {
+                is_on: works(&consumer.equipment),
+            };
+            for it in uses {
+                match it {
+                    Uses::Fan(id) => match self.air.part_mut(id) {
+                        Some(Part::Fan(fan)) => fan.set_powered_by(powered_by),
+                        other => unreachable!("{other:?} is not a fan"),
+                    },
+                    Uses::Pump(id) => match self.water.part_mut(id) {
+                        Some(water_network::Part::Pump(pump)) => pump.set_powered_by(powered_by),
+                        other => unreachable!("{other:?} is not a pump"),
+                    },
+                    Uses::Compressor(id) => match self.refrigeration.part_mut(id) {
+                        Some(refrigerant::Part::Compressor(it)) => it.set_powered_by(powered_by),
+                        other => unreachable!("{other:?} is not a compressor"),
+                    },
+                    Uses::Heater(index) => self.heaters[*index].heater.set_powered_by(powered_by),
+                    Uses::Custom(index) => self.custom[*index].part.set_powered_by(powered_by),
+                    Uses::Lamps(index) => self.lamps[*index].powered_by = powered_by,
+                }
+            }
+        }
+    }
+
+    /// What a part used in this step, in W.
+    fn electricity_of(&self, uses: &Uses) -> f64 {
+        match uses {
+            Uses::Fan(id) => match self.air.part(id) {
+                Some(Part::Fan(fan)) => fan.electricity(),
+                other => unreachable!("{other:?} is not a fan"),
+            },
+            Uses::Pump(id) => match self.water.part(id) {
+                Some(water_network::Part::Pump(pump)) => pump.electricity(),
+                other => unreachable!("{other:?} is not a pump"),
+            },
+            Uses::Compressor(id) => {
+                let power = self.refrigeration.power(id);
+                power.expect("the refrigeration knows every compressor")
+            }
+            Uses::Heater(index) => self.heaters[*index].heater.power(),
+            Uses::Custom(index) => self.custom[*index].part.power(),
+            Uses::Lamps(index) => self.lamps[*index].power,
+        }
+    }
+
+    /// Lets the lamps and sockets of each room use what `in_rooms` says, by the place of the
+    /// room. Without power they use nothing.
+    fn light(&mut self, in_rooms: &mut [InRoom], from_network: &mut [f64]) {
+        for (room, in_room) in in_rooms.iter_mut().enumerate() {
+            for kind in [Lamps::Lighting, Lamps::Sockets] {
+                let wanted = match kind {
+                    Lamps::Lighting => &mut in_room.lighting,
+                    Lamps::Sockets => &mut in_room.equipment,
+                };
+                let is_here = |it: &LampsAtWork| it.room == room && it.kind == kind;
+                let count = self.lamps.iter().filter(|it| is_here(it)).count();
+                // Then nobody knows where the electricity comes from, and there is always some.
+                if count == 0 {
+                    continue;
+                }
+                let share = *wanted / count as f64;
+                *wanted = 0.0;
+                for it in self.lamps.iter_mut().filter(|it| is_here(it)) {
+                    it.power = if it.powered_by.is_on() { share } else { 0.0 };
+                    *wanted += it.power;
+                    if it.powered_by.side() == Side::Part {
+                        from_network[room] += it.power;
+                    }
+                }
+            }
         }
     }
 
@@ -847,10 +1084,18 @@ impl Plant {
 
     /// Moves everything one step, from where the actuators are. Then it sets what
     /// the sensors feel. `time` is that on the clocks of the building, which people
-    /// follow. The date of `weather` can be another.
-    pub fn step(&mut self, time: NaiveDateTime, weather: &Weather, points: &mut Points) {
+    /// follow. The date of `weather` can be another. `works` says of each piece of equipment
+    /// whether its electronics work, which switch its motors.
+    pub fn step(
+        &mut self,
+        time: NaiveDateTime,
+        weather: &Weather,
+        points: &mut Points,
+        works: impl Fn(&Id) -> bool,
+    ) {
         self.weather = *weather;
         let outdoor = weather.temperature;
+        self.switch_parts(works);
         self.follow_actuators(points);
         let outcome = self.air.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
@@ -925,6 +1170,22 @@ impl Plant {
         self.refrigeration.pass_water(&mut self.water);
         self.water.end_step();
         self.refrigeration.step();
+        let in_rooms = self.rooms.iter().map(|it| {
+            let people = match points.values(&it.people).and_then(|it| it.true_value) {
+                Some(Value::Number(people)) => people,
+                _ => unreachable!("every room has the point"),
+            };
+            it.occupancy.at(time, people)
+        });
+        let mut in_rooms: Vec<_> = in_rooms.collect();
+        let mut from_network = vec![0.0; self.rooms.len()];
+        self.light(&mut in_rooms, &mut from_network);
+        let uses = self.uses.iter();
+        let used = uses.map(|it| it.iter().map(|it| self.electricity_of(it)).sum());
+        let used: Vec<f64> = used.collect();
+        if let Some(electricity) = &mut self.electricity {
+            electricity.step(|consumer| used[consumer]);
+        }
         for passage in &self.passages {
             let rooms = self.rooms.get_disjoint_mut(passage.rooms);
             let rooms = rooms.expect("a room does not face itself");
@@ -943,11 +1204,11 @@ impl Plant {
             let custom = self.custom.iter().filter(|it| it.room == Some(index));
             let from_custom: f64 = custom.map(|it| it.part.heat_to_room()).sum();
             let supply = air.map(|it| self.air_heat.arrived(it)).unwrap_or_default();
-            let people = match points.values(&it.people).and_then(|it| it.true_value) {
-                Some(Value::Number(people)) => people,
-                _ => unreachable!("every room has the point"),
-            };
-            let in_room = it.occupancy.at(time, people);
+            let electricity = self.electricity.as_ref();
+            let consumers = electricity.into_iter().flat_map(Electricity::consumers);
+            let electronics = consumers.filter(|it| it.room == Some(index));
+            let from_electronics: f64 = electronics.map(Consumer::electronics).sum();
+            let in_room = in_rooms[index];
             it.people_there = in_room.people;
             it.heat_from_sun = room.heat_from_sun(&sunshine);
             room.step(&Inputs {
@@ -959,13 +1220,16 @@ impl Plant {
                     people: in_room.heat_from_people,
                     lighting: in_room.lighting,
                     equipment: in_room.equipment,
+                    from_network: from_network[index],
+                    cables: electricity
+                        .map_or(0.0, |electricity| electricity.heat_from_cables(&it.id)),
                     sun: it.heat_from_sun,
                     heaters: heaters.map(|it| it.heater.power()).sum::<f64>()
                         + from_water
                         + from_tanks
-                        + from_custom,
+                        + from_custom
+                        + from_electronics,
                     radiators: radiators.map(|it| it.radiator.heat_to_room()).sum(),
-                    ..Gains::default()
                 },
             });
             let given_off = GivenOff {
@@ -1087,6 +1351,7 @@ impl Plant {
         reports.extend(tanks.map(|it| it.tank.heat_report(it.id.to_string())));
         let custom = self.custom.iter();
         reports.extend(custom.map(|it| it.part.heat_report(it.id.to_string())));
+        reports.extend(self.electricity.iter().flat_map(Electricity::heat_reports));
         for (branch, _) in self.air.flows() {
             if let (
                 Part::Fan(fan),
@@ -1140,6 +1405,8 @@ enum InBody {
     InAir,
     InWater,
     InRefrigerant,
+    /// Only a part of the electrical network.
+    InElectricity,
     Wheel(usize),
     Coil(usize),
     PlateExchanger,
@@ -1148,6 +1415,7 @@ enum InBody {
     /// By its place in the list of the plant.
     Custom(usize),
     Heater(usize),
+    Lamps(usize),
     /// By its place in the list of the refrigeration.
     Exchanger(usize),
 }
@@ -1162,6 +1430,7 @@ struct Lists {
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
     custom: Vec<CustomAtWork>,
+    lamps: Vec<LampsAtWork>,
     /// How many evaporators and condensers there are. The refrigeration has the list, in
     /// the same order.
     exchangers: usize,
@@ -1173,6 +1442,8 @@ impl Lists {
         match built.works {
             Works::Nothing if !built.air.is_empty() => InBody::InAir,
             Works::Nothing if !built.water.is_empty() => InBody::InWater,
+            Works::Nothing if !built.electricity.is_empty() => InBody::InElectricity,
+            Works::ElectricitySupply(_) => InBody::InElectricity,
             Works::Nothing => InBody::InRefrigerant,
             Works::Exchanger => {
                 self.exchangers += 1;
@@ -1245,12 +1516,24 @@ impl Lists {
                 });
                 InBody::Custom(self.custom.len() - 1)
             }
+            Works::Lighting => self.add_lamps(Lamps::Lighting, room),
+            Works::Sockets => self.add_lamps(Lamps::Sockets, room),
             Works::Heater(heater) => {
                 let room = room.expect("the building is checked");
                 self.heaters.push(HeaterAtWork { id, heater, room });
                 InBody::Heater(self.heaters.len() - 1)
             }
         }
+    }
+
+    fn add_lamps(&mut self, kind: Lamps, room: Option<usize>) -> InBody {
+        self.lamps.push(LampsAtWork {
+            kind,
+            room: room.expect("the building is checked"),
+            powered_by: PoweredBy::default(),
+            power: 0.0,
+        });
+        InBody::Lamps(self.lamps.len() - 1)
     }
 
     /// Gives each part the temperatures that it had in `before`.

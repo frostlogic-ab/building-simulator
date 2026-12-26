@@ -75,11 +75,7 @@ pub fn add(
                 add(id, kind.clone(), Kind::Setpoint, start.value(equipment));
             }
             Point::Status { id, kind } => {
-                let first = match kind {
-                    ValueKind::Switch => Value::Switch(false),
-                    ValueKind::Number { min, .. } => Value::Number(*min),
-                };
-                add(id, kind.clone(), Kind::Status, first);
+                add(id, kind.clone(), Kind::Status, kind.before_any_report());
             }
             Point::Sensor { .. } | Point::Actuator { .. } => {}
         }

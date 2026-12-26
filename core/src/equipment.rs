@@ -11,6 +11,8 @@ mod check;
 mod controller;
 mod custom;
 pub mod description;
+mod electricity;
+mod electronics;
 mod new;
 mod own;
 mod parts;
@@ -26,6 +28,7 @@ use std::sync::Arc;
 pub use controller::{Controllers, Decision, FunctionType, Program};
 pub use custom::{Interface, PartValues, interfaces};
 pub use description::EquipmentType;
+pub use electronics::Electronics;
 pub use new::{copy, create};
 pub(crate) use own::{Change, changes};
 pub use own::{OwnEquipment, OwnTypes, folder_of_user};
@@ -47,7 +50,7 @@ const FILE: &str = "equipment.json";
 pub type Library = BTreeMap<Id, Arc<EquipmentType>>;
 
 /// The folder and the `equipment.json` of each built-in type.
-const BUILT_IN: [(&str, &str); 10] = [
+const BUILT_IN: [(&str, &str); 16] = [
     ("ahu", include_str!("../../equipment/ahu/equipment.json")),
     (
         "ceiling-panel",
@@ -66,8 +69,28 @@ const BUILT_IN: [(&str, &str); 10] = [
         include_str!("../../equipment/electric-heater/equipment.json"),
     ),
     (
+        "electricity-supply",
+        include_str!("../../equipment/electricity-supply/equipment.json"),
+    ),
+    (
+        "energy-meter",
+        include_str!("../../equipment/energy-meter/equipment.json"),
+    ),
+    (
+        "floor-board",
+        include_str!("../../equipment/floor-board/equipment.json"),
+    ),
+    (
         "heat-source",
         include_str!("../../equipment/heat-source/equipment.json"),
+    ),
+    (
+        "lighting",
+        include_str!("../../equipment/lighting/equipment.json"),
+    ),
+    (
+        "main-switchboard",
+        include_str!("../../equipment/main-switchboard/equipment.json"),
     ),
     (
         "radiator",
@@ -80,6 +103,10 @@ const BUILT_IN: [(&str, &str); 10] = [
     (
         "shut-off-valve",
         include_str!("../../equipment/shut-off-valve/equipment.json"),
+    ),
+    (
+        "sockets",
+        include_str!("../../equipment/sockets/equipment.json"),
     ),
     (
         "weather-station",
@@ -165,6 +192,11 @@ pub(crate) fn file_in(folder: &str) -> String {
 pub fn schema() -> (String, String) {
     let name = FILE.replace(".json", ".schema.json");
     (name, to_text(&schema_for!(EquipmentType)))
+}
+
+/// Whether the building has an electricity supply. Without one, everything has power.
+pub(crate) fn has_electricity(building: &Building) -> bool {
+    electricity::supplies_of(building).next().is_some()
 }
 
 /// What is wrong with a building when its equipment is put together, although

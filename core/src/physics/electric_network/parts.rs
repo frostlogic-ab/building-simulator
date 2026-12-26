@@ -1,10 +1,12 @@
 //! What the current passes on its way to the loads.
 
 use num_complex::Complex64;
+use serde_json::{Value as Json, json};
 
 use super::solver::Link;
 use crate::clock::STEP;
 use crate::model::Id;
+use crate::model::moment::{Keep, Stored, field, keep};
 
 /// Something between two junctions.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,6 +16,8 @@ pub enum Part {
     Breaker(Breaker),
     /// It loses no voltage.
     Meter(Meter),
+    /// Two places that are one, such as the two ends of a copper bar.
+    Joint,
 }
 
 impl Part {
@@ -21,7 +25,7 @@ impl Part {
         match self {
             Self::Cable(it) => Link::Closed(it.impedance()),
             Self::Breaker(it) if it.state != BreakerState::On => Link::Open,
-            Self::Breaker(_) | Self::Meter(_) => Link::Closed(Complex64::ZERO),
+            Self::Breaker(_) | Self::Meter(_) | Self::Joint => Link::Closed(Complex64::ZERO),
         }
     }
 
@@ -29,7 +33,7 @@ impl Part {
     /// passed in W.
     pub(super) fn step(&mut self, currents: [f64; 3], power: f64) {
         match self {
-            Self::Cable(_) => {}
+            Self::Cable(_) | Self::Joint => {}
             Self::Breaker(it) => it.step(currents),
             Self::Meter(it) => it.energy += power * STEP.as_secs_f64(),
         }
@@ -107,6 +111,18 @@ pub struct Meter {
     energy: f64,
 }
 
+impl Keep for Meter {
+    fn save(&self) -> Json {
+        json!({ "energy": self.energy.store() })
+    }
+
+    fn restore(&mut self, saved: &Json) -> Option<()> {
+        let energy: f64 = field(saved, "energy")?;
+        self.energy = Some(energy).filter(|it| it.is_finite())?;
+        Some(())
+    }
+}
+
 impl Meter {
     /// A meter that shows zero.
     pub fn new() -> Self {
@@ -169,6 +185,9 @@ pub struct Breaker {
     /// the rated current.
     heat: [f64; 3],
 }
+
+// Where its handle stands is a point.
+keep!(Breaker: heat);
 
 impl Breaker {
     /// The current that is just enough to trip it after a long time, in times its

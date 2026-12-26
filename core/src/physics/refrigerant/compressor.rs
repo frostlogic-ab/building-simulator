@@ -10,6 +10,7 @@
 //! changes with the speed and the pressures.
 
 use super::table::{Refrigerant, State};
+use crate::physics::powered::PoweredBy;
 
 /// What a compressor is built for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,6 +28,7 @@ pub struct Compressor {
     size: CompressorSize,
     /// The share of full speed.
     speed: f64,
+    powered_by: PoweredBy,
 }
 
 /// What it does with the refrigerant.
@@ -49,7 +51,11 @@ const NEAR_HOTTEST: f64 = 30_000.0;
 impl Compressor {
     /// It stands still.
     pub fn new(size: CompressorSize) -> Self {
-        Self { size, speed: 0.0 }
+        Self {
+            size,
+            speed: 0.0,
+            powered_by: PoweredBy::default(),
+        }
     }
 
     /// Sets the share of full speed, from 0 to 1.
@@ -61,10 +67,20 @@ impl Compressor {
         self.speed
     }
 
+    /// Without power it stands still at once, whatever its speed is: the gas that it
+    /// compresses brakes it within a turn or two.
+    pub fn set_powered_by(&mut self, powered_by: PoweredBy) {
+        self.powered_by = powered_by;
+    }
+
+    pub fn powered_by(&self) -> PoweredBy {
+        self.powered_by
+    }
+
     /// What it does with gas of the state `inlet`, when it has to raise the pressure to
     /// `outlet` in Pa.
     pub fn pump(&self, refrigerant: &Refrigerant, inlet: &State, outlet: f64) -> Pumped {
-        if self.speed == 0.0 {
+        if self.speed == 0.0 || !self.powered_by.is_on() {
             return Pumped::default();
         }
         let ideal = refrigerant.compressed(inlet, outlet.max(inlet.pressure));

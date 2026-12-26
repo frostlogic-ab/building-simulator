@@ -206,6 +206,24 @@
           "value": true
         }
       }
+    },
+    {
+      "id": "electricity-supply-1",
+      "name": "Electricity supply",
+      "type": "electricity-supply",
+      "position": {
+        "x_m": 10,
+        "y_m": 2.5,
+        "z_m": 6.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "voltage": {
+          "value": 230,
+          "unit": "V",
+          "source": "The normal voltage in Sweden, 400/230 V"
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,768 @@
+{
+  "format_version": 1,
+  "name": "Main switchboard",
+  "description": "The electricity of the building comes in here, and leaves in ten groups with a breaker each. It measures what the whole building uses. Open the main breaker, and everything behind it stops, the meter of the board too.",
+  "sizes": [
+    {
+      "id": "main-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 10,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "group-1-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-2-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-3-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-4-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-5-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-6-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-7-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-8-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-9-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    },
+    {
+      "id": "group-10-rating",
+      "kind": {
+        "number": {
+          "unit": "A",
+          "min": 2,
+          "max": 630
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "main-breaker",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-1",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-2",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-3",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-4",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-5",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-6",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-7",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-8",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-9",
+      "kind": "switch"
+    },
+    {
+      "id": "breaker-10",
+      "kind": "switch"
+    }
+  ],
+  "connections": [
+    {
+      "id": "supply",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "group-1",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-2",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-3",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-4",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-5",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-6",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-7",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-8",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-9",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "group-10",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "bar",
+    "phases": "one",
+    "standby_w": 10,
+    "power_factor": 0.6,
+    "start_time_s": 5,
+    "source": "Assumption: the meter and its network card"
+  },
+  "body": [
+    {
+      "id": "main-breaker",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "supply",
+          "to": "after-main-breaker"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "main-rating"
+        },
+        "curve": {
+          "value": 3,
+          "unit": "curve",
+          "source": "Assumption: D, so that it goes off later than the breakers behind it"
+        }
+      }
+    },
+    {
+      "id": "meter",
+      "type": "electricity-meter",
+      "paths": {
+        "electricity": {
+          "from": "after-main-breaker",
+          "to": "bar"
+        }
+      },
+      "sizes": {}
+    },
+    {
+      "id": "breaker-1",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-1"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-1-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-2",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-2"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-2-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-3",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-3"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-3-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-4",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-4"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-4-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-5",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-5"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-5-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-6",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-6"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-6-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-7",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-7"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-7-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-8",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-8"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-8-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-9",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-9"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-9-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    },
+    {
+      "id": "breaker-10",
+      "type": "breaker",
+      "paths": {
+        "electricity": {
+          "from": "bar",
+          "to": "group-10"
+        }
+      },
+      "sizes": {
+        "rating": {
+          "size": "group-10-rating"
+        },
+        "curve": {
+          "value": 2,
+          "unit": "curve",
+          "source": "Assumption: C is common for small motors and groups of lamps"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "power",
+      "measures": {
+        "power": {
+          "part": "meter"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    },
+    {
+      "id": "voltage-l1",
+      "measures": {
+        "voltage": {
+          "place": "bar",
+          "phase": "l1"
+        }
+      },
+      "range": {
+        "unit": "V",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0.1,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    },
+    {
+      "id": "current-l1",
+      "measures": {
+        "current": {
+          "part": "meter",
+          "phase": "l1"
+        }
+      },
+      "range": {
+        "unit": "A",
+        "min": 0,
+        "max": 1000
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    },
+    {
+      "id": "energy",
+      "measures": {
+        "energy": {
+          "part": "meter"
+        }
+      },
+      "range": {
+        "unit": "kWh",
+        "min": 0,
+        "max": 30000
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    },
+    {
+      "id": "current-l2",
+      "measures": {
+        "current": {
+          "part": "meter",
+          "phase": "l2"
+        }
+      },
+      "range": {
+        "unit": "A",
+        "min": 0,
+        "max": 1000
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    },
+    {
+      "id": "current-l3",
+      "measures": {
+        "current": {
+          "part": "meter",
+          "phase": "l3"
+        }
+      },
+      "range": {
+        "unit": "A",
+        "min": 0,
+        "max": 1000
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a common meter of class 1, which shows the mean of a second"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "main-breaker",
+      "moves": [
+        "main-breaker"
+      ],
+      "by": {
+        "hand": {
+          "setting": "main-breaker"
+        }
+      }
+    },
+    {
+      "id": "breaker-1",
+      "moves": [
+        "breaker-1"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-1"
+        }
+      }
+    },
+    {
+      "id": "breaker-2",
+      "moves": [
+        "breaker-2"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-2"
+        }
+      }
+    },
+    {
+      "id": "breaker-3",
+      "moves": [
+        "breaker-3"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-3"
+        }
+      }
+    },
+    {
+      "id": "breaker-4",
+      "moves": [
+        "breaker-4"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-4"
+        }
+      }
+    },
+    {
+      "id": "breaker-5",
+      "moves": [
+        "breaker-5"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-5"
+        }
+      }
+    },
+    {
+      "id": "breaker-6",
+      "moves": [
+        "breaker-6"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-6"
+        }
+      }
+    },
+    {
+      "id": "breaker-7",
+      "moves": [
+        "breaker-7"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-7"
+        }
+      }
+    },
+    {
+      "id": "breaker-8",
+      "moves": [
+        "breaker-8"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-8"
+        }
+      }
+    },
+    {
+      "id": "breaker-9",
+      "moves": [
+        "breaker-9"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-9"
+        }
+      }
+    },
+    {
+      "id": "breaker-10",
+      "moves": [
+        "breaker-10"
+      ],
+      "by": {
+        "hand": {
+          "setting": "breaker-10"
+        }
+      }
+    }
+  ],
+  "protocol": "modbus-tcp",
+  "points": [
+    {
+      "sensor": {
+        "id": "power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "voltage-l1"
+      }
+    },
+    {
+      "sensor": {
+        "id": "current-l1"
+      }
+    },
+    {
+      "sensor": {
+        "id": "energy"
+      }
+    },
+    {
+      "sensor": {
+        "id": "current-l2"
+      }
+    },
+    {
+      "sensor": {
+        "id": "current-l3"
+      }
+    }
+  ],
+  "look": {
+    "size": {
+      "width_m": 3.6,
+      "depth_m": 0.7,
+      "height_m": 2.2
+    },
+    "shapes": []
+  }
+}

@@ -6,7 +6,7 @@
 use chrono::{NaiveDateTime, TimeDelta};
 use serde::Serialize;
 
-use crate::clock::Moment;
+use crate::clock::{Moment, STEP};
 use crate::model::Id;
 use crate::physics::balance::{Balance, TOLERANCE};
 use crate::simulation::Simulation;
@@ -18,6 +18,8 @@ pub struct Reporter {
     first: Moment,
     now: Moment,
     balance: Balance,
+    /// In J. `None` in a building without an electricity supply.
+    electricity: Option<f64>,
     rooms: Vec<Room>,
 }
 
@@ -41,6 +43,9 @@ pub struct Energy {
     pub out_kwh: f64,
     /// How much more is stored at the end than at the start.
     pub stored_kwh: f64,
+    /// How much of the heat that came in was electricity from the supply of the building.
+    /// `None` when that has none, so that nobody measures it.
+    pub electricity_kwh: Option<f64>,
     /// What went missing. Below zero, it came from nowhere.
     pub missing_kwh: f64,
     /// The same, as a share of the heat that passed.
@@ -83,6 +88,7 @@ impl Reporter {
             first: now,
             now,
             balance,
+            electricity: simulation.electricity_supplied().map(|_| 0.0),
             rooms: rooms.collect(),
         }
     }
@@ -90,6 +96,10 @@ impl Reporter {
     /// Adds the step that was just taken, which has ended `now`.
     pub fn record(&mut self, now: Moment, simulation: &Simulation) {
         self.balance.record(simulation);
+        if let (Some(sum), Some(power)) = (&mut self.electricity, simulation.electricity_supplied())
+        {
+            *sum += power * STEP.as_secs_f64();
+        }
         let begun = self.now.date_time() - self.first.date_time();
         let hour = self.first.date_time() + TimeDelta::hours(begun.num_hours());
         for state in simulation.rooms() {
@@ -120,6 +130,7 @@ impl Reporter {
                 in_kwh: building.heat_in / J_PER_KWH,
                 out_kwh: building.heat_out / J_PER_KWH,
                 stored_kwh: building.stored / J_PER_KWH,
+                electricity_kwh: self.electricity.map(|it| it / J_PER_KWH),
                 missing_kwh: building.missing() / J_PER_KWH,
                 missing_percent: share * 100.0,
                 allowed_percent: TOLERANCE * 100.0,

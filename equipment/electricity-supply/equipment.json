@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "name": "Electricity supply",
+  "description": "Electricity from the network in the street: three phases and neutral, 400/230 V. The voltage does not depend on what the building uses. At 0 V there is a power cut in the street.",
+  "sizes": [],
+  "settings": [
+    {
+      "id": "voltage",
+      "kind": {
+        "number": {
+          "unit": "V",
+          "min": 0,
+          "max": 260
+        }
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "out",
+      "medium": "electricity",
+      "direction": "out",
+      "required": false
+    }
+  ],
+  "body": [
+    {
+      "id": "street",
+      "type": "electricity-supply",
+      "paths": {
+        "electricity": {
+          "from": "network-in-the-street",
+          "to": "out"
+        }
+      },
+      "sizes": {
+        "voltage": {
+          "setting": "voltage"
+        }
+      }
+    }
+  ],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": {
+    "size": {
+      "width_m": 0.5,
+      "depth_m": 0.25,
+      "height_m": 0.8
+    },
+    "shapes": []
+  }
+}

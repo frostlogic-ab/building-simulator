@@ -4,7 +4,7 @@ A template is a complete, ready-made building that you copy. The template itself
 
 | Folder | Building |
 |---|---|
-| `office/` | A Swedish office in Stockholm. So far floor 2 and the plant room in the basement |
+| `office/` | A Swedish office in Stockholm. So far floor 2, and the plant room and the electrical room in the basement |
 
 **A template is data only.** The core, the BMS and the app contain nothing that is special to an office or any other template. What a new template needs goes into the shared library in `equipment/`, where every building can use it.
 
@@ -17,7 +17,7 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **Building** | Rooms with their use, stairs, walls and windows | `building.json`, `rooms.json`, `constructions.json` |
 | **Outside** | The walls, the front, the roof and the entrance, and the trees, lamps, city and services around the building | `building.json`: `shell` and `surroundings` |
 | **Equipment** | Which units, their size, settings and place | `equipment.json` |
-| **Connections** | Ducts and pipes | `connections.json` |
+| **Connections** | Ducts, pipes and cables | `connections.json` |
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
 | **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment | `rooms.json`: `in_use` and `settings` |
 | **Film** | The shots of the film view: camera points, captions and events | `film.json` |
@@ -25,7 +25,7 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **Options** | What people choose for a copy, and which fields that changes. Also the name, version and picture of the template | `template.json`, `picture.jpg` |
 | **Starting point** | A saved moment for each season, so that a copy is at normal temperatures from the start | `moments/` |
 
-These parts are not there yet: cables and tours.
+This part is not there yet: tours.
 
 The setpoint of a room is in `bms/control.json`, and the BMS writes it to the room unit. The room unit starts with the one in `equipment.json`, so give both the same value.
 
@@ -35,6 +35,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
    The ground is at `z_m` 0. The `use` of a room, such as `office` or `server-room`, chooses its furniture in the 3D view: see `app/src/renderer/building/rooms/index.ts`. The list `stairs` has the stair and lift cores.
    `shell` and `surroundings` say how the building looks from outside, and change nothing that is calculated. Without them it has the outside of its real walls, a flat roof and trees around it.
 2. **Add equipment and connect it,** in `equipment.json` and `connections.json`. The `route` of a duct or a pipe is for the 3D view: the port where it starts, each bend, and the port where it ends. The physics uses its `length`. When its equipment is moved in the app, both are worked out again. Size it for the coldest day, −13.3 °C in Stockholm. Give each number a `source`, and begin it with "Assumption" when it is one.
+   **For electricity,** add an `electricity-supply`, the boards and a cable to each piece of equipment. What has no cable then has no power. Give each room with hours of use its `lighting` and `sockets`, which use what the settings of the room say. A template without a supply works too: everything in it has power, and nobody measures it.
 3. **Check it** until this prints "ok":
 
    ```
@@ -101,9 +102,10 @@ node tests/templates/run.mjs
 
 It copies each folder in `templates/` once for each of its saved moments, and runs the copies with their BMS for a week. A new template is tested without any change in the script. On GitHub it runs for every pull request, and each night on `main`. Add `--days 1` for a quick look: a room can still get too warm later in the week.
 
-It prints the energy balance, the coldest and the warmest hour of each room, and the time per step. It fails when:
+It prints the energy balance with the electricity in it, the coldest and the warmest hour of each room, and the time per step. It fails when:
 
 - the heat does not add up within 0.5%, in the building or in any part of it;
+- a building with cables got no electricity from its supply;
 - the BMS cannot reach a device, or leaves the run;
 - a template has no saved moment, or a room has no limits;
 - a room is outside its limits in any hour. It says in which room, when, and how warm it was;
@@ -134,9 +136,11 @@ It prints the energy balance, the coldest and the warmest hour of each room, and
 | Quiet room | 5 × 12 m | 21 °C |
 | Server room | 5 × 12 m | Not controlled |
 | District heating room, in the basement | 9 × 12 m | 15 °C |
+| Electrical room, in the basement | 7 × 12 m | 16 °C |
 
 - **The names and sizes** are from the linked design (`js/sim.js`), and the design values from section 4 of the spec.
 - **The BMS** sets the heating water by the outdoor temperature, lowers the rooms by 2 °C at night and warms them up from 04:00. The ventilation runs from 07:00 to 19:00 on workdays.
+- **The electricity** comes into the electrical room. The groups of the main switchboard follow the design: 1 heating, 2 ventilation, 6 floor 2 and 8 the server room. Group 9 has the weather station and the room units in the basement, and the others are spare. Floor board 2 has the lighting and the sockets of each room in groups 1 to 6, and the room units in group 7.
 - **There is no cooling yet.** On a sunny day, also in winter, the rooms where people work can get warmer than 22 °C.
 - **The server room** has only the heat of its servers, 480 W, until its cooling comes in slice 6. With the 6.2 kW of the design it would get far too hot before that.
 - **The stair core** stands at the back of the meeting room, as in the design. It goes from the ground to the ceiling of floor 2.

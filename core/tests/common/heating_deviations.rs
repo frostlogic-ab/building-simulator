@@ -424,5 +424,5 @@ fn floor_of_the_reference(has_real_weather: bool) -> Building {
     }
     write("connections.json", &connections);
     let folder: &Path = temporary.path();
-    file::load(folder, &library()).unwrap_or_else(|wrong| panic!("{wrong:#?}"))
+    file::load(folder, &without_electronics()).unwrap_or_else(|wrong| panic!("{wrong:#?}"))
 }

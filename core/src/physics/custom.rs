@@ -14,6 +14,7 @@
 use serde_json::{Value as Json, json};
 
 use super::balance::{HeatReport, Side, TOLERANCE};
+use super::powered::PoweredBy;
 use crate::clock::STEP;
 use crate::model::moment::{Keep, Stored, field};
 
@@ -68,6 +69,7 @@ pub struct Asked {
 pub struct CustomPart {
     size: CustomSize,
     asked: Asked,
+    powered_by: PoweredBy,
     /// J.
     stored: f64,
     /// The heat that came with another size since the last step, in J.
@@ -156,6 +158,7 @@ impl CustomPart {
         Ok(Self {
             size,
             asked: Asked::default(),
+            powered_by: PoweredBy::default(),
             stored: size.stored,
             brought: 0.0,
             given: Given::default(),
@@ -186,6 +189,12 @@ impl CustomPart {
             to_water: asked.to_water.clamp(-heat, heat),
             to_room: asked.to_room.clamp(-heat, heat),
         };
+    }
+
+    /// This only says where the electricity comes from. Without power its program does not
+    /// work, and then nobody asks it for anything.
+    pub fn set_powered_by(&mut self, powered_by: PoweredBy) {
+        self.powered_by = powered_by;
     }
 
     /// The electricity that it uses, in W.
@@ -282,7 +291,7 @@ impl CustomPart {
             brought,
         } = self.last;
         HeatReport::new(part, self.stored)
-            .heat_in(Side::Outside, power)
+            .electricity_in(self.powered_by.side(), power)
             .heat_in(Side::Outside, brought)
             .heat_in(Side::Part, air.heat_in)
             .heat_out(Side::Part, air.heat_out)

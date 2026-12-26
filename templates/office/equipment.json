@@ -637,6 +637,345 @@
           "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
         }
       }
+    },
+    {
+      "id": "electricity-supply-1",
+      "name": "Electricity supply",
+      "type": "electricity-supply",
+      "room": "electrical-room",
+      "position": {
+        "x_m": 29.9,
+        "y_m": 0.2,
+        "z_m": -2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "voltage": {
+          "value": 230,
+          "unit": "V",
+          "source": "The normal voltage in Sweden, 400/230 V"
+        }
+      }
+    },
+    {
+      "id": "main-board-1",
+      "name": "Main switchboard",
+      "type": "main-switchboard",
+      "room": "electrical-room",
+      "position": {
+        "x_m": 25.9,
+        "y_m": 5.8,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "group-1-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: for the substation"
+        },
+        "group-10-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare, for the floors and systems that are still to come"
+        },
+        "group-2-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: for the air handling unit"
+        },
+        "group-3-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare, for the floors and systems that are still to come"
+        },
+        "group-4-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare, for the floors and systems that are still to come"
+        },
+        "group-5-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare, for the floors and systems that are still to come"
+        },
+        "group-6-rating": {
+          "value": 32,
+          "unit": "A",
+          "source": "Assumption: for floor 2"
+        },
+        "group-7-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare, for the floors and systems that are still to come"
+        },
+        "group-8-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: for the server room"
+        },
+        "group-9-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: for the weather station and the controls in the basement"
+        },
+        "main-rating": {
+          "value": 63,
+          "unit": "A",
+          "source": "Assumption: common for a building that uses up to 40 kW"
+        }
+      },
+      "settings": {
+        "breaker-1": {
+          "value": true
+        },
+        "breaker-10": {
+          "value": true
+        },
+        "breaker-2": {
+          "value": true
+        },
+        "breaker-3": {
+          "value": true
+        },
+        "breaker-4": {
+          "value": true
+        },
+        "breaker-5": {
+          "value": true
+        },
+        "breaker-6": {
+          "value": true
+        },
+        "breaker-7": {
+          "value": true
+        },
+        "breaker-8": {
+          "value": true
+        },
+        "breaker-9": {
+          "value": true
+        },
+        "main-breaker": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-board-2",
+      "name": "Floor board 2",
+      "type": "floor-board",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 14.19,
+        "y_m": 6,
+        "z_m": 4.6
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "group-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: common for lighting and sockets"
+        },
+        "main-rating": {
+          "value": 32,
+          "unit": "A",
+          "source": "Assumption: the same as in the main switchboard"
+        }
+      },
+      "settings": {
+        "breaker-1": {
+          "value": true
+        },
+        "breaker-10": {
+          "value": true
+        },
+        "breaker-11": {
+          "value": true
+        },
+        "breaker-12": {
+          "value": true
+        },
+        "breaker-2": {
+          "value": true
+        },
+        "breaker-3": {
+          "value": true
+        },
+        "breaker-4": {
+          "value": true
+        },
+        "breaker-5": {
+          "value": true
+        },
+        "breaker-6": {
+          "value": true
+        },
+        "breaker-7": {
+          "value": true
+        },
+        "breaker-8": {
+          "value": true
+        },
+        "breaker-9": {
+          "value": true
+        },
+        "main-breaker": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "energy-meter-1",
+      "name": "Energy meter, server room",
+      "type": "energy-meter",
+      "room": "server-room",
+      "position": {
+        "x_m": 25.37,
+        "y_m": 2,
+        "z_m": 5
+      },
+      "rotation_deg": 90
+    },
+    {
+      "id": "lighting-1",
+      "name": "Lighting, open office 2",
+      "type": "lighting",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 7,
+        "y_m": 6,
+        "z_m": 6.5
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "lighting-2",
+      "name": "Lighting, meeting room",
+      "type": "lighting",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 17.1,
+        "y_m": 6,
+        "z_m": 6.5
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "lighting-3",
+      "name": "Lighting, quiet room",
+      "type": "lighting",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 22.7,
+        "y_m": 6,
+        "z_m": 6.5
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "lighting-4",
+      "name": "Lighting, server room",
+      "type": "lighting",
+      "room": "server-room",
+      "position": {
+        "x_m": 27.8,
+        "y_m": 6,
+        "z_m": 6.5
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "sockets-1",
+      "name": "Sockets, open office 2",
+      "type": "sockets",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 0.05,
+        "y_m": 8,
+        "z_m": 3.9
+      },
+      "rotation_deg": 90
+    },
+    {
+      "id": "sockets-2",
+      "name": "Sockets, meeting room",
+      "type": "sockets",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 14.4,
+        "y_m": 0.05,
+        "z_m": 3.9
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "sockets-3",
+      "name": "Sockets, quiet room",
+      "type": "sockets",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 20.6,
+        "y_m": 0.05,
+        "z_m": 3.9
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "sockets-4",
+      "name": "Sockets, server room",
+      "type": "sockets",
+      "room": "server-room",
+      "position": {
+        "x_m": 26,
+        "y_m": 0.05,
+        "z_m": 3.9
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "radiator-11",
+      "name": "Radiator 11, electrical room",
+      "type": "radiator",
+      "room": "electrical-room",
+      "position": {
+        "x_m": 30.2,
+        "y_m": 3,
+        "z_m": -3.45
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The linked design (js/sim.js): 12 W/m²"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "room-unit-5",
+      "name": "Room unit, electrical room",
+      "type": "room-unit",
+      "room": "electrical-room",
+      "position": {
+        "x_m": 23.35,
+        "y_m": 3,
+        "z_m": -2.1
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 16,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
     }
   ]
 }

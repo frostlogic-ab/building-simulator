@@ -34,6 +34,11 @@ impl LimitAlarm {
 keep!(LimitAlarm: is_alarm, opposed);
 
 impl Logic for LimitAlarm {
+    fn restart(&mut self) {
+        self.is_alarm = false;
+        self.opposed = 0.0;
+    }
+
     fn run(&mut self, unit: &mut Unit) {
         let value = unit.number(&self.measured);
         let is_out = value < self.below || value > self.above;

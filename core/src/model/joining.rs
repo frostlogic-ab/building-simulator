@@ -10,6 +10,7 @@ use super::room::air_space_ports;
 use super::routing::{Laid, route};
 use super::values::{Quantity, Value};
 use super::{Building, Id, OUTDOOR, Problem};
+use crate::equipment::has_electricity;
 
 /// A port of a piece of equipment, with everything that it can be connected to.
 #[derive(Clone, Debug, PartialEq)]
@@ -382,6 +383,33 @@ impl Building {
             new.push(id);
         }
         Ok((gone, new))
+    }
+
+    /// Connects `equipment` to the electricity, if it needs any and has none. Nothing happens
+    /// in a building without an electricity supply, where everything has power.
+    pub(super) fn plug_in(&mut self, equipment: &Id) -> Result<(), String> {
+        let place = self.equipment.iter().find(|it| it.id == *equipment);
+        // What is wrong with it, the check of the building says.
+        let Some(place) = place.filter(|it| self.types.contains_key(&it.type_id)) else {
+            return Ok(());
+        };
+        let its_type = self.type_of(place);
+        let is_inlet = |port: &&Port| {
+            let power = its_type.power.as_ref();
+            port.medium == Medium::Electricity && power.is_some_and(|it| it.from == port.id)
+        };
+        let Some(port) = its_type.connections.iter().find(is_inlet) else {
+            return Ok(());
+        };
+        if !has_electricity(self) || self.has_connection(equipment, &port.id) {
+            return Ok(());
+        }
+        let points = self.points_for(place, port);
+        let Some(nearest) = points.into_iter().next() else {
+            return Ok(());
+        };
+        let ends = [(port.id.clone(), nearest.at)].into();
+        self.connect_ports(equipment, ends).map(|_| ())
     }
 
     /// Lays everything that is connected to `equipment` again, from where that stands now.

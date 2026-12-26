@@ -28,6 +28,8 @@ impl Follow {
 keep!(Follow:);
 
 impl Logic for Follow {
+    fn restart(&mut self) {}
+
     fn run(&mut self, unit: &mut Unit) {
         let is_active = self.only_when.as_ref().is_none_or(|it| unit.is_on(it));
         let percent = if is_active {

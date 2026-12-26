@@ -15,6 +15,7 @@ use bsim_core::clock::{Mode, STEP, Speed, steps_in};
 use bsim_core::equipment::OwnEquipment;
 use bsim_core::link::{Links, TIME_TO_END};
 use bsim_core::model::commands::Edit;
+use bsim_core::model::connection::End;
 use bsim_core::model::values::Value as PointValue;
 use bsim_core::points::Sender;
 use bsim_core::simulation::{Command, Request};
@@ -174,6 +175,56 @@ fn a_program_starts_anew_when_its_equipment_comes_back() {
     assert!(program.hear_step() > last);
     assert_eq!(core.values(HEATER).commanded, Some(PointValue::Number(0.0)));
     App::connect(core.api).wait_for_state("in-step");
+}
+
+/// It has a place for a cable from the supply of `one-room`, and says what it needs.
+#[test]
+fn without_power_nobody_does_what_a_program_asks_and_after_that_it_starts_anew() {
+    let folders = Folders::with(|equipment| {
+        equipment["power"] = json!({
+            "from": "power",
+            "phases": "one",
+            "standby_w": 5,
+            "power_factor": 1,
+            "start_time_s": 5,
+        });
+    });
+    let core = Core::start_in(&folders, Mode::Batch);
+    let mut program = core.program();
+    let position = || core.values(HEATER).true_value;
+    for _ in 0..20 {
+        program.hear_step();
+        program.ask_heater(100.0);
+    }
+    program.hear_step();
+    assert_eq!(position(), Some(PointValue::Number(0.0)));
+
+    let supply = End {
+        id: id("electricity-supply-1"),
+        port: id("out"),
+    };
+    core.change(Command::Edit(Edit::ConnectTo {
+        equipment: id("heater-1"),
+        ends: [(id("power"), supply)].into(),
+    }));
+    let connected = core.step();
+    loop {
+        program.ask_heater(100.0);
+        let message = program.hear().expect("a message");
+        if message["type"] == "reset" {
+            break;
+        }
+        assert_eq!(position(), Some(PointValue::Number(0.0)));
+    }
+    let started = Duration::from_secs(5);
+    assert!((0..=ROUND + 1).contains(&(core.step() - connected - steps_in(started))));
+    program.say(&json!({ "type": "done" }));
+    for _ in 0..200 {
+        program.hear_step();
+        program.ask_heater(100.0);
+    }
+    program.hear_step();
+    assert_eq!(position(), Some(PointValue::Number(100.0)));
 }
 
 // In step.

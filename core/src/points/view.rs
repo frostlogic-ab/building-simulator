@@ -166,6 +166,12 @@ impl<'a> DevicePoints<'a> {
         self.point(point)?.report(value)
     }
 
+    /// Takes back all that the device has reported. Each status is then as before its first
+    /// report.
+    pub fn forget_reports(&mut self) {
+        self.points.values_mut().for_each(Point::forget_report);
+    }
+
     /// Changes a setpoint as the device itself, for example to take back an
     /// acknowledge that it has seen. Whatever was written to it is taken back, at every
     /// priority.

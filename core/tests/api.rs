@@ -690,7 +690,7 @@ fn a_client_is_told_the_address_of_a_device_that_is_added() {
     });
     assert_eq!(client.command(moved), Ok(()));
     let model = client.state_where(|it| it["model"].is_object())["model"].clone();
-    assert_eq!(model["equipment"][4]["position"]["x_m"], 2.0);
+    assert_eq!(model["equipment"][5]["position"]["x_m"], 2.0);
     assert_eq!(model["network"], Value::Null, "nothing changed there");
 
     assert_eq!(client.command(json!({ "type": "undo" })), Ok(()));
@@ -874,7 +874,8 @@ fn a_client_gets_the_air_and_the_water_in_every_duct_pipe_and_part() {
         let value = &first["points"][id]["true_value"];
         value.as_f64().expect("a number")
     };
-    for connection in model["connections"].as_array().expect("a list") {
+    let connections = model["connections"].as_array().expect("a list").iter();
+    for connection in connections.filter(|it| it["medium"] != "electricity") {
         flow(&first, connection["id"].as_str().expect("an id"));
     }
 

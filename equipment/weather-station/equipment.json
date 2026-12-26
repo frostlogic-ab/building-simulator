@@ -19,6 +19,14 @@
       "required": false
     }
   ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 3,
+    "power_factor": 0.6,
+    "start_time_s": 5,
+    "source": "Assumption: the sensors and their network card"
+  },
   "body": [],
   "sensors": [
     {

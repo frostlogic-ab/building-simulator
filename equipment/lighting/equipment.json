@@ -1,0 +1,43 @@
+{
+  "format_version": 1,
+  "name": "Lighting",
+  "description": "The lamps of the room that it is in. They are on while the room is in use, and use what the settings of the room say. Without power the room is dark.",
+  "needs_room": true,
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 0,
+    "power_factor": 0.95,
+    "source": "Assumption: many LED lamps, a third of them on each phase"
+  },
+  "body": [
+    {
+      "id": "lamps",
+      "type": "lighting",
+      "paths": {},
+      "sizes": {}
+    }
+  ],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": {
+    "size": {
+      "width_m": 1.2,
+      "depth_m": 0.3,
+      "height_m": 0.05
+    },
+    "above_floor_m": 2.7,
+    "shapes": []
+  }
+}

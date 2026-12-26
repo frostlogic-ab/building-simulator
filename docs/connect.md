@@ -76,7 +76,7 @@ A device that you add in the app gets the next free port, and keeps it until the
 - **The unit number does not matter,** because there is one device behind each port.
 - **Your write stays until someone else writes.** The BMS writes a value only when its own decision changes. The activity list in the app shows who changed what.
 - **Every write over Modbus has priority 16,** the lowest [priority of BACnet](#priorities). The last write wins there. A stronger one over BACnet wins over yours until it is released, and the register then shows that value and not yours.
-- **A device can be silent.** When its controller is a program that has stopped, it closes the connection without an answer.
+- **A device can be silent.** When it has no power, or when its controller is a program that has stopped, it closes the connection without an answer.
 - **A program can answer by itself.** Equipment of your own can have [its own server](equipment-link.md#answer-on-the-network-yourself). It is in the address list as every other device, with `own_server` in the JSON, and **Network** says who answers. The rules above are then up to that program.
 
 ## Over BACnet/IP

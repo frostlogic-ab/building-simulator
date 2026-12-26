@@ -92,6 +92,25 @@ Here, `return` and `supply` are in `connections`, where the pipes of the buildin
 - **After you place it, the app suggests the nearest place for each connection.** `line` says which line of the building it belongs on: `heating-supply`, `heating-return`, `district-supply` or `district-return`. Without it, the app offers every port for the same medium that the water can come from or go to.
 - **The equipment does nothing until everything is connected.** Set `"required": false` for what it can do without.
 
+### Electricity
+
+Your equipment runs as if it always had power, unless it says what it needs:
+
+```json
+"connections": [{ "id": "power", "medium": "electricity", "direction": "in", "required": false }],
+"power": {
+  "from": "power",
+  "phases": "one",
+  "standby_w": 5,
+  "power_factor": 0.9,
+  "start_time_s": 10
+}
+```
+
+- **It then stops when its breaker is opened,** in a building with an electricity supply. Its motors run down or go to their `safe_position`, and nothing on the network can reach it. After `start_time_s` with power it starts again with its setpoints.
+- **What its parts use is added by itself.** `standby_w` is only for its electronics, and becomes heat where it stands.
+- **Your program is not ended.** Without power, nobody does what it answers. When the power is back, it gets a [`reset`](equipment-link.md). If it [answers on the network itself](equipment-link.md#answer-on-the-network-yourself), it goes on doing that.
+
 ### Sensors and actuators
 
 `sensors` measure a temperature at a place, a flow through a part, the power of a part, how warm the surface of a radiator or a ceiling panel is and what heat it gives the room, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).

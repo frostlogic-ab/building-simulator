@@ -2167,6 +2167,1312 @@
           "z_m": -1.8
         }
       ]
+    },
+    {
+      "id": "main-board-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "electricity-supply-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "main-board-1",
+        "port": "supply"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 16,
+          "unit": "mm²",
+          "source": "Assumption: common behind a fuse of 63 A"
+        },
+        "length": {
+          "value": 17.77,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 29.9,
+          "y_m": 0.2,
+          "z_m": -2
+        },
+        {
+          "x_m": 29.9,
+          "y_m": 0.2,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 29.9,
+          "y_m": 0.015,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 0.015,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 24.46,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 24.46,
+          "y_m": 5.8,
+          "z_m": -1.4
+        }
+      ]
+    },
+    {
+      "id": "substation-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-1"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 27.75,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 24.748,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 24.748,
+          "y_m": 5.8,
+          "z_m": -0.5
+        },
+        {
+          "x_m": 24.748,
+          "y_m": 8.4,
+          "z_m": -0.5
+        },
+        {
+          "x_m": 4.5,
+          "y_m": 8.4,
+          "z_m": -0.5
+        },
+        {
+          "x_m": 4.5,
+          "y_m": 11.1,
+          "z_m": -0.5
+        },
+        {
+          "x_m": 4.5,
+          "y_m": 11.1,
+          "z_m": -1.8
+        }
+      ]
+    },
+    {
+      "id": "ahu-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-2"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 28.51,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 25.036,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 25.036,
+          "y_m": 5.8,
+          "z_m": -0.47
+        },
+        {
+          "x_m": 25.036,
+          "y_m": 8.43,
+          "z_m": -0.47
+        },
+        {
+          "x_m": 4.5,
+          "y_m": 8.43,
+          "z_m": -0.47
+        },
+        {
+          "x_m": 4.5,
+          "y_m": 6,
+          "z_m": -0.47
+        },
+        {
+          "x_m": 4.5,
+          "y_m": 6,
+          "z_m": -2.45
+        }
+      ]
+    },
+    {
+      "id": "floor-board-2-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-6"
+      },
+      "to": {
+        "id": "floor-board-2",
+        "port": "supply"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 6,
+          "unit": "mm²",
+          "source": "Assumption: common for 32 A"
+        },
+        "length": {
+          "value": 34.35,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 26.188,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 26.188,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 0.015,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 0.015,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 0.015,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 5.76,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 5.76,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 5.76,
+          "z_m": 4.6
+        }
+      ]
+    },
+    {
+      "id": "energy-meter-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-8"
+      },
+      "to": {
+        "id": "energy-meter-1",
+        "port": "supply"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 20.45,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 26.764,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 26.764,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 25.185,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 25.185,
+          "y_m": 5.8,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.315,
+          "y_m": 5.8,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.315,
+          "y_m": 1.92,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.37,
+          "y_m": 1.92,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.37,
+          "y_m": 1.92,
+          "z_m": 5
+        }
+      ]
+    },
+    {
+      "id": "weather-station-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-9"
+      },
+      "to": {
+        "id": "weather-station-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 42.62,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 27.052,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 27.052,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 8.5,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 8.5,
+          "z_m": 12.15
+        },
+        {
+          "x_m": 5.5,
+          "y_m": 8.5,
+          "z_m": 12.15
+        },
+        {
+          "x_m": 5.5,
+          "y_m": 8.5,
+          "z_m": 12
+        }
+      ]
+    },
+    {
+      "id": "room-unit-4-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-9"
+      },
+      "to": {
+        "id": "room-unit-4",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 28.84,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 27.052,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 27.052,
+          "y_m": 5.8,
+          "z_m": -0.44
+        },
+        {
+          "x_m": 27.052,
+          "y_m": 8.46,
+          "z_m": -0.44
+        },
+        {
+          "x_m": 8.95,
+          "y_m": 8.46,
+          "z_m": -0.44
+        },
+        {
+          "x_m": 8.95,
+          "y_m": 3,
+          "z_m": -0.44
+        },
+        {
+          "x_m": 8.95,
+          "y_m": 3,
+          "z_m": -2.1
+        }
+      ]
+    },
+    {
+      "id": "room-unit-5-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-9"
+      },
+      "to": {
+        "id": "room-unit-5",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 10.54,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 27.052,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 27.052,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 3,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.35,
+          "y_m": 3,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.35,
+          "y_m": 3,
+          "z_m": -2.1
+        }
+      ]
+    },
+    {
+      "id": "lighting-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-1"
+      },
+      "to": {
+        "id": "lighting-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 11.26,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 5.8,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 5.8,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 13.985,
+          "y_m": 5.8,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 13.985,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 7,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 7,
+          "y_m": 6,
+          "z_m": 6.5
+        }
+      ]
+    },
+    {
+      "id": "sockets-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-2"
+      },
+      "to": {
+        "id": "sockets-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 25.73,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 5.84,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 5.84,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 5.84,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 11.985,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 0.015,
+          "y_m": 11.985,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 0.015,
+          "y_m": 7.88,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 0.05,
+          "y_m": 7.88,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 0.05,
+          "y_m": 7.88,
+          "z_m": 3.9
+        }
+      ]
+    },
+    {
+      "id": "lighting-2-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-3"
+      },
+      "to": {
+        "id": "lighting-2",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 7.05,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 5.88,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 5.88,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 5.88,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 17.1,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 17.1,
+          "y_m": 6,
+          "z_m": 6.5
+        }
+      ]
+    },
+    {
+      "id": "sockets-2-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-4"
+      },
+      "to": {
+        "id": "sockets-2",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 7.62,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 5.92,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 5.92,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 5.92,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 0.05,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.52,
+          "y_m": 0.05,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.52,
+          "y_m": 0.05,
+          "z_m": 3.9
+        }
+      ]
+    },
+    {
+      "id": "lighting-3-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-5"
+      },
+      "to": {
+        "id": "lighting-3",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 24.46,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 5.96,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 5.96,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 5.96,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 0.015,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 20.215,
+          "y_m": 0.015,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 20.215,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 22.7,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 22.7,
+          "y_m": 6,
+          "z_m": 6.5
+        }
+      ]
+    },
+    {
+      "id": "sockets-3-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-6"
+      },
+      "to": {
+        "id": "sockets-3",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 13.97,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 6,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 0.015,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 20.72,
+          "y_m": 0.015,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 20.72,
+          "y_m": 0.05,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 20.72,
+          "y_m": 0.05,
+          "z_m": 3.9
+        }
+      ]
+    },
+    {
+      "id": "room-unit-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-7"
+      },
+      "to": {
+        "id": "room-unit-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 19.84,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 6.04,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 6.04,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 6.04,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 11.985,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 2.8,
+          "y_m": 11.985,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 2.8,
+          "y_m": 11.95,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 2.8,
+          "y_m": 11.95,
+          "z_m": 5.1
+        }
+      ]
+    },
+    {
+      "id": "room-unit-2-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-7"
+      },
+      "to": {
+        "id": "room-unit-2",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 8.74,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 6.04,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 6.04,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 6.04,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 11.95,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.4,
+          "y_m": 11.95,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.4,
+          "y_m": 11.95,
+          "z_m": 5.1
+        }
+      ]
+    },
+    {
+      "id": "room-unit-3-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-2",
+        "port": "group-7"
+      },
+      "to": {
+        "id": "room-unit-3",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 17.11,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 14.19,
+          "y_m": 6.04,
+          "z_m": 4.6
+        },
+        {
+          "x_m": 14.19,
+          "y_m": 6.04,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 6.04,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 14.115,
+          "y_m": 11.985,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 22.7,
+          "y_m": 11.985,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 22.7,
+          "y_m": 11.95,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 22.7,
+          "y_m": 11.95,
+          "z_m": 5.1
+        }
+      ]
+    },
+    {
+      "id": "lighting-4-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "energy-meter-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "lighting-4",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 10.73,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 25.37,
+          "y_m": 2.08,
+          "z_m": 5
+        },
+        {
+          "x_m": 25.37,
+          "y_m": 2.08,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.315,
+          "y_m": 2.08,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.315,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 27.8,
+          "y_m": 6,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 27.8,
+          "y_m": 6,
+          "z_m": 6.5
+        }
+      ]
+    },
+    {
+      "id": "sockets-4-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "energy-meter-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "sockets-4",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 4.56,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 25.37,
+          "y_m": 2.08,
+          "z_m": 5
+        },
+        {
+          "x_m": 25.37,
+          "y_m": 2.08,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.315,
+          "y_m": 2.08,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 25.315,
+          "y_m": 0.05,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 26.12,
+          "y_m": 0.05,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 26.12,
+          "y_m": 0.05,
+          "z_m": 3.9
+        }
+      ]
+    },
+    {
+      "id": "radiator-11-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "radiator-11",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 1 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 38.68,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 4.671,
+          "y_m": 11.1,
+          "z_m": -1.8
+        },
+        {
+          "x_m": 4.671,
+          "y_m": 11.1,
+          "z_m": -0.8
+        },
+        {
+          "x_m": 4.671,
+          "y_m": 11.93,
+          "z_m": -0.8
+        },
+        {
+          "x_m": 30.25,
+          "y_m": 11.93,
+          "z_m": -0.8
+        },
+        {
+          "x_m": 30.25,
+          "y_m": 3.686,
+          "z_m": -0.8
+        },
+        {
+          "x_m": 30.25,
+          "y_m": 3.686,
+          "z_m": -3.54
+        },
+        {
+          "x_m": 30.2,
+          "y_m": 3.686,
+          "z_m": -3.54
+        },
+        {
+          "x_m": 30.2,
+          "y_m": 3.536,
+          "z_m": -3.54
+        },
+        {
+          "x_m": 30.2,
+          "y_m": 3.536,
+          "z_m": -3.45
+        }
+      ]
+    },
+    {
+      "id": "radiator-11-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "radiator-11",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 1 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 39.46,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 30.2,
+          "y_m": 2.474,
+          "z_m": -3.45
+        },
+        {
+          "x_m": 30.2,
+          "y_m": 2.474,
+          "z_m": -3.54
+        },
+        {
+          "x_m": 30.2,
+          "y_m": 2.3240000000000003,
+          "z_m": -3.54
+        },
+        {
+          "x_m": 30.21,
+          "y_m": 2.3240000000000003,
+          "z_m": -3.54
+        },
+        {
+          "x_m": 30.21,
+          "y_m": 2.3240000000000003,
+          "z_m": -0.7
+        },
+        {
+          "x_m": 30.21,
+          "y_m": 11.89,
+          "z_m": -0.7
+        },
+        {
+          "x_m": 5.3,
+          "y_m": 11.89,
+          "z_m": -0.7
+        },
+        {
+          "x_m": 5.3,
+          "y_m": 11.1,
+          "z_m": -0.7
+        },
+        {
+          "x_m": 5.3,
+          "y_m": 11.1,
+          "z_m": -1.8
+        }
+      ]
     }
   ]
 }

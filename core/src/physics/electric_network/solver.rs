@@ -189,6 +189,15 @@ impl Solver {
         }
     }
 
+    /// Lets the next solution start from these voltages, one for each junction.
+    ///
+    /// # Panics
+    /// If there are more or fewer of them than junctions.
+    pub fn start_from(&mut self, voltages: Vec<Conductors>) {
+        assert_eq!(voltages.len(), self.voltages.len());
+        self.voltages = voltages;
+    }
+
     /// Of each junction, to the earth at the supply, in V.
     pub fn voltages(&self) -> &[Conductors] {
         &self.voltages
