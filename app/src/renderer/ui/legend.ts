@@ -24,6 +24,12 @@ export function createLegend(view: View): HTMLElement {
         html('span', { class: 'visually-hidden' }, ' to '),
         html('span', {}, `${formatNumber(to)} °C`),
       )
+    } else if (view.system === 'el') {
+      const text = 'Each pulse is a symbol. Direction and strength follow the calculated power.'
+      legend.replaceChildren(
+        html('i', { class: 'pulse', 'aria-hidden': 'true' }),
+        html('span', {}, text),
+      )
     } else if (view.system === 'net') {
       const protocols = Object.entries(PROTOCOLS).map(([id, name]) =>
         html('span', {}, html('i', { class: `protocol-dot ${id}`, 'aria-hidden': 'true' }), name),

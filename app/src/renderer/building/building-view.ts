@@ -19,6 +19,7 @@ import type { Building } from '../state/building'
 import type { SystemId } from '../ui/systems'
 import type { Selection } from '../ui/view'
 import { cityAwakeAt, isInUse, seasonOf, weatherLook, type WeatherLook } from './conditions'
+import { lightIn, type RoomLight } from './light'
 import { type Furnished, furnish } from './furnish'
 import {
   type Block,
@@ -90,9 +91,7 @@ export interface RoomTarget extends Target {
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
 
 const insideStorey = ({ furnished }: FurnishedStorey): Group[] =>
-  furnished
-    ? [furnished.furniture, furnished.lights, furnished.lightsAlwaysOn, furnished.people]
-    : []
+  furnished ? [furnished.furniture, furnished.lights, furnished.people] : []
 
 const groupsOf = (storey: FurnishedStorey): Group[] => {
   const { front, shell, lid, roofSnow } = storey
@@ -153,8 +152,10 @@ export class BuildingView {
   private whole = new Box3()
   private turns = 0
   private inUse = false
-  /** How strongly the lamps shine. It follows `inUse` within a moment. */
-  private lamps = 0
+  /** How strongly the lamps and the screens of each room are to shine, by its id. */
+  private wantedLight: ReadonlyMap<string, RoomLight> = new Map()
+  /** How strongly they shine now. They follow within a moment. */
+  private light: ReadonlyMap<string, RoomLight> = new Map()
   private snow = 1
   private weather: WeatherLook | null = null
   /** How strongly the lamps outside shine, from 0 to 1. */
@@ -186,7 +187,11 @@ export class BuildingView {
     const isNew = key !== this.shown?.key
     if (isNew) this.build(plan, key, footprintsOf(building.model, plan.turns))
     const inUse = isInUse(time)
-    if (isNew || inUse !== this.inUse) this.setInUse(inUse, isNew)
+    this.wantedLight = new Map(
+      building.model.rooms.map((room) => [room.id, lightIn(building, room)]),
+    )
+    if (isNew) this.setLight(this.wantedLight)
+    if (isNew || inUse !== this.inUse) this.setInUse(inUse)
   }
 
   /** Closes the open side of the building with its real walls, or opens it. */
@@ -420,22 +425,50 @@ export class BuildingView {
     return (this.shown?.model.storeys ?? []).flatMap(({ furnished }) => furnished ?? [])
   }
 
-  private setInUse(inUse: boolean, atOnce: boolean): void {
+  private setInUse(inUse: boolean): void {
     this.inUse = inUse
     for (const { people } of this.furnished) people.visible = inUse
-    if (atOnce) this.setLamps(inUse ? 1 : 0)
     this.stage.refreshLight()
   }
 
-  private setLamps(level: number): void {
-    this.lamps = level
-    for (const { lights } of this.furnished) setLight(lights, level)
-    this.stage.setLamps(LAMPS_OFF + (1 - LAMPS_OFF) * level)
+  private setLight(light: ReadonlyMap<string, RoomLight>): void {
+    this.light = light
+    for (const { lightsIn } of this.furnished) {
+      for (const [room, { lamps, screens }] of lightsIn) {
+        setLight(lamps, light.get(room)?.lamps ?? 0)
+        setLight(screens, light.get(room)?.screens ?? 0)
+      }
+    }
+    const levels = (this.plan?.rooms ?? []).map(({ id }) => {
+      return LAMPS_OFF + (1 - LAMPS_OFF) * (light.get(id)?.lamps ?? 0)
+    })
+    this.stage.setLamps(levels)
+  }
+
+  /** Brings the lamps and the screens closer to what they are to be. */
+  private moveLight(seconds: number): void {
+    let [isMoving, isThere] = [false, true]
+    const near = (now: number, wanted: number): number => {
+      if (now === wanted) return now
+      isMoving = true
+      const next = now + (wanted - now) * (1 - Math.exp(-seconds * 9))
+      if (Math.abs(wanted - next) < 0.01) return wanted
+      isThere = false
+      return next
+    }
+    const light = [...this.wantedLight].map(([room, wanted]): [string, RoomLight] => {
+      const now = this.light.get(room) ?? wanted
+      const lamps = near(now.lamps, wanted.lamps)
+      return [room, { lamps, screens: near(now.screens, wanted.screens) }]
+    })
+    if (!isMoving) return
+    this.setLight(new Map(light))
+    if (isThere) this.stage.refreshLight()
   }
 
   /** Whether equipment, or a system that goes through the whole building, is looked at. */
   private get isThrough(): boolean {
-    return this.open === 'equipment' || this.system === 'air' || this.system === 'heat'
+    return this.open === 'equipment' || ['air', 'heat', 'el'].includes(this.system)
   }
 
   private setDim(amount: number): void {
@@ -467,13 +500,7 @@ export class BuildingView {
     if (!this.shown) return
     // The shaders are made in a frame without time, with all of the building in it.
     if (seconds > 0) this.moveCut(seconds)
-    const lamps = this.inUse ? 1 : 0
-    if (this.lamps !== lamps) {
-      const next = this.lamps + (lamps - this.lamps) * (1 - Math.exp(-seconds * 9))
-      const isThere = Math.abs(lamps - next) < 0.01
-      this.setLamps(isThere ? lamps : next)
-      if (isThere) this.stage.refreshLight()
-    }
+    this.moveLight(seconds)
     const { weather } = this
     const snow = weather?.snowOnGround ?? this.snow
     if (this.snow !== snow) {

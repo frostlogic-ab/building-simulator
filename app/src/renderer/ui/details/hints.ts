@@ -1,6 +1,7 @@
 import type { ProtocolName } from '../../../shared/api'
 import type { SystemId } from '../systems'
 import { PROTOCOLS } from './network'
+import { listed, shortList } from './words'
 
 /** What to look for after a change, in a sentence or two. */
 export interface Hint {
@@ -89,6 +90,54 @@ export const protocolHint = (protocol: ProtocolName, isOn: boolean, isForBms: bo
     : `Nothing can reach it over ${PROTOCOLS[protocol]} any more.` +
       (isForBms ? ' The BMS uses that, so it loses contact with it.' : ''),
 })
+
+/** What gets its electricity through a breaker, by name. */
+export interface Behind {
+  /** The rooms with lamps, and those with sockets. */
+  readonly lit: readonly string[]
+  readonly sockets: readonly string[]
+  readonly devices: readonly string[]
+  /** Whether any of the devices talks to others. */
+  readonly isOnNetwork: boolean
+}
+
+/** `hasVoltage` says whether there is electricity to let through. */
+export function breakerHint(isClosed: boolean, behind: Behind, hasVoltage: boolean): Hint {
+  if (isClosed) {
+    const text = !hasVoltage
+      ? 'The breaker is closed, but no power comes to it.'
+      : isEmpty(behind)
+        ? 'The breaker is closed. Nothing is connected behind it.'
+        : `The breaker is closed. ${shortList(allOf(behind))} ${behindCount(behind) === 1 ? 'has' : 'have'} power again.`
+    return { text }
+  }
+  return { text: `The breaker is open. ${whatStops(behind, hasVoltage)}` }
+}
+
+/** For a breaker that has opened by itself, with its name. */
+export const tripHint = (breaker: string, behind: Behind): string =>
+  `${breaker} has tripped: too much current passed it. ${whatStops(behind, true)}`
+
+const allOf = ({ lit, sockets, devices }: Behind): string[] => [
+  ...new Set([...lit, ...sockets, ...devices]),
+]
+const behindCount = (behind: Behind): number => allOf(behind).length
+const isEmpty = (behind: Behind): boolean => behindCount(behind) === 0
+
+function whatStops(behind: Behind, hadPower: boolean): string {
+  const { lit, sockets, devices, isOnNetwork } = behind
+  const contact = isOnNetwork ? ', and the BMS loses contact' : ''
+  if (isEmpty(behind)) return 'Nothing is connected behind it.'
+  if (!hadPower) return 'There was no power behind it already.'
+  const one = (names: readonly string[], single: string, many: string) =>
+    names.length === 1 && !/^\d/.test(names[0] ?? '') ? single : many
+  const stops = [
+    lit.length > 0 && `${listed(lit)} ${one(lit, 'goes', 'go')} dark.`,
+    devices.length > 0 && `${shortList(devices)} ${one(devices, 'stops', 'stop')}${contact}.`,
+    lit.length + devices.length === 0 && `The sockets in ${listed(sockets)} are dead.`,
+  ]
+  return stops.filter(Boolean).join(' ')
+}
 
 export const acknowledgeHint = (): Hint => ({
   text: 'Acknowledged. The unit starts again when the water in the coil is warm, so the heating must be open.',

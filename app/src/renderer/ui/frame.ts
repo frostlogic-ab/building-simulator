@@ -26,6 +26,7 @@ import { createSystemsList } from './systems-list'
 import { createTimeBar } from './time-bar'
 import { createAddButton, createTopBar } from './top-bar'
 import type { Placing, View } from './view'
+import { tellTrips } from './trips'
 
 /** How long a message stays, in milliseconds. One with a button stays longer. */
 const MESSAGE_TIME = 6000
@@ -81,6 +82,7 @@ export function createFrame(
     else message.replaceChildren()
   }
   const changes = new Changes(store, view, say)
+  tellTrips(store, say)
   const bms = new BmsList(bmsProject, async () => {
     // One that the user has stopped reads its project when it starts.
     if (feed.status !== 'running' && feed.status !== 'starting') return

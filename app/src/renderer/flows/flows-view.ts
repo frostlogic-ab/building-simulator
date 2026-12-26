@@ -6,11 +6,13 @@ import type { Store } from '../state/store'
 import { formatNumber } from '../ui/format'
 import type { SystemId } from '../ui/systems'
 import { StreamDrawing } from './drawing'
+import { PULSES } from './scales'
 import {
   colourFalling,
   colourRising,
   colourStream,
   lookOf,
+  lookOfPower,
   lookOfRising,
   type Stream,
   streamsOf,
@@ -20,6 +22,7 @@ import {
 const SHOWN_IN: Record<Stream['medium'], readonly SystemId[]> = {
   air: ['all', 'air'],
   water: ['all', 'heat'],
+  electricity: ['all', 'el'],
 }
 
 /** What is left of the movement when the user wants less of it. From the 3D design. */
@@ -50,7 +53,7 @@ const nameOf = (flow: string, medium: string): string =>
     .join(' ')
     .replaceAll('-', ' ')
 
-/** Keeps the streams of air and water on the stage as the core has calculated them. */
+/** Keeps the streams of air, water and electricity on the stage as the core has calculated them. */
 export class FlowsView {
   /** Says in words what the streams show, for those who cannot see them. */
   readonly description = document.createElement('p')
@@ -95,8 +98,9 @@ export class FlowsView {
         speed: 0,
         strength: 0,
         level: 0,
-        start: new Color(),
-        end: new Color(),
+        // Only air and water get the colour of their temperature.
+        start: new Color(PULSES),
+        end: new Color(PULSES),
         isNew: true,
         isChosen: false,
       }
@@ -131,7 +135,7 @@ export class FlowsView {
   private tick(seconds: number): void {
     const { building } = this.store
     if (!building) return
-    const { flows, roomTemperatures } = building
+    const { flows, electricity, roomTemperatures } = building
     const isMoving = this.equipment.isMoving
     const moved = isMoving ? seconds * (this.motion.matches ? LESS_MOTION : 1) : 0
     const share = 1 - Math.exp(-seconds * 6)
@@ -140,9 +144,13 @@ export class FlowsView {
       const flow = flows.get(stream.flow)
       const heated = heatedBy(stream)
       const room = heated === undefined ? undefined : roomTemperatures.get(heated)
-      const { speed, strength } =
-        flow && room !== undefined ? lookOfRising(flow, room) : lookOf(stream, flow?.flow ?? 0)
-      const level = flow && it.isChosen ? 1 : 0
+      const power = stream.medium === 'electricity' ? electricity.get(stream.flow) : undefined
+      const { speed, strength } = power
+        ? lookOfPower(power.power)
+        : flow && room !== undefined
+          ? lookOfRising(flow, room)
+          : lookOf(stream, flow?.flow ?? 0)
+      const level = (flow ?? power) && it.isChosen ? 1 : 0
       const near = it.isNew ? 1 : share
       it.speed += (speed - it.speed) * near
       it.strength += (strength - it.strength) * near
@@ -155,8 +163,8 @@ export class FlowsView {
         } else colourStream(stream, flow, flows, wantedStart, wantedEnd)
         it.start.lerp(this.wantedStart, near)
         it.end.lerp(this.wantedEnd, near)
-        it.isNew = false
       }
+      if (flow ?? power) it.isNew = false
       it.travel += it.speed * moved
       this.drawing.show(row, it)
     })
@@ -165,13 +173,13 @@ export class FlowsView {
   }
 
   /** With `isMoving` false, time stands still, and so does what flows. */
-  private describe({ flows }: Building, isMoving: boolean): void {
+  private describe({ flows, electricity }: Building, isMoving: boolean): void {
     // A flow can have many streams, as in a radiator. The first one starts where the flow does.
     const told = new Set<string>()
     const chosen = this.moving.filter(({ isChosen, stream }) => {
       const { flow } = stream
       // Nothing is in equipment that is not connected.
-      if (!flows.has(flow)) return false
+      if (!flows.has(flow) && !electricity.has(flow)) return false
       const key = heatedBy(stream) === undefined ? flow : `${flow} air`
       const isNew = isChosen && !told.has(key)
       if (isNew) told.add(key)
@@ -179,7 +187,13 @@ export class FlowsView {
     })
     const streams = chosen
       .filter(({ stream }) => stream.isFull)
-      .map(({ stream: { flow, medium }, start, strength }) => {
+      .map(({ stream: { flow, medium }, start, speed, strength }) => {
+        if (medium === 'electricity') {
+          const power = electricity.get(flow)?.power ?? 0
+          if (strength < 0.01) return `${nameOf(flow, medium)}: dark, no power.`
+          const moves = !isMoving ? 'standing still' : speed < 0 ? 'moving backwards' : 'moving'
+          return `${nameOf(flow, medium)}: pulses ${moves}, ${formatNumber(Math.abs(power), 2)} kW.`
+        }
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`
         const moves = isMoving && strength > 0.01 ? 'moving' : 'standing still'

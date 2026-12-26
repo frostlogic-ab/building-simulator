@@ -183,10 +183,11 @@ describe('the streams of a building', () => {
   it('follow each connection in the model from where it starts to where it ends', () => {
     const all = streams()
     for (const { id, medium, sizes } of model.connections) {
-      if (medium === 'electricity') continue
       const stream = all.find(({ flow, isFull }) => flow === id && isFull)
       if (!stream) throw new Error(`${id} has no stream`)
       expect(stream.medium).toBe(medium)
+      // A cable is drawn as thick as it is easy to see.
+      if (medium === 'electricity') continue
       expect(stream.radius * 2000).toBeCloseTo(Number(sizes?.['diameter']?.value), -1)
     }
     // Each one starts where the one before it ends.
@@ -239,7 +240,9 @@ describe('the streams of a building', () => {
       if (received) store.receive(received, at)
     }
     const flows = store.building?.flows
-    for (const { flow, endsAs } of streams()) {
+    for (const { flow, medium, endsAs } of streams()) {
+      // The recording is from before there was electricity.
+      if (medium === 'electricity') continue
       expect(flows?.has(flow), flow).toBe(true)
       if (endsAs) expect(flows?.has(endsAs), endsAs).toBe(true)
     }

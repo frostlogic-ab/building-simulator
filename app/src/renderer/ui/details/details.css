@@ -656,6 +656,17 @@
   line-height: 15px;
 }
 
+/* A breaker that tripped is not like one that someone has opened. */
+#right .switch small.open {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+#right .switch small.tripped {
+  color: var(--bad);
+  font-weight: 600;
+}
+
 #right .switch small:empty {
   display: none;
 }

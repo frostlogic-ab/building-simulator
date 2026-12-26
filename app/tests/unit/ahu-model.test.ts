@@ -287,7 +287,7 @@ describe('connections', () => {
 
   it('has a port for every duct and pipe in the building, at the unit where it stands', () => {
     const { all, unit } = build()
-    // Cables are not drawn yet.
+    // A cable goes as its file says, and needs no port.
     for (const { from, to } of building.connections.filter((it) => it.medium !== 'electricity')) {
       for (const { id, port } of [from, to]) {
         if (id === 'outdoor' || id === 'room-1') continue
@@ -307,7 +307,9 @@ describe('connections', () => {
 
   it('takes the ducts into the room, and the exhaust air above the unit', () => {
     const { all } = build()
-    const bounds = new Box3().setFromObject(find(all.object, 'connections'))
+    const bounds = new Box3()
+    const ducts = building.connections.filter(({ medium }) => medium === 'air')
+    for (const { id } of ducts) bounds.expandByObject(find(all.object, 'connections', id))
     const [room] = building.rooms
     expect(bounds.min.y).toBeLessThan((room?.size.height_m ?? 0) - 0.1)
     expect(bounds.min.y).toBeGreaterThan(2)
@@ -336,6 +338,7 @@ describe('connections', () => {
     expect(names('ahu-1')).toEqual([
       'ahu-1',
       'ahu-1-cable',
+      'electricity-supply-1',
       'exhaust-air-duct',
       'extract-air-duct',
       'heat-source-1',
@@ -345,7 +348,11 @@ describe('connections', () => {
       'shut-off-valve-1',
       'supply-air-duct',
     ])
-    expect(names('room-unit-1')).toEqual(['room-unit-1', 'room-unit-1-cable'])
+    expect(names('room-unit-1')).toEqual([
+      'electricity-supply-1',
+      'room-unit-1',
+      'room-unit-1-cable',
+    ])
   })
 
   it('knows when the building has changed', () => {

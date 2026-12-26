@@ -3,10 +3,16 @@ import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
 import electricHeater from '../../../../equipment/electric-heater/equipment.json'
+import electricitySupply from '../../../../equipment/electricity-supply/equipment.json'
+import energyMeter from '../../../../equipment/energy-meter/equipment.json'
+import floorBoard from '../../../../equipment/floor-board/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
+import lighting from '../../../../equipment/lighting/equipment.json'
+import mainSwitchboard from '../../../../equipment/main-switchboard/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
+import sockets from '../../../../equipment/sockets/equipment.json'
 import weatherStation from '../../../../equipment/weather-station/equipment.json'
 import type { End, Equipment, Model, Position } from '../../shared/api'
 
@@ -54,6 +60,8 @@ export interface EquipmentType {
   sizes: { id: string; kind: { number?: { unit: string; min: number; max: number } } }[]
   settings: { id: string; kind: string | { number?: { unit: string; min: number; max: number } } }[]
   connections: Port[]
+  /** Where it takes the electricity that it needs. It needs none without this. */
+  power?: { from: string }
   body: BodyPart[]
   sensors: {
     id: string
@@ -84,10 +92,16 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'district-heating': districtHeating,
   'district-heating-substation': substation,
   'electric-heater': electricHeater,
+  'electricity-supply': electricitySupply,
+  'energy-meter': energyMeter,
+  'floor-board': floorBoard,
   'heat-source': heatSource,
+  lighting,
+  'main-switchboard': mainSwitchboard,
   radiator,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
+  sockets,
   'weather-station': weatherStation,
 }
 

@@ -98,6 +98,7 @@ function createSwitch(first: Switch, changes: Changes): Shown<Switch> {
       control = now
       setText(name, now.name)
       setText(note, now.note ?? '')
+      note.className = now.mark ?? ''
       input.setAttribute('aria-label', now.name)
       show(building)
     },

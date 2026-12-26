@@ -52,6 +52,9 @@ export const SCALES: Readonly<Record<ScaleName, Scale>> = {
   ]),
 }
 
+/** The pulses of electricity. They have one colour, because they tell no temperature. */
+export const PULSES = '#ffd84a'
+
 /** The colour of a temperature. It is written to `out`. */
 export function colourOf(name: ScaleName, celsius: number, out = new Color()): Color {
   const { stops } = SCALES[name]

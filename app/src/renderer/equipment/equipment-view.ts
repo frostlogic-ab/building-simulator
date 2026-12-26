@@ -4,6 +4,7 @@ import type { Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { Target } from '../scene/pick'
 import type { Stage } from '../scene/stage'
+import { lampsAt } from '../building/light'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import { holdsTime } from '../ui/programs'
@@ -125,15 +126,19 @@ export class EquipmentView {
     const { installation, system } = this
     const { building } = this.store
     if (system === 'temp') return []
-    if (!building || (system !== 'air' && system !== 'heat')) return [installation.object]
+    if (!building || (system !== 'air' && system !== 'heat' && system !== 'el')) {
+      return [installation.object]
+    }
     const belongs = new Set(equipmentIn(building, system))
     const equipment = installation.all.filter(({ id }) => belongs.has(id))
-    // Glass ducts show the air in them. The pipes are cut open for that.
-    const pipes = building.model.connections.filter(({ medium }) => medium === 'water')
+    // Glass ducts show the air in them. The pipes are cut open for that, and the pulses of a cable
+    // are around it.
+    const drawnIn = { air: undefined, heat: 'water', el: 'electricity' }[system]
+    const lines = building.model.connections.filter(({ medium }) => medium === drawnIn)
     const drawn = installation.connections?.object.children ?? []
     return [
       ...equipment.map(({ object }) => object),
-      ...(system === 'heat' ? drawn.filter(({ name }) => pipes.some(({ id }) => id === name)) : []),
+      ...drawn.filter(({ name }) => lines.some(({ id }) => id === name)),
     ]
   }
 
@@ -147,6 +152,10 @@ export class EquipmentView {
         const values = building.points.get(point)
         return (values?.true_value ?? values?.measured) === true
       },
+      hasPower: (equipment) => !building.withoutPower.has(equipment),
+      electricity: (id) => building.electricity.get(id),
+      hasTripped: (point) => building.tripped.has(point),
+      light: (equipment) => lampsAt(building, equipment),
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)
     const text = this.installation.describe()

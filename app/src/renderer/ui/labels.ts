@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
+import { hasCable, powerThrough } from '../equipment/electricity'
 import type { SensorPlace } from '../equipment/model'
 import { typeOf, waitsFor } from '../equipment/type'
 import { cssColour } from '../flows/scales'
@@ -7,7 +8,7 @@ import { type Spot, spotOf } from '../scene/camera'
 import type { Building } from '../state/building'
 import { words } from './details/words'
 import { html, setText, svg } from './dom'
-import { formatNumber, formatTemperature } from './format'
+import { formatNumber, formatPower, formatTemperature } from './format'
 import { equipmentIn, type SystemId } from './systems'
 import type { Selection } from './view'
 import './labels.css'
@@ -73,12 +74,17 @@ const KEY_POINTS: Partial<Record<SystemId, readonly string[]>> = {
   el: ['power'],
 }
 
-function keyValue({ model, points }: Building, system: SystemId, equipment: string): string {
+function keyValue(building: Building, system: SystemId, equipment: string): string {
+  const { model, points } = building
   if (waitsFor(model, equipment).length > 0) return 'Not connected'
   const keys = KEY_POINTS[system]?.map((key) => `${equipment}/${key}`) ?? []
   const point = keys.find((key) => typeof points.get(key)?.measured === 'number')
   const measured = point === undefined ? undefined : points.get(point)?.measured
-  if (typeof measured !== 'number') return ''
+  if (typeof measured !== 'number') {
+    // Lamps, sockets and small devices do not measure their power, but their cable tells it.
+    const isKnown = system === 'el' && building.electricity.size > 0 && hasCable(model, equipment)
+    return isKnown ? formatPower(powerThrough(building, equipment)) : ''
+  }
   const unit = model.points.find(({ id }) => id === point)?.range?.unit ?? ''
   return `${formatNumber(measured, unit === 'kW' || unit === '°C' ? 1 : 0)} ${unit}`
 }

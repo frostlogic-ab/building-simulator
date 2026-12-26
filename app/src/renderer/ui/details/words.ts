@@ -14,8 +14,12 @@ const DECIMALS: Partial<Record<string, number>> = {
   ppm: 0,
 }
 
-/** `room-co2` is room CO₂. */
-export const spaced = (id: string): string => id.replaceAll('-', ' ').replace(/\bco2\b/, 'CO₂')
+/** `room-co2` is room CO₂, and `voltage-l1` is voltage L1. */
+export const spaced = (id: string): string =>
+  id
+    .replaceAll('-', ' ')
+    .replace(/\bco2\b/, 'CO₂')
+    .replace(/\bl([123])\b/, 'L$1')
 
 /** `heating-valve` is Heating valve. */
 export function words(id: string): string {
@@ -32,6 +36,12 @@ export function codeOf(equipment: string): string {
 /** `a`, `a and b`, or `a, b and c`. */
 export const listed = (names: readonly string[]): string =>
   [names.slice(0, -1).join(', '), names.at(-1) ?? ''].filter(Boolean).join(' and ')
+
+/** The same, but it ends after two names with how many more there are. */
+export const shortList = (names: readonly string[]): string =>
+  names.length <= 3
+    ? listed(names)
+    : `${names.slice(0, 2).join(', ')} and ${String(names.length - 2)} more`
 
 /** What a pipe or a duct ends at, for example "Shut-off valve (outlet)". */
 export function endInWords(

@@ -1,4 +1,5 @@
 import type { Medium, PointInfo } from '../../shared/api'
+import { powerIntoBuilding } from '../equipment/electricity'
 import type { Building } from '../state/building'
 import { formatNumber, formatTemperature } from './format'
 
@@ -18,7 +19,9 @@ export interface System {
 export function systemsOf(building: Building): System[] {
   const flows = trueNumbers(building, 'air-flow')
   const valves = trueNumbers(building, 'heating-valve')
-  const power = trueNumbers(building, 'power')
+  const meters = trueNumbers(building, 'power')
+  // What each device reports is not all of it: lamps and sockets have no meter.
+  const power = powerIntoBuilding(building) ?? (meters.length > 0 ? sum(meters) : undefined)
   const devices = networkDevices(building)
   const temperature = roomTemperature(building)
 
@@ -30,9 +33,8 @@ export function systemsOf(building: Building): System[] {
     const open = formatNumber(sum(valves) / valves.length)
     systems.push({ id: 'heat', name: 'Heating', value: `valve ${open} %` })
   }
-  if (power.length > 0) {
-    const unit = unitOf(building, 'power')
-    systems.push({ id: 'el', name: 'Electricity', value: `${formatNumber(sum(power), 1)} ${unit}` })
+  if (power !== undefined) {
+    systems.push({ id: 'el', name: 'Electricity', value: `${formatNumber(power, 1)} kW` })
   }
   if (devices > 0) {
     const value = devices === 1 ? '1 device' : `${String(devices)} devices`
@@ -60,7 +62,8 @@ export function equipmentIn({ model }: Pick<Building, 'model'>, system: SystemId
     temp: () => new Set<string>(),
     air: () => joinedBy('air'),
     heat: () => joinedBy('water'),
-    el: () => withPoint(({ id }) => id.endsWith('/power')),
+    el: () =>
+      new Set([...joinedBy('electricity'), ...withPoint(({ id }) => id.endsWith('/power'))]),
     net: () => withPoint(({ kind }) => kind !== 'physical'),
   }[system]()
   return equipment.map(({ id }) => id).filter((id) => members.has(id))
@@ -90,9 +93,6 @@ function trueNumbers({ points }: Building, name: string): number[] {
     id.endsWith(`/${name}`) && typeof value === 'number' ? [value] : [],
   )
 }
-
-const unitOf = ({ model }: Building, name: string): string =>
-  model.points.find(({ id }) => id.endsWith(`/${name}`))?.range?.unit ?? ''
 
 /** A device has something to say on the network. A part that only a hand can change has not. */
 function networkDevices({ model }: Building): number {

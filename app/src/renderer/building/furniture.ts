@@ -33,27 +33,42 @@ export interface Furniture {
   kind: string
   make?: (add: Add) => void
   light?: (add: Add) => void
+  /** Whether that light is of the lamps of the room. Without it, it is a screen. */
+  isLamp?: true
+}
+
+/** What gives light in one room. */
+export interface Lights {
+  lamps: Group
+  screens: Group
 }
 
 /** All furniture of some rooms. However often a piece stands there, it is drawn in one go. */
 export class Furnishing {
   private readonly solids = new Pieces()
-  private readonly lights = new Pieces()
-  private readonly alwaysOn = new Pieces()
+  /** By the id of the room. Each room has its own, because its lamps can go out alone. */
+  private readonly lights = new Map<string, { lamps: Pieces; screens: Pieces }>()
+  private inRoom = { lamps: new Pieces(), screens: new Pieces() }
 
-  /** With `isAlwaysOn`, its light does not go out when nobody is there. */
-  put(piece: Furniture, { at, turn, size }: Spot, isAlwaysOn = false): void {
-    const { kind, make, light } = piece
-    if (make) this.solids.add(pieceOf(kind, make), at, turn, size)
-    if (light) (isAlwaysOn ? this.alwaysOn : this.lights).add(pieceOf(kind, light), at, turn, size)
+  /** What is put after this stands in the room with this id. */
+  begin(room: string): void {
+    this.inRoom = { lamps: new Pieces(), screens: new Pieces() }
+    this.lights.set(room, this.inRoom)
   }
 
-  build(materials: Materials): { furniture: Group; lights: Group; lightsAlwaysOn: Group } {
-    return {
-      furniture: this.solids.build(materials),
-      lights: this.lights.build(materials),
-      lightsAlwaysOn: this.alwaysOn.build(materials),
-    }
+  put(piece: Furniture, { at, turn, size }: Spot): void {
+    const { kind, make, light, isLamp } = piece
+    if (make) this.solids.add(pieceOf(kind, make), at, turn, size)
+    const { lamps, screens } = this.inRoom
+    if (light) (isLamp ? lamps : screens).add(pieceOf(kind, light), at, turn, size)
+  }
+
+  build(materials: Materials): { furniture: Group; lights: ReadonlyMap<string, Lights> } {
+    const lights = [...this.lights].map(([room, { lamps, screens }]): [string, Lights] => [
+      room,
+      { lamps: lamps.build(materials), screens: screens.build(materials) },
+    ])
+    return { furniture: this.solids.build(materials), lights: new Map(lights) }
   }
 }
 
@@ -284,6 +299,7 @@ export const plant = (index: number): Furniture => {
 /** A lamp shade that hangs from a ceiling at the height of the spot. */
 export const pendant = (cord: number): Furniture => ({
   kind: `pendant ${cord.toFixed(2)}`,
+  isLamp: true,
   make: (add) => {
     add('black', cylinder(0.008, cord, 6), [0, -cord / 2, 0])
   },
@@ -296,6 +312,7 @@ export const pendant = (cord: number): Furniture => ({
 /** A long lamp that hangs from a ceiling at the height of the spot. It shines down and up. */
 export const lamp = (length: number): Furniture => ({
   kind: `lamp ${length.toFixed(2)}`,
+  isLamp: true,
   make: (add) => {
     add('black', box(length + 0.04, 0.05, 0.1), [0, -0.42, 0])
     for (const side of [-0.42, 0.42]) {

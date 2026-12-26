@@ -1,7 +1,10 @@
 import type { Decider, PointId } from '../../../shared/api'
+import { isLighting, isSockets, powerInto } from '../../equipment/electricity'
+import { typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
+import { formatNumber, formatPower } from '../format'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
-import { NOT_CONNECTED, type Status, statusOf } from './status'
+import { NO_POWER, NOT_CONNECTED, type Status, statusOf } from './status'
 import { codeOf, formatValue, words } from './words'
 
 /** One line of the table with what is asked for, what is true and what is measured. */
@@ -17,7 +20,7 @@ export interface Row {
 
 /** A value that has only one version, such as an alarm. */
 export interface Fact {
-  readonly id: PointId
+  readonly id: string
   readonly name: string
   readonly value: string
 }
@@ -48,12 +51,40 @@ export function equipmentInWords(
     place: model.rooms.find(({ id }) => id === found.room)?.name ?? 'Plant space',
     status: statusOf(building, equipment),
     rows: rowsOf(points),
-    facts: points.filter(isFact).map((point) => ({
-      id: point.id,
-      name: words(point.name),
-      value: factValue(point),
-    })),
+    facts: [
+      ...electricFacts(building, equipment),
+      ...points.filter(isFact).map((point) => ({
+        id: point.id,
+        name: words(point.name),
+        value: factValue(point),
+      })),
+    ],
   }
+}
+
+/** The voltage and the current of what has a meter but does not report them, and the power of lamps. */
+function electricFacts(building: Building, equipment: string): Fact[] {
+  const { model, electricity } = building
+  const type = typeOf(model, equipment)
+  if (!type || electricity.size === 0) return []
+  if (isLighting(type) || isSockets(type)) {
+    return [{ id: 'power', name: 'Power', value: formatPower(powerInto(building, equipment)) }]
+  }
+  const meter = type.body.find((part) => part.type === 'electricity-meter')
+  const flow = meter && electricity.get(`${equipment}/${meter.id}`)
+  if (!flow) return []
+  const reports = (quantity: string) =>
+    type.sensors.some(({ measures }) => typeof measures === 'object' && quantity in measures)
+  const phases = (values: readonly number[], decimals: number, unit: string) =>
+    `${values.map((it) => formatNumber(it, decimals)).join(' / ')} ${unit}`
+  return [
+    ...(reports('voltage')
+      ? []
+      : [{ id: 'voltage', name: 'Voltage L1 / L2 / L3', value: phases(flow.voltages, 0, 'V') }]),
+    ...(reports('current')
+      ? []
+      : [{ id: 'current', name: 'Current L1 / L2 / L3', value: phases(flow.currents, 1, 'A') }]),
+  ]
 }
 
 const isFact = ({ kind, range }: Point): boolean =>
@@ -82,13 +113,23 @@ function rowsOf(points: readonly Point[]): Row[] {
       }
       return { order, row }
     })
-  return rows.sort((a, b) => a.order - b.order).map(({ row }) => row)
+  // The three phases of one quantity go together.
+  const quantity = (id: string) => id.replace(/-l[123]$/, '')
+  const first = (id: string) => rows.findIndex(({ row }) => quantity(row.id) === quantity(id))
+  const places = new Map(rows.map(({ row }) => [row.id, first(row.id)]))
+  const place = ({ row }: { row: Row }) => places.get(row.id) ?? 0
+  return rows.sort((a, b) => a.order - b.order || place(a) - place(b)).map(({ row }) => row)
 }
 
 /** The value that says most about a piece of equipment, for a list. */
 export function headline(building: Building, equipment: string): string {
   const status = statusOf(building, equipment)
   if (status === NOT_CONNECTED) return status.text
+  if (status.text === NO_POWER.text) return status.text
+  const type = typeOf(building.model, equipment)
+  if ((isLighting(type) || isSockets(type)) && building.electricity.size > 0) {
+    return formatPower(powerInto(building, equipment))
+  }
   const points = pointsOf(building, equipment)
   const point = mainPoint(points)
   if (point) return formatValue(reported(point), point.range)

@@ -155,9 +155,9 @@ export class Stage {
     this.clouds = clouds
   }
 
-  /** Sets how strongly the lamps light the rooms, from 0 to 1. */
-  setLamps(level: number): void {
-    this.daylight.setLamps(level)
+  /** Sets how strongly the lamps light each room, from 0 to 1, in the order that `show` has them. */
+  setLamps(levels: readonly number[]): void {
+    this.daylight.setLamps(levels)
   }
 
   /** Call this when something that throws a shadow or gives light has moved or changed. */

@@ -1,7 +1,7 @@
-import type { Group } from 'three/webgpu'
+import { Group } from 'three/webgpu'
 import { Pieces } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
-import { Furnishing, lamp, numbers } from './furniture'
+import { Furnishing, lamp, type Lights, numbers } from './furniture'
 import { person, type Seat } from './people'
 import type { Block, RoomPlan } from './plan'
 import { FURNITURE_SETS } from './rooms'
@@ -10,10 +10,10 @@ import { besideOf, type Space } from './rooms/set'
 /** What stands and hangs in the rooms of one floor. */
 export interface Furnished {
   furniture: Group
-  /** The lamps and the screens: everything that gives light while the rooms are in use. */
+  /** The lamps and the screens: everything that gives light. */
   lights: Group
-  /** The same in rooms where the light never goes out. */
-  lightsAlwaysOn: Group
+  /** The same for each room, by its id. */
+  lightsIn: ReadonlyMap<string, Lights>
   people: Group
 }
 
@@ -39,12 +39,16 @@ export function furnish(
   const people = new Pieces()
   for (const room of rooms) {
     const set = FURNITURE_SETS[room.use]
-    hangLamps(furnishing, room, stairs, set?.isAlwaysLit ?? false)
+    furnishing.begin(room.id)
+    hangLamps(furnishing, room, stairs)
     if (!set) continue
     const seats = set.furnish(spaceIn(room, furnishing, stairs, equipment))
     if (set.hasPeople) seatPeople(people, seats, room.people)
   }
-  return { ...furnishing.build(materials), people: people.build(materials) }
+  const { furniture, lights: lightsIn } = furnishing.build(materials)
+  const lights = new Group()
+  for (const { lamps, screens } of lightsIn.values()) lights.add(lamps, screens)
+  return { furniture, lights, lightsIn, people: people.build(materials) }
 }
 
 function spaceIn(
@@ -129,12 +133,7 @@ function seatPeople(people: Pieces, seats: readonly Seat[], count: number): void
 }
 
 /** Rows of long lamps from left to right, about three metres apart. */
-function hangLamps(
-  furnishing: Furnishing,
-  { inside }: RoomPlan,
-  stairs: readonly Block[],
-  isAlwaysOn: boolean,
-): void {
+function hangLamps(furnishing: Furnishing, { inside }: RoomPlan, stairs: readonly Block[]): void {
   const { from, to } = besideOf(inside, stairs)
   const [width, depth] = [to[0] - from[0], to[2] - from[2]]
   const inRow = Math.max(1, Math.round(width / 4))
@@ -143,7 +142,7 @@ function hangLamps(
     const z = from[2] + ((row + 0.5) * depth) / rows
     for (let i = 0; i < inRow; i++) {
       const x = from[0] + ((i + 0.5) * width) / inRow
-      furnishing.put(lamp((width / inRow) * 0.72), { at: [x, to[1], z] }, isAlwaysOn)
+      furnishing.put(lamp((width / inRow) * 0.72), { at: [x, to[1], z] })
     }
   }
 }

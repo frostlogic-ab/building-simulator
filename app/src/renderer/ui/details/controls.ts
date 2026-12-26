@@ -1,9 +1,29 @@
-import type { Command, Equipment, PointId, Range, Value, WeatherYear } from '../../../shared/api'
+import type {
+  Command,
+  Equipment,
+  Model,
+  PointId,
+  Range,
+  Value,
+  WeatherYear,
+} from '../../../shared/api'
+import {
+  behindBreaker,
+  type Breaker,
+  breakersIn,
+  breakerState,
+  fedDirectly,
+  hasVoltage,
+  isLighting,
+  isSockets,
+} from '../../equipment/electricity'
 import { type EquipmentType, typeIn, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
 import {
   acknowledgeHint,
+  type Behind,
+  breakerHint,
   coilSizeHint,
   dayByHandHint,
   fanModeHint,
@@ -22,7 +42,8 @@ import {
 } from './hints'
 import { type Point, pointsOf, setpointsBySensor } from './points'
 import { isSwitch, statusOf } from './status'
-import { dayInWords, formatValue, words } from './words'
+import { formatPower } from '../format'
+import { dayInWords, formatValue, shortList, words } from './words'
 
 interface Common<Asked> {
   /** Stays the same as long as it is the same control. */
@@ -41,6 +62,8 @@ export interface Switch extends Common<boolean> {
   readonly isOn: boolean
   /** A line below the name. */
   readonly note?: string
+  /** Gives that line a colour of its own, by what has turned it off. */
+  readonly mark?: 'open' | 'tripped'
 }
 
 export interface Slider extends Common<number> {
@@ -514,6 +537,79 @@ const handOf = ({ activity }: Building, point: PointId): Value | undefined => {
   return last?.change === 'hand' ? last.new : undefined
 }
 
+/** The breakers of a switchboard, the main one first. */
+export function breakerSwitches(building: Building, id: string): Switch[] {
+  const { model } = building
+  const type = typeOf(model, id)
+  if (!type) return []
+  const breakers = breakersIn(type, id)
+  const inOrder = [...breakers.filter((it) => it.isMain), ...breakers.filter((it) => !it.isMain)]
+  return inOrder.map((breaker) => breakerSwitch(building, id, breaker))
+}
+
+function breakerSwitch(building: Building, equipment: string, breaker: Breaker): Switch {
+  const { model, points, electricity, tripped } = building
+  const { id, point, isMain } = breaker
+  const isOn = points.get(point)?.true_value === true
+  const state = breakerState(isOn, tripped.has(point))
+  const flow = electricity.get(`${equipment}/${id}`)
+  const fed = fedDirectly(model, equipment, breaker).map(({ name }) => name)
+  const group = words(id).replace('Breaker', 'Group')
+  const load = {
+    closed: !isMain && fed.length === 0 ? 'nothing connected' : formatPower(flow?.power ?? 0),
+    open: 'opened by hand',
+    tripped: 'tripped by itself',
+  }[state]
+  return {
+    kind: 'switch',
+    id: point,
+    name: isMain || fed.length === 0 ? (isMain ? 'Main breaker' : group) : shortList(fed),
+    note: isMain || fed.length === 0 ? capital(load) : `${group}, ${load}`,
+    ...(state !== 'closed' && { mark: state }),
+    isOn,
+    command: (value) => ({ type: 'change-physically', point, value }),
+    hint: (isClosed) =>
+      breakerHint(isClosed, whatIsBehind(building, equipment, breaker), hasVoltage(flow)),
+    points: [point],
+  }
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** The names of devices. Several of one type are counted, for example "3 room units". */
+function counted(model: Model, devices: readonly Equipment[]): string[] {
+  const types = [...new Set(devices.map(({ type }) => type))]
+  return types.flatMap((id) => {
+    const [first, ...others] = devices.filter(({ type }) => type === id)
+    if (!first) return []
+    const name = (typeIn(model, id)?.name ?? words(id)).toLowerCase()
+    const many = /(s|x|ch|sh)$/.test(name) ? `${name}es` : `${name}s`
+    return others.length === 0 ? [first.name] : [`${String(others.length + 1)} ${many}`]
+  })
+}
+
+/** What a breaker feeds, for a message about it. */
+export function whatIsBehind(building: Building, equipment: string, breaker: Breaker): Behind {
+  const { model } = building
+  const behind = behindBreaker(model, equipment, breaker)
+  const roomsOf = (matches: (type: EquipmentType | undefined) => boolean): string[] => {
+    const rooms = behind.filter(({ type }) => matches(typeIn(model, type))).map(({ room }) => room)
+    return model.rooms.filter(({ id }) => rooms.includes(id)).map(({ name }) => name)
+  }
+  const devices = behind.filter(({ type: id }) => {
+    const type = typeIn(model, id)
+    return !isLighting(type) && !isSockets(type)
+  })
+  return {
+    lit: roomsOf(isLighting),
+    sockets: roomsOf(isSockets),
+    devices: counted(model, devices),
+    isOnNetwork: devices.some(({ id }) =>
+      pointsOf(building, id).some(({ kind }) => kind !== 'physical'),
+    ),
+  }
+}
+
 /** The hand valves of a piece of equipment, and those in the pipes to it. */
 function handValves(building: Building, equipment: Equipment): Switch[] {
   const { model } = building
@@ -529,8 +625,10 @@ function handValves(building: Building, equipment: Equipment): Switch[] {
     .filter(({ id }) => id === equipment.id || neighbours.includes(id))
     .flatMap((it) => {
       const isOwn = it.id === equipment.id
+      const type = typeOf(model, it.id)
+      const breakers = type ? breakersIn(type, it.id).map(({ point }) => point) : []
       const valves = pointsOf(building, it.id).filter(
-        ({ kind, range }) => kind === 'physical' && !range,
+        ({ id, kind, range }) => kind === 'physical' && !range && !breakers.includes(id),
       )
       return valves.map(({ id, name, values }): Switch => ({
         kind: 'switch',

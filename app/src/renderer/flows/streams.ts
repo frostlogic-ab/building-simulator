@@ -5,11 +5,11 @@ import type { Way } from '../equipment/model'
 import type { Point } from '../scene/geometry'
 import { colourOf } from './scales'
 
-/** One line along which air or water moves on the stage. */
+/** One line along which air, water or electricity moves on the stage. */
 export interface Stream {
   /** Whose flow it shows, by the id in the state of the core. */
   flow: string
-  medium: 'air' | 'water'
+  medium: 'air' | 'water' | 'electricity'
   /** From where the medium normally comes to where it goes. */
   route: readonly Point[]
   /** From the middle to the inside of a bend. */
@@ -47,16 +47,36 @@ const MOTION = {
   water: { usual: 0.2, shown: 3 },
 } as const
 
+const STILL: Look = { speed: 0, strength: 0 }
+
 /** A smaller share of the usual speed than this is a leak that nobody would see. */
 const LEAST = 0.01
 
 /** How a stream moves when so many litres a second pass it. It never moves without a flow. */
 export function lookOf({ medium, area }: Pick<Stream, 'medium' | 'area'>, litres: number): Look {
+  if (medium === 'electricity') return STILL
   const { usual, shown } = MOTION[medium]
   const velocity = litres / 1000 / area
   const share = Math.abs(velocity) / usual
-  if (share < LEAST) return { speed: 0, strength: 0 }
+  if (share < LEAST) return STILL
   return { speed: velocity * shown, strength: Math.min(1, 0.35 + 0.65 * share) }
+}
+
+/** How fast every pulse in a cable moves, in m/s. Real electricity is far too fast to be seen. */
+const PULSE = 2.2
+/** With so many kW a pulse is as strong as it gets, and with fewer than the least one there is none. */
+const [FULL_POWER, LEAST_POWER] = [10, 0.0005]
+
+/**
+ * How the pulses in a cable look when so many kW pass it. The pulses are a symbol, but which way
+ * they go and how strong they are is real. In a dead cable there are none.
+ */
+export function lookOfPower(power: number): Look {
+  const size = Math.abs(power)
+  if (size < LEAST_POWER) return STILL
+  // The root lets a small load be seen beside a large one.
+  const share = Math.sqrt(Math.min(1, size / FULL_POWER))
+  return { speed: PULSE * Math.sign(power), strength: 0.2 + 0.8 * share }
 }
 
 /** How fast air rises from something that is this much warmer than it, at most, in m/s. */
@@ -97,6 +117,7 @@ export function colourStream(
   start: Color,
   end: Color,
 ): void {
+  if (medium === 'electricity') return
   const after = (share: number) => flow.start + (flow.end - flow.start) * share
   colourOf(medium, after(from), start)
   const last = endsAs === undefined ? undefined : flows.get(endsAs)
@@ -215,7 +236,7 @@ function falling(flow: string, { radiates }: Way, rooms: readonly RoomSize[]): S
 type RoomSize = Pick<Room, 'id' | 'position' | 'size'>
 
 /**
- * All streams of a building: through each duct, each pipe and each part of the equipment, and on
+ * All streams of a building: through each duct, each pipe, each cable and each part of the equipment, and on
  * from the ducts through the rooms and outdoors.
  */
 export function streamsOf(

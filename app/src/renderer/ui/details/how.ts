@@ -1,4 +1,5 @@
 import type { PointId } from '../../../shared/api'
+import { breakersIn } from '../../equipment/electricity'
 import { type BodyPart, type EquipmentType, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
@@ -44,6 +45,14 @@ const PARTS: Partial<Record<string, string>> = {
     'Heating water keeps the plate warm. It radiates down on people and goods, so nothing stands in the way on the floor.',
   'electric-heater': 'Turns electricity into heat.',
   tank: 'Holds warm water for later. All of it has the same temperature.',
+  'electricity-supply':
+    'Electricity comes from the network in the street, in three phases of 230 V each.',
+  breaker:
+    'Lets the electricity through, or none. When too much current passes, it opens by itself, so that no cable gets too hot. Then only a hand can close it.',
+  'electricity-meter':
+    'Measures the voltage and the current in each phase. That gives the power and the energy.',
+  lighting: 'The lamps of the room. They turn electricity into light, and all of it ends as heat.',
+  sockets: 'What people plug in here uses electricity too. It ends as heat in the room.',
   custom: 'Your own program calculates what this part does.',
 }
 
@@ -114,7 +123,18 @@ export function howItWorks(building: Building, equipment: string): Step[] {
     }))
   }
 
-  const steps = type.body.map((part): Step => {
+  // All breakers of a board but the main one do the same.
+  const breakers = breakersIn(type, equipment)
+  const groups = breakers.some(({ isMain }) => isMain)
+    ? breakers.filter(({ isMain }) => !isMain).map(({ id }) => id)
+    : []
+  const parts = type.body.filter(({ id }) => !groups.includes(id) || id === groups[0])
+  const steps = parts.map((part): Step => {
+    if (part.id === groups[0]) {
+      const text =
+        'Each one protects the cable of its group, and opens by itself like the main one.'
+      return { id: 'breakers', title: 'Breakers', text, live: [] }
+    }
     const live = (names: readonly string[], title?: string): Live[] =>
       points
         .filter(({ name }) => names.includes(name))
