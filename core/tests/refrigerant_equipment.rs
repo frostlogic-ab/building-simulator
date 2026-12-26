@@ -576,9 +576,9 @@ fn a_description_with_mistakes_is_refused() {
         ),
         (
             "condensing-unit",
-            |it| it["sensors"][3]["measures"]["power"]["part"] = json!("fan"),
+            |it| it["sensors"][3]["measures"]["power"]["part"] = json!("receiver"),
             "sensors[3].measures.power.part",
-            "is not an electric heater or a compressor",
+            "is not a fan, an electric heater or a compressor",
         ),
         (
             "condensing-unit",

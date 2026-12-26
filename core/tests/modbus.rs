@@ -28,7 +28,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 
 /// What each input register of the unit holds, and how many steps there are to
 /// one unit. Switches have one.
-const UNIT_INPUT: [(&str, f64); 15] = [
+const UNIT_INPUT: [(&str, f64); 19] = [
     ("outdoor-air", 10.0),
     ("after-wheel", 10.0),
     ("supply-air", 10.0),
@@ -44,12 +44,18 @@ const UNIT_INPUT: [(&str, f64); 15] = [
     ("frost-alarm", 1.0),
     ("low-air-flow-alarm", 1.0),
     ("filter-alarm", 1.0),
+    ("supply-duct-pressure", 10.0),
+    ("extract-duct-pressure", 10.0),
+    ("supply-fan-power", 10.0),
+    ("extract-fan-power", 10.0),
 ];
-const UNIT_HOLDING: [(&str, f64); 4] = [
+const UNIT_HOLDING: [(&str, f64); 6] = [
     ("auto", 1.0),
     ("supply-air-setpoint", 10.0),
     ("fan-speed-setpoint", 10.0),
     ("alarm-acknowledge", 1.0),
+    ("pressure-control", 1.0),
+    ("duct-pressure-setpoint", 10.0),
 ];
 const ROOM_INPUT: [(&str, f64); 3] = [
     ("room-temperature", 10.0),
@@ -374,7 +380,7 @@ fn a_client_gets_what_is_measured_and_never_what_is_true() {
             }
         }
         // All but the four that the unit reports itself.
-        let expected = if device == "ahu-1" { 11 } else { 2 };
+        let expected = if device == "ahu-1" { 15 } else { 2 };
         assert_eq!(with_a_true_value, expected);
     }
 }
@@ -429,7 +435,7 @@ fn three_clients_for(time: Duration) {
         let mut at = 0;
         let mut answers = 0;
         while end.elapsed().is_zero() {
-            let read = unit_client.read_input_registers(0, 15).expect("an answer");
+            let read = unit_client.read_input_registers(0, 19).expect("an answer");
             let read = read.expect("the registers");
             at = find(&unit, at, &read)
                 .unwrap_or_else(|| panic!("{read:?} is not from one step after {at}"));
@@ -690,7 +696,7 @@ fn addresses_lists_every_point_as_csv_and_json() {
     let last = "room-unit-1,Room unit,modbus-tcp,127.0.0.1,5022,setpoint,read-write,\
                 holding,40001,0,int16,number,0.1,°C,5,35,,,,";
     assert_eq!(lines.next_back(), Some(last));
-    assert_eq!(csv.lines().count(), 1 + 23);
+    assert_eq!(csv.lines().count(), 1 + 29);
 
     let lists: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
@@ -700,7 +706,7 @@ fn addresses_lists_every_point_as_csv_and_json() {
         "address": 0, "data_type": "int16", "kind": "switch", "scale": 1.0, "unit": null,
         "min": 0.0, "max": 1.0,
     });
-    assert_eq!(lists[0]["points"][15], auto);
+    assert_eq!(lists[0]["points"][19], auto);
 
     // The same order and steps as the registers have in the tests above.
     for (list, table, expected) in [
@@ -731,7 +737,7 @@ fn addresses_writes_a_csv_and_a_json_file_for_each_device() {
 
     let all: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
-    for (i, device, rows) in [(0, "ahu-1", 19), (1, "room-unit-1", 4)] {
+    for (i, device, rows) in [(0, "ahu-1", 25), (1, "room-unit-1", 4)] {
         let read = |ending| fs::read_to_string(out.join(format!("{device}.{ending}")));
         let csv = read("csv").expect("a CSV file");
         assert_eq!(csv.lines().count(), 1 + rows);
