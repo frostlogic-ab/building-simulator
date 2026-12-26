@@ -48,7 +48,9 @@ pub struct EquipmentType {
     /// What a person can set on it. Each building gives the values.
     pub settings: Vec<ValueSpec>,
     /// Sizes and settings to begin with when it is taken from the library. A
-    /// building says all its values itself, also those that are the same.
+    /// building says all its values itself, also those that are the same. A setting that a
+    /// building does not have gets its default here, because the building can be older than
+    /// the setting.
     #[serde(default)]
     pub defaults: Defaults,
     /// Where air, water, electricity and so on enter and leave.
@@ -366,6 +368,8 @@ pub enum Measures {
     WaterPressure { place: Id },
     /// The air pressure lost along a path of a part, in Pa.
     PressureDrop { part: Id, path: Id },
+    /// Of the air at a place, in Pa above the outdoors. Below zero, the air is sucked there.
+    AirPressure { place: Id },
     /// Of the air in the room that the equipment stands in, in °C.
     RoomTemperature,
     /// Of the air in the room that the equipment stands in, in ppm.
@@ -375,8 +379,9 @@ pub enum Measures {
     GoodsTemperature,
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
-    /// The electricity that an electric heater, a compressor or a custom part uses, or that
-    /// passes an electricity meter, in kW.
+    /// The electricity that a fan, an electric heater, a compressor or a custom part uses, or that
+    /// passes an electricity meter, in kW, or in W where that is the unit of the range. A register
+    /// of Modbus holds whole steps, so W is for what uses less than some kW.
     Power { part: Id },
     /// Between a phase and neutral at a place, in V.
     Voltage { place: Id, phase: PhaseName },
@@ -404,6 +409,9 @@ pub enum Measures {
     Sun,
 }
 
+/// The other unit that a power can have.
+pub const WATT: &str = "W";
+
 impl Measures {
     pub fn unit(&self) -> &'static str {
         match self {
@@ -416,7 +424,7 @@ impl Measures {
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::WaterPressure { .. } => "kPa",
-            Self::PressureDrop { .. } => "Pa",
+            Self::PressureDrop { .. } | Self::AirPressure { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } | Self::HeatToRoom { .. } => "kW",
             Self::Voltage { .. } => "V",
@@ -913,6 +921,9 @@ pub enum ShapeName {
     /// A box with doors around an air handling unit.
     Casing,
     Damper,
+    /// A round piece of duct with one blade in it, and a box with its motor and its electronics
+    /// on the side.
+    DuctDamper,
     Filter,
     Wheel,
     Fan,

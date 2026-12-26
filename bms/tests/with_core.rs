@@ -523,8 +523,10 @@ fn every_occupied_room_of_the_office_is_warm_on_two_winter_workdays() {
                 let point = format!("{room}/room-temperature");
                 let now = it.number(&point, "true_value");
                 (*low, *high) = (low.min(now), high.max(now));
+                // Heated to 21 °C and cooled to 23 °C, half a degree more or less. In between, a
+                // room gets no more air than its people need.
                 assert!(
-                    (now - 21.0).abs() <= 0.5,
+                    (20.5..=23.5).contains(&now),
                     "{room}: {now:.2} °C at {}",
                     it.time
                 );
@@ -945,14 +947,14 @@ const NEARLY_TWENTY_TO_NINE: i64 = 1_768_207_140_000;
 fn a_device_without_power_is_silent_and_starts_again_with_what_the_bms_asked_for() {
     const FAN: &str = "ahu-1/supply-fan";
     const ALARM: &str = "contact/ahu-1";
+    // It turns only as fast as the pressure in the ducts asks for.
+    const RUNS: f64 = 40.0;
     let mut building = Building::start_office("2026-01-12T16:00:00", "2019-01-14");
     let mut bms = Client::connect(building.bms_port);
     let switch = |breaker: &str, on: bool| json!({ "type": "change-physically", "point": breaker, "value": on });
     let contact = |state: &Value, device: &str| state["devices"][device]["contact"].clone();
     building.set_mode(&AT_600X);
-    building.look_until("the unit runs", |it, _| {
-        it.number(FAN, "true_value") == 100.0
-    });
+    building.look_until("the unit runs", |it, _| it.number(FAN, "true_value") > RUNS);
     bms.wait_until("online", |state| contact(state, "ahu-1") == "online");
 
     building.command(&switch("main-board-1/breaker-2", false));
@@ -970,7 +972,7 @@ fn a_device_without_power_is_silent_and_starts_again_with_what_the_bms_asked_for
 
     building.command(&switch("main-board-1/breaker-2", true));
     building.look_until("the unit runs again", |it, _| {
-        it.number(FAN, "true_value") == 100.0
+        it.number(FAN, "true_value") > RUNS
     });
     assert!(building.is_on(AUTO));
     let after = building.number(SETPOINT, "commanded");

@@ -1,0 +1,110 @@
+{
+  "device": "supply-damper-4",
+  "name": "Supply air damper, district heating room",
+  "protocol": "bacnet-ip",
+  "host": "127.0.0.1",
+  "port": 47808,
+  "device_number": 1027,
+  "points": [
+    {
+      "point": "air-flow",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 1,
+      "kind": "number",
+      "unit": "l/s",
+      "min": 0.0,
+      "max": 3000.0
+    },
+    {
+      "point": "flow-setpoint",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 2,
+      "kind": "number",
+      "unit": "l/s",
+      "min": 0.0,
+      "max": 3000.0
+    },
+    {
+      "point": "damper",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 3,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "co2",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 4,
+      "kind": "number",
+      "unit": "ppm",
+      "min": 0.0,
+      "max": 5000.0
+    },
+    {
+      "point": "room-temperature",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 5,
+      "kind": "number",
+      "unit": "°C",
+      "min": 0.0,
+      "max": 50.0
+    },
+    {
+      "point": "supply-air",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 6,
+      "kind": "number",
+      "unit": "°C",
+      "min": -50.0,
+      "max": 100.0
+    },
+    {
+      "point": "in-use",
+      "access": "read-write",
+      "object_type": "binary-value",
+      "instance": 1,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "co2-setpoint",
+      "access": "read-write",
+      "object_type": "analog-value",
+      "instance": 1,
+      "kind": "number",
+      "unit": "ppm",
+      "min": 400.0,
+      "max": 2000.0
+    },
+    {
+      "point": "cooling-setpoint",
+      "access": "read-write",
+      "object_type": "analog-value",
+      "instance": 2,
+      "kind": "number",
+      "unit": "°C",
+      "min": 15.0,
+      "max": 35.0
+    },
+    {
+      "point": "damper-signal",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 7,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    }
+  ]
+}

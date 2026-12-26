@@ -60,6 +60,14 @@ const PARTS: Partial<Record<string, string>> = {
   custom: 'Your own program calculates what this part does.',
 }
 
+/** What a damper in the duct of a room does: one that measures its room, and one that follows that. */
+const ROOM_DAMPERS = {
+  leads:
+    'Gives the room the air it needs. People breathe out CO₂. The more of it there is, or the warmer it gets, the further it opens.',
+  follows:
+    'Stands as the supply air damper of the room does, so that as much air leaves the room as comes in.',
+} as const
+
 /** The same for the parts that tap water passes, where that is something else. */
 const TAP_WATER: Partial<Record<string, string>> = {
   'shut-off-valve': 'Lets the cold water in, or shuts it off. Only a hand can turn it.',
@@ -166,8 +174,7 @@ export function howItWorks(building: Building, equipment: string): Step[] {
       title: words(part.id),
       text:
         (ofTaps.has(`${equipment}/${part.id}`) ? TAP_WATER[part.type] : undefined) ??
-        PARTS[part.type] ??
-        '',
+        textOf(part, type),
       live: [
         ...live(
           moving.map((it) => it.id),
@@ -184,6 +191,15 @@ export function howItWorks(building: Building, equipment: string): Step[] {
     steps.push({ ...FROST, live })
   }
   return steps
+}
+
+function textOf({ id, type: kind }: BodyPart, { sensors, actuators }: EquipmentType): string {
+  if (kind === 'damper') {
+    const mover = actuators.find(({ moves }) => moves.includes(id))
+    if (mover?.by.motor?.follows_room !== undefined) return ROOM_DAMPERS.follows
+    if (sensors.some(({ measures }) => measures === 'room-co2')) return ROOM_DAMPERS.leads
+  }
+  return PARTS[kind] ?? ''
 }
 
 /** How much water passes a part now. */

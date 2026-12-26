@@ -6,7 +6,7 @@
 
 use super::air::{AirHeat, CoilAtWork, Passes, WheelAtWork};
 use super::custom::{CustomAtWork, KILOWATT_HOUR, PartValues, Reaching};
-use super::description::{EquipmentType, IN_ROOM, Measures, PhaseName, Sensor};
+use super::description::{EquipmentType, IN_ROOM, Measures, PhaseName, Sensor, WATT};
 use super::electricity::{Consumer, Electricity};
 use super::parts::{Built, PartId, PartType, UP, Works, build};
 use super::points;
@@ -273,8 +273,12 @@ enum Feels {
     WaterFlow(BranchId),
     WaterPressure(End),
     PressureDrop(BranchId),
+    AirPressure(End),
     RoomTemperature(usize),
     RoomCo2(usize),
+    FanPower(BranchId),
+    /// A power in W, where the others are in kW.
+    InWatts(Box<Feels>),
     GoodsTemperature(usize),
     HeaterPower(usize),
     RefrigerantTemperature(End),
@@ -313,6 +317,7 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         | Measures::WaterFlow { .. }
         | Measures::WaterPressure { .. }
         | Measures::PressureDrop { .. }
+        | Measures::AirPressure { .. }
         | Measures::HeatToRoom { .. }
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
@@ -966,6 +971,21 @@ impl Plant {
     }
 
     fn feels(&self, building: &Building, equipment: &Equipment, sensor: &Sensor) -> Feels {
+        let feels = self.feels_in_usual_unit(building, equipment, sensor);
+        let is_power = matches!(sensor.measures, Measures::Power { .. });
+        if is_power && sensor.range.unit == WATT {
+            Feels::InWatts(Box::new(feels))
+        } else {
+            feels
+        }
+    }
+
+    fn feels_in_usual_unit(
+        &self,
+        building: &Building,
+        equipment: &Equipment,
+        sensor: &Sensor,
+    ) -> Feels {
         let id = |part: &Id| PartId {
             equipment: equipment.id.clone(),
             part: part.clone(),
@@ -992,6 +1012,7 @@ impl Plant {
             Measures::WaterFlow { part, path } => Feels::WaterFlow(branch(part, path)),
             Measures::WaterPressure { place } => Feels::WaterPressure(end(&equipment.id, place)),
             Measures::PressureDrop { part, path } => Feels::PressureDrop(branch(part, path)),
+            Measures::AirPressure { place } => Feels::AirPressure(end(&equipment.id, place)),
             Measures::RoomTemperature => {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
             }
@@ -1030,6 +1051,10 @@ impl Plant {
                 if let Some(custom) = self.custom.iter().position(|it| it.id == id) {
                     return Feels::CustomPower(custom);
                 }
+                let fan = path_branch(&id, "air");
+                if matches!(self.air.part(&fan), Some(Part::Fan(_))) {
+                    return Feels::FanPower(fan);
+                }
                 let heater = self.heaters.iter().position(|it| it.id == id);
                 heater.map_or_else(
                     || Feels::CompressorPower(path_branch(&id, "refrigerant")),
@@ -1057,6 +1082,9 @@ impl Plant {
             }
             Feels::WaterPressure(place) => self.water.pressure(place).map(|it| it / 1000.0),
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
+            Feels::AirPressure(place) => self.air.pressure(place),
+            Feels::InWatts(power) => self.felt(power).map(|it| it * 1000.0),
+            Feels::FanPower(fan) => Some(self.electricity_of(&Uses::Fan(fan.clone())) / 1000.0),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
             Feels::RoomCo2(room) => Some(self.rooms[*room].content.content().co2),
             Feels::GoodsTemperature(room) => {

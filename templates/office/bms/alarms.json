@@ -274,6 +274,114 @@
       "point": "dry-cooler-1/brine-out",
       "above": 45,
       "delay_s": 600
+    },
+    {
+      "id": "open-office-2-air",
+      "text": "Open office 2 gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-1/air-flow",
+      "compared_to": "supply-damper-1/flow-setpoint",
+      "below": -38,
+      "delay_s": 900
+    },
+    {
+      "id": "meeting-room-air",
+      "text": "The meeting room gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-2/air-flow",
+      "compared_to": "supply-damper-2/flow-setpoint",
+      "below": -16,
+      "delay_s": 900
+    },
+    {
+      "id": "quiet-room-air",
+      "text": "The quiet room gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-3/air-flow",
+      "compared_to": "supply-damper-3/flow-setpoint",
+      "below": -14,
+      "delay_s": 900
+    },
+    {
+      "id": "district-heating-room-air",
+      "text": "The district heating room gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-4/air-flow",
+      "compared_to": "supply-damper-4/flow-setpoint",
+      "below": -6,
+      "delay_s": 900
+    },
+    {
+      "id": "open-office-2-extract-air",
+      "text": "Open office 2 loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-1/air-flow",
+      "compared_to": "supply-damper-1/air-flow",
+      "below": -38,
+      "delay_s": 900
+    },
+    {
+      "id": "meeting-room-extract-air",
+      "text": "The meeting room loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-2/air-flow",
+      "compared_to": "supply-damper-2/air-flow",
+      "below": -16,
+      "delay_s": 900
+    },
+    {
+      "id": "quiet-room-extract-air",
+      "text": "The quiet room loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-3/air-flow",
+      "compared_to": "supply-damper-3/air-flow",
+      "below": -14,
+      "delay_s": 900
+    },
+    {
+      "id": "district-heating-room-extract-air",
+      "text": "The district heating room loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-4/air-flow",
+      "compared_to": "supply-damper-4/air-flow",
+      "below": -6,
+      "delay_s": 900
+    },
+    {
+      "id": "restaurant-air",
+      "text": "The restaurant gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-5/air-flow",
+      "compared_to": "supply-damper-5/flow-setpoint",
+      "below": -27,
+      "delay_s": 900
+    },
+    {
+      "id": "restaurant-extract-air",
+      "text": "The restaurant loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-5/air-flow",
+      "compared_to": "supply-damper-5/air-flow",
+      "below": -27,
+      "delay_s": 900
+    },
+    {
+      "id": "kitchen-air",
+      "text": "The kitchen gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-6/air-flow",
+      "compared_to": "supply-damper-6/flow-setpoint",
+      "below": -11,
+      "delay_s": 900
+    },
+    {
+      "id": "kitchen-extract-air",
+      "text": "The kitchen loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-6/air-flow",
+      "compared_to": "supply-damper-6/air-flow",
+      "below": -11,
+      "delay_s": 900
     }
   ],
   "devices": [

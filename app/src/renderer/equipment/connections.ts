@@ -113,6 +113,16 @@ export function createConnections(
       }
       if (route) ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
     }
+    // A duct from one piece of equipment to another, such as from a unit to a damper
+    if (medium === 'air' && start && end) {
+      const radius = sizeOf(connection, 'diameter', 250) / 2000
+      const route = given ?? squareRoute(start.at, end.at)
+      const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
+      const isFromUnit = a !== undefined && isLong(a)
+      const isAtUnit = isFromUnit || (b !== undefined && isLong(b))
+      addDuct(parts, isFromUnit ? route : route.toReversed(), radius, isAtUnit)
+      ways.set(id, { medium, route, radius, bend: ductBend(radius), isOpen: false })
+    }
     if (medium === 'electricity') {
       const route = given ?? cableBetween(equipment.get(from.id), equipment.get(to.id))
       if (route.length > 1) {
@@ -129,7 +139,14 @@ export function createConnections(
       if (!unitModel) continue
       const isOutlet = start !== undefined
       const { route, towards } = given
-        ? addDuctAlong(parts, isOutlet ? given : given.toReversed(), radius, room, isOutlet)
+        ? addDuctAlong(
+            parts,
+            isOutlet ? given : given.toReversed(),
+            radius,
+            room,
+            isOutlet,
+            unitModel,
+          )
         : room
           ? addDuctToRoom(parts, port, unitModel, room, radius, isOutlet)
           : addDuctOutdoors(parts, port, unitModel, radius, isOutlet)
@@ -149,6 +166,14 @@ export function createConnections(
   }
   return { object: group, ways }
 }
+
+/** Whether it is as long as a unit with fans in it. A valve or a damper is much shorter. */
+const isLong = ({ bounds }: EquipmentModel): boolean =>
+  Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) > 1
+
+/** Along the axes from one place to another, for a duct without a route in the building file. */
+const squareRoute = (from: Point, to: Point): Point[] =>
+  tidyRoute([from, [to[0], from[1], from[2]], [to[0], from[1], to[2]], to])
 
 /** A way for a cable that has none in its file: over the higher one of the two, and down on both. */
 function cableBetween(from: EquipmentModel | undefined, to: EquipmentModel | undefined): Point[] {
@@ -171,8 +196,9 @@ function addDuctAlong(
   radius: number,
   room: Room | undefined,
   isOutlet: boolean,
+  model: EquipmentModel,
 ): Laid {
-  addDuct(parts, route, radius)
+  addDuct(parts, route, radius, isLong(model))
   const last = route.at(-1) ?? [0, 0, 0]
   const [towards] = direction(route.at(-2) ?? last, last)
   if (room) {

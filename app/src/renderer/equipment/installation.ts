@@ -8,6 +8,7 @@ import { canAssemble, createAssembled } from './assembled'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
 import { type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
+import { createDuctDamper, isDuctDamper } from './duct-damper'
 import { createElectric, isElectric } from './electric'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
 import type { EquipmentModel, Readings, Way } from './model'
@@ -145,6 +146,9 @@ export class Installation {
     if (isDistrictHeating(type)) {
       return createDistrictHeating(equipment, type, this.materials, inGroundOf(model))
     }
+    if (isDuctDamper(type)) {
+      return createDuctDamper(equipment, type, this.materials, ductAt(equipment, model))
+    }
     if (isWaterMain(type)) {
       return createWaterMain(equipment, type, this.materials, inGroundOf(model))
     }
@@ -167,6 +171,7 @@ export function createEquipment(
   if (isRadiator(type)) return createRadiator(equipment, type, materials)
   if (isCeilingPanel(type)) return createCeilingPanel(equipment, type, materials)
   if (isPiped(type)) return createPiped(equipment, type, materials)
+  if (isDuctDamper(type)) return createDuctDamper(equipment, type, materials)
   if (isValve(type)) return createShutOffValve(equipment, type, materials, side)
   if (canAssemble(type)) return createAssembled(equipment, type, materials)
   if (isSwitchboard(type)) return createSwitchboard(equipment, type, materials)
@@ -194,6 +199,15 @@ function isValve(type: EquipmentType): boolean {
   const { shapes } = type.look
   const isAlone = type.body.length === 1 && shapes.length === 1
   return isAlone && shapes[0]?.shape === 'valve' && isMovedByHand(type, type.body[0]?.id)
+}
+
+/** The diameter of the ducts that a damper is in, in mm. `undefined` when it is in none. */
+function ductAt({ id }: Equipment, { connections }: Built): number | undefined {
+  const duct = connections.find(
+    ({ medium, from, to }) => medium === 'air' && (from.id === id || to.id === id),
+  )
+  const diameter = duct?.sizes?.['diameter']?.value
+  return typeof diameter === 'number' ? diameter : undefined
 }
 
 /** On which side of a valve the equipment is that its water comes from. */

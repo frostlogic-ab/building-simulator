@@ -18,6 +18,7 @@ import {
   lookOfRising,
   type Stream,
   streamsOf,
+  velocityOf,
 } from './streams'
 
 /** What is left of the movement when the user wants less of it. From the 3D design. */
@@ -212,7 +213,10 @@ export class FlowsView {
         }
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`
-        const moves = isMoving && strength > 0.01 ? 'moving' : 'standing still'
+        const moves =
+          isMoving && strength > 0.01
+            ? `moving at ${velocityOf(medium, speed).toFixed(1)} m/s`
+            : 'standing still'
         return `${nameOf(flow, medium)}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
       })
       .concat(

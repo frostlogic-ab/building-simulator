@@ -187,7 +187,7 @@ pub(super) fn build(
         return Err(problems);
     };
 
-    let building = Building {
+    let mut building = Building {
         id: building.id,
         name: building.name,
         description: building.description,
@@ -208,6 +208,7 @@ pub(super) fn build(
         film,
         types: library.clone(),
     };
+    building.add_new_settings();
     check::check_all(&building, &mut problems);
     if problems.is_empty() {
         Ok(building)

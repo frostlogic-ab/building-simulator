@@ -236,7 +236,7 @@ test('shows the traffic of the BMS, and no answer once the devices are gone', as
   const of = (device: string) => lines.filter({ hasText: device })
   await expect(
     of('AHU-1')
-      .filter({ hasText: /FC04 read 30001 to 30015 → −?\d+\.\d °C, .* and 12 more/ })
+      .filter({ hasText: /FC04 read 30001 to 30019 → −?\d+\.\d °C, .* and 16 more/ })
       .first(),
   ).toBeVisible()
   await expect(

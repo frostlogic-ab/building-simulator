@@ -86,6 +86,8 @@ fn names_units_and_ranges_are_those_of_the_modbus_address_list() {
                 "%" => EngineeringUnits::PERCENT,
                 "l/s" => EngineeringUnits::LITERS_PER_SECOND,
                 "Pa" => EngineeringUnits::PASCALS,
+                "W" => EngineeringUnits::WATTS,
+                "kW" => EngineeringUnits::KILOWATTS,
                 "ppm" => EngineeringUnits::PARTS_PER_MILLION,
                 other => panic!("what is {other} in BACnet?"),
             };
@@ -122,7 +124,7 @@ fn a_client_gets_what_is_measured_and_never_what_is_true() {
     client.search();
 
     // All but the four that the unit reports itself, and what is only commanded.
-    for (device, with_a_true_value) in [(UNIT, 11), (ROOM_UNIT, 2)] {
+    for (device, with_a_true_value) in [(UNIT, 15), (ROOM_UNIT, 2)] {
         let list = served.list(device, "bacnet-ip");
         let objects: Vec<_> = list.points.iter().map(object).collect();
         let read = client.read_all(number(list), &objects, &[P::PRESENT_VALUE]);

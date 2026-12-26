@@ -163,7 +163,7 @@ test('shows in the traffic what goes over each protocol', async () => {
   await expect(line(/Room unit 1 ?ReadProperty AI:1 present-value → \d+\.\d °C/)).toBeVisible({
     timeout: 30_000,
   })
-  await expect(line(/AHU-1 ?FC04 read 30001 to 30015 → /)).toBeVisible()
+  await expect(line(/AHU-1 ?FC04 read 30001 to 30019 → /)).toBeVisible()
   const dot = (text: RegExp) => line(text).locator('.protocol-dot')
   await expect(dot(/ReadProperty/)).toHaveClass(/bacnet-ip/)
   await expect(dot(/FC04/)).toHaveClass(/modbus-tcp/)

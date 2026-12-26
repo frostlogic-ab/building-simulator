@@ -1,9 +1,11 @@
-//! What the BMS decides: when the unit runs and how warm its supply air is, how warm the
-//! heating water and how cold the cooling water is, and which setpoint each room has.
+//! What the BMS decides: when the unit runs, how warm its supply air is and which pressure its
+//! ducts have, how warm the heating water and how cold the cooling water is, and which setpoint
+//! each room has.
 //!
 //! It knows only what was read from the devices, and says what it wants with
 //! [`Points::decide`].
 
+pub mod duct_pressure;
 pub mod heating_curve;
 pub mod rooms;
 pub mod supply_air;
@@ -13,6 +15,7 @@ use std::time::SystemTime;
 use crate::config::{ControlSettings, PointId, SupplyAirSettings};
 use crate::points::{Points, Quality, Value};
 use crate::schedule::Period;
+use duct_pressure::{DuctPressure, DuctPressureSettings};
 use heating_curve::{CurvePoint, HeatingCurve};
 use supply_air::SupplyAir;
 
@@ -21,6 +24,7 @@ use supply_air::SupplyAir;
 pub struct Control {
     supply_air: SupplyAir,
     heating_curve: HeatingCurve,
+    duct_pressure: DuctPressure,
 }
 
 impl Control {
@@ -42,6 +46,10 @@ impl Control {
             decide(points, &it.setpoint, Value::Number(it.cold));
         }
         self.run_unit(&settings.supply_air, now, period, points);
+        match &settings.duct_pressure {
+            Some(it) => self.run_dampers(it, &settings.supply_air, now, period, points),
+            None => self.duct_pressure = DuctPressure::default(),
+        }
     }
 
     /// Where on the heating curve the BMS is, once it knows.
@@ -80,6 +88,36 @@ impl Control {
         let adjusted = self.supply_air.adjust(now, missing, current, &it.limits);
         if let Some(adjusted) = adjusted {
             decide(points, &it.supply_air_setpoint, Value::Number(adjusted));
+        }
+    }
+
+    /// The dampers stand still while the unit does, so what they say then does not count.
+    fn run_dampers(
+        &mut self,
+        it: &DuctPressureSettings,
+        unit: &SupplyAirSettings,
+        now: SystemTime,
+        period: Period,
+        points: &mut Points,
+    ) {
+        let is_on = period != Period::Closed;
+        for damper in &it.dampers {
+            decide(points, &damper.in_use, Value::Switch(is_on));
+        }
+        if !is_on || known(points, &unit.unit_running) != Some(Value::Switch(true)) {
+            self.duct_pressure.stopped();
+            return;
+        }
+        let Some(current) = number(points, &it.setpoint) else {
+            return;
+        };
+        // Nobody knows if the room of a silent damper gets its air, so it counts as wide open.
+        // That costs some electricity, and leaves no room without air.
+        let open = it.dampers.iter();
+        let open = open.map(|it| number(points, &it.position).unwrap_or(100.0));
+        let open = open.fold(0.0, f64::max);
+        if let Some(wanted) = self.duct_pressure.adjust(now, open, current, &it.steps) {
+            decide(points, &it.setpoint, Value::Number(wanted));
         }
     }
 }

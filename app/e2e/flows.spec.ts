@@ -48,7 +48,9 @@ interface Shown {
 async function shown(stream: string): Promise<Shown> {
   const text = await streams().innerText()
   const [, celsius, moves, colour] =
-    new RegExp(`${stream}: \\w+ at (\\S+) °C, ([a-z ]+), (#\\w+)\\.`).exec(text) ?? []
+    new RegExp(
+      `${stream}: \\w+ at (\\S+) °C, (moving|standing still)(?: at \\S+ m/s)?, (#\\w+)\\.`,
+    ).exec(text) ?? []
   if (!celsius || !colour) throw new Error(`"${stream}" is not in "${text}"`)
   return { celsius: Number(celsius.replace('−', '-')), isMoving: moves === 'moving', colour }
 }

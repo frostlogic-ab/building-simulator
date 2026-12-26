@@ -116,7 +116,7 @@ Your equipment runs as if it always had power, unless it says what it needs:
 
 ### Sensors and actuators
 
-`sensors` measure a temperature at a place, a flow through a part, the pressure of water, the power of a part, how warm the surface of a radiator or a ceiling panel is and what heat it gives the room, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
+`sensors` measure a temperature at a place, a flow through a part, the pressure of water, the air pressure at a place, the power of a part, how warm the surface of a radiator or a ceiling panel is and what heat it gives the room, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
 
 - **`"protocol": "bacnet-ip"`** lets the equipment speak BACnet/IP too. Without it, it speaks Modbus TCP only.
 - **`"also_speaks": ["opc-ua"]`** lets it speak [OPC UA](connect.md#over-opc-ua) besides its `protocol`, which the BMS uses.
@@ -139,7 +139,7 @@ Your equipment runs as if it always had power, unless it says what it needs:
 - `position` is the middle of the shape, counted from the middle of the underside of the box: `x_m` to the right, `y_m` to the back and `z_m` up.
 - A shape is as large as it can be without leaving the box.
 - With `part`, it moves as that part does: a fan turns, and a damper opens.
-- The shapes are `anemometer`, `casing`, `ceiling-panel`, `check-valve`, `coil`, `controller-box`, `damper`, `expansion-vessel`, `fan`, `filter`, `frame`, `gauge`, `heat-meter`, `mast`, `plate-heat-exchanger`, `pump`, `radiator`, `radiator-valve`, `sun-sensor`, `tank`, `valve`, `wall-unit`, `water-meter`, `weather-screen` and `wheel`.
+- The shapes are `anemometer`, `casing`, `ceiling-panel`, `check-valve`, `coil`, `controller-box`, `damper`, `duct-damper`, `expansion-vessel`, `fan`, `filter`, `frame`, `gauge`, `heat-meter`, `mast`, `plate-heat-exchanger`, `pump`, `radiator`, `radiator-valve`, `sun-sensor`, `tank`, `valve`, `wall-unit`, `water-meter`, `weather-screen` and `wheel`.
 - With a `frame`, the app draws the pipes between the parts too. Parts are joined where `body` gives their paths the same place. There, `position` is the middle of the pipe through a part.
 - With a `radiator`, the equipment is a radiator on a wall, and the app decides where its parts are.
 - With a `ceiling-panel`, it is a plate under the ceiling, and the app decides where its parts are.

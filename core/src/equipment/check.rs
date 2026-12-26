@@ -10,7 +10,7 @@ use garde::Validate;
 use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
     Actuator, Controller, EquipmentType, Function, Given, IN_ROOM, Measures, ModbusServer, Motor,
-    MovedBy, OwnServer, Part, Point, SafePosition, Tuning, share,
+    MovedBy, OwnServer, Part, Point, SafePosition, Tuning, WATT, share,
 };
 use super::parts::PartType;
 use crate::clock::STEP;
@@ -351,7 +351,9 @@ impl<'a> Check<'a> {
         for (index, sensor) in it.sensors.iter().enumerate() {
             let field = format!("sensors[{index}]");
             let unit = sensor.measures.unit();
-            if sensor.range.unit != unit {
+            let is_in_watts =
+                matches!(sensor.measures, Measures::Power { .. }) && sensor.range.unit == WATT;
+            if sensor.range.unit != unit && !is_in_watts {
                 self.report(
                     format!("{field}.range.unit"),
                     format!("the unit must be \"{unit}\""),
@@ -381,6 +383,15 @@ impl<'a> Check<'a> {
                         self.report(
                             format!("{field}.measures.water-pressure.place"),
                             format!("no water passes a place with the id \"{place}\""),
+                        );
+                    }
+                }
+                Measures::AirPressure { place } => {
+                    let mut ends = ends(it).into_iter();
+                    if !ends.any(|it| it.place == place && it.medium == Medium::Air) {
+                        self.report(
+                            format!("{field}.measures.air-pressure.place"),
+                            format!("no air passes a place with the id \"{place}\""),
                         );
                     }
                 }
@@ -440,13 +451,14 @@ impl<'a> Check<'a> {
                     }
                 }
                 Measures::Power { part } => {
-                    const FIT: [PartType; 4] = [
+                    const FIT: [PartType; 5] = [
+                        PartType::Fan,
                         PartType::ElectricHeater,
                         PartType::Compressor,
                         PartType::Custom,
                         PartType::ElectricityMeter,
                     ];
-                    let expected = "an electric heater or a compressor, nor an electricity meter \
+                    let expected = "a fan, an electric heater or a compressor, nor an electricity meter \
                                     or a custom part";
                     self.measured_part(&format!("{field}.measures.power"), part, &FIT, expected);
                 }
@@ -938,6 +950,9 @@ impl<'a> Check<'a> {
             FunctionType::LimitAlarm => &[("below", "above")],
             FunctionType::StartStop
             | FunctionType::Follow
+            | FunctionType::FanControl
+            | FunctionType::AirDemand
+            | FunctionType::FlowControl
             | FunctionType::Sequence
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature

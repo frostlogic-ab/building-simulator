@@ -155,7 +155,7 @@ test('sets the fans to 30% in Hand, and undoes each step', async () => {
   await toggle('Unit running').click()
   await expect(toggle('Unit running')).toBeChecked()
   await sendToCore(page, { type: 'set-mode', mode: { type: 'fast', speed: 60 } })
-  const row = panel().getByRole('row', { name: /^Supply fan/ })
+  const row = panel().getByRole('row', { name: /^Supply fan(?! power)/ })
   await expect(row).toContainText(/100 %.*100 %/, { timeout: 30_000 })
   const before = await activity()
 
