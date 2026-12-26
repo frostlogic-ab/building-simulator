@@ -10,6 +10,7 @@ const DECIMALS: Partial<Record<string, number>> = {
   '%': 0,
   kW: 1,
   MWh: 2,
+  'm³': 2,
   people: 0,
   ppm: 0,
 }

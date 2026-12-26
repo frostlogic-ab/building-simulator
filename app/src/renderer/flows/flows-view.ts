@@ -1,26 +1,22 @@
 import { Color } from 'three/webgpu'
 import type { EquipmentView } from '../equipment/equipment-view'
+import { tapWaterOf } from '../equipment/tap-water'
 import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import { formatNumber } from '../ui/format'
-import type { SystemId } from '../ui/systems'
+import { equipmentIn, type SystemId } from '../ui/systems'
 import { StreamDrawing } from './drawing'
 import {
   colourFalling,
   colourRising,
   colourStream,
+  flowOf,
   lookOf,
   lookOfRising,
   type Stream,
   streamsOf,
 } from './streams'
-
-/** The systems that show each medium. */
-const SHOWN_IN: Record<Stream['medium'], readonly SystemId[]> = {
-  air: ['all', 'air'],
-  water: ['all', 'heat'],
-}
 
 /** What is left of the movement when the user wants less of it. From the 3D design. */
 const LESS_MOTION = 0.35
@@ -120,13 +116,31 @@ export class FlowsView {
     const { installation } = this.equipment
     const joined = selected === null ? [] : installation.connectedTo(selected)
     const names = new Set(joined.map(({ name }) => name))
+    const isInSystem = this.shownIn(system)
     for (const it of this.moving) {
       const { flow } = it.stream
-      // What rises from a radiator, or falls from a warm plate, belongs to the heating.
-      const medium = heatedBy(it.stream) === undefined ? it.stream.medium : 'water'
       // Either the id of a connection, or it begins with that of the equipment.
       const [owner = ''] = flow.split('/')
-      it.isChosen = selected === null ? SHOWN_IN[medium].includes(system) : names.has(owner)
+      it.isChosen = selected === null ? isInSystem(it.stream) : names.has(owner)
+    }
+  }
+
+  /** Tells which streams a system shows. */
+  private shownIn(system: SystemId): (stream: Stream) => boolean {
+    const { building } = this.store
+    if (system === 'all') return () => true
+    if (system === 'air') {
+      // What rises from a radiator, or falls from a warm plate, belongs to the heating.
+      return (stream) => stream.medium === 'air' && heatedBy(stream) === undefined
+    }
+    if (!building || (system !== 'heat' && system !== 'water')) return () => false
+    const { connections } = tapWaterOf(building.model)
+    const equipment = new Set(equipmentIn(building, system))
+    return (stream) => {
+      if (stream.medium === 'air' && heatedBy(stream) === undefined) return false
+      const [owner = '', part] = stream.flow.split('/')
+      if (part !== undefined) return equipment.has(owner)
+      return connections.has(owner) === (system === 'water')
     }
   }
 
@@ -139,7 +153,7 @@ export class FlowsView {
     const share = 1 - Math.exp(-seconds * 6)
     this.moving.forEach((it, row) => {
       const { stream } = it
-      const flow = flows.get(stream.flow)
+      const flow = flowOf(stream, flows)
       const heated = heatedBy(stream)
       const room = heated === undefined ? undefined : roomTemperatures.get(heated)
       const { speed, strength } =

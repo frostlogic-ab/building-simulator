@@ -16,6 +16,7 @@ import { makeTank } from './tank'
 import { makeCheckValve, makeValve } from './valve'
 import { makeVessel } from './vessel'
 import { makeWallUnit } from './wall-unit'
+import { makeWaterMeter } from './water-meter'
 import { makeAnemometer, makeMast, makeSunSensor, makeWeatherScreen } from './weather'
 import { makeWheel } from './wheel'
 
@@ -37,6 +38,7 @@ export const PARTS = {
   'plate-heat-exchanger': makePlates,
   'expansion-vessel': makeVessel,
   'heat-meter': makeHeatMeter,
+  'water-meter': makeWaterMeter,
   radiator: makeRadiator,
   'radiator-valve': makeRadiatorValve,
   'ceiling-panel': makeCeilingPanel,

@@ -10,6 +10,7 @@ import { holdsTime } from '../ui/programs'
 import { equipmentIn, type SystemId } from '../ui/systems'
 import { Installation } from './installation'
 import type { EquipmentModel, Readings } from './model'
+import { litresIn, tapWaterOf } from './tap-water'
 import { typeOf } from './type'
 
 /** From where a piece of equipment is looked at: to the right, up and to its front. */
@@ -128,15 +129,18 @@ export class EquipmentView {
     const { installation, system } = this
     const { building } = this.store
     if (system === 'temp') return []
-    if (!building || (system !== 'air' && system !== 'heat')) return [installation.object]
+    if (!building || !['air', 'heat', 'water'].includes(system)) return [installation.object]
     const belongs = new Set(equipmentIn(building, system))
     const equipment = installation.all.filter(({ id }) => belongs.has(id))
     // Glass ducts show the air in them. The pipes are cut open for that.
-    const pipes = building.model.connections.filter(({ medium }) => medium === 'water')
+    const { connections: ofTaps } = tapWaterOf(building.model)
+    const pipes = building.model.connections.filter(
+      ({ id, medium }) => medium === 'water' && ofTaps.has(id) === (system === 'water'),
+    )
     const drawn = installation.connections?.object.children ?? []
     return [
       ...equipment.map(({ object }) => object),
-      ...(system === 'heat' ? drawn.filter(({ name }) => pipes.some(({ id }) => id === name)) : []),
+      ...(system === 'air' ? [] : drawn.filter(({ name }) => pipes.some(({ id }) => id === name))),
     ]
   }
 
@@ -150,6 +154,7 @@ export class EquipmentView {
         const values = building.points.get(point)
         return (values?.true_value ?? values?.measured) === true
       },
+      flow: (way) => litresIn(building.flows, [way]),
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)
     const text = this.installation.describe()

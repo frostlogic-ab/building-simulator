@@ -1953,6 +1953,11 @@
           "const": "check-valve"
         },
         {
+          "description": "A water meter with a wheel that turns as fast as the water flows.",
+          "type": "string",
+          "const": "water-meter"
+        },
+        {
           "description": "Two steel panels with folded plates between them.",
           "type": "string",
           "const": "radiator"

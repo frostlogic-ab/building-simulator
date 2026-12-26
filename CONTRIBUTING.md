@@ -579,6 +579,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 **The 3D view never shows an effect that the engine did not calculate.** The core sends what truly passes each duct, pipe and part in `flows` of its state, and `src/renderer/flows/` draws only that.
 
 - **Speed and strength** come from the flow, and the colour from the temperature: see `lookOf` and `colourStream` in `streams.ts`. Never add a movement or a colour of your own, not even while a valve closes.
+- **Tap water and heating water are two systems.** `tapWaterOf` in `src/renderer/equipment/tap-water.ts` follows the pipes from each water main to the taps, and never looks at a name. The Water view, the colour of the cold pipes and the switch for the water supply all come from it.
 - **The lines** along which air and water move come from the connections in the model. What draws a duct, a pipe or a part also gives the middle of it as a `Way`.
 - **A route** in `connections.json` says where a duct or a pipe goes. `src/renderer/building/routes.ts` draws it, with its bends, insulation and clips, and brings it to the ports of the equipment, wherever that is now. The core lays the route of what is connected or moved in the app. Without a route, `connections.ts` finds a simple way itself.
 - **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, and heat falls from what it `radiates`, by how much warmer the water is than the room.
@@ -615,3 +616,5 @@ The workflow `.github/workflows/package.yml` makes both packages, installs them,
 `tests/fixtures/one-room.jsonl` is a recording of what the core and the app said to each other in 4 seconds of `buildings/one-room`. `readRecording` in `tests/fixtures/recording.ts` reads it. Give the messages to a `Store` to test a panel or a part of the 3D view.
 
 Record it again after a change to the messages, the building or its equipment: run `cargo build` in the root, and then `node tests/fixtures/record.ts` in `app/`. It needs Node.js 22.18 or later. To have something else happen in it, add a command to `STEPS` in `record.ts`. Values differ a little between recordings, so a test should compare with what is in the recording, not with fixed numbers.
+
+`tests/fixtures/office-water.jsonl` has the tap water of `templates/office` at four moments: at night, when someone uses a tap, with taps held open, and with the supply shut. `node tests/fixtures/record-water.ts` records it again, in about a minute.
