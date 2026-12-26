@@ -1065,10 +1065,9 @@
           "additionalProperties": false,
           "patternProperties": {
             "^[a-z0-9]+(-[a-z0-9]+)*$": {
-              "$ref": "#/$defs/Quantity"
+              "$ref": "#/$defs/Tuning"
             }
-          },
-          "default": {}
+          }
         }
       },
       "additionalProperties": false,
@@ -1133,6 +1132,57 @@
           "const": "room-heating"
         }
       ]
+    },
+    "Tuning": {
+      "description": "What a function is tuned with: the same in every building, or a share of what the\nequipment is built for.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The same value in every building.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Value"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "description": "The unit of `value`, if it is a number.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "description": "The id of a size of the equipment, in the unit that is needed here. Each building\ngives the size, and `percent` says how much of it this is.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "percent": {
+          "description": "The share of `size`, in %. More than 0, and it can be more than 100.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "source": {
+          "description": "Where `value` or `percent` comes from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "Program": {
       "description": "Software of your own that runs as its own program. It talks to the simulator\nover the equipment link, which `docs/equipment-link.md` describes.",
