@@ -136,6 +136,9 @@ pub struct Device {
     /// The number of a BACnet device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_number: Option<u32>,
+    /// The unit number of a device behind a Modbus gateway, whose address it has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit_number: Option<u8>,
     pub points: Vec<Point>,
 }
 
@@ -409,6 +412,7 @@ impl Device {
             protocol: device.protocol,
             address: device.address().to_string(),
             device_number: device.number,
+            unit_number: device.unit,
             points: points.collect(),
         }
     }

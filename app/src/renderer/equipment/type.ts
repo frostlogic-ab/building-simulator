@@ -6,6 +6,7 @@ import electricHeater from '../../../../equipment/electric-heater/equipment.json
 import evaporator from '../../../../equipment/evaporator/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
 import hotWaterStation from '../../../../equipment/hot-water-station/equipment.json'
+import modbusGateway from '../../../../equipment/modbus-gateway/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
 import refrigerationPlant from '../../../../equipment/refrigeration-plant/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
@@ -92,6 +93,7 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   evaporator,
   'heat-source': heatSource,
   'hot-water-station': hotWaterStation,
+  'modbus-gateway': modbusGateway,
   radiator,
   'refrigeration-plant': refrigerationPlant,
   'room-unit': roomUnit,

@@ -6,7 +6,13 @@ import { html, setPressed, setText } from '../dom'
 import { saveFile } from '../save-file'
 import { Asked } from './asked'
 import { protocolHint } from './hints'
-import { networkInWords, type PointRow, PROTOCOLS, type ProtocolRow } from './network'
+import {
+  type NetworkInWords,
+  networkInWords,
+  type PointRow,
+  PROTOCOLS,
+  type ProtocolRow,
+} from './network'
 import { createPrioritiesTable } from './priorities-table'
 import { Rows, type Tab } from './rows'
 
@@ -57,11 +63,12 @@ export function createNetworkTab(
 
   const lines = html('tbody')
   const placeHead = html('th', { scope: 'col' })
-  const valueHead = html('th', { scope: 'col' }, 'Value')
+  const valueHead = html('th', { scope: 'col' })
+  const nameHead = html('th', { scope: 'col' })
   const table = html(
     'table',
     { class: 'registers' },
-    html('thead', {}, html('tr', {}, placeHead, html('th', { scope: 'col' }, 'Point'), valueHead)),
+    html('thead', {}, html('tr', {}, placeHead, nameHead, valueHead)),
     lines,
   )
   const rows = new Rows(lines, createRow)
@@ -124,7 +131,8 @@ export function createNetworkTab(
     // The core has the addresses of the building that runs, and not those of a recording.
     const isReplay = store.status === 'replay'
     for (const { button, device } of buttons)
-      button.disabled = isReplay || (device !== undefined && !shown.shown)
+      button.disabled =
+        isReplay || (device !== undefined && (!shown.shown || shown.isGateway === true))
     mark.className = `state-mark ${shown.answers ? 'good' : 'bad'}`
     setText(answer, shown.answers ? 'Answers' : 'Silent')
     setText(who, shown.own ? 'Its own program' : 'The simulator')
@@ -138,8 +146,10 @@ export function createNetworkTab(
       setPressed(element, it.id === shown.shown)
     })
     setText(placeHead, shown.placeName)
+    setText(nameHead, shown.isGateway ? 'Device' : 'Point')
+    setText(valueHead, shown.isGateway ? 'State' : 'Value')
     valueHead.hidden = shown.own
-    setText(note, noteFor(on, store.openOn, shown.own))
+    setText(note, `${noteFor(on, store.openOn, shown.own)}${noteOnGateway(shown)}`)
     const name = shown.shown && PROTOCOLS[shown.shown]
     setText(
       about,
@@ -183,6 +193,14 @@ function noteFor(on: readonly ProtocolRow[], openOn: string | undefined, own: bo
   return openOn === undefined
     ? `Listens on this computer only. Any program on it that speaks ${names} can connect.`
     : `Listens on the local network too. Anyone there with a program that speaks ${names} can connect.`
+}
+
+/** What is special about a gateway, and about a device behind one. */
+function noteOnGateway({ behind, isGateway }: NetworkInWords): string {
+  if (isGateway)
+    return ' The unit number in each request says which device it is for. They are asked one at a time.'
+  if (behind === undefined) return ''
+  return ` Over Modbus it is behind ${behind}, so each request needs its unit number.`
 }
 
 /** A protocol with its addresses, and a switch for it. */
@@ -251,8 +269,8 @@ function createRow() {
     update: (row: PointRow) => {
       setText(place, row.place)
       setText(name, row.name)
-      setText(access, row.access)
-      access.className = row.access
+      setText(access, row.access ?? '')
+      access.className = row.access ?? ''
       value.hidden = row.value === undefined
       setText(value, row.value ?? '')
     },

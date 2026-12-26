@@ -45,6 +45,7 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
     check_rooms(building, &mut problems);
     check_equipment(building, library, &mut problems);
     check_own_servers(building, library, &mut problems);
+    check_gateways(building, library, &mut problems);
     check_connections(building, library, &mut problems);
     problems
 }
@@ -400,6 +401,61 @@ fn check_own_servers(building: &Building, library: &Library, problems: &mut Vec<
             ));
         } else {
             listening.insert(*address, &equipment.id);
+        }
+    }
+}
+
+/// Each device behind a gateway must be there, and must be the only one with its number.
+fn check_gateways(building: &Building, library: &Library, problems: &mut Vec<Problem>) {
+    // Which gateway each device is behind.
+    let mut behind = BTreeMap::new();
+    for (index, gateway) in building.equipment.iter().enumerate() {
+        let path = format!("equipment[{index}].devices");
+        let gateway_type = library.get(&gateway.type_id);
+        // One of an unknown type is already reported.
+        if !gateway.devices.is_empty()
+            && gateway_type.is_some_and(|it| it.network.gateway().is_none())
+        {
+            let message = format!(
+                "only a Modbus gateway has devices behind it, and \"{}\" is not one",
+                gateway.type_id
+            );
+            problems.push(Problem::new(EQUIPMENT, path, message));
+            continue;
+        }
+        let mut numbers = BTreeMap::new();
+        for (place, it) in gateway.devices.iter().enumerate() {
+            let (number, id) = (it.unit_number, &it.device);
+            let mut report = |field: &str, message: String| {
+                let field = format!("{path}[{place}].{field}");
+                problems.push(Problem::new(EQUIPMENT, field, message));
+            };
+            if let Some(other) = numbers.get(&number) {
+                report(
+                    "unit_number",
+                    format!("\"{other}\" has the unit number {number} already"),
+                );
+            } else {
+                numbers.insert(number, id);
+            }
+            let Some(device) = building.equipment.iter().find(|it| it.id == *id) else {
+                report(
+                    "device",
+                    format!("there is no equipment with the id \"{id}\""),
+                );
+                continue;
+            };
+            if let Some(other) = behind.insert(id, &gateway.id) {
+                report("device", format!("\"{id}\" is already behind \"{other}\""));
+            }
+            let device_type = library.get(&device.type_id);
+            if device_type.is_some_and(|it| it.points.is_empty()) {
+                let message = format!(
+                    "\"{id}\" has no points that the simulator offers on the network, so it \
+                     cannot be behind a gateway"
+                );
+                report("device", message);
+            }
         }
     }
 }

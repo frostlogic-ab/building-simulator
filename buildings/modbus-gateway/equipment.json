@@ -1,0 +1,1149 @@
+{
+  "equipment": [
+    {
+      "id": "electricity-supply-1",
+      "name": "Electricity supply",
+      "type": "electricity-supply",
+      "room": "room-1",
+      "position": {
+        "x_m": 0.6,
+        "y_m": 7.8,
+        "z_m": 1
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "voltage": {
+          "value": 230,
+          "unit": "V",
+          "source": "The normal voltage in Sweden, 400/230 V"
+        }
+      }
+    },
+    {
+      "id": "floor-board-1",
+      "name": "Floor board",
+      "type": "floor-board",
+      "room": "room-1",
+      "position": {
+        "x_m": 1.4,
+        "y_m": 7.8,
+        "z_m": 1
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "main-rating": {
+          "value": 32,
+          "unit": "A",
+          "source": "Assumption: a small test building"
+        },
+        "group-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "settings": {
+        "main-breaker": {
+          "value": true
+        },
+        "breaker-1": {
+          "value": true
+        },
+        "breaker-2": {
+          "value": true
+        },
+        "breaker-3": {
+          "value": true
+        },
+        "breaker-4": {
+          "value": true
+        },
+        "breaker-5": {
+          "value": true
+        },
+        "breaker-6": {
+          "value": true
+        },
+        "breaker-7": {
+          "value": true
+        },
+        "breaker-8": {
+          "value": true
+        },
+        "breaker-9": {
+          "value": true
+        },
+        "breaker-10": {
+          "value": true
+        },
+        "breaker-11": {
+          "value": true
+        },
+        "breaker-12": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "gateway-1",
+      "name": "Modbus gateway",
+      "type": "modbus-gateway",
+      "room": "room-1",
+      "position": {
+        "x_m": 2.2,
+        "y_m": 7.9,
+        "z_m": 1.5
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "request-time": {
+          "value": 30,
+          "unit": "ms",
+          "source": "The default of its type"
+        }
+      },
+      "devices": [
+        {
+          "unit_number": 1,
+          "device": "room-unit-1"
+        },
+        {
+          "unit_number": 2,
+          "device": "room-unit-2"
+        },
+        {
+          "unit_number": 3,
+          "device": "room-unit-3"
+        },
+        {
+          "unit_number": 4,
+          "device": "room-unit-4"
+        },
+        {
+          "unit_number": 5,
+          "device": "room-unit-5"
+        },
+        {
+          "unit_number": 6,
+          "device": "room-unit-6"
+        },
+        {
+          "unit_number": 7,
+          "device": "room-unit-7"
+        },
+        {
+          "unit_number": 8,
+          "device": "room-unit-8"
+        },
+        {
+          "unit_number": 9,
+          "device": "room-unit-9"
+        },
+        {
+          "unit_number": 10,
+          "device": "room-unit-10"
+        },
+        {
+          "unit_number": 11,
+          "device": "room-unit-11"
+        },
+        {
+          "unit_number": 12,
+          "device": "room-unit-12"
+        },
+        {
+          "unit_number": 13,
+          "device": "room-unit-13"
+        },
+        {
+          "unit_number": 14,
+          "device": "room-unit-14"
+        },
+        {
+          "unit_number": 15,
+          "device": "room-unit-15"
+        },
+        {
+          "unit_number": 16,
+          "device": "room-unit-16"
+        },
+        {
+          "unit_number": 17,
+          "device": "room-unit-17"
+        },
+        {
+          "unit_number": 18,
+          "device": "room-unit-18"
+        },
+        {
+          "unit_number": 19,
+          "device": "room-unit-19"
+        },
+        {
+          "unit_number": 20,
+          "device": "room-unit-20"
+        },
+        {
+          "unit_number": 21,
+          "device": "room-unit-21"
+        },
+        {
+          "unit_number": 22,
+          "device": "room-unit-22"
+        },
+        {
+          "unit_number": 23,
+          "device": "room-unit-23"
+        },
+        {
+          "unit_number": 24,
+          "device": "room-unit-24"
+        },
+        {
+          "unit_number": 25,
+          "device": "room-unit-25"
+        },
+        {
+          "unit_number": 26,
+          "device": "room-unit-26"
+        },
+        {
+          "unit_number": 27,
+          "device": "room-unit-27"
+        },
+        {
+          "unit_number": 28,
+          "device": "room-unit-28"
+        },
+        {
+          "unit_number": 29,
+          "device": "room-unit-29"
+        },
+        {
+          "unit_number": 30,
+          "device": "room-unit-30"
+        },
+        {
+          "unit_number": 31,
+          "device": "room-unit-31"
+        },
+        {
+          "unit_number": 32,
+          "device": "room-unit-32"
+        },
+        {
+          "unit_number": 33,
+          "device": "room-unit-33"
+        },
+        {
+          "unit_number": 34,
+          "device": "room-unit-34"
+        },
+        {
+          "unit_number": 35,
+          "device": "room-unit-35"
+        },
+        {
+          "unit_number": 36,
+          "device": "room-unit-36"
+        },
+        {
+          "unit_number": 37,
+          "device": "room-unit-37"
+        },
+        {
+          "unit_number": 38,
+          "device": "room-unit-38"
+        },
+        {
+          "unit_number": 39,
+          "device": "room-unit-39"
+        },
+        {
+          "unit_number": 40,
+          "device": "room-unit-40"
+        }
+      ]
+    },
+    {
+      "id": "room-unit-1",
+      "name": "Room unit 1",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 3.0,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-2",
+      "name": "Room unit 2",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 3.45,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-3",
+      "name": "Room unit 3",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 3.9,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-4",
+      "name": "Room unit 4",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 4.35,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-5",
+      "name": "Room unit 5",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 4.8,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-6",
+      "name": "Room unit 6",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 5.25,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-7",
+      "name": "Room unit 7",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 5.7,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-8",
+      "name": "Room unit 8",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 6.15,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-9",
+      "name": "Room unit 9",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 6.6,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-10",
+      "name": "Room unit 10",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 7.05,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-11",
+      "name": "Room unit 11",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 7.5,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-12",
+      "name": "Room unit 12",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 7.95,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-13",
+      "name": "Room unit 13",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 8.4,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-14",
+      "name": "Room unit 14",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 8.85,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-15",
+      "name": "Room unit 15",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 9.3,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-16",
+      "name": "Room unit 16",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 9.75,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-17",
+      "name": "Room unit 17",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 10.2,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-18",
+      "name": "Room unit 18",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 10.65,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-19",
+      "name": "Room unit 19",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 11.1,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-20",
+      "name": "Room unit 20",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 11.55,
+        "y_m": 7.95,
+        "z_m": 1.2
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-21",
+      "name": "Room unit 21",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 3.0,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-22",
+      "name": "Room unit 22",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 3.45,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-23",
+      "name": "Room unit 23",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 3.9,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-24",
+      "name": "Room unit 24",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 4.35,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-25",
+      "name": "Room unit 25",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 4.8,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-26",
+      "name": "Room unit 26",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 5.25,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-27",
+      "name": "Room unit 27",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 5.7,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-28",
+      "name": "Room unit 28",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 6.15,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-29",
+      "name": "Room unit 29",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 6.6,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-30",
+      "name": "Room unit 30",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 7.05,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-31",
+      "name": "Room unit 31",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 7.5,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-32",
+      "name": "Room unit 32",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 7.95,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-33",
+      "name": "Room unit 33",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 8.4,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-34",
+      "name": "Room unit 34",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 8.85,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-35",
+      "name": "Room unit 35",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 9.3,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-36",
+      "name": "Room unit 36",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 9.75,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-37",
+      "name": "Room unit 37",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 10.2,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-38",
+      "name": "Room unit 38",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 10.65,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-39",
+      "name": "Room unit 39",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 11.1,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    },
+    {
+      "id": "room-unit-40",
+      "name": "Room unit 40",
+      "type": "room-unit",
+      "room": "room-1",
+      "position": {
+        "x_m": 11.55,
+        "y_m": 7.95,
+        "z_m": 1.6
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Assumption: a small test building"
+        }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
+    }
+  ]
+}

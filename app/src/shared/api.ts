@@ -46,6 +46,14 @@ export type AddressList = {
    */
   device_number?: number
   /**
+   * The unit number of a device behind a Modbus gateway. All devices there have the same
+   * host and port, which are those of the gateway. It is left out for a device with a port
+   * of its own, which answers to any unit number.
+   */
+  unit_number?: number
+  /** The gateway that the device is behind. It is left out for others. */
+  gateway?: Id
+  /**
    * Whether the program that is its controller answers there itself. It is left out
    * when the simulator answers for the device.
    */
@@ -646,6 +654,17 @@ export type Decider =
   /** The equipment's own protection. */
   | 'protection'
 
+/** A device behind a Modbus gateway. */
+export type DeviceBehind = {
+  /**
+   * The unit number that it answers to, from 1 to 247. No other device behind the same
+   * gateway has it.
+   */
+  unit_number: number
+  /** The id of the device. */
+  device: Id
+}
+
 /** Which way the medium normally goes, as seen from the equipment. */
 export type Direction = 'in' | 'out' | 'both'
 
@@ -712,6 +731,11 @@ export type Equipment = {
    * type. It is not on the network when there are none.
    */
   protocols?: ProtocolName[]
+  /**
+   * The devices behind it, when it is a Modbus gateway. They have no port of their own: a
+   * program reaches each of them at the port of the gateway, by its unit number.
+   */
+  devices?: DeviceBehind[]
 }
 
 /** A mistake in a type of equipment of your own. */
