@@ -4,6 +4,7 @@
 mod own_heater;
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::process::{Command as Program, Stdio};
@@ -11,15 +12,18 @@ use std::thread;
 use std::time::Duration;
 
 use bsim_core::clock::{Mode, STEP, Speed, steps_in};
+use bsim_core::equipment::OwnEquipment;
 use bsim_core::link::{Links, TIME_TO_END};
 use bsim_core::model::commands::Edit;
 use bsim_core::model::values::Value as PointValue;
-use bsim_core::simulation::Command;
+use bsim_core::points::Sender;
+use bsim_core::simulation::{Command, Request};
 use serde_json::{Value, json};
+use tokio_modbus::client::sync::{Context, Reader, Writer, tcp};
 
 use own_heater::{
-    App, Core, Folders, HEATER, KEY, MINUTE, PATIENCE, Played, ROOM, ROUND, id, real_time, record,
-    wait_for,
+    App, Core, Folders, HEATER, KEY, MINUTE, PATIENCE, Played, ROOM, ROUND, id, point, read_json,
+    real_time, record, wait_for,
 };
 
 // Starting and ending.
@@ -277,6 +281,335 @@ fn the_program_gets_only_measured_values_and_its_actuator_takes_its_travel_time(
     assert!(different.values().all(|it| *it > 20), "{different:?}");
 }
 
+// Setpoints and statuses.
+
+/// Where they are over Modbus, each in its table.
+const SETPOINT: u16 = 0;
+const ON: u16 = 1;
+const ALARM: u16 = 2;
+const DEMAND: u16 = 3;
+
+/// Gives the heater two setpoints and three statuses.
+fn with_points(equipment: &mut Value) {
+    let states = json!(["Off", "Auto", "Boost"]);
+    let points = json!([
+        { "setpoint": {
+            "id": "setpoint",
+            "kind": { "number": { "unit": "°C", "min": 5, "max": 30 } },
+            "start": { "value": 21, "unit": "°C" },
+        } },
+        { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
+        { "status": { "id": "alarm", "kind": "switch" } },
+        { "status": {
+            "id": "demand",
+            "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        } },
+        { "status": {
+            "id": "mode",
+            "kind": { "number": { "unit": "", "min": 1, "max": 3, "states": states } },
+        } },
+    ]);
+    let all = equipment["points"].as_array_mut().expect("a list");
+    all.extend(points.as_array().expect("a list").iter().cloned());
+}
+
+/// A client of the heater, as a BMS is.
+fn modbus(core: &Core) -> Context {
+    let mut addresses = core.addresses.iter();
+    let heater = addresses.find(|it| it.0.as_str() == "heater-1");
+    let address = heater.expect("the heater is on the network").1;
+    let client = tcp::connect_with_timeout(address, Some(PATIENCE));
+    let mut client = client.expect("a connection");
+    client.set_timeout(Some(PATIENCE));
+    client
+}
+
+fn write(client: &mut Context, address: u16, register: u16) {
+    let written = client.write_single_register(address, register);
+    assert_eq!(written.expect("an answer"), Ok(()));
+}
+
+fn read(client: &mut Context, address: u16) -> u16 {
+    let read = client.read_input_registers(address, 1);
+    read.expect("an answer").expect("a value")[0]
+}
+
+fn measured(core: &Core, status: &str) -> Option<PointValue> {
+    core.values(&format!("heater-1/{status}")).measured
+}
+
+#[test]
+fn a_program_is_told_of_its_setpoints_and_statuses() {
+    let core = Core::start_in(&Folders::with(with_points), Mode::Batch);
+    let mut program = Played::connect(core.port);
+    let hello = program.hear().expect("a message");
+    assert_eq!(hello["version"], 1);
+    let states = json!(["Off", "Auto", "Boost"]);
+    let points = json!([
+        { "setpoint": {
+            "id": "setpoint",
+            "kind": { "number": { "unit": "°C", "min": 5.0, "max": 30.0 } },
+        } },
+        { "setpoint": { "id": "on", "kind": "switch" } },
+        { "status": { "id": "alarm", "kind": "switch" } },
+        { "status": {
+            "id": "demand",
+            "kind": { "number": { "unit": "%", "min": 0.0, "max": 100.0 } },
+        } },
+        { "status": {
+            "id": "mode",
+            "kind": { "number": { "unit": "", "min": 1.0, "max": 3.0, "states": states } },
+        } },
+    ]);
+    assert_eq!(hello["points"], points);
+}
+
+#[test]
+fn a_setpoint_written_over_modbus_is_in_the_next_step_as_it_was_at_the_end_of_the_last() {
+    let core = Core::start_in(&Folders::with(with_points), Mode::Batch);
+    // The clock stands still before the first step, and the program looks only after this.
+    // The device is still silent on the network, so a person does it.
+    for (id, value) in [
+        ("heater-1/setpoint", PointValue::Number(25.0)),
+        ("heater-1/on", PointValue::Switch(false)),
+    ] {
+        core.change(Command::Write {
+            who: Sender::You,
+            point: point(id),
+            value,
+        });
+        assert_eq!(core.values(id).commanded, Some(value));
+    }
+
+    let mut program = core.program();
+    let start = program.hear().expect("a message");
+    let expected = json!({ "setpoint": 21.0, "on": true });
+    assert_eq!(start["setpoints"], expected);
+    let mut client = modbus(&core);
+    program.ask_heater(0.0);
+    let mut expected = json!({ "setpoint": 25.0, "on": false });
+    for round in 1..20 {
+        let message = program.hear().expect("a message");
+        assert_eq!(message["time_ms"], core.time_ms(round * ROUND));
+        assert_eq!(message["setpoints"], expected, "round {round}");
+        // While the building waits for the answer.
+        let setpoint = 200 + round as u16;
+        write(&mut client, SETPOINT, setpoint);
+        write(&mut client, ON, u16::from(round % 2 == 0));
+        let setpoint = f64::from(setpoint) / 10.0;
+        expected = json!({ "setpoint": setpoint, "on": round % 2 == 0 });
+        program.ask_heater(0.0);
+    }
+}
+
+#[test]
+fn a_status_of_the_program_can_be_read_over_modbus() {
+    let core = Core::start_in(&Folders::with(with_points), Mode::Batch);
+    let mut client = modbus(&core);
+    let mut program = core.program();
+    program.hear_step();
+    assert_eq!(
+        (read(&mut client, ALARM), read(&mut client, DEMAND)),
+        (0, 0)
+    );
+
+    let commands = json!({ "heater": 40 });
+    let statuses = json!({ "alarm": true, "demand": 40.5, "mode": 2 });
+    program.say(&json!({ "type": "commands", "actuators": commands, "statuses": statuses }));
+    program.hear_step();
+    assert_eq!(
+        (read(&mut client, ALARM), read(&mut client, DEMAND)),
+        (1, 405)
+    );
+    assert_eq!(measured(&core, "mode"), Some(PointValue::Number(2.0)));
+
+    // What is left out stays as it was, the actuators too.
+    program.say(&json!({ "type": "commands", "statuses": { "demand": 10 } }));
+    program.hear_step();
+    assert_eq!(
+        (read(&mut client, ALARM), read(&mut client, DEMAND)),
+        (1, 100)
+    );
+    let commanded = core.values(HEATER).commanded;
+    assert_eq!(commanded, Some(PointValue::Number(40.0)));
+    program.ask_heater(50.0);
+    program.hear_step();
+    assert_eq!(
+        (read(&mut client, ALARM), read(&mut client, DEMAND)),
+        (1, 100)
+    );
+
+    program.say(&json!({ "type": "commands", "statuses": { "alarm": false } }));
+    program.hear_step();
+    assert_eq!(read(&mut client, ALARM), 0);
+}
+
+#[test]
+fn a_wrong_status_names_the_field_and_nothing_of_the_answer_is_used() {
+    let core = Core::start_in(&Folders::with(with_points), Mode::Batch);
+    let mut program = core.program();
+    program.hear_step();
+    let good = json!({ "alarm": true, "demand": 40, "mode": 2 });
+    let good = json!({ "type": "commands", "actuators": { "heater": 40 }, "statuses": good });
+    program.say(&good);
+    for (statuses, field, message) in [
+        (
+            json!({ "alarm": false, "alert": true }),
+            "statuses.alert",
+            "there is no such status. Known: alarm, demand, mode",
+        ),
+        // The program cannot write what others ask of it.
+        (
+            json!({ "alarm": false, "setpoint": 22 }),
+            "statuses.setpoint",
+            "there is no such status. Known: alarm, demand, mode",
+        ),
+        (
+            json!({ "alarm": 1 }),
+            "statuses.alarm",
+            "must be true or false, not 1",
+        ),
+        (
+            json!({ "alarm": "yes" }),
+            "statuses.alarm",
+            "must be true or false",
+        ),
+        (
+            json!({ "alarm": false, "demand": true }),
+            "statuses.demand",
+            "must be a number, not true",
+        ),
+        (
+            json!({ "alarm": false, "demand": null }),
+            "statuses.demand",
+            "must be a number in %",
+        ),
+        (
+            json!({ "alarm": false, "demand": 100.5 }),
+            "statuses.demand",
+            "100.5 % is outside the range 0 to 100 %",
+        ),
+        (
+            json!({ "alarm": false, "mode": 1.5 }),
+            "statuses.mode",
+            "must be a whole number, one for each of: Off, Auto, Boost",
+        ),
+        (
+            json!({ "alarm": false, "mode": "Auto" }),
+            "statuses.mode",
+            "must be a number",
+        ),
+        (
+            json!([false]),
+            "statuses",
+            "must be an object with a value for each status",
+        ),
+    ] {
+        program.hear_step();
+        let wrong = json!({ "heater": 90 });
+        program.say(&json!({ "type": "commands", "actuators": wrong, "statuses": statuses }));
+        let error = json!({ "type": "error", "field": field, "message": message });
+        assert_eq!(program.hear(), Some(error), "{statuses}");
+        program.hear_step();
+        let commanded = core.values(HEATER).commanded;
+        assert_eq!(commanded, Some(PointValue::Number(40.0)), "{statuses}");
+        let alarm = measured(&core, "alarm");
+        assert_eq!(alarm, Some(PointValue::Switch(true)), "{statuses}");
+        let demand = measured(&core, "demand");
+        assert_eq!(demand, Some(PointValue::Number(40.0)), "{statuses}");
+        program.say(&good);
+    }
+
+    // Without any status, the field is as unknown as before.
+    let core = Core::start(Mode::Batch);
+    let mut program = core.program();
+    program.hear_step();
+    program.say(&json!({ "type": "commands", "actuators": {}, "statuses": {} }));
+    let error = json!({ "type": "error", "field": "statuses", "message": "is not known here" });
+    assert_eq!(program.hear(), Some(error));
+}
+
+#[test]
+fn two_runs_with_the_same_writes_give_identical_data() {
+    // In simulated steps, with the setpoint in °C. One of four is between two rounds. There
+    // are many, because the write and the program race for each.
+    let writes = (1..=80).map(|it: u32| {
+        let step = 25 * u64::from(it) + u64::from(it % 4 == 1);
+        (step, 18.0 + f64::from(it % 10))
+    });
+    let writes: Vec<_> = writes.collect();
+    let run = |delay: Option<Duration>| {
+        let folders = Folders::with_program_and(&["--log", "log"], with_points);
+        let data = record(&folders, Mode::Batch, 20 * MINUTE, |control, _| {
+            let hold = control.hold("the test");
+            for &(step, setpoint) in &writes {
+                hold.run_until(step);
+                assert_eq!(hold.wait().expect("the run goes on").step(), step);
+                // The program is asked at this time too. After a delay it is always first.
+                if let Some(delay) = delay {
+                    thread::sleep(delay);
+                }
+                let write = Command::Write {
+                    who: Sender::Bms,
+                    point: point("heater-1/setpoint"),
+                    value: PointValue::Number(setpoint),
+                };
+                let done = Box::new(|outcome: Result<(), _>| outcome.expect("it is accepted"));
+                control.send(Request::Change(write, done));
+            }
+        });
+        (data, folders.log())
+    };
+    let first = run(None);
+    let second = run(Some(Duration::from_millis(20)));
+    assert!(first == second, "the runs differ");
+
+    // The program heard every write, in the first round after it.
+    let steps = first.1.iter().filter(|it| it["type"] == "step");
+    let heard: Vec<_> = steps
+        .map(|it| it["setpoints"]["setpoint"].as_f64().expect("a setpoint"))
+        .collect();
+    let changes = (1..heard.len()).filter(|&it| heard[it] != heard[it - 1]);
+    let changes: Vec<_> = changes.map(|it| (it, heard[it])).collect();
+    let expected = writes.iter().map(|(step, setpoint)| {
+        // It counts at the end of the next step.
+        let round = (step + 1).div_ceil(ROUND);
+        (round as usize, *setpoint)
+    });
+    assert_eq!(changes, expected.collect::<Vec<_>>());
+}
+
+#[test]
+fn the_program_starts_anew_when_its_setpoints_or_statuses_change() {
+    let folders = Folders::with(with_points);
+    let core = Core::start_in(&folders, Mode::Batch);
+    let mut program = core.program();
+    program.hear_step();
+    program.say(&json!({ "type": "commands", "statuses": { "demand": 80 } }));
+    program.hear_step();
+
+    // An answer to the old range is on its way while the range changes.
+    let file = folders.equipment().join("equipment.json");
+    let mut equipment = read_json(&file);
+    equipment["points"][5]["status"]["kind"]["number"]["max"] = json!(50);
+    fs::write(&file, equipment.to_string()).expect("a file");
+    let own = OwnEquipment {
+        types: vec![folders.equipment()],
+        all: None,
+    };
+    core.control.send(Request::UseEquipment(own.read()));
+    program.say(&json!({ "type": "commands", "statuses": { "demand": 80 } }));
+    while program.hear().expect("a message")["type"] != "stop" {}
+    program.say(&json!({ "type": "done" }));
+
+    let mut program = Played::connect(core.port);
+    let hello = program.hear().expect("a message");
+    let demand = &hello["points"][3]["status"];
+    assert_eq!(demand["kind"]["number"]["max"], 50.0, "{hello}");
+    program.say(&json!({ "type": "ready", "version": 1 }));
+    program.hear_step();
+}
+
 // Mistakes.
 
 #[test]
@@ -432,23 +765,6 @@ fn mistakes_in_the_description_are_named() {
         "controller.program.comand",
         "unknown field",
     );
-    let setpoint =
-        json!({ "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } });
-    let status = json!({ "status": { "id": "on", "kind": "switch" } });
-    for (point, field, message) in [
-        (
-            setpoint,
-            "points[2].setpoint.id",
-            "cannot hear of a setpoint",
-        ),
-        (status, "points[2].status.id", "cannot report a status"),
-    ] {
-        assert_problem(
-            |it| it["points"].as_array_mut().expect("a list").push(point),
-            field,
-            message,
-        );
-    }
 }
 
 // The program.

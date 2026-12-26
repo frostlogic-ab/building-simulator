@@ -101,7 +101,13 @@ impl Folders {
 
     /// With a program that the simulator starts from the equipment folder.
     pub fn with_program(arguments: &[&str]) -> Self {
+        Self::with_program_and(arguments, |_| {})
+    }
+
+    /// The same, in equipment with this `change`.
+    pub fn with_program_and(arguments: &[&str], change: impl FnOnce(&mut Value)) -> Self {
         let folders = Self::with(|equipment| {
+            change(equipment);
             // Without the ending that it has on Windows.
             let mut command = vec!["controller"];
             command.extend(arguments);

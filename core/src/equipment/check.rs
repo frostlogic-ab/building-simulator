@@ -620,7 +620,7 @@ impl<'a> Check<'a> {
     }
 
     /// A program takes the place of all functions, and is told only what is
-    /// measured.
+    /// measured and asked for.
     fn program(&mut self, controller: &Controller) {
         let Some(program) = &controller.program else {
             if controller.functions.is_empty() {
@@ -645,17 +645,6 @@ impl<'a> Check<'a> {
             self.report(
                 "controller.program.time_limit_s",
                 "must be from 0.1 to 3600 seconds",
-            );
-        }
-        for (index, point) in self.it.points.iter().enumerate() {
-            let what = match point {
-                Point::Setpoint { .. } => "hear of a setpoint",
-                Point::Status { .. } => "report a status",
-                Point::Sensor { .. } | Point::Actuator { .. } => continue,
-            };
-            self.report(
-                point_field(index, point, "id"),
-                format!("a program cannot {what} over the equipment link"),
             );
         }
     }
