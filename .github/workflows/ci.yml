@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  # release.yml runs all of it before it makes a release.
+  workflow_call:
 
 permissions:
   contents: read
@@ -29,6 +31,7 @@ jobs:
           tool: cargo-deny@0.22.3
       # cargo-deny, check-npm-licences.mjs, check-assets.mjs and their tests.
       - run: node scripts/check.mjs licences
+      - run: node scripts/check.mjs release
 
   rust:
     name: Rust (${{ matrix.os }})

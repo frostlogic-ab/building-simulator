@@ -70,6 +70,17 @@ export function createNetworkAccess(store: Store, say: (text: string) => void): 
   return { dialog, createSetting }
 }
 
+/**
+ * What the system asks after the devices are opened, and why. Only macOS can show a text of ours in
+ * its own question: see `extendInfo` in electron-builder.config.mjs.
+ */
+export function systemQuestion(platform: string): string {
+  if (platform === 'darwin') {
+    return 'macOS may ask whether Building Simulator may find devices on your local network. It asks because the simulated devices answer other computers there. If you do not allow it, those computers get no answer over BACnet. You can change it in System Settings > Privacy & Security > Local Network.'
+  }
+  return 'The firewall may ask whether to allow bsim-core. That is the part of Building Simulator that runs the devices, and it asks because other computers are to connect to them. If you do not allow it, they cannot connect. You can change it in Windows Security > Firewall & network protection > Allow an app through firewall.'
+}
+
 /** The warning, with the choice of the network card. */
 function createQuestion(store: Store, say: (text: string) => void) {
   const list = html('div', { class: 'cards' })
@@ -101,8 +112,9 @@ function createQuestion(store: Store, say: (text: string) => void) {
     html(
       'p',
       { class: 'muted' },
-      'It lasts until you close the building, and is not saved with it. The firewall of your computer may ask whether to let bsim-core through.',
+      'It lasts until you close the building, and is not saved with it.',
     ),
+    html('p', { class: 'muted' }, systemQuestion(window.buildingSimulator.platform)),
     html('div', { class: 'buttons' }, refuse, allow),
   )
 

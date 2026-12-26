@@ -27,6 +27,7 @@ const files = app.isPackaged
       bms: packedProgram(process.resourcesPath, 'bsim-bms'),
       templates: join(process.resourcesPath, 'templates'),
       examples: join(process.resourcesPath, 'examples'),
+      changes: join(process.resourcesPath, 'changes.html'),
       licences: join(process.resourcesPath, 'licences'),
     }
   : {
@@ -34,6 +35,7 @@ const files = app.isPackaged
       bms: builtProgram(root, 'bsim-bms'),
       templates: join(root, 'templates'),
       examples: join(root, 'examples'),
+      changes: join(root, 'app/out/changes.html'),
       licences: join(root, 'app/out/licences'),
     }
 
@@ -387,7 +389,13 @@ ipcMain.handle('buildings:save-as-template', (_, name: unknown) =>
 const menu = fileMenu(fileCommands, () => {
   appWindow?.webContents.send('buildings:name-template')
 })
-Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(menu, files.licences)))
+// Help > About, or the menu of the app on macOS.
+app.setAboutPanelOptions({
+  applicationName: 'Building Simulator',
+  applicationVersion: app.getVersion(),
+  copyright: 'Copyright © 2026 Georges Chitiga',
+})
+Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu(menu, files)))
 followBuilding(buildingFolder !== undefined)
 
 app.on('window-all-closed', () => {

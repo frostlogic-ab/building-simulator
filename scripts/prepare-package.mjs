@@ -1,4 +1,5 @@
-// Makes what `npm run package` packs beside the app itself: the core, the BMS and the licences.
+// Makes what `npm run package` packs beside the app itself: the core, the BMS,
+// what is new in each version, and the licences.
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -22,6 +23,7 @@ run('cargo', [
   // Otherwise they need the Visual C++ runtime, which a new Windows does not have.
   '--config=target.x86_64-pc-windows-msvc.rustflags=["-Ctarget-feature=+crt-static"]',
 ])
+run(process.execPath, [join(root, 'scripts/write-changes.mjs')])
 run(process.execPath, [join(root, 'scripts/write-licence-list.mjs')])
 
 function run(command, args) {
