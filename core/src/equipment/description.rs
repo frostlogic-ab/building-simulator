@@ -242,8 +242,13 @@ pub struct Part {
     pub refrigerant: Option<RefrigerantName>,
 }
 
+/// The place where air comes from the room that the equipment stands in, or goes back to it,
+/// without any duct.
+pub const IN_ROOM: &str = "room";
+
 /// From one place to another. A place is a connection of the equipment, or any
-/// name for a place between two parts. Parts that share a place are joined there.
+/// name for a place between two parts. Parts that share a place are joined there. For air,
+/// the place `room` is the room that the equipment stands in.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Path {
@@ -358,6 +363,9 @@ pub enum Measures {
     RoomTemperature,
     /// Of the air in the room that the equipment stands in, in ppm.
     RoomCo2,
+    /// Of the goods in the room that the equipment stands in, in °C. In a room without any,
+    /// the sensor hangs in the air.
+    GoodsTemperature,
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
     /// The electricity that an electric heater, a compressor or a custom part uses, or that
@@ -370,7 +378,8 @@ pub enum Measures {
     /// What an electricity meter has counted, in kWh. It starts again from zero at the
     /// largest value of the range.
     Energy { part: Id },
-    /// Of the metal of a radiator or a ceiling panel, on average, in °C.
+    /// Of the metal of a radiator or a ceiling panel, on average, or of an evaporator in air
+    /// where it is coldest, in °C.
     SurfaceTemperature { part: Id },
     /// What a radiator or a ceiling panel gives to its room, by radiation and to the air, in
     /// kW. Below zero, the room warms it.
@@ -391,6 +400,7 @@ impl Measures {
             Self::Temperature { .. }
             | Self::SurfaceTemperature { .. }
             | Self::RoomTemperature
+            | Self::GoodsTemperature
             | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",

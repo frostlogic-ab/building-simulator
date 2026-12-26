@@ -3,10 +3,12 @@ import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
 import electricHeater from '../../../../equipment/electric-heater/equipment.json'
+import evaporator from '../../../../equipment/evaporator/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
 import hotWaterStation from '../../../../equipment/hot-water-station/equipment.json'
 import modbusGateway from '../../../../equipment/modbus-gateway/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
+import refrigerationPlant from '../../../../equipment/refrigeration-plant/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import tap from '../../../../equipment/tap/equipment.json'
@@ -88,10 +90,12 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'district-heating': districtHeating,
   'district-heating-substation': substation,
   'electric-heater': electricHeater,
+  evaporator,
   'heat-source': heatSource,
   'hot-water-station': hotWaterStation,
   'modbus-gateway': modbusGateway,
   radiator,
+  'refrigeration-plant': refrigerationPlant,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
   tap,
