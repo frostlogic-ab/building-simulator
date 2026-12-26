@@ -43,7 +43,7 @@ const flows = () => page.locator('#flows-in-3d')
 const floorBreaker = () => panel().getByRole('switch', { name: 'Floor board 2' })
 
 test('shows the pulses in the cables of a building at work', async () => {
-  await page.getByRole('button', { name: /^Electricity/ }).click()
+  await page.locator('.system-el').click()
   await expect(page.locator('.legend')).toContainText('Each pulse is a symbol')
   await expect(flows()).toContainText(/floor board 2 cable: pulses .*, [1-9]\d*\.\d+ kW\./)
   for (const lamp of [...DARK, LIT]) {
@@ -76,7 +76,7 @@ test('opens the breaker of the floor', async () => {
 
 test('finds the floor dark, and nothing moving in its cables', async () => {
   await choose('Whole building')
-  await page.getByRole('button', { name: /^Electricity/ }).click()
+  await page.locator('.system-el').click()
   await expect(flows()).toContainText('floor board 2 cable: dark, no power.')
   for (const lamp of DARK) {
     await expect(flows()).toContainText(`${lamp.replace('-', ' ')} cable: dark, no power.`)
@@ -96,7 +96,7 @@ test('finds the room units of the floor silent', async () => {
   await choose('Room unit, meeting room')
   await expect(panel().locator('.status')).toHaveText('No power')
   await panel().getByRole('tab', { name: 'Network' }).click()
-  await expect(panel()).toContainText(/no answer|does not answer|silent|not answering/i)
+  await expect(panel()).toContainText('Silent')
   await picture('room-unit')
   await choose('Whole building')
 })

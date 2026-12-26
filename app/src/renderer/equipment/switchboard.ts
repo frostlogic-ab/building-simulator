@@ -55,6 +55,8 @@ interface Drawn {
 interface Place {
   at: Point
   size: number
+  /** Of the plate that it sits on, in metres. */
+  width: number
   material: 'red' | 'black'
 }
 
@@ -76,7 +78,10 @@ export function createSwitchboard(
   const drawn = [...main, ...groups].flatMap((breaker, i): Drawn[] => {
     const place = places[i]
     if (!place) return []
-    const { at, size, material } = place
+    const { at, size, material, width } = place
+    // Beside the handle, or in the corners of a breaker that is too narrow for that
+    const isNarrow = width < 0.3 * size
+    const aside = isNarrow ? width / 2 - 0.022 * size : 0.11 * size
     const holder = new Group()
     holder.position.set(...at)
     object.add(holder)
@@ -89,15 +94,15 @@ export function createSwitchboard(
     const handle = addMoving(holder, breaker.id, lever, materials)
     const mark = new Parts()
     mark.add('ochre', box(0.07 * size, 0.035 * size, 0.012 * size), [
-      0.11 * size,
-      -0.055 * size,
+      isNarrow ? 0 : aside,
+      (isNarrow ? -0.085 : -0.055) * size,
       -0.012 * size,
     ])
     const flag = addMoving(holder, 'flag', mark, materials)
     flag.visible = false
-    const lamp = new Mesh(sphere(0.014 * size, 14), materials.signal)
+    const lamp = new Mesh(sphere((isNarrow ? 0.014 : 0.02) * size, 14), materials.signal)
     lamp.name = 'lamp'
-    lamp.position.set(0.11 * size, 0.06 * size, -0.012 * size)
+    lamp.position.set(aside, (isNarrow ? 0.1 : 0.06) * size, -0.012 * size)
     lamp.userData['signal'] = LAMP.dead
     holder.add(lamp)
     handle.rotation.x = HANDLE.closed
@@ -189,7 +194,12 @@ function addCabinets(still: Parts, { width_m: w, height_m: h, depth_m: d }: Size
     still.add('dark', box(long * size, 0.02, 0.0006), at)
   }
   still.add('dark', roundedBox(0.3 * size, 0.42, 0.06, 0.015), [x, 1.1, front + 0.02])
-  places.push({ at: [x, 1.1, front + 0.075], size: 1.7 * size, material: 'red' })
+  places.push({
+    at: [x, 1.1, front + 0.075],
+    size: 1.7 * size,
+    width: 0.3 * 1.7 * size,
+    material: 'red',
+  })
 
   for (const i of count(groups)) {
     const [at, up] = [middle(1 + Math.floor(i / 2)), i % 2 === 0 ? 1.5 : 0.78]
@@ -200,7 +210,7 @@ function addCabinets(still: Parts, { width_m: w, height_m: h, depth_m: d }: Size
       const small: Point = [at + (k - 2.5) * 0.066 * size, up - 0.27, front + 0.025]
       still.add('white', roundedBox(0.045 * size, 0.09, 0.03, 0.005), small)
     }
-    places.push({ at: [at, up, front + 0.075], size, material: 'black' })
+    places.push({ at: [at, up, front + 0.075], size, width: 0.34 * size, material: 'black' })
   }
   return { places, screen } satisfies Built
 }
@@ -219,7 +229,7 @@ function addWallBoard(still: Parts, { width_m: w, height_m: h, depth_m: d }: Siz
   const places: Place[] = []
   const add = (at: Point, wide: number, high: number, material: Place['material']) => {
     still.add('white', roundedBox(wide, high, 0.03, 0.005), [at[0], at[1], front + 0.005])
-    places.push({ at: [at[0], at[1], front + 0.026], size: high / 0.24, material })
+    places.push({ at: [at[0], at[1], front + 0.026], size: high / 0.24, width: wide, material })
   }
   add([0, h * 0.72, 0], 0.13, 0.15, 'red')
   const inRow = 6

@@ -76,7 +76,7 @@ export function lookOfPower(power: number): Look {
   if (size < LEAST_POWER) return STILL
   // The root lets a small load be seen beside a large one.
   const share = Math.sqrt(Math.min(1, size / FULL_POWER))
-  return { speed: PULSE * Math.sign(power), strength: 0.2 + 0.8 * share }
+  return { speed: PULSE * Math.sign(power), strength: 0.3 + 0.7 * share }
 }
 
 /** How fast air rises from something that is this much warmer than it, at most, in m/s. */

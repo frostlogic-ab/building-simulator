@@ -305,7 +305,7 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   material.colorNode = mix(colour, vec3(1), lighter)
   const air = pattern.mul(0.4).add(0.42).mul(strength)
   const water = float(0.92)
-  const cable = pulse.mul(0.85).add(0.15).mul(strength)
+  const cable = pulse.mul(1.6).add(0.3).mul(strength).min(1)
   material.opacityNode = mix(mix(air, water, isWater), cable, isCable)
     .mul(level)
     .mul(isInSight(depth, mix(0.02, 0.002, max(isWater, isCable))))

@@ -145,6 +145,8 @@ export function mainPoint(points: readonly Point[]): Point | undefined {
   const numbers = points.filter(({ range }) => range)
   return (
     numbers.find(({ id }) => setpoints.has(id)) ??
+    // A meter measures the current in each phase too, but the power says it all.
+    numbers.find(({ kind, name }) => kind === 'sensor' && name === 'power') ??
     numbers.find(({ kind }) => kind === 'sensor') ??
     numbers.find(({ kind }) => kind === 'actuator') ??
     numbers[0]

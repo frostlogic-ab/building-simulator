@@ -26,10 +26,7 @@ export function createLegend(view: View): HTMLElement {
       )
     } else if (view.system === 'el') {
       const text = 'Each pulse is a symbol. Direction and strength follow the calculated power.'
-      legend.replaceChildren(
-        html('i', { class: 'pulse', 'aria-hidden': 'true' }),
-        html('span', {}, text),
-      )
+      legend.replaceChildren(html('span', {}, text))
     } else if (view.system === 'net') {
       const protocols = Object.entries(PROTOCOLS).map(([id, name]) =>
         html('span', {}, html('i', { class: `protocol-dot ${id}`, 'aria-hidden': 'true' }), name),

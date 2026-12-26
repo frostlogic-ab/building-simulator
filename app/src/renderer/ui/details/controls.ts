@@ -553,7 +553,7 @@ function breakerSwitch(building: Building, equipment: string, breaker: Breaker):
   const isOn = points.get(point)?.true_value === true
   const state = breakerState(isOn, tripped.has(point))
   const flow = electricity.get(`${equipment}/${id}`)
-  const fed = fedDirectly(model, equipment, breaker).map(({ name }) => name)
+  const fed = counted(model, fedDirectly(model, equipment, breaker))
   const group = words(id).replace('Breaker', 'Group')
   const load = {
     closed: !isMain && fed.length === 0 ? 'nothing connected' : formatPower(flow?.power ?? 0),

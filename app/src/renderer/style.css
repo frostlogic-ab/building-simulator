@@ -391,25 +391,20 @@ abbr {
   font-size: 11.5px;
 }
 
+/* What the pulses mean must be seen at once, also where the list above has to be scrolled. */
+#left .legend:not(:empty) {
+  position: sticky;
+  bottom: -8px;
+  margin-inline: -8px;
+  padding: 10px 16px 8px;
+  background: #131c27;
+}
+
 .legend .scale {
   width: 100%;
   height: 6px;
   margin-bottom: 3px;
   border-radius: 3px;
-}
-
-/* It is as the pulses in the cables of the 3D view. */
-.legend .pulse {
-  width: 100%;
-  height: 4px;
-  margin-bottom: 6px;
-  border-radius: 2px;
-  background: repeating-linear-gradient(
-    90deg,
-    transparent 0 8px,
-    #ffd84a 34px 36px,
-    transparent 37px 42px
-  );
 }
 
 /* Bottom */
