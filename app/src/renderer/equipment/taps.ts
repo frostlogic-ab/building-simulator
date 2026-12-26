@@ -266,9 +266,17 @@ function addToilet(parts: Parts, x: number): Fixture {
       .scale(1, 0.6, 1.16),
     [x, rim + 0.01, middle],
   )
-  // The tank is clear, so that it can be seen when it fills.
+  // The tank has no front, so that it can be seen when it fills.
   const [w, low, high, back, deep] = [0.29, 0.46, 0.82, -0.18, 0.13]
-  parts.add('acrylic', box(w, high - low, deep), [x, (low + high) / 2, back])
+  parts.add('white', box(w, high - low, 0.012), [x, (low + high) / 2, back - deep / 2 + 0.006])
+  for (const s of [-1, 1]) {
+    parts.add('white', box(0.012, high - low, deep), [
+      x + (s * (w - 0.012)) / 2,
+      (low + high) / 2,
+      back,
+    ])
+  }
+  parts.add('acrylic', box(w - 0.024, high - low, 0.004), [x, (low + high) / 2, back + deep / 2])
   parts.add('white', roundedBox(w + 0.012, 0.022, deep + 0.012, 0.006), [x, high + 0.011, back])
   parts.add('white', roundedBox(w + 0.012, 0.022, deep + 0.012, 0.006), [x, low - 0.011, back])
   parts.add('steel', cylinder(0.022, 0.01, 24), [x, high + 0.027, back])

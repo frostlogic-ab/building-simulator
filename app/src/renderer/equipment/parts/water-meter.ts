@@ -11,7 +11,7 @@ const VANES = 7
 export const makeWaterMeter: MakePart = ({ sizes }, materials) => {
   const r = Math.max(0.009, valveDiameter(sizes['kvs'] ?? 5) / 2)
   const half = r * 6
-  const dial = Math.max(r * 3.4, 0.048)
+  const dial = Math.max(r * 3.4, 0.07)
   const face = r * 1.4 + 0.045
   const still = new Parts()
   still.add('brass', cylinder(r * 1.4, half * 1.8, 28))

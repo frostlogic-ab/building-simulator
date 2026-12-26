@@ -47,6 +47,9 @@ const EDGE = 14
 /** How often the values change, in seconds, so that they can be read. */
 const READABLE = 0.18
 
+/** A sensor can tell more than anyone can read while it changes. */
+const MOST_DECIMALS = 2
+
 export interface SensorLabel {
   /** Its id in equipment.json. */
   readonly id: string
@@ -60,7 +63,8 @@ export function sensorLabels({ model, points }: Building, equipment: string): Se
     const point = `${equipment}/${id}`
     const unit = model.points.find((it) => it.id === point)?.range?.unit ?? ''
     const measured = points.get(point)?.measured
-    const decimals = rounding > 0 ? Math.max(0, Math.ceil(-Math.log10(rounding))) : 1
+    const decimals =
+      rounding > 0 ? Math.min(MOST_DECIMALS, Math.max(0, Math.ceil(-Math.log10(rounding)))) : 1
     const value =
       typeof measured === 'number' ? `${formatNumber(measured, decimals)} ${unit}`.trimEnd() : '–'
     return { id, name: words(id), value }
@@ -118,6 +122,8 @@ export function tagsOf(
     .map(({ id, name }): Tag => {
       return { kind: 'equipment', id, name, value: keyValue(building, system, id) }
     })
+    // A value tells more than a name alone, where there is no room for both.
+    .sort((a, b) => Number(b.value !== '') - Number(a.value !== ''))
     .sort((a, b) => Number(isPointedAt(b.id)) - Number(isPointedAt(a.id)))
   if (isOpen || system === 'none') return equipment
   const rooms = model.rooms.map(({ id, name }): Tag => {
