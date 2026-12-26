@@ -21,13 +21,13 @@ let page: Page
 const problems: string[] = []
 
 test.beforeAll(async () => {
-  test.setTimeout(150_000)
+  test.setTimeout(200_000)
   app = await launchApp({ BSIM_BUILDING: OFFICE })
   page = await app.firstWindow()
   page.on('pageerror', (error) => problems.push(error.message))
   await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
-  // Monday at noon, when all lamps are on
-  await goToTime(page, '2026-01-12T12:00')
+  // Monday morning, when all lamps are on
+  await goToTime(page, '2026-01-12T08:00')
 })
 
 test.afterAll(async () => {

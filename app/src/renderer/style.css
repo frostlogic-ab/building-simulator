@@ -310,9 +310,10 @@ abbr {
   background: var(--panel);
 }
 
+/* All systems with their legend are seen, as long as some of what is below fits too. */
 #left nav {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  max-height: max(35%, calc(100% - 240px));
   overflow: auto;
   padding: 8px;
   scrollbar-width: thin;
