@@ -97,8 +97,8 @@ function runningPrograms(): string[] {
     .filter((path) => path.startsWith(folder))
 }
 
-test('starts a copy of a packed template with the packed core and BMS', async () => {
-  await page.locator('.card').first().click()
+test('starts a copy of the packed office template with the packed core and BMS', async () => {
+  await page.locator('.card').filter({ hasText: 'Office' }).first().click()
   await page.getByRole('button', { name: 'Start building' }).click()
   await expectRunningBuilding()
   expect(await app.evaluate((electron) => electron.app.isPackaged)).toBe(true)
@@ -122,18 +122,39 @@ test('has the equipment, the examples and the licence texts with it', () => {
   expect(readFileSync(join(resources, 'licences/LICENSE.txt'), 'utf8')).toContain('PolyForm')
 })
 
+/** Opens a page from the Help menu. */
+async function openHelp(id: string): Promise<Page> {
+  const opened = app.waitForEvent('window')
+  await app.evaluate(({ Menu }, item) => {
+    Menu.getApplicationMenu()?.getMenuItemById(item)?.click()
+  }, id)
+  return opened
+}
+
+test('tells its version and what is new in it', async () => {
+  const version = await app.evaluate((electron) => electron.app.getVersion())
+  const changes = await openHelp('changes')
+  await expect(changes.getByText(`You have version ${version} of`)).toBeVisible()
+  await expect(changes.getByRole('heading', { name: `Version ${version}` })).toBeVisible()
+  await changes.close()
+})
+
+test('says why macOS asks about the local network', () => {
+  test.skip(!onMac, 'Only macOS shows a text of the app.')
+  const file = join(copy, 'Contents/Info.plist')
+  const text = execFileSync(
+    'plutil',
+    ['-extract', 'NSLocalNetworkUsageDescription', 'raw', '-o', '-', file],
+    { encoding: 'utf8' },
+  )
+  expect(text).toContain('local network')
+})
+
 test('opens the third-party licences', async () => {
-  const open = async (id: string) => {
-    const opened = app.waitForEvent('window')
-    await app.evaluate(({ Menu }, item) => {
-      Menu.getApplicationMenu()?.getMenuItemById(item)?.click()
-    }, id)
-    return opened
-  }
-  const list = await open('licences-third-party')
+  const list = await openHelp('licences-third-party')
   await expect(list.getByRole('heading', { name: 'Third-party licences' })).toBeVisible()
   // One from npm, and one from each of the Rust programs.
-  for (const name of ['electron', 'tokio-modbus', 'rusqlite']) {
+  for (const name of ['electron', 'tokio-modbus', 'rusqlite', 'bacnet-server']) {
     await expect(
       list.locator('summary').filter({ hasText: new RegExp(`^${name} \\d`) }),
     ).toHaveCount(1)
@@ -148,7 +169,7 @@ test('opens the third-party licences', async () => {
   await list.close()
 
   for (const id of ['licences-chromium', 'licences-rust-standard-library']) {
-    const other = await open(id)
+    const other = await openHelp(id)
     await expect(other.getByText('Copyright').first()).toBeAttached()
     await other.close()
   }

@@ -204,6 +204,12 @@ test('opens the network only after a warning, and shows that everywhere until it
   await setting().click()
   await expect(question).toContainText('control it')
   await expect(question).toContainText('There is no password')
+  // Why the system will ask as well.
+  await expect(question).toContainText(
+    process.platform === 'darwin'
+      ? 'macOS may ask'
+      : 'The firewall may ask whether to allow bsim-core',
+  )
   // A key that is pressed too early opens nothing.
   await expect(question.getByRole('button', { name: 'Keep it closed' })).toBeFocused()
   await page.keyboard.press('Enter')

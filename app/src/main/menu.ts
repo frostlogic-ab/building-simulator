@@ -2,6 +2,14 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, dialog, type MenuItemConstructorOptions } from 'electron'
 
+/** What the Help menu opens. Both are made with the package. */
+export interface HelpFiles {
+  /** The page with what is new in each version. */
+  readonly changes: string
+  /** The folder with the lists of licences. */
+  readonly licences: string
+}
+
 /** The lists of licences, with their files in the folder of licences. */
 const LICENCES = [
   { id: 'third-party', label: 'Third-Party Licences' },
@@ -10,18 +18,18 @@ const LICENCES = [
 ]
 
 /**
- * The usual menu of a desktop app, with `file` as its File menu. Its Help menu opens the lists in the
- * folder `licences`.
+ * The usual menu of a desktop app, with `file` as its File menu. Its Help menu opens `help` and
+ * tells the version.
  */
 export function appMenu(
   file: MenuItemConstructorOptions,
-  licences: string,
+  help: HelpFiles,
 ): MenuItemConstructorOptions[] {
   const lists = LICENCES.map(({ id, label }): MenuItemConstructorOptions => ({
     id: `licences-${id}`,
     label,
     click: () => {
-      openList(join(licences, `${id}.html`), label)
+      openPage(join(help.licences, `${id}.html`), label)
     },
   }))
   return [
@@ -30,16 +38,33 @@ export function appMenu(
     { role: 'editMenu' },
     { role: 'viewMenu' },
     { role: 'windowMenu' },
-    { role: 'help', submenu: lists },
+    {
+      role: 'help',
+      submenu: [
+        {
+          id: 'changes',
+          label: "What's New",
+          click: () => {
+            openPage(help.changes, "What's New")
+          },
+        },
+        { type: 'separator' },
+        ...lists,
+        // On macOS it is in the menu of the app, as everywhere there.
+        ...(process.platform === 'darwin'
+          ? []
+          : [{ type: 'separator' } as const, { role: 'about' } as const]),
+      ],
+    },
   ]
 }
 
 const open = new Map<string, BrowserWindow>()
 
-function openList(file: string, title: string): void {
+function openPage(file: string, title: string): void {
   if (!existsSync(file)) {
-    const message = 'The list of licences is missing'
-    const detail = `${file} is made with the package. In the source folder, run "node scripts/write-licence-list.mjs".`
+    const message = 'This page is missing'
+    const detail = `${file} is made with the package. In the source folder, run "node scripts/write-changes.mjs" and "node scripts/write-licence-list.mjs".`
     void dialog.showMessageBox({ type: 'info', message, detail })
     return
   }

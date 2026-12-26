@@ -1,5 +1,7 @@
 # building-simulator
 
+To install the app, see [docs/install.md](docs/install.md). What is new in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 To build, test and find your way around the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 To see what slice 2 can do, and how accurate and fast it is, see [docs/slice-2.md](docs/slice-2.md).
