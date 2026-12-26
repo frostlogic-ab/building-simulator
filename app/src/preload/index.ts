@@ -20,7 +20,7 @@ async function createVideo(suggestedName: string): Promise<VideoFile | null> {
   return {
     name,
     write: (bytes, position) => ask('video:write', bytes, position) as Promise<void>,
-    finish: () => ask('video:finish') as Promise<void>,
+    finish: () => ask('video:finish') as Promise<string>,
     discard: () => ask('video:discard') as Promise<void>,
   }
 }

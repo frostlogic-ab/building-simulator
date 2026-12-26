@@ -1,4 +1,12 @@
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -119,14 +127,17 @@ async function setMinimized(isMinimized: boolean): Promise<void> {
   }, isMinimized)
 }
 
-/** Exports the film, and gives what was drawn. */
-async function exportTo(name: string, isHidden = false): Promise<{ path: string; drawn: Drawn[] }> {
+/** Exports the film, and gives what was drawn. `saved` is what the panel must say of the file. */
+async function exportTo(
+  name: string,
+  { isHidden = false, saved = `The video is saved as ${name}.` } = {},
+): Promise<{ path: string; drawn: Drawn[] }> {
   const path = await saveAs(name)
   const drawn = await watchFrames()
   await inPanel('Export…').click()
   await expect(inPanel('Cancel')).toBeVisible()
   if (isHidden) await setMinimized(true)
-  await expect(panel().getByRole('status')).toHaveText(`The video is saved as ${name}.`, {
+  await expect(panel().getByRole('status')).toHaveText(saved, {
     timeout: 240_000,
   })
   if (isHidden) await setMinimized(false)
@@ -150,6 +161,66 @@ async function read(path: string) {
   } finally {
     input.dispose()
   }
+}
+
+/** A part of the picture, as shares of its width and height. */
+type Area = readonly [left: number, top: number, right: number, bottom: number]
+
+/**
+ * How much of each area is clearly another colour in the first frames of two videos, from 0 to 1.
+ * The page decodes them, because Node cannot.
+ */
+async function difference(one: string, other: string, areas: readonly Area[]): Promise<number[]> {
+  const frames = await Promise.all(
+    [one, other].map(async (path) => {
+      const input = new Input({ formats: ALL_FORMATS, source: new FilePathSource(path) })
+      try {
+        const track = await input.getPrimaryVideoTrack()
+        const config = await track?.getDecoderConfig()
+        const packet = track && (await new EncodedPacketSink(track).getFirstPacket())
+        if (!config || !packet) throw new Error('The file has no video')
+        const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+        // Node has no types for a decoder.
+        const { codec, description } = config as { codec: string; description?: unknown }
+        if (!(description instanceof Uint8Array)) throw new Error('The decoder needs more')
+        return { codec, description: base64(description), data: base64(packet.data) }
+      } finally {
+        input.dispose()
+      }
+    }),
+  )
+  return page.evaluate<number[]>(`(async () => {
+    const [width, height] = [960, 540]
+    const bytesOf = (text) => Uint8Array.from(atob(text), (it) => it.charCodeAt(0))
+    const decode = async ({ codec, description, data }) => {
+      const context = new OffscreenCanvas(width, height).getContext('2d')
+      const decoder = new VideoDecoder({
+        output: (frame) => {
+          context.drawImage(frame, 0, 0, width, height)
+          frame.close()
+        },
+        error: (error) => console.error(error),
+      })
+      decoder.configure({ codec, description: bytesOf(description) })
+      decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data: bytesOf(data) }))
+      await decoder.flush()
+      decoder.close()
+      return context.getImageData(0, 0, width, height).data
+    }
+    const [one, other] = await Promise.all(${JSON.stringify(frames)}.map(decode))
+    return ${JSON.stringify(areas)}.map(([left, top, right, bottom]) => {
+      let [all, different] = [0, 0]
+      for (let y = Math.round(top * height); y < bottom * height; y++) {
+        for (let x = Math.round(left * width); x < right * width; x++) {
+          const at = (y * width + x) * 4
+          const by = [0, 1, 2].map((it) => Math.abs(one[at + it] - other[at + it]))
+          all += 1
+          if (Math.max(...by) > 50) different += 1
+        }
+      }
+      return different / all
+    })
+  })()`)
 }
 
 test('without a recording, the panel says how to make one', async () => {
@@ -192,12 +263,41 @@ test('2 seconds in Full HD have the right size, length and number of frames', as
 })
 
 test('the same shot gives the same frames again, also when the window is hidden', async () => {
-  const { path, drawn } = await exportTo('second.mp4', true)
+  const { path, drawn } = await exportTo('second.mp4', { isHidden: true })
   expect((await read(path)).times).toHaveLength(FRAMES)
   expect(first.map(({ frame }) => frame)).toEqual([...Array(FRAMES).keys()])
   // The camera moves in each frame.
   expect(new Set(first.map(({ camera }) => JSON.stringify(camera))).size).toBe(FRAMES)
   expect(drawn).toEqual(first)
+})
+
+test('the captions and the speed are in the picture only when they are wanted', async () => {
+  const CAPTION: Area = [0.04, 0.76, 0.3, 0.9]
+  const SPEED: Area = [0.9, 0.05, 0.96, 0.12]
+  const MIDDLE: Area = [0.35, 0.2, 0.85, 0.7]
+  const areas = [CAPTION, SPEED, MIDDLE]
+  const whole = join(videos, 'first.mp4')
+
+  await panel().getByLabel('Captions').uncheck()
+  const { path: noCaption } = await exportTo('no-caption.mp4')
+  await panel().getByLabel('Captions').check()
+  await panel().getByLabel('Speed label').uncheck()
+  const { path: noSpeed } = await exportTo('no-speed.mp4')
+  await panel().getByLabel('Speed label').check()
+
+  const [caption = 0, sameSpeed = 1, middle = 1] = await difference(whole, noCaption, areas)
+  const [sameCaption = 1, speed = 0, middleToo = 1] = await difference(whole, noSpeed, areas)
+  for (const gone of [caption, speed]) expect(gone).toBeGreaterThan(0.03)
+  for (const same of [sameSpeed, middle, sameCaption, middleToo]) expect(same).toBeLessThan(0.01)
+})
+
+test('a video that cannot replace another file is kept under a free name', async () => {
+  // A folder that is not empty stays where it is, as a file does that is open in a player.
+  mkdirSync(join(videos, 'taken.mp4/inside'), { recursive: true })
+  const why = 'taken.mp4 could not be replaced. It may be open in another program.'
+  await exportTo('taken.mp4', { saved: `The video is saved as taken 2.mp4. ${why}` })
+  expect((await read(join(videos, 'taken 2.mp4'))).times).toHaveLength(FRAMES)
+  expect(readdirSync(videos).filter((name) => name.endsWith('.part'))).toEqual([])
 })
 
 test('an export that is cancelled leaves no file', async () => {
@@ -208,6 +308,20 @@ test('an export that is cancelled leaves no file', async () => {
   await expect.poll(async () => (await drawn()).length, { timeout: 100_000 }).toBeGreaterThan(3)
   // Something is there while it is written.
   expect(readdirSync(videos).length).toBeGreaterThan(before.length)
+  // Nobody can change the film meanwhile. The bar is just before the panel, and the picture before it.
+  const focused = () =>
+    page.evaluate<string>(`(() => {
+      const it = document.activeElement
+      return it === document.body || it.closest('.export') ? '' : it.outerHTML.slice(0, 100)
+    })()`)
+  for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+    await page.keyboard.press(key)
+    expect(await focused()).toBe('')
+  }
+  for (const name of ['.bar .play', '.bar .shots button', '#stage']) {
+    await page.locator(name).first().focus()
+    expect(await focused()).toBe('')
+  }
   await inPanel('Cancel').click()
   await expect(panel().getByRole('status')).toContainText('The export was cancelled')
   expect((await drawn()).length).toBeLessThan(FRAMES)

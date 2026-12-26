@@ -1,6 +1,15 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { VideoFile } from '../../src/main/video-file'
 
@@ -21,8 +30,7 @@ describe('the file of a video', () => {
     // The beginning is written again at the end.
     await Promise.all([video.write(bytes(5), 4), video.write(bytes(9, 9), 0)])
     expect(existsSync(path)).toBe(false)
-    await video.finish()
-    expect(video.name).toBe('film.mp4')
+    expect(await video.finish()).toBe('film.mp4')
     expect(video.isOpen).toBe(false)
     expect([...readFileSync(path)]).toEqual([9, 9, 3, 4, 5])
     expect(readdirSync(folder)).toEqual(['film.mp4'])
@@ -39,6 +47,44 @@ describe('the file of a video', () => {
     expect(readFileSync(join(folder, 'film.mp4'), 'utf8')).toBe('the last one')
     await expect(video.write(bytes(1), 0)).rejects.toThrow('not being written')
     await expect(video.finish()).rejects.toThrow('not being written')
+  })
+
+  it('is still there under another name when a file cannot be replaced', async () => {
+    // Nothing can take the place of a folder that is not empty, on any system.
+    mkdirSync(join(folder, 'film.mp4/inside'), { recursive: true })
+    writeFileSync(join(folder, 'film 2.mp4'), 'the last one')
+    const video = await VideoFile.create(join(folder, 'film.mp4'))
+    await video.write(bytes(1, 2, 3), 0)
+    const finished = video.finish()
+    // The page is gone in the meantime. That is no reason to lose a video that is whole.
+    await video.discard()
+    expect(await finished).toBe('film 3.mp4')
+    expect([...readFileSync(join(folder, 'film 3.mp4'))]).toEqual([1, 2, 3])
+    expect(readFileSync(join(folder, 'film 2.mp4'), 'utf8')).toBe('the last one')
+    expect(readdirSync(folder).toSorted()).toEqual(['film 2.mp4', 'film 3.mp4', 'film.mp4'])
+  })
+
+  it('gets its name as soon as it can', async () => {
+    mkdirSync(join(folder, 'film.mp4/inside'), { recursive: true })
+    const video = await VideoFile.create(join(folder, 'film.mp4'))
+    const finished = video.finish()
+    await wait(300)
+    expect(video.isOpen).toBe(true)
+    rmSync(join(folder, 'film.mp4'), { recursive: true })
+    expect(await finished).toBe('film.mp4')
+    expect(video.isOpen).toBe(false)
+    expect(readdirSync(folder)).toEqual(['film.mp4'])
+  })
+
+  it('is open until nothing is left of it, for each one who discards it', async () => {
+    const video = await VideoFile.create(join(folder, 'film.mp4'))
+    const written = video.write(new Uint8Array(20_000_000), 0)
+    void video.discard()
+    expect(video.isOpen).toBe(true)
+    await video.discard()
+    expect(video.isOpen).toBe(false)
+    expect(readdirSync(folder)).toEqual([])
+    await written
   })
 
   it('gets the ending of a video when it has none', async () => {

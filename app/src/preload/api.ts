@@ -13,8 +13,11 @@ export interface VideoFile {
   readonly name: string
   /** Puts bytes at this place in the video. It fails with a reason for the user. */
   readonly write: (bytes: Uint8Array, position: number) => Promise<void>
-  /** The video is whole. Only then is there a file with its name. */
-  readonly finish: () => Promise<void>
+  /**
+   * The video is whole. Only then is there a file with its name. Gives the name, which is another one
+   * when the file that had it before cannot be replaced.
+   */
+  readonly finish: () => Promise<string>
   /** Leaves nothing of the video. */
   readonly discard: () => Promise<void>
 }

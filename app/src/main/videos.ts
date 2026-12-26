@@ -24,7 +24,7 @@ export class Videos {
       return this.#open.write(bytes, position)
     })
     ipcMain.handle('video:finish', () => this.#finish())
-    ipcMain.handle('video:discard', () => this.discard())
+    ipcMain.handle('video:discard', () => this.#discard())
   }
 
   /** Whether one is being written. */
@@ -32,8 +32,14 @@ export class Videos {
     return this.#video?.isOpen ?? false
   }
 
-  /** Leaves nothing of a video that is not whole. */
+  /** Leaves nothing of a video that is not whole. The app can close after it, whatever came of it. */
   async discard(): Promise<void> {
+    await this.#discard().catch((error: unknown) => {
+      console.error('Part of a video could not be removed:', error)
+    })
+  }
+
+  async #discard(): Promise<void> {
     this.#rest?.()
     await this.#video?.discard()
   }
@@ -56,6 +62,10 @@ export class Videos {
       })
       if (!filePath || window.isDestroyed()) return null
       this.#video = await VideoFile.create(filePath)
+      if (window.isDestroyed()) {
+        await this.discard()
+        return null
+      }
       this.#stayAwake(window)
       return this.#video.name
     } finally {
@@ -63,9 +73,9 @@ export class Videos {
     }
   }
 
-  async #finish(): Promise<void> {
+  async #finish(): Promise<string> {
     try {
-      await this.#open.finish()
+      return await this.#open.finish()
     } finally {
       this.#rest?.()
     }

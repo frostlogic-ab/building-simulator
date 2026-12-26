@@ -42,17 +42,19 @@ export interface Export {
 /**
  * Plays the shots over the recording with a clock of its own, draws each frame in Film quality, and
  * writes the video. A slow computer takes longer, and makes the same film. The encoder is the one of
- * the system or of Chromium.
+ * the system or of Chromium. Gives the name of the file.
  */
-export async function exportFilm(film: Export): Promise<void> {
+export async function exportFilm(film: Export): Promise<string> {
   const { stage, replay, video } = film
   stage.beginFilm(film.isDraft ? DRAFT : film.format.size, film.isDraft)
   replay.follow(() => stage.now)
   try {
     await write(film)
-    await video.finish()
+    return await video.finish()
   } catch (error) {
-    await video.discard()
+    await video.discard().catch((why: unknown) => {
+      throw new Error('a part of it could not be removed', { cause: why })
+    })
     throw error
   } finally {
     replay.follow()

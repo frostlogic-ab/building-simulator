@@ -348,6 +348,7 @@ export function createFilmView(
     exporting?.stop.abort(new Error('The recording is gone'))
     await exporting?.done
     exporter.close()
+    setBehindInert(false)
     editor.commit()
     player?.stop()
     const back: Outcome = isGone ? { accepted: true } : await run.leave()
@@ -413,6 +414,11 @@ export function createFilmView(
 
   // The export.
 
+  /** Behind the panel, nobody can reach the bar or the picture, also not with the keyboard. */
+  function setBehindInert(isInert: boolean): void {
+    bar.inert = host.inert = isInert
+  }
+
   async function openExport(): Promise<void> {
     if (!player || !run || isBusy || !exporter.element.hidden) return
     if (isEditing) await finishEditing()
@@ -420,12 +426,14 @@ export function createFilmView(
     const { shots } = player
     const recorded = run instanceof ReplayRun ? run.left : null
     exporter.open({ shots, recorded, hasCaptions, hasSpeed })
+    setBehindInert(true)
   }
 
   /** The film goes on from the beginning of its shot. */
   async function closeExport(): Promise<void> {
     if (exporting || exporter.element.hidden) return
     exporter.close()
+    setBehindInert(false)
     element.focus({ preventScroll: true })
     wake()
     if (player) await player.begin(player.index)
@@ -484,12 +492,15 @@ export function createFilmView(
     const { name: file } = video
     const done = film
       .then(
-        () => {
-          exporter.end(`The video is saved as ${file}.`)
+        (saved) => {
+          const why = `${file} could not be replaced. It may be open in another program.`
+          exporter.end(`The video is saved as ${saved}.${saved === file ? '' : ` ${why}`}`)
         },
         (error: unknown) => {
-          if (stop.signal.aborted) exporter.end('The export was cancelled. Nothing is left of it.')
-          else exporter.end(`The video was not made: ${reasonOf(error)}.`, true)
+          // Something may also have gone wrong while it was cancelled.
+          const isCancelled = error === stop.signal.reason
+          if (isCancelled) exporter.end('The export was cancelled. Nothing is left of it.')
+          else exporter.end(`The video was not saved: ${reasonOf(error)}.`, true)
         },
       )
       .then(async () => {
