@@ -20,6 +20,15 @@ Everything in this folder may be used in the program and in marketing videos. Th
 
 The textures are from Poly Haven, scaled down for the 3D design.
 
+## In an exported video
+
+All that is in a video from the app is cleared for marketing:
+
+- **Textures and the typeface** are those in the table. CC0 1.0 and OFL 1.1 ask for no credit in a video.
+- **The building, its surroundings, the people and the equipment** are drawn by the program. They are own work.
+- **The text of the weather** is at the bottom of each video with real weather, also without captions. Do not cut it off, or put it in the description.
+- **There is no sound.**
+
 ## Weather
 
 The app shows this text next to the real weather. A video with real weather must have it too, for example in its description. It is the same as in the file, which the check compares.

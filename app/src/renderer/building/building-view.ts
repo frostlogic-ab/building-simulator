@@ -167,6 +167,9 @@ export class BuildingView {
     stage.onFrame((seconds) => {
       this.tick(seconds)
     })
+    stage.onCut(() => {
+      this.shown?.falling.restart()
+    })
   }
 
   /** Takes in the newest state. The building is only built again when its shape has changed. */
@@ -294,8 +297,7 @@ export class BuildingView {
     // Nothing falls below the ground in front of where it is cut.
     const below = new Vector3(1000, 1000, 1000)
     dry.push(new Box3(middle.clone().sub(below), middle.clone().add(below).setY(GROUND)))
-    const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const falling = new Precipitation(middle, dry, () => motion.matches)
+    const falling = new Precipitation(middle, dry, () => this.stage.lessMotion)
     model.turned.add(falling.object)
 
     this.shown = { key, model, falling }
@@ -401,8 +403,7 @@ export class BuildingView {
     const wanted = this.wantedCut()
     if (this.cut === wanted) return
     const end = wanted ?? this.whole.max.y
-    const isAtOnce = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const share = isAtOnce ? 1 : 1 - Math.exp(-seconds * CUT_SPEED)
+    const share = this.stage.lessMotion ? 1 : 1 - Math.exp(-seconds * CUT_SPEED)
     const next = (this.cut ?? end) + (end - (this.cut ?? end)) * share
     const isThere = Math.abs(end - next) < 0.004
     this.cut = isThere ? wanted : next
