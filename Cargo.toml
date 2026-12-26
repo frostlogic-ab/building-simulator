@@ -10,6 +10,17 @@ edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
+# Without this, a debug build takes many seconds to make the key of the OPC UA servers, and longer
+# than a client waits to begin a signed connection.
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+
+[profile.dev.package.crypto-primes]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3
+
 # Without this, a debug build takes seconds to read a large equipment folder.
 [profile.dev.package.sha2]
 opt-level = 3
@@ -27,6 +38,10 @@ opt-level = 3
 opt-level = 1
 
 [workspace.dependencies]
+# OPC UA. The client is only for tests. Its version is exact, because our server looks in the
+# messages of the library for the connection that a command came over.
+async-opcua = { version = "=0.20.1", default-features = false }
+async-trait = "0.1"
 # rusty-bacnet, at exactly the version of docs/trials/bacnet-trial.md. Run that trial again before
 # taking another one, because each new version may break the last.
 bacnet-client = "=0.16.0"

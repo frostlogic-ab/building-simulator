@@ -39,7 +39,7 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 | Coil and other heat exchangers | `heating-coil`, `plate-heat-exchanger`, `heat-recovery-wheel`, `radiator`, `ceiling-panel` |
 | Valve | `control-valve`, `shut-off-valve`, `balancing-valve`, `check-valve` |
 | Heater | `electric-heater`, and `defrost-heater` on an evaporator |
-| Tank | `tank`, and `expansion-vessel` |
+| Tank | `tank`, `layered-tank` for water that is colder at the bottom, and `expansion-vessel` |
 | Source of heat | `heat-source`, `district-heating` |
 | Tap water | `water-main`, where it comes in from the street, and `tap`, where it runs out |
 | Refrigeration | `compressor`, `expansion-valve`, `receiver`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
@@ -119,6 +119,7 @@ Your equipment runs as if it always had power, unless it says what it needs:
 `sensors` measure a temperature at a place, a flow through a part, the pressure of water, the air pressure at a place, the power of a part, how warm the surface of a radiator or a ceiling panel is and what heat it gives the room, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
 
 - **`"protocol": "bacnet-ip"`** lets the equipment speak BACnet/IP too. Without it, it speaks Modbus TCP only.
+- **`"also_speaks": ["opc-ua"]`** lets it speak [OPC UA](connect.md#over-opc-ua) besides its `protocol`, which the BMS uses.
 - **A `setpoint` or a `status` can be a choice between states:** `"kind": { "number": { "unit": "", "min": 1, "max": 3, "states": ["Off", "Auto", "Boost"] } }`. The value is then 1, 2 or 3.
 
 ### The look

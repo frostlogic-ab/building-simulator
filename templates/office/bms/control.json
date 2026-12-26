@@ -167,5 +167,9 @@
         "setpoint_c": 20
       }
     ]
+  },
+  "cold_water": {
+    "setpoint": "chiller-1/cold-water-setpoint",
+    "setpoint_c": 14.5
   }
 }

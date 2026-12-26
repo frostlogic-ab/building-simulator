@@ -834,6 +834,8 @@ fn serve_says_where_a_program_must_connect() {
             "0",
             "--bacnet-port",
             "0",
+            "--opcua-port",
+            "0",
             "--link-port",
             "0",
         ])

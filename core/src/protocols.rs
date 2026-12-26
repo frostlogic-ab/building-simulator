@@ -29,12 +29,13 @@
 //!
 //! The servers listen on 127.0.0.1 only, because these protocols take commands
 //! from anyone who reaches them. A [`Gate`] lets others on the local network in, over one
-//! network card, for as long as a person wants that.
+//! network card, for as long as a person wants that. Only OPC UA then asks who they are.
 
 mod access;
 mod address_list;
 pub mod bacnet;
 pub mod modbus;
+pub mod opcua;
 mod own;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -312,11 +313,11 @@ impl Network {
     /// Why nothing was written.
     pub async fn write(
         &self,
-        client: SocketAddr,
+        client: impl Into<Sender>,
         values: Vec<(PointId, Value)>,
     ) -> Result<(), NotWritten> {
         let (answer, answered) = oneshot::channel();
-        let who = Sender::Address(client);
+        let who = client.into();
         let command = Command::WriteAll { who, values };
         self.send_write(command, |outcome| drop(answer.send(outcome)));
         let outcome = answered.await.map_err(|_| NotWritten::Ended)?;
@@ -594,6 +595,7 @@ pub enum CannotServe {
     /// A device cannot listen on its address.
     CannotListen {
         device: Id,
+        protocol: ProtocolName,
         address: SocketAddr,
         error: io::Error,
     },
@@ -615,6 +617,7 @@ impl fmt::Display for CannotServe {
             }
             Self::CannotListen {
                 device,
+                protocol: _,
                 address,
                 error,
             } if error.kind() == io::ErrorKind::AddrInUse => write!(
@@ -624,6 +627,7 @@ impl fmt::Display for CannotServe {
             ),
             Self::CannotListen {
                 device,
+                protocol: _,
                 address,
                 error,
             } => write!(f, "cannot serve {device} on {address}: {error}"),

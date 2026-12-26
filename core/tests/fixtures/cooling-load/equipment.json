@@ -1,0 +1,152 @@
+{
+  "format_version": 1,
+  "name": "Cooling load",
+  "description": "Invented for the tests. It takes cold water and gives it back at a fixed temperature, so that the load follows the speed of its pump. The heat comes from a warm water circuit.",
+  "sizes": [],
+  "settings": [],
+  "connections": [
+    { "id": "cold-in", "medium": "water", "direction": "in" },
+    { "id": "cold-out", "medium": "water", "direction": "out" },
+    { "id": "warm-in", "medium": "water", "direction": "in" },
+    { "id": "warm-out", "medium": "water", "direction": "out" }
+  ],
+  "body": [
+    {
+      "id": "pump",
+      "type": "pump",
+      "paths": { "water": { "from": "cold-in", "to": "after-pump" } },
+      "sizes": {
+        "water-flow": {
+          "value": 2.08,
+          "unit": "l/s",
+          "source": "26 kW and 3 K"
+        },
+        "pressure": { "value": 30, "unit": "kPa", "source": "Invented" },
+        "efficiency": { "value": 50, "unit": "%", "source": "Invented" }
+      }
+    },
+    {
+      "id": "exchanger",
+      "type": "plate-heat-exchanger",
+      "paths": {
+        "primary": { "from": "warm-in", "to": "before-valve" },
+        "secondary": { "from": "after-pump", "to": "cold-out" }
+      },
+      "sizes": {
+        "power": { "value": 30, "unit": "kW", "source": "Invented" },
+        "primary-in": { "value": 40, "unit": "°C", "source": "Invented" },
+        "primary-out": { "value": 25, "unit": "°C", "source": "Invented" },
+        "secondary-in": { "value": 14.5, "unit": "°C", "source": "Invented" },
+        "secondary-out": { "value": 18, "unit": "°C", "source": "Invented" },
+        "primary-pressure-drop": {
+          "value": 5,
+          "unit": "kPa",
+          "source": "Invented"
+        },
+        "secondary-pressure-drop": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Invented"
+        },
+        "primary-volume": { "value": 2, "unit": "l", "source": "Invented" },
+        "secondary-volume": { "value": 2, "unit": "l", "source": "Invented" },
+        "metal-mass": { "value": 10, "unit": "kg", "source": "Invented" }
+      }
+    },
+    {
+      "id": "valve",
+      "type": "control-valve",
+      "paths": { "water": { "from": "before-valve", "to": "warm-out" } },
+      "sizes": { "kvs": { "value": 5, "unit": "m³/h", "source": "Invented" } }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "supply",
+      "measures": { "temperature": { "place": "cold-in" } },
+      "range": { "unit": "°C", "min": 0, "max": 100 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "return",
+      "measures": { "temperature": { "place": "cold-out" } },
+      "range": { "unit": "°C", "min": 0, "max": 100 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    },
+    {
+      "id": "flow",
+      "measures": { "water-flow": { "part": "pump", "path": "water" } },
+      "range": { "unit": "l/s", "min": 0, "max": 10 },
+      "accuracy": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "pump",
+      "moves": ["pump"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "valve",
+      "moves": ["valve"],
+      "by": { "motor": { "travel_time_s": 30, "safe_position": { "at": 0 } } }
+    }
+  ],
+  "controller": {
+    "interval_s": 0.5,
+    "functions": [
+      {
+        "id": "load",
+        "type": "follow",
+        "reads": { "setpoint": "load" },
+        "writes": { "first": "pump" }
+      },
+      {
+        "id": "return-temperature",
+        "type": "supply-temperature",
+        "reads": {
+          "measured": "return",
+          "setpoint": "return-temperature",
+          "pump": "pump"
+        },
+        "writes": { "valve": "valve" },
+        "values": {
+          "gain": { "value": 2, "unit": "%/K" },
+          "integral-time": { "value": 30, "unit": "s" },
+          "stopped-below": { "value": 2, "unit": "%" }
+        }
+      }
+    ]
+  },
+  "points": [
+    {
+      "setpoint": {
+        "id": "load",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        "start": { "value": 0, "unit": "%" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "return-temperature",
+        "kind": { "number": { "unit": "°C", "min": 0, "max": 50 } },
+        "start": { "value": 17.5, "unit": "°C" }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 1, "depth_m": 0.5, "height_m": 1 },
+    "shapes": []
+  }
+}

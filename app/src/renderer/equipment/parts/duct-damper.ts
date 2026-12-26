@@ -29,6 +29,7 @@ export const makeDuctDamper: MakePart = ({ sizes }, materials) => {
   const radius = damperRadius(airFlow, velocity)
   const end = duct === undefined ? radius : duct / 2000
 
+  // A building has many of these, and each material of each one is drawn by itself. So there are few.
   const still = new Parts()
   still.add('galvanised', cutTube(radius, BODY, WINDOW))
   // It gets narrower towards the blade, where the air must be fast enough to be measured.
@@ -40,8 +41,8 @@ export const makeDuctDamper: MakePart = ({ sizes }, materials) => {
       [radius, (side * BODY) / 2],
     ])
     still.add('galvanised', cone)
-    still.add('steel', ring(end, end + RING, 0.012), [side * (HALF - 0.02), 0, 0])
-    still.add('steel', ring(radius, radius + RING / 2, 0.012), [(side * BODY) / 2, 0, 0])
+    still.add('galvanised', ring(end, end + RING, 0.012), [side * (HALF - 0.02), 0, 0])
+    still.add('galvanised', ring(radius, radius + RING / 2, 0.012), [(side * BODY) / 2, 0, 0])
   }
   // Two thin tubes with holes across the air: the pressure in them tells how much passes.
   const cross = -BODY * 0.36
@@ -51,16 +52,16 @@ export const makeDuctDamper: MakePart = ({ sizes }, materials) => {
   const back = -radius - SHEET
   const box = [0.02, 0, back - 0.015 - BOX_DEPTH / 2] as const
   still.add('casing', roundedBox(BOX_WIDTH, BOX_HEIGHT, BOX_DEPTH, 0.02), box)
-  still.add('dark', cylinder(0.024, 0.03, 20), [0.04, 0, back - 0.005], ALONG_Z)
+  still.add('galvanised', cylinder(0.024, 0.03, 20), [0.04, 0, back - 0.005], ALONG_Z)
   for (const y of [-0.03, 0.03]) {
-    still.add('red', cylinder(0.0035, 0.1, 8), [cross + 0.05, y, back - 0.03], ALONG_X)
+    still.add('brass', cylinder(0.0035, 0.1, 8), [cross + 0.05, y, back - 0.03], ALONG_X)
   }
 
   const object = still.build(materials)
   const blade = new Parts()
   blade.add('aluminium', cylinder(radius * 0.97, 0.005, 48))
   blade.add('black', ring(radius * 0.95, radius * 0.985, 0.008), undefined, [0, 0, QUARTER])
-  blade.add('steel', cylinder(0.007, 2 * radius + 0.02, 12), undefined, ALONG_Z)
+  blade.add('aluminium', cylinder(0.007, 2 * radius + 0.02, 12), undefined, ALONG_Z)
   const turning = addMoving(object, 'blade', blade, materials, [0.04, 0, 0])
 
   let shown = 0

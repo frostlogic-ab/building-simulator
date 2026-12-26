@@ -8,7 +8,7 @@ use super::air::{AirHeat, CoilAtWork, Passes, WheelAtWork};
 use super::custom::{CustomAtWork, KILOWATT_HOUR, PartValues, Reaching};
 use super::description::{EquipmentType, IN_ROOM, Measures, PhaseName, Sensor};
 use super::electricity::{Consumer, Electricity};
-use super::parts::{Built, PartId, PartType, Works, build};
+use super::parts::{Built, PartId, PartType, UP, Works, build};
 use super::points;
 use super::refrigeration::{ColdCoil, ExchangerAtWork, Impossible, Refrigeration};
 use crate::model::connection::{End, Medium};
@@ -34,7 +34,7 @@ use crate::physics::radiator::Radiator;
 use crate::physics::refrigerant;
 use crate::physics::room::{Doorway, Gains, Inputs, Outdoor, Passage, Room};
 use crate::physics::sun::Sunshine;
-use crate::physics::tank::Tank;
+use crate::physics::tank::{LayeredTank, Tank, Through};
 use crate::physics::tap::Taps;
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
 use crate::physics::weather::Weather;
@@ -80,6 +80,7 @@ pub struct Plant {
     radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
+    layered_tanks: Vec<LayeredTankAtWork>,
     taps: Vec<TapsAtWork>,
     /// Parts whose physics a program calculates.
     custom: Vec<CustomAtWork>,
@@ -203,6 +204,15 @@ struct TankAtWork {
     room: Option<usize>,
 }
 
+struct LayeredTankAtWork {
+    id: PartId,
+    tank: LayeredTank,
+    /// Its ways in the water network, each with whether it goes up.
+    water: Vec<(BranchId, bool)>,
+    /// The room that it loses heat to, by its place in the list of the plant.
+    room: Option<usize>,
+}
+
 struct TapsAtWork {
     id: PartId,
     taps: Taps,
@@ -281,6 +291,8 @@ enum Feels {
     SurfaceTemperature(usize),
     EvaporatorTemperature(BranchId),
     HeatToRoom(usize),
+    /// By its place in the list of the tanks with layers, and the share of the height.
+    TankTemperature(usize, f64),
     OutdoorTemperature,
     OutdoorHumidity,
     WindSpeed,
@@ -294,9 +306,9 @@ enum Feels {
 fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
     match &sensor.measures {
         Measures::Power { part } if is_meter(equipment_type, part) => None,
-        Measures::Temperature { .. } | Measures::SurfaceTemperature { .. } => {
-            Some(START_TEMPERATURE)
-        }
+        Measures::Temperature { .. }
+        | Measures::SurfaceTemperature { .. }
+        | Measures::TankTemperature { .. } => Some(START_TEMPERATURE),
         Measures::RefrigerantPressure { .. }
         | Measures::AirFlow { .. }
         | Measures::WaterFlow { .. }
@@ -598,6 +610,9 @@ impl Plant {
         for it in &self.tanks {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.tank);
         }
+        for it in &self.layered_tanks {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.tank);
+        }
         for it in &self.taps {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.taps);
         }
@@ -641,6 +656,9 @@ impl Plant {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.radiator);
         }
         for it in &mut self.tanks {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.tank);
+        }
+        for it in &mut self.layered_tanks {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.tank);
         }
         for it in &mut self.taps {
@@ -709,6 +727,7 @@ impl Plant {
             radiators,
             heaters,
             tanks,
+            layered_tanks,
             taps,
             custom,
             lamps,
@@ -867,6 +886,7 @@ impl Plant {
             radiators,
             heaters,
             tanks,
+            layered_tanks,
             taps,
             custom,
             lamps,
@@ -1000,6 +1020,14 @@ impl Plant {
                 Feels::SurfaceTemperature(self.radiator(&id(part)))
             }
             Measures::HeatToRoom { part } => Feels::HeatToRoom(self.radiator(&id(part))),
+            Measures::TankTemperature {
+                part,
+                height_percent,
+            } => {
+                let id = id(part);
+                let tank = self.layered_tanks.iter().position(|it| it.id == id);
+                Feels::TankTemperature(tank.expect("checked"), height_percent / 100.0)
+            }
             Measures::Power { part } => {
                 let id = id(part);
                 if let Some(custom) = self.custom.iter().position(|it| it.id == id) {
@@ -1067,6 +1095,9 @@ impl Plant {
             Feels::HeatToRoom(radiator) => {
                 let radiator = &self.radiators[*radiator].radiator;
                 Some(radiator.heat_to_room().total() / 1000.0)
+            }
+            Feels::TankTemperature(tank, height) => {
+                Some(self.layered_tanks[*tank].tank.temperature_at(*height))
             }
             Feels::OutdoorTemperature => Some(self.weather.temperature),
             Feels::OutdoorHumidity => Some(self.weather.humidity),
@@ -1338,15 +1369,27 @@ impl Plant {
                 water.expect("the water knows every tank")
             });
             let entering: Vec<_> = entering.collect();
-            let around = it
-                .room
-                .map_or_else(Surroundings::default, |room| Surroundings {
-                    temperature: self.rooms[room].room.air_temperature(),
-                    side: Side::Part,
-                });
+            let around = around_tank(&self.rooms, it.room);
             let leaving = it.tank.step(&entering, around);
             for id in &it.water {
                 self.water.set_leaving(id, leaving);
+            }
+        }
+        for it in &mut self.layered_tanks {
+            let entering = it.water.iter().map(|(id, is_up)| {
+                let water = self.water.entering(id);
+                // Below zero, it flows the other way through the tank.
+                let is_forwards = self.water.flow(id).is_none_or(|it| it >= 0.0);
+                Through {
+                    water: water.expect("the water knows every tank"),
+                    is_up: *is_up == is_forwards,
+                }
+            });
+            let entering: Vec<_> = entering.collect();
+            let around = around_tank(&self.rooms, it.room);
+            let (bottom, top) = it.tank.step(&entering, around);
+            for ((id, _), Through { is_up, .. }) in it.water.iter().zip(entering) {
+                self.water.set_leaving(id, if is_up { top } else { bottom });
             }
         }
         for it in &mut self.custom {
@@ -1416,6 +1459,9 @@ impl Plant {
             let from_water: f64 = warm_water.map(|(id, _)| self.water.heat_lost(id)).sum();
             let tanks = self.tanks.iter().filter(|it| it.room == Some(index));
             let from_tanks: f64 = tanks.map(|it| it.tank.heat_lost()).sum();
+            let layered = self.layered_tanks.iter();
+            let layered = layered.filter(|it| it.room == Some(index));
+            let from_layered: f64 = layered.map(|it| it.tank.heat_lost()).sum();
             let custom = self.custom.iter().filter(|it| it.room == Some(index));
             let from_custom: f64 = custom.map(|it| it.part.heat_to_room()).sum();
             let supply = air.map(|it| self.air_heat.arrived(it)).unwrap_or_default();
@@ -1444,6 +1490,7 @@ impl Plant {
                     heaters: heaters.map(|it| it.heater.power()).sum::<f64>()
                         + from_water
                         + from_tanks
+                        + from_layered
                         + from_custom
                         + from_coils
                         + from_electronics,
@@ -1628,6 +1675,8 @@ impl Plant {
         reports.extend(heaters.map(|it| it.heater.heat_report(it.id.to_string())));
         let tanks = self.tanks.iter();
         reports.extend(tanks.map(|it| it.tank.heat_report(it.id.to_string())));
+        let tanks = self.layered_tanks.iter();
+        reports.extend(tanks.map(|it| it.tank.heat_report(it.id.to_string())));
         let custom = self.custom.iter();
         reports.extend(custom.map(|it| it.part.heat_report(it.id.to_string())));
         reports.extend(self.electricity.iter().flat_map(Electricity::heat_reports));
@@ -1678,6 +1727,14 @@ fn start_temperature(room: &model::Room) -> f64 {
     }
 }
 
+/// What a tank in this room, or outside the modelled rooms, loses heat to.
+fn around_tank(rooms: &[RoomAtWork], room: Option<usize>) -> Surroundings {
+    room.map_or_else(Surroundings::default, |room| Surroundings {
+        temperature: rooms[room].room.air_temperature(),
+        side: Side::Part,
+    })
+}
+
 /// What became of a part of a body, by its place in the lists of the plant.
 enum InBody {
     /// Only a part of the air network, of the water network or of a refrigerant
@@ -1712,6 +1769,7 @@ struct Lists {
     radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
+    layered_tanks: Vec<LayeredTankAtWork>,
     taps: Vec<TapsAtWork>,
     custom: Vec<CustomAtWork>,
     lamps: Vec<LampsAtWork>,
@@ -1789,6 +1847,17 @@ impl Lists {
                 });
                 InBody::Tank
             }
+            Works::LayeredTank(tank) => {
+                let ways = built.water.iter();
+                let ways = ways.map(|(path, _)| (path_branch(&id, path), *path == UP));
+                self.layered_tanks.push(LayeredTankAtWork {
+                    water: ways.collect(),
+                    id,
+                    tank: *tank,
+                    room,
+                });
+                InBody::Tank
+            }
             Works::Taps(taps) => {
                 let ways = built.water.iter();
                 self.taps.push(TapsAtWork {
@@ -1857,6 +1926,12 @@ impl Lists {
         }
         for it in &mut self.tanks {
             if let Some(old) = before.tanks.iter().find(|old| old.id == it.id) {
+                it.tank.replace(&old.tank);
+            }
+        }
+        for it in &mut self.layered_tanks {
+            let mut old = before.layered_tanks.iter();
+            if let Some(old) = old.find(|old| old.id == it.id) {
                 it.tank.replace(&old.tank);
             }
         }

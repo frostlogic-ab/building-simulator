@@ -6598,6 +6598,560 @@
       ]
     },
     {
+      "id": "chiller-1-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "chiller-1",
+        "port": "cold-water-out"
+      },
+      "to": {
+        "id": "buffer-tank-1",
+        "port": "from-chiller"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 50,
+          "unit": "mm",
+          "source": "Assumption: about 1.1 m/s at 2.1 l/s"
+        },
+        "length": {
+          "value": 3.95,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 16.59,
+          "y_m": 5.1,
+          "z_m": -1.55
+        },
+        {
+          "x_m": 16.59,
+          "y_m": 5.1,
+          "z_m": -1.1
+        },
+        {
+          "x_m": 14.79,
+          "y_m": 5.1,
+          "z_m": -1.1
+        },
+        {
+          "x_m": 14.79,
+          "y_m": 6.7,
+          "z_m": -1.1
+        },
+        {
+          "x_m": 14.79,
+          "y_m": 6.7,
+          "z_m": -1.2
+        }
+      ]
+    },
+    {
+      "id": "chiller-1-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "buffer-tank-1",
+        "port": "to-chiller"
+      },
+      "to": {
+        "id": "chiller-1",
+        "port": "cold-water-back"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 50,
+          "unit": "mm",
+          "source": "Assumption: about 1.1 m/s at 2.1 l/s"
+        },
+        "length": {
+          "value": 4.65,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 15.03,
+          "y_m": 6.7,
+          "z_m": -1.2
+        },
+        {
+          "x_m": 15.03,
+          "y_m": 6.7,
+          "z_m": -0.95
+        },
+        {
+          "x_m": 15.03,
+          "y_m": 5.1,
+          "z_m": -0.95
+        },
+        {
+          "x_m": 17.23,
+          "y_m": 5.1,
+          "z_m": -0.95
+        },
+        {
+          "x_m": 17.23,
+          "y_m": 5.1,
+          "z_m": -1.55
+        }
+      ]
+    },
+    {
+      "id": "brine-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "chiller-1",
+        "port": "brine-out"
+      },
+      "to": {
+        "id": "dry-cooler-1",
+        "port": "brine-in"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 50,
+          "unit": "mm",
+          "source": "Assumption: about 0.9 m/s at 1.7 l/s"
+        },
+        "length": {
+          "value": 30.2,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 17.87,
+          "y_m": 5.1,
+          "z_m": -1.55
+        },
+        {
+          "x_m": 17.87,
+          "y_m": 5.1,
+          "z_m": -0.7
+        },
+        {
+          "x_m": 17.87,
+          "y_m": 11.75,
+          "z_m": -0.7
+        },
+        {
+          "x_m": 19.95,
+          "y_m": 11.75,
+          "z_m": -0.7
+        },
+        {
+          "x_m": 19.95,
+          "y_m": 11.75,
+          "z_m": 7.4
+        },
+        {
+          "x_m": 24.72,
+          "y_m": 11.75,
+          "z_m": 7.4
+        },
+        {
+          "x_m": 24.72,
+          "y_m": 6.9,
+          "z_m": 7.4
+        },
+        {
+          "x_m": 24.72,
+          "y_m": 6.9,
+          "z_m": 8.85
+        },
+        {
+          "x_m": 24.72,
+          "y_m": 5.6,
+          "z_m": 8.85
+        },
+        {
+          "x_m": 24.72,
+          "y_m": 5.6,
+          "z_m": 8.7
+        }
+      ]
+    },
+    {
+      "id": "brine-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "dry-cooler-1",
+        "port": "brine-out"
+      },
+      "to": {
+        "id": "chiller-1",
+        "port": "brine-back"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 50,
+          "unit": "mm",
+          "source": "Assumption: about 0.9 m/s at 1.7 l/s"
+        },
+        "length": {
+          "value": 31.02,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 26.48,
+          "y_m": 5.6,
+          "z_m": 8.7
+        },
+        {
+          "x_m": 26.48,
+          "y_m": 5.6,
+          "z_m": 8.85
+        },
+        {
+          "x_m": 26.48,
+          "y_m": 6.9,
+          "z_m": 8.85
+        },
+        {
+          "x_m": 26.48,
+          "y_m": 6.9,
+          "z_m": 7.55
+        },
+        {
+          "x_m": 26.48,
+          "y_m": 11.6,
+          "z_m": 7.55
+        },
+        {
+          "x_m": 19.8,
+          "y_m": 11.6,
+          "z_m": 7.55
+        },
+        {
+          "x_m": 19.8,
+          "y_m": 11.6,
+          "z_m": -0.85
+        },
+        {
+          "x_m": 18.51,
+          "y_m": 11.6,
+          "z_m": -0.85
+        },
+        {
+          "x_m": 18.51,
+          "y_m": 5.1,
+          "z_m": -0.85
+        },
+        {
+          "x_m": 18.51,
+          "y_m": 5.1,
+          "z_m": -1.55
+        }
+      ]
+    },
+    {
+      "id": "dry-cooler-1-air-in",
+      "medium": "air",
+      "from": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "to": {
+        "id": "dry-cooler-1",
+        "port": "outdoor-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 1400,
+          "unit": "mm",
+          "source": "Assumption: the open sides and the two fans of the cooler together, about 5 m/s at 7 m³/s"
+        },
+        "length": {
+          "value": 0.8,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 22.6,
+          "y_m": 5.6,
+          "z_m": 7.95
+        },
+        {
+          "x_m": 23.4,
+          "y_m": 5.6,
+          "z_m": 7.95
+        }
+      ]
+    },
+    {
+      "id": "dry-cooler-1-air-out",
+      "medium": "air",
+      "from": {
+        "id": "dry-cooler-1",
+        "port": "exhaust-air"
+      },
+      "to": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 1400,
+          "unit": "mm",
+          "source": "Assumption: the open sides and the two fans of the cooler together, about 5 m/s at 7 m³/s"
+        },
+        "length": {
+          "value": 0.8,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 27.8,
+          "y_m": 5.6,
+          "z_m": 7.95
+        },
+        {
+          "x_m": 28.6,
+          "y_m": 5.6,
+          "z_m": 7.95
+        }
+      ]
+    },
+    {
+      "id": "chiller-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-3"
+      },
+      "to": {
+        "id": "chiller-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 4,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 20 A"
+        },
+        "length": {
+          "value": 30.13,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 25.324,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 25.324,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.1,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.185,
+          "y_m": 5.1,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.185,
+          "y_m": 0.015,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 14.215,
+          "y_m": 0.015,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 14.215,
+          "y_m": 5.1,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 14.215,
+          "y_m": 5.1,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 17.55,
+          "y_m": 5.1,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 17.55,
+          "y_m": 5.1,
+          "z_m": -1.55
+        }
+      ]
+    },
+    {
+      "id": "buffer-tank-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-3"
+      },
+      "to": {
+        "id": "buffer-tank-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 28.68,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 25.324,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 25.324,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 23.315,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.185,
+          "y_m": 5.8,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 23.185,
+          "y_m": 11.985,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 14.215,
+          "y_m": 11.985,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 14.215,
+          "y_m": 6.7,
+          "z_m": -3.585
+        },
+        {
+          "x_m": 14.215,
+          "y_m": 6.7,
+          "z_m": -1.05
+        },
+        {
+          "x_m": 15.15,
+          "y_m": 6.7,
+          "z_m": -1.05
+        },
+        {
+          "x_m": 15.15,
+          "y_m": 6.7,
+          "z_m": -1.2
+        }
+      ]
+    },
+    {
+      "id": "dry-cooler-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "main-board-1",
+        "port": "group-10"
+      },
+      "to": {
+        "id": "dry-cooler-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: common for one group of 16 A"
+        },
+        "length": {
+          "value": 18.23,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 27.34,
+          "y_m": 5.8,
+          "z_m": -1.4
+        },
+        {
+          "x_m": 27.34,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 30.285,
+          "y_m": 5.8,
+          "z_m": -1.25
+        },
+        {
+          "x_m": 30.285,
+          "y_m": 5.8,
+          "z_m": 8.85
+        },
+        {
+          "x_m": 25.6,
+          "y_m": 5.8,
+          "z_m": 8.85
+        },
+        {
+          "x_m": 25.6,
+          "y_m": 5.6,
+          "z_m": 8.85
+        },
+        {
+          "x_m": 25.6,
+          "y_m": 5.6,
+          "z_m": 8.7
+        }
+      ]
+    },
+    {
       "id": "supply-air-open-office-2-terminal",
       "medium": "air",
       "from": {

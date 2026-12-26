@@ -277,6 +277,8 @@ pub struct ControlSettings {
     pub heating_curve: Option<HeatingCurveSettings>,
     /// `None` when the rooms have no dampers, or the BMS leaves the pressure as it is.
     pub duct_pressure: Option<DuctPressureSettings>,
+    /// `None` when the BMS leaves the cold water as it is.
+    pub cold_water: Option<ColdWaterSettings>,
     /// `None` when the BMS leaves the setpoints of the rooms as they are.
     pub rooms: Option<RoomsSettings>,
 }
@@ -317,6 +319,16 @@ pub struct HeatingCurveSettings {
     pub curve: Curve,
     /// From one adjustment to the next.
     pub interval: Duration,
+}
+
+/// How cold the water from a chiller has to be.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColdWaterSettings {
+    /// Of the chiller. A person can write another value there, which stays until this one is
+    /// changed.
+    pub setpoint: PointId,
+    /// °C.
+    pub cold: f64,
 }
 
 /// How the supply air may be adjusted.
@@ -443,6 +455,7 @@ struct ControlInFile {
     supply_air: SupplyAirInFile,
     heating_curve: Option<HeatingCurveInFile>,
     duct_pressure: Option<DuctPressureInFile>,
+    cold_water: Option<ColdWaterInFile>,
     rooms: Option<RoomsInFile>,
 }
 
@@ -495,6 +508,13 @@ struct DuctPressureInFile {
 struct RoomDamperInFile {
     position: PointId,
     in_use: PointId,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColdWaterInFile {
+    setpoint: PointId,
+    setpoint_c: f64,
 }
 
 #[derive(Deserialize)]
@@ -1198,11 +1218,13 @@ fn check_control(control: ControlInFile, devices: &[Device]) -> Result<ControlSe
     let rooms = rooms.transpose()?;
     let heating_curve = control.heating_curve.map(|it| check_curve(it, devices));
     let duct_pressure = control.duct_pressure.map(|it| check_ducts(it, devices));
+    let cold_water = control.cold_water.map(|it| check_cold_water(it, devices));
     Ok(ControlSettings {
         schedule: control.schedule,
         supply_air: check_supply_air(control.supply_air, rooms.as_ref(), devices)?,
         heating_curve: heating_curve.transpose()?,
         duct_pressure: duct_pressure.transpose()?,
+        cold_water: cold_water.transpose()?,
         rooms,
     })
 }
@@ -1377,6 +1399,22 @@ fn check_ducts(it: DuctPressureInFile, devices: &[Device]) -> Result<DuctPressur
             less_below: it.less_below_percent,
             interval: time("duct_pressure.interval_s", it.interval_s)?,
         },
+    })
+}
+
+fn check_cold_water(it: ColdWaterInFile, devices: &[Device]) -> Result<ColdWaterSettings, String> {
+    let setpoint = find(devices, &it.setpoint, Kind::Number, Access::ReadWrite);
+    let setpoint = setpoint.map_err(|problem| format!("cold_water.setpoint: {problem}"))?;
+    let Point { min, max, .. } = setpoint;
+    if !(*min..=*max).contains(&it.setpoint_c) {
+        return Err(format!(
+            "cold_water.setpoint_c: the unit takes {min} to {max}, not {}",
+            it.setpoint_c
+        ));
+    }
+    Ok(ColdWaterSettings {
+        setpoint: it.setpoint,
+        cold: it.setpoint_c,
     })
 }
 

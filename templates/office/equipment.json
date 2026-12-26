@@ -686,7 +686,7 @@
         "group-10-rating": {
           "value": 16,
           "unit": "A",
-          "source": "Assumption: spare, for the floors and systems that are still to come"
+          "source": "Assumption: for the dry cooler"
         },
         "group-2-rating": {
           "value": 16,
@@ -694,9 +694,9 @@
           "source": "Assumption: for the air handling unit"
         },
         "group-3-rating": {
-          "value": 16,
+          "value": 20,
           "unit": "A",
-          "source": "Assumption: spare, for the floors and systems that are still to come"
+          "source": "Assumption: for the chiller, which takes up to 14 A on the hottest day, and the cold water tank"
         },
         "group-4-rating": {
           "value": 16,
@@ -1862,6 +1862,181 @@
           "value": -21,
           "unit": "°C",
           "source": "Assumption: the air is then −20 °C on average, as in the linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "chiller-1",
+      "name": "Chiller",
+      "type": "chiller",
+      "room": "cooling-plant",
+      "position": {
+        "x_m": 17.55,
+        "y_m": 5.1,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "brine-flow": {
+          "value": 1.7,
+          "unit": "l/s",
+          "source": "35 kW between 40 and 35 °C"
+        },
+        "brine-pressure": {
+          "value": 60,
+          "unit": "kPa",
+          "source": "Assumption: the condenser takes 20 kPa, the dry cooler 15 kPa, and the pipes to the roof the rest"
+        },
+        "brine-vessel-volume": {
+          "value": 25,
+          "unit": "l",
+          "source": "Assumption: about 150 l take 2.5 l more room at 60 °C than at 10 °C"
+        },
+        "cold-water-flow": {
+          "value": 2.08,
+          "unit": "l/s",
+          "source": "26 kW between 17.5 and 14.5 °C"
+        },
+        "cold-water-pressure": {
+          "value": 40,
+          "unit": "kPa",
+          "source": "Assumption: the evaporator takes 20 kPa, and the pipes and the tank the rest"
+        },
+        "cold-water-vessel-volume": {
+          "value": 25,
+          "unit": "l",
+          "source": "Assumption: about 900 l of water take 2 l more room at 25 °C than at 12 °C, at a pressure of 100 to 150 kPa"
+        },
+        "compressor-displacement": {
+          "value": 36,
+          "unit": "m³/h",
+          "source": "Hand calculation: propane that boils at 8 °C and condenses at 45 °C takes up about 275 kJ/kg, and 1 m³ of its gas weighs about 12.5 kg. That is 27 m³/h for 26 kW. The rest is a margin"
+        },
+        "cooling-power": {
+          "value": 26,
+          "unit": "kW",
+          "source": "The linked design (js/sim.js): 26 kW at full speed"
+        },
+        "exchanger-metal-mass": {
+          "value": 15,
+          "unit": "kg",
+          "source": "Assumption: about 3 m² of plates of 0.4 mm steel, with the end plates"
+        },
+        "exchanger-refrigerant-volume": {
+          "value": 3,
+          "unit": "l",
+          "source": "Assumption: as much as the water"
+        },
+        "exchanger-water-volume": {
+          "value": 3,
+          "unit": "l",
+          "source": "Assumption: on each side of each heat exchanger, about 3 m² of plates with 2 mm of water between them"
+        },
+        "expansion-valve-kvs": {
+          "value": 0.3,
+          "unit": "m³/h",
+          "source": "Hand calculation: about 0.1 kg/s of liquid at the 6 bar that are left on a mild day needs 0.2 m³/h. The rest is a margin"
+        },
+        "heat-to-brine": {
+          "value": 35,
+          "unit": "kW",
+          "source": "26 kW of cooling and about 9 kW of electricity on the hottest day"
+        },
+        "receiver-volume": {
+          "value": 12,
+          "unit": "l",
+          "source": "Assumption: holds the whole charge when it is 80% full"
+        },
+        "refrigerant-charge": {
+          "value": 3.5,
+          "unit": "kg",
+          "source": "Assumption: about 0.13 kg for each kW"
+        }
+      },
+      "settings": {
+        "cold-water-setpoint": {
+          "value": 14.5,
+          "unit": "°C",
+          "source": "Spec, section 4: 14–15 °C to the chilled beams, from Lindab, theory of water-based cooling"
+        }
+      }
+    },
+    {
+      "id": "buffer-tank-1",
+      "name": "Cold water tank",
+      "type": "buffer-tank",
+      "room": "cooling-plant",
+      "position": {
+        "x_m": 15.15,
+        "y_m": 6.7,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "heat-loss": {
+          "value": 3,
+          "unit": "W/K",
+          "source": "Assumption: 4 m² with 5 cm of insulation, and the pipes that pass it"
+        },
+        "height": {
+          "value": 1.75,
+          "unit": "m",
+          "source": "The linked design (js/equipment.js)"
+        },
+        "volume": {
+          "value": 750,
+          "unit": "l",
+          "source": "The linked design (js/equipment.js)"
+        },
+        "water-flow": {
+          "value": 2.08,
+          "unit": "l/s",
+          "source": "26 kW between 17.5 and 14.5 °C"
+        }
+      }
+    },
+    {
+      "id": "dry-cooler-1",
+      "name": "Dry cooler",
+      "type": "dry-cooler",
+      "position": {
+        "x_m": 25.6,
+        "y_m": 5.6,
+        "z_m": 7.2
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 7000,
+          "unit": "l/s",
+          "source": "Assumption: the air gets 5 K warmer"
+        },
+        "brine-flow": {
+          "value": 2,
+          "unit": "l/s",
+          "source": "42 kW between 40 and 35 °C"
+        },
+        "coil-metal-mass": {
+          "value": 120,
+          "unit": "kg",
+          "source": "Assumption: tubes of copper and fins of aluminium, about 4 kg for each kW"
+        },
+        "coil-water-volume": {
+          "value": 25,
+          "unit": "l",
+          "source": "Assumption: about 0.75 l for each kW"
+        },
+        "power": {
+          "value": 42,
+          "unit": "kW",
+          "source": "26 kW of cooling and about 9 kW of electricity on the hottest day, and 20% more so that the propane condenses below 50 °C"
+        }
+      },
+      "settings": {
+        "brine-setpoint": {
+          "value": 25,
+          "unit": "°C",
+          "source": "Assumption: the propane then condenses at about 35 °C at full load, which leaves enough pressure for the expansion valve on a cold day"
         }
       }
     },

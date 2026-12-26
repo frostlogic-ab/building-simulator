@@ -1,0 +1,818 @@
+{
+  "format_version": 1,
+  "name": "Chiller",
+  "description": "Cools water with propane. A compressor with a variable speed holds the temperature of the cold water, and the heat goes to a brine circuit with a dry cooler outdoors. It has the pumps of both circuits, and its own controller and protections. The brine counts as water here.",
+  "sizes": [
+    {
+      "id": "cooling-power",
+      "kind": { "number": { "unit": "kW", "min": 1, "max": 2000 } }
+    },
+    {
+      "id": "cold-water-flow",
+      "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 200 } }
+    },
+    {
+      "id": "cold-water-pressure",
+      "kind": { "number": { "unit": "kPa", "min": 1, "max": 500 } }
+    },
+    {
+      "id": "heat-to-brine",
+      "kind": { "number": { "unit": "kW", "min": 1, "max": 3000 } }
+    },
+    {
+      "id": "brine-flow",
+      "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 200 } }
+    },
+    {
+      "id": "brine-pressure",
+      "kind": { "number": { "unit": "kPa", "min": 1, "max": 500 } }
+    },
+    {
+      "id": "compressor-displacement",
+      "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 3000 } }
+    },
+    {
+      "id": "expansion-valve-kvs",
+      "kind": { "number": { "unit": "m³/h", "min": 0.001, "max": 50 } }
+    },
+    {
+      "id": "exchanger-water-volume",
+      "kind": { "number": { "unit": "l", "min": 0.1, "max": 500 } }
+    },
+    {
+      "id": "exchanger-refrigerant-volume",
+      "kind": { "number": { "unit": "l", "min": 0.1, "max": 500 } }
+    },
+    {
+      "id": "exchanger-metal-mass",
+      "kind": { "number": { "unit": "kg", "min": 0.5, "max": 5000 } }
+    },
+    {
+      "id": "receiver-volume",
+      "kind": { "number": { "unit": "l", "min": 0.5, "max": 2000 } }
+    },
+    {
+      "id": "refrigerant-charge",
+      "kind": { "number": { "unit": "kg", "min": 0.1, "max": 1000 } }
+    },
+    {
+      "id": "cold-water-vessel-volume",
+      "kind": { "number": { "unit": "l", "min": 1, "max": 10000 } }
+    },
+    {
+      "id": "brine-vessel-volume",
+      "kind": { "number": { "unit": "l", "min": 1, "max": 10000 } }
+    }
+  ],
+  "settings": [
+    {
+      "id": "cold-water-setpoint",
+      "kind": { "number": { "unit": "°C", "min": 5, "max": 20 } }
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "cooling-power": {
+        "value": 26,
+        "unit": "kW",
+        "source": "The linked design (js/sim.js): 26 kW at full speed"
+      },
+      "cold-water-flow": {
+        "value": 2.08,
+        "unit": "l/s",
+        "source": "26 kW between 17.5 and 14.5 °C"
+      },
+      "cold-water-pressure": {
+        "value": 40,
+        "unit": "kPa",
+        "source": "Assumption: the evaporator takes 20 kPa, and the pipes and the tank the rest"
+      },
+      "heat-to-brine": {
+        "value": 35,
+        "unit": "kW",
+        "source": "26 kW of cooling and about 9 kW of electricity on the hottest day"
+      },
+      "brine-flow": {
+        "value": 1.7,
+        "unit": "l/s",
+        "source": "35 kW between 40 and 35 °C"
+      },
+      "brine-pressure": {
+        "value": 80,
+        "unit": "kPa",
+        "source": "Assumption: the condenser takes 20 kPa, the dry cooler 20 kPa, and the pipes to the roof the rest"
+      },
+      "compressor-displacement": {
+        "value": 36,
+        "unit": "m³/h",
+        "source": "Hand calculation: propane that boils at 8 °C and condenses at 45 °C takes up about 275 kJ/kg, and 1 m³ of its gas weighs about 12.5 kg. That is 27 m³/h for 26 kW. The rest is a margin"
+      },
+      "expansion-valve-kvs": {
+        "value": 0.3,
+        "unit": "m³/h",
+        "source": "Hand calculation: about 0.1 kg/s of liquid at the 6 bar that are left on a mild day needs 0.2 m³/h. The rest is a margin"
+      },
+      "exchanger-water-volume": {
+        "value": 3,
+        "unit": "l",
+        "source": "Assumption: on each side of each heat exchanger, about 3 m² of plates with 2 mm of water between them"
+      },
+      "exchanger-refrigerant-volume": {
+        "value": 3,
+        "unit": "l",
+        "source": "Assumption: as much as the water"
+      },
+      "exchanger-metal-mass": {
+        "value": 15,
+        "unit": "kg",
+        "source": "Assumption: about 3 m² of plates of 0.4 mm steel, with the end plates"
+      },
+      "receiver-volume": {
+        "value": 12,
+        "unit": "l",
+        "source": "Assumption: holds the whole charge when it is 80% full"
+      },
+      "refrigerant-charge": {
+        "value": 3.5,
+        "unit": "kg",
+        "source": "Assumption: about 0.13 kg for each kW"
+      },
+      "cold-water-vessel-volume": {
+        "value": 25,
+        "unit": "l",
+        "source": "Assumption: about 900 l of water take 2 l more room at 25 °C than at 12 °C, at a pressure of 100 to 150 kPa"
+      },
+      "brine-vessel-volume": {
+        "value": 25,
+        "unit": "l",
+        "source": "Assumption: about 150 l take 2.5 l more room at 60 °C than at 10 °C"
+      }
+    },
+    "settings": {
+      "cold-water-setpoint": {
+        "value": 14.5,
+        "unit": "°C",
+        "source": "Spec, section 4: 14–15 °C to the chilled beams, from Lindab, theory of water-based cooling"
+      }
+    }
+  },
+  "connections": [
+    {
+      "id": "cold-water-out",
+      "medium": "water",
+      "direction": "out",
+      "line": "chiller-supply"
+    },
+    {
+      "id": "cold-water-back",
+      "medium": "water",
+      "direction": "in",
+      "line": "chiller-return"
+    },
+    {
+      "id": "brine-out",
+      "medium": "water",
+      "direction": "out",
+      "line": "brine-supply"
+    },
+    {
+      "id": "brine-back",
+      "medium": "water",
+      "direction": "in",
+      "line": "brine-return"
+    },
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 30,
+    "power_factor": 0.95,
+    "start_time_s": 20,
+    "source": "Assumption: the controller, the sensors and the motor of the expansion valve. The compressor and the pumps have drives with filters"
+  },
+  "body": [
+    {
+      "id": "compressor",
+      "type": "compressor",
+      "paths": { "refrigerant": { "from": "suction-gas", "to": "hot-gas" } },
+      "sizes": {
+        "displacement": { "size": "compressor-displacement" },
+        "clearance": {
+          "value": 3,
+          "unit": "%",
+          "source": "Assumption: a scroll compressor leaves little behind"
+        },
+        "efficiency": {
+          "value": 68,
+          "unit": "%",
+          "source": "Assumption: from electricity to an ideal compression, with the motor and its drive. Common for a scroll compressor of this size"
+        }
+      }
+    },
+    {
+      "id": "condenser",
+      "type": "water-condenser",
+      "paths": {
+        "refrigerant": { "from": "hot-gas", "to": "condensed" },
+        "water": { "from": "after-brine-pump", "to": "brine-out" }
+      },
+      "sizes": {
+        "power": { "size": "heat-to-brine" },
+        "water-flow": { "size": "brine-flow" },
+        "water-in": {
+          "value": 35,
+          "unit": "°C",
+          "source": "Assumption: from the dry cooler when it is 30 °C outdoors"
+        },
+        "water-pressure-drop": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Assumption"
+        },
+        "water-volume": { "size": "exchanger-water-volume" },
+        "refrigerant-temperature": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption: 5 K above the brine that leaves"
+        },
+        "refrigerant-pressure-drop": {
+          "value": 15,
+          "unit": "kPa",
+          "source": "Assumption"
+        },
+        "refrigerant-volume": { "size": "exchanger-refrigerant-volume" },
+        "metal-mass": { "size": "exchanger-metal-mass" }
+      }
+    },
+    {
+      "id": "receiver",
+      "type": "receiver",
+      "paths": { "refrigerant": { "from": "condensed", "to": "liquid" } },
+      "sizes": {
+        "volume": { "size": "receiver-volume" },
+        "charge": { "size": "refrigerant-charge" }
+      },
+      "refrigerant": "propane"
+    },
+    {
+      "id": "expansion-valve",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": { "from": "liquid", "to": "after-expansion-valve" }
+      },
+      "sizes": { "kvs": { "size": "expansion-valve-kvs" } }
+    },
+    {
+      "id": "evaporator",
+      "type": "water-evaporator",
+      "paths": {
+        "refrigerant": { "from": "after-expansion-valve", "to": "suction-gas" },
+        "water": { "from": "after-cold-water-pump", "to": "cold-water-out" }
+      },
+      "sizes": {
+        "power": { "size": "cooling-power" },
+        "water-flow": { "size": "cold-water-flow" },
+        "water-in": {
+          "value": 17.5,
+          "unit": "°C",
+          "source": "Spec, section 4: 17–18 °C back from the chilled beams"
+        },
+        "water-pressure-drop": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Assumption"
+        },
+        "water-volume": { "size": "exchanger-water-volume" },
+        "refrigerant-temperature": {
+          "value": 10,
+          "unit": "°C",
+          "source": "Assumption: 4.5 K below the water that leaves, common for plates"
+        },
+        "refrigerant-pressure-drop": {
+          "value": 10,
+          "unit": "kPa",
+          "source": "Assumption"
+        },
+        "refrigerant-volume": { "size": "exchanger-refrigerant-volume" },
+        "metal-mass": { "size": "exchanger-metal-mass" }
+      }
+    },
+    {
+      "id": "cold-water-pump",
+      "type": "pump",
+      "paths": {
+        "water": { "from": "cold-water-back", "to": "after-cold-water-pump" }
+      },
+      "sizes": {
+        "water-flow": { "size": "cold-water-flow" },
+        "pressure": { "size": "cold-water-pressure" },
+        "efficiency": {
+          "value": 45,
+          "unit": "%",
+          "source": "Assumption: a small pump with its motor"
+        }
+      }
+    },
+    {
+      "id": "brine-pump",
+      "type": "pump",
+      "paths": { "water": { "from": "brine-back", "to": "after-brine-pump" } },
+      "sizes": {
+        "water-flow": { "size": "brine-flow" },
+        "pressure": { "size": "brine-pressure" },
+        "efficiency": {
+          "value": 45,
+          "unit": "%",
+          "source": "Assumption: a small pump with its motor"
+        }
+      }
+    },
+    {
+      "id": "cold-water-vessel",
+      "type": "expansion-vessel",
+      "paths": {
+        "water": { "from": "cold-water-back", "to": "inside-cold-water-vessel" }
+      },
+      "sizes": {
+        "volume": { "size": "cold-water-vessel-volume" },
+        "pre-charge": {
+          "value": 100,
+          "unit": "kPa",
+          "source": "Assumption: the weight of 10 m of water, from the basement to the top floor"
+        },
+        "pressure": {
+          "value": 150,
+          "unit": "kPa",
+          "source": "Assumption: 50 kPa above the pre-charge"
+        }
+      }
+    },
+    {
+      "id": "brine-vessel",
+      "type": "expansion-vessel",
+      "paths": {
+        "water": { "from": "brine-back", "to": "inside-brine-vessel" }
+      },
+      "sizes": {
+        "volume": { "size": "brine-vessel-volume" },
+        "pre-charge": {
+          "value": 150,
+          "unit": "kPa",
+          "source": "Assumption: the weight of 15 m of brine, from the basement to the roof"
+        },
+        "pressure": {
+          "value": 200,
+          "unit": "kPa",
+          "source": "Assumption: 50 kPa above the pre-charge"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "cold-water-out",
+      "measures": { "temperature": { "place": "cold-water-out" } },
+      "range": { "unit": "°C", "min": -10, "max": 50 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.02,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the water, as in the substation"
+      }
+    },
+    {
+      "id": "cold-water-back",
+      "measures": { "temperature": { "place": "cold-water-back" } },
+      "range": { "unit": "°C", "min": -10, "max": 50 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.02,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "As cold-water-out"
+      }
+    },
+    {
+      "id": "evaporating-pressure",
+      "measures": { "refrigerant-pressure": { "place": "suction-gas" } },
+      "range": { "unit": "bar", "min": -1, "max": 20 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0.005,
+        "offset": 0.03,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure sensor for 20 bar that is 0.15% wrong"
+      }
+    },
+    {
+      "id": "condensing-pressure",
+      "measures": { "refrigerant-pressure": { "place": "hot-gas" } },
+      "range": { "unit": "bar", "min": -1, "max": 40 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0.01,
+        "offset": 0.05,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure sensor for 40 bar that is 0.15% wrong"
+      }
+    },
+    {
+      "id": "power",
+      "measures": { "power": { "part": "compressor" } },
+      "range": { "unit": "kW", "min": 0, "max": 1000 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: what the drive of the compressor reports"
+      }
+    },
+    {
+      "id": "suction-gas",
+      "measures": { "temperature": { "place": "suction-gas" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.02,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe, with insulation around it"
+      }
+    },
+    {
+      "id": "evaporating",
+      "measures": { "temperature": { "place": "after-expansion-valve" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0.02,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: the controller works it out from the pressure, so it is quick"
+      }
+    },
+    {
+      "id": "hot-gas",
+      "measures": { "temperature": { "place": "hot-gas" } },
+      "range": { "unit": "°C", "min": -50, "max": 200 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.02,
+        "offset": 0.5,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe, with insulation around it"
+      }
+    },
+    {
+      "id": "liquid",
+      "measures": { "temperature": { "place": "liquid" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.02,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "As suction-gas"
+      }
+    },
+    {
+      "id": "brine-out",
+      "measures": { "temperature": { "place": "brine-out" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.02,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the water, as in the substation"
+      }
+    },
+    {
+      "id": "brine-back",
+      "measures": { "temperature": { "place": "brine-back" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.02,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the water, as in the substation"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "compressor",
+      "moves": ["compressor"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: the drive takes it to full speed in 10 s"
+        }
+      }
+    },
+    {
+      "id": "expansion-valve",
+      "moves": ["expansion-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: an electronic valve with a small battery that shuts it without power"
+        }
+      }
+    },
+    {
+      "id": "cold-water-pump",
+      "moves": ["cold-water-pump"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a pump with its own speed control"
+        }
+      }
+    },
+    {
+      "id": "brine-pump",
+      "moves": ["brine-pump"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a pump with its own speed control"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "cold-water-pump",
+        "type": "follow",
+        "reads": { "setpoint": "pump-speed-setpoint", "only-when": "auto" },
+        "writes": { "first": "cold-water-pump" }
+      },
+      {
+        "id": "cold-water",
+        "type": "cooling-compressor",
+        "reads": {
+          "measured": "cold-water-out",
+          "setpoint": "cold-water-setpoint",
+          "speed": "compressor",
+          "only-when": "auto"
+        },
+        "writes": { "compressor": "compressor", "cooling": "running" },
+        "values": {
+          "start-above": {
+            "value": 0.7,
+            "unit": "K",
+            "source": "Tuned on core/tests/chiller.rs, so that the water stays within 1 °C at every load"
+          },
+          "stop-below": {
+            "value": 0.6,
+            "unit": "K",
+            "source": "Tuned as start-above"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: slower, too little oil comes back to a scroll compressor"
+          },
+          "gain": {
+            "value": 14,
+            "unit": "%/K",
+            "source": "Tuned as start-above"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Tuned as start-above"
+          }
+        }
+      },
+      {
+        "id": "brine-pump",
+        "type": "follow",
+        "reads": { "setpoint": "pump-speed-setpoint", "only-when": "running" },
+        "writes": { "first": "brine-pump" }
+      },
+      {
+        "id": "superheat",
+        "type": "superheat",
+        "reads": {
+          "gas": "suction-gas",
+          "evaporating": "evaporating",
+          "compressor": "compressor"
+        },
+        "writes": { "valve": "expansion-valve" },
+        "values": {
+          "superheat": {
+            "value": 5,
+            "unit": "K",
+            "source": "Assumption: common for an electronic expansion valve"
+          },
+          "gain": {
+            "value": 0.6,
+            "unit": "%/K",
+            "source": "Tuned on core/tests/chiller.rs"
+          },
+          "integral-time": {
+            "value": 40,
+            "unit": "s",
+            "source": "Tuned as gain"
+          },
+          "start-opening": {
+            "value": 20,
+            "unit": "%",
+            "source": "About what the lowest speed needs"
+          },
+          "stopped-below": {
+            "value": 5,
+            "unit": "%",
+            "source": "Assumption: moves almost no gas"
+          }
+        }
+      },
+      {
+        "id": "protection",
+        "type": "compressor-protection",
+        "reads": {
+          "high-pressure": "condensing-pressure",
+          "low-pressure": "evaporating-pressure"
+        },
+        "writes": {
+          "compressor": "compressor",
+          "high-alarm": "high-pressure-alarm",
+          "low-alarm": "low-pressure-alarm",
+          "acknowledge": "alarm-acknowledge"
+        },
+        "values": {
+          "high-above": {
+            "value": 20,
+            "unit": "bar",
+            "source": "Assumption: propane then condenses at 58 °C, well above the 45 °C of the hottest day"
+          },
+          "high-release-below": {
+            "value": 15,
+            "unit": "bar",
+            "source": "Assumption: 5 bar below the trip"
+          },
+          "low-below": {
+            "value": 3,
+            "unit": "bar",
+            "source": "Assumption: propane then boils at −5 °C, and the water in the evaporator begins to freeze"
+          },
+          "low-release-above": {
+            "value": 4.5,
+            "unit": "bar",
+            "source": "Assumption: propane then boils at 6 °C"
+          },
+          "low-delay": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: time for the expansion valve to find its place after a start"
+          },
+          "shortest-run": {
+            "value": 300,
+            "unit": "s",
+            "source": "Assumption: with the shortest rest, at most 6 starts in an hour"
+          },
+          "shortest-rest": {
+            "value": 300,
+            "unit": "s",
+            "source": "Assumption: with the shortest run, at most 6 starts in an hour"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "As for cold-water"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "bacnet-ip",
+  "points": [
+    { "sensor": { "id": "cold-water-out" } },
+    { "sensor": { "id": "cold-water-back" } },
+    { "actuator": { "id": "compressor" } },
+    { "sensor": { "id": "evaporating-pressure" } },
+    { "sensor": { "id": "condensing-pressure" } },
+    { "sensor": { "id": "power" } },
+    { "status": { "id": "running", "kind": "switch" } },
+    { "status": { "id": "high-pressure-alarm", "kind": "switch" } },
+    { "status": { "id": "low-pressure-alarm", "kind": "switch" } },
+    {
+      "setpoint": { "id": "auto", "kind": "switch", "start": { "value": true } }
+    },
+    {
+      "setpoint": {
+        "id": "cold-water-setpoint",
+        "kind": { "number": { "unit": "°C", "min": 5, "max": 20 } },
+        "start": { "setting": "cold-water-setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "pump-speed-setpoint",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        "start": {
+          "value": 100,
+          "unit": "%",
+          "source": "The pumps give the flows that they are built for at full speed"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "alarm-acknowledge",
+        "kind": "switch",
+        "start": { "value": false }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 3.2, "depth_m": 1.25, "height_m": 2.05 },
+    "shapes": [
+      {
+        "shape": "plate-heat-exchanger",
+        "part": "evaporator",
+        "position": { "x_m": -0.95, "y_m": 0, "z_m": 0.95 }
+      },
+      {
+        "shape": "plate-heat-exchanger",
+        "part": "condenser",
+        "position": { "x_m": 0.1, "y_m": 0, "z_m": 1.05 }
+      },
+      {
+        "shape": "tank",
+        "part": "compressor",
+        "position": { "x_m": 1.3, "y_m": 0, "z_m": 0.42 }
+      },
+      {
+        "shape": "valve",
+        "part": "expansion-valve",
+        "position": { "x_m": -0.52, "y_m": -0.36, "z_m": 0.35 }
+      },
+      {
+        "shape": "pump",
+        "part": "cold-water-pump",
+        "position": { "x_m": -1.35, "y_m": 0, "z_m": 0.4 }
+      },
+      {
+        "shape": "pump",
+        "part": "brine-pump",
+        "position": { "x_m": 0.55, "y_m": 0, "z_m": 0.4 }
+      },
+      {
+        "shape": "controller-box",
+        "position": { "x_m": 1.2, "y_m": 0.4, "z_m": 1.5 }
+      }
+    ]
+  }
+}

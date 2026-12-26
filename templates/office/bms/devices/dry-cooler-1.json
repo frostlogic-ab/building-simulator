@@ -1,0 +1,50 @@
+{
+  "device": "dry-cooler-1",
+  "name": "Dry cooler",
+  "protocol": "bacnet-ip",
+  "host": "127.0.0.1",
+  "port": 47808,
+  "device_number": 1023,
+  "points": [
+    {
+      "point": "fans",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 1,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "brine-in",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 2,
+      "kind": "number",
+      "unit": "°C",
+      "min": -50.0,
+      "max": 100.0
+    },
+    {
+      "point": "brine-out",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 3,
+      "kind": "number",
+      "unit": "°C",
+      "min": -50.0,
+      "max": 100.0
+    },
+    {
+      "point": "brine-setpoint",
+      "access": "read-write",
+      "object_type": "analog-value",
+      "instance": 1,
+      "kind": "number",
+      "unit": "°C",
+      "min": 5.0,
+      "max": 50.0
+    }
+  ]
+}

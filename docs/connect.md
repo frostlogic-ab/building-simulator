@@ -6,6 +6,7 @@ Each device in a building has an address of its own on the network, and answers 
 |---|---|---|
 | [Modbus TCP](#read-and-write-a-register) | Every device except the room units | A port for each device, from 5021. Those [behind a gateway](#devices-behind-a-modbus-gateway) share the port of the gateway, and have a unit number each |
 | [BACnet/IP](#over-bacnetip) | Room units, as most do in real buildings | One port for all of them, 47808, and a number for each device |
+| [OPC UA](#over-opc-ua) | The main switchboard, the floor boards and the refrigeration plant, besides Modbus TCP | A port for each device, from 4840 |
 
 The devices listen on this computer only, on `127.0.0.1`, until you [let other computers in](#from-another-computer).
 
@@ -14,12 +15,13 @@ The devices listen on this computer only, on `127.0.0.1`, until you [let other c
 Choose a piece of equipment in the app, open **Network** and use the switches. It works at once, also while the building runs, and nobody who is connected to another device notices anything. The choice is saved with the building, as `protocols` in `equipment.json`:
 
 ```json
-"protocols": ["modbus-tcp", "bacnet-ip"]
+"protocols": ["modbus-tcp", "bacnet-ip", "opc-ua"]
 ```
 
-- **The values are the same** over both protocols.
+- **The values are the same** over all protocols.
 - **The addresses stay the same** when you turn a protocol off and on again.
 - **The BMS uses one protocol for each device.** Turn that one off, and it loses contact with the device. Under **BMS**, **Devices** says which one it is. A device that speaks BACnet/IP can be changed to that: see [the next section](#add-a-device-to-the-bms).
+- **The BMS cannot read OPC UA yet.** Leave Modbus TCP or BACnet/IP on too for a device that it needs.
 - **A device with [a server of its own](equipment-link.md#answer-on-the-network-yourself)** has no switches. Its program decides.
 
 ## Add a device to the BMS
@@ -32,7 +34,7 @@ Modbus TCP has no such search. Choose the equipment in the building instead, and
 
 ## Find the addresses
 
-Start the app, choose a piece of equipment and open **Network** in the panel on the right. It shows the address of the device for each protocol, whether it answers, and each register or object with its value now. **Export the address list** saves one device or all of them, as CSV or JSON. The file for one device is for the protocol that the table shows.
+Start the app, choose a piece of equipment and open **Network** in the panel on the right. It shows the address of the device for each protocol, whether it answers, and each register, object or node with its value now. **Export the address list** saves one device or all of them, as CSV or JSON. The file for one device is for the protocol that the table shows.
 
 You can get the same list without the app, from the root of the repository:
 
@@ -40,7 +42,7 @@ You can get the same list without the app, from the root of the repository:
 cargo run -p bsim-core -- addresses buildings/one-room
 ```
 
-`--format json` prints it as JSON, and `--protocol modbus-tcp` or `--protocol bacnet-ip` leaves out the other one. `--out FOLDER` writes both files for each device. Those for BACnet/IP go in the folder `bacnet-ip` in it.
+`--format json` prints it as JSON, and `--protocol modbus-tcp`, `--protocol bacnet-ip` or `--protocol opc-ua` leaves out the other ones. `--out FOLDER` writes both files for each device. Those for BACnet/IP and OPC UA go in the folders `bacnet-ip` and `opc-ua` in it.
 
 `--for-bms FOLDER` writes one JSON file for each device, over the protocol that its type usually speaks. That is what a BMS project has in `devices/`.
 
@@ -50,11 +52,12 @@ A device that you add in the app gets the next free port, and keeps it until the
 
 ## From another computer
 
-**Modbus TCP and BACnet/IP have no password.** Whoever reaches the devices can read everything and control it: stop the ventilation, change setpoints and acknowledge alarms. So do this only on a network where you trust everyone. Never do it on a network with the equipment of a real building, because a BMS there could mistake the simulated devices for real ones.
+**Modbus TCP and BACnet/IP have no password.** Whoever reaches the devices over them can read everything and control it: stop the ventilation, change setpoints and acknowledge alarms. So do this only on a network where you trust everyone. Never do it on a network with the equipment of a real building, because a BMS there could mistake the simulated devices for real ones.
 
 1. In the app, open **Network** for any piece of equipment, or look at the whole building.
 2. Turn on **Allow connections from the local network**, read the warning and choose the network.
 3. Give the other computer the address after **From other computers**, for example `192.168.1.20:5021`. A file that you export now has these addresses too.
+4. For OPC UA, also give it [the name and the password](#who-may-connect).
 
 - **The app says "Open to the network" at the top** for as long as it lasts. Click it to find the switch.
 - **It ends when you close the building,** or turn the switch off. Everyone who is connected from outside is then cut off. It is never saved.
@@ -75,7 +78,7 @@ A device that you add in the app gets the next free port, and keeps it until the
 
 - **The unit number does not matter** for a device with a port of its own. [Behind a gateway](#devices-behind-a-modbus-gateway) it says which device you mean.
 - **Your write stays until someone else writes.** The BMS writes a value only when its own decision changes. The activity list in the app shows who changed what.
-- **Every write over Modbus has priority 16,** the lowest [priority of BACnet](#priorities). The last write wins there. A stronger one over BACnet wins over yours until it is released, and the register then shows that value and not yours.
+- **Every write over Modbus and OPC UA has priority 16,** the lowest [priority of BACnet](#priorities). The last write wins there. A stronger one over BACnet wins over yours until it is released, and the register then shows that value and not yours.
 - **A device can be silent.** When it has no power, or when its controller is a program that has stopped, it closes the connection without an answer.
 - **A program can answer by itself.** Equipment of your own can have [its own server](equipment-link.md#answer-on-the-network-yourself). It is in the address list as every other device, with `own_server` in the JSON, and **Network** says who answers. The rules above are then up to that program.
 
@@ -135,7 +138,7 @@ Each object that can be written keeps a value for each of the 16 priorities of B
 |---|---|
 | A BACnet program that says one | 1 to 16, except 6. The standard keeps that one for shortest running times |
 | A BACnet program that says none | 16 |
-| Every write over Modbus | 16 |
+| Every write over Modbus or OPC UA | 16 |
 | The BMS, over BACnet | 16, or `write_priority` under `bacnet` in its `project.json` |
 | A person who changes a value in the app | 16 |
 
@@ -212,6 +215,91 @@ async def main():
     setpoint = await app.read_property(room_unit, "analog-value,1", "present-value")
     print(f"Setpoint: {setpoint:.1f} °C")
     app.close()
+
+
+asyncio.run(main())
+```
+
+## Over OPC UA
+
+```
+ your program -- opc.tcp://127.0.0.1:4847/ -- main-board-1
+              -- opc.tcp://127.0.0.1:4848/ -- floor-board-2
+```
+
+**Each device is a server of its own.** The address list has its port. A device behind a Modbus gateway has a port of its own here too. Every device has a port from 4840 up, in the order of the building, also when it does not speak OPC UA. So no other port changes when one begins to. If another program has these ports, start with others: `--opcua-port` for `bsim-core serve`, or `BSIM_OPCUA_PORT` for the app.
+
+| Column | What it means |
+|---|---|
+| `node_id` | The variable of the point, for example `ns=2;s=voltage-l1` |
+| `data_type` | `Double` for a number, `UInt32` for a choice between states, and `Boolean` for a switch |
+
+- **The device is one object under `Objects`,** with the id of the device as its name. It has one variable for each point, with the id of the point.
+- **A variable says what it is.** `EngineeringUnits` has the unit, `EURange` has the range, and `EnumValues` has the names of states. `AccessLevel` says whether it can be written.
+- **Subscribe to hear what changes.** A device looks ten times a second in real time. When the building runs fast, a value can change and change back between two looks.
+- **All times are simulated ones.** They are in UTC, with the `utc_offset_h` of the building.
+- **Your write stays until someone else writes,** as over Modbus. The activity list has your address, and your user name if you gave one.
+- **A silent device closes the connection,** and does not answer when you connect again.
+- **The first answer can take a tenth of a second,** because a device only starts its server when somebody connects. It ends a minute after the last one has left. [Why](trials/opcua-memory.md).
+
+| Status | When |
+|---|---|
+| `GoodLocalOverride` | An actuator is set by hand in the app or held by a protection, and does not follow the network |
+| `BadWaitingForInitialData` | There is no value yet |
+| `BadOutOfRange` | You wrote a value outside the range |
+| `BadNotWritable` | You wrote to a point that can only be read |
+| `BadTypeMismatch` | You wrote another type than the variable has |
+
+### History
+
+Every variable has one value for each simulated minute of the last day. Read them with `HistoryRead`, as raw values.
+
+- **The value at the start time is in the answer, and the one at the end time is not.** Two hours after each other then have nothing twice. A program that asks for bounding values gets the one at the end time too.
+- **Start after the end to get the newest first.**
+- **There is a gap while the device is silent.** The history is empty when the building starts, also from a saved moment.
+- **The server says that it has no history,** in `ServerCapabilities`, because the library cannot say otherwise. Each variable says that it has.
+
+### Who may connect
+
+| | What a program needs |
+|---|---|
+| On this computer | Nothing. It can connect without a certificate and without a name |
+| On another computer | An encrypted or signed connection, and the name and password of the simulator |
+
+The simulator makes its certificate when it first starts with a device that speaks OPC UA, and the name and password when somebody first connects or you let other computers in. They are in the folder `opcua` with your own settings, never in a building:
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\Building Simulator\opcua` |
+| macOS | `~/Library/Application Support/Building Simulator/opcua` |
+
+- **`user.json` has the name and the password.** You can change both in that file. It counts from the next time that a device starts its server.
+- **`server/certificate.der` is what your program must trust.** Every device has the same one. For other computers there is another, in `server-` with the address of this computer.
+- **Your program needs a certificate of its own** for such a connection. Most make one by themselves. The simulator accepts any, because the password says who you are.
+- **The security policies** are `Basic256Sha256`, `Aes128_Sha256_RsaOaep` and `Aes256_Sha256_RsaPss`.
+- **To get new ones, delete the folder** while no building runs.
+
+### Python and OPC UA
+
+`tests/protocols/opcua_client.py` in the repository is a complete example, with the library `asyncua`. This shorter one reads the main switchboard of the office. Start an office from its template in the app first, install the library with `pip install asyncua`, save this as `connect_opcua.py` and run it.
+
+```py
+import asyncio
+from datetime import timedelta
+
+from asyncua import Client, ua
+
+MAIN_SWITCHBOARD = "opc.tcp://127.0.0.1:4847/"  # from the address list
+
+
+async def main():
+    async with Client(MAIN_SWITCHBOARD) as client:
+        voltage = client.get_node(ua.NodeId("voltage-l1", 2))
+        now = await voltage.read_data_value()
+        print(f"{now.SourceTimestamp}: {now.Value.Value:.1f} V")
+        start = now.SourceTimestamp - timedelta(minutes=10)
+        for old in await voltage.read_raw_history(start, now.SourceTimestamp):
+            print(f"{old.SourceTimestamp}: {old.Value.Value:.1f} V")
 
 
 asyncio.run(main())

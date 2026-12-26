@@ -50,11 +50,19 @@ const FILE: &str = "equipment.json";
 pub type Library = BTreeMap<Id, Arc<EquipmentType>>;
 
 /// The folder and the `equipment.json` of each built-in type.
-const BUILT_IN: [(&str, &str); 24] = [
+const BUILT_IN: [(&str, &str); 27] = [
     ("ahu", include_str!("../../equipment/ahu/equipment.json")),
+    (
+        "buffer-tank",
+        include_str!("../../equipment/buffer-tank/equipment.json"),
+    ),
     (
         "ceiling-panel",
         include_str!("../../equipment/ceiling-panel/equipment.json"),
+    ),
+    (
+        "chiller",
+        include_str!("../../equipment/chiller/equipment.json"),
     ),
     (
         "district-heating",
@@ -63,6 +71,10 @@ const BUILT_IN: [(&str, &str); 24] = [
     (
         "district-heating-substation",
         include_str!("../../equipment/district-heating-substation/equipment.json"),
+    ),
+    (
+        "dry-cooler",
+        include_str!("../../equipment/dry-cooler/equipment.json"),
     ),
     (
         "electric-heater",

@@ -1,5 +1,6 @@
 //! What the BMS decides: when the unit runs, how warm its supply air is and which pressure its
-//! ducts have, how warm the heating water is, and which setpoint each room has.
+//! ducts have, how warm the heating water and how cold the cooling water is, and which setpoint
+//! each room has.
 //!
 //! It knows only what was read from the devices, and says what it wants with
 //! [`Points::decide`].
@@ -18,7 +19,7 @@ use duct_pressure::{DuctPressure, DuctPressureSettings};
 use heating_curve::{CurvePoint, HeatingCurve};
 use supply_air::SupplyAir;
 
-/// Runs one air handling unit for its rooms, and their heating water.
+/// Runs one air handling unit for its rooms, and their heating and cooling water.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Control {
     supply_air: SupplyAir,
@@ -40,6 +41,9 @@ impl Control {
         match &settings.heating_curve {
             Some(it) => self.heating_curve.run(it, now, points),
             None => self.heating_curve = HeatingCurve::default(),
+        }
+        if let Some(it) = &settings.cold_water {
+            decide(points, &it.setpoint, Value::Number(it.cold));
         }
         self.run_unit(&settings.supply_air, now, period, points);
         match &settings.duct_pressure {
