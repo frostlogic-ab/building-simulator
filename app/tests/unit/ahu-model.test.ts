@@ -287,7 +287,8 @@ describe('connections', () => {
 
   it('has a port for every duct and pipe in the building, at the unit where it stands', () => {
     const { all, unit } = build()
-    for (const { from, to } of building.connections) {
+    // Cables are not drawn yet.
+    for (const { from, to } of building.connections.filter((it) => it.medium !== 'electricity')) {
       for (const { id, port } of [from, to]) {
         if (id === 'outdoor' || id === 'room-1') continue
         const at = all.get(id)?.ports[port]?.at
@@ -334,6 +335,7 @@ describe('connections', () => {
         .sort()
     expect(names('ahu-1')).toEqual([
       'ahu-1',
+      'ahu-1-cable',
       'exhaust-air-duct',
       'extract-air-duct',
       'heat-source-1',
@@ -343,7 +345,7 @@ describe('connections', () => {
       'shut-off-valve-1',
       'supply-air-duct',
     ])
-    expect(names('room-unit-1')).toEqual(['room-unit-1'])
+    expect(names('room-unit-1')).toEqual(['room-unit-1', 'room-unit-1-cable'])
   })
 
   it('knows when the building has changed', () => {
