@@ -3,10 +3,22 @@
   "name": "Cold water tank",
   "description": "Stores cold water between a chiller and the building, so that the compressor runs long and calm instead of starting all the time. Cold water lies at the bottom and warmer water at the top. The two circuits have their own pumps and do not disturb each other.",
   "sizes": [
-    { "id": "volume", "kind": { "number": { "unit": "l", "min": 10, "max": 100000 } } },
-    { "id": "height", "kind": { "number": { "unit": "m", "min": 0.3, "max": 20 } } },
-    { "id": "heat-loss", "kind": { "number": { "unit": "W/K", "min": 0, "max": 1000 } } },
-    { "id": "water-flow", "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 1000 } } }
+    {
+      "id": "volume",
+      "kind": { "number": { "unit": "l", "min": 10, "max": 100000 } }
+    },
+    {
+      "id": "height",
+      "kind": { "number": { "unit": "m", "min": 0.3, "max": 20 } }
+    },
+    {
+      "id": "heat-loss",
+      "kind": { "number": { "unit": "W/K", "min": 0, "max": 1000 } }
+    },
+    {
+      "id": "water-flow",
+      "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 1000 } }
+    }
   ],
   "settings": [],
   "defaults": {
@@ -35,8 +47,18 @@
     "settings": {}
   },
   "connections": [
-    { "id": "from-chiller", "medium": "water", "direction": "in", "line": "chiller-supply" },
-    { "id": "to-chiller", "medium": "water", "direction": "out", "line": "chiller-return" },
+    {
+      "id": "from-chiller",
+      "medium": "water",
+      "direction": "in",
+      "line": "chiller-supply"
+    },
+    {
+      "id": "to-chiller",
+      "medium": "water",
+      "direction": "out",
+      "line": "chiller-return"
+    },
     {
       "id": "cold-water-supply",
       "medium": "water",
@@ -51,8 +73,18 @@
       "line": "cooling-return",
       "required": false
     },
-    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
-    { "id": "network", "medium": "network", "direction": "both", "required": false }
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
   ],
   "power": {
     "from": "power",
@@ -86,7 +118,9 @@
   "sensors": [
     {
       "id": "top",
-      "measures": { "tank-temperature": { "part": "tank", "height_percent": 85 } },
+      "measures": {
+        "tank-temperature": { "part": "tank", "height_percent": 85 }
+      },
       "range": { "unit": "°C", "min": 0, "max": 100 },
       "accuracy": {
         "delay_s": 20,
@@ -98,7 +132,9 @@
     },
     {
       "id": "bottom",
-      "measures": { "tank-temperature": { "part": "tank", "height_percent": 15 } },
+      "measures": {
+        "tank-temperature": { "part": "tank", "height_percent": 15 }
+      },
       "range": { "unit": "°C", "min": 0, "max": 100 },
       "accuracy": {
         "delay_s": 20,
@@ -115,8 +151,11 @@
   "look": {
     "size": { "width_m": 1.2, "depth_m": 1.2, "height_m": 2.4 },
     "shapes": [
-      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 1.2 } },
-      { "shape": "tank", "part": "tank", "position": { "x_m": 0, "y_m": 0, "z_m": 1.2 } }
+      {
+        "shape": "tank",
+        "part": "tank",
+        "position": { "x_m": 0, "y_m": 0, "z_m": 1.2 }
+      }
     ]
   }
 }

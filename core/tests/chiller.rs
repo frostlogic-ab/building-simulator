@@ -16,7 +16,7 @@ use std::time::Duration;
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::{library, load};
 use bsim_core::model::values::Value;
-use bsim_core::model::{Building, file};
+use bsim_core::model::{Building, Problem, file};
 use bsim_core::points::{PointId, Sender};
 use bsim_core::simulation::{Command, Request, Simulation};
 use common::assert_balance;
@@ -562,5 +562,59 @@ fn it_goes_on_from_a_saved_moment() {
         "dry-cooler-1/fans",
     ] {
         assert_eq!(whole.is(id), again.is(id), "{id}");
+    }
+}
+
+#[test]
+fn a_description_with_mistakes_is_refused() {
+    type Change = fn(&mut Json);
+    let cases: [(&str, Change, &str, &str); 4] = [
+        (
+            "buffer-tank",
+            |it| it["sensors"][0]["measures"]["tank-temperature"]["height_percent"] = json!(120),
+            "sensors[0].measures.tank-temperature.height_percent",
+            "must be from 0, the bottom, to 100, the top",
+        ),
+        (
+            "buffer-tank",
+            |it| it["body"][0]["type"] = json!("tank"),
+            "sensors[0].measures.tank-temperature.part",
+            "\"tank\" is not a tank with layers",
+        ),
+        (
+            "dry-cooler",
+            |it| {
+                let reads = &mut it["controller"]["functions"][0]["reads"];
+                drop(reads.as_object_mut().expect("an object").remove("flow"));
+            },
+            "controller.functions[0].values.least-flow",
+            "\"flow\" and \"least-flow\" only work together",
+        ),
+        (
+            "chiller",
+            |it| {
+                let values = &mut it["controller"]["functions"][3]["values"];
+                drop(
+                    values
+                        .as_object_mut()
+                        .expect("an object")
+                        .remove("stopped-below"),
+                );
+            },
+            "controller.functions[3].values.stopped-below",
+            "\"compressor\" and \"stopped-below\" only work together",
+        ),
+    ];
+    for (name, change, field, message) in cases {
+        let file = format!("equipment/{name}/equipment.json");
+        let mut json = read_json(&repository().join(file));
+        change(&mut json);
+        let folder = TempDir::new().expect("a temporary folder");
+        let folder = folder.path().join(name);
+        fs::create_dir_all(&folder).expect("a folder");
+        fs::write(folder.join("equipment.json"), json.to_string()).expect("a file");
+        let problems = load(&folder).expect_err("it should be refused");
+        let is_there = |it: &Problem| it.field == field && it.message.contains(message);
+        assert!(problems.iter().any(is_there), "{field}: {problems:#?}");
     }
 }

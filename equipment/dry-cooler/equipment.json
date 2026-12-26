@@ -3,13 +3,33 @@
   "name": "Dry cooler",
   "description": "Stands outdoors and gives the heat of a brine circuit to the air. Its controller holds the temperature of the brine that leaves with the speed of the fans, and stops them when no brine flows. The brine counts as water here.",
   "sizes": [
-    { "id": "power", "kind": { "number": { "unit": "kW", "min": 1, "max": 3000 } } },
-    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 10, "max": 100000 } } },
-    { "id": "brine-flow", "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 200 } } },
-    { "id": "coil-water-volume", "kind": { "number": { "unit": "l", "min": 0.1, "max": 2000 } } },
-    { "id": "coil-metal-mass", "kind": { "number": { "unit": "kg", "min": 1, "max": 20000 } } }
+    {
+      "id": "power",
+      "kind": { "number": { "unit": "kW", "min": 1, "max": 3000 } }
+    },
+    {
+      "id": "air-flow",
+      "kind": { "number": { "unit": "l/s", "min": 10, "max": 100000 } }
+    },
+    {
+      "id": "brine-flow",
+      "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 200 } }
+    },
+    {
+      "id": "coil-water-volume",
+      "kind": { "number": { "unit": "l", "min": 0.1, "max": 2000 } }
+    },
+    {
+      "id": "coil-metal-mass",
+      "kind": { "number": { "unit": "kg", "min": 1, "max": 20000 } }
+    }
   ],
-  "settings": [{ "id": "brine-setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 50 } } }],
+  "settings": [
+    {
+      "id": "brine-setpoint",
+      "kind": { "number": { "unit": "°C", "min": 5, "max": 50 } }
+    }
+  ],
   "defaults": {
     "sizes": {
       "power": {
@@ -49,10 +69,30 @@
   "connections": [
     { "id": "outdoor-air", "medium": "air", "direction": "in" },
     { "id": "exhaust-air", "medium": "air", "direction": "out" },
-    { "id": "brine-in", "medium": "water", "direction": "in", "line": "brine-supply" },
-    { "id": "brine-out", "medium": "water", "direction": "out", "line": "brine-return" },
-    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
-    { "id": "network", "medium": "network", "direction": "both", "required": false }
+    {
+      "id": "brine-in",
+      "medium": "water",
+      "direction": "in",
+      "line": "brine-supply"
+    },
+    {
+      "id": "brine-out",
+      "medium": "water",
+      "direction": "out",
+      "line": "brine-return"
+    },
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
   ],
   "power": {
     "from": "power",
@@ -185,7 +225,11 @@
       {
         "id": "fan-speed",
         "type": "cooling",
-        "reads": { "measured": "brine-out", "setpoint": "brine-setpoint", "flow": "brine-flow" },
+        "reads": {
+          "measured": "brine-out",
+          "setpoint": "brine-setpoint",
+          "flow": "brine-flow"
+        },
         "writes": { "motor": "fans" },
         "values": {
           "gain": {
@@ -223,9 +267,16 @@
   "look": {
     "size": { "width_m": 4.4, "depth_m": 2.2, "height_m": 1.5 },
     "shapes": [
-      { "shape": "casing", "position": { "x_m": 0, "y_m": 0, "z_m": 0.75 } },
-      { "shape": "coil", "part": "coil", "position": { "x_m": -1, "y_m": 0, "z_m": 0.75 } },
-      { "shape": "fan", "part": "fans", "position": { "x_m": 1, "y_m": 0, "z_m": 0.75 } }
+      {
+        "shape": "coil",
+        "part": "coil",
+        "position": { "x_m": -1, "y_m": 0, "z_m": 0.75 }
+      },
+      {
+        "shape": "fan",
+        "part": "fans",
+        "position": { "x_m": 1, "y_m": 0, "z_m": 0.75 }
+      }
     ]
   }
 }

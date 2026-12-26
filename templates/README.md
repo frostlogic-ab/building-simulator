@@ -4,7 +4,7 @@ A template is a complete, ready-made building that you copy. The template itself
 
 | Folder | Building |
 |---|---|
-| `office/` | A Swedish office in Stockholm. So far floor 2, and the plant room and the electrical room in the basement |
+| `office/` | A Swedish office in Stockholm. So far floor 2, and the plant room, the electrical room and the cooling plant in the basement |
 
 **A template is data only.** The core, the BMS and the app contain nothing that is special to an office or any other template. What a new template needs goes into the shared library in `equipment/`, where every building can use it.
 
@@ -113,7 +113,7 @@ It prints the energy balance with the electricity in it, the coldest and the war
 
 **The limits** are in `normal_temperatures` in `template.json`: for each saved moment and each room `min_c`, `max_c` and the `reason` for them. They are for the true temperature of the air, on average over each hour. Take them from what the room is made for, and not from what the last run gave. When they must be wider than that, say why and until when.
 
-**In the office, the summer limits are 46 °C** in all rooms on floor 2 until slice 6 brings the cooling. The week has the weather of 22 to 28 July 2019, up to 31 °C, and the sun shines through large windows. With the ventilation off at night and at weekends, the open office gets to 45 °C on Sunday.
+**In the office, the summer limits are 46 °C** in all rooms on floor 2 until chilled beams bring the cooling. The week has the weather of 22 to 28 July 2019, up to 31 °C, and the sun shines through large windows. With the ventilation off at night and at weekends, the open office gets to 45 °C on Sunday.
 
 ## When you change one
 
@@ -137,11 +137,13 @@ It prints the energy balance with the electricity in it, the coldest and the war
 | Server room | 5 × 12 m | Not controlled |
 | District heating room, in the basement | 9 × 12 m | 15 °C |
 | Electrical room, in the basement | 7 × 12 m | 16 °C |
+| Cooling plant, in the basement | 9 × 12 m | 15 °C |
 
 - **The names and sizes** are from the linked design (`js/sim.js`), and the design values from section 4 of the spec.
 - **The BMS** sets the heating water by the outdoor temperature, lowers the rooms by 2 °C at night and warms them up from 04:00. The ventilation runs from 07:00 to 19:00 on workdays.
-- **The electricity** comes into the electrical room. The groups of the main switchboard follow the design: 1 heating, 2 ventilation, 6 floor 2 and 8 the server room. Group 9 has the weather station and the room units in the basement, and the others are spare. Floor board 2 has the lighting and the sockets of each room in groups 1 to 6, and the room units in group 7.
-- **There is no cooling yet.** On a sunny day, also in winter, the rooms where people work can get warmer than 22 °C.
+- **The electricity** comes into the electrical room. The groups of the main switchboard follow the design: 1 heating, 2 ventilation, 3 the chiller, 6 floor 2 and 8 the server room. Group 9 has the weather station and the room units in the basement, and the others are spare. Floor board 2 has the lighting and the sockets of each room in groups 1 to 6, and the room units in group 7.
+- **The cold water** has 14.5 °C, which the BMS writes to the chiller from `cold_water` in `bms/control.json`. The propane chiller and its tank of 750 l stand in the cooling plant. The dry cooler stands on the roof of floor 2, until there is a floor 3 above that. Group 10 of the main switchboard feeds it, so that it can lose its power alone.
+- **No room uses the cold water yet.** The chiller only keeps its tank cold, and starts about five times a day for that. The next equipment joins the ports `cold-water-supply` and `cold-water-return` of `buffer-tank-1`, and brings its own pump. On a sunny day, also in winter, the rooms where people work can get warmer than 22 °C.
 - **The server room** has only the heat of its servers, 480 W, until its cooling comes in slice 6. With the 6.2 kW of the design it would get far too hot before that.
 - **The stair core** stands at the back of the meeting room, as in the design. It goes from the ground to the ceiling of floor 2.
 - **Floors that are not described yet** are drawn empty, and count as equally warm: nothing passes through the slabs above and below floor 2.

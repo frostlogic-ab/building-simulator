@@ -16,7 +16,11 @@
       "type": "pump",
       "paths": { "water": { "from": "cold-in", "to": "after-pump" } },
       "sizes": {
-        "water-flow": { "value": 2.08, "unit": "l/s", "source": "26 kW and 3 K" },
+        "water-flow": {
+          "value": 2.08,
+          "unit": "l/s",
+          "source": "26 kW and 3 K"
+        },
         "pressure": { "value": 30, "unit": "kPa", "source": "Invented" },
         "efficiency": { "value": 50, "unit": "%", "source": "Invented" }
       }
@@ -34,8 +38,16 @@
         "primary-out": { "value": 25, "unit": "°C", "source": "Invented" },
         "secondary-in": { "value": 14.5, "unit": "°C", "source": "Invented" },
         "secondary-out": { "value": 18, "unit": "°C", "source": "Invented" },
-        "primary-pressure-drop": { "value": 5, "unit": "kPa", "source": "Invented" },
-        "secondary-pressure-drop": { "value": 20, "unit": "kPa", "source": "Invented" },
+        "primary-pressure-drop": {
+          "value": 5,
+          "unit": "kPa",
+          "source": "Invented"
+        },
+        "secondary-pressure-drop": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Invented"
+        },
         "primary-volume": { "value": 2, "unit": "l", "source": "Invented" },
         "secondary-volume": { "value": 2, "unit": "l", "source": "Invented" },
         "metal-mass": { "value": 10, "unit": "kg", "source": "Invented" }
@@ -76,7 +88,12 @@
         "motor": {
           "travel_time_s": 5,
           "safe_position": { "at": 0 },
-          "position_sensor": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 0 }
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 0
+          }
         }
       }
     },
@@ -98,7 +115,11 @@
       {
         "id": "return-temperature",
         "type": "supply-temperature",
-        "reads": { "measured": "return", "setpoint": "return-temperature", "pump": "pump" },
+        "reads": {
+          "measured": "return",
+          "setpoint": "return-temperature",
+          "pump": "pump"
+        },
         "writes": { "valve": "valve" },
         "values": {
           "gain": { "value": 2, "unit": "%/K" },
@@ -124,5 +145,8 @@
       }
     }
   ],
-  "look": { "size": { "width_m": 1, "depth_m": 0.5, "height_m": 1 }, "shapes": [] }
+  "look": {
+    "size": { "width_m": 1, "depth_m": 0.5, "height_m": 1 },
+    "shapes": []
+  }
 }

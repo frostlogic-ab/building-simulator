@@ -39,7 +39,7 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 | Coil and other heat exchangers | `heating-coil`, `plate-heat-exchanger`, `heat-recovery-wheel`, `radiator`, `ceiling-panel` |
 | Valve | `control-valve`, `shut-off-valve`, `balancing-valve` |
 | Heater | `electric-heater` |
-| Tank | `tank`, and `expansion-vessel` |
+| Tank | `tank`, `layered-tank` for water that is colder at the bottom, and `expansion-vessel` |
 | Source of heat | `heat-source`, `district-heating` |
 | Refrigeration | `compressor`, `expansion-valve`, `receiver`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
 | Physics of your own | `custom`: see [below](#physics-of-your-own) |

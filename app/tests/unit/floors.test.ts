@@ -8,6 +8,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import connectionsFile from '../../../templates/office/connections.json'
 import constructionsFile from '../../../templates/office/constructions.json'
 import equipmentFile from '../../../templates/office/equipment.json'
 import roomsFile from '../../../templates/office/rooms.json'
@@ -78,7 +79,7 @@ const office: Model = {
   rooms: roomsFile.rooms as unknown as Room[],
   stairs: roomsFile.stairs,
   equipment: equipmentFile.equipment as unknown as Model['equipment'],
-  connections: [],
+  connections: connectionsFile.connections as unknown as Model['connections'],
 }
 
 const build = (it: Model) => {
@@ -231,6 +232,7 @@ describe('the office', () => {
       ['Quiet room', 1],
       ['Server room', 1],
       ['Electrical room', 0],
+      ['Cooling plant', 0],
     ])
     expect(levelAt(plan.floors, -3.6)).toBe(0)
     expect(levelAt(plan.floors, 5)).toBe(1)
@@ -294,7 +296,7 @@ describe('the office', () => {
     }
   })
 
-  it('has no house around a weather station, but a mast under it', () => {
+  it('has no house around a weather station or a dry cooler, but a mast under the first', () => {
     expect(plan.plant).toBeNull()
     expect(plan.masts).toHaveLength(1)
     expect(plan.masts[0]?.to[1]).toBeCloseTo(10.8)
