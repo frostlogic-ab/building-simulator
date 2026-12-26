@@ -5,9 +5,11 @@ import constructionsFile from '../../../templates/office/constructions.json'
 import equipmentFile from '../../../templates/office/equipment.json'
 import roomsFile from '../../../templates/office/rooms.json'
 import { addPipe, insulationOf, pointOf, routeOnStage } from '../../src/renderer/building/routes'
-import { Installation } from '../../src/renderer/equipment/installation'
+import { createEquipment, Installation } from '../../src/renderer/equipment/installation'
+import { TYPES } from '../../src/renderer/equipment/type'
 import { cssColour } from '../../src/renderer/flows/scales'
 import {
+  colourFalling,
   colourRising,
   colourStream,
   lookOfRising,
@@ -259,6 +261,53 @@ describe('the colour of a pipe', () => {
     if (!through || !after) throw new Error('The exchanger has no streams')
     expect(coloursOf(through, flow)).toEqual([cssColour('water', 88), cssColour('water', 47)])
     expect(coloursOf(after, flow)).toEqual([cssColour('water', 47), cssColour('water', 47)])
+  })
+})
+
+describe('the heat below a ceiling panel', () => {
+  const panel: Equipment = {
+    id: 'ceiling-panel-1',
+    name: 'Panel',
+    type: 'ceiling-panel',
+    room: 'meeting-room',
+    position: { x_m: 17, y_m: 6, z_m: 6.65 },
+    rotation_deg: 0,
+    sizes: { length: { value: 4, unit: 'm' } },
+  }
+  const type = TYPES['ceiling-panel']
+  if (!type) throw new Error('The ceiling panel is missing')
+  const model = createEquipment(panel, type, materials)
+  const ways = new Map(
+    Object.entries(model.ways).map(([way, it]) => [`${panel.id}/${way}`, it] as const),
+  )
+  const streams = streamsOf(new Map(), ways, office.rooms)
+  const falls = streams.filter(({ fallsIn }) => fallsIn !== undefined)
+
+  it('falls from the plate towards the floor of its room, and rises nowhere', () => {
+    expect(falls.length).toBe(3)
+    expect(streams.some(({ risesIn }) => risesIn !== undefined)).toBe(false)
+    for (const { route, fallsIn, flow } of falls) {
+      expect([flow, fallsIn]).toEqual(['ceiling-panel-1/panel/water', 'meeting-room'])
+      const heights = route.map(([, y]) => y)
+      expect(heights).toEqual(heights.toSorted((a, b) => b - a))
+      expect(heights[0]).toBeLessThan(6.65)
+      expect(heights.at(-1)).toBeGreaterThan(3.6)
+    }
+  })
+
+  it('leaves as warm as the water and arrives a little warmer than the room', () => {
+    const [start, end] = [new Color(), new Color()]
+    colourFalling({ flow: 0.02, start: 55, end: 45 }, 20, start, end)
+    expect([hex(start), hex(end)]).toEqual([cssColour('water', 50), cssColour('air', 29)])
+  })
+
+  it('comes from water that passes the valve, and then all pipes on the plate', () => {
+    const pipes = streams.filter(
+      ({ flow, done }) =>
+        flow === 'ceiling-panel-1/panel/water' && done?.[0] === 0 && done[1] === 1,
+    )
+    expect(pipes.length).toBe(4)
+    expect(streams.some(({ flow }) => flow === 'ceiling-panel-1/valve/water')).toBe(true)
   })
 })
 

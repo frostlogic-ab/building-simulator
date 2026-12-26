@@ -1,5 +1,4 @@
-import { addPipe } from '../../building/routes'
-import { box, cylinder, Parts, type Point, roundedBox } from '../../scene/geometry'
+import { box, cylinder, Parts, pipe, type Point, roundedBox } from '../../scene/geometry'
 import { type MakePart, stillPart } from './part'
 import { count } from './shapes'
 
@@ -36,12 +35,13 @@ export const makeCeilingPanel: MakePart = ({ sizes, room }, materials) => {
 
   const across = pipesAcross(width)
   const [first = 0, last = 0] = [across[0], across.at(-1)]
-  const pipe = (from: Point, to: Point) => {
-    addPipe(parts, [from, to], PIPE)
+  // Cut open to show the water. They need no insulation of their own on a plate that is covered.
+  const lay = (from: Point, to: Point) => {
+    parts.add('cutCopper', pipe([from, to], PIPE, 0, 16))
   }
   const [end, up] = [length / 2 - HEADER, under + PIPES_UP]
-  for (const z of across) pipe([-end, up, z], [end, up, z])
-  for (const x of [-end, end]) pipe([x, up, first - PIPE], [x, up, last + PIPE])
+  for (const z of across) lay([-end, up, z], [end, up, z])
+  for (const x of [-end, end]) lay([x, up, first - PIPE], [x, up, last + PIPE])
 
   // Rods to the ceiling, with a bar across that the pipes lie on
   const span = Math.max(0, length - 2 * FROM_END)

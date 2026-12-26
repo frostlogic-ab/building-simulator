@@ -16,7 +16,7 @@ import { HEADER, PIPES_UP, pipesAcross } from './parts/ceiling-panel'
 import { type EquipmentType, sizesOf } from './type'
 
 /** The pipe to and from it, and the water in a pipe on the plate, in metres. */
-const [PIPE, WATER] = [0.0075, 0.011]
+const [PIPE, WATER] = [0.0065, 0.011]
 /** How high above the underside its pipes end. The connection goes on from there. */
 const PORT = 0.17
 /** How far from the middle its ports are, as a part of its length. The core puts them there too. */
