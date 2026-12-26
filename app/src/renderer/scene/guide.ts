@@ -95,6 +95,11 @@ export class Guide {
     this.object.add(model)
   }
 
+  /** Holds the model so many metres above the ring. */
+  lift(metres: number): void {
+    this.model?.position.setY(metres)
+  }
+
   /** Takes the model away. */
   clear(): void {
     const { model } = this

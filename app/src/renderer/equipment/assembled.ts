@@ -22,6 +22,7 @@ export const canAssemble = (type: EquipmentType): boolean => drawable(type).leng
 /** These shapes carry what is on them, or hang on a wall. All others need a rack around them. */
 const STANDS_ALONE: ReadonlySet<string> = new Set([
   'casing',
+  'ceiling-panel',
   'frame',
   'mast',
   'radiator',

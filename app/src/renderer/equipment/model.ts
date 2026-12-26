@@ -34,6 +34,8 @@ export interface Way {
   branches?: readonly Branch[]
   /** The top edge of what the water heats, where the air of the room rises. */
   warms?: { from: Point; to: Point; towards: Point }
+  /** The middle of the underside of what the water heats, where heat radiates down. */
+  radiates?: { from: Point; to: Point }
 }
 
 /** One piece of a way that splits up, or that has more than one temperature. */
@@ -156,7 +158,7 @@ export function standInPlace(
     ]),
   )
   const waysInPlace = Object.fromEntries(
-    Object.entries(ways).map(([id, { branches, warms, ...way }]): [string, Way] => [
+    Object.entries(ways).map(([id, { branches, warms, radiates, ...way }]): [string, Way] => [
       id,
       {
         ...way,
@@ -166,6 +168,9 @@ export function standInPlace(
         }),
         ...(warms && {
           warms: { from: place(warms.from), to: place(warms.to), towards: turn(warms.towards) },
+        }),
+        ...(radiates && {
+          radiates: { from: place(radiates.from), to: place(radiates.to) },
         }),
       },
     ]),

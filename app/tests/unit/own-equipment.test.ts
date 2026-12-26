@@ -42,7 +42,7 @@ const shape = (name: string, x: number, y: number, z: number, part?: string) => 
 })
 
 /** These need no rack around them. */
-const ALONE = ['casing', 'frame', 'mast', 'radiator', 'wall-unit']
+const ALONE = ['casing', 'ceiling-panel', 'frame', 'mast', 'radiator', 'wall-unit']
 
 describe('The look of own equipment', () => {
   it('uses only the names that the core lets through', () => {

@@ -198,7 +198,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
 - **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
 - **Give a water port its `line`,** such as `heating-supply`. The app then offers only ports on the same line. A valve needs none: it is on the line of what it is connected to.
-- **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
+- **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator and the ceiling panel work this way.
 - **To test heating water in a room,** use `buildings/radiator-room`. `buildings/one-room` stays as it is, because the reference curves are made for it.
 
 ### Weather
@@ -559,7 +559,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Speed and strength** come from the flow, and the colour from the temperature: see `lookOf` and `colourStream` in `streams.ts`. Never add a movement or a colour of your own, not even while a valve closes.
 - **The lines** along which air and water move come from the connections in the model. What draws a duct, a pipe or a part also gives the middle of it as a `Way`.
 - **A route** in `connections.json` says where a duct or a pipe goes. `src/renderer/building/routes.ts` draws it, with its bends, insulation and clips, and brings it to the ports of the equipment, wherever that is now. The core lays the route of what is connected or moved in the app. Without a route, `connections.ts` finds a simple way itself.
-- **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, by how much warmer the water is than the room.
+- **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, and heat falls from what it `radiates`, by how much warmer the water is than the room.
 - **In a room** the core mixes all air. The streams there show how much air passes and how warm it is, and not where exactly it goes.
 - **The colours** are in `scales.ts`, for the 3D view and the legend alike. The streams are drawn after the light and the exposure, so they look the same at night. `tests/unit/flows.test.ts` simulates three forms of colour blindness, and fails when two temperatures of a scale can no longer be told apart.
 

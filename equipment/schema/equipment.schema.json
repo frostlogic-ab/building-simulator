@@ -446,6 +446,11 @@
           "const": "radiator"
         },
         {
+          "description": "A plate under the ceiling that heating water warms, and that gives its heat to the\nroom mostly by radiation. Path: `water`. Sizes: `length` in m; for each metre of it\n`power` in W/m at `water-in` and `water-out` in a room at `room`, all in °C,\n`water-content` in l/m and `metal-content` in kg/m; `water-pressure-drop` in kPa at the\nflow that follows from those, and `exponent` and `radiation` as for `radiator`.",
+          "type": "string",
+          "const": "ceiling-panel"
+        },
+        {
           "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
           "type": "string",
           "const": "electric-heater"
@@ -759,6 +764,50 @@
           },
           "required": [
             "power"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Of the metal of a radiator or a ceiling panel, on average, in °C.",
+          "type": "object",
+          "properties": {
+            "surface-temperature": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "surface-temperature"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "What a radiator or a ceiling panel gives to its room, by radiation and to the air, in\nkW. Below zero, the room warms it.",
+          "type": "object",
+          "properties": {
+            "heat-to-room": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "heat-to-room"
           ],
           "additionalProperties": false
         },
@@ -1473,6 +1522,18 @@
           "description": "The box around it, before it is turned.",
           "$ref": "#/$defs/LookSize"
         },
+        "width_from": {
+          "description": "The id of a size in m that says how wide it is, for equipment that comes in several\nlengths. It takes the place of the width in `size`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "above_floor_m": {
           "description": "How high above the floor it hangs when it is taken from the library, for example to\nleave room for pipes from below. 0 stands on the floor.",
           "type": "number",
@@ -1480,6 +1541,15 @@
           "minimum": 0,
           "maximum": 100,
           "default": 0
+        },
+        "below_ceiling_m": {
+          "description": "How far the top of its box is below the ceiling when it is taken from the library, for\nequipment that hangs from there in a room of any height. Its pipes then join it from\nabove. `above_floor_m` is not used.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
         },
         "shapes": {
           "description": "What it is drawn with. Without any, it is a plain box.",
@@ -1599,6 +1669,11 @@
           "description": "The valve at a radiator, with a small motor on it.",
           "type": "string",
           "const": "radiator-valve"
+        },
+        {
+          "description": "A white plate that hangs from the ceiling, with pipes on top.",
+          "type": "string",
+          "const": "ceiling-panel"
         },
         {
           "description": "A flat box on a wall, with a screen.",

@@ -352,6 +352,39 @@ describe('how it works', () => {
     ])
   })
 
+  it('tells what a ceiling panel does, how warm its plate is and what it gives the room', () => {
+    const place = { position: { x_m: 1, y_m: 1, z_m: 3 }, rotation_deg: 0 }
+    const added = { id: 'ceiling-panel-1', name: 'Panel', type: 'ceiling-panel', ...place }
+    const point = (id: string, unit: string) => ({
+      ...model.points.find(({ kind }) => kind === 'sensor'),
+      id: `ceiling-panel-1/${id}`,
+      equipment: 'ceiling-panel-1',
+      range: { unit, min: 0, max: 60 },
+    })
+    const now = building(
+      {
+        'ceiling-panel-1/plate-temperature': { true_value: 47.8 },
+        'ceiling-panel-1/heat-to-room': { true_value: 0.62 },
+      },
+      [],
+      {
+        equipment: [...model.equipment, added],
+        points: [
+          ...model.points,
+          point('plate-temperature', '°C'),
+          point('heat-to-room', 'kW'),
+        ] as Model['points'],
+      },
+    )
+    const [valve, panel] = howItWorks(now, 'ceiling-panel-1')
+    expect(valve?.title).toBe('Valve')
+    expect(panel?.text).toContain('It radiates down on people and goods')
+    expect(panel?.live.map(({ name, value }) => `${name} ${value}`)).toEqual([
+      'Plate temperature 47.8 °C',
+      'Heat to room 0.6 kW',
+    ])
+  })
+
   it('tells how each sensor of a weather station works', () => {
     const place = { position: { x_m: 1, y_m: 1, z_m: 9 }, rotation_deg: 0 }
     const station = { id: 'weather-1', name: 'Weather', type: 'weather-station', ...place }

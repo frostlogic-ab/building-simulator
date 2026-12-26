@@ -5,6 +5,7 @@ import { routeInGround } from '../building/routes'
 import type { Materials } from '../scene/materials'
 import { airStreams, createAhu } from './ahu'
 import { canAssemble, createAssembled } from './assembled'
+import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
 import { type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
@@ -12,7 +13,7 @@ import type { EquipmentModel, Readings, Way } from './model'
 import { createPiped, isPiped } from './piped'
 import { createRadiator, isRadiator } from './radiator'
 import { createPlainBox, createShutOffValve } from './small'
-import { type EquipmentType, isMovedByHand, typeIn } from './type'
+import { asWideAs, type EquipmentType, isMovedByHand, typeIn } from './type'
 
 type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'> &
   Partial<Pick<Model, 'constructions' | 'window_types' | 'stairs'>>
@@ -125,13 +126,15 @@ export class Installation {
 /** One piece of equipment. `side` is where the water of a valve comes from: 1 is the right. */
 export function createEquipment(
   equipment: Equipment,
-  type: EquipmentType,
+  usual: EquipmentType,
   materials: Materials,
   side: 1 | -1 = 1,
 ): EquipmentModel {
+  const type = asWideAs(usual, equipment)
   if (isAirHandlingUnit(type)) return createAhu(equipment, type, materials)
   if (isDistrictHeating(type)) return createDistrictHeating(equipment, type, materials)
   if (isRadiator(type)) return createRadiator(equipment, type, materials)
+  if (isCeilingPanel(type)) return createCeilingPanel(equipment, type, materials)
   if (isPiped(type)) return createPiped(equipment, type, materials)
   if (isValve(type)) return createShutOffValve(equipment, type, materials, side)
   if (canAssemble(type)) return createAssembled(equipment, type, materials)

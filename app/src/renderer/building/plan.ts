@@ -14,6 +14,7 @@ import type {
   WallCover,
 } from '../../shared/api'
 import { describedIn } from '../equipment/library'
+import { asWideAs } from '../equipment/type'
 import type { Point } from '../scene/geometry'
 import type { MaterialName } from '../scene/materials'
 
@@ -573,8 +574,10 @@ const blockOf = (at: Position, size: Room['size'], turns: number): Block =>
 /** The room that equipment takes on the floor, for what is to stand around it. */
 export function footprintsOf(model: Planned, turns: number): Block[] {
   return model.equipment.flatMap((it) => {
-    const size = describedIn(model, it.type)?.look.size
-    if (it.room === undefined || !size) return []
+    const type = describedIn(model, it.type)
+    // There is a floor for other things under what hangs from the ceiling.
+    if (it.room === undefined || !type || type.look.below_ceiling_m !== undefined) return []
+    const { size } = asWideAs(type, it).look
     const { position: at, rotation_deg: turned } = it
     const isAcross = Math.round(turned / 90) % 2 !== 0
     const [width, depth] = isAcross ? [size.depth_m, size.width_m] : [size.width_m, size.depth_m]
