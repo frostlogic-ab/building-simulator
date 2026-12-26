@@ -296,7 +296,9 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   material.maskNode = belowCut
   // From far away a thin pipe would be less than a pixel wide.
   const away = cameraPosition.sub(positionGeometry).length()
-  const wider = max(0, away.mul(mix(0.0011, 0.0019, isCable)).sub(streaks.z.div(0.7))).mul(max(isWater, isCable))
+  const wider = max(0, away.mul(mix(0.0011, 0.0019, isCable)).sub(streaks.z.div(0.7))).mul(
+    max(isWater, isCable),
+  )
   material.positionNode = positionGeometry.add(normalGeometry.mul(wider))
   const share = varying(attribute<'float'>('along', 'float')) as unknown as Node<'float'>
   const colour = mix(varying(start.rgb), varying(end.rgb), share)
