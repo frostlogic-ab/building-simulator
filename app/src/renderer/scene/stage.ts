@@ -229,6 +229,7 @@ export class Stage {
   /** Lets everything that fades or moves to its place arrive there at once, as after a cut. */
   settle(): void {
     const long = 5
+    this.rig.settle()
     this.fades.tick(long)
     for (const listener of this.listeners) listener(long)
   }

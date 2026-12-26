@@ -221,6 +221,10 @@ export function createPicture(
     reflections.resolutionScale = level.reflectionScale
     reflections.quality.value = level.reflectionQuality
     setLensScale(level.lensScale)
+    // The grain and the small moves of the camera begin again, so that a film that is exported twice
+    // has the same ones.
+    frame.value = 0
+    ;(smooth as unknown as Smoothing)._jitterIndex = 0
   }
   setQuality('live')
 
@@ -245,6 +249,11 @@ export function createPicture(
     }
   }
   return { setQuality, draw, depth: depth.sample(screenUV).r }
+}
+
+/** What Three.js keeps to itself of its smoothing: which of its small moves comes next. */
+interface Smoothing {
+  _jitterIndex: number
 }
 
 /** What Three.js keeps to itself of its lens. The version is pinned, so it cannot change unseen. */
