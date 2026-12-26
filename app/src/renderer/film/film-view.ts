@@ -183,6 +183,8 @@ export function createFilmView(
   /** Whether the export panel is there, or about to come. Nobody can reach what is behind it. */
   let isExportOpen = false
   let isPreview = false
+  /** What was chosen for the export that is about to begin. Nothing when the panel was closed. */
+  let wanted: VideoChoices | undefined
   /** The export that runs. `done` never fails, and comes when all is as before. */
   let exporting: { readonly stop: AbortController; readonly done: Promise<void> } | undefined
   /** Whether it is about to open or to close. Nobody can do anything in the meantime. */
@@ -239,6 +241,8 @@ export function createFilmView(
     isSettling = true
     stage.settle()
     isSettling = false
+    // The caption is written with the cut, and changes in the same frames each time after it.
+    sinceText = 0
   }
 
   function tell(said: string): void {
@@ -418,6 +422,7 @@ export function createFilmView(
 
   function setExportOpen(isOpen: boolean): void {
     isExportOpen = isOpen
+    wanted = undefined
     // Also not with the keyboard.
     bar.inert = host.inert = editor.element.inert = isOpen
   }
@@ -447,14 +452,19 @@ export function createFilmView(
     if (player) await player.begin(player.index)
   }
 
-  /** What can be exported now. */
-  const exportable = () =>
-    player && run instanceof ReplayRun && !exporting && !isBusy ? { player, run } : null
+  /** What can be exported now, if this is still what the user wants. */
+  const exportable = (choices: VideoChoices) =>
+    choices === wanted && player && run instanceof ReplayRun && !exporting && !isBusy
+      ? { player, run }
+      : null
 
   async function startExport(choices: VideoChoices): Promise<void> {
-    if (!exportable()) return
+    wanted = choices
     const { format } = choices
-    if (!(await canEncode(format).catch(() => false))) {
+    const hasEncoder = await canEncode(format).catch(() => false)
+    // The user may have changed their mind, and the recording may have ended.
+    if (!exportable(choices)) return
+    if (!hasEncoder) {
       const other = format.size.width > 1920 ? ' Choose Full HD.' : ''
       exporter.end(`This computer has no encoder for a video of this size.${other}`, true)
       return
@@ -464,11 +474,12 @@ export function createFilmView(
     try {
       video = await window.buildingSimulator.createVideo(name)
     } catch (error) {
+      if (!exportable(choices)) return
       exporter.end(`The video could not be begun: ${reasonOf(error)}.`, true)
       return
     }
-    // The user may have changed their mind, and the recording may have ended.
-    const filmed = exportable()
+    // The question where to save it may have been open for long.
+    const filmed = exportable(choices)
     if (!video || !filmed) {
       await video?.discard()
       return
@@ -482,12 +493,11 @@ export function createFilmView(
     ;({ hasCaptions, hasSpeed } = choices)
     exporter.begin(video.name)
     document.body.classList.add('is-exporting')
-    const roomLabels = document.querySelector('#room-labels')
     const film = exportFilm({
       stage,
       replay,
       player,
-      overlay: new Overlay(() => [...(roomLabels ? [roomLabels] : []), picture]),
+      overlay: new Overlay(document.querySelector('#room-labels'), picture),
       format,
       isDraft: window.buildingSimulator.draftVideos,
       video,

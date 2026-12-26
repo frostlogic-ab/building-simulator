@@ -11,12 +11,22 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { ALL_FORMATS, EncodedPacketSink, FilePathSource, Input } from 'mediabunny'
-import type { Film } from '../src/shared/api'
+import type { Film, Shot } from '../src/shared/api'
 import { goToTime } from './core-clock'
 import { launchApp } from './launch'
 
 // One recording for all. Drawing takes a while on a computer without a graphics card.
 test.describe.configure({ mode: 'serial', timeout: 300_000 })
+
+type Point = Shot['camera'][number]['position']
+
+/** Half a second, the shortest there is, that shows the temperature of the room. */
+const still = (name: string, position: Point, target: Point): Shot => ({
+  name,
+  speed: 1,
+  view: { system: 'temp' },
+  camera: [{ position, target, duration_s: 0.5 }],
+})
 
 const FILM: Film = {
   shots: [
@@ -38,6 +48,10 @@ const FILM: Film = {
         },
       ],
     },
+    // The room has a label with its temperature.
+    still('Room', { x_m: 6, y_m: -24, z_m: 6 }, { x_m: 6, y_m: 4, z_m: 2 }),
+    // The corner of the room where the label belongs, in the north-east, is outside the picture.
+    still('Corner away', { x_m: 0, y_m: -9, z_m: 3 }, { x_m: 0, y_m: 4, z_m: 3 }),
   ],
 }
 /** 2 s with 30 frames in each. */
@@ -106,6 +120,27 @@ async function saveAs(name: string): Promise<string> {
 interface Drawn {
   readonly frame: number
   readonly camera: unknown
+  /** What is written in the picture. */
+  readonly texts: string
+  /** The label of the room. */
+  readonly label: {
+    readonly left: number
+    readonly top: number
+    readonly isHidden: boolean
+    /** The square with the colour of the temperature: its middle, and that colour. */
+    readonly square: readonly [x: number, y: number]
+    readonly colour: string
+  } | null
+}
+
+/** Chooses the only shot to export. */
+async function chooseShot(name: string): Promise<void> {
+  for (const shot of FILM.shots) {
+    await panel()
+      .getByRole('group', { name: 'Shots' })
+      .getByLabel(shot.name)
+      .setChecked(shot.name === name)
+  }
 }
 
 async function watchFrames(): Promise<() => Promise<Drawn[]>> {
@@ -115,7 +150,21 @@ async function watchFrames(): Promise<() => Promise<Drawn[]>> {
     window.watching?.disconnect()
     window.watching = new MutationObserver(() => {
       const { frame, camera } = canvas.dataset
-      window.drawn.push({ frame: Number(frame), camera: JSON.parse(camera) })
+      const texts = [...document.querySelectorAll('#film .picture > *, #room-labels')]
+        .map((it) => (it.hidden ? '' : it.textContent))
+        .join(' | ')
+      const button = document.querySelector('#room-labels button')
+      const { left, top } = button?.getBoundingClientRect() ?? {}
+      const square = button?.querySelector('i')
+      const at = square?.getBoundingClientRect()
+      const label = button && {
+        left,
+        top,
+        isHidden: button.classList.contains('no-room'),
+        square: [at.left + at.width / 2, at.top + at.height / 2],
+        colour: square.style.background,
+      }
+      window.drawn.push({ frame: Number(frame), camera: JSON.parse(camera), texts, label })
     })
     window.watching.observe(canvas, { attributeFilter: ['data-frame'] })
   })()`)
@@ -171,12 +220,12 @@ async function read(path: string) {
 type Area = readonly [left: number, top: number, right: number, bottom: number]
 
 /**
- * How much of each area is clearly another colour in the first frames of two videos, from 0 to 1.
- * The page decodes them, because Node cannot.
+ * Decodes the first frame of each video in the page, because Node cannot. `measure` is a function in
+ * the page that gets their pixels, which are 1920 wide.
  */
-async function difference(one: string, other: string, areas: readonly Area[]): Promise<number[]> {
+async function inFirstFrames<T>(paths: readonly string[], measure: string): Promise<T> {
   const frames = await Promise.all(
-    [one, other].map(async (path) => {
+    paths.map(async (path) => {
       const input = new Input({ formats: ALL_FORMATS, source: new FilePathSource(path) })
       try {
         const track = await input.getPrimaryVideoTrack()
@@ -193,8 +242,8 @@ async function difference(one: string, other: string, areas: readonly Area[]): P
       }
     }),
   )
-  return page.evaluate<number[]>(`(async () => {
-    const [width, height] = [960, 540]
+  return page.evaluate<T>(`(async () => {
+    const [width, height] = [1920, 1080]
     const bytesOf = (text) => Uint8Array.from(atob(text), (it) => it.charCodeAt(0))
     const decode = async ({ codec, description, data }) => {
       const context = new OffscreenCanvas(width, height).getContext('2d')
@@ -211,21 +260,43 @@ async function difference(one: string, other: string, areas: readonly Area[]): P
       decoder.close()
       return context.getImageData(0, 0, width, height).data
     }
-    const [one, other] = await Promise.all(${JSON.stringify(frames)}.map(decode))
-    return ${JSON.stringify(areas)}.map(([left, top, right, bottom]) => {
-      let [all, different] = [0, 0]
-      for (let y = Math.round(top * height); y < bottom * height; y++) {
-        for (let x = Math.round(left * width); x < right * width; x++) {
-          const at = (y * width + x) * 4
-          const by = [0, 1, 2].map((it) => Math.abs(one[at + it] - other[at + it]))
-          all += 1
-          if (Math.max(...by) > 50) different += 1
-        }
-      }
-      return different / all
-    })
+    const frames = await Promise.all(${JSON.stringify(frames)}.map(decode))
+    return (${measure})(frames, width, height)
   })()`)
 }
+
+/** How much of each area is clearly another colour in two videos, from 0 to 1. */
+const difference = (one: string, other: string, areas: readonly Area[]): Promise<number[]> =>
+  inFirstFrames(
+    [one, other],
+    `([one, other], width, height) =>
+      ${JSON.stringify(areas)}.map(([left, top, right, bottom]) => {
+        let [all, different] = [0, 0]
+        for (let y = Math.round(top * height); y < bottom * height; y++) {
+          for (let x = Math.round(left * width); x < right * width; x++) {
+            const at = (y * width + x) * 4
+            const by = [0, 1, 2].map((it) => Math.abs(one[at + it] - other[at + it]))
+            all += 1
+            if (Math.max(...by) > 50) different += 1
+          }
+        }
+        return different / all
+      })`,
+  )
+
+/** The red, green and blue at some places in a video, given in pixels. */
+const coloursIn = (
+  path: string,
+  places: readonly (readonly [x: number, y: number])[],
+): Promise<number[][]> =>
+  inFirstFrames(
+    [path],
+    `([pixels], width) =>
+      ${JSON.stringify(places)}.map(([x, y]) => {
+        const at = (Math.floor(y) * width + Math.floor(x)) * 4
+        return [...pixels.slice(at, at + 3)]
+      })`,
+  )
 
 test('without a recording, the panel says how to make one', async () => {
   await openPanel()
@@ -253,6 +324,7 @@ test('2 seconds in Full HD have the right size, length and number of frames', as
   await openPanel()
   await panel().getByLabel('Size').selectOption({ label: 'Full HD (1920 × 1080)' })
   await panel().getByLabel('Frames').selectOption({ label: '30 per second' })
+  await chooseShot('Two seconds')
   const { path, drawn } = await exportTo('first.mp4')
   first = drawn
 
@@ -272,7 +344,35 @@ test('the same shot gives the same frames again, also when the window is hidden'
   expect(first.map(({ frame }) => frame)).toEqual([...Array(FRAMES).keys()])
   // The camera moves in each frame.
   expect(new Set(first.map(({ camera }) => JSON.stringify(camera))).size).toBe(FRAMES)
+  // The numbers and the clock in the picture also change in the same frames.
+  expect(new Set(first.map(({ texts }) => texts)).size).toBeGreaterThan(1)
   expect(drawn).toEqual(first)
+})
+
+test('the label of a room looks as in the film view', async () => {
+  await chooseShot('Room')
+  const { path, drawn } = await exportTo('room.mp4')
+  const label = drawn[0]?.label
+  if (!label) throw new Error('The room has no label')
+  expect(label.isHidden).toBe(false)
+  const [square] = await coloursIn(path, [label.square])
+  const wanted = (label.colour.match(/\d+/g) ?? []).slice(0, 3).map(Number)
+  expect(wanted).toHaveLength(3)
+  for (const [at, value] of wanted.entries()) {
+    expect(Math.abs((square?.[at] ?? -999) - value)).toBeLessThan(40)
+  }
+})
+
+test('a label that has no place in the picture is not in the video', async () => {
+  await chooseShot('Corner away')
+  const { path, drawn } = await exportTo('corner-away.mp4')
+  const label = drawn[0]?.label
+  if (!label) throw new Error('The room has no label')
+  expect(label.isHidden).toBe(true)
+  // It would be dark there, over the sky.
+  const at = [2, 9.5, 17].map((down) => [label.left + 3, label.top + down] as const)
+  for (const colour of await coloursIn(path, at)) expect(Math.max(...colour)).toBeGreaterThan(70)
+  await chooseShot('Two seconds')
 })
 
 test('the captions and the speed are in the picture only when they are wanted', async () => {
@@ -293,6 +393,21 @@ test('the captions and the speed are in the picture only when they are wanted', 
   const [sameCaption = 1, speed = 0, middleToo = 1] = await difference(whole, noSpeed, areas)
   for (const gone of [caption, speed]) expect(gone).toBeGreaterThan(0.03)
   for (const same of [sameSpeed, middle, sameCaption, middleToo]) expect(same).toBeLessThan(0.01)
+})
+
+test('the picture does not slide when the panels beside it have just closed', async () => {
+  const places = (drawn: readonly Drawn[]) => drawn.map(({ label }) => [label?.left, label?.top])
+  await chooseShot('Room')
+  const { drawn } = await exportTo('room again.mp4')
+  await inPanel('Close').click()
+  await page.locator('#film').press('Escape')
+  await expect(page.locator('#film')).toBeHidden()
+  // The panels are there again, and the picture has moved to the middle of what they leave. The
+  // recording plays on, so the shots begin later in it from now on.
+  await page.waitForTimeout(1500)
+  await openPanel()
+  expect(places((await exportTo('room at once.mp4')).drawn)).toEqual(places(drawn))
+  await chooseShot('Two seconds')
 })
 
 test('a video that cannot replace another file is kept under a free name', async () => {
@@ -322,6 +437,33 @@ test('the panel opens after the shot editor, whatever is pressed meanwhile', asy
     await expect(page.locator('#film')).toHaveAttribute('data-state', 'playing')
   }
   expect(problems).toEqual([])
+  await openPanelWithKey()
+})
+
+test('nothing begins when the panel is closed right after Export…', async () => {
+  await page.evaluate(`(() => {
+    const ask = VideoEncoder.isConfigSupported
+    const isClosed = new Promise((resolve) => { window.answer = resolve })
+    VideoEncoder.isConfigSupported = async (config) => {
+      await isClosed
+      VideoEncoder.isConfigSupported = ask
+      return ask.call(VideoEncoder, config)
+    }
+  })()`)
+  await app.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = () => {
+      ;(globalThis as { wasAsked?: boolean }).wasAsked = true
+      return Promise.resolve({ canceled: true, filePath: '' })
+    }
+  })
+  await inPanel('Export…').click()
+  await page.keyboard.press('Escape')
+  await expect(panel()).toBeHidden()
+  await page.evaluate('window.answer()')
+  await expect(page.locator('#film')).toHaveAttribute('data-state', 'playing')
+  await page.waitForTimeout(500)
+  const wasAsked = await app.evaluate(() => (globalThis as { wasAsked?: boolean }).wasAsked)
+  expect(wasAsked).toBeUndefined()
   await openPanelWithKey()
 })
 

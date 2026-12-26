@@ -2,7 +2,7 @@ import latinExt from '../../../../assets/fonts/familjen-grotesk-latin-ext-wght-n
 import latin from '../../../../assets/fonts/familjen-grotesk-latin-wght-normal.woff2?inline'
 import { FILM_LAYOUT, type PictureSize } from '../scene/stage'
 import labels from '../ui/labels.css?raw'
-import picture from './picture.css?raw'
+import pictureStyle from './picture.css?raw'
 
 /**
  * What the styles below expect of a page. An image cannot read the styles or the font of the app, so
@@ -37,20 +37,26 @@ button { border: 0; color: inherit; font: inherit; text-align: left; }
  * film view, at any resolution.
  */
 export class Overlay {
-  readonly #elements: () => readonly Element[]
+  readonly #roomLabels: Element | null
+  readonly #picture: Element
   #key = ''
   #image = new Image()
 
   /** The elements must be laid out for a page of `FILM_LAYOUT`. */
-  constructor(elements: () => readonly Element[]) {
-    this.#elements = elements
+  constructor(roomLabels: Element | null, picture: Element) {
+    this.#roomLabels = roomLabels
+    this.#picture = picture
   }
 
   /** The image now. It is only made again when something in it has changed. */
   async image({ width, height }: PictureSize): Promise<HTMLImageElement> {
     const serializer = new XMLSerializer()
-    const inside = this.#elements().map((it) => serializer.serializeToString(it))
-    const key = [width, height, ...inside].join('\n')
+    const [rooms, picture] = [this.#roomLabels, this.#picture].map((it) =>
+      it ? serializer.serializeToString(it) : '',
+    )
+    // labels.css looks for the names of the rooms in there.
+    const inside = `<div id="labels">${rooms ?? ''}</div>${picture ?? ''}`
+    const key = [width, height, inside].join('\n')
     if (key === this.#key) return this.#image
     const image = new Image()
     image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -58,7 +64,7 @@ export class Overlay {
         ` viewBox="0 0 ${String(FILM_LAYOUT.width)} ${String(FILM_LAYOUT.height)}">` +
         '<foreignObject width="100%" height="100%">' +
         '<div xmlns="http://www.w3.org/1999/xhtml" class="filming">' +
-        `<style><![CDATA[${PAGE}${labels}${picture}]]></style>${inside.join('')}</div>` +
+        `<style><![CDATA[${PAGE}${labels}${pictureStyle}]]></style>${inside}</div>` +
         '</foreignObject></svg>',
     )}`
     await image.decode()
