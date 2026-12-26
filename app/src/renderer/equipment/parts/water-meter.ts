@@ -35,7 +35,7 @@ export const makeWaterMeter: MakePart = ({ sizes }, materials) => {
   }
 
   const wheel = new Parts()
-  const [vane, thick] = [dial * 0.4, 0.004]
+  const [vane, thick] = [dial * 0.6, 0.004]
   wheel.add('red', cylinder(dial * 0.12, thick * 1.6, 20), [0, 0, 0], ALONG_Z)
   for (const i of count(VANES)) {
     const angle = (i / VANES) * Math.PI * 2
@@ -45,7 +45,7 @@ export const makeWaterMeter: MakePart = ({ sizes }, materials) => {
     wheel.add(colour, roundedBox(vane * 0.9, dial * 0.085, thick, 0.001), at, [0, 0, angle])
   }
   const object = still.build(materials)
-  const at = [0, -dial * 0.2, face + 0.005] as const
+  const at = [0, -dial * 0.28, face + 0.005] as const
   const turning = new Turning(
     addMoving(object, 'meter-wheel', wheel, materials, at),
     'z',
