@@ -22,7 +22,7 @@ The first line that the command prints is the path of the folder. It is in `equi
 
 - Equipment of that type that is in the building changes at once. What you have not changed keeps its temperatures.
 - With a mistake in the file, the app shows which file and which field it is in, and what can be there. The building goes on with the last version that worked. The message goes away when you save the corrected file.
-- When the controller, its sensors or its actuators have changed, the controller starts anew.
+- When the controller, its sensors, its actuators or its points have changed, the controller starts anew.
 
 The name of the folder is the id of the type, so it cannot be that of a built-in type. An editor that knows JSON Schema can help while you write: the schema is [`equipment/schema/equipment.schema.json`](../equipment/schema/equipment.schema.json).
 
@@ -151,7 +151,7 @@ The heater that you began with has a built-in thermostat. To run it with your ow
 }
 ```
 
-Put `controller.py` in the folder. A program hears nothing of setpoints, so remove the two `setpoint` points too. [The equipment link](equipment-link.md) says what the program and the simulator say to each other, and has a complete program for a heater.
+Put `controller.py` in the folder. Each `step` tells the program the value of the two setpoints in `points`, and the program can [report a status](equipment-link.md#setpoints-and-statuses), such as an alarm. [The equipment link](equipment-link.md) says what the program and the simulator say to each other, and has a complete program for a heater.
 
 ### Physics of your own
 

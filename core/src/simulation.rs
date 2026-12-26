@@ -259,6 +259,7 @@ impl Simulation {
         }
         simulation.controllers.restore_from(&mut saved);
         simulation.electronics.restore_from(&mut saved);
+        simulation.controllers.note_setpoints(&simulation.points);
         simulation.random = moment.random();
         simulation.differences = Some(saved.differences().into());
         simulation
@@ -295,10 +296,11 @@ impl Simulation {
     }
 
     fn with(building: Building, outdoors: Outdoors, points: Points, plant: Option<Plant>) -> Self {
-        let (controllers, electronics) = match &plant {
+        let (mut controllers, electronics) = match &plant {
             Some(_) => (Controllers::new(&building), Electronics::new(&building)),
             None => (Controllers::default(), Electronics::default()),
         };
+        controllers.note_setpoints(&points);
         let random = Random::new(building.random_seed());
         let building = Arc::new(building);
         Self {
@@ -1028,6 +1030,8 @@ impl Simulated for Simulation {
                 }
             }
         }
+        // The request may have brought equipment into the building.
+        self.controllers.note_new_setpoints(&self.points);
     }
 
     fn take_jump(&mut self) -> Option<(Moment, Random)> {
@@ -1068,6 +1072,7 @@ impl Simulated for Simulation {
         }
         self.passed = None;
         self.points.measure(random);
+        self.controllers.note_setpoints(&self.points);
         self.random = random.clone();
     }
 }

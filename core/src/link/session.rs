@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use super::connection::{Connection, LONGEST};
 use super::found::Found;
-use super::message::{self, Described, DescribedPart, ToProgram, VERSION, Wrong};
+use super::message::{self, Described, DescribedPart, DescribedPoint, ToProgram, VERSION, Wrong};
 use super::permissions::Permissions;
 use super::process::Process;
 use super::{
@@ -64,6 +64,8 @@ pub struct Terms {
     actuators: Vec<Described>,
     /// Every actuator with a sensor for its position.
     positions: Vec<Id>,
+    /// The setpoints and statuses.
+    points: Vec<DescribedPoint>,
     parts: Vec<DescribedPart>,
 }
 
@@ -84,6 +86,7 @@ impl Terms {
             min: it.range.min,
             max: it.range.max,
         });
+        let points = equipment_type.points.iter();
         let parts = interfaces(equipment, equipment_type).into_iter();
         let controller = equipment_type.controller.as_ref();
         Some(Self {
@@ -101,6 +104,7 @@ impl Terms {
                     max: 100.0,
                 })
                 .collect(),
+            points: points.filter_map(DescribedPoint::of).collect(),
             parts: parts.map(DescribedPart::from).collect(),
         })
     }
@@ -125,6 +129,7 @@ pub struct Session {
     interval: u64,
     sensors: Vec<Described>,
     actuators: Vec<Described>,
+    points: Vec<DescribedPoint>,
     parts: Vec<DescribedPart>,
     /// Those whose energy did not add up in the last round.
     unbalanced: BTreeSet<Id>,
@@ -176,6 +181,8 @@ struct Seen {
     life: Arc<()>,
     sensors: BTreeMap<Id, Value>,
     positions: BTreeMap<Id, Value>,
+    /// What each setpoint asked for at the end of the last step.
+    setpoints: BTreeMap<Id, Value>,
     /// What reaches each part whose physics it calculates.
     parts: BTreeMap<Id, PartValues>,
     /// The heat that does not add up in some of them, in W. Below zero, it came from
@@ -215,6 +222,7 @@ impl Wanted {
             life: Arc::clone(&program.life),
             sensors: measured(&self.sensors),
             positions: measured(&self.positions),
+            setpoints: program.setpoints(),
         })
     }
 }
@@ -238,9 +246,10 @@ impl Session {
             sensors,
             actuators,
             positions,
+            points,
             parts,
         } = terms;
-        let points = |ids: Vec<Id>| {
+        let with_equipment = |ids: Vec<Id>| {
             let ids = ids.into_iter();
             ids.map(|it| PointId::new(equipment.clone(), it)).collect()
         };
@@ -256,13 +265,14 @@ impl Session {
             time_limit: program.time_limit_s.map(Duration::from_secs_f64),
             interval,
             wanted: Arc::new(Wanted {
-                sensors: points(sensors.iter().map(|it| it.id.clone()).collect()),
-                positions: points(positions),
+                sensors: with_equipment(sensors.iter().map(|it| it.id.clone()).collect()),
+                positions: with_equipment(positions),
                 equipment: equipment.clone(),
                 type_id,
             }),
             sensors,
             actuators,
+            points,
             parts,
             unbalanced: BTreeSet::new(),
             hold: None,
@@ -619,6 +629,7 @@ impl Session {
             step_s: self.interval as f64 * STEP.as_secs_f64(),
             sensors: &self.sensors,
             actuators: &self.actuators,
+            points: &self.points,
             parts: &self.parts,
         };
         connection.say(&hello)?;
@@ -679,6 +690,7 @@ impl Session {
                 time_ms: now.milliseconds(),
                 sensors: &seen.sensors,
                 positions: &seen.positions,
+                setpoints: &seen.setpoints,
                 parts: &seen.parts,
             };
             // An answer that came too late is about a time that is long gone. The
@@ -865,6 +877,7 @@ impl Session {
                 time_ms: now.milliseconds(),
                 sensors: &seen.sensors,
                 positions: &seen.positions,
+                setpoints: &seen.setpoints,
                 parts: &seen.parts,
             })?;
             unanswered.push_back(Unanswered {
@@ -918,7 +931,7 @@ impl Session {
 
     /// Passes on what the answer to a step asks for.
     fn carry_out(&mut self, connection: &mut Connection, answer: &[u8]) -> Result<(), Over> {
-        match message::decision(answer, &self.actuators, &self.parts) {
+        match message::decision(answer, &self.actuators, &self.points, &self.parts) {
             Ok(decision) => {
                 let equipment = self.wanted.equipment.clone();
                 self.control.send(Request::Decide {
@@ -927,7 +940,8 @@ impl Session {
                 });
                 Ok(())
             }
-            // The building goes on. The actuators keep what they were asked for.
+            // The building goes on. The actuators keep what they were asked for, and the
+            // statuses what was reported.
             Err(wrong) => self.complain(connection, wrong),
         }
     }
