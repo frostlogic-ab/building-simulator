@@ -29,6 +29,7 @@ use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, Problem};
 use crate::outdoors::Outdoors;
+use crate::physics::electric_network;
 use crate::physics::media::{AIR_DENSITY, WATER_DENSITY};
 use crate::physics::network::Passing;
 use crate::physics::refrigerant::{BranchId, Circuit, Phase, Place};
@@ -799,6 +800,23 @@ pub struct State {
     /// by the equipment, the part and the path, for example `ahu-1/coil/water`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flows: Option<BTreeMap<String, Flow>>,
+    /// The electricity in every cable, breaker and meter. Only what changed is here, and it is
+    /// left out when nothing did. The first state has all of them, and so has one with changes
+    /// of the model. There are none in a building without an electricity supply.
+    ///
+    /// A cable has the id of its connection. A breaker or a meter is named by the equipment
+    /// and the part, for example `main-board-1/breaker-2`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub electricity: Option<BTreeMap<String, ElectricFlow>>,
+    /// The breakers that switched themselves off, by the point of their handle. One is here
+    /// until somebody switches it on again. All of them are in every state, and it is left out
+    /// when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tripped: Vec<PointId>,
+    /// The equipment that needs electricity and gets none, or too little. All of it is in every
+    /// state, and it is left out when there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub without_power: Vec<Id>,
     /// All refrigerant circuits, if anything in them changed. It is left out when
     /// nothing did, and when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -903,6 +921,14 @@ pub struct Sample {
     /// After a change of the model, all of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flows: Option<BTreeMap<String, Flow>>,
+    /// After a change of the model, all of them. Recordings from before there was electricity do
+    /// not have it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub electricity: Option<BTreeMap<String, ElectricFlow>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tripped: Vec<PointId>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub without_power: Vec<Id>,
     /// All of them in every sample. It is left out when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refrigerant_circuits: Option<Vec<RefrigerantCircuit>>,
@@ -972,6 +998,19 @@ pub struct Flow {
     pub start: f64,
     /// °C where it ends in the normal direction.
     pub end: f64,
+}
+
+/// The electricity that passes a cable, a breaker or a meter, for the 3D view. It is what is
+/// true. The network sees only what sensors measure.
+#[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct ElectricFlow {
+    /// Of all phases, in kW in the normal direction. Below zero, it goes the other way.
+    pub power: f64,
+    /// Between each phase and neutral on the side of the supply, in V. A breaker that is off
+    /// can have voltage there.
+    pub voltages: [f64; 3],
+    /// In each phase, in A.
+    pub currents: [f64; 3],
 }
 
 /// What is true in a refrigerant circuit, for the diagram and the 3D view. The network
@@ -1315,6 +1354,19 @@ impl Flow {
 
     pub fn of_water(passing: Passing) -> Self {
         Self::new(passing, WATER_DENSITY)
+    }
+}
+
+impl From<electric_network::Flow> for ElectricFlow {
+    /// Smaller changes cannot be seen.
+    fn from(flow: electric_network::Flow) -> Self {
+        // Without this, what is hardly below zero would be "-0".
+        let round = |value: f64, steps: f64| (value * steps).round() / steps + 0.0;
+        Self {
+            power: round(flow.power / 1000.0, 1000.0),
+            voltages: flow.voltages.map(|it| round(it, 10.0)),
+            currents: flow.currents.map(|it| round(it, 100.0)),
+        }
     }
 }
 

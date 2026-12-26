@@ -23,6 +23,7 @@ use crate::physics::air_content::{Content, GivenOff, RoomAir};
 use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::custom::Stream;
+use crate::physics::electric_network;
 use crate::physics::heat_source::SupplyCurve;
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
@@ -922,11 +923,16 @@ impl Plant {
     }
 
     /// Every breaker that switched itself off in the last step, by its handle.
-    pub fn tripped(&self, points: &Points) -> Vec<PointId> {
+    pub fn just_tripped(&self, points: &Points) -> Vec<PointId> {
         let electricity = self.electricity.iter();
         electricity
-            .flat_map(|it| it.tripped(points).cloned())
+            .flat_map(|it| it.just_tripped(points).cloned())
             .collect()
+    }
+
+    /// Every breaker that switched itself off and is still off, by its handle.
+    pub fn tripped(&self) -> impl Iterator<Item = &PointId> {
+        self.electricity.iter().flat_map(Electricity::tripped)
     }
 
     /// What the whole building takes from its electricity supply, in W. `None` without one.
@@ -1329,6 +1335,13 @@ impl Plant {
     /// What passed through every pipe, and every way of water through a part.
     pub fn water_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
         self.water.passing()
+    }
+
+    /// What passed through every cable, breaker and meter.
+    pub fn electricity_passing(
+        &self,
+    ) -> impl Iterator<Item = (&electric_network::PartId, electric_network::Flow)> {
+        self.electricity.iter().flat_map(Electricity::passing)
     }
 
     /// One report for each part that holds or moves heat, and one for the air that
