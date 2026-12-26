@@ -196,11 +196,9 @@ impl Run {
 fn a_unit_without_power_runs_down_and_does_not_answer() {
     let mut run = Run::new(office(AT_WORK));
     run.give_the_fans_a_fixed_speed();
-    // Cold enough that the wheel is not enough for the little air that the rooms need.
-    run.change(Command::ChangePhysically {
-        point: point("outdoor/temperature"),
-        value: Value::Number(-13.3),
-    });
+    // For the little air that the rooms need, the wheel alone would be enough.
+    let warm = Value::Number(26.0);
+    assert_eq!(run.write("ahu-1/supply-air-setpoint", warm), Ok(()));
     run.run(15 * MINUTE);
     assert_eq!(run.is("ahu-1/supply-fan"), 100.0);
     assert_eq!(run.silent(), [""; 0]);

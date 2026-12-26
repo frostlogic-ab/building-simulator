@@ -7,7 +7,8 @@ use crate::model::moment::keep;
 ///
 /// While the room is in use, that is at least so much for each person that it is made for and
 /// for each m² of its floor. More CO₂ or a warmer room asks for more, in a straight line up to
-/// the largest flow. The one that asks for most decides.
+/// the largest flow. The one that asks for most decides. A room that is not in use gets none:
+/// its unit may stand still then.
 pub struct AirDemand {
     in_use: Option<Id>,
     co2: Id,
@@ -52,8 +53,10 @@ impl Logic for AirDemand {
     fn restart(&mut self) {}
 
     fn run(&mut self, unit: &mut Unit) {
-        let is_in_use = self.in_use.as_ref().is_none_or(|it| unit.is_on(it));
-        let smallest = if is_in_use { self.smallest } else { 0.0 };
+        if self.in_use.as_ref().is_some_and(|it| !unit.is_on(it)) {
+            unit.report_number(&self.flow_setpoint, 0.0);
+            return;
+        }
         let by_co2 = (unit.number(&self.co2) - unit.number(&self.co2_setpoint)) / self.co2_band;
         let temperature = unit.number(&self.temperature);
         // Air that is warmer than the room does not cool it.
@@ -63,7 +66,7 @@ impl Logic for AirDemand {
             0.0
         };
         let share = by_co2.max(by_temperature).clamp(0.0, 1.0);
-        let flow = smallest + share * (self.largest - smallest);
+        let flow = self.smallest + share * (self.largest - self.smallest);
         unit.report_number(&self.flow_setpoint, flow);
     }
 }
