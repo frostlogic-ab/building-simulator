@@ -348,6 +348,18 @@ impl<'a> Check<'a> {
                 | Measures::OutdoorHumidity
                 | Measures::WindSpeed
                 | Measures::Sun => {}
+                Measures::SurfaceTemperature { part } | Measures::HeatToRoom { part } => {
+                    let message = match self.part(part).map(|it| it.part_type) {
+                        None => self.no_part(part),
+                        Some(it) if it.is_warmed_by_water() => continue,
+                        Some(_) => format!("\"{part}\" is not a radiator or a ceiling panel"),
+                    };
+                    let quantity = match &sensor.measures {
+                        Measures::HeatToRoom { .. } => "heat-to-room",
+                        _ => "surface-temperature",
+                    };
+                    self.report(format!("{field}.measures.{quantity}.part"), message);
+                }
                 Measures::Power { part } => {
                     let message = match self.part(part).map(|it| it.part_type) {
                         None => self.no_part(part),
@@ -860,6 +872,24 @@ impl<'a> Check<'a> {
     }
 
     fn look(&mut self) {
+        let it = self.it;
+        if let Some(size) = &it.look.width_from {
+            let spec = it.sizes.iter().find(|it| it.id == *size);
+            let is_length = |kind: &ValueKind| match kind {
+                ValueKind::Number { unit, min, .. } => unit == "m" && *min >= 0.01,
+                ValueKind::Switch => false,
+            };
+            if !spec.is_some_and(|it| is_length(&it.kind)) {
+                let message = format!(
+                    "\"{size}\" must be one of the \"sizes\", with the unit \"m\" and a \"min\" of at least 0.01"
+                );
+                self.report("look.width_from", message);
+            }
+        }
+        if it.look.below_ceiling_m.is_some() && it.look.above_floor_m > 0.0 {
+            let message = "it hangs from the ceiling with \"below_ceiling_m\", so leave this out";
+            self.report("look.above_floor_m", message);
+        }
         for (index, shape) in self.it.look.shapes.iter().enumerate() {
             if let Some(part) = &shape.part
                 && self.part(part).is_none()

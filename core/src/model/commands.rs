@@ -20,7 +20,7 @@ use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::weather::RealWeather;
 use super::{Building, Id, Problem, check};
 use crate::equipment::Library;
-use crate::equipment::description::{MovedBy, ProtocolName};
+use crate::equipment::description::{LookSize, MovedBy, ProtocolName};
 use crate::points::PointId;
 
 /// One thing that a person can change in the building.
@@ -284,6 +284,8 @@ impl Building {
         let mut placed = None;
         let changes = match edit {
             Edit::Resize { equipment, sizes } => {
+                let index = building.place_of(&equipment)?;
+                let before = building.box_of(index);
                 let (it, specs) = building.with_specs(&equipment, |it| &it.sizes)?;
                 let mut changes = Vec::new();
                 for (size, new) in sizes {
@@ -296,6 +298,12 @@ impl Building {
                             new,
                         });
                     }
+                }
+                if building.box_of(index) != before {
+                    // It is longer or shorter now, so its ports are in other places.
+                    building.keep_between_walls(index);
+                    building.lay_again(&equipment);
+                    placed = Some(index);
                 }
                 changes
             }
@@ -471,7 +479,20 @@ impl Building {
         };
         it.settings.retain(|id, _| same(id));
         add_defaults(&mut it.settings, &new.defaults.settings);
-        it.position.z_m += new.look.above_floor_m - old.look.above_floor_m;
+        let mut rooms = self.rooms.iter();
+        let room = rooms.find(|room| it.room.as_ref() == Some(&room.id));
+        match room {
+            Some(room)
+                if old
+                    .look
+                    .below_ceiling_m
+                    .or(new.look.below_ceiling_m)
+                    .is_some() =>
+            {
+                it.position.z_m = room.position.z_m + new.look.height_in(room.size.height_m);
+            }
+            _ => it.position.z_m += new.look.above_floor_m - old.look.above_floor_m,
+        }
         // Its back stays where it was, which is against the wall for most equipment.
         let backwards = (old.look.size.depth_m - new.look.size.depth_m) / 2.0;
         let (sin, cos) = it.rotation_deg.to_radians().sin_cos();
@@ -509,9 +530,15 @@ impl Building {
         Ok(())
     }
 
+    /// The box around the equipment with this `index`, before it is turned.
+    fn box_of(&self, index: usize) -> LookSize {
+        let equipment = &self.equipment[index];
+        self.type_of(equipment).box_around(equipment)
+    }
+
     /// How far equipment reaches from its middle, towards the east and towards the north.
     pub(super) fn reach(&self, equipment: &Equipment) -> [f64; 2] {
-        let size = self.type_of(equipment).look.size;
+        let size = self.type_of(equipment).box_around(equipment);
         let (sin, cos) = equipment.rotation_deg.to_radians().sin_cos();
         let (sin, cos) = (sin.abs(), cos.abs());
         [
