@@ -1,6 +1,7 @@
 //! The program of `fixtures/own-heater`, for the tests in `link.rs` and
 //! `link_failures.rs`. It holds the room at 23 °C. Like any program on the equipment link, it knows nothing of the
-//! simulator but `docs/equipment-link.md`.
+//! simulator but `docs/equipment-link.md`. Where its equipment has the setpoints and statuses
+//! of `with_points` in `link.rs`, it follows and reports them.
 //!
 //! `--log FILE` writes every line that it hears to a file in `data`. `--pause STEP SECONDS`
 //! makes it stand still before it answers that step, as at a breakpoint. `--crash STEP`
@@ -44,6 +45,7 @@ fn main() {
 
     let mut steps = 0;
     let mut integral: f64 = 0.0;
+    let mut has_points = false;
     for line in lines {
         // The simulator is gone, so there is nothing left to do.
         let Ok(line) = line else { return };
@@ -52,7 +54,10 @@ fn main() {
         }
         let message: Value = serde_json::from_str(&line).expect("JSON");
         let answer = match message["type"].as_str() {
-            Some("hello") => json!({ "type": "ready", "version": 1 }),
+            Some("hello") => {
+                has_points = !message["points"].is_null();
+                json!({ "type": "ready", "version": 1 })
+            }
             Some("step") => {
                 if let Some((step, seconds)) = pause
                     && step == steps
@@ -62,10 +67,16 @@ fn main() {
                 assert!(crash != Some(steps), "it crashes, as it was asked to");
                 steps += 1;
                 let measured = message["sensors"]["room-temperature"].as_f64();
-                let error = SETPOINT - measured.expect("a temperature");
+                let setpoint = &message["setpoints"]["setpoint"];
+                let setpoint = setpoint.as_f64().unwrap_or(SETPOINT);
+                let error = setpoint - measured.expect("a temperature");
                 integral = (integral + error * 0.02).clamp(0.0, 100.0);
                 let heater = (error * 40.0 + integral).clamp(0.0, 100.0);
-                json!({ "type": "commands", "actuators": { "heater": heater } })
+                let mut answer = json!({ "type": "commands", "actuators": { "heater": heater } });
+                if has_points {
+                    answer["statuses"] = json!({ "alarm": error > 2.0, "demand": heater });
+                }
+                answer
             }
             Some("reset") => {
                 integral = 0.0;
