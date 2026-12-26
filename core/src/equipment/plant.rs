@@ -215,6 +215,9 @@ enum Feels {
     Current(PartId, PhaseName),
     /// With the number at which the meter starts again.
     Energy(PartId, f64),
+    /// By its place in the list of the radiators.
+    SurfaceTemperature(usize),
+    HeatToRoom(usize),
     OutdoorTemperature,
     OutdoorHumidity,
     WindSpeed,
@@ -228,11 +231,14 @@ enum Feels {
 fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
     match &sensor.measures {
         Measures::Power { part } if is_meter(equipment_type, part) => None,
-        Measures::Temperature { .. } => Some(START_TEMPERATURE),
+        Measures::Temperature { .. } | Measures::SurfaceTemperature { .. } => {
+            Some(START_TEMPERATURE)
+        }
         Measures::RefrigerantPressure { .. }
         | Measures::AirFlow { .. }
         | Measures::WaterFlow { .. }
         | Measures::PressureDrop { .. }
+        | Measures::HeatToRoom { .. }
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
         | Measures::RoomCo2
@@ -831,6 +837,10 @@ impl Plant {
             Measures::Power { part } if is_meter(building.type_of(equipment), part) => {
                 Feels::MeteredPower(id(part))
             }
+            Measures::SurfaceTemperature { part } => {
+                Feels::SurfaceTemperature(self.radiator(&id(part)))
+            }
+            Measures::HeatToRoom { part } => Feels::HeatToRoom(self.radiator(&id(part))),
             Measures::Power { part } => {
                 let id = id(part);
                 if let Some(custom) = self.custom.iter().position(|it| it.id == id) {
@@ -843,6 +853,12 @@ impl Plant {
                 )
             }
         }
+    }
+
+    /// The place of a part in the list of all that water warms and that warms a room.
+    fn radiator(&self, id: &PartId) -> usize {
+        let mut all = self.radiators.iter();
+        all.position(|it| it.id == *id).expect("checked")
     }
 
     /// The true value now, in the unit of the sensor.
@@ -871,6 +887,13 @@ impl Plant {
             Feels::Voltage(place, phase) => Some(self.electric(|it| it.voltage(place, *phase))),
             Feels::Current(part, phase) => Some(self.electric(|it| it.current(part, *phase))),
             Feels::Energy(part, full) => Some(self.electric(|it| it.energy(part)) % full),
+            Feels::SurfaceTemperature(radiator) => {
+                Some(self.radiators[*radiator].radiator.temperature())
+            }
+            Feels::HeatToRoom(radiator) => {
+                let radiator = &self.radiators[*radiator].radiator;
+                Some(radiator.heat_to_room().total() / 1000.0)
+            }
             Feels::OutdoorTemperature => Some(self.weather.temperature),
             Feels::OutdoorHumidity => Some(self.weather.humidity),
             Feels::WindSpeed => Some(self.weather.wind_speed),

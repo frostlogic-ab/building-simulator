@@ -2,13 +2,22 @@ import { type PerspectiveCamera, Raycaster, Vector2 } from 'three/webgpu'
 import type { Equipment, Room } from '../../shared/api'
 import { createEquipment } from '../equipment/installation'
 import { inLibrary, type LibraryItem } from '../equipment/library'
+import { asWideAs } from '../equipment/type'
 import { Guide } from '../scene/guide'
 import type { Materials } from '../scene/materials'
 import type { Stage } from '../scene/stage'
 import type { Building } from '../state/building'
 import { html, setText } from '../ui/dom'
 import type { Placing, View } from '../ui/view'
-import { firstPlace, footprintOf, type Found, type Line, placeAfterStep, placeAlong } from './place'
+import {
+  firstPlace,
+  type Footprint,
+  footprintOf,
+  type Found,
+  type Line,
+  placeAfterStep,
+  placeAlong,
+} from './place'
 
 /** A pointer that moves further than this between down and up, in pixels, turns the camera. */
 const STILL = 5
@@ -114,7 +123,7 @@ export class PlacingView {
     const { room, position, rotation_deg } = example
     this.show(
       room === undefined
-        ? firstPlace(rooms, footprintOf(item.type.look), this.choices.front())
+        ? firstPlace(rooms, this.footprintOf(placing, item), this.choices.front())
         : { place: { room, position, rotation_deg } },
     )
     // The arrow keys then move it.
@@ -140,11 +149,16 @@ export class PlacingView {
     )
   }
 
+  /** The room that it takes. One that is moved keeps its sizes. */
+  private footprintOf(placing: Placing, { type }: LibraryItem): Footprint {
+    return footprintOf(asWideAs(type, this.exampleOf(placing)).look)
+  }
+
   private pointAt(x: number, y: number): void {
     const { shown } = this
     const rooms = this.choices.rooms()
     const item = this.itemOf(shown)
-    if (!item) return
+    if (!shown || !item) return
     const { clientWidth, clientHeight } = this.canvas
     const pointer = new Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2)
     this.raycaster.setFromCamera(pointer, this.camera)
@@ -153,7 +167,7 @@ export class PlacingView {
       from: [origin.x, -origin.z, origin.y],
       towards: [direction.x, -direction.z, direction.y],
     }
-    this.show(placeAlong(line, rooms, footprintOf(item.type.look), this.choices.front()))
+    this.show(placeAlong(line, rooms, this.footprintOf(shown, item), this.choices.front()))
   }
 
   /** Whether the key was for this. */
@@ -175,12 +189,13 @@ export class PlacingView {
 
   private moveBy(right: number, front: number): void {
     const rooms = this.choices.rooms()
-    const item = this.itemOf(this.shown)
-    if (!item) return
+    const { shown } = this
+    const item = this.itemOf(shown)
+    if (!shown || !item) return
     const turned = this.choices.front()
     const place = this.found && 'place' in this.found ? this.found.place : null
     const room = rooms.find(({ id }) => id === place?.room)
-    const size = footprintOf(item.type.look)
+    const size = this.footprintOf(shown, item)
     if (!place || !room) {
       this.show(firstPlace(rooms, size, turned))
       return
@@ -204,8 +219,12 @@ export class PlacingView {
     object.visible = 'place' in found
     this.canvas.classList.toggle('no-place', 'refusal' in found)
     if ('place' in found) {
-      const { position, rotation_deg: turned } = found.place
-      object.position.set(position.x_m, position.z_m, -position.y_m)
+      const { room, position, rotation_deg: turned } = found.place
+      const floor = this.choices.rooms().find(({ id }) => id === room)?.position.z_m
+      // The ring lies on the floor, also when the equipment hangs above it.
+      const low = floor ?? position.z_m
+      this.guide.lift(position.z_m - low)
+      object.position.set(position.x_m, low, -position.y_m)
       object.rotation.y = (turned * Math.PI) / 180
     }
     const does = shown?.moving === undefined ? 'place' : 'move'

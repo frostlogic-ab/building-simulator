@@ -8,8 +8,9 @@ use std::process::{Command, Output};
 use std::time::{Duration, SystemTime};
 
 use bsim_bms::config::{Project, Table};
-use bsim_bms::modbus_client::{self, Poller};
+use bsim_bms::modbus_client;
 use bsim_bms::points::{CannotDecide, Point, Quality, Value};
+use bsim_bms::poller::{self, Answer, Poller};
 use common::{Asked, Behaviour, INTERVAL, TRIES, TestDevice, number, project, switch};
 use serde_json::{Value as Json, json};
 
@@ -442,19 +443,22 @@ async fn a_switch_that_is_pressed_is_not_expected_to_stay_on() {
 async fn the_last_requests_are_kept_with_their_answers() {
     let (device, points) = with_setpoint();
     let mut bms = Bms::impatient(&[("unit", device.address, points)]);
-    let read = modbus_client::Asked::Read {
+    let read = poller::Asked::Modbus(modbus_client::Asked::Read {
         table: Table::Holding,
         first: 4,
         count: 1,
-    };
+    });
     bms.poll().await;
     device.behave(Behaviour::Hangs);
     bms.poll().await;
     let said: Vec<_> = bms.poller.exchanges().cloned().collect();
-    assert_eq!(said[0].answer, Ok(vec![210]));
+    assert_eq!(said[0].answer, Ok(Answer::Registers(vec![210])));
     assert_eq!(said[1].answer, Err("no answer within 0.7 s".to_owned()));
-    let numbers: Vec<_> = said.iter().map(|it| (it.number, it.request)).collect();
-    assert_eq!(numbers, [(1, read), (2, read)]);
+    let numbers: Vec<_> = said
+        .iter()
+        .map(|it| (it.number, it.request.clone()))
+        .collect();
+    assert_eq!(numbers, [(1, read.clone()), (2, read)]);
     assert_eq!(said[1].at, bms.now);
 
     device.behave(Behaviour::Answers);

@@ -1,4 +1,4 @@
-import type { End, Equipment, PortPoints, Value } from '../../shared/api'
+import type { End, Equipment, PortPoints, ProtocolName, Value } from '../../shared/api'
 import { inLibrary } from '../equipment/library'
 import { isConnectedTo, openPorts, waitsFor } from '../equipment/type'
 import type { Place } from '../placing/place'
@@ -20,9 +20,6 @@ export function nextId(type: string, equipment: readonly Pick<Equipment, 'id'>[]
   return { id: `${type}-${String(number)}`, number }
 }
 
-/** So far, the BMS speaks only this. */
-const FOR_BMS = 'modbus-tcp'
-
 /** The best place for each port that must be connected and is not. */
 export const nearestOf = (ports: readonly PortPoints[]): Record<string, End> =>
   Object.fromEntries(
@@ -31,10 +28,16 @@ export const nearestOf = (ports: readonly PortPoints[]): Record<string, End> =>
       .flatMap(({ port, points: [best] }) => (best ? [[port, best.at]] : [])),
   )
 
+/** Where the BMS can reach a device: over the first protocol that it speaks. */
+const listOf = ({ model }: Building, device: string) =>
+  model.network.find((it) => it.device === device)
+
+/** For example `127.0.0.1:5021`, or `127.0.0.1:47808 as device 1004` over BACnet. */
 const addressOf = (building: Building, device: string): string | undefined => {
-  const lists = building.model.network
-  const list = lists.find((it) => it.device === device && it.protocol === FOR_BMS)
-  return list && `${list.host}:${String(list.port)}`
+  const list = listOf(building, device)
+  if (!list) return undefined
+  const number = list.device_number === undefined ? '' : ` as device ${String(list.device_number)}`
+  return `${list.host}:${String(list.port)}${number}`
 }
 
 /** Adds, moves and removes equipment, and keeps the BMS informed when the user wants that. */
@@ -174,19 +177,28 @@ export class Placement {
   }
 
   async addToBms(id: string): Promise<void> {
+    const { building } = this.#changes
+    const protocol = building && listOf(building, id)?.protocol
+    if (!protocol) return
     const list = await this.#store.commands.send({
       type: 'export-addresses',
       device: id,
-      protocol: FOR_BMS,
+      protocol,
       format: 'json',
     })
     if (!list.accepted) {
       this.#say(`The BMS was not told: ${list.reason}.`)
       return
     }
-    if (await this.#bms.add(id, list.text ?? '')) {
+    const added = await this.#bms.add([{ id, protocol, addressList: list.text ?? '' }])
+    if (added.length > 0) {
       this.#say(`The BMS now has ${this.#nameOf(id)} among its devices.`)
     }
+  }
+
+  /** Whether the BMS reads a device over this protocol. */
+  isUsedByBms(id: string, protocol: ProtocolName): boolean {
+    return !this.isOff && this.#bms.protocolOf(id) === protocol
   }
 
   /** The devices that the BMS looks for and that are not in the building, by their ids. */

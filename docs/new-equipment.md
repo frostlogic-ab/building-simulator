@@ -36,7 +36,7 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 |---|---|
 | Fan, damper, filter | `fan`, `damper`, `filter` |
 | Pump | `pump` |
-| Coil and other heat exchangers | `heating-coil`, `plate-heat-exchanger`, `heat-recovery-wheel`, `radiator` |
+| Coil and other heat exchangers | `heating-coil`, `plate-heat-exchanger`, `heat-recovery-wheel`, `radiator`, `ceiling-panel` |
 | Valve | `control-valve`, `shut-off-valve`, `balancing-valve` |
 | Heater | `electric-heater` |
 | Tank | `tank`, and `expansion-vessel` |
@@ -113,14 +113,14 @@ Your equipment runs as if it always had power, unless it says what it needs:
 
 ### Sensors and actuators
 
-`sensors` measure a temperature at a place, a flow through a part, the power of a part, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
+`sensors` measure a temperature at a place, a flow through a part, the power of a part, how warm the surface of a radiator or a ceiling panel is and what heat it gives the room, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
 
 - **`"protocol": "bacnet-ip"`** lets the equipment speak BACnet/IP too. Without it, it speaks Modbus TCP only.
 - **A `setpoint` or a `status` can be a choice between states:** `"kind": { "number": { "unit": "", "min": 1, "max": 3, "states": ["Off", "Auto", "Boost"] } }`. The value is then 1, 2 or 3.
 
 ### The look
 
-`look.size` is the box around the equipment. It can only be placed where this fits. `look.above_floor_m` is how high it hangs, and 0 without it. `look.shapes` puts it together from the 3D parts of the app:
+`look.size` is the box around the equipment. It can only be placed where this fits. `look.above_floor_m` is how high it hangs, and 0 without it. For equipment that hangs from the ceiling, use `look.below_ceiling_m` in its place: how far its top is below the ceiling. It then fits in a room of any height. `look.width_from` names a size in metres that is its width, for equipment that comes in more than one length. `look.shapes` puts it together from the 3D parts of the app:
 
 ```json
 "look": {
@@ -135,9 +135,10 @@ Your equipment runs as if it always had power, unless it says what it needs:
 - `position` is the middle of the shape, counted from the middle of the underside of the box: `x_m` to the right, `y_m` to the back and `z_m` up.
 - A shape is as large as it can be without leaving the box.
 - With `part`, it moves as that part does: a fan turns, and a damper opens.
-- The shapes are `anemometer`, `casing`, `coil`, `controller-box`, `damper`, `expansion-vessel`, `fan`, `filter`, `frame`, `gauge`, `heat-meter`, `mast`, `plate-heat-exchanger`, `pump`, `radiator`, `radiator-valve`, `sun-sensor`, `tank`, `valve`, `wall-unit`, `weather-screen` and `wheel`.
+- The shapes are `anemometer`, `casing`, `ceiling-panel`, `coil`, `controller-box`, `damper`, `expansion-vessel`, `fan`, `filter`, `frame`, `gauge`, `heat-meter`, `mast`, `plate-heat-exchanger`, `pump`, `radiator`, `radiator-valve`, `sun-sensor`, `tank`, `valve`, `wall-unit`, `weather-screen` and `wheel`.
 - With a `frame`, the app draws the pipes between the parts too. Parts are joined where `body` gives their paths the same place. There, `position` is the middle of the pipe through a part.
 - With a `radiator`, the equipment is a radiator on a wall, and the app decides where its parts are.
+- With a `ceiling-panel`, it is a plate under the ceiling, and the app decides where its parts are.
 - Without any shapes, it is a plain box of that size.
 
 ## 2. Connect your software

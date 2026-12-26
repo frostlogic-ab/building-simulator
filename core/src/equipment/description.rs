@@ -69,8 +69,8 @@ pub struct EquipmentType {
     /// The logic inside it. Equipment without any has no controller.
     #[garde(dive)]
     pub controller: Option<Controller>,
-    /// What it normally speaks on the network. It answers over Modbus TCP too, because that is
-    /// all the BMS knows so far. A person can choose others for each piece of equipment.
+    /// What it normally speaks on the network. A person can choose others, or more, for each
+    /// piece of equipment.
     #[serde(default)]
     pub protocol: ProtocolName,
     /// Who answers for it on the network.
@@ -91,7 +91,7 @@ pub struct EquipmentType {
 impl EquipmentType {
     /// The protocols that equipment of this type speaks when nobody has chosen others.
     pub fn usual_protocols(&self) -> BTreeSet<ProtocolName> {
-        [ProtocolName::ModbusTcp, self.protocol].into()
+        [self.protocol].into()
     }
 
     /// Whether equipment of this type can go on as one of `other` without starting anew,
@@ -110,13 +110,28 @@ impl EquipmentType {
                     depth_m: 1.0,
                     height_m: 1.0,
                 },
+                width_from: None,
                 above_floor_m: 0.0,
+                below_ceiling_m: None,
                 shapes: Vec::new(),
             },
             own_file: None,
             ..it.clone()
         };
         working(self) == working(other)
+    }
+
+    /// The box around `equipment`, which must be of this type, before it is turned.
+    pub fn box_around(&self, equipment: &Equipment) -> LookSize {
+        let width = self.look.width_from.as_ref();
+        let width = width.and_then(|it| equipment.sizes.get(it));
+        match width.map(|it| it.value) {
+            Some(Value::Number(width_m)) => LookSize {
+                width_m,
+                ..self.look.size
+            },
+            _ => self.look.size,
+        }
     }
 
     /// Your own program, if one is its controller.
@@ -352,6 +367,11 @@ pub enum Measures {
     /// What an electricity meter has counted, in kWh. It starts again from zero at the
     /// largest value of the range.
     Energy { part: Id },
+    /// Of the metal of a radiator or a ceiling panel, on average, in °C.
+    SurfaceTemperature { part: Id },
+    /// What a radiator or a ceiling panel gives to its room, by radiation and to the air, in
+    /// kW. Below zero, the room warms it.
+    HeatToRoom { part: Id },
     /// Of the air outdoors, in °C, wherever the equipment is.
     OutdoorTemperature,
     /// The relative humidity of the air outdoors, in %.
@@ -365,12 +385,15 @@ pub enum Measures {
 impl Measures {
     pub fn unit(&self) -> &'static str {
         match self {
-            Self::Temperature { .. } | Self::RoomTemperature | Self::OutdoorTemperature => "°C",
+            Self::Temperature { .. }
+            | Self::SurfaceTemperature { .. }
+            | Self::RoomTemperature
+            | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
-            Self::Power { .. } => "kW",
+            Self::Power { .. } | Self::HeatToRoom { .. } => "kW",
             Self::Voltage { .. } => "V",
             Self::Current { .. } => "A",
             Self::Energy { .. } => "kWh",
@@ -795,14 +818,33 @@ pub struct Look {
     /// The box around it, before it is turned.
     #[garde(dive)]
     pub size: LookSize,
+    /// The id of a size in m that says how wide it is, for equipment that comes in several
+    /// lengths. It takes the place of the width in `size`.
+    #[serde(default)]
+    pub width_from: Option<Id>,
     /// How high above the floor it hangs when it is taken from the library, for example to
     /// leave room for pipes from below. 0 stands on the floor.
     #[garde(range(min = 0.0, max = 100.0))]
     #[serde(default)]
     pub above_floor_m: f64,
+    /// How far the top of its box is below the ceiling when it is taken from the library, for
+    /// equipment that hangs from there in a room of any height. Its pipes then join it from
+    /// above. `above_floor_m` is not used.
+    #[garde(inner(range(min = 0.0, max = 100.0)))]
+    #[serde(default)]
+    pub below_ceiling_m: Option<f64>,
     /// What it is drawn with. Without any, it is a plain box.
     #[garde(dive)]
     pub shapes: Vec<Shape>,
+}
+
+impl Look {
+    /// How high above the floor the underside of its box is when it is placed in a room of
+    /// this height, in m.
+    pub fn height_in(&self, room: f64) -> f64 {
+        let hangs = |below: f64| room - below - self.size.height_m;
+        self.below_ceiling_m.map_or(self.above_floor_m, hangs)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
@@ -844,6 +886,8 @@ pub enum ShapeName {
     Radiator,
     /// The valve at a radiator, with a small motor on it.
     RadiatorValve,
+    /// A white plate that hangs from the ceiling, with pipes on top.
+    CeilingPanel,
     /// A flat box on a wall, with a screen.
     WallUnit,
     /// A pole with a foot, for what measures the weather.

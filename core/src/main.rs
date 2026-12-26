@@ -132,6 +132,10 @@ enum Command {
         /// BACnet/IP go in the folder "bacnet-ip" in it
         #[arg(long, value_name = "FOLDER", conflicts_with = "format")]
         out: Option<PathBuf>,
+        /// Write the device list of a BMS project to this folder instead: a JSON file for each
+        /// device, over the protocol that is usual for its type
+        #[arg(long, value_name = "FOLDER", conflicts_with_all = ["format", "out", "protocol"])]
+        for_bms: Option<PathBuf>,
         /// The Modbus TCP port of the first device. The others follow
         #[arg(long, value_name = "PORT", default_value_t = modbus::FIRST_PORT, value_parser = value_parser!(u16).range(1..))]
         modbus_port: u16,
@@ -341,6 +345,7 @@ fn main() -> ExitCode {
             format,
             protocol,
             out,
+            for_bms,
             modbus_port,
             bacnet_port,
         } => match load(&folder, &library) {
@@ -348,7 +353,10 @@ fn main() -> ExitCode {
                 let (modbus, bacnet) = (Modbus::new(modbus_port), Bacnet::new(bacnet_port));
                 let mut protocols: Vec<&dyn Protocol> = vec![&modbus, &bacnet];
                 protocols.retain(|it| protocol.is_none_or(|chosen| chosen == it.name()));
-                addresses(building, format, out.as_deref(), &protocols)
+                match for_bms {
+                    Some(folder) => addresses_for_bms(building, &folder, &protocols),
+                    None => addresses(building, format, out.as_deref(), &protocols),
+                }
             }
             None => ExitCode::FAILURE,
         },
@@ -850,6 +858,35 @@ fn addresses(
         (None, Format::Csv) => write_csv(&lists, io::stdout().lock()),
         (None, Format::Json) => write_json(&lists, io::stdout().lock()),
     };
+    if let Err(error) = written {
+        eprintln!("cannot write the addresses: {error}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+/// Each device once, over its usual protocol. One that does not speak that has the first of its
+/// others.
+fn addresses_for_bms(building: Building, folder: &Path, protocols: &[&dyn Protocol]) -> ExitCode {
+    let equipment = building.equipment().iter();
+    let usual = equipment.map(|it| (it.id.clone(), building.type_of(it).protocol));
+    let usual: BTreeMap<_, _> = usual.collect();
+    let devices = Device::all(Simulation::start(building).simulated());
+    let mut lists: BTreeMap<Id, AddressList> = BTreeMap::new();
+    for list in protocols.iter().flat_map(|it| it.address_lists(&devices)) {
+        let is_usual = usual.get(&list.device) == Some(&list.protocol);
+        if is_usual || !lists.contains_key(&list.device) {
+            lists.insert(list.device.clone(), list);
+        }
+    }
+    let written = fs::create_dir_all(folder).and_then(|()| {
+        lists.values().try_for_each(|list| {
+            write_json(
+                list,
+                File::create(folder.join(format!("{}.json", list.device)))?,
+            )
+        })
+    });
     if let Err(error) = written {
         eprintln!("cannot write the addresses: {error}");
         return ExitCode::FAILURE;

@@ -160,6 +160,40 @@ describe('the controls of a unit', () => {
     ])
   })
 
+  it('have the setpoint of the room, and the split of the heat, for a ceiling panel', () => {
+    const place = { position: { x_m: 1, y_m: 1, z_m: 3 }, rotation_deg: 0 }
+    const panel = { id: 'panel-1', name: 'Panel', type: 'ceiling-panel', ...place }
+    const settings = { radiation: { value: 65, unit: '%' } }
+    const status = {
+      ...model.points.find(({ kind }) => kind === 'sensor'),
+      id: 'room-unit-1/radiator-valve',
+      equipment: 'room-unit-1',
+      kind: 'status',
+    }
+    const withPanel = (room: string) =>
+      building({}, [], {
+        equipment: [...model.equipment, { ...panel, room, settings }],
+        points: [...model.points, status] as Model['points'],
+      })
+    const controls = equipmentControls(withPanel('room-1'), 'panel-1')
+    expect(names(controls)).toEqual(['Room setpoint', 'Heat by radiation'])
+    expect(control(controls, 'slider', 'Room setpoint').command(23)).toEqual({
+      type: 'write',
+      point: 'room-unit-1/setpoint',
+      value: 23,
+    })
+    const split = control(controls, 'slider', 'Heat by radiation')
+    expect([split.value, split.min, split.max, split.format(80)]).toEqual([65, 40, 95, '80 %'])
+    expect(split.command(80)).toEqual({
+      type: 'change-setting',
+      equipment: 'panel-1',
+      setting: 'radiation',
+      value: 80,
+    })
+    // Nothing in another room tells its valve what to do.
+    expect(names(equipmentControls(withPanel('room-2'), 'panel-1'))).toEqual(['Heat by radiation'])
+  })
+
   it('put both fans in Hand at the speed that they have', () => {
     const auto = { commanded: 64.4, true_value: 64, measured: 64 }
     const now = building({ 'ahu-1/supply-fan': auto, 'ahu-1/extract-fan': auto })

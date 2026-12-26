@@ -1,0 +1,163 @@
+{
+  "format_version": 1,
+  "name": "Ceiling heating panel",
+  "description": "A plate under the ceiling that heating water keeps warm. It warms the floor, people and goods below it by radiation. Its valve has a motor that follows the room unit in the same room.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    {
+      "id": "length",
+      "kind": { "number": { "unit": "m", "min": 2, "max": 6 } }
+    },
+    {
+      "id": "valve-kvs",
+      "kind": { "number": { "unit": "m³/h", "min": 0.02, "max": 4 } }
+    }
+  ],
+  "settings": [
+    {
+      "id": "radiation",
+      "kind": { "number": { "unit": "%", "min": 40, "max": 95 } }
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "length": {
+        "value": 4,
+        "unit": "m",
+        "source": "Sabiana, Duck Strip 4.1, catalogue 99A4900100, 06/2021, page 13: the shortest standard section. The panels in the linked design are 3.7 m"
+      },
+      "valve-kvs": {
+        "value": 0.25,
+        "unit": "m³/h",
+        "source": "Assumption: the common size nearest to 5 kPa for 4 m of panel at 55/45 °C"
+      }
+    },
+    "settings": {
+      "radiation": {
+        "value": 65,
+        "unit": "%",
+        "source": "Zehnder, leaflet Z-DE-V0620-RHC-PBR-ZFP: 65% for a usual ceiling panel, and 79 to 89% for its own, measured to EN 14037 at HLK Stuttgart"
+      }
+    }
+  },
+  "connections": [
+    { "id": "heating-supply", "medium": "water", "direction": "in", "line": "heating-supply" },
+    { "id": "heating-return", "medium": "water", "direction": "out", "line": "heating-return" }
+  ],
+  "body": [
+    {
+      "id": "valve",
+      "type": "control-valve",
+      "paths": { "water": { "from": "heating-supply", "to": "after-valve" } },
+      "sizes": { "kvs": { "size": "valve-kvs" } }
+    },
+    {
+      "id": "panel",
+      "type": "ceiling-panel",
+      "paths": { "water": { "from": "after-valve", "to": "heating-return" } },
+      "sizes": {
+        "length": { "size": "length" },
+        "power": {
+          "value": 162,
+          "unit": "W/m",
+          "source": "Sabiana, Duck Strip 4.1, catalogue 99A4900100, 06/2021, page 18: DS-ST28-2-060, 0.6 m wide with 4 pipes and insulation on top, 30 K between water and room, tested to EN 14037-3. The catalogue asks for a least flow in each pipe, below which it gives less. That is left out here"
+        },
+        "water-in": {
+          "value": 55,
+          "unit": "°C",
+          "source": "Assumption 7 in the spec: 55/45 °C at the design temperature, as for the radiators"
+        },
+        "water-out": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption 7 in the spec, as for the water in"
+        },
+        "room": {
+          "value": 20,
+          "unit": "°C",
+          "source": "The usual room in EN 14037, the standard for the heat of ceiling panels"
+        },
+        "water-pressure-drop": {
+          "value": 0.5,
+          "unit": "kPa",
+          "source": "Assumption: little beside the valve, as for the radiators. In the catalogue it is a few Pa for each metre at this flow"
+        },
+        "exponent": {
+          "value": 1.165,
+          "unit": "1",
+          "source": "The same catalogue, page 18"
+        },
+        "radiation": { "setting": "radiation" },
+        "water-content": {
+          "value": 1.96,
+          "unit": "l/m",
+          "source": "The same catalogue, page 27, without the headers at the ends"
+        },
+        "metal-content": {
+          "value": 11,
+          "unit": "kg/m",
+          "source": "The same catalogue, page 27, without the headers at the ends"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "plate-temperature",
+      "measures": { "surface-temperature": { "part": "panel" } },
+      "range": { "unit": "°C", "min": 0, "max": 120 },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Not a real sensor: it is there to look at, and nothing on the network can read it"
+      }
+    },
+    {
+      "id": "heat-to-room",
+      "measures": { "heat-to-room": { "part": "panel" } },
+      "range": { "unit": "kW", "min": -5, "max": 10 },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Not a real sensor: it is there to look at, and nothing on the network can read it"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "heating-valve",
+      "moves": ["valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 180,
+          "safe_position": { "at": 0 },
+          "follows_room": "radiator-valve",
+          "source": "Assumption: the same thermal motor as on the radiators, which takes about 3 minutes, shuts without power and does not tell where it is"
+        }
+      }
+    }
+  ],
+  "points": [],
+  "look": {
+    "size": { "width_m": 4, "depth_m": 0.6, "height_m": 0.25 },
+    "width_from": "length",
+    "below_ceiling_m": 0,
+    "shapes": [
+      {
+        "shape": "ceiling-panel",
+        "part": "panel",
+        "position": { "x_m": 0, "y_m": 0, "z_m": 0.125 }
+      },
+      {
+        "shape": "radiator-valve",
+        "part": "valve",
+        "position": { "x_m": -1.8, "y_m": 0, "z_m": 0.12 }
+      }
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 import type { Position, Room } from '../../shared/api'
+import type { EquipmentType } from '../equipment/type'
 
 /** Where a piece of equipment stands, as in the building file. */
 export interface Place {
@@ -17,16 +18,21 @@ export interface Footprint {
   readonly depth_m: number
   /** How high above the floor it hangs. It stands on the floor without this. */
   readonly above_m?: number
+  /** How far below the ceiling its underside hangs. The height of the room then decides where it is. */
+  readonly under_ceiling_m?: number
 }
 
 /** The footprint of a type of equipment, from the `look` in its equipment.json. */
 export const footprintOf = ({
   size,
   above_floor_m: above = 0,
-}: {
-  size: Footprint
-  above_floor_m?: number
-}): Footprint => ({ width_m: size.width_m, depth_m: size.depth_m, above_m: above })
+  below_ceiling_m: below,
+}: EquipmentType['look']): Footprint => ({
+  width_m: size.width_m,
+  depth_m: size.depth_m,
+  above_m: above,
+  ...(below !== undefined && { under_ceiling_m: below + size.height_m }),
+})
 
 /** A point on the ground, in the coordinates of the building file: x to the east, y to the north. */
 interface Ground {
@@ -52,6 +58,8 @@ const IN_WALL = 'There is a wall here. Point at the floor of a room'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const rounded = (metres: number) => Math.round(metres * 100) / 100 + 0
+/** So that nothing gets into the ceiling. What is only a sum of decimals away stays. */
+const roundedDown = (metres: number) => Math.floor(metres * 100 + 1e-6) / 100 + 0
 
 /** The rooms whose floor the line meets from above, with where that is, the nearest first. */
 function floorsUnder({ from, towards }: Line, rooms: readonly Room[]) {
@@ -97,7 +105,7 @@ export function placeAlong(
 export function placeIn(
   { id, position: corner, size }: Room,
   at: Ground,
-  { width_m: width, depth_m: depth, above_m: above = 0 }: Footprint,
+  { width_m: width, depth_m: depth, above_m: above = 0, under_ceiling_m: below }: Footprint,
   front: number,
   holds: (turn: number) => boolean = () => true,
 ): Found {
@@ -138,7 +146,10 @@ export function placeIn(
       position: {
         x_m: rounded(corner.x_m + x),
         y_m: rounded(corner.y_m + y),
-        z_m: rounded(corner.z_m + above),
+        z_m:
+          below === undefined
+            ? rounded(corner.z_m + above)
+            : roundedDown(corner.z_m + size.height_m - below),
       },
       rotation_deg: turn,
     },

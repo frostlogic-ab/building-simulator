@@ -365,7 +365,7 @@ pub(super) fn check_place(building: &Building, index: usize) -> Option<Problem> 
         return problem(format!("this is outside the room \"{}\"", room.name));
     }
 
-    let size = building.type_of(equipment).look.size;
+    let size = building.type_of(equipment).box_around(equipment);
     for ((at, length), reach) in inside.into_iter().zip(building.reach(equipment)) {
         if at < reach - TOLERANCE_M || at > length - reach + TOLERANCE_M {
             return problem("here it would stand in a wall".to_owned());

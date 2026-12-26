@@ -17,13 +17,17 @@ use super::{Building, Id, OUTDOOR};
 const THICKEST_WALL: f64 = 0.8;
 /// Floors that differ less than this are the same storey, in metres.
 const SAME_STOREY: f64 = 0.5;
+/// How far below the top of its box a pipe leaves equipment that hangs from the ceiling, in
+/// metres. That is just below the ceiling.
+const UNDER_CEILING: f64 = 0.04;
 /// How far a pipe leaves the top of equipment before it turns, in metres.
 const ABOVE: f64 = 0.15;
 /// The same for a duct at the side of it.
 const ASIDE: f64 = 0.4;
 /// How far a duct reaches out of the outside wall, in metres.
 const OUTSIDE: f64 = 0.5;
-/// Equipment that is higher above the floor than this hangs, and pipes join it from below.
+/// Equipment that is higher above the floor than this hangs, and pipes join it from below,
+/// unless it hangs from the ceiling.
 const HANGS: f64 = 0.05;
 /// No connection is shorter than this, in metres.
 const SHORTEST: f64 = 0.1;
@@ -56,7 +60,8 @@ pub struct Laid {
 /// The shortest way from one place to another along the floors and walls.
 ///
 /// Where a pipe joins equipment follows from the box around it: on top, or from below when
-/// it hangs. The 3D view knows the exact place, and moves the end of the route there.
+/// it hangs on a wall. Equipment under the ceiling is joined in the middle of its box, from
+/// above. The 3D view knows the exact place, and moves the end of the route there.
 pub fn route(building: &Building, from: &End, to: &End, laid: Laid) -> Route {
     let rings = building.rooms().iter().map(|it| Ring::of(it, laid));
     let rings: Vec<_> = rings.collect();
@@ -86,7 +91,7 @@ pub fn route(building: &Building, from: &End, to: &End, laid: Laid) -> Route {
 /// The middle of the room, or the port of the equipment, in the coordinates of the building.
 fn port_place(building: &Building, equipment: &Equipment, port: &Id, medium: Medium) -> Place {
     let its_type = building.type_of(equipment);
-    let size = its_type.look.size;
+    let size = its_type.box_around(equipment);
     let ports = its_type.connections.iter();
     let same: Vec<_> = ports.filter(|it| it.medium == medium).collect();
     let index = same.iter().position(|it| it.id == *port).unwrap_or(0);
@@ -113,6 +118,12 @@ fn port_place(building: &Building, equipment: &Equipment, port: &Id, medium: Med
         0.0
     };
     let x = share * 0.8 * size.width_m;
+    if its_type.look.below_ceiling_m.is_some() {
+        let half = size.height_m / 2.0;
+        let port = along(x, half);
+        let out = along(x, (size.height_m - UNDER_CEILING).max(half));
+        return Place { port, out };
+    }
     let floor = building.rooms().iter();
     let floor = floor.filter(|it| Some(&it.id) == equipment.room.as_ref());
     let hangs = floor
@@ -179,7 +190,7 @@ impl Terminal {
         Self::Equipment {
             place,
             room: room.and_then(|id| building.rooms().iter().position(|it| it.id == *id)),
-            hangs: place.port[2] == place.out[2] && laid.medium != Medium::Air,
+            hangs: place.port == place.out && laid.medium != Medium::Air,
         }
     }
 

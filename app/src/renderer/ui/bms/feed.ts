@@ -1,4 +1,5 @@
 import type {
+  AddressList,
   Alarm,
   ClientMessage,
   Command,
@@ -45,7 +46,9 @@ export interface Stored {
 }
 
 /** What came of a command. A refused one has changed nothing, and `reason` is for the user. */
-export type Outcome = { accepted: true; stored?: Stored } | { accepted: false; reason: string }
+export type Outcome =
+  | { accepted: true; stored?: Stored; found?: readonly AddressList[] }
+  | { accepted: false; reason: string }
 
 /** How far back the trends go: 24 hours. */
 const TREND_SPAN = 24 * 3600 * 1000
@@ -182,6 +185,9 @@ export class BmsFeed {
         return
       case 'trend':
         this.#answered(message.id, { accepted: true, stored: message })
+        return
+      case 'found':
+        this.#answered(message.id, { accepted: true, found: message.devices })
     }
   }
 

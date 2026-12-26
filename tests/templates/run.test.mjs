@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { promisify } from 'node:util'
-import { problemsIn, startsOf } from './run.mjs'
+import { TOLERANCE_K, differenceOf, problemsIn, startsOf } from './run.mjs'
 
 const root = join(import.meta.dirname, '../..')
 /** Long enough to build the core and the BMS too. */
@@ -138,6 +138,40 @@ describe('the report of a run', () => {
   test('has a problem when nobody has said what is normal', () => {
     for (const none of [undefined, {}]) {
       assert.match(problemsIn(report([20]), none)[0], /Shop \(shop\) has no normal_temperatures/)
+    }
+  })
+})
+
+describe('the same run over other protocols', () => {
+  const report = (...means) => ({
+    rooms: [
+      {
+        id: 'shop',
+        name: 'Shop',
+        hours: means.map((mean_c, hour) => ({ from: `2026-07-20T0${hour}:00:00`, mean_c })),
+      },
+    ],
+  })
+
+  test('is as warm within the tolerance', () => {
+    const { largest, problems } = differenceOf(report(20, 21), report(20, 21 + TOLERANCE_K / 2))
+    assert.deepEqual(problems, [])
+    assert.ok(Math.abs(largest - TOLERANCE_K / 2) < 1e-9, `${largest} K`)
+  })
+
+  test('is a problem when a room is warmer or colder in one hour', () => {
+    const { problems } = differenceOf(report(20, 21, 22), report(20, 21.5, 21.8))
+    assert.deepEqual(problems, [
+      'Shop (shop) is 0.50 K from what it is over modbus-tcp in the hour from ' +
+        'Monday 2026-07-20 01:00, and at most 0.1 K is allowed',
+    ])
+  })
+
+  test('is a problem when an hour or a room or a number is missing', () => {
+    const whole = report(20, 21)
+    for (const other of [report(20), report(20, 21, 22), report(20, null), { rooms: [] }]) {
+      assert.equal(differenceOf(whole, other).problems.length, 1)
+      assert.equal(differenceOf(whole, other).largest, Infinity)
     }
   })
 })

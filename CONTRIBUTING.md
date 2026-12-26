@@ -139,7 +139,8 @@ Run these from the root of the repository.
 | Test that the BMS holds the room at 21 °C, from Sunday evening to Tuesday evening at 600x and for ten minutes at 1x. Takes ten minutes | `cargo test --release -p bsim-bms --test with_core -- --include-ignored` |
 | Test for a whole simulated day at 600x that the BMS polls at exactly its interval | `cargo test -p bsim-core --test followers -- --ignored for_a_day` |
 | Measure the speed that one room reaches with the BMS | `cargo test --release -p bsim-core --test followers -- --ignored --nocapture speed` |
-| Write the device list of a BMS project again after a change to points or addresses | `cargo run -p bsim-core -- addresses buildings/one-room --protocol modbus-tcp --out buildings/one-room/bms/devices` |
+| Write the device list of the BMS in a template again after a change to points or addresses. Each device gets the usual protocol of its type | `cargo run -p bsim-core -- addresses templates/office --for-bms templates/office/bms/devices` |
+| The same for `buildings/one-room`, where everything is over Modbus TCP | `cargo run -p bsim-core -- addresses buildings/one-room --protocol modbus-tcp --out buildings/one-room/bms/devices` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
 The format check, the linter and the tests must pass before a change is merged. Commit `Cargo.lock` when it changes.
@@ -197,7 +198,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
 - **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
 - **Give a water port its `line`,** such as `heating-supply`. The app then offers only ports on the same line. A valve needs none: it is on the line of what it is connected to.
-- **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator works this way.
+- **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator and the ceiling panel work this way.
 - **To let it need electricity,** give it a port for a cable, and `power` with what its electronics use. What its parts use is added by itself. Without `power` it runs as if it always had some. Its controller then stops with a breaker: say in `restart` of each [function](core/src/equipment/controller.rs) what a real one still knows when the power comes back.
 - **In a building without an `electricity-supply` everything has power,** as in those from before there was electricity. In one with a supply, equipment without a cable is dead. What is added from the library is plugged in at the nearest place.
 - **Radiators and hand valves have no cable.** The room unit feeds the small motor of a radiator valve through its signal wire, so the valve shuts when the room unit has no power.
@@ -319,6 +320,11 @@ The BMS reaches the equipment only over the network protocols, as a real one doe
 A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
+- **One interface to all protocols.** `bms/src/poller.rs` asks all devices, and `bms/src/points.rs` knows only values and what to write. `bms/src/modbus_client.rs` and `bms/src/bacnet_client.rs` do the rest, each for its protocol. An address list says which one a device has.
+- **Another protocol changes only the file in `devices/`.** Everything else names a device and its points by their ids, so trends, schedules and alarms go on. The ids must stay the same.
+- **Over BACnet, the devices say what changes.** The BMS reads every point once and subscribes to each. After that it reads one point at every poll, another one each time, to know that the device is there. A device that refuses to send notices is read as a whole at every poll.
+- **The clock of the building waits for the notices too.** A device sends all that it has before it answers the next request. When a poll has its answers, nothing is on its way any more. `a_notice_of_a_change_is_there_before_the_answer_to_a_later_question` in `core/tests/bacnet_cov.rs` checks that.
+- **The BMS writes at priority 16,** or at `write_priority` under `bacnet` in `project.json`. `Points::let_go` writes NULL there, and what the next level says is in force. Modbus cannot do that.
 - **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
 
 ### How the BMS holds the room at its temperature
@@ -476,7 +482,7 @@ The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it
 - **A change of the schedule, the heating curve or the setpoints of the rooms is written to `control.json`** in the folder of the building, also under `npm run dev`. Do not commit it by accident when that is one of the repository.
 - **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
-- **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. The same goes for that list.
+- **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page of the device, or search for it in the BMS. `BmsProject` then writes the address list, which the core has exported or the BMS has found, and the BMS starts again. The same goes for that list.
 - **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. Its settings and trends are put in the building when that is saved, and its trends also when a moment is. The end-to-end tests therefore change nothing in the repository.
 
 ### The frame
@@ -557,7 +563,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Speed and strength** come from the flow, and the colour from the temperature: see `lookOf` and `colourStream` in `streams.ts`. Never add a movement or a colour of your own, not even while a valve closes.
 - **The lines** along which air and water move come from the connections in the model. What draws a duct, a pipe or a part also gives the middle of it as a `Way`.
 - **A route** in `connections.json` says where a duct or a pipe goes. `src/renderer/building/routes.ts` draws it, with its bends, insulation and clips, and brings it to the ports of the equipment, wherever that is now. The core lays the route of what is connected or moved in the app. Without a route, `connections.ts` finds a simple way itself.
-- **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, by how much warmer the water is than the room.
+- **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, and heat falls from what it `radiates`, by how much warmer the water is than the room.
 - **In a room** the core mixes all air. The streams there show how much air passes and how warm it is, and not where exactly it goes.
 - **The colours** are in `scales.ts`, for the 3D view and the legend alike. The streams are drawn after the light and the exposure, so they look the same at night. `tests/unit/flows.test.ts` simulates three forms of colour blindness, and fails when two temperatures of a scale can no longer be told apart.
 

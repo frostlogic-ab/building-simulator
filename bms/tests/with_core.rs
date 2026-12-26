@@ -252,15 +252,25 @@ impl Building {
         let followers = line();
 
         let devices = fs::read_dir(project.join("devices")).expect("a folder");
-        let lists = devices.map(|it| it.expect("a file").path());
-        let lists = lists.filter(|it| it.extension().is_some_and(|it| it == "json"));
-        for _ in 0..lists.count() {
-            // For example `ahu-1 modbus-tcp 127.0.0.1:5021`.
+        let files = devices.map(|it| it.expect("a file").path());
+        let files = files.filter(|it| it.extension().is_some_and(|it| it == "json"));
+        let lists = files.map(|file| {
+            let list = read_json(&file);
+            let of = |key: &str| list[key].as_str().expect("text").to_owned();
+            // For example `ahu-1 modbus-tcp 127.0.0.1:5021`, and with BACnet the number of
+            // the device after that.
+            let start = format!("{} {} 127.0.0.1:", of("device"), of("protocol"));
+            (start, (file, list))
+        });
+        let mut lists: BTreeMap<_, _> = lists.collect();
+        while !lists.is_empty() {
             let line = line();
-            let (device, address) = line.split_once(" modbus-tcp ").expect("a device");
-            let (_, port) = address.split_once(':').expect("a port");
-            let file = project.join(format!("devices/{device}.json"));
-            let mut list = read_json(&file);
+            let (host, rest) = line.split_once(':').expect("an address");
+            // The BMS uses one protocol of each device, and it may have more.
+            let Some((file, mut list)) = lists.remove(&format!("{host}:")) else {
+                continue;
+            };
+            let port = rest.split(' ').next().expect("a port");
             list["port"] = json!(port.parse::<u16>().expect("a port"));
             write_json(&file, &list);
         }

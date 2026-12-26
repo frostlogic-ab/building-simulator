@@ -123,6 +123,12 @@ pub enum PartType {
     /// `water-content` in l/kW and `metal-content` in kg/kW, for each kW at 75/65 °C
     /// in a room at 20 °C, as catalogues give it.
     Radiator,
+    /// A plate under the ceiling that heating water warms, and that gives its heat to the
+    /// room mostly by radiation. Path: `water`. Sizes: `length` in m; for each metre of it
+    /// `power` in W/m at `water-in` and `water-out` in a room at `room`, all in °C,
+    /// `water-content` in l/m and `metal-content` in kg/m; `water-pressure-drop` in kPa at the
+    /// flow that follows from those, and `exponent` and `radiation` as for `radiator`.
+    CeilingPanel,
     /// Gives heat to the room that the equipment stands in. No paths. Size: `power`
     /// in kW when it is fully on.
     ElectricHeater,
@@ -243,7 +249,8 @@ impl PartType {
             | Self::HeatSource
             | Self::DistrictHeating
             | Self::FlowMeter
-            | Self::Radiator => &[("water", Medium::Water)],
+            | Self::Radiator
+            | Self::CeilingPanel => &[("water", Medium::Water)],
             Self::PlateHeatExchanger => &[("primary", Medium::Water), ("secondary", Medium::Water)],
             Self::ElectricHeater | Self::Lighting => &[],
             Self::ElectricitySupply | Self::Breaker | Self::ElectricityMeter | Self::Sockets => {
@@ -359,6 +366,18 @@ impl PartType {
                 ValueSpec::number("water-content", "l/kW", 0.01, 100.0),
                 ValueSpec::number("metal-content", "kg/kW", 0.01, 1000.0),
             ],
+            Self::CeilingPanel => vec![
+                ValueSpec::number("length", "m", 0.1, 100.0),
+                ValueSpec::number("power", "W/m", 1.0, 10_000.0),
+                celsius("water-in"),
+                celsius("water-out"),
+                celsius("room"),
+                water_pressure_drop("water-pressure-drop"),
+                ValueSpec::number("exponent", "1", 1.0, 2.0),
+                ValueSpec::number("radiation", "%", 0.0, 100.0),
+                ValueSpec::number("water-content", "l/m", 0.01, 100.0),
+                ValueSpec::number("metal-content", "kg/m", 0.01, 1000.0),
+            ],
             Self::ElectricHeater => vec![ValueSpec::number("power", "kW", 0.01, 1000.0)],
             Self::ElectricitySupply => vec![ValueSpec::number("voltage", "V", 0.0, 300.0)],
             Self::Breaker => vec![
@@ -432,12 +451,15 @@ impl PartType {
         }
     }
 
+    /// Whether it is metal that water keeps warm, and that gives its heat to the room.
+    pub fn is_warmed_by_water(self) -> bool {
+        matches!(self, Self::Radiator | Self::CeilingPanel)
+    }
+
     /// Whether it only works inside a room.
     pub fn needs_room(self) -> bool {
-        matches!(
-            self,
-            Self::Radiator | Self::ElectricHeater | Self::Lighting | Self::Sockets
-        )
+        self.is_warmed_by_water()
+            || matches!(self, Self::ElectricHeater | Self::Lighting | Self::Sockets)
     }
 
     /// Whether it has a speed, a position or a power that something must set.
@@ -462,6 +484,7 @@ impl PartType {
             | Self::PlateHeatExchanger
             | Self::FlowMeter
             | Self::Radiator
+            | Self::CeilingPanel
             | Self::AirEvaporator
             | Self::AirCondenser
             | Self::WaterEvaporator
@@ -485,6 +508,25 @@ impl PartType {
             _ => None,
         }
     }
+}
+
+/// A radiator or a ceiling panel. `pressure_drop` is in kPa at the flow that follows from
+/// its size.
+fn warmed_by_water(
+    size: RadiatorSize,
+    pressure_drop: f64,
+    temperature: f64,
+) -> Result<Built, String> {
+    let radiator = Radiator::new(size, temperature).map_err(|error| error.to_string())?;
+    let path = FlowCoefficient::at(size.water_flow(), pressure_drop * 1000.0);
+    let water = Exchanger::new(path, size.water_mass(), temperature);
+    Ok(Built {
+        air: vec![],
+        water: vec![("water", WaterPart::Exchanger(water))],
+        refrigerant: vec![],
+        electricity: vec![],
+        works: Works::Radiator(radiator),
+    })
 }
 
 /// Makes `part` with the sizes and settings of `equipment`, which must be checked
@@ -667,15 +709,28 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
                 water_content: size("water-content") / 1000.0 * WATER_DENSITY / 1000.0,
                 metal_content: size("metal-content") / 1000.0,
             };
-            let radiator =
-                Radiator::new(radiator_size, temperature).map_err(|error| error.to_string())?;
-            let pressure_drop = size("water-pressure-drop") * 1000.0;
-            let path = FlowCoefficient::at(radiator_size.water_flow(), pressure_drop);
-            let water = Exchanger::new(path, radiator_size.water_mass(), temperature);
-            Built {
-                works: Works::Radiator(radiator),
-                ..only_water(WaterPart::Exchanger(water))
-            }
+            warmed_by_water(radiator_size, size("water-pressure-drop"), temperature)?
+        }
+        PartType::CeilingPanel => {
+            let length = size("length");
+            let panel = RadiatorSize {
+                power: size("power") * length,
+                water_in: size("water-in"),
+                water_out: size("water-out"),
+                room: size("room"),
+                exponent: size("exponent"),
+                radiant_share: size("radiation") / 100.0,
+                water_content: 0.0,
+                metal_content: 0.0,
+            };
+            // A data sheet gives them for each metre, and a radiator has them for each W.
+            let for_each_watt = length / panel.standard_power();
+            let panel = RadiatorSize {
+                water_content: size("water-content") / 1000.0 * WATER_DENSITY * for_each_watt,
+                metal_content: size("metal-content") * for_each_watt,
+                ..panel
+            };
+            warmed_by_water(panel, size("water-pressure-drop"), temperature)?
         }
         PartType::Tank => {
             let tank_size = TankSize {

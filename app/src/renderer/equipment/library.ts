@@ -28,6 +28,7 @@ const GROUPS: readonly { name: string; parts: readonly string[] }[] = [
     name: 'Heating',
     parts: [
       'radiator',
+      'ceiling-panel',
       'electric-heater',
       'heat-source',
       'district-heating',

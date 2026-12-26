@@ -5,7 +5,7 @@ import { rodsFor } from '../../src/renderer/equipment/electric-heater'
 import { createEquipment } from '../../src/renderer/equipment/installation'
 import { inGroups, LIBRARY } from '../../src/renderer/equipment/library'
 import type { Readings } from '../../src/renderer/equipment/model'
-import { TYPES } from '../../src/renderer/equipment/type'
+import { asWideAs, TYPES } from '../../src/renderer/equipment/type'
 import {
   firstPlace,
   footprintOf,
@@ -75,6 +75,52 @@ describe('A place for equipment', () => {
     const found = placeIn(upstairs, { x: 6, y: 0.1 }, footprintOf(radiator.look), 180)
     expect(placeOf(found).position).toEqual({ x_m: 6, y_m: 0.08, z_m: 3.75 })
     expect(footprintOf(type.look).above_m).toBe(0)
+  })
+
+  it('is just below the ceiling for what hangs from it, however high the room is', () => {
+    const panel = TYPES['ceiling-panel']
+    if (!panel) throw new Error('The ceiling panel is missing')
+    for (const [height_m, z_m] of [
+      [3.3, 6.65],
+      [2.756, 6.1],
+    ] as const) {
+      const room = {
+        ...office,
+        position: { x_m: 0, y_m: 0, z_m: 3.6 },
+        size: { ...office.size, height_m },
+      }
+      const found = placeIn(room, { x: 6, y: 4 }, footprintOf(panel.look), 180)
+      expect(placeOf(found).position).toEqual({ x_m: 6, y_m: 4, z_m })
+    }
+  })
+
+  it('takes as much room as the length of a panel asks for', () => {
+    const panel = TYPES['ceiling-panel']
+    if (!panel) throw new Error('The ceiling panel is missing')
+    const long = asWideAs(panel, { sizes: { length: { value: 6, unit: 'm' } } })
+    const [usual, longer] = [footprintOf(panel.look), footprintOf(long.look)]
+    expect([usual.width_m, longer.width_m]).toEqual([4, 6])
+    const narrow = { ...office, size: { ...office.size, width_m: 5 } }
+    expect(placeOf(placeIn(narrow, { x: 1, y: 4 }, usual, 0)).position.x_m).toBe(2.03)
+    expect(refusalOf(placeIn(narrow, { x: 1, y: 4 }, longer, 0))).toMatch(/does not fit/)
+    const model = createEquipment(
+      {
+        id: 'ceiling-panel-1',
+        name: 'Panel',
+        type: 'ceiling-panel',
+        position: { x_m: 0, y_m: 0, z_m: 0 },
+        rotation_deg: 0,
+        sizes: { length: { value: 6, unit: 'm' } },
+      },
+      panel,
+      new Proxy({}, { get: () => new MeshStandardNodeMaterial() }) as Materials,
+    )
+    const { min, max } = model.bounds
+    expect(max.x - min.x).toBeCloseTo(6, 2)
+    expect(max.y).toBeCloseTo(0.25, 2)
+    // Where the core lays the pipes to
+    expect(model.ports['heating-supply']?.at[0]).toBeCloseTo(-2.4)
+    expect(model.ports['heating-return']?.at[0]).toBeCloseTo(2.4)
   })
 
   it('is always between the walls', () => {
@@ -177,6 +223,7 @@ describe('A step with an arrow key', () => {
 describe('The library', () => {
   it('has the types that are marked as placeable', () => {
     expect(LIBRARY.map(({ id, name, summary }) => [id, name, summary])).toEqual([
+      ['ceiling-panel', 'Ceiling heating panel', '4 m'],
       ['electric-heater', 'Electric heater', '2 kW, thermostat'],
       ['radiator', 'Radiator', '1.5 kW'],
       ['weather-station', 'Weather station', ''],
@@ -187,12 +234,14 @@ describe('The library', () => {
     expect(LIBRARY.map(({ obstacle }) => obstacle)).toEqual([
       '',
       '',
+      '',
       'Stands outside the rooms, where nothing can be placed yet',
     ])
   })
 
   it('says what each type must be connected to', () => {
     expect(LIBRARY.map(({ needs }) => needs)).toEqual([
+      ['heating supply', 'heating return'],
       [],
       ['heating supply', 'heating return'],
       [],
@@ -202,7 +251,7 @@ describe('The library', () => {
   it('has its types in groups, by what they are made of', () => {
     const groups = inGroups(LIBRARY).map(({ name, items }) => [name, items.map(({ id }) => id)])
     expect(groups).toEqual([
-      ['Heating', ['electric-heater', 'radiator']],
+      ['Heating', ['ceiling-panel', 'electric-heater', 'radiator']],
       ['Sensors', ['weather-station']],
     ])
   })

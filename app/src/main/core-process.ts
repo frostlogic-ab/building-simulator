@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { CoreAddress } from '../preload/api'
+import type { BmsDevice, CoreAddress } from '../preload/api'
 
 /** How long a program may take to end by itself, in milliseconds. */
 const TIME_TO_END = 3000
@@ -199,8 +199,39 @@ const newKey = () => randomBytes(32).toString('base64url')
 export interface ForBms {
   /** Where it gets the simulated time, and the key for that. */
   readonly time: CoreAddress
-  /** Where each device is on the network, for example `127.0.0.1:5021`, by the id of the device. */
-  readonly devices: ReadonlyMap<string, string>
+  readonly network: DevicesOnNetwork
+}
+
+/** Where a device is over one protocol. Over BACnet, the port is that of the router. */
+export interface DeviceAddress {
+  readonly host: string
+  readonly port: number
+  /** The number of a BACnet device. */
+  readonly number?: number
+}
+
+/** Where each device is on the network, over each protocol that it speaks. */
+export class DevicesOnNetwork {
+  readonly #found = new Map<string, DeviceAddress>()
+  /** Where the router to the BACnet devices is. `undefined` when no device speaks that. */
+  readonly router: DeviceAddress | undefined
+
+  /** Reads lines such as `ahu-1 modbus-tcp 127.0.0.1:5021`, and leaves out all others. */
+  constructor(lines: readonly string[]) {
+    const pattern = /^(\S+) (modbus-tcp|bacnet-ip) ([\d.]+):(\d+)(?: device (\d+))?$/
+    for (const line of lines) {
+      const [, id, protocol, host = '', port, number] = pattern.exec(line) ?? []
+      if (!id || !protocol) continue
+      const address = { host, port: Number(port), ...(number && { number: Number(number) }) }
+      // A device that gets another address is there twice, and the last line counts.
+      this.#found.set(`${id} ${protocol}`, address)
+      if (protocol === 'bacnet-ip') this.router = address
+    }
+  }
+
+  find({ id, protocol }: BmsDevice): DeviceAddress | undefined {
+    return this.#found.get(`${id} ${protocol}`)
+  }
 }
 
 /** Runs `bsim-core serve`, which lets a BMS follow its time. */
@@ -235,29 +266,16 @@ export class CoreProcess extends LocalProgram {
   }
 
   /** What a BMS that knows `devices` needs. A device that the building does not have is left out. */
-  async forBms(devices: readonly string[]): Promise<ForBms> {
+  async forBms(devices: readonly BmsDevice[]): Promise<ForBms> {
     const isComplete = () => {
-      const found = addressesIn(this.lines)
-      return this.lines.length > 1 && devices.every((id) => found.has(id))
+      const network = new DevicesOnNetwork(this.lines)
+      return this.lines.length > 1 && devices.every((it) => network.find(it))
     }
     // It prints them right after the port of its local API.
     const end = performance.now() + TIME_TO_TELL
     while (this.isRunning && !isComplete() && performance.now() < end) await sleep(10)
     const port = Number(this.lines[1])
     if (!this.isRunning || !port) throw new Error('The building does not run.')
-    return { time: { port, key: this.#timeKey }, devices: addressesIn(this.lines) }
+    return { time: { port, key: this.#timeKey }, network: new DevicesOnNetwork(this.lines) }
   }
-}
-
-/**
- * Reads lines such as `ahu-1 modbus-tcp 127.0.0.1:5021`. Those for other protocols are left out,
- * because the BMS does not know them yet.
- */
-function addressesIn(lines: readonly string[]): Map<string, string> {
-  const words = lines.map((line) => line.split(' '))
-  return new Map(
-    words.flatMap(([id, protocol, address]) =>
-      id && protocol === 'modbus-tcp' && address ? [[id, address]] : [],
-    ),
-  )
 }
