@@ -92,14 +92,15 @@ impl Building {
         }
     }
 
-    fn read(&self, point: &str) -> Trend {
+    async fn read(&self, point: &str) -> Trend {
         let read = self.trends.read(&id(point), i64::MIN, i64::MAX);
-        read.expect("a point that is stored")
+        let read = read.expect("a point that is stored");
+        read.done().await.expect("a trend")
     }
 
     /// The room as seconds since the start and its value.
-    fn room(&self) -> Vec<(i64, f64)> {
-        let Trend { times, values } = self.read("unit/room");
+    async fn room(&self) -> Vec<(i64, f64)> {
+        let Trend { times, values } = self.read("unit/room").await;
         let times = times.into_iter().map(|it| (it - START_MS) / 1000);
         times.zip(values).collect()
     }
@@ -116,17 +117,18 @@ async fn a_value_is_stored_once_in_each_interval() {
     it.unit.set_input(0, 220);
     it.unit.set_input(1, 0);
     it.poll(6).await;
-    assert_eq!(it.room(), [(0, 21.0), (30, 22.0), (60, 22.0)]);
-    assert_eq!(it.read("unit/running").values, [1.0, 0.0, 0.0]);
+    assert_eq!(it.room().await, [(0, 21.0), (30, 22.0), (60, 22.0)]);
+    assert_eq!(it.read("unit/running").await.values, [1.0, 0.0, 0.0]);
 
     let part = it
         .trends
         .read(&id("unit/room"), START_MS + 1, START_MS + 30_000);
+    let part = part.expect("a point that is stored").done().await;
     assert_eq!(part.expect("a trend").times, [START_MS + 30_000]);
     let other = it.trends.read(&id("unit/other"), 0, i64::MAX);
     assert_eq!(
-        other,
-        Err("unit/other: this point is not stored".to_owned())
+        other.err().as_deref(),
+        Some("unit/other: this point is not stored")
     );
 }
 
@@ -139,7 +141,7 @@ async fn a_silent_device_leaves_a_gap() {
     it.unit.behave(Behaviour::Answers);
     // The first reading in an interval that succeeds is stored.
     it.poll(3).await;
-    assert_eq!(it.room(), [(0, 21.0), (50, 21.0), (60, 21.0)]);
+    assert_eq!(it.room().await, [(0, 21.0), (50, 21.0), (60, 21.0)]);
 }
 
 #[tokio::test]
@@ -147,11 +149,11 @@ async fn trends_are_still_there_after_a_restart() {
     let mut it = Building::new();
     it.poll(4).await;
     let mut it = it.restart(start() + 4 * INTERVAL);
-    assert_eq!(it.room(), [(0, 21.0), (30, 21.0)]);
+    assert_eq!(it.room().await, [(0, 21.0), (30, 21.0)]);
     it.unit.set_input(0, 200);
     it.poll(3).await;
     // Not a second value in the interval that had one already.
-    assert_eq!(it.room(), [(0, 21.0), (30, 21.0), (60, 20.0)]);
+    assert_eq!(it.room().await, [(0, 21.0), (30, 21.0), (60, 20.0)]);
 }
 
 /// The whole program, which gets no chance to end properly.
@@ -187,22 +189,41 @@ async fn values_are_kept_for_thirty_days() {
     let mut it = it.restart(start() + 30 * DAY);
     it.poll(1).await;
     let days_30 = 30 * 24 * 3600;
-    assert_eq!(it.room(), [(0, 21.0), (days_30, 21.0)]);
+    assert_eq!(it.room().await, [(0, 21.0), (days_30, 21.0)]);
     let mut it = it.restart(start() + 31 * DAY);
     it.poll(1).await;
     let day = 24 * 3600;
-    assert_eq!(it.room(), [(days_30, 21.0), (days_30 + day, 21.0)]);
+    assert_eq!(it.room().await, [(days_30, 21.0), (days_30 + day, 21.0)]);
 }
 
 #[tokio::test]
 async fn when_the_time_goes_back_the_values_after_it_are_gone() {
     let mut it = Building::new();
     it.poll(10).await;
-    assert_eq!(it.room().len(), 4);
+    assert_eq!(it.room().await.len(), 4);
     let mut it = it.restart(start() + 4 * INTERVAL);
     it.unit.set_input(0, 200);
     it.poll(3).await;
-    assert_eq!(it.room(), [(0, 21.0), (30, 21.0), (60, 20.0)]);
+    assert_eq!(it.room().await, [(0, 21.0), (30, 21.0), (60, 20.0)]);
+}
+
+/// The disk of a computer can stand still for seconds, for example when another program writes a
+/// lot. A building that waits for the BMS lets it go after 5 s.
+#[tokio::test]
+async fn the_bms_goes_on_while_the_disk_stands_still() {
+    let mut it = Building::new();
+    it.poll(1).await;
+    assert_eq!(it.room().await.len(), 1);
+    // Nothing can be written as long as another program does.
+    let file = rusqlite::Connection::open(it.folder.path().join("data/trends.sqlite"));
+    let file = file.expect("a file");
+    file.execute_batch("BEGIN IMMEDIATE").expect("the lock");
+    let begun = std::time::Instant::now();
+    it.poll(6).await;
+    let took = begun.elapsed();
+    file.execute_batch("ROLLBACK").expect("no lock");
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(it.room().await, [(0, 21.0), (30, 21.0), (60, 21.0)]);
 }
 
 /// A month of the points of one room, with a value every minute.
@@ -218,7 +239,7 @@ async fn a_month_is_read_quickly() {
     let file = file.expect("a file");
     file.execute(sql, [minutes, START_MS]).expect("values");
     let begun = std::time::Instant::now();
-    assert_eq!(it.read("unit/room").values.len(), 43_200);
+    assert_eq!(it.read("unit/room").await.values.len(), 43_200);
     assert!(begun.elapsed() < Duration::from_secs(2));
 }
 
@@ -241,7 +262,7 @@ async fn all_that_is_stored_is_in_a_folder_that_git_ignores() {
 async fn values_from_an_earlier_version_are_moved_and_kept() {
     let mut it = Building::new();
     it.poll(4).await;
-    let before = it.room();
+    let before = it.room().await;
     assert!(!before.is_empty());
     let Building {
         unit,
@@ -260,7 +281,7 @@ async fn values_from_an_earlier_version_are_moved_and_kept() {
         poller,
         trends,
     };
-    assert_eq!(it.room(), before);
+    assert_eq!(it.room().await, before);
     assert!(!old.exists());
 }
 
