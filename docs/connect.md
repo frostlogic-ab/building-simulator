@@ -4,7 +4,7 @@ Each device in a building has an address of its own on the network, and answers 
 
 | Protocol | Who speaks it at first | Where |
 |---|---|---|
-| [Modbus TCP](#read-and-write-a-register) | Every device | A port for each device, from 5021 |
+| [Modbus TCP](#read-and-write-a-register) | Every device except the room units | A port for each device, from 5021 |
 | [BACnet/IP](#over-bacnetip) | Room units, as most do in real buildings | One port for all of them, 47808, and a number for each device |
 
 The devices listen on this computer only, on `127.0.0.1`, until you [let other computers in](#from-another-computer).
@@ -19,8 +19,16 @@ Choose a piece of equipment in the app, open **Network** and use the switches. I
 
 - **The values are the same** over both protocols.
 - **The addresses stay the same** when you turn a protocol off and on again.
-- **The BMS uses Modbus TCP.** It loses contact with a device that does not speak it.
+- **The BMS uses one protocol for each device.** Turn that one off, and it loses contact with the device. Under **BMS**, **Devices** says which one it is. A device that speaks BACnet/IP can be changed to that: see [the next section](#add-a-device-to-the-bms).
 - **A device with [a server of its own](equipment-link.md#answer-on-the-network-yourself)** has no switches. Its program decides.
+
+## Add a device to the BMS
+
+As in a real building, the BMS does not find a new device by itself. Open **BMS**, **Devices** and choose **Search for devices**. The BMS asks everyone on the BACnet network who they are and what they can do. Choose the devices that you want and add them.
+
+A device that the BMS reads over Modbus TCP now is in the list too, if it also speaks BACnet/IP. Add it, and the BMS uses BACnet/IP from then on. Its trends, schedule and alarms go on.
+
+Modbus TCP has no such search. Choose the equipment in the building instead, and then **Add to the BMS**. That works for BACnet/IP too.
 
 ## Find the addresses
 
@@ -34,7 +42,9 @@ cargo run -p bsim-core -- addresses buildings/one-room
 
 `--format json` prints it as JSON, and `--protocol modbus-tcp` or `--protocol bacnet-ip` leaves out the other one. `--out FOLDER` writes both files for each device. Those for BACnet/IP go in the folder `bacnet-ip` in it.
 
-In `buildings/one-room`, which you can open in the app with **Open…**, the air handling unit is on port 5021 and the room unit on port 5022.
+`--for-bms FOLDER` writes one JSON file for each device, over the protocol that its type usually speaks. That is what a BMS project has in `devices/`.
+
+In `buildings/one-room`, which you can open in the app with **Open…**, the air handling unit is on port 5021 and the room unit on port 5022. The room unit speaks BACnet/IP too, as device 1002.
 
 A device that you add in the app gets the next free port, and keeps it until the building is started again. The app says which one it is.
 
@@ -99,7 +109,8 @@ Each object that can be written keeps a value for each of the 16 priorities of B
 |---|---|
 | A BACnet program that says one | 1 to 16, except 6. The standard keeps that one for shortest running times |
 | A BACnet program that says none | 16 |
-| Every write over Modbus, also that of the BMS | 16 |
+| Every write over Modbus | 16 |
+| The BMS, over BACnet | 16, or `write_priority` under `bacnet` in its `project.json` |
 | A person who changes a value in the app | 16 |
 
 - **Those with 16 share it,** so the last one of them wins.

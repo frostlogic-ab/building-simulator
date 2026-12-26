@@ -55,7 +55,7 @@ fn names_units_and_ranges_are_those_of_the_modbus_address_list() {
     let client = served.client();
     client.search();
     for device in [UNIT, ROOM_UNIT] {
-        let modbus = served.list(device, "modbus-tcp");
+        let modbus = &served.with_modbus(device);
         let bacnet = served.list(device, "bacnet-ip");
         assert_eq!(bacnet.name, modbus.name);
         // The same but for the place, in another order.
@@ -413,7 +413,8 @@ fn a_choice_between_states_is_a_multi_state_object() {
     }
 
     // The same number is in the register.
-    let mut modbus = served.list(ROOM_UNIT, "modbus-tcp").points.iter();
+    let modbus = served.with_modbus(ROOM_UNIT);
+    let mut modbus = modbus.points.iter();
     let mode = modbus.find(|it| it.point.as_str() == "mode");
     let mode = mode.expect("a register");
     assert!(matches!(mode.place, Place::Register { scale: 1.0, .. }));

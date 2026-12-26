@@ -189,6 +189,30 @@ fn a_measured_value_gives_notices_while_the_building_runs() {
     }
 }
 
+/// The clock of the building waits for the answers to a BMS. This makes it wait for the notices
+/// too, so that a BMS that only gets notices does the same in every run, at any speed.
+#[test]
+fn a_notice_of_a_change_is_there_before_the_answer_to_a_later_question() {
+    let served = Served::paused();
+    let listener = Listener::new(&served, SETPOINT);
+    let mut notices = listener.client.notices();
+    listener.subscribe(false, 60);
+    notices.next().expect("a first notice");
+    // Something that has not changed.
+    let other = object_of(served.list(UNIT, "bacnet-ip"), "supply-air");
+    for round in 0..50 {
+        let value = 20.0 + f64::from(round % 2);
+        change(&served, SETPOINT, value);
+        let read = listener
+            .client
+            .read(listener.device, other, P::PRESENT_VALUE);
+        read.expect("an answer");
+        assert_eq!(notices.waiting(), 1, "in round {round}");
+        let notice = notices.next().expect("a notice");
+        assert_eq!(notice.present_value(), &real(value as f32));
+    }
+}
+
 #[test]
 fn a_status_that_is_overridden_gives_a_notice_too() {
     let served = Served::paused();

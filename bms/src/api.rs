@@ -25,6 +25,7 @@ pub use bsim_local_api::Key;
 pub(crate) use protocol::Look;
 pub use protocol::{Command, State};
 
+use crate::config::AddressList;
 use crate::trends::Reading;
 use protocol::{ClientMessage, ServerMessage};
 
@@ -52,6 +53,7 @@ pub enum Answer {
     Done,
     /// It comes when the disk has given it. The BMS does not wait for that.
     Trend(Reading),
+    Found(Vec<AddressList>),
 }
 
 /// The side of the BMS: what clients ask for.

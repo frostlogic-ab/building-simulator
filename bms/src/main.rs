@@ -6,8 +6,8 @@ use std::thread;
 use bsim_bms::api::protocol::TimeZone;
 use bsim_bms::api::{self, Key};
 use bsim_bms::config::Project;
-use bsim_bms::modbus_client::Poller;
 use bsim_bms::points::{Points, Quality};
+use bsim_bms::poller::Poller;
 use bsim_bms::run::Bms;
 use bsim_bms::time::Clock;
 use clap::{Parser, Subcommand, value_parser};
@@ -199,8 +199,7 @@ async fn list(project: &Project) -> ExitCode {
     let width = names.map(|it| it.config().id.len()).max().unwrap_or(0);
     for device in points.devices() {
         let config = device.config();
-        let address = config.address();
-        println!("{} ({}, {address}): {device}", config.id, config.name);
+        println!("{} ({}, {config}): {device}", config.id, config.name);
         for point in device.points() {
             println!("  {:width$}  {point}", point.config().id);
         }

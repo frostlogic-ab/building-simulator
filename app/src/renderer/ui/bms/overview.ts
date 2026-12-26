@@ -93,11 +93,21 @@ function createSetpoint({ feed, send }: Context, { project, control }: Known): S
     (value) => formatValue(value, range),
     (value) => send({ type: 'set-setpoint', point: id, value }, 'The room setpoint'),
   )
+  // Only BACnet has priorities, so only there another value can come back.
+  const canLetGo = point.place.type === 'object'
+  const letGo = html('button', { type: 'button', class: 'let-go' }, 'Let go')
+  letGo.title = 'The setpoint is then what someone else asked for, or that of the room unit itself.'
+  letGo.addEventListener('click', () => {
+    void send({ type: 'let-go', point: id }, 'The room setpoint')
+  })
   return {
-    element: slider.element,
+    element: html('div', {}, slider.element, letGo),
     update: ({ points }) => {
       const now = wanted(points[id])
-      slider.show(typeof now === 'number' ? now : undefined, feed.status === 'running')
+      const isRunning = feed.status === 'running'
+      slider.show(typeof now === 'number' ? now : undefined, isRunning)
+      letGo.hidden = !canLetGo || points[id]?.asked_for === undefined
+      letGo.disabled = !isRunning
     },
   }
 }

@@ -151,7 +151,7 @@ export function createFrame(
     side,
     stage,
     createDetails(store, view, changes, placement, access, say),
-    createBmsScreen(view, feed, runBms, say),
+    createBmsScreen(view, feed, runBms, bms, say),
     recordings.panel,
     banner,
     createTimeBar(store, view, replay, recordings.control, timeline, (reason) => {

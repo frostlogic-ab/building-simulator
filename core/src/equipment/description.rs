@@ -65,8 +65,8 @@ pub struct EquipmentType {
     /// The logic inside it. Equipment without any has no controller.
     #[garde(dive)]
     pub controller: Option<Controller>,
-    /// What it normally speaks on the network. It answers over Modbus TCP too, because that is
-    /// all the BMS knows so far. A person can choose others for each piece of equipment.
+    /// What it normally speaks on the network. A person can choose others, or more, for each
+    /// piece of equipment.
     #[serde(default)]
     pub protocol: ProtocolName,
     /// Who answers for it on the network.
@@ -87,7 +87,7 @@ pub struct EquipmentType {
 impl EquipmentType {
     /// The protocols that equipment of this type speaks when nobody has chosen others.
     pub fn usual_protocols(&self) -> BTreeSet<ProtocolName> {
-        [ProtocolName::ModbusTcp, self.protocol].into()
+        [self.protocol].into()
     }
 
     /// Whether equipment of this type can go on as one of `other` without starting anew,

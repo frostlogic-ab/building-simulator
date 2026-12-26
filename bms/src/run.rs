@@ -10,12 +10,13 @@ use tokio::select;
 
 use crate::alarms::{Alarms, Memory};
 use crate::api::{Answer, Command, Look, Order, Requests};
+use crate::bacnet_client::discovery;
 use crate::config::{Change, ControlFile, ControlSettings, PointId, Problem, Project};
 use crate::control::Control;
 use crate::control::rooms::{self, Mode};
-use crate::modbus_client::Poller;
 use crate::past::Past;
 use crate::points::{Decisions, Points, Value};
+use crate::poller::Poller;
 use crate::schedule::Period;
 use crate::time::Clock;
 use crate::trends::Trends;
@@ -188,6 +189,16 @@ impl Bms {
                 drop(answer.send(crate::api::State::of(&self.look())));
                 false
             }
+            // Devices have some time to answer, and the building goes on in the meantime.
+            Order::Do(command, answer) if *command == Command::FindDevices => {
+                let router = self.project.bacnet.router;
+                let network = self.poller.network(router.into());
+                tokio::spawn(async move {
+                    let found = discovery::find(&network).await;
+                    drop(answer.send(found.map(Answer::Found)));
+                });
+                false
+            }
             Order::Do(command, answer) => {
                 drop(answer.send(self.carry_out(*command)));
                 true
@@ -210,14 +221,18 @@ impl Bms {
     fn carry_out(&mut self, command: Command) -> Result<Answer, String> {
         match command {
             Command::SetSetpoint { point, value } => {
-                let own = self.settings.as_ref();
-                if own.is_some_and(|it| it.adjusts(&point)) {
-                    return Err(format!("{point}: the BMS adjusts this one itself"));
-                }
+                self.check_free(&point)?;
                 let PointId { device, point: id } = &point;
                 let points = self.poller.points_mut();
                 let ordered = points.order(device, id, Value::Number(value));
                 ordered.map_err(|why| format!("{point}: {why}"))?;
+                self.remember();
+            }
+            Command::LetGo { point } => {
+                self.check_free(&point)?;
+                let PointId { device, point: id } = &point;
+                let let_go = self.poller.points_mut().let_go(device, id);
+                let_go.map_err(|why| format!("{point}: {why}"))?;
                 self.remember();
             }
             Command::SetSchedule { schedule } => {
@@ -244,8 +259,18 @@ impl Bms {
                 let to = to_ms.unwrap_or(i64::MAX);
                 return trends.read(&point, from, to).map(Answer::Trend);
             }
+            Command::FindDevices => unreachable!("it is answered later"),
         }
         Ok(Answer::Done)
+    }
+
+    /// Checks that the BMS does not decide on `point` itself.
+    fn check_free(&self, point: &PointId) -> Result<(), String> {
+        let own = self.settings.as_ref();
+        if own.is_some_and(|it| it.adjusts(point)) {
+            return Err(format!("{point}: the BMS adjusts this one itself"));
+        }
+        Ok(())
     }
 
     /// Changes `control.json`. It counts from the next reading.

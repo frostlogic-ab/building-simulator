@@ -11,8 +11,9 @@ import {
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
-import type { BmsAddress, CoreAddress } from '../preload/api'
-import { LocalProgram, type Launch } from './core-process'
+import type { BmsAddress, BmsDevice, CoreAddress } from '../preload/api'
+import type { Protocol } from '../shared/bms-api'
+import { type DevicesOnNetwork, type Launch, LocalProgram } from './core-process'
 
 /** Runs `bsim-bms run` in step with a building, at most one at a time. */
 export class BmsProcess extends LocalProgram {
@@ -43,8 +44,11 @@ const TIME_TO_TELL = 1000
 /** The address list of a device, as far as the app needs it. */
 interface AddressList {
   device: string
+  protocol: Protocol
   host: string
   port: number
+  /** Of a BACnet device. */
+  device_number?: number
 }
 
 /** Where the BMS keeps what it stores while it runs, in its project folder. */
@@ -53,6 +57,9 @@ const TRENDS = join(DATA, 'trends.sqlite')
 
 /** The settings that a person can change in the BMS. */
 const SETTINGS = 'control.json'
+
+/** How the BMS reads the devices, and where it searches for them. */
+const PROJECT = 'project.json'
 
 /** More pages than any file has, so that the trends are copied at once and not between two writes. */
 const ALL_PAGES = 2 ** 31 - 1
@@ -63,13 +70,25 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
 /** Where the other files of a project name the points of its devices. */
 const NAMING_POINTS = ['control.json', 'alarms.json', 'trends.json']
 
+/** Where the BMS searches for BACnet devices when its project does not say it. */
+const USUAL_ROUTER = '127.0.0.1:47808'
+
+/** The settings in `project.json`, as far as the app needs them. */
+interface Settings {
+  readonly poll: { readonly interval_s: number; readonly timeout_s: number }
+  readonly bacnet?: { readonly router?: string }
+}
+
 function readAddressList(text: string): AddressList {
   const list = JSON.parse(text) as Partial<AddressList> | null
-  const { device, host, port } = list ?? {}
-  if (typeof device !== 'string' || !ID.test(device) || host !== '127.0.0.1' || !port) {
+  const { device, protocol, host, port, device_number } = list ?? {}
+  const isDevice = typeof device === 'string' && ID.test(device)
+  const isKnown =
+    protocol === 'modbus-tcp' || (protocol === 'bacnet-ip' && Number.isInteger(device_number))
+  if (!isDevice || !isKnown || host !== '127.0.0.1' || !port) {
     throw new Error('This is not the address list of a device in this building.')
   }
-  return { device, host, port }
+  return { device, protocol, host, port }
 }
 
 /**
@@ -85,12 +104,16 @@ export class BmsProject {
     this.#folder = folder
   }
 
-  /** The ids of the devices that the BMS knows. */
-  devices(): string[] {
-    return this.#lists().map(({ list }) => list.device)
+  /** The devices that the BMS knows. */
+  devices(): BmsDevice[] {
+    return this.#lists().map(({ list: { device, protocol } }) => ({ id: device, protocol }))
   }
 
-  /** Adds a device, or replaces its addresses. `text` is its address list, as the core exports it. */
+  /**
+   * Adds a device, or replaces its addresses, also with those of another protocol. Everything else in
+   * the project goes on with it, because that names a device by its id. `text` is its address list, as
+   * the core exports it or the BMS has found it.
+   */
   add(text: string): void {
     const { device } = readAddressList(text)
     writeFileSync(this.#fileOf(device), text)
@@ -98,7 +121,7 @@ export class BmsProject {
 
   /** Takes a device out, unless the BMS needs it for something else. */
   remove(device: string): void {
-    if (!this.devices().includes(device)) return
+    if (!this.devices().some(({ id }) => id === device)) return
     const user = NAMING_POINTS.find((name) => {
       const file = join(this.#folder, name)
       return existsSync(file) && readFileSync(file, 'utf8').includes(`"${device}/`)
@@ -109,22 +132,26 @@ export class BmsProject {
 
   /** How long the BMS needs at most until it has read the devices once more, in milliseconds. */
   timeToRead(): number {
-    const { poll } = JSON.parse(readFileSync(join(this.#folder, 'project.json'), 'utf8')) as {
-      poll: { interval_s: number; timeout_s: number }
-    }
+    const { poll } = this.#settings()
     // It waits for an answer, and once more after it has connected again.
     return (poll.interval_s + 2 * poll.timeout_s) * 1000 + TIME_TO_TELL
   }
 
-  /** The folder to run the BMS in when the devices are at `addresses`, by their ids. */
-  async at(addresses: ReadonlyMap<string, string>): Promise<string> {
+  /** The folder to run the BMS in when the devices are where `network` says. */
+  async at(network: DevicesOnNetwork): Promise<string> {
     const lists = this.#lists().map(({ file, list }) => {
-      const [host, port] = addresses.get(list.device)?.split(':') ?? []
-      if (!host || !port) return { file, list, isMoved: false }
-      const isMoved = host !== list.host || Number(port) !== list.port
-      return { file, list: { ...list, host, port: Number(port) }, isMoved }
+      const now = network.find({ id: list.device, protocol: list.protocol })
+      if (!now) return { file, list, isMoved: false }
+      const { host, port, number = list.device_number } = now
+      const isMoved = host !== list.host || port !== list.port || number !== list.device_number
+      const moved = { ...list, host, port, ...(number !== undefined && { device_number: number }) }
+      return { file, list: moved, isMoved }
     })
-    if (!this.#copy && !lists.some(({ isMoved }) => isMoved)) return this.#folder
+    const { router } = network
+    const settings = this.#settings()
+    const place = router && `${router.host}:${String(router.port)}`
+    const isElsewhere = place !== undefined && place !== (settings.bacnet?.router ?? USUAL_ROUTER)
+    if (!this.#copy && !isElsewhere && !lists.some(({ isMoved }) => isMoved)) return this.#folder
 
     const copy = (this.#copy ??= await this.#makeCopy())
     const devices = join(copy, 'devices')
@@ -132,7 +159,14 @@ export class BmsProject {
       if (!lists.some((it) => it.file === file)) rmSync(join(devices, file))
     }
     for (const { file, list } of lists) writeFileSync(join(devices, file), JSON.stringify(list))
+    // The BMS searches for new devices there.
+    const bacnet = place === undefined ? settings.bacnet : { ...settings.bacnet, router: place }
+    writeFileSync(join(copy, PROJECT), JSON.stringify({ ...settings, bacnet }))
     return copy
+  }
+
+  #settings(): Settings {
+    return JSON.parse(readFileSync(join(this.#folder, PROJECT), 'utf8')) as Settings
   }
 
   /** Whether the user has changed settings in the copy that are not in the folder. */

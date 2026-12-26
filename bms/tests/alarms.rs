@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use bsim_bms::alarms::{Alarm, Alarms, State};
 use bsim_bms::config::{Priority, Project};
-use bsim_bms::modbus_client::Poller;
+use bsim_bms::poller::Poller;
 use common::{Behaviour, INTERVAL, TRIES, TestDevice, alarms, number, project, switch, write};
 use serde_json::{Value as Json, json};
 

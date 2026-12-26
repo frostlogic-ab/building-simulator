@@ -1,67 +1,28 @@
-//! Reads and writes the devices over Modbus TCP. No other file knows which
-//! library speaks the protocol.
+//! Reads and writes a device over Modbus TCP. No other file knows which library speaks the
+//! protocol.
 //!
-//! [`Poller::poll`] reads every device once and writes what the BMS has decided.
-//! It gets the time from its caller, so the BMS can have a time of its own. Only
-//! the time limit for an answer is always real.
+//! [`Client::poll`] reads the device once and writes what the BMS has decided.
 //!
 //! A device gets one connection, which is kept. After a request without an answer
 //! it is closed, so that a late answer cannot be taken for the next one. The next
 //! poll connects again.
-//!
-//! [`Poller::exchanges`] has the last requests, for whoever wants to see what the
-//! BMS says on the network.
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::time::{Duration, SystemTime};
 
-use futures_util::future::join_all;
 use tokio::net::TcpStream;
 use tokio::time;
 use tokio_modbus::client::{Client as _, Context, tcp};
 use tokio_modbus::{Error, ExceptionCode, Request, Response};
 
-use crate::config::{self, Project, Table};
-use crate::points::{Device, Points};
+use crate::config::{self, Kind, Place, Table};
+use crate::points::{Device, Order, Value, in_steps};
+use crate::poller::{self, Said};
 
 /// How many registers one request can read. The protocol sets this.
 const READABLE: usize = 125;
-
-/// How many of the last requests are kept.
-const KEPT: usize = 200;
-
-/// Keeps [`Points`] up to date.
-pub struct Poller {
-    points: Points,
-    /// In the order of the devices.
-    clients: Vec<Client>,
-    interval: Duration,
-    next: SystemTime,
-    exchanges: VecDeque<Exchange>,
-    /// How many there have been, also those that are not kept any more.
-    exchanged: u64,
-}
-
-/// A request to a device, and how it answered.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Exchange {
-    /// Counts all requests to all devices, from 1.
-    pub number: u64,
-    /// The time of the poll that it belongs to.
-    pub at: SystemTime,
-    pub device: String,
-    /// Where on this computer it came from. The device knows the BMS by this address.
-    /// `None` when there was no connection.
-    pub from: Option<SocketAddr>,
-    pub request: Asked,
-    /// The registers that the device answered with, or why there are none.
-    pub answer: Result<Vec<u16>, String>,
-    /// Whether the device answered at all. It also does that to say no.
-    pub answered: bool,
-}
 
 /// What a device was asked.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,77 +36,8 @@ pub enum Asked {
     Write { address: u16, register: u16 },
 }
 
-impl Poller {
-    /// The first poll is due at `now`.
-    pub fn new(project: &Project, now: SystemTime) -> Self {
-        let timeout = project.poll.timeout;
-        let devices = project.devices.iter();
-        Self {
-            points: Points::new(project),
-            clients: devices.map(|it| Client::new(it, timeout)).collect(),
-            interval: project.poll.interval,
-            next: now,
-            exchanges: VecDeque::new(),
-            exchanged: 0,
-        }
-    }
-
-    /// The last requests, the oldest first. Devices are asked at the same time, so
-    /// those of one poll are in the order of the devices.
-    pub fn exchanges(&self) -> impl Iterator<Item = &Exchange> {
-        self.exchanges.iter()
-    }
-
-    pub fn points(&self) -> &Points {
-        &self.points
-    }
-
-    /// To decide on values. They are written at the next poll.
-    pub fn points_mut(&mut self) -> &mut Points {
-        &mut self.points
-    }
-
-    /// When the next poll is due. Polls are whole intervals apart, however long
-    /// each one takes. Those that are missed are left out. After a poll before it
-    /// was due, they count from there, because the clock was then set back.
-    pub fn next(&self) -> SystemTime {
-        self.next
-    }
-
-    /// Reads all devices at the same time, and writes what was decided since the
-    /// last poll. It returns when each has answered or run out of time.
-    pub async fn poll(&mut self, now: SystemTime) {
-        self.next = self.next.min(now);
-        let late = now.duration_since(self.next).unwrap_or_default();
-        let missed = late.as_nanos() / self.interval.as_nanos();
-        let missed = u32::try_from(missed).unwrap_or(u32::MAX);
-        self.next += self.interval * missed.saturating_add(1);
-
-        let devices = self.points.devices_mut().iter_mut();
-        let polls = devices.zip(&mut self.clients);
-        join_all(polls.map(|(device, client)| client.poll(device, now))).await;
-
-        for (device, client) in self.points.devices().iter().zip(&mut self.clients) {
-            for said in client.said.drain(..) {
-                self.exchanged += 1;
-                self.exchanges.push_back(Exchange {
-                    number: self.exchanged,
-                    at: now,
-                    device: device.config().id.clone(),
-                    from: said.from,
-                    request: said.request,
-                    answer: said.answer,
-                    answered: said.answered,
-                });
-            }
-        }
-        let too_many = self.exchanges.len().saturating_sub(KEPT);
-        self.exchanges.drain(..too_many);
-    }
-}
-
 /// The connection to one device.
-struct Client {
+pub(crate) struct Client {
     address: SocketAddr,
     timeout: Duration,
     groups: Vec<Group>,
@@ -155,14 +47,6 @@ struct Client {
     from: Option<SocketAddr>,
     /// Each request of this poll.
     said: Vec<Said>,
-}
-
-/// A request with its answer, as in [`Exchange`].
-struct Said {
-    from: Option<SocketAddr>,
-    request: Asked,
-    answer: Result<Vec<u16>, String>,
-    answered: bool,
 }
 
 /// Neighbouring registers, which are read with one request.
@@ -185,7 +69,7 @@ enum Failed {
 }
 
 impl Client {
-    fn new(device: &config::Device, timeout: Duration) -> Self {
+    pub(crate) fn new(device: &config::Device, timeout: Duration) -> Self {
         Self {
             address: device.address(),
             timeout,
@@ -196,7 +80,13 @@ impl Client {
         }
     }
 
-    async fn poll(&mut self, device: &mut Device, now: SystemTime) {
+    /// What was said since the last time.
+    pub(crate) fn said(&mut self) -> Vec<Said> {
+        std::mem::take(&mut self.said)
+    }
+
+    /// It returns when the device has answered or run out of time.
+    pub(crate) async fn poll(&mut self, device: &mut Device, now: SystemTime) {
         let groups = std::mem::take(&mut self.groups);
         self.poll_groups(&groups, device, now).await;
         self.groups = groups;
@@ -262,7 +152,9 @@ impl Client {
                 if registers.len() == group.points.len() =>
             {
                 for (&point, register) in group.points.iter().zip(registers) {
-                    device.point_mut(point).read(register, now);
+                    let point = device.point_mut(point);
+                    let value = decode(point.config(), register);
+                    point.read(value, now);
                 }
                 Ok(())
             }
@@ -284,9 +176,11 @@ impl Client {
         let mut any = false;
         for (address, &point) in (group.first..).zip(&group.points) {
             let point = device.point_mut(point);
-            let Some(register) = point.next_write() else {
+            // A register has no priorities, so nobody can let go of it.
+            let Some(Order::Write(value)) = point.next_order() else {
                 continue;
             };
+            let register = encode(point.config(), value);
             let request = Asked::Write { address, register };
             match self.ask(request).await {
                 Ok(_) => {
@@ -332,8 +226,8 @@ impl Client {
         };
         self.said.push(Said {
             from: self.from,
-            request: asked,
-            answer: said,
+            request: poller::Asked::Modbus(asked),
+            answer: said.map(poller::Answer::Registers),
             answered: matches!(answer, Ok(_) | Err(Failed::Refused(_))),
         });
         answer
@@ -386,19 +280,40 @@ fn explain(error: &Error) -> String {
     }
 }
 
+fn decode(point: &config::Point, register: u16) -> Value {
+    match point.kind {
+        Kind::Switch => Value::Switch(register != 0),
+        Kind::Number => Value::Number(in_steps(f64::from(register.cast_signed()), point.step)),
+    }
+}
+
+/// The value has been rounded to the steps of the register, and fits in it.
+fn encode(point: &config::Point, value: Value) -> u16 {
+    match value {
+        Value::Switch(on) => u16::from(on),
+        Value::Number(number) => ((number / point.step).round() as i16).cast_unsigned(),
+    }
+}
+
 /// Puts points that are next to each other in the same request. A register that
 /// no point has is never asked for, because the device may not have it.
 fn groups(points: &[config::Point]) -> Vec<Group> {
-    let mut order: Vec<_> = points.iter().enumerate().collect();
-    order.sort_by_key(|(_, point)| (point.table, point.address));
+    let places = points.iter().enumerate();
+    let mut order: Vec<_> = places
+        .filter_map(|(index, point)| match point.place {
+            Place::Register { table, address } => Some((table, address, index)),
+            Place::Object { .. } => None,
+        })
+        .collect();
+    order.sort_unstable();
 
     let mut groups: Vec<Group> = Vec::new();
-    for (index, point) in order {
+    for (table, address, index) in order {
         match groups.last_mut() {
-            Some(group) if group.continues_with(point) => group.points.push(index),
+            Some(group) if group.continues_with(table, address) => group.points.push(index),
             _ => groups.push(Group {
-                table: point.table,
-                first: point.address,
+                table,
+                first: address,
                 points: vec![index],
             }),
         }
@@ -407,11 +322,9 @@ fn groups(points: &[config::Point]) -> Vec<Group> {
 }
 
 impl Group {
-    fn continues_with(&self, point: &config::Point) -> bool {
+    fn continues_with(&self, table: Table, address: u16) -> bool {
         let next = usize::from(self.first) + self.points.len();
-        self.table == point.table
-            && next == usize::from(point.address)
-            && self.points.len() < READABLE
+        self.table == table && next == usize::from(address) && self.points.len() < READABLE
     }
 
     fn not_read(&self, device: &mut Device) {

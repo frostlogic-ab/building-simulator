@@ -44,7 +44,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 4. **Write the device list of the BMS:**
 
    ```
-   cargo run -p bsim-core -- addresses templates/NAME --protocol modbus-tcp --out templates/NAME/bms/devices
+   cargo run -p bsim-core -- addresses templates/NAME --for-bms templates/NAME/bms/devices
    ```
 
 5. **Set up the BMS** in `bms/`: `project.json`, `control.json`, `alarms.json` and `trends.json`. `bms/src/config.rs` says what they contain. To see that it reaches every device, run these two at the same time. The first one waits for a key of at least 32 letters or digits on standard input:
@@ -106,7 +106,8 @@ It prints the energy balance, the coldest and the warmest hour of each room, and
 - the heat does not add up within 0.5%, in the building or in any part of it;
 - the BMS cannot reach a device, or leaves the run;
 - a template has no saved moment, or a room has no limits;
-- a room is outside its limits in any hour. It says in which room, when, and how warm it was.
+- a room is outside its limits in any hour. It says in which room, when, and how warm it was;
+- the protocols of the BMS make a difference. When the BMS uses more than Modbus TCP, each run is done once more with everything over Modbus TCP. The mean temperature of a room in an hour may differ by 0.1 K at most, which is `TOLERANCE_K` in the script.
 
 **The limits** are in `normal_temperatures` in `template.json`: for each saved moment and each room `min_c`, `max_c` and the `reason` for them. They are for the true temperature of the air, on average over each hour. Take them from what the room is made for, and not from what the last run gave. When they must be wider than that, say why and until when.
 

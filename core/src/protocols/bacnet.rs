@@ -23,7 +23,9 @@
 //! A client can ask for a notice when a value changes, for as long as it says or until it asks
 //! again. The library keeps those requests, and compares. A device with any looks ten times a
 //! second whether something has changed. Both are in the time of the computer, where the clients
-//! are.
+//! are. It also looks before each message, and sends its notices first: whoever has an answer has
+//! all notices from before it. The simulated time waits for the answers that the BMS needs, and so
+//! also for its notices.
 //!
 //! Each point also has a trend log, with the records of a day in simulated time.
 //!

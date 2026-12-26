@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use bsim_bms::config::{ControlFile, ControlSettings, Limits, Project};
 use bsim_bms::control::Control;
 use bsim_bms::control::supply_air::SupplyAir;
-use bsim_bms::modbus_client::Poller;
+use bsim_bms::poller::Poller;
 use bsim_bms::schedule::Period;
 use common::{Behaviour, INTERVAL, TRIES, TestDevice, number, project, switch};
 use serde_json::{Value as Json, json};

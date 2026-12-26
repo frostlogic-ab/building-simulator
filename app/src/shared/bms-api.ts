@@ -4,7 +4,24 @@
 /** The client offers this subprotocol, and the key as a second one. */
 export const SUBPROTOCOL = 'building-simulator-bms'
 
+export type Access = 'read' | 'read-write'
+
 export type Action = 'read' | 'write'
+
+/**
+ * The address list of one device, as in its file. A list may say more than the BMS needs, so
+ * other fields are allowed.
+ */
+export type AddressList = {
+  device: string
+  name: string
+  protocol: Protocol
+  host: string
+  port: number
+  /** Of a BACnet device. */
+  device_number?: number
+  points: PointAddress[]
+}
 
 export type Alarm = {
   id: string
@@ -45,6 +62,15 @@ export type Command =
     type: 'set-setpoint'
     point: PointId
     value: number
+  }
+  /**
+   * Takes back what the BMS has written to a point, at the next reading. What the next one
+   * in the order of priorities asks for is then in force. Only a BACnet device has
+   * priorities, and one that the BMS adjusts itself is refused.
+   */
+  | {
+    type: 'let-go'
+    point: PointId
   }
   /**
    * Replaces the whole week. It is stored in `control.json`, and counts from the
@@ -89,6 +115,13 @@ export type Command =
     /** The last time. Without it, to the newest value. */
     to_ms?: number
   }
+  /**
+   * Searches the BACnet network for devices, and asks each what points it has. The answer is
+   * `found`. It takes a few seconds, and the BMS goes on in the meantime.
+   */
+  | {
+    type: 'find-devices'
+  }
 
 /** How the BMS holds the rooms at their temperature. */
 export type Control = {
@@ -115,12 +148,17 @@ export type CurvePoint = {
   supply_c: number
 }
 
+/** How the bits of a register are to be read. */
+export type DataType = 'int16'
+
 export type Device = {
   id: string
   name: string
   protocol: Protocol
-  /** For example `127.0.0.1:5021`. */
+  /** For example `127.0.0.1:5021`. For a BACnet device it is that of its router. */
   address: string
+  /** The number of a BACnet device. */
+  device_number?: number
   points: Point[]
 }
 
@@ -160,6 +198,51 @@ export type Hours = {
   end: string
 }
 
+export type Kind =
+  | 'number'
+  /** 0 for off and 1 for on. */
+  | 'switch'
+
+/** What was said, as the protocol has it. */
+export type Message = {
+  protocol: 'modbus-tcp'
+  action: Action
+  table: Table
+  /** The first register, from 0 in each table. */
+  address: number
+  /** How many registers. */
+  count: number
+  /**
+   * What the registers hold, as they were sent. It is left out when there was no
+   * good answer to a read.
+   */
+  registers?: number[]
+} | {
+  protocol: 'bacnet-ip'
+  service: Service
+  /**
+   * Those that it is about, with their present values. There are none in a search for the
+   * device.
+   */
+  objects: ObjectValue[]
+  /** Of a write. */
+  priority?: number
+}
+
+/** The types of BACnet objects that can be points. An input can only be read. */
+export type ObjectType = 'analog-input' | 'analog-output' | 'analog-value' | 'binary-input' | 'binary-output' | 'binary-value' | 'multi-state-input' | 'multi-state-output' | 'multi-state-value'
+
+/** An object of a BACnet device. */
+export type ObjectValue = {
+  object_type: ObjectType
+  instance: number
+  /**
+   * What was read or written. It is left out when nothing was read, and when a write lets go
+   * of the object.
+   */
+  value?: Value
+}
+
 /** What the building is used for at some time. */
 export type Period =
   | 'open'
@@ -168,14 +251,47 @@ export type Period =
   /** Nobody is there yet, but the unit runs. */
   | 'warm-up'
 
+/** Where a point is in its device. */
+export type Place =
+  /** Over Modbus. */
+  | {
+    type: 'register'
+    table: Table
+    /** The number that is sent, from 0 in each table. */
+    address: number
+  }
+  /** Over BACnet. The value is its present value. */
+  | {
+    type: 'object'
+    object_type: ObjectType
+    instance: number
+  }
+
 export type Point = {
   id: PointId
   writable: boolean
-  table: Table
-  /** Its register, from 0 in each table. */
-  address: number
+  place: Place
   /** What a number can be. A switch has none. */
   range?: Range
+}
+
+/** One point in an [`AddressList`]. */
+export type PointAddress = {
+  point: string
+  access: Access
+  /** This and the next three are for Modbus. */
+  table?: Table
+  address?: number
+  data_type?: DataType
+  /** The value is what the register holds times this. */
+  scale?: number
+  /** This and the next one are for BACnet. */
+  object_type?: ObjectType
+  instance?: number
+  kind: Kind
+  unit: string | null
+  min: number
+  max: number
 }
 
 /** A point of a device, for example "ahu-1/supply-air". */
@@ -211,7 +327,7 @@ export type Project = {
   trends?: Trends
 }
 
-export type Protocol = 'modbus-tcp'
+export type Protocol = 'modbus-tcp' | 'bacnet-ip'
 
 /** How much a value can be trusted. */
 export type Quality =
@@ -230,11 +346,11 @@ export type Range = {
   unit?: string
   min: number
   max: number
-  /** The smallest difference that the device can tell, for example 0.1. */
+  /** The smallest difference that the BMS makes, for example 0.1. */
   step: number
 }
 
-/** A request to a device, and its answer. */
+/** A request to a device, and its answer. Or a notice from a device that a value has changed. */
 export type Request = {
   /** Counts all requests, from 1. */
   number: number
@@ -245,17 +361,7 @@ export type Request = {
    * this address. It is left out when there was no connection.
    */
   from?: string
-  action: Action
-  table: Table
-  /** The first register, from 0 in each table. */
-  address: number
-  /** How many registers. */
-  count: number
-  /**
-   * What the registers hold, as they were sent. It is left out when there was no
-   * good answer to a read.
-   */
-  registers?: number[]
+  message: Message
   /** Whether the device answered at all. It also does that to refuse a request. */
   answered: boolean
   /** Why it did not succeed. */
@@ -340,6 +446,22 @@ export type ServerMessage =
     /** One for each time. A switch is 0 or 1. */
     values: number[]
   }
+  /**
+   * The devices that the command with this id found, in the order of their numbers. Those
+   * that the BMS has already are here too. Each is as its file in the project would be, but
+   * the BMS changes no project itself.
+   */
+  | {
+    type: 'found'
+    id: number
+    devices: AddressList[]
+  }
+
+/** The names that the standard has for the requests. */
+export type Service =
+  | 'who-is' | 'read-property' | 'read-property-multiple' | 'subscribe-cov' | 'subscribe-cov-property' | 'write-property'
+  /** The device says that a value has changed. */
+  | 'cov-notification'
 
 /** What the BMS knows after a reading or a command. */
 export type State = {
