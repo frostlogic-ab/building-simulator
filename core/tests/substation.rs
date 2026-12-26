@@ -793,7 +793,7 @@ fn a_client_reads_the_points_and_writes_the_supply_setpoint() {
                 scale,
                 ..
             } => (in_table == table).then(|| (it.point.to_string(), 1.0 / scale)),
-            Place::Object { .. } => None,
+            Place::Object { .. } | Place::Node { .. } => None,
         });
         points.collect::<Vec<_>>()
     };

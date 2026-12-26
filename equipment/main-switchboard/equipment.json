@@ -725,6 +725,7 @@
     }
   ],
   "protocol": "modbus-tcp",
+  "also_speaks": ["opc-ua"],
   "points": [
     {
       "sensor": {

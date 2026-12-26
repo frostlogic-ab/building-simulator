@@ -193,6 +193,19 @@ test('turns a protocol off and undoes that, as every change', async () => {
   await expect(activity.filter({ hasText: 'AHU-1 Modbus TCP' }).first()).toContainText('undo')
 })
 
+test('turns on OPC UA, which has a node for each point', async () => {
+  await openNetwork('Air handling unit')
+  await protocol('OPC UA').click()
+  await expect(panel()).toContainText(/OPC UA127\.0\.0\.1:\d+/)
+  await points('OPC UA').click()
+  await expect(panel().getByRole('row', { name: /^s=supply-air Supply air read / })).toBeVisible()
+  const list = await exported('ahu-1-opc-ua.json')
+  expect(list).toMatchObject({ device: 'ahu-1', protocol: 'opc-ua', host: '127.0.0.1' })
+  expect(list.points[0]).toHaveProperty('node_id')
+  await protocol('OPC UA').click()
+  await expect(panel().locator('.address', { hasText: 'OPC UA' })).toContainText('Off')
+})
+
 test('opens the network only after a warning, and shows that everywhere until it ends', async () => {
   const setting = () =>
     panel().getByRole('switch', { name: 'Allow connections from the local network' })

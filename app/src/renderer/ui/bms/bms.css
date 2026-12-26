@@ -227,6 +227,10 @@
   background: #4fe0a4;
 }
 
+.protocol-dot.opc-ua {
+  background: #b494ff;
+}
+
 .mark-and-word {
   display: inline-flex;
   gap: 6px;

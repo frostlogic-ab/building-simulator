@@ -96,7 +96,7 @@ export function startsOf(template) {
 /** Copies a template once for each start, over the local API, as the app does. */
 async function makeCopies(folder, id, starts, to) {
   const key = newKey()
-  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--link-port', '0']
+  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--opcua-port', '0', '--link-port', '0']
   const args = ['serve', join(folder, id), '--templates', folder, ...ports]
   const core = start('bsim-core', args, [key], join(to, 'user'))
   let socket
@@ -178,7 +178,7 @@ async function runCopy({ folder, moment }, days, userFolder) {
   const key = newKey()
   const file = `${folder}-report.json`
   const args = ['run', folder, '--batch', '--days', String(days), '--moment', moment]
-  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--link-port', '0']
+  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--opcua-port', '0', '--link-port', '0']
   args.push('--followers', ...ports, '--report', file)
   const core = start('bsim-core', args, [key], userFolder)
   let bms

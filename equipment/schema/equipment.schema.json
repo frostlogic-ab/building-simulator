@@ -103,6 +103,15 @@
       "$ref": "#/$defs/ProtocolName",
       "default": "modbus-tcp"
     },
+    "also_speaks": {
+      "description": "What it speaks besides `protocol` when nobody has chosen. A device list for a BMS has it\nover `protocol`.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/ProtocolName"
+      },
+      "default": []
+    },
     "network": {
       "description": "Who answers for it on the network.",
       "$ref": "#/$defs/Network"
@@ -1543,7 +1552,8 @@
       "type": "string",
       "enum": [
         "modbus-tcp",
-        "bacnet-ip"
+        "bacnet-ip",
+        "opc-ua"
       ]
     },
     "Network": {

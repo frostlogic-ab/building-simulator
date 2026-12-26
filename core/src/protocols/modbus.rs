@@ -105,7 +105,7 @@ fn own_server(device: &Device) -> Option<&ModbusServer> {
 }
 
 /// The ports of all programs that are Modbus servers.
-fn own_ports(devices: &[Device]) -> BTreeSet<u16> {
+pub(super) fn own_ports(devices: &[Device]) -> BTreeSet<u16> {
     let servers = devices.iter().filter_map(own_server);
     servers.map(|it| it.address.port()).collect()
 }
@@ -224,6 +224,7 @@ impl Protocol for Modbus {
             let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
             let cannot_listen = |error| CannotServe::CannotListen {
                 device: device.id.clone(),
+                protocol: PROTOCOL,
                 address,
                 error,
             };
@@ -300,7 +301,7 @@ struct Outside {
 }
 
 /// Closes a port, and returns when that is done.
-fn close(runtime: &Handle, listening: JoinHandle<()>) {
+pub(super) fn close(runtime: &Handle, listening: JoinHandle<()>) {
     listening.abort();
     // It was stopped, and says nothing else.
     let _ = wait_for(runtime, listening);

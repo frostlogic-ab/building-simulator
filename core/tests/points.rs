@@ -617,7 +617,7 @@ fn physical_changes_hand_and_protection_are_listed_once_each() {
     let list = run.activity().iter();
     let list = list.map(|it| {
         let (_, change, old, new) = point_change(it);
-        (it.who, change, old, new)
+        (it.who.clone(), change, old, new)
     });
     let list: Vec<_> = list.collect();
     let (off, on) = (Value::Switch(false), Value::Switch(true));
