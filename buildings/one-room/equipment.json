@@ -97,7 +97,11 @@
           "unit": "°C",
           "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
         }
-      }
+      },
+      "protocols": [
+        "modbus-tcp",
+        "bacnet-ip"
+      ]
     },
     {
       "id": "heat-source-1",

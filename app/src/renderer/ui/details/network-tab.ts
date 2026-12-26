@@ -25,6 +25,7 @@ export function createNetworkTab(
   changes: Changes,
   access: Tab,
   say: (text: string) => void,
+  isUsedByBms: (id: string, protocol: ProtocolName) => boolean,
 ): Tab {
   const mark = html('i', { 'aria-hidden': 'true' })
   const answer = html('span')
@@ -37,7 +38,7 @@ export function createNetworkTab(
   )
   const spoken = html('div', { class: 'protocols', role: 'group', 'aria-label': 'Protocols' })
   const protocols = new Rows(spoken, (protocol) =>
-    createProtocol(id, protocol as ProtocolName, changes),
+    createProtocol(id, protocol as ProtocolName, changes, isUsedByBms),
   )
 
   /** The protocol that the user wants to see the points of. */
@@ -185,7 +186,12 @@ function noteFor(on: readonly ProtocolRow[], openOn: string | undefined, own: bo
 }
 
 /** A protocol with its addresses, and a switch for it. */
-function createProtocol(equipment: string, protocol: ProtocolName, changes: Changes) {
+function createProtocol(
+  equipment: string,
+  protocol: ProtocolName,
+  changes: Changes,
+  isUsedByBms: (id: string, protocol: ProtocolName) => boolean,
+) {
   const name = PROTOCOLS[protocol]
   const address = html('code')
   const forOthers = html('code')
@@ -199,7 +205,7 @@ function createProtocol(equipment: string, protocol: ProtocolName, changes: Chan
     const on = input.checked
     const answer = changes.make(
       { type: 'set-protocol', equipment, protocol, on },
-      protocolHint(protocol, on),
+      protocolHint(protocol, on, isUsedByBms(equipment, protocol)),
     )
     void asked
       .ask(on, answer, () => changes.building)

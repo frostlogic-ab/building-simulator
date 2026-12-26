@@ -20,6 +20,7 @@ use bacnet_types::primitives::{ObjectIdentifier, PropertyValue};
 use bsim_core::clock::{Clock, Control, Mode, steps_in};
 use bsim_core::equipment::description::ProtocolName;
 use bsim_core::equipment::{Library, library};
+use bsim_core::model::commands::Edit;
 use bsim_core::model::file;
 use bsim_core::model::values::Value;
 use bsim_core::points::{Activity, PointId, Points, Sender};
@@ -60,7 +61,7 @@ pub fn point(device: &str, point: &str) -> PointId {
     format!("{device}/{point}").parse().expect("a point")
 }
 
-/// A building that is served over both protocols. It ends when this is dropped.
+/// A building that is served over the protocols that its devices speak. It ends when this is dropped.
 pub struct Served {
     pub control: Control<Request>,
     pub lists: Vec<AddressList>,
@@ -104,6 +105,25 @@ impl Served {
         let list =
             lists.find(|it| it.device.as_str() == device && it.protocol.to_string() == protocol);
         list.unwrap_or_else(|| panic!("{device} is not on {protocol}"))
+    }
+
+    /// The addresses of a device that begins to speak Modbus as well now.
+    pub fn with_modbus(&self, device: &str) -> AddressList {
+        self.change(Command::Edit(Edit::SetProtocol {
+            equipment: point(device, "any").device,
+            protocol: ProtocolName::ModbusTcp,
+            on: true,
+        }));
+        let end = real_time() + PATIENCE;
+        loop {
+            let lists = self.book.now();
+            let mut lists = lists.iter().filter(|it| it.device.as_str() == device);
+            if let Some(list) = lists.find(|it| it.protocol == ProtocolName::ModbusTcp) {
+                return list.clone();
+            }
+            assert!(real_time() < end, "{device} does not speak Modbus");
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     pub fn client(&self) -> Client {
@@ -396,6 +416,11 @@ impl Client {
 }
 
 impl Notices<'_> {
+    /// How many have come that nobody has looked at.
+    pub fn waiting(&self) -> usize {
+        self.from.len()
+    }
+
     /// The next one. `None` when there is none for longer than any takes.
     pub fn next(&mut self) -> Option<Notice> {
         let next = async { tokio::time::timeout(SILENCE, self.from.recv()).await };

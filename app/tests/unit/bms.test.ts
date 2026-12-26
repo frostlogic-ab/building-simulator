@@ -4,10 +4,11 @@ import { basename, dirname, join, relative } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BmsProcess, BmsProject } from '../../src/main/bms-process'
-import { LocalProgram } from '../../src/main/core-process'
+import { DevicesOnNetwork, LocalProgram } from '../../src/main/core-process'
 import { placeInWords, visibleLine, waterRange } from '../../src/renderer/ui/bms/curve'
 import { BmsFeed } from '../../src/renderer/ui/bms/feed'
 import { requestInWords } from '../../src/renderer/ui/bms/requests'
+import { foundInWords } from '../../src/renderer/ui/bms/found'
 import {
   leadInWords,
   limitsOf,
@@ -28,16 +29,22 @@ import {
   pointName,
 } from '../../src/renderer/ui/bms/words'
 import type {
+  AddressList,
   Alarm,
   AlarmState,
   ClientMessage,
   Control,
+  Device,
   HeatingCurve,
+  Message,
+  ObjectType,
+  ObjectValue,
   Point,
   Project,
   Request,
   Schedule,
   ServerMessage,
+  Service,
   State,
 } from '../../src/shared/bms-api'
 
@@ -49,8 +56,7 @@ const number = (id: string, address: number, writable = false): Point => ({
 const point = (id: string, address: number, writable = false): Point => ({
   id,
   writable,
-  table: writable ? 'holding' : 'input',
-  address,
+  place: { type: 'register', table: writable ? 'holding' : 'input', address },
 })
 
 const project: Project = {
@@ -148,10 +154,13 @@ describe('the feed', () => {
             time_ms: START,
             device: 'ahu-1',
             ...(address && { from: address }),
-            action: 'read',
-            table: 'input',
-            address: 0,
-            count: 1,
+            message: {
+              protocol: 'modbus-tcp',
+              action: 'read',
+              table: 'input',
+              address: 0,
+              count: 1,
+            },
             answered: true,
           },
         ],
@@ -418,18 +427,70 @@ describe('the traffic', () => {
     number: 1,
     time_ms: START + 5000,
     device: 'ahu-1',
+    message: overModbus(),
+    answered: true,
+    ...changes,
+  })
+  const overModbus = (changes: object = {}): Message => ({
+    protocol: 'modbus-tcp',
     action: 'read',
     table: 'input',
     address: 0,
     count: 1,
     registers: [65403],
-    answered: true,
     ...changes,
   })
-  const inWords = (changes: Partial<Request>) => {
-    const { request: asked, answer } = requestInWords(request(changes), project)
+  const inWords = (changes: object) => {
+    const said = request({ message: overModbus(changes) })
+    const { request: asked, answer } = requestInWords(said, project)
     return `${asked} ${answer}`
   }
+
+  it('says what goes over BACnet as people who know it do', () => {
+    const [, room] = project.devices
+    if (!room) throw new Error('There is no room unit')
+    const object = (id: string, object_type: ObjectType, instance: number): Point => ({
+      ...number(id, 0),
+      place: { type: 'object', object_type, instance },
+    })
+    const points = [
+      object('room-unit-1/room-temperature', 'analog-input', 1),
+      object('room-unit-1/setpoint', 'analog-value', 1),
+    ]
+    const device: Device = { ...room, protocol: 'bacnet-ip', device_number: 1004, points }
+    const say = (service: Service, objects: ObjectValue[], priority?: number) => {
+      const message: Message = {
+        protocol: 'bacnet-ip',
+        service,
+        objects,
+        ...(priority && { priority }),
+      }
+      const said = request({ device: 'room-unit-1', message })
+      const words = requestInWords(said, { ...project, devices: [device] })
+      return `${words.request} ${words.answer}`
+    }
+    const temperature: ObjectValue = { object_type: 'analog-input', instance: 1, value: 21.3 }
+    const setpoint: ObjectValue = { object_type: 'analog-value', instance: 1 }
+
+    expect(say('who-is', [])).toBe('Who-Is 1004 → I-Am')
+    expect(say('read-property', [temperature])).toBe('ReadProperty AI:1 present-value → 21.3 °C')
+    expect(say('read-property-multiple', [temperature, { ...setpoint, value: 22 }])).toBe(
+      'ReadPropertyMultiple present-value of 2 objects → 21.3 °C, 22.0 °C',
+    )
+    expect(say('subscribe-cov-property', [setpoint])).toBe(
+      'SubscribeCOVProperty AV:1 present-value → accepted',
+    )
+    expect(say('cov-notification', [temperature])).toBe(
+      'COVNotification AI:1 present-value → 21.3 °C',
+    )
+    expect(say('write-property', [{ ...setpoint, value: 22.5 }], 16)).toBe(
+      'WriteProperty AV:1 present-value = 22.5 °C at priority 16 → accepted',
+    )
+    // Without a value, it lets go.
+    expect(say('write-property', [setpoint], 16)).toBe(
+      'WriteProperty AV:1 present-value = NULL at priority 16 → accepted',
+    )
+  })
 
   it('says what was asked, and what the registers mean', () => {
     expect(requestInWords(request(), project)).toEqual({
@@ -452,7 +513,7 @@ describe('the traffic', () => {
   })
 
   it('tells a device that does not answer from one that refuses', () => {
-    const { registers, ...failed } = request({ answered: false, problem: 'no contact' })
+    const failed = request({ answered: false, problem: 'no contact' })
     expect(requestInWords(failed, project)).toMatchObject({
       answer: 'no answer: no contact',
       hasFailed: true,
@@ -471,6 +532,63 @@ describe('the traffic', () => {
     feed.ended('stopped')
     const numbers = knownBy(feed).requests.map((it) => it.number)
     expect([numbers.length, numbers[0], numbers.at(-1)]).toEqual([40, 11, 50])
+  })
+})
+
+describe('the search for devices', () => {
+  const found = (device: string, device_number: number, points = 1): AddressList => ({
+    device,
+    name: `The ${device}`,
+    protocol: 'bacnet-ip',
+    host: '127.0.0.1',
+    port: 47808,
+    device_number,
+    points: Array.from({ length: points }, () => ({
+      point: 'setpoint',
+      access: 'read-write',
+      kind: 'number',
+      unit: null,
+      min: 0,
+      max: 1,
+    })),
+  })
+
+  it('tells new devices from those that the BMS has, also over another protocol', () => {
+    const [ahu, room] = project.devices
+    if (!ahu || !room) throw new Error('A device is gone')
+    // The BMS calls it something else, but the number says which it is.
+    const known: Device = { ...room, id: 'lobby', protocol: 'bacnet-ip', device_number: 1002 }
+    const devices = foundInWords(
+      [
+        found('ahu-1', 1001, 19),
+        found('room-unit-1', 1002, 4),
+        found('room-unit-2', 1003),
+        found('no-points', 1004, 0),
+      ],
+      { ...project, devices: [ahu, known] },
+    )
+    expect(
+      devices.map(({ list, about, note, canAdd }) => [list.device, about, note, canAdd]),
+    ).toEqual([
+      ['room-unit-2', 'device 1003, 1 point', '', true],
+      [
+        'ahu-1',
+        'device 1001, 19 points',
+        'The BMS reads it over Modbus TCP now. Trends, schedules and alarms go on when that changes.',
+        true,
+      ],
+      ['room-unit-1', 'device 1002, 4 points', 'In the BMS already', false],
+      ['no-points', 'device 1004, 0 points', '', false],
+    ])
+  })
+
+  it('gets the devices as the answer to its command', async () => {
+    const { feed, sent } = runningFeed()
+    const answer = feed.send({ type: 'find-devices' })
+    const [message] = sent
+    const devices = [found('room-unit-2', 1003)]
+    feed.receive({ type: 'found', id: message?.id ?? 0, devices })
+    expect(await answer).toEqual({ accepted: true, found: devices })
   })
 })
 
@@ -543,7 +661,14 @@ describe('the schedule', () => {
 describe('BmsProject', () => {
   let folder: string
   let project: BmsProject
-  const list = { device: 'ahu-1', host: '127.0.0.1', port: 5021, points: [{ point: 'auto' }] }
+  const list = {
+    device: 'ahu-1',
+    protocol: 'modbus-tcp',
+    host: '127.0.0.1',
+    port: 5021,
+    points: [{ point: 'auto' }],
+  }
+  const at = (port: number) => new DevicesOnNetwork([`ahu-1 modbus-tcp 127.0.0.1:${String(port)}`])
 
   beforeEach(() => {
     folder = mkdtempSync(join(tmpdir(), 'bms-project-'))
@@ -551,6 +676,7 @@ describe('BmsProject', () => {
     writeFileSync(join(folder, 'devices/ahu-1.json'), JSON.stringify(list))
     writeFileSync(join(folder, 'devices/ahu-1.csv'), 'not for the BMS')
     writeFileSync(join(folder, 'control.json'), 'control')
+    writeFileSync(join(folder, 'project.json'), JSON.stringify({ name: 'Office' }))
     storeTrend(folder, 'before')
     project = new BmsProject(folder)
   })
@@ -568,14 +694,14 @@ describe('BmsProject', () => {
   })
 
   it('is the folder itself when the devices have their usual ports', async () => {
-    expect(project.devices()).toEqual(['ahu-1'])
-    expect(await project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(folder)
-    expect(await project.at(new Map())).toBe(folder)
+    expect(project.devices()).toEqual([{ id: 'ahu-1', protocol: 'modbus-tcp' }])
+    expect(await project.at(at(5021))).toBe(folder)
+    expect(await project.at(new DevicesOnNetwork([]))).toBe(folder)
     expect(project.hasUnsavedSettings()).toBe(false)
   })
 
   it('is one copy with the ports of each run when they have others', async () => {
-    const copy = await project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
+    const copy = await project.at(at(61234))
     expect(copy).not.toBe(folder)
     expect(portIn(copy)).toBe(61234)
     expect(readFileSync(join(copy, 'control.json'), 'utf8')).toBe('control')
@@ -584,7 +710,7 @@ describe('BmsProject', () => {
 
     // What the user has changed in the BMS stays when the building starts again.
     writeFileSync(join(copy, 'control.json'), 'changed')
-    expect(await project.at(new Map([['ahu-1', '127.0.0.1:5021']]))).toBe(copy)
+    expect(await project.at(at(5021))).toBe(copy)
     expect(portIn(copy)).toBe(5021)
     expect(readFileSync(join(copy, 'control.json'), 'utf8')).toBe('changed')
 
@@ -593,7 +719,7 @@ describe('BmsProject', () => {
   })
 
   it('saves the settings and trends of the copy in the folder, but not its ports', async () => {
-    const copy = await project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
+    const copy = await project.at(at(61234))
     writeFileSync(join(copy, 'control.json'), 'changed')
     storeTrend(copy, 'after')
     expect(project.hasUnsavedSettings()).toBe(true)
@@ -609,7 +735,7 @@ describe('BmsProject', () => {
   })
 
   it('goes to another folder with everything that the BMS has stored', async () => {
-    const copy = await project.at(new Map([['ahu-1', '127.0.0.1:61234']]))
+    const copy = await project.at(at(61234))
     writeFileSync(join(copy, 'control.json'), 'changed')
     storeTrend(copy, 'after')
     const other = join(folder, '../', `${basename(folder)}-other`)

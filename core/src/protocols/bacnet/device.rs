@@ -16,8 +16,9 @@ use bacnet_server::server::{BACnetServer, ServerConfig};
 use bacnet_types::enums::ObjectType;
 use bacnet_types::error::Error;
 use bacnet_types::primitives::ObjectIdentifier;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
-use tokio::time;
+use tokio::{select, time};
 
 use super::network::{Station, VirtualNetwork};
 use super::object::{Object, ServedObject, present_value};
@@ -62,6 +63,7 @@ impl Server {
             // Until it has looked.
             is_silent: AtomicBool::new(true),
             objects: OnceLock::new(),
+            messages: OnceLock::new(),
         });
         // Its id, because no two devices on a network may have the same name.
         let identity = DeviceIdentity::new(number, VENDOR)?.with_name(device.id.as_str());
@@ -120,7 +122,9 @@ impl Server {
             .await
             .set_clock_reader(Some(clock));
         let server = Arc::new(server);
-        let notices = tokio::spawn(notify(Arc::clone(&server), door, ids));
+        let (coming, messages) = mpsc::channel(1);
+        let _ = door.messages.set(coming);
+        let notices = tokio::spawn(notify(Arc::clone(&server), door, ids, messages));
         Ok(Self {
             device: device.clone(),
             server,
@@ -149,23 +153,36 @@ impl Server {
 
 /// Tells the library when a point shows something else, for as long as anyone has asked for
 /// notices. The library knows who has, and how much a value must change for each of them.
+///
+/// It also does so before each of the `messages` to the device. A client that has an answer then
+/// has all notices of what changed before it. Without that, a program that the simulated time
+/// waits for could not know whether another notice is still to come.
 async fn notify(
     server: Arc<BACnetServer<Station>>,
     door: Arc<Door>,
     objects: Vec<(ObjectIdentifier, ValueKind)>,
+    mut messages: mpsc::Receiver<oneshot::Sender<()>>,
 ) {
     let mut told: Vec<Option<Shown>> = vec![None; objects.len()];
     let mut looks = 0;
     loop {
-        time::sleep(LOOK).await;
+        // Whoever waits goes on when this is dropped.
+        let waiting = select! {
+            waiting = messages.recv() => waiting,
+            () = time::sleep(LOOK) => None,
+        };
         looks = (looks + 1) % LOOKS;
-        if looks == 0 || server.cov_counters().subscriptions_active == 0 {
+        if server.cov_counters().subscriptions_active == 0 {
             // Something can change between the request and the first look, so that look is about
             // every point.
             told = vec![None; objects.len()];
             continue;
         }
-        if !door.look().await {
+        if looks == 0 {
+            told = vec![None; objects.len()];
+        }
+        // The door has just looked for a message.
+        if waiting.is_none() && !door.look().await {
             continue;
         }
         for (index, (object, kind)) in objects.iter().enumerate() {
@@ -196,6 +213,8 @@ pub struct Door {
     /// Whether the device may not say anything.
     is_silent: AtomicBool,
     objects: OnceLock<Objects>,
+    /// Tells about each message before the device sees it.
+    messages: OnceLock<mpsc::Sender<oneshot::Sender<()>>>,
 }
 
 type Objects = Arc<tokio::sync::RwLock<ObjectDatabase>>;
@@ -229,8 +248,23 @@ impl Shown {
 }
 
 impl Door {
-    /// Reads all points for the message that comes next. `false` when the device must not see
-    /// it.
+    /// Gets the device ready for a message: it looks, and says what has changed to those who
+    /// want to know. `false` when it must not see the message.
+    pub async fn let_in(&self) -> bool {
+        if !self.look().await {
+            return false;
+        }
+        if let Some(messages) = self.messages.get() {
+            let (told, is_told) = oneshot::channel();
+            // It fails when the device ends, or was told. Both are fine.
+            if messages.send(told).await.is_ok() {
+                let _ = is_told.await;
+            }
+        }
+        true
+    }
+
+    /// Reads all points. `false` when the device is silent.
     pub async fn look(&self) -> bool {
         let Some(objects) = self.objects.get() else {
             return false;

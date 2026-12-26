@@ -1,3 +1,4 @@
+import type { AddressList } from '../../../shared/bms-api'
 import { html, icon, setText } from '../dom'
 import { createAlarms } from './alarms'
 import { createDevices } from './devices'
@@ -51,6 +52,8 @@ export interface BmsActions {
   /** Starts or stops the BMS. Settles when that is done. */
   readonly run: (on: boolean) => Promise<void>
   readonly close: () => void
+  /** Adds devices to the project of the BMS, and tells the user what came of it. */
+  readonly addDevices: (devices: readonly AddressList[]) => Promise<void>
   /** Tells the user something in a sentence. */
   readonly say: (text: string) => void
 }
@@ -61,10 +64,11 @@ export interface BmsActions {
  */
 export function createBms(
   feed: BmsFeed,
-  { run, close, say }: BmsActions,
+  { run, close, addDevices, say }: BmsActions,
 ): { elements: HTMLElement[]; setVisible: (isVisible: boolean) => void } {
   const context: Context = {
     feed,
+    addDevices,
     send: async (command, what) => {
       const outcome = await feed.send(command)
       if (!outcome.accepted) say(`${what} was not changed: ${outcome.reason}.`)

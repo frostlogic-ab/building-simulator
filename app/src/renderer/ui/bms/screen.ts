@@ -1,4 +1,4 @@
-import type { Command } from '../../../shared/bms-api'
+import type { AddressList, Command } from '../../../shared/bms-api'
 import type { BmsFeed, Known } from './feed'
 
 /** One of the screens. It is made anew when the BMS knows another building. */
@@ -12,4 +12,9 @@ export interface Context {
   readonly feed: BmsFeed
   /** Sends a command, and tells the user when the BMS refuses it. `what` was not changed then. */
   readonly send: (command: Command, what: string) => Promise<void>
+  /**
+   * Adds devices that the BMS has found to its project, or replaces how it reaches those that it has.
+   * It then starts again. The user is told what came of it.
+   */
+  readonly addDevices: (devices: readonly AddressList[]) => Promise<void>
 }

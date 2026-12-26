@@ -139,7 +139,8 @@ Run these from the root of the repository.
 | Test that the BMS holds the room at 21 °C, from Sunday evening to Tuesday evening at 600x and for ten minutes at 1x. Takes ten minutes | `cargo test --release -p bsim-bms --test with_core -- --include-ignored` |
 | Test for a whole simulated day at 600x that the BMS polls at exactly its interval | `cargo test -p bsim-core --test followers -- --ignored for_a_day` |
 | Measure the speed that one room reaches with the BMS | `cargo test --release -p bsim-core --test followers -- --ignored --nocapture speed` |
-| Write the device list of a BMS project again after a change to points or addresses | `cargo run -p bsim-core -- addresses buildings/one-room --protocol modbus-tcp --out buildings/one-room/bms/devices` |
+| Write the device list of the BMS in a template again after a change to points or addresses. Each device gets the usual protocol of its type | `cargo run -p bsim-core -- addresses templates/office --for-bms templates/office/bms/devices` |
+| The same for `buildings/one-room`, where everything is over Modbus TCP | `cargo run -p bsim-core -- addresses buildings/one-room --protocol modbus-tcp --out buildings/one-room/bms/devices` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
 The format check, the linter and the tests must pass before a change is merged. Commit `Cargo.lock` when it changes.
@@ -315,6 +316,11 @@ The BMS reaches the equipment only over the network protocols, as a real one doe
 A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
+- **One interface to all protocols.** `bms/src/poller.rs` asks all devices, and `bms/src/points.rs` knows only values and what to write. `bms/src/modbus_client.rs` and `bms/src/bacnet_client.rs` do the rest, each for its protocol. An address list says which one a device has.
+- **Another protocol changes only the file in `devices/`.** Everything else names a device and its points by their ids, so trends, schedules and alarms go on. The ids must stay the same.
+- **Over BACnet, the devices say what changes.** The BMS reads every point once and subscribes to each. After that it reads one point at every poll, another one each time, to know that the device is there. A device that refuses to send notices is read as a whole at every poll.
+- **The clock of the building waits for the notices too.** A device sends all that it has before it answers the next request. When a poll has its answers, nothing is on its way any more. `a_notice_of_a_change_is_there_before_the_answer_to_a_later_question` in `core/tests/bacnet_cov.rs` checks that.
+- **The BMS writes at priority 16,** or at `write_priority` under `bacnet` in `project.json`. `Points::let_go` writes NULL there, and what the next level says is in force. Modbus cannot do that.
 - **The BMS writes a value once,** when its own decision changes. Use `Points::decide`, never a write of your own. A change by someone else then stays until the next decision, and `Point::difference` shows it.
 
 ### How the BMS holds the room at its temperature
@@ -472,7 +478,7 @@ The File menu is in `src/main/file-menu.ts`, and `src/main/files.ts` has what it
 - **A change of the schedule, the heating curve or the setpoints of the rooms is written to `control.json`** in the folder of the building, also under `npm run dev`. Do not commit it by accident when that is one of the repository.
 - **When the building is gone, the BMS reads the devices once more** before the app stops it. The Traffic screen then shows that none answers.
 - **The project of the BMS is the folder `bms` of the building.** Without it, the page says that the building has no BMS.
-- **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page. `BmsProject` then writes the address list that the core exports, and the BMS starts again. The same goes for that list.
+- **Nobody tells the BMS about a new device by itself,** as in a real building. The user can add it to the project from the page of the device, or search for it in the BMS. `BmsProject` then writes the address list, which the core has exported or the BMS has found, and the BMS starts again. The same goes for that list.
 - **With other ports,** as with `BSIM_MODBUS_PORT`, the BMS runs in a copy of its project folder, which goes with the app. Its settings and trends are put in the building when that is saved, and its trends also when a moment is. The end-to-end tests therefore change nothing in the repository.
 
 ### The frame

@@ -14,6 +14,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, STEP, steps_in};
@@ -23,8 +24,6 @@ use bsim_core::model::room::Faces;
 use bsim_core::model::values::Value;
 use bsim_core::model::{Building, Id};
 use bsim_core::points::{PointId, Sender};
-use bsim_core::protocols::modbus::Modbus;
-use bsim_core::protocols::{Device, Protocol, write_json};
 use bsim_core::simulation::{Command, Request, Simulation};
 use common::assert_balance;
 use serde_json::Value as Json;
@@ -302,20 +301,18 @@ fn every_number_in_the_office_has_a_source() {
 /// The BMS finds the devices with these files, so they must say what the core serves.
 #[test]
 fn the_bms_has_the_address_of_every_device() {
-    let clock = Simulation::start(office());
-    let lists = Modbus::default().address_lists(&Device::all(clock.simulated()));
-    let expected = lists.iter().map(|list| {
-        let mut text = Vec::new();
-        write_json(list, &mut text).expect("JSON");
-        let text = String::from_utf8(text).expect("UTF-8");
-        (format!("{}.json", list.device), text)
-    });
-    let expected: BTreeMap<_, _> = expected.collect();
+    let expected = TempDir::new().expect("a folder");
+    let mut addresses = process::Command::new(env!("CARGO_BIN_EXE_bsim-core"));
+    addresses.arg("addresses").arg(folder());
+    addresses.arg("--for-bms").arg(expected.path());
+    let output = addresses.output().expect("bsim-core should start");
+    assert!(output.status.success(), "{output:?}");
+    let expected = files_in(expected.path());
     let mut found = files_in(&folder().join("bms/devices"));
     // Git ignores the CSV files that are written beside them.
     found.retain(|name, _| name.ends_with(".json"));
     assert!(
         found == expected,
-        "templates/office/bms/devices is out of date. Run: cargo run -p bsim-core -- addresses templates/office --protocol modbus-tcp --out templates/office/bms/devices"
+        "templates/office/bms/devices is out of date. Run: cargo run -p bsim-core -- addresses templates/office --for-bms templates/office/bms/devices"
     );
 }

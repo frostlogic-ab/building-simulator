@@ -82,12 +82,12 @@ export const dayByHandHint = (): Hint => ({
   text: 'The outdoor temperature stays where you set it. Choose “Real weather” to follow this date.',
 })
 
-/** So far, the BMS speaks only Modbus TCP. */
-export const protocolHint = (protocol: ProtocolName, isOn: boolean): Hint => ({
+/** `isForBms` says whether the BMS reads the device over it. */
+export const protocolHint = (protocol: ProtocolName, isOn: boolean, isForBms: boolean): Hint => ({
   text: isOn
     ? `It speaks ${PROTOCOLS[protocol]} now. Its address and its points are in this panel.`
     : `Nothing can reach it over ${PROTOCOLS[protocol]} any more.` +
-      (protocol === 'modbus-tcp' ? ' The BMS uses that, so it loses contact with it.' : ''),
+      (isForBms ? ' The BMS uses that, so it loses contact with it.' : ''),
 })
 
 export const acknowledgeHint = (): Hint => ({
