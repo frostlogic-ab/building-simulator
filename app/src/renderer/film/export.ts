@@ -82,7 +82,8 @@ async function write(film: Export): Promise<void> {
     codec: 'avc',
     fullCodecString: codecOf(format),
     quality: new Quality({ bitrate: bitrateOf(format) }),
-    keyFrameInterval: 1,
+    // In seconds. A player can only jump to such a frame, and each one changes the grain a little.
+    keyFrameInterval: 2,
     // "realtime" would allow the encoder to leave out frames.
     latencyMode: 'quality',
     onEncodedPacket: () => {
