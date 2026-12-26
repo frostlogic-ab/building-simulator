@@ -4,7 +4,7 @@ A template is a complete, ready-made building that you copy. The template itself
 
 | Folder | Building |
 |---|---|
-| `office/` | A Swedish office in Stockholm. So far floor 2, the staff restaurant with its kitchen and cold rooms on floor 1, and three rooms with machines in the basement |
+| `office/` | A Swedish office in Stockholm. So far floor 2, the staff restaurant with its kitchen and cold rooms on floor 1, and four rooms with machines in the basement |
 
 **A template is data only.** The core, the BMS and the app contain nothing that is special to an office or any other template. What a new template needs goes into the shared library in `equipment/`, where every building can use it.
 
@@ -138,6 +138,7 @@ It prints the energy balance with the electricity in it, the coldest and the war
 | Quiet room | 5 × 12 m | 21 °C |
 | Server room | 5 × 12 m | Not controlled |
 | District heating room, in the basement | 9 × 12 m | 15 °C |
+| Water room, in the basement | 5 × 12 m | 15 °C |
 | Electrical room, in the basement | 7 × 12 m | 16 °C |
 | Cooling plant, in the basement | 9 × 12 m | 15 °C |
 | Restaurant | 10 × 12 m | 21 °C |
@@ -147,7 +148,9 @@ It prints the energy balance with the electricity in it, the coldest and the war
 
 - **The names and sizes** are from the linked design (`js/sim.js`), and the design values from section 4 of the spec.
 - **The BMS** sets the heating water by the outdoor temperature, lowers the rooms by 2 °C at night and warms them up from 04:00. The ventilation runs from 07:00 to 19:00 on workdays.
-- **The electricity** comes into the electrical room. The groups of the main switchboard follow the design: 1 heating, 2 ventilation, 6 floor 2 and 8 the server room. Group 4 has the refrigeration plant and both evaporators, and group 5 floor board 1. Group 9 has the weather station and the room units in the basement, and the others are spare. Floor board 2 has the lighting and the sockets of each room in groups 1 to 6, and the room units in group 7.
+- **The electricity** comes into the electrical room. The groups of the main switchboard follow the design: 1 heating and hot water, 2 ventilation, 6 floor 2 and 8 the server room. Group 4 has the refrigeration plant and both evaporators, and group 5 floor board 1. Group 9 has the weather station and the room units in the basement, and the others are spare. Floor board 2 has the lighting and the sockets of each room in groups 1 to 6, and the room units in group 7.
+- **The tap water** comes from the street into the water room. The hot water station there warms it to 58 °C with district heating, and sends it round past the taps and back. It must be at least 50 °C at the taps and all the way round: BFS 2024:8, chapter 8, section 6. The BMS raises an alarm when it comes back colder than that for 10 minutes.
+- **The taps** are in two groups: one by the open office, and one at the quiet room, which is the farthest. The people at work share the use of them, so there is none at night. To shut off the water of floor 2, use `floor-2-cold-water-valve` and `floor-2-hot-water-valve`. `quiet-room-hot-water-valve` is where the circulation turns back.
 - **The restaurant** is open from 11:00 to 14:00 on workdays, and the kitchen works from 07:00 to 15:00. The guests come from the other rooms, so the option "Number of people" does not count them, and they are in two places at lunch.
 - **The cold room and the freezer room** share a plant in the basement, as in the design: two compressors, one receiver, and propane. Each has an evaporator with its own controller, which also defrosts it: every 12 hours in the cold room and every 8 in the freezer room. The kitchen opens the door of the cold room six times an hour, and the freezer room is entered from there. The goods may be +8 °C at most in the cold room. In the freezer room they may be −18 °C, and −15 °C for a short time in a defrost. `core/tests/cold_rooms.rs` checks this for a week.
 - **The condenser of the plant is cooled with outdoor air,** through two ducts. In the design it shares the dry cooler of the chiller.

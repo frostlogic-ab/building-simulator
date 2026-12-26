@@ -106,6 +106,13 @@
         "occupied": false
       },
       {
+        "name": "Water room",
+        "temperature": "room-unit-7/room-temperature",
+        "setpoint": "room-unit-7/setpoint",
+        "setpoint_c": 15,
+        "occupied": false
+      },
+      {
         "name": "Cooling plant",
         "temperature": "room-unit-6/room-temperature",
         "setpoint": "room-unit-6/setpoint",

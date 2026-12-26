@@ -372,6 +372,15 @@ impl<'a> Check<'a> {
                         );
                     }
                 }
+                Measures::WaterPressure { place } => {
+                    let mut ends = ends(it).into_iter();
+                    if !ends.any(|it| it.place == place && it.medium == Medium::Water) {
+                        self.report(
+                            format!("{field}.measures.water-pressure.place"),
+                            format!("no water passes a place with the id \"{place}\""),
+                        );
+                    }
+                }
                 Measures::AirFlow { part, path } => {
                     let field = format!("{field}.measures.air-flow");
                     self.path(&field, part, path, Medium::Air);
@@ -900,7 +909,9 @@ impl<'a> Check<'a> {
             | FunctionType::Sequence
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature
+            | FunctionType::HotWaterTemperature
             | FunctionType::HeatMeter
+            | FunctionType::WaterMeter
             | FunctionType::RoomHeating
             | FunctionType::Superheat
             | FunctionType::CoolingThermostat

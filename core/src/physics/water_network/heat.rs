@@ -6,7 +6,8 @@
 //!
 //! Every circuit goes round, so there is no first place to begin at. But what leaves
 //! a pipe was in it before, and what leaves a heat source has the temperature of
-//! that. The water is followed from there. What leaves an exchanger is known only
+//! that, as has what comes from the street. The water is followed from there. What
+//! leaves an exchanger is known only
 //! after the heat in it has been calculated, in the middle of the step.
 //!
 //! There are two ways round without a pipe, for example inside one piece of
@@ -211,6 +212,7 @@ impl Heat {
                 _ if flow == 0.0 => None,
                 Part::Pipe(it) if it.holds(flow) => Some(it.draw(flow)),
                 Part::HeatSource(it) => Some(it.send_flow(flow.abs()).temperature),
+                Part::WaterMain(it) if flow > 0.0 => Some(it.temperature),
                 _ => None,
             };
             if let Some(temperature) = leaving {
@@ -277,6 +279,17 @@ impl Heat {
                     }
                     it.take_back(entering);
                 }
+                Part::WaterMain(it) => {
+                    let is_from_street = way.flow > 0.0;
+                    let entering = entering.temperature;
+                    let temperature = if is_from_street {
+                        it.temperature
+                    } else {
+                        entering
+                    };
+                    it.pass(way.flow, temperature);
+                }
+                Part::Outlet(it) => it.pour(way.flow, entering.temperature),
                 _ => {}
             }
         }
@@ -316,7 +329,7 @@ impl Heat {
                     Part::Exchanger(_) => continue,
                     Part::Pump(it) => it.step(way.flow, temperature),
                     Part::Pipe(it) => it.flush(way.flow, temperature),
-                    Part::Valve(_) => temperature,
+                    Part::Valve(_) | Part::WaterMain(_) | Part::Outlet(_) => temperature,
                     Part::HeatSource(_) | Part::ExpansionVessel(_) => {
                         unreachable!("its water has arrived, or there is none")
                     }

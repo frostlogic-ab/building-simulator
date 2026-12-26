@@ -1,9 +1,25 @@
 import { box, cylinder, Parts, roundedBox } from '../../scene/geometry'
-import { addMoving, type MakePart, openness } from './part'
+import { addMoving, type MakePart, openness, stillPart } from './part'
 import { ALONG_Z, count, QUARTER } from './shapes'
 
 /** The diameter of the pipe that fits a valve with this kvs in m³/h, in metres. */
 export const valveDiameter = (kvs: number) => Math.max(0.015, 0.008 * Math.sqrt(kvs))
+
+/** A check valve in a pipe that goes up and down, with an arrow for the only way through it. */
+export const makeCheckValve: MakePart = ({ sizes }, materials) => {
+  const r = Math.max(valveDiameter(sizes['kvs'] ?? 1) / 2, 0.008)
+  const [body, half] = [r * 1.9, r * 4.2]
+  const still = new Parts()
+  still.add('brass', cylinder(body, half * 1.3, 28))
+  for (const side of [-1, 1]) {
+    still.add('brass', cylinder(body * 1.15, r * 1.6, 6), [0, side * (half - r * 0.8), 0])
+  }
+  still.add('black', box(r * 0.5, r * 2.4, 0.002), [0, r * 0.7, body])
+  still.add('black', cylinder(r * 0.1, r * 1.5, 3, r * 1.1), [0, -r * 1.2, body - r * 0.3])
+  const ports = { inlet: [0, half, 0], outlet: [0, -half, 0] } as const
+  const extent = { length: body * 2.3, height: half * 2, width: body * 2.3 }
+  return { ...stillPart(still.build(materials), extent), ports }
+}
 
 /**
  * A valve in a pipe that goes up and down. A motor sits on a control valve, with a mark that rises

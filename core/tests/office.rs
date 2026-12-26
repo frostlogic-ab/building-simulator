@@ -8,9 +8,9 @@
 //!   floor 1              ┌────────────┬─────────┬───────────┬──────────────┐
 //!                        │ restaurant │ kitchen │ cold-room │ freezer-room │
 //!                        └────────────┴─────────┴───────────┴──────────────┘
-//!   basement   ┌───────────────────────┐   ┌───────────────┬─────────────────┐
-//!              │ district-heating-room │   │ cooling-plant │ electrical-room │
-//!              └───────────────────────┘   └───────────────┴─────────────────┘
+//!   basement   ┌───────────────────────┬────────────┬───────────────┬─────────────────┐
+//!              │ district-heating-room │ water-room │ cooling-plant │ electrical-room │
+//!              └───────────────────────┴────────────┴───────────────┴─────────────────┘
 //! ```
 
 mod common;
@@ -39,13 +39,14 @@ const HOUR: Duration = Duration::from_secs(3600);
 const COLD: f64 = -13.3;
 
 /// Each room with a room unit, and the setpoint that the unit has, in °C.
-const HEATED: [(&str, f64); 7] = [
+const HEATED: [(&str, f64); 8] = [
     ("open-office-2", 21.0),
     ("meeting-room", 21.0),
     ("quiet-room", 21.0),
     ("restaurant", 21.0),
     ("kitchen", 20.0),
     ("district-heating-room", 15.0),
+    ("water-room", 15.0),
     ("cooling-plant", 15.0),
 ];
 /// How many of them are above the ground.

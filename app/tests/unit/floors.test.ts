@@ -237,6 +237,7 @@ describe('the office', () => {
       ['Quiet room', 2],
       ['Server room', 2],
       ['Electrical room', 0],
+      ['Water room', 0],
       ['Restaurant', 1],
       ['Kitchen', 1],
       ['Cold room', 1],

@@ -83,6 +83,29 @@ impl ShutOffValve {
     }
 }
 
+/// A valve that the water itself opens when it flows forward, and shuts when it would
+/// flow back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CheckValve {
+    /// When the water flows forward.
+    pub open: FlowCoefficient,
+}
+
+impl CheckValve {
+    /// What gets through backwards, as a share of the flow forwards. Assumption: next to
+    /// nothing. The network needs some, because the flow decides whether the valve is shut.
+    const LEAK: f64 = 1e-4;
+
+    /// `flow` is below zero when the water flows back.
+    pub fn at(&self, flow: f64) -> FlowCoefficient {
+        if flow < 0.0 {
+            self.open.share(Self::LEAK)
+        } else {
+            self.open
+        }
+    }
+}
+
 /// A valve that a hand sets once, so that each part of a network gets its share.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BalancingValve {

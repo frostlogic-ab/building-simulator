@@ -3,7 +3,7 @@
   "name": "Evaporator, freezer room",
   "protocol": "modbus-tcp",
   "host": "127.0.0.1",
-  "port": 5038,
+  "port": 5040,
   "points": [
     {
       "point": "room-air",

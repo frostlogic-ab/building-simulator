@@ -99,6 +99,30 @@
       "delay_s": 600
     },
     {
+      "id": "water-room-cold",
+      "text": "The water room is too cold",
+      "priority": "high",
+      "point": "room-unit-7/room-temperature",
+      "below": 8,
+      "delay_s": 600
+    },
+    {
+      "id": "hot-water-station-1-circulation-cold",
+      "text": "The hot water comes back too cold from the circulation",
+      "priority": "high",
+      "point": "hot-water-station-1/circulation",
+      "below": 50,
+      "delay_s": 600
+    },
+    {
+      "id": "hot-water-station-1-hot-water-hot",
+      "text": "The hot water is hot enough to scald",
+      "priority": "high",
+      "point": "hot-water-station-1/hot-water",
+      "above": 65,
+      "delay_s": 600
+    },
+    {
       "id": "electrical-room-cold",
       "text": "The electrical room is too cold",
       "priority": "high",

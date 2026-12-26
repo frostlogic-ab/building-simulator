@@ -3,7 +3,7 @@
   "name": "Refrigeration plant",
   "protocol": "modbus-tcp",
   "host": "127.0.0.1",
-  "port": 5036,
+  "port": 5038,
   "points": [
     {
       "point": "chilled-pressure",

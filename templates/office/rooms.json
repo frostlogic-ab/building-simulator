@@ -29,7 +29,9 @@
         },
         "east": {
           "construction": "inner-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "room": "water-room"
+          }
         },
         "south": {
           "construction": "basement-wall",
@@ -796,6 +798,58 @@
       }
     },
     {
+      "id": "water-room",
+      "name": "Water room",
+      "use": "plant-room",
+      "position": {
+        "x_m": 9.1,
+        "y_m": 0,
+        "z_m": -3.6
+      },
+      "size": {
+        "width_m": 5,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "basement-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "basement-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "cooling-plant"
+          }
+        },
+        "south": {
+          "construction": "basement-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "district-heating-room"
+          }
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 15,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
       "id": "restaurant",
       "name": "Restaurant",
       "use": "restaurant",
@@ -1322,7 +1376,9 @@
         },
         "west": {
           "construction": "inner-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "room": "water-room"
+          }
         }
       },
       "settings": {

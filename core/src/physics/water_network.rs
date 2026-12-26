@@ -6,6 +6,9 @@
 //! equipment itself. Circuits that nothing joins can be in one network: each has a
 //! solution of its own.
 //!
+//! A circuit goes round, and a network of tap water is open: water comes in from a
+//! [`WaterMain`] in the street, and runs out through [`Outlet`]s.
+//!
 //! In each step, set the speed of the pumps and the opening of the valves. Then:
 //!
 //! 1. [`WaterNetwork::begin_step`] finds the flows, and brings water to every part
@@ -18,16 +21,20 @@
 //! itself. Only an expansion vessel feels that it takes more room.
 
 mod heat;
+mod open;
 mod parts;
 mod pipe;
 
 pub use super::network::losses::Drive;
 pub use super::network::{BranchId, Outcome};
+pub use open::{Outlet, WaterMain};
 pub use parts::{
     Exchanger, ExpansionVessel, ImpossibleVessel, Part, Pump, PumpSize, Valve, ValveKind,
     VesselSize,
 };
 pub use pipe::Pipe;
+
+use std::collections::BTreeSet;
 
 use super::balance::{HeatReport, Side};
 use super::media::{WATER_DENSITY, Water};
@@ -80,7 +87,8 @@ impl WaterNetwork {
     /// # Panics
     /// If two parts have the same id, or if one has the id of a pipe.
     pub fn new(inside: Vec<Branch>, temperature: f64) -> Self {
-        let network = Network::new(inside, |_| false);
+        let open = open_ends(&inside);
+        let network = Network::new(inside, |it| open.contains(it));
         Self {
             heat: Heat::new(&network, temperature),
             network,
@@ -95,7 +103,8 @@ impl WaterNetwork {
         let pipes = connections.filter(|it| it.medium == Medium::Water);
         let pipes = pipes.map(|it| pipe(it, self.temperature)).collect();
         let places = self.network.junctions().to_vec();
-        self.network.connect(pipes, |_| false);
+        let open = open_ends(self.network.branches());
+        self.network.connect(pipes, |it| open.contains(it));
         let old = std::mem::replace(&mut self.heat, Heat::new(&self.network, self.temperature));
         self.heat.continue_from(&self.network, &old, &places);
     }
@@ -203,6 +212,9 @@ impl WaterNetwork {
                 Part::Exchanger(it) if is_still => (it.leaving, it.leaving),
                 // It holds next to no water, so nothing has reached the other side.
                 Part::Valve(_) if is_still => (self.temperature(*from), self.temperature(*from)),
+                // One of their ends is in the open air.
+                Part::WaterMain(_) => (self.temperature(*to), self.temperature(*to)),
+                Part::Outlet(_) => (self.temperature(*from), self.temperature(*from)),
                 _ => (self.temperature(*from), self.temperature(*to)),
             };
             (&branch.id, Passing { flow, start, end })
@@ -210,8 +222,8 @@ impl WaterNetwork {
     }
 
     /// The pressure in a junction, in Pa above the air outside the pipes. Without an
-    /// open way to an expansion vessel, only differences between pressures mean
-    /// something. With several, the first one decides.
+    /// open way to an expansion vessel or the street, only differences between pressures
+    /// mean something. With several, the first one decides.
     pub fn pressure(&self, junction: &End) -> Option<f64> {
         let index = self.network.find_junction(junction)?;
         let solver = self.network.solver();
@@ -275,7 +287,7 @@ impl WaterNetwork {
         }
     }
 
-    /// One report for each pipe, pump and heat source. Whoever calculates the heat
+    /// One report for each pipe, pump, heat source, water main and side of a tap. Whoever calculates the heat
     /// of an exchanger reports it.
     pub fn heat_reports(&self) -> impl Iterator<Item = HeatReport> {
         self.network.branches().iter().filter_map(|branch| {
@@ -289,10 +301,22 @@ impl WaterNetwork {
                 Part::Pump(it) => Some(it.heat_report(name)),
                 Part::Pipe(it) => Some(it.heat_report(name)),
                 Part::HeatSource(it) => Some(it.heat_report(name)),
+                Part::WaterMain(it) => Some(it.heat_report(name)),
+                Part::Outlet(it) => Some(it.heat_report(branch.id.to_string())),
                 Part::Valve(_) | Part::ExpansionVessel(_) | Part::Exchanger(_) => None,
             }
         })
     }
+}
+
+/// Every place in the open air, where the pressure is always zero.
+fn open_ends(branches: &[Branch]) -> BTreeSet<End> {
+    let ends = branches.iter().filter_map(|it| match it.part {
+        Part::WaterMain(_) => Some(it.from.clone()),
+        Part::Outlet(_) => Some(it.to.clone()),
+        _ => None,
+    });
+    ends.collect()
 }
 
 /// The pipe of a water connection.

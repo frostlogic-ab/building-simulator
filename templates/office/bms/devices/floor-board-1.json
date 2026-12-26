@@ -3,7 +3,7 @@
   "name": "Floor board 1",
   "protocol": "modbus-tcp",
   "host": "127.0.0.1",
-  "port": 5035,
+  "port": 5037,
   "points": [
     {
       "point": "power",

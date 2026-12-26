@@ -1,0 +1,302 @@
+{
+  "format_version": 1,
+  "name": "Taps",
+  "description": "The kitchen taps, basins and toilets in one place, for example on one floor. The people in the building use them, from morning to evening as the hours of its rooms say. They spread their uses evenly over the taps of the same kind in the whole building. A hand can also hold the taps open.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    {
+      "id": "kitchen-taps",
+      "kind": {
+        "number": {
+          "unit": "pcs",
+          "min": 0,
+          "max": 20
+        }
+      }
+    },
+    {
+      "id": "basins",
+      "kind": {
+        "number": {
+          "unit": "pcs",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "toilets",
+      "kind": {
+        "number": {
+          "unit": "pcs",
+          "min": 0,
+          "max": 100
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "kitchen-open",
+      "kind": "switch"
+    },
+    {
+      "id": "basins-open",
+      "kind": "switch"
+    },
+    {
+      "id": "toilets-open",
+      "kind": "switch"
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "kitchen-taps": {
+        "value": 1,
+        "unit": "pcs",
+        "source": "Assumption: one small kitchen for a floor of an office"
+      },
+      "basins": {
+        "value": 2,
+        "unit": "pcs",
+        "source": "Assumption: one in each toilet"
+      },
+      "toilets": {
+        "value": 2,
+        "unit": "pcs",
+        "source": "Assumption: about one for each 15 people"
+      }
+    },
+    "settings": {
+      "kitchen-open": {
+        "value": false
+      },
+      "basins-open": {
+        "value": false
+      },
+      "toilets-open": {
+        "value": false
+      }
+    }
+  },
+  "connections": [
+    {
+      "id": "cold-water",
+      "medium": "water",
+      "direction": "in",
+      "line": "cold-water"
+    },
+    {
+      "id": "hot-water",
+      "medium": "water",
+      "direction": "in",
+      "line": "hot-water"
+    }
+  ],
+  "body": [
+    {
+      "id": "kitchen",
+      "type": "tap",
+      "paths": {
+        "cold": {
+          "from": "cold-water",
+          "to": "kitchen-drain"
+        },
+        "hot": {
+          "from": "hot-water",
+          "to": "kitchen-drain"
+        }
+      },
+      "sizes": {
+        "number": {
+          "size": "kitchen-taps"
+        },
+        "flow": {
+          "value": 0.2,
+          "unit": "l/s",
+          "source": "Extracts of EN 806-3, table 2: 0.2 l/s for a kitchen sink. The standard itself was not read"
+        },
+        "pressure": {
+          "value": 300,
+          "unit": "kPa",
+          "source": "Assumption: the pressure at which a tap is commonly tested"
+        },
+        "uses": {
+          "value": 0.085,
+          "unit": "1/h",
+          "source": "Assumption: one use in a working day of 12 hours. With the basins, one person then takes 3.3 l of hot water in a day. Sveby and SBUF, Brukarindata för energiberäkningar i kontor, 2010, chapter 11: 2 kWh/m² of hot tap water in a year and 55 kWh/m³ give 36 l/m², which is 3.2 l for each of 225 working days at 20 m² for each person"
+        },
+        "time": {
+          "value": 15,
+          "unit": "s",
+          "source": "Assumption: rinses a cup or fills a pot"
+        },
+        "hot-share": {
+          "value": 50,
+          "unit": "%",
+          "source": "Assumption: about 33 °C in the sink"
+        }
+      }
+    },
+    {
+      "id": "basin",
+      "type": "tap",
+      "paths": {
+        "cold": {
+          "from": "cold-water",
+          "to": "basin-drain"
+        },
+        "hot": {
+          "from": "hot-water",
+          "to": "basin-drain"
+        }
+      },
+      "sizes": {
+        "number": {
+          "size": "basins"
+        },
+        "flow": {
+          "value": 0.1,
+          "unit": "l/s",
+          "source": "Extracts of EN 806-3, table 2: 0.1 l/s for a washbasin. The standard itself was not read"
+        },
+        "pressure": {
+          "value": 300,
+          "unit": "kPa",
+          "source": "Assumption: the pressure at which a tap is commonly tested"
+        },
+        "uses": {
+          "value": 0.25,
+          "unit": "1/h",
+          "source": "Assumption: once for each use of a toilet"
+        },
+        "time": {
+          "value": 10,
+          "unit": "s",
+          "source": "Assumption: washes two hands"
+        },
+        "hot-share": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: about 38 °C in the basin"
+        }
+      }
+    },
+    {
+      "id": "toilet",
+      "type": "tap",
+      "paths": {
+        "cold": {
+          "from": "cold-water",
+          "to": "toilet-drain"
+        }
+      },
+      "sizes": {
+        "number": {
+          "size": "toilets"
+        },
+        "flow": {
+          "value": 0.1,
+          "unit": "l/s",
+          "source": "Extracts of EN 806-3, table 2: 0.1 l/s for a toilet. The standard itself was not read"
+        },
+        "pressure": {
+          "value": 300,
+          "unit": "kPa",
+          "source": "Assumption: the pressure at which a tap is commonly tested"
+        },
+        "uses": {
+          "value": 0.25,
+          "unit": "1/h",
+          "source": "Assumption: three uses in a working day of 12 hours. The hot water is then 19% of all water, and Sveby and SBUF, Brukarindata för energiberäkningar i kontor, 2010, chapter 11, found 19–22%"
+        },
+        "time": {
+          "value": 40,
+          "unit": "s",
+          "source": "Fills 4 l at 0.1 l/s. Assumption: the mean of the small and the large flush"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "hot-water",
+      "measures": {
+        "temperature": {
+          "place": "hot-water"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 150
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.05,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a thermometer that someone holds in the water before the tap. Boverket, BFS 2024:8, chapter 8, section 6: hot tap water must reach at least 50 °C at the tap, and be at least 50 °C everywhere in the circulation. https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/hygien-halsa-och-miljo/vatten-avlopp/legionella/"
+      }
+    },
+    {
+      "id": "pressure",
+      "measures": {
+        "water-pressure": {
+          "place": "cold-water"
+        }
+      },
+      "range": {
+        "unit": "kPa",
+        "min": 0,
+        "max": 1600
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a gauge on the cold pipe"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "kitchen",
+      "moves": ["kitchen"],
+      "by": {
+        "hand": {
+          "setting": "kitchen-open"
+        }
+      }
+    },
+    {
+      "id": "basin",
+      "moves": ["basin"],
+      "by": {
+        "hand": {
+          "setting": "basins-open"
+        }
+      }
+    },
+    {
+      "id": "toilet",
+      "moves": ["toilet"],
+      "by": {
+        "hand": {
+          "setting": "toilets-open"
+        }
+      }
+    }
+  ],
+  "points": [],
+  "look": {
+    "size": {
+      "width_m": 1.2,
+      "depth_m": 0.5,
+      "height_m": 0.9
+    },
+    "shapes": []
+  }
+}
