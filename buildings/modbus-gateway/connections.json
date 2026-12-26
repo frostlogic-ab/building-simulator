@@ -1,0 +1,1012 @@
+{
+  "connections": [
+    {
+      "id": "floor-board-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "electricity-supply-1",
+        "port": "out"
+      },
+      "to": {
+        "id": "floor-board-1",
+        "port": "supply"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 6,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "gateway-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-1"
+      },
+      "to": {
+        "id": "gateway-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-1-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-2"
+      },
+      "to": {
+        "id": "room-unit-1",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-2-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-3"
+      },
+      "to": {
+        "id": "room-unit-2",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-3-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-4"
+      },
+      "to": {
+        "id": "room-unit-3",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-4-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-5"
+      },
+      "to": {
+        "id": "room-unit-4",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-5-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-6"
+      },
+      "to": {
+        "id": "room-unit-5",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-6-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-7"
+      },
+      "to": {
+        "id": "room-unit-6",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-7-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-8"
+      },
+      "to": {
+        "id": "room-unit-7",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-8-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-9"
+      },
+      "to": {
+        "id": "room-unit-8",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-9-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-10"
+      },
+      "to": {
+        "id": "room-unit-9",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-10-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-11"
+      },
+      "to": {
+        "id": "room-unit-10",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-11-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-12"
+      },
+      "to": {
+        "id": "room-unit-11",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-12-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-3"
+      },
+      "to": {
+        "id": "room-unit-12",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-13-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-4"
+      },
+      "to": {
+        "id": "room-unit-13",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-14-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-5"
+      },
+      "to": {
+        "id": "room-unit-14",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-15-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-6"
+      },
+      "to": {
+        "id": "room-unit-15",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-16-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-7"
+      },
+      "to": {
+        "id": "room-unit-16",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-17-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-8"
+      },
+      "to": {
+        "id": "room-unit-17",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-18-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-9"
+      },
+      "to": {
+        "id": "room-unit-18",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-19-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-10"
+      },
+      "to": {
+        "id": "room-unit-19",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-20-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-11"
+      },
+      "to": {
+        "id": "room-unit-20",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-21-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-12"
+      },
+      "to": {
+        "id": "room-unit-21",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-22-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-3"
+      },
+      "to": {
+        "id": "room-unit-22",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-23-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-4"
+      },
+      "to": {
+        "id": "room-unit-23",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-24-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-5"
+      },
+      "to": {
+        "id": "room-unit-24",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-25-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-6"
+      },
+      "to": {
+        "id": "room-unit-25",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-26-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-7"
+      },
+      "to": {
+        "id": "room-unit-26",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-27-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-8"
+      },
+      "to": {
+        "id": "room-unit-27",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-28-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-9"
+      },
+      "to": {
+        "id": "room-unit-28",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-29-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-10"
+      },
+      "to": {
+        "id": "room-unit-29",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-30-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-11"
+      },
+      "to": {
+        "id": "room-unit-30",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-31-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-12"
+      },
+      "to": {
+        "id": "room-unit-31",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-32-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-3"
+      },
+      "to": {
+        "id": "room-unit-32",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-33-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-4"
+      },
+      "to": {
+        "id": "room-unit-33",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-34-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-5"
+      },
+      "to": {
+        "id": "room-unit-34",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-35-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-6"
+      },
+      "to": {
+        "id": "room-unit-35",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-36-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-7"
+      },
+      "to": {
+        "id": "room-unit-36",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-37-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-8"
+      },
+      "to": {
+        "id": "room-unit-37",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-38-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-9"
+      },
+      "to": {
+        "id": "room-unit-38",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-39-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-10"
+      },
+      "to": {
+        "id": "room-unit-39",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    },
+    {
+      "id": "room-unit-40-cable",
+      "medium": "electricity",
+      "from": {
+        "id": "floor-board-1",
+        "port": "group-11"
+      },
+      "to": {
+        "id": "room-unit-40",
+        "port": "power"
+      },
+      "sizes": {
+        "cross-section": {
+          "value": 2.5,
+          "unit": "mm²",
+          "source": "Assumption: a small test building"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: a small test building"
+        }
+      }
+    }
+  ]
+}

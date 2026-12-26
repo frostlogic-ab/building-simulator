@@ -68,6 +68,11 @@ const groups = {
   protocols: [
     { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
     { name: 'BACnet client', command: 'node tests/protocols/bacnet.mjs', cwd: root },
+    {
+      name: 'Modbus client behind a gateway',
+      command: 'node tests/protocols/modbus-gateway.mjs',
+      cwd: root,
+    },
   ],
   templates: [
     {

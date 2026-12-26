@@ -683,10 +683,20 @@ impl Picture {
         // The program of a device with a server of its own answers, or does not, whatever it
         // says over the equipment link.
         let own_server = |id: &Id| lists.iter().any(|it| it.own_server && it.device == *id);
+        // One behind a gateway is only reached through that.
+        let is_cut_off = |id: &Id| {
+            let mut its_own = lists.iter().filter(|it| it.device == *id).peekable();
+            let behind_silent = |it: &AddressList| {
+                it.gateway
+                    .as_ref()
+                    .is_some_and(|it| self.silent.contains(it))
+            };
+            its_own.peek().is_some() && its_own.all(behind_silent)
+        };
         let silent = self.building.equipment().iter().map(|it| &it.id);
         let silent = silent.filter(|&id| match own_server(id) {
             true => !network.answers(id),
-            false => self.silent.contains(id),
+            false => self.silent.contains(id) || is_cut_off(id),
         });
         silent.cloned().collect()
     }

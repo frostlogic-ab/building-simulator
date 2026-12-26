@@ -41,7 +41,7 @@ It runs every check below in order and stops at the first one that fails, with a
 | `rust` | Format, linter, tests, deviations from the reference curves |
 | `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
-| `protocols` | A BACnet client from another author, `bacpypes3`, against the office. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the client by itself |
+| `protocols` | Clients from other authors: `bacpypes3` over BACnet against the office, and `pymodbus` against 40 devices behind a Modbus gateway. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the clients by itself |
 | `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. It takes about four minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
@@ -142,6 +142,7 @@ Run these from the root of the repository.
 | Measure the speed that one room reaches with the BMS | `cargo test --release -p bsim-core --test followers -- --ignored --nocapture speed` |
 | Write the device list of the BMS in a template again after a change to points or addresses. Each device gets the usual protocol of its type | `cargo run -p bsim-core -- addresses templates/office --for-bms templates/office/bms/devices` |
 | The same for `buildings/one-room`, where everything is over Modbus TCP | `cargo run -p bsim-core -- addresses buildings/one-room --protocol modbus-tcp --out buildings/one-room/bms/devices` |
+| The same for `buildings/modbus-gateway`, with 40 room units behind a gateway | `cargo run -p bsim-core -- addresses buildings/modbus-gateway --for-bms buildings/modbus-gateway/bms/devices` |
 | Show the version of the BMS | `cargo run -p bsim-bms -- --version` |
 
 The format check, the linter and the tests must pass before a change is merged. Commit `Cargo.lock` when it changes.
@@ -288,13 +289,14 @@ A recording is one `.bsimrun` file with a run of the building. `core/src/recorde
 `bsim-core serve` gives each device with points a Modbus TCP port of its own, from 5021 up in the order of `equipment.json`. `core/src/protocols/modbus.rs` says how the registers work. Those of a type with `"protocol": "bacnet-ip"` also answer over BACnet/IP, behind one router at port 47808. A person can choose other protocols for each device, which is `protocols` in the `equipment.json` of the building. `core/src/protocols/bacnet.rs` says how.
 
 - **The servers follow the building.** A device that is added gets the next free port, and keeps it for the rest of the run. One that is removed stays silent there, because a closed port would slow down the BMS, and so the building. `AddressBook` in `core/src/protocols.rs` says where each device is now.
+- **Devices behind a Modbus gateway have no port of their own.** The gateway has `devices` in the `equipment.json` of the building, with a unit number for each, and `Units` in `modbus.rs` answers for them. Its serial line is a lock, so requests wait in turn. It is held in the time of the building, but in real time while that stands still for the BMS. The clock would otherwise wait for itself.
 - **The point list of the equipment type decides the addresses.** Add new points last in `equipment.json`, or the registers of the others move.
 - **Every device has a BACnet number,** from 1001 up, also when it does not speak BACnet. No other number then changes when it begins to.
 - **Priorities belong to the points,** in `core/src/points/commands.rs`, so that every protocol and the app see the same. Whoever cannot choose one has the lowest, `Priority::LOWEST`.
 - **The trend logs are taken in the step,** in `core/src/points/trend_log.rs`. The BACnet server only shows them. The library has a log of its own, which would follow the clock of the computer.
 - **The library sends the notices of changes.** The device only tells it when a point shows something else, in `core/src/protocols/bacnet/device.rs`.
 - **`rusty-bacnet` is pinned to one version.** Run [its trial](docs/trials/bacnet-trial.md) again before you take another one.
-- **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` runs one against `templates/office`.
+- **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` runs one against `templates/office`, and `node tests/protocols/modbus-gateway.mjs` one against `buildings/modbus-gateway`.
 - **To add a protocol,** add it to `ProtocolName` in `core/src/equipment/description.rs`, and implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value. Give it to `Servers::start` in `core/src/main.rs`. In the app, the type check then says what is missing in `src/renderer/ui/details/network.ts`, and the switches need nothing more.
 - **`Serving::follow` is called for every change:** of the building, of what a device speaks, and of who may connect. It may not disturb a connection that the change is not about. `core/tests/network_access.rs` checks that with Modbus and BACnet.
 - **A program can answer in place of the simulator,** with `network` in its `equipment.json`. The device then has an `own_server`, and no port is opened for it. For a new protocol, add its server to `OwnServer` in `core/src/equipment/description.rs`. The compiler then says what is missing: its rules in `check.rs`, its address list, and how `core/src/protocols/own.rs` asks whether it answers. When such a program has stopped, its port is closed, which slows down the BMS on Windows. Keep `timeout_s` of the BMS short.
@@ -322,6 +324,7 @@ A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` say
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **One interface to all protocols.** `bms/src/poller.rs` asks all devices, and `bms/src/points.rs` knows only values and what to write. `bms/src/modbus_client.rs` and `bms/src/bacnet_client.rs` do the rest, each for its protocol. An address list says which one a device has.
+- **Devices at the same address are asked in turn, over one connection.** They are behind a gateway, which can only ask one at a time. Others are asked at the same time. Exception 10 or 11 makes only that device silent.
 - **Another protocol changes only the file in `devices/`.** Everything else names a device and its points by their ids, so trends, schedules and alarms go on. The ids must stay the same.
 - **Over BACnet, the devices say what changes.** The BMS reads every point once and subscribes to each. After that it reads one point at every poll, another one each time, to know that the device is there. A device that refuses to send notices is read as a whole at every poll.
 - **The clock of the building waits for the notices too.** A device sends all that it has before it answers the next request. When a poll has its answers, nothing is on its way any more. `a_notice_of_a_change_is_there_before_the_answer_to_a_later_question` in `core/tests/bacnet_cov.rs` checks that.
