@@ -230,6 +230,16 @@ impl AirHeat {
         })
     }
 
+    /// The air that arrived through ducts in the last step, in kg/s. The rest came from
+    /// equipment that takes it from the same room.
+    pub fn through_ducts(&self, junction: usize) -> f64 {
+        let ducts = self
+            .routes
+            .iter()
+            .filter(|it| matches!(it.id, BranchId::Connection(_)) && it.outlet() == junction);
+        ducts.map(|it| it.flow.abs()).sum()
+    }
+
     /// What the air carried that arrived in the last step, mixed.
     pub fn content_arrived(&self, junction: usize) -> Content {
         let junction = &self.junctions[junction];
@@ -352,9 +362,6 @@ impl AirHeat {
             Passes::Refrigerant(exchanger) => {
                 let passed = refrigeration.pass_air(exchanger, air, content.water);
                 content.water = passed.water;
-                if let Some(Part::Resistance(fins)) = network.part_mut(&route.id) {
-                    fins.narrow(passed.narrowing);
-                }
                 Air {
                     temperature: passed.temperature,
                     ..air

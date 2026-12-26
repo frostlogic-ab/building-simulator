@@ -782,12 +782,545 @@
         },
         "west": {
           "construction": "inner-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "room": "cooling-plant"
+          }
         }
       },
       "settings": {
         "heat-to": {
           "value": 16,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "restaurant",
+      "name": "Restaurant",
+      "use": "restaurant",
+      "position": {
+        "x_m": 9.1,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 10,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            }
+          ]
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "kitchen"
+          }
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.95,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 7.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 10,
+          "unit": "m²",
+          "source": "The linked design (js/sim.js): 12 people in 120 m². They come from the other rooms, so they are not among those who work here"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Assumption: as in an office"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Assumption: as in the offices of Sveby, on workdays 07–19. That is 15 l/s for each guest"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "11:00",
+          "end": "14:00"
+        },
+        "tuesday": {
+          "start": "11:00",
+          "end": "14:00"
+        },
+        "wednesday": {
+          "start": "11:00",
+          "end": "14:00"
+        },
+        "thursday": {
+          "start": "11:00",
+          "end": "14:00"
+        },
+        "friday": {
+          "start": "11:00",
+          "end": "14:00"
+        }
+      }
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "use": "kitchen",
+      "position": {
+        "x_m": 19.2,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 4,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            }
+          ]
+        },
+        "east": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "room": "cold-room"
+          }
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.95,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "restaurant"
+          }
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 24,
+          "unit": "m²",
+          "source": "The linked design (js/sim.js): 2 people in 48 m²"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 27,
+          "unit": "W/m²",
+          "source": "The linked design (js/sim.js): 8 W/m² of lighting and 900 W of cooking. The rest of the heat of the stoves leaves with the hood"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "moisture-in-use": {
+          "value": 1000,
+          "unit": "g/h",
+          "source": "Assumption: cooking and washing up for about 50 meals, without what the hood takes"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Assumption: as in the offices of Sveby, on workdays 07–19. A hood of its own is not included"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "15:00"
+        }
+      }
+    },
+    {
+      "id": "cold-room",
+      "name": "Cold room",
+      "use": "cold-room",
+      "position": {
+        "x_m": 23.3,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 3.45,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "cold-room-floor",
+          "faces": {
+            "space-at": 15
+          }
+        },
+        "ceiling": {
+          "construction": "cold-room-ceiling",
+          "faces": {
+            "space-at": 21
+          }
+        },
+        "north": {
+          "construction": "cold-room-outside-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "room": "freezer-room"
+          }
+        },
+        "south": {
+          "construction": "cold-room-outside-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "room": "kitchen"
+          },
+          "doors": [
+            {
+              "offset_m": 6.2,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 6,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: every ten minutes while the kitchen is in use. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": 3,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "15:00"
+        }
+      },
+      "goods": {
+        "name": "Dairy, vegetables and cooked food",
+        "mass_kg": 1500,
+        "water_percent": 80,
+        "conductance_w_k": 100,
+        "at_most_c": 8,
+        "source": "Limit: Swedish industry guide \"Säker mat i din butik\" (2018), dairy and cold cuts. Mass, water and surface: assumption, for a week of lunches on open shelves, with about 15 m² of packages and 7 W/(m²·K)"
+      }
+    },
+    {
+      "id": "freezer-room",
+      "name": "Freezer room",
+      "use": "freezer-room",
+      "position": {
+        "x_m": 26.9,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 3.4,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "freezer-room-floor",
+          "faces": {
+            "space-at": 15
+          }
+        },
+        "ceiling": {
+          "construction": "freezer-room-ceiling",
+          "faces": {
+            "space-at": 21
+          }
+        },
+        "north": {
+          "construction": "freezer-room-outside-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "freezer-room-outside-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "freezer-room-outside-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "room": "cold-room"
+          },
+          "doors": [
+            {
+              "offset_m": 6.2,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 2,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: every half hour while the kitchen is in use. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": -20,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "15:00"
+        }
+      },
+      "goods": {
+        "name": "Frozen food",
+        "mass_kg": 1200,
+        "water_percent": 70,
+        "conductance_w_k": 80,
+        "at_most_c": -18,
+        "at_most_in_defrost_c": -15,
+        "source": "Limits: Swedish industry guide \"Säker mat i din butik\" (2018), frozen goods, with a short rise during defrost. Mass, water and surface: assumption, for boxes on open shelves, with about 11 m² and 7 W/(m²·K)"
+      }
+    },
+    {
+      "id": "cooling-plant",
+      "name": "Cooling plant",
+      "use": "plant-room",
+      "position": {
+        "x_m": 14.2,
+        "y_m": 0,
+        "z_m": -3.6
+      },
+      "size": {
+        "width_m": 9,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "basement-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "basement-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "electrical-room"
+          }
+        },
+        "south": {
+          "construction": "basement-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 15,
           "unit": "°C",
           "source": "The linked design (js/sim.js)"
         }

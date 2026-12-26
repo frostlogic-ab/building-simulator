@@ -322,7 +322,8 @@ fn coolers_and_a_condensing_unit_make_one_circuit() {
     for cooler in ["cooler-1", "cooler-2"] {
         let room = number(&clock, "room-unit-1/room-temperature");
         let cold = number(&clock, &format!("{cooler}/cold-air"));
-        assert!(cold < room - 4.0, "{cold} °C from {room} °C");
+        // The air also loses water, which takes a part of the cooling.
+        assert!(cold < room - 3.0, "{cold} °C from {room} °C");
         let boiling = circuit
             .state(&place(cooler, "behind-valve"))
             .expect("a place");

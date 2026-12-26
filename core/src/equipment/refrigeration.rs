@@ -82,6 +82,8 @@ pub struct ExchangerAtWork {
 /// An evaporator in air, with what settles on it.
 pub struct ColdCoil {
     pub id: PartId,
+    /// The way of the air through it, in the air network.
+    pub air: BranchId,
     /// Between two fins, in m.
     pub fin_spacing: f64,
     /// The room that it stands in, by its place in the list of the plant.
@@ -110,8 +112,6 @@ pub struct AirPassed {
     pub temperature: f64,
     /// kg for each kg of air.
     pub water: f64,
-    /// How many times as much pressure it takes as without any frost.
-    pub narrowing: f64,
 }
 
 /// How much of what a coil moves with its fan it moves without, because warm air rises from
@@ -124,12 +124,14 @@ const HARDLY_MOVES: f64 = 0.1;
 impl ColdCoil {
     pub fn new(
         id: PartId,
+        air: BranchId,
         fin_spacing: f64,
         room: Option<usize>,
         heater: Option<(PartId, ElectricHeater)>,
     ) -> Self {
         Self {
             id,
+            air,
             fin_spacing,
             room,
             heater,
@@ -212,11 +214,7 @@ impl ColdCoil {
             to_metal: heat.iter().sum(),
             to_room,
         };
-        AirPassed {
-            temperature,
-            water,
-            narrowing: frost.narrowing(),
-        }
+        AirPassed { temperature, water }
     }
 
     fn heat_reports(&self) -> impl Iterator<Item = HeatReport> {
@@ -417,7 +415,6 @@ impl Refrigeration {
         AirPassed {
             temperature: self.pass(exchanger, stream),
             water,
-            narrowing: 1.0,
         }
     }
 

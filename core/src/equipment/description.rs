@@ -242,8 +242,13 @@ pub struct Part {
     pub refrigerant: Option<RefrigerantName>,
 }
 
+/// The place where air comes from the room that the equipment stands in, or goes back to it,
+/// without any duct.
+pub const IN_ROOM: &str = "room";
+
 /// From one place to another. A place is a connection of the equipment, or any
-/// name for a place between two parts. Parts that share a place are joined there.
+/// name for a place between two parts. Parts that share a place are joined there. For air,
+/// the place `room` is the room that the equipment stands in.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Path {

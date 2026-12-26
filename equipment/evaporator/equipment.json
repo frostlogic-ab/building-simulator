@@ -1,0 +1,315 @@
+{
+  "format_version": 1,
+  "name": "Evaporator",
+  "description": "Hangs under the ceiling of a cold room and cools its air with refrigerant from a plant. Fans, an expansion valve, electric defrost, and a controller of its own.",
+  "needs_room": true,
+  "sizes": [
+    { "id": "power", "kind": { "number": { "unit": "kW", "min": 0.2, "max": 100 } } },
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 50, "max": 20000 } } },
+    { "id": "air-in", "kind": { "number": { "unit": "°C", "min": -40, "max": 30 } } },
+    { "id": "refrigerant-temperature", "kind": { "number": { "unit": "°C", "min": -45, "max": 20 } } },
+    { "id": "fin-spacing", "kind": { "number": { "unit": "mm", "min": 2, "max": 20 } } },
+    { "id": "refrigerant-volume", "kind": { "number": { "unit": "l", "min": 0.2, "max": 100 } } },
+    { "id": "metal-mass", "kind": { "number": { "unit": "kg", "min": 1, "max": 1000 } } },
+    { "id": "defrost-power", "kind": { "number": { "unit": "kW", "min": 0.1, "max": 50 } } },
+    { "id": "valve-kvs", "kind": { "number": { "unit": "m³/h", "min": 0.001, "max": 10 } } }
+  ],
+  "settings": [
+    { "id": "setpoint", "kind": { "number": { "unit": "°C", "min": -35, "max": 20 } } },
+    { "id": "defrost-interval", "kind": { "number": { "unit": "h", "min": 0, "max": 168 } } }
+  ],
+  "connections": [
+    { "id": "liquid", "medium": "refrigerant", "direction": "in" },
+    { "id": "gas", "medium": "refrigerant", "direction": "out" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 10,
+    "power_factor": 0.95,
+    "start_time_s": 10,
+    "source": "Assumption: the controller, its sensors and the motor of the valve. Most of the rest is the defrost heater, a plain resistance"
+  },
+  "body": [
+    {
+      "id": "expansion-valve",
+      "type": "expansion-valve",
+      "paths": { "refrigerant": { "from": "liquid", "to": "behind-valve" } },
+      "sizes": { "kvs": { "size": "valve-kvs" } }
+    },
+    {
+      "id": "coil",
+      "type": "air-evaporator",
+      "paths": {
+        "refrigerant": { "from": "behind-valve", "to": "gas" },
+        "air": { "from": "room", "to": "behind-coil" }
+      },
+      "sizes": {
+        "power": { "size": "power" },
+        "air-flow": { "size": "air-flow" },
+        "air-in": { "size": "air-in" },
+        "air-pressure-drop": {
+          "value": 40,
+          "unit": "Pa",
+          "source": "Assumption: a clean coil with wide fins"
+        },
+        "refrigerant-temperature": { "size": "refrigerant-temperature" },
+        "refrigerant-pressure-drop": {
+          "value": 10,
+          "unit": "kPa",
+          "source": "Assumption: about 1 K of the temperature at which it boils"
+        },
+        "refrigerant-volume": { "size": "refrigerant-volume" },
+        "metal-mass": { "size": "metal-mass" },
+        "fin-spacing": { "size": "fin-spacing" }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": { "air": { "from": "behind-coil", "to": "room" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure": {
+          "value": 45,
+          "unit": "Pa",
+          "source": "Assumption: the clean coil, and a little to throw the air through the room"
+        },
+        "efficiency": {
+          "value": 35,
+          "unit": "%",
+          "source": "Assumption: small axial fans with electronic motors"
+        }
+      }
+    },
+    {
+      "id": "defrost-heater",
+      "type": "defrost-heater",
+      "paths": {},
+      "sizes": { "power": { "size": "defrost-power" } }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "room-air",
+      "measures": "room-temperature",
+      "range": { "unit": "°C", "min": -50, "max": 50 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the air that enters the coil"
+      }
+    },
+    {
+      "id": "goods",
+      "measures": "goods-temperature",
+      "range": { "unit": "°C", "min": -50, "max": 50 },
+      "accuracy": {
+        "delay_s": 60,
+        "noise": 0.02,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a probe between the goods"
+      }
+    },
+    {
+      "id": "coil",
+      "measures": { "surface-temperature": { "part": "coil" } },
+      "range": { "unit": "°C", "min": -60, "max": 60 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor between the fins, where the frost melts last"
+      }
+    },
+    {
+      "id": "evaporating",
+      "measures": { "temperature": { "place": "behind-valve" } },
+      "range": { "unit": "°C", "min": -60, "max": 60 },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe behind the valve"
+      }
+    },
+    {
+      "id": "gas",
+      "measures": { "temperature": { "place": "gas" } },
+      "range": { "unit": "°C", "min": -60, "max": 60 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.03,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe out of the coil"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "expansion-valve",
+      "moves": ["expansion-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 8,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a step motor. It shuts with a battery when the power is gone"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: fans that run down in some seconds"
+        }
+      }
+    },
+    {
+      "id": "defrost-heater",
+      "moves": ["defrost-heater"],
+      "by": {
+        "motor": {
+          "travel_time_s": 0,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a relay, which is off without power"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "defrost",
+        "type": "defrost",
+        "reads": { "coil": "coil", "interval": "defrost-interval", "only-when": "on" },
+        "writes": { "heater": "defrost-heater", "defrosting": "defrosting", "start": "start-defrost" },
+        "values": {
+          "end-above": {
+            "value": 6,
+            "unit": "°C",
+            "source": "Assumption: warm enough for all frost to melt, and no warmer"
+          },
+          "longest": {
+            "value": 2400,
+            "unit": "s",
+            "source": "Assumption: so that a broken sensor does not warm the goods"
+          },
+          "drip-time": { "value": 120, "unit": "s", "source": "Assumption: usual for a small coil" }
+        }
+      },
+      {
+        "id": "temperature",
+        "type": "cooling-thermostat",
+        "reads": {
+          "measured": "room-air",
+          "setpoint": "setpoint",
+          "coil": "coil",
+          "only-when": "on",
+          "blocked-by": "defrosting"
+        },
+        "writes": { "cooling": "cooling", "fan": "fan" },
+        "values": {
+          "band": { "value": 1.5, "unit": "K", "source": "Assumption: common for a cold room" },
+          "colder-by": {
+            "value": 3,
+            "unit": "K",
+            "source": "Assumption: the coil is then frozen again, and the air that it gives is cold"
+          },
+          "longest-wait": {
+            "value": 300,
+            "unit": "s",
+            "source": "Assumption: the fan must run in the end, also when the plant stands still"
+          }
+        }
+      },
+      {
+        "id": "superheat",
+        "type": "superheat",
+        "reads": { "gas": "gas", "evaporating": "evaporating", "only-when": "cooling" },
+        "writes": { "valve": "expansion-valve" },
+        "values": {
+          "superheat": { "value": 5, "unit": "K", "source": "Assumption: usual for an electronic valve" },
+          "gain": {
+            "value": 1,
+            "unit": "%/K",
+            "source": "Tuned in templates/office: the valve settles within minutes"
+          },
+          "integral-time": { "value": 60, "unit": "s", "source": "Tuned together with the gain" },
+          "first-opening": {
+            "value": 40,
+            "unit": "%",
+            "source": "Tuned in templates/office: about where the valve ends when the room is a little too warm"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "points": [
+    { "sensor": { "id": "room-air" } },
+    { "sensor": { "id": "goods" } },
+    { "sensor": { "id": "coil" } },
+    { "sensor": { "id": "evaporating" } },
+    { "sensor": { "id": "gas" } },
+    { "actuator": { "id": "expansion-valve" } },
+    { "actuator": { "id": "fan" } },
+    { "actuator": { "id": "defrost-heater" } },
+    { "status": { "id": "cooling", "kind": "switch" } },
+    { "status": { "id": "defrosting", "kind": "switch" } },
+    { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "setpoint",
+        "kind": { "number": { "unit": "°C", "min": -35, "max": 20 } },
+        "start": { "setting": "setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "defrost-interval",
+        "kind": { "number": { "unit": "h", "min": 0, "max": 168 } },
+        "start": { "setting": "defrost-interval" }
+      }
+    },
+    { "setpoint": { "id": "start-defrost", "kind": "switch", "start": { "value": false } } }
+  ],
+  "look": {
+    "size": { "width_m": 1.7, "depth_m": 0.7, "height_m": 0.7 },
+    "below_ceiling_m": 0.15,
+    "shapes": []
+  }
+}

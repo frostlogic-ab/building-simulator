@@ -9,8 +9,8 @@ use garde::Validate;
 
 use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
-    Actuator, Controller, EquipmentType, Function, Given, Measures, ModbusServer, Motor, MovedBy,
-    OwnServer, Part, Point, SafePosition, Tuning, share,
+    Actuator, Controller, EquipmentType, Function, Given, IN_ROOM, Measures, ModbusServer, Motor,
+    MovedBy, OwnServer, Part, Point, SafePosition, Tuning, share,
 };
 use super::parts::PartType;
 use crate::clock::STEP;
@@ -293,6 +293,12 @@ impl<'a> Check<'a> {
         for end in &ends {
             let connection = it.connections.iter().find(|it| it.id == *end.place);
             let place = end.place;
+            if connection.is_none() && place.as_str() == IN_ROOM && end.medium == Medium::Air {
+                if !it.needs_room {
+                    self.report(end.field(), NEEDS_ROOM);
+                }
+                continue;
+            }
             let other = match connection {
                 Some(connection) => Some(connection.medium),
                 None => {
@@ -895,7 +901,11 @@ impl<'a> Check<'a> {
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature
             | FunctionType::HeatMeter
-            | FunctionType::RoomHeating => &[],
+            | FunctionType::RoomHeating
+            | FunctionType::Superheat
+            | FunctionType::CoolingThermostat
+            | FunctionType::Defrost
+            | FunctionType::Pressure => &[],
         };
         for (low, high) in pairs {
             match (function.values.get(*low), function.values.get(*high)) {

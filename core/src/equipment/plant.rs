@@ -6,7 +6,7 @@
 
 use super::air::{AirHeat, CoilAtWork, Passes, WheelAtWork};
 use super::custom::{CustomAtWork, KILOWATT_HOUR, PartValues, Reaching};
-use super::description::{EquipmentType, Measures, PhaseName, Sensor};
+use super::description::{EquipmentType, IN_ROOM, Measures, PhaseName, Sensor};
 use super::electricity::{Consumer, Electricity};
 use super::parts::{Built, PartId, PartType, Works, build};
 use super::points;
@@ -125,7 +125,7 @@ pub struct RoomState<'a> {
     pub people: f64,
     /// The heat that the sun sends in through the windows, in W.
     pub heat_from_sun: f64,
-    /// The air that enters, in l/s. As much leaves.
+    /// The air that enters through ducts, in l/s. As much leaves.
     pub air_flow: f64,
     /// The goods that lie in it, in °C. `None` without any.
     pub goods: Option<f64>,
@@ -305,6 +305,8 @@ struct PartInPlace<'a> {
     built: Built,
     /// The place in the building's list of the room that it stands in.
     room: Option<usize>,
+    /// The id of that room, for air that comes from there without a duct.
+    room_id: Option<Id>,
 }
 
 /// Every part that cannot exist, although each of its sizes is in range.
@@ -382,6 +384,7 @@ fn part_in_place<'a>(
         part,
         built,
         room: room_of(building, equipment),
+        room_id: equipment.room.clone(),
     }
 }
 
@@ -417,7 +420,8 @@ fn refrigeration_of(
         };
         let coil = fin_spacing.map(|spacing| {
             let heater = heater_of(&it.id.equipment);
-            ColdCoil::new(it.id.clone(), spacing, it.room, heater)
+            let air = path_branch(&it.id, "air");
+            ColdCoil::new(it.id.clone(), air, spacing, it.room, heater)
         });
         Some(ExchangerAtWork {
             refrigerant: path_branch(&it.id, "refrigerant"),
@@ -440,9 +444,22 @@ fn branches<P: Clone>(
 ) -> Vec<Branch<P>> {
     let mut branches = Vec::new();
     for PartInPlace {
-        id, part, built, ..
+        id,
+        part,
+        built,
+        room_id,
+        ..
     } in parts
     {
+        let types = part.part_type.paths();
+        let end_at = |path: &Id, place: &Id| match room_id {
+            Some(room)
+                if place.as_str() == IN_ROOM && types.contains(&(path.as_str(), Medium::Air)) =>
+            {
+                air_of_room(room)
+            }
+            _ => end(&id.equipment, place),
+        };
         for (path, it) in paths(built) {
             let (path_id, path) = part
                 .paths
@@ -450,8 +467,8 @@ fn branches<P: Clone>(
                 .expect("the type is checked");
             branches.push(Branch {
                 id: branch_id(id, path_id),
-                from: end(&id.equipment, &path.from),
-                to: end(&id.equipment, &path.to),
+                from: end_at(path_id, &path.from),
+                to: end_at(path_id, &path.to),
                 part: it.clone(),
             });
         }
@@ -489,6 +506,14 @@ fn branch_id(id: &PartId, path: &Id) -> BranchId {
         equipment: id.equipment.clone(),
         part: id.part.clone(),
         path: path.clone(),
+    }
+}
+
+/// Where air enters and leaves a room.
+fn air_of_room(room: &Id) -> End {
+    End {
+        id: room.clone(),
+        port: Id::try_from("air".to_owned()).expect("a valid id"),
     }
 }
 
@@ -893,6 +918,9 @@ impl Plant {
         };
         let branch = |part: &Id, path: &Id| branch_id(&id(part), path);
         match &sensor.measures {
+            Measures::Temperature { place } if place.as_str() == IN_ROOM => {
+                Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
+            }
             Measures::Temperature { place } => {
                 let place = end(&equipment.id, place);
                 if let Some(junction) = self.air_heat.find(&place) {
@@ -1211,6 +1239,12 @@ impl Plant {
         let outdoor = weather.temperature;
         self.switch_parts(works);
         self.follow_actuators(points);
+        for coil in self.refrigeration.coils() {
+            match self.air.part_mut(&coil.air) {
+                Some(Part::Resistance(fins)) => fins.narrow(coil.frost().narrowing()),
+                other => unreachable!("{other:?} is not a coil"),
+            }
+        }
         let outcome = self.air.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
         self.follow_the_weather(outdoor);
@@ -1447,7 +1481,7 @@ impl Plant {
         self.rooms.iter().map(|it| {
             let content = it.content.content();
             let temperature = it.room.air_temperature();
-            let air = it.air.map(|it| self.air_heat.arrived(it));
+            let air_flow = it.air.map(|it| self.air_heat.through_ducts(it));
             RoomState {
                 id: &it.id,
                 temperature,
@@ -1455,7 +1489,7 @@ impl Plant {
                 humidity: content.relative_humidity(temperature) * 100.0,
                 people: it.people_there,
                 heat_from_sun: it.heat_from_sun,
-                air_flow: air.unwrap_or_default().flow / LITRE_PER_SECOND,
+                air_flow: air_flow.unwrap_or_default() / LITRE_PER_SECOND,
                 goods: it.goods.as_ref().map(Goods::temperature),
                 water: it.content.water(),
                 room: &it.room,
