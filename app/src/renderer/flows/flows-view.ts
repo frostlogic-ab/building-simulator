@@ -11,6 +11,7 @@ import {
   colourFalling,
   colourRising,
   colourStream,
+  flowOf,
   lookOf,
   lookOfRising,
   type Stream,
@@ -152,7 +153,7 @@ export class FlowsView {
     const share = 1 - Math.exp(-seconds * 6)
     this.moving.forEach((it, row) => {
       const { stream } = it
-      const flow = flows.get(stream.flow)
+      const flow = flowOf(stream, flows)
       const heated = heatedBy(stream)
       const room = heated === undefined ? undefined : roomTemperatures.get(heated)
       const { speed, strength } =

@@ -50,6 +50,8 @@ export interface Branch {
   beside: number
   /** Whether it falls through the air here, with no pipe around it. */
   falls?: boolean
+  /** The other flows that have joined it here, by their ids in the state of the core. */
+  mixedWith?: readonly string[]
 }
 
 /** Where a sensor is in the building. */

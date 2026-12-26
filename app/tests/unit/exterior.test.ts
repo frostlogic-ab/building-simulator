@@ -204,8 +204,8 @@ describe('the surroundings in a building file', () => {
   })
 })
 
-describe('the district heating in the ground', () => {
-  it('is not drawn twice when equipment brings it in', () => {
+describe('the pipes in the ground', () => {
+  it('are not drawn twice when equipment brings them in', () => {
     const { surroundings } = house
     if (!surroundings) throw new Error('The fixture has no surroundings')
     const services: typeof surroundings.services = ['district-heating', 'water']
@@ -216,6 +216,10 @@ describe('the district heating in the ground', () => {
     const network = { ...example, id: 'network', type: 'district-heating' }
     const withNetwork = planOf({ ...heated, equipment: [...heated.equipment, network] })
     expect(withNetwork.exterior.surroundings.services).toEqual(['water'])
+    // The service and the part that brings it in do not have the same name.
+    const main = { ...example, id: 'main', type: 'water-main' }
+    const withBoth = planOf({ ...heated, equipment: [...heated.equipment, network, main] })
+    expect(withBoth.exterior.surroundings.services).toEqual([])
   })
 })
 

@@ -75,13 +75,30 @@ const first = await until(() => true)
 send({ type: 'set-mode', mode: { type: 'fast', speed: 600 } })
 // It starts at midnight, when nobody is there.
 const night = await until(({ seconds }) => seconds > first.seconds + 120)
-const day = await until((state) => hourOf(state) >= 7 && flowOf(state, STREET) > 0.02)
+// Someone flushes a toilet in the first place, and nobody uses water in the other one.
+const day = await until(
+  (state) =>
+    hourOf(state) >= 7 &&
+    flowOf(state, 'taps-1/toilet/cold') > 0.02 &&
+    flowOf(state, 'taps-2/toilet/cold') === 0,
+)
 send({ type: 'set-mode', mode: { type: 'fast', speed: 10 } })
 for (const point of TAPS) send({ type: 'change-physically', point, value: true })
 const open = await until((state) => flowOf(state, STREET) > 0.6)
-send({ type: 'change-physically', point: 'hot-water-station-1/supply-valve', value: false })
-const shutAt = open.seconds + 30
-const shut = await until((state) => state.seconds > shutAt)
+
+/** The state a while after a valve was shut. */
+async function without(valve: string, from: State): Promise<State> {
+  send({ type: 'change-physically', point: valve, value: false })
+  return until((state) => state.seconds > from.seconds + 30)
+}
+// The taps of the first place with only one of their waters
+const [COLD, HOT] = ['floor-2-cold-water-valve/open', 'floor-2-hot-water-valve/open']
+const hotOnly = await without(COLD, open)
+send({ type: 'change-physically', point: COLD, value: true })
+const coldOnly = await without(HOT, hotOnly)
+send({ type: 'change-physically', point: HOT, value: true })
+const again = await until(({ seconds }) => seconds > coldOnly.seconds + 30)
+const shut = await without('hot-water-station-1/supply-valve', again)
 
 if (!model) throw new Error('The core has sent no model')
 const pipes = model.connections.filter(({ from, to }) => KEPT.test(from.id) && KEPT.test(to.id))
@@ -107,6 +124,8 @@ const recorded = {
   night: short(night),
   day: short(day),
   open: short(open),
+  hotOnly: short(hotOnly),
+  coldOnly: short(coldOnly),
   shut: short(shut),
 }
 // One line for each, as `{"night":{…}}`
@@ -114,6 +133,13 @@ const lines = Object.entries(recorded).map(([name, it]) => JSON.stringify({ [nam
 writeFileSync(file, `${lines.join('\n')}\n`)
 socket.close()
 await core.stop()
-for (const [name, { time, flows: all }] of Object.entries({ night, day, open, shut })) {
+for (const [name, { time, flows: all }] of Object.entries({
+  night,
+  day,
+  open,
+  hotOnly,
+  coldOnly,
+  shut,
+})) {
   console.log(name, time, all[STREET]?.flow)
 }

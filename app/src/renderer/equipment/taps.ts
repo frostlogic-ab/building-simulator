@@ -96,13 +96,18 @@ export function createTaps(
       // Both waters fall as one, which is drawn with the first of them.
       if (path === paths[0]?.[0]) {
         const falls = [...fixture.through, ...fixture.falls].slice(-2)
-        branches.push({ route: falls, radius: JET, done: [1, 1], beside: 1, falls: true })
+        const mixedWith = paths.slice(1).map(([other]) => `${equipment.id}/${part.id}/${other}`)
+        const jet = { route: falls, radius: JET, done: [1, 1], beside: 1, falls: true } as const
+        branches.push({ ...jet, mixedWith })
       }
       const way = { medium: 'water', route, radius: PIPE, bend: bendOf(PIPE) } as const
       ways[`${part.id}/${path}`] = { ...way, isOpen: false, branches }
     }
-    const { flow: nominal = 0.1, pressure: tested = 300 } = sizes
-    return [{ part, count, nominal, tested, running: 0 }]
+    const { flow: nominal = 0.1, pressure: tested = 300, 'hot-share': hot = 0 } = sizes
+    const handle = type.actuators.find(({ moves }) => moves.includes(part.id))?.id
+    // How much of each water one open tap lets through, in l/s
+    const each = { cold: nominal * (1 - hot / 100), hot: nominal * (hot / 100) }
+    return [{ part, count, each, tested, handle, running: 0 }]
   })
 
   const object = still.build(materials)
@@ -115,14 +120,18 @@ export function createTaps(
       model.update(readings, seconds)
       const pressure = readings.number(`${id}/pressure`)
       for (const tap of taps) {
-        const { part, count, nominal, tested } = tap
-        const flow = Object.keys(part.paths).reduce(
-          (sum, path) => sum + (readings.flow?.(`${id}/${part.id}/${path}`) ?? 0),
-          0,
-        )
-        // Each open tap lets through more water at a higher pressure.
-        const one = nominal * Math.sqrt(Math.max(pressure ?? tested, 1) / tested)
-        tap.running = flow > 0 ? Math.min(count, Math.max(1, Math.round(flow / one))) : 0
+        const { part, count, each, tested, handle } = tap
+        const flowOf = (side: Side) => Math.max(0, readings.flow?.(`${id}/${part.id}/${side}`) ?? 0)
+        const [cold, hot] = [flowOf('cold'), flowOf('hot')]
+        const isHeld = handle !== undefined && readings.isOn(`${id}/${handle}`)
+        // Either water tells how many are open, because the other one can be shut. Each tap lets
+        // through more at a higher pressure, which is only known where cold water comes.
+        const isColdShut = hot > 0 && cold < each.cold * 0.1
+        const open = isColdShut
+          ? hot / each.hot
+          : cold / (each.cold * Math.sqrt(Math.max(pressure ?? tested, 1) / tested))
+        if (cold + hot === 0) tap.running = 0
+        else tap.running = isHeld ? count : Math.min(count, Math.max(1, Math.round(open)))
       }
     },
     describe: () => {

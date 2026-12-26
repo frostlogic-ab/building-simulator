@@ -3,8 +3,12 @@ import { addMoving, type MakePart, Turning } from './part'
 import { ALONG_Z, count } from './shapes'
 import { valveDiameter } from './valve'
 
-/** How fast the wheel turns at 1 l/s, in radians a second: one radian for each litre a minute. */
-const AT_ONE_LITRE = 60
+/**
+ * How fast the wheel turns at 1 l/s, in radians a second. Between two pictures it must turn less
+ * than half of the way to its next vane, or it seems to turn backwards. At 60 pictures a second it
+ * does so up to 2.6 l/s, which is more than all taps of the office together.
+ */
+const AT_ONE_LITRE = 10
 const VANES = 7
 
 /** A water meter in a pipe that goes up, with a red wheel behind its glass that the water turns. */

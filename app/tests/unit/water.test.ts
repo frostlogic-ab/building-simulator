@@ -4,7 +4,7 @@ import { Installation } from '../../src/renderer/equipment/installation'
 import type { Readings } from '../../src/renderer/equipment/model'
 import { litresIn, tapWaterOf } from '../../src/renderer/equipment/tap-water'
 import { cssColour, cssGradient } from '../../src/renderer/flows/scales'
-import { lookOf, streamsOf } from '../../src/renderer/flows/streams'
+import { flowOf, lookOf, streamsOf } from '../../src/renderer/flows/streams'
 import type { Materials } from '../../src/renderer/scene/materials'
 import { type Building, firstMoment, type StateMessage } from '../../src/renderer/state/building'
 import { buildingSwitches, equipmentControls } from '../../src/renderer/ui/details/controls'
@@ -18,7 +18,7 @@ import type { Model, PointValues } from '../../src/shared/api'
 // What the core calculated for the office. record-water.ts says how to record it again.
 import recording from '../fixtures/office-water.jsonl?raw'
 
-type Moment = 'night' | 'day' | 'open' | 'shut'
+type Moment = 'night' | 'day' | 'open' | 'hotOnly' | 'coldOnly' | 'shut'
 
 const recorded = Object.assign(
   {},
@@ -79,15 +79,28 @@ const told = (moment: Moment, id: string) => {
 
 describe('the water meter', () => {
   it('has a wheel that turns by the calculated flow', () => {
-    // One radian for each litre a minute
+    // Ten radians for each litre
     for (const moment of ['day', 'open'] as const) {
       expect(flowAt(moment)).toBeGreaterThan(0.1)
-      expect(turnedIn(moment, 0.05)).toBeCloseTo(flowAt(moment) * 60 * 0.05)
+      expect(turnedIn(moment, 0.05)).toBeCloseTo(flowAt(moment) * 10 * 0.05)
     }
     expect(turnedIn('open', 0.05) / turnedIn('day', 0.05)).toBeCloseTo(
       flowAt('open') / flowAt('day'),
     )
     expect(told('open', STATION)).toContain('water meter turning')
+  })
+
+  it('never seems to turn backwards, not even with every tap of the office open', () => {
+    // From one picture to the next, it turns less than half of the way to its next vane.
+    const toNextVane = (2 * Math.PI) / 7
+    const everyTap = { ...stateAt('open').flows }
+    everyTap[`${STATION}/water-meter/water`] = { flow: 1.1, start: 8, end: 8 }
+    const installation = built()
+    const readings = readingsOf(firstMoment(model, { ...stateAt('open'), flows: everyTap }))
+    installation.update(readings, 1 / 60)
+    const wheel = installation.get(STATION)?.object.getObjectByName('meter-wheel')
+    expect(wheel?.rotation.z).toBeLessThan(0)
+    expect(Math.abs(wheel?.rotation.z ?? 0)).toBeLessThan(toNextVane / 2)
   })
 
   it('stands still at night, when nothing is used', () => {
@@ -121,6 +134,30 @@ describe('the taps', () => {
       expect(told(moment, 'taps-2')).toMatch(
         /: kitchen not running, basin not running, toilet not running$/,
       )
+    }
+  })
+
+  it('run at as many as are open, also with only one of their waters', () => {
+    // The toilets have no hot water, so nothing fills them when the cold valve is shut.
+    expect(told('hotOnly', 'taps-1')).toMatch(
+      /: kitchen running, basin running at 2 of 2, toilet not running$/,
+    )
+    expect(told('coldOnly', 'taps-1')).toMatch(
+      /: kitchen running, basin running at 2 of 2, toilet running at 2 of 2$/,
+    )
+  })
+
+  it('run at one of two when one person washes their hands', () => {
+    // Nobody holds them open, and only one lets water through.
+    for (const moment of ['open', 'hotOnly', 'coldOnly'] as const) {
+      const state = stateAt(moment)
+      const flows = Object.fromEntries(
+        Object.entries(state.flows ?? {}).map(([id, it]) => [id, { ...it, flow: it.flow / 2 }]),
+      )
+      const points = { ...state.points, 'taps-1/basin': { true_value: false } }
+      const installation = built()
+      installation.update(readingsOf(firstMoment(model, { ...state, points, flows })), 0.1)
+      expect(installation.get('taps-1')?.describe(), moment).toContain('basin running at 1 of 2')
     }
   })
 
@@ -174,11 +211,35 @@ describe('the water in 3D', () => {
     expect(falling).toHaveLength(1)
     for (const stream of drawn.filter(({ flow }) => /^taps-1|^water-main/.test(flow))) {
       const strengthAt = (moment: Moment) =>
-        lookOf(stream, at(moment).flows.get(stream.flow)?.flow ?? 0).strength
+        lookOf(stream, flowOf(stream, at(moment).flows)?.flow ?? 0).strength
       expect(strengthAt('open'), stream.flow).toBeGreaterThan(0)
       expect(strengthAt('night'), stream.flow).toBe(0)
       expect(strengthAt('shut'), stream.flow).toBe(0)
     }
+  })
+
+  it('falls from a tap as cold and hot together, or as the one that runs', () => {
+    const [jet] = drawn.filter(({ flow, isFull }) => flow === 'taps-1/basin/cold' && !isFull)
+    if (!jet) throw new Error('Nothing falls into the basin')
+    const fallingAt = (moment: Moment) => {
+      const { flows } = at(moment)
+      const [cold, hot] = ['cold', 'hot'].map((it) => flows.get(`taps-1/basin/${it}`))
+      const falls = flowOf(jet, flows)
+      if (!cold || !hot || !falls) throw new Error('The recording has no basin')
+      expect(lookOf(jet, falls.flow).strength).toBeGreaterThan(0)
+      return { cold, hot, falls }
+    }
+    const both = fallingAt('open')
+    expect(both.falls.flow).toBeCloseTo(both.cold.flow + both.hot.flow)
+    // Six tenths of it is hot, or nearly.
+    expect(both.falls.end).toBeGreaterThan(35)
+    expect(both.falls.end).toBeLessThan(42)
+    const hotOnly = fallingAt('hotOnly')
+    expect(hotOnly.cold.flow).toBe(0)
+    expect(hotOnly.falls.flow).toBeCloseTo(hotOnly.hot.flow)
+    expect(hotOnly.falls.end).toBeCloseTo(hotOnly.hot.end)
+    const coldOnly = fallingAt('coldOnly')
+    expect(coldOnly.falls.end).toBeCloseTo(coldOnly.cold.end, 0)
   })
 
   it('comes in from the street', () => {
