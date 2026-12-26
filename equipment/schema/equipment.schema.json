@@ -1374,7 +1374,7 @@
           "const": "room-heating"
         },
         {
-          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator, and `only-when`, a switch\nwithout which the valve is shut. Writes: `valve`, the expansion valve, where more\nmakes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,\nand `first-opening` in %, where the valve begins.",
+          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator, and `only-when`, a switch\nwithout which the valve is shut. Writes: `valve`, the expansion valve, where more\nmakes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,\nand `start-opening` in %, where the valve begins.",
           "type": "string",
           "const": "superheat"
         },
