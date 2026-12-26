@@ -49,6 +49,14 @@ test('shows the pulses in the cables of a building at work', async () => {
   for (const lamp of [...DARK, LIT]) {
     await expect(flows()).toContainText(new RegExp(`${lamp.replace('-', ' ')} cable: pulses`))
   }
+  // The boards are named with their power, and small devices have no name.
+  for (const name of [BOARD, 'Floor board 2']) {
+    const tag = page.locator('#equipment-labels button:not(.no-room)').filter({ hasText: name })
+    await expect(tag).toContainText(/\d kW/)
+  }
+  await expect(
+    page.locator('#equipment-labels button').filter({ hasText: 'Room unit' }),
+  ).toHaveCount(0)
   await picture('electricity')
 })
 

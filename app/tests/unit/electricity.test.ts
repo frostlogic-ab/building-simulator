@@ -26,6 +26,7 @@ import { breakerSwitches } from '../../src/renderer/ui/details/controls'
 import { equipmentInWords, headline } from '../../src/renderer/ui/details/equipment'
 import { statusOf } from '../../src/renderer/ui/details/status'
 import { equipmentIn, systemsOf } from '../../src/renderer/ui/systems'
+import { tagsOf } from '../../src/renderer/ui/labels'
 import { tripsInWords } from '../../src/renderer/ui/trips'
 import type { ElectricFlow, Model, PointValues } from '../../src/shared/api'
 
@@ -287,6 +288,24 @@ describe('the lamps of a room', () => {
     expect(level(floorOff, 'server-room').screens).toBe(1)
   })
 
+  it('go dark in every room when the main breaker is open, also where no lamps are described', () => {
+    const all = model.equipment.filter(({ type }) => TYPES[type]?.power).map(({ id }) => id)
+    const cables = model.connections.filter(({ medium }) => medium === 'electricity')
+    const mainOff = nextMoment(atWork, {
+      ...message,
+      points: { [`${BOARD}/main-breaker`]: { true_value: false } },
+      electricity: Object.fromEntries(cables.map(({ id }) => [id, DEAD])),
+      without_power: all,
+    })
+    expect(level(atWork, 'electrical-room')).toEqual({ lamps: 1, screens: 1 })
+    expect(level(atWork, 'district-heating-room')).toEqual({ lamps: 1, screens: 1 })
+    for (const { id } of model.rooms) {
+      expect(level(mainOff, id), id).toEqual({ lamps: 0, screens: 0 })
+    }
+    // Only the floor is dark behind its own breaker.
+    expect(level(floorOff, 'electrical-room').lamps).toBe(1)
+  })
+
   it('follow the time of the day in a building without electricity', () => {
     const plain = { ...atWork, electricity: new Map<string, ElectricFlow>() }
     expect(level(plain, 'open-office-2')).toEqual({ lamps: 1, screens: 1 })
@@ -303,6 +322,48 @@ describe('equipment without power', () => {
     expect(seen).toContain('Lighting, open office 2: dark')
     expect(statusOf(floorOff, 'room-unit-1')).toEqual({ light: 'bad', text: 'No power' })
     expect(headline(floorOff, 'room-unit-1')).toBe('No power')
+  })
+})
+
+describe('the name tags of the electricity', () => {
+  const measured = {
+    ...model,
+    points: [BOARD, FLOOR, 'energy-meter-1'].map((id) => ({
+      id: `${id}/power`,
+      kind: 'network',
+      range: { unit: 'kW' },
+    })),
+  } as unknown as Model
+  const building: Building = {
+    ...atWork,
+    model: measured,
+    points: new Map([
+      [`${BOARD}/power`, { measured: 6.02 }],
+      [`${FLOOR}/power`, { measured: 2.5 }],
+    ]),
+    electricity: new Map([
+      ...atWork.electricity,
+      ['ahu-1-cable', flow(0.6)],
+      ['energy-meter-1-cable', flow(1.2)],
+    ]),
+  }
+  const tags = (hovered: string | null = null) =>
+    tagsOf(building, 'el', null, hovered === null ? null : { kind: 'equipment', id: hovered })
+
+  it('are on the boards first, and then on what takes most', () => {
+    expect(tags().map(({ id, value }) => `${id}: ${value}`)).toEqual([
+      `${BOARD}: 6.0 kW`,
+      `${FLOOR}: 2.5 kW`,
+      'energy-meter-1: 1.2 kW',
+      'ahu-1: 0.6 kW',
+    ])
+  })
+
+  it('leave out the rooms and small devices, but not what is under the pointer', () => {
+    expect(tags('lighting-1').map(({ id }) => id)).toEqual([
+      'lighting-1',
+      ...tags().map((it) => it.id),
+    ])
   })
 })
 

@@ -1,7 +1,7 @@
 import { Box3, Group, Vector3 } from 'three/webgpu'
 import type { Flight, View } from '../scene/camera'
 import type { Room as LitRoom } from '../scene/daylight'
-import { keepUncut, type Look, setDim, setFaint } from '../scene/fade'
+import { AROUND_CABLES, keepUncut, type Look, setDim, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import {
   cityAwake,
@@ -67,6 +67,8 @@ const CUT_SPEED = 6
 
 /** How much darker everything around the building is while one of its systems is looked at. */
 const DIMMED = 0.8
+/** The same for the electricity, whose pulses are small. */
+const DIMMED_AROUND_CABLES = 0.92
 
 /** The furniture has many edges, which would hide the air that passes it. */
 const FURNITURE_FAINT = 0.75
@@ -376,6 +378,18 @@ export class BuildingView {
     fades.fade(plant.plantFront, front)
     fades.fade(plant.plantSnow, isThrough ? glass : 'solid')
     for (const group of [plant.plant, plant.plantLamps]) fades.fade(group, isOne ? glass : 'solid')
+    // On the way back to solid it stays as it was, or it would flash.
+    if (!isThrough) return
+    const shells = storeys.flatMap(({ front, shell, lid, roofSnow }) => [
+      front,
+      shell,
+      lid,
+      roofSnow,
+    ])
+    const { plantFront, plantSnow, plantLamps } = plant
+    for (const group of [...shells, plantFront, plantSnow, plant.plant, plantLamps]) {
+      setFaint(group, system === 'el' ? AROUND_CABLES : 0)
+    }
   }
 
   /** The height above which nothing is to be in the picture. */
@@ -510,7 +524,8 @@ export class BuildingView {
       this.setSnow()
       if (this.snow === snow) this.stage.refreshLight()
     }
-    const dim = this.isThrough || this.system === 'temp' ? DIMMED : 0
+    const isDimmed = this.isThrough || this.system === 'temp'
+    const dim = this.system === 'el' ? DIMMED_AROUND_CABLES : isDimmed ? DIMMED : 0
     if (this.dim !== dim) {
       const next = this.dim + (dim - this.dim) * (1 - Math.exp(-seconds * 6))
       this.setDim(Math.abs(dim - next) < 0.005 ? dim : next)

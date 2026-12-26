@@ -19,7 +19,7 @@ export interface RoomLight {
 /**
  * How strongly the lamps and the screens of a room shine. The lamps follow the power that the core
  * has calculated for them. In a building where nothing brings electricity to them, the time of the
- * day decides.
+ * day decides. So it does in a room whose lamps nobody has described, while there is power in it.
  */
 export function lightIn(building: Building, room: Room): RoomLight {
   const { model, electricity, withoutPower, time } = building
@@ -29,10 +29,16 @@ export function lightIn(building: Building, room: Room): RoomLight {
   const here = model.equipment.filter((it) => it.room === room.id)
   const lighting = here.filter(({ type }) => isLighting(typeIn(model, type)))
   const sockets = here.filter(({ type }) => isSockets(typeIn(model, type)))
-  const hasSockets = sockets.length === 0 || sockets.some(({ id }) => !withoutPower.has(id))
+  const isSupplied = (equipment: readonly Equipment[]) =>
+    equipment.length === 0 || equipment.some(({ id }) => !withoutPower.has(id))
+  const needPower = (equipment: readonly Equipment[]) =>
+    equipment.filter(({ type }) => typeIn(model, type)?.power != null)
+  const near = needPower(here)
+  // What else is in the room tells whether it has power, or else all of the building does.
+  const hasPower = isSupplied(near.length > 0 ? near : needPower(model.equipment))
   return {
-    lamps: lighting.length === 0 ? usual : lampsWith(room, sum(lighting, building)),
-    screens: hasSockets ? usual : 0,
+    lamps: lighting.length > 0 ? lampsWith(room, sum(lighting, building)) : hasPower ? usual : 0,
+    screens: (sockets.length > 0 ? isSupplied(sockets) : hasPower) ? usual : 0,
   }
 }
 

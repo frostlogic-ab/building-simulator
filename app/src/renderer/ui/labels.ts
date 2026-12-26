@@ -1,8 +1,9 @@
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
-import { hasCable, powerThrough } from '../equipment/electricity'
+import { hasCable, isLighting, isSockets, powerThrough } from '../equipment/electricity'
 import type { SensorPlace } from '../equipment/model'
-import { typeOf, waitsFor } from '../equipment/type'
+import { isSwitchboard } from '../equipment/switchboard'
+import { typeIn, typeOf, waitsFor } from '../equipment/type'
 import { cssColour } from '../flows/scales'
 import { type Spot, spotOf } from '../scene/camera'
 import type { Building } from '../state/building'
@@ -89,6 +90,27 @@ function keyValue(building: Building, system: SystemId, equipment: string): stri
   return `${formatNumber(measured, unit === 'kW' || unit === '°C' ? 1 : 0)} ${unit}`
 }
 
+/**
+ * The equipment that has a tag in the electricity: the boards, what measures its power, and the
+ * machines that need all three phases. The boards come first, and then what takes most. Lamps,
+ * sockets and small devices are too many.
+ */
+function electricTags(building: Building): string[] {
+  const { model } = building
+  const known = new Set(model.points.map(({ id }) => id))
+  return model.equipment
+    .map(({ id, type }) => {
+      const found = typeIn(model, type)
+      const isBoard = found !== undefined && isSwitchboard(found)
+      const isMachine = found?.power?.phases === 'three' && !isLighting(found) && !isSockets(found)
+      const isShown = isBoard || isMachine || known.has(`${id}/power`)
+      return { id, isBoard, isShown, power: powerThrough(building, id) }
+    })
+    .filter(({ isShown }) => isShown)
+    .sort((a, b) => Number(b.isBoard) - Number(a.isBoard) || b.power - a.power)
+    .map(({ id }) => id)
+}
+
 /** What the name of a room or of equipment is written on. */
 export interface Tag extends Selection {
   readonly name: string
@@ -97,7 +119,8 @@ export interface Tag extends Selection {
 
 /**
  * The tags to show, the most important ones first: what is under the pointer, the rooms, and the
- * equipment of the chosen system. Open equipment has the values of its sensors instead.
+ * equipment of the chosen system. Open equipment has the values of its sensors instead. In the
+ * electricity a room has none, because its temperature says nothing there.
  */
 export function tagsOf(
   building: Building,
@@ -107,16 +130,22 @@ export function tagsOf(
 ): Tag[] {
   const { model } = building
   const isOpen = selected?.kind === 'equipment'
-  const inSystem = new Set(isOpen ? [] : equipmentIn(building, system))
+  const isElectric = system === 'el'
+  const inSystem = isOpen ? [] : isElectric ? electricTags(building) : equipmentIn(building, system)
+  const order = new Map(inSystem.map((id, i) => [id, isElectric ? i : 0]))
   const isPointedAt = (id: string) =>
     hovered?.kind === 'equipment' && hovered.id === id && !(isOpen && selected.id === id)
   const equipment = model.equipment
-    .filter(({ id }) => inSystem.has(id) || isPointedAt(id))
+    .filter(({ id }) => order.has(id) || isPointedAt(id))
     .map(({ id, name }): Tag => {
       return { kind: 'equipment', id, name, value: keyValue(building, system, id) }
     })
-    .sort((a, b) => Number(isPointedAt(b.id)) - Number(isPointedAt(a.id)))
-  if (isOpen || system === 'none') return equipment
+    .sort(
+      (a, b) =>
+        Number(isPointedAt(b.id)) - Number(isPointedAt(a.id)) ||
+        (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+    )
+  if (isOpen || isElectric || system === 'none') return equipment
   const rooms = model.rooms.map(({ id, name }): Tag => {
     // The picture shows the true state of the building, and this is a part of it.
     const celsius = roomTemperature(building, id)
@@ -126,6 +155,8 @@ export function tagsOf(
   const first = equipment.filter(({ id }) => isPointedAt(id))
   return [...first, ...rooms, ...equipment.slice(first.length)]
 }
+
+const clamp = (value: number, from: number, to: number) => Math.max(from, Math.min(to, value))
 
 const overlap = (a: Box, b: Box): boolean =>
   a.left < b.left + b.width + GAP &&
@@ -141,24 +172,36 @@ export interface PlacedTag {
 }
 
 /**
- * Where the tags go in a picture of this size. A tag that would be on top of one before it, or of
- * something in `taken`, is not shown: it gets `null`.
+ * Where the tags go in a picture of this size. All of a tag is in the free `area`, and one that is
+ * just over its edge moves in. A tag that would be on top of one before it, or of something in
+ * `taken`, is not shown: it gets `null`.
  */
 export function placeTags(
   tags: readonly PlacedTag[],
   camera: PerspectiveCamera,
   size: Size,
+  area: Area,
   taken: readonly Box[] = [],
 ): (Box | null)[] {
   const used = [...taken]
   return tags.map(({ kind, at, width }) => {
     const spot = spotOf(at, camera, size)
     if (!spot) return null
-    const left = kind === 'room' ? spot.x : spot.x - width / 2
-    const box = { left, top: spot.y - TAG_HEIGHT - 2, width, height: TAG_HEIGHT }
-    const isInPicture =
-      left > -width && left < size.width && box.top > -TAG_HEIGHT && box.top < size.height
-    if (!isInPicture || used.some((other) => overlap(box, other))) return null
+    const [left, top] = [kind === 'room' ? spot.x : spot.x - width / 2, spot.y - TAG_HEIGHT - 2]
+    const isInArea =
+      left > area.left - width &&
+      left < area.right &&
+      top > area.top - TAG_HEIGHT &&
+      top < area.bottom &&
+      width <= area.right - area.left
+    if (!isInArea) return null
+    const box = {
+      left: clamp(left, area.left, area.right - width),
+      top: clamp(top, area.top, area.bottom - TAG_HEIGHT),
+      width,
+      height: TAG_HEIGHT,
+    }
+    if (used.some((other) => overlap(box, other))) return null
     used.push(box)
     return box
   })
@@ -169,8 +212,6 @@ export interface PlacedSensor extends Box {
   /** Where the sensor is in the picture. */
   readonly spot: Spot
 }
-
-const clamp = (value: number, from: number, to: number) => Math.max(from, Math.min(to, value))
 
 /**
  * Puts the labels of sensors in a column on each side of the equipment, in the order in which their
@@ -408,7 +449,7 @@ export class Labels {
       const width = isShort ? element.shortWidth : element.width
       return [{ element, kind: tag.kind, at: place.at, width }]
     })
-    placeTags(shown, this.camera, size, taken).forEach((box, i) => {
+    placeTags(shown, this.camera, size, labelled.area(), taken).forEach((box, i) => {
       const button = shown[i]?.element.button
       if (!button) return
       button.classList.toggle('no-room', !box)

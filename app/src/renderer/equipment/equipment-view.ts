@@ -1,5 +1,5 @@
 import { type Object3D, Vector3 } from 'three/webgpu'
-import { setFaint } from '../scene/fade'
+import { AROUND_CABLES, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { Target } from '../scene/pick'
@@ -67,8 +67,6 @@ export class EquipmentView {
       box: bounds,
       room: rooms.get(id),
     }))
-    // Equipment has many parts inside each other.
-    for (const { object } of installation.all) setFaint(object, EQUIPMENT_FAINT)
     this.fade()
     stage.fades.finish(installation.object)
   }
@@ -113,9 +111,14 @@ export class EquipmentView {
   }
 
   private fade(): void {
-    const { installation, selected } = this
+    const { installation, selected, system } = this
     const { fades } = this.stage
     const model = selected === null ? undefined : installation.get(selected)
+    setFaint(installation.object, system === 'el' ? AROUND_CABLES : 0)
+    // Equipment has many parts inside each other.
+    if (system !== 'el') {
+      for (const { object } of installation.all) setFaint(object, EQUIPMENT_FAINT)
+    }
     if (!model) {
       fades.fadeAllBut(this.inSystem(), installation.object)
       return

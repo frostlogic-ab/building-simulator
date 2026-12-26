@@ -61,7 +61,7 @@ export interface EquipmentType {
   settings: { id: string; kind: string | { number?: { unit: string; min: number; max: number } } }[]
   connections: Port[]
   /** Where it takes the electricity that it needs. It needs none without this. */
-  power?: { from: string }
+  power?: { from: string; phases: string }
   body: BodyPart[]
   sensors: {
     id: string
