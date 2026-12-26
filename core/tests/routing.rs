@@ -193,15 +193,20 @@ fn a_pipe_follows_the_floor_along_the_walls() {
     }
 }
 
-/// Whether these stand in the two rooms of the basement, which are far from each other.
+/// Whether one of these stands in a room of the basement that does not touch that of the other.
 fn are_apart(building: &Building, a: &End, b: &End) -> bool {
     let room = |end: &End| {
         let mut all = building.equipment().iter();
         all.find(|it| it.id == end.id)?.room.clone()
     };
-    let basement = ["district-heating-room", "electrical-room"].map(|it| Some(id(it)));
+    let [heating, water, electrical] =
+        ["district-heating-room", "water-room", "electrical-room"].map(|it| Some(id(it)));
     let (a, b) = (room(a), room(b));
-    a != b && basement.contains(&a) && basement.contains(&b)
+    [(&a, &b), (&b, &a)].into_iter().any(|(one, other)| {
+        // The district heating room is beside the water room.
+        let from_water = *one == water && other.is_some() && ![&water, &heating].contains(&other);
+        from_water || (*one == electrical && *other == heating)
+    })
 }
 
 #[test]
@@ -218,7 +223,7 @@ fn every_port_of_the_office_can_be_reached() {
         let back = route(&building, &it.to, &it.from, laid);
         // Known fault, with a card of its own: "The router lays a longer way than needed
         // between rooms that do not touch". One of the two can go down to the floor and up
-        // again at the end, which is 3.9 m here, and 6.5 m for a damper under the ceiling.
+        // again at the end, which is up to 4.5 m here, and 6.5 m for a damper under the ceiling.
         let most = if are_apart(&building, &it.from, &it.to) {
             6.5
         } else {

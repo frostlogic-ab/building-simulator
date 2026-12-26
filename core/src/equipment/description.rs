@@ -351,6 +351,9 @@ pub enum Measures {
     AirFlow { part: Id, path: Id },
     /// Along a path of a part, in l/s.
     WaterFlow { part: Id, path: Id },
+    /// Of the water at a place, in kPa above the air outside the pipe. It is counted at the
+    /// height of the street.
+    WaterPressure { place: Id },
     /// The air pressure lost along a path of a part, in Pa.
     PressureDrop { part: Id, path: Id },
     /// Of the air at a place, in Pa above the outdoors. Below zero, the air is sucked there.
@@ -395,6 +398,7 @@ impl Measures {
             | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
+            Self::WaterPressure { .. } => "kPa",
             Self::PressureDrop { .. } | Self::AirPressure { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } | Self::HeatToRoom { .. } => "kW",
@@ -887,6 +891,8 @@ pub enum ShapeName {
     /// A floor plate with an open rack behind it, for equipment without a casing.
     Frame,
     PlateHeatExchanger,
+    /// A valve that lets water through one way only.
+    CheckValve,
     ExpansionVessel,
     HeatMeter,
     /// Two steel panels with folded plates between them.

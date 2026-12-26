@@ -333,6 +333,8 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "floor-board-2",
         "energy-meter-1",
         "room-unit-5",
+        "hot-water-station-1",
+        "room-unit-7",
         "supply-damper-1",
         "supply-damper-2",
         "supply-damper-3",

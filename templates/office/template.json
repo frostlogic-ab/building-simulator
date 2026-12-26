@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "One floor, a plant room and an electrical room, warmed by district heating",
-  "version": 3,
+  "description": "One floor, a plant room, a water room and an electrical room, warmed by district heating",
+  "version": 4,
   "picture": "picture.jpg",
   "options": [
     {
@@ -182,6 +182,11 @@
           "min_c": 14,
           "max_c": 20,
           "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
+        },
+        "water-room": {
+          "min_c": 14,
+          "max_c": 20,
+          "reason": "Heated to 15 °C, and warmed by the hot water in the pipes. The ground around it keeps it even"
         }
       }
     },
@@ -217,6 +222,11 @@
           "min_c": 14,
           "max_c": 22,
           "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
+        },
+        "water-room": {
+          "min_c": 14,
+          "max_c": 22,
+          "reason": "Heated to 15 °C, and warmed by the hot water in the pipes. The ground around it keeps it even"
         }
       }
     }

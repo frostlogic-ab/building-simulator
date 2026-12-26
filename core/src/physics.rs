@@ -18,6 +18,7 @@ pub mod refrigerant;
 pub mod room;
 pub mod sun;
 pub mod tank;
+pub mod tap;
 pub mod valve;
 pub mod water_network;
 pub mod weather;

@@ -138,9 +138,9 @@
           "source": "Assumption: half of the default of the library, which is for 40 kW"
         },
         "heat-meter-kvs": {
-          "value": 1.5,
+          "value": 3,
           "unit": "m³/h",
-          "source": "Half of the default of the library, which is for 40 kW"
+          "source": "Energiföretagen Sverige, F:104 Energimätare för termisk energi, version 2.1, September 2021, section 5.2: at most 0.25 bar at the permanent flow, here 1.5 m³/h. The hot water station takes most of it"
         },
         "heating-power": {
           "value": 20,
@@ -981,6 +981,334 @@
       "settings": {
         "setpoint": {
           "value": 16,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "water-main-1",
+      "name": "Water main",
+      "type": "water-main",
+      "room": "water-room",
+      "position": {
+        "x_m": 13.85,
+        "y_m": 11.85,
+        "z_m": -3.4
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "pressure": {
+          "value": 400,
+          "unit": "kPa",
+          "source": "Assumption: enough for a building with a few floors. Extracts of EN 806-3 say at most 500 kPa at a tap without flow and at least 100 kPa with flow. The standard itself was not read"
+        },
+        "temperature": {
+          "value": 8,
+          "unit": "°C",
+          "source": "Assumption: the mean of a year in the middle of Sweden. F:101 Fjärrvärmecentralen – utförande och installation (Energiföretagen Sverige, September 2021), table 3, designs for 10 °C. The linked design has 6.2 °C in winter"
+        }
+      }
+    },
+    {
+      "id": "hot-water-station-1",
+      "name": "Hot water station",
+      "type": "hot-water-station",
+      "room": "water-room",
+      "position": {
+        "x_m": 11.6,
+        "y_m": 11.1,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "check-valve-kvs": {
+          "value": 8,
+          "unit": "m³/h",
+          "source": "Assumption: takes about 2 kPa at 0.3 l/s"
+        },
+        "cold-water-in": {
+          "value": 10,
+          "unit": "°C",
+          "source": "F:101 (2021), table 3"
+        },
+        "control-valve-kvs": {
+          "value": 1.6,
+          "unit": "m³/h",
+          "source": "The common size that gives 56 kW at the 0.1 MPa that a network has at least, and then takes about half of it. F:101 (2021), section 5.2.3, asks for at least 50%"
+        },
+        "district-water-in": {
+          "value": 65,
+          "unit": "°C",
+          "source": "Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 3, for premises. https://www.energiforetagen.se/contentassets/1c8c414d5c18475aa54460f91851f0cb/engergiforetagen-fjarrvarmecentralen-f101-hq-webb.pdf"
+        },
+        "district-water-out": {
+          "value": 22,
+          "unit": "°C",
+          "source": "F:101 (2021), table 3: at most 22 °C"
+        },
+        "exchanger-metal-mass": {
+          "value": 9,
+          "unit": "kg",
+          "source": "Assumption: about 1.3 m² of plates of 0.4 mm steel, with the end plates. F:101 does not say"
+        },
+        "exchanger-water-volume": {
+          "value": 1.3,
+          "unit": "l",
+          "source": "Assumption: on each side, about 1.3 m² of plates with 2 mm of water between them. F:101 does not say"
+        },
+        "heating-power": {
+          "value": 56,
+          "unit": "kW",
+          "source": "0.3 l/s from 10 to 55 °C. Assumption for the flow: a kitchen tap and four basins at the same time. Energiföretagen Sverige, F:101 Fjärrvärmecentralen – utförande och installation, September 2021, table 4, has 0.31 l/s for ten flats and nothing for offices"
+        },
+        "hot-water-out": {
+          "value": 55,
+          "unit": "°C",
+          "source": "F:101 (2021), table 3, for premises: 55 °C from the exchanger for 50 °C at the taps"
+        },
+        "pump-flow": {
+          "value": 0.08,
+          "unit": "l/s",
+          "source": "Assumption: hot pipes with circulation that lose about 1 kW, and water that comes back 3 °C colder"
+        },
+        "pump-pressure": {
+          "value": 15,
+          "unit": "kPa",
+          "source": "Assumption: the circulation pipe takes 12 kPa, and the exchanger and the valves 3 kPa"
+        },
+        "supply-valve-kvs": {
+          "value": 16,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve of 25 mm that takes almost no pressure"
+        },
+        "water-meter-kvs": {
+          "value": 5,
+          "unit": "m³/h",
+          "source": "Assumption: a meter for 4 m³/h that takes 63 kPa there"
+        }
+      },
+      "settings": {
+        "hot-water-setpoint": {
+          "value": 58,
+          "unit": "°C",
+          "source": "The linked design. It leaves 8 °C for the way through the building. Boverket, BFS 2024:8, chapter 8, section 6: hot tap water must reach at least 50 °C at the tap, and be at least 50 °C everywhere in the circulation. https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/hygien-halsa-och-miljo/vatten-avlopp/legionella/. F:101 (2021), section 5.3, recommends 53–55 °C, and says that Boverket allows at most 60 °C at the tap"
+        },
+        "pump-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The pump gives the flow that it is built for at full speed"
+        },
+        "supply-open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-2-cold-water-valve",
+      "name": "Cold water valve, floor 2",
+      "type": "shut-off-valve",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 13.5,
+        "y_m": 11.85,
+        "z_m": 3.9
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 28,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-2-hot-water-valve",
+      "name": "Hot water valve, floor 2",
+      "type": "shut-off-valve",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 13.5,
+        "y_m": 11.85,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "quiet-room-hot-water-valve",
+      "name": "Hot water valve, quiet room",
+      "type": "shut-off-valve",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 25,
+        "y_m": 11.85,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "taps-1",
+      "name": "Kitchen and toilets, open office",
+      "type": "tap",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 13.7,
+        "y_m": 9.6,
+        "z_m": 3.6
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "basins": {
+          "value": 2,
+          "unit": "pcs",
+          "source": "Assumption: one in each toilet"
+        },
+        "kitchen-taps": {
+          "value": 1,
+          "unit": "pcs",
+          "source": "Assumption: one small kitchen"
+        },
+        "toilets": {
+          "value": 2,
+          "unit": "pcs",
+          "source": "Assumption: two for most of the 18 people"
+        }
+      },
+      "settings": {
+        "basins-open": {
+          "value": false
+        },
+        "kitchen-open": {
+          "value": false
+        },
+        "toilets-open": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "taps-2",
+      "name": "Kitchen and toilet, quiet room",
+      "type": "tap",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 24.9,
+        "y_m": 10,
+        "z_m": 3.6
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "basins": {
+          "value": 1,
+          "unit": "pcs",
+          "source": "Assumption: one in the toilet"
+        },
+        "kitchen-taps": {
+          "value": 1,
+          "unit": "pcs",
+          "source": "Assumption: one small kitchen"
+        },
+        "toilets": {
+          "value": 1,
+          "unit": "pcs",
+          "source": "Assumption: one for the meeting room and the quiet room"
+        }
+      },
+      "settings": {
+        "basins-open": {
+          "value": false
+        },
+        "kitchen-open": {
+          "value": false
+        },
+        "toilets-open": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "radiator-13",
+      "name": "Radiator, water room",
+      "type": "radiator",
+      "room": "water-room",
+      "position": {
+        "x_m": 11.6,
+        "y_m": 0.1,
+        "z_m": -3.45
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "The linked design (js/sim.js): 12 W/m² for this room of 60 m²"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "room-unit-7",
+      "name": "Room unit, water room",
+      "type": "room-unit",
+      "room": "water-room",
+      "position": {
+        "x_m": 9.15,
+        "y_m": 3,
+        "z_m": -2.1
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 15,
           "unit": "°C",
           "source": "The linked design (js/sim.js)"
         }
