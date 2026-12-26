@@ -6,6 +6,9 @@
 //! The folder `data` tells Git to ignore everything in it. A building therefore does not
 //! change when it only runs, wherever its folder is.
 //!
+//! A thread of its own does the work, because a disk can stand still for seconds. The BMS
+//! must go on in that time, or a building that waits for it would let it go.
+//!
 //! Only what was read is stored. While a device is silent its points have a gap,
 //! and never a repeated old value.
 //!
@@ -18,9 +21,13 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
 use std::time::SystemTime;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
+use tokio::sync::oneshot;
 
 use crate::config::{DATA, PointId, TrendSettings};
 use crate::points::{Points, Value};
@@ -37,8 +44,44 @@ const VERSION: i64 = 1;
 /// The time between two removals of old values, in milliseconds of the BMS.
 const CLEANING: i64 = 3600 * 1000;
 
-/// The stored values.
+/// How many readings can wait for the disk. After that the BMS waits too, so that nothing is
+/// lost and the memory does not fill up. It is more than half a day with a reading every 5 s.
+const QUEUE: usize = 10_000;
+
+const ENDED: &str = "the thread that stores the trends has ended";
+
+/// The stored values. What was given to [`Self::store`] is in the file when this has been
+/// dropped.
 pub struct Trends {
+    points: Vec<PointId>,
+    /// `None` when it is being dropped, which ends the thread.
+    work: Option<SyncSender<Work>>,
+    thread: Option<JoinHandle<()>>,
+    /// What came of the last reading that the thread has stored.
+    outcome: Arc<Mutex<Result<(), String>>>,
+}
+
+/// What the thread does, in the order in which it was asked.
+enum Work {
+    Store {
+        time: i64,
+        /// In the order of the points. `None` for those that were not read at this time.
+        values: Vec<Option<f64>>,
+    },
+    Read {
+        /// Where the point is in the list.
+        point: usize,
+        from: i64,
+        to: i64,
+        answer: oneshot::Sender<Result<Trend, String>>,
+    },
+}
+
+/// A trend that is being read.
+pub struct Reading(oneshot::Receiver<Result<Trend, String>>);
+
+/// The file with the values. Only the thread has it.
+struct Store {
     file: Connection,
     interval: i64,
     keep: i64,
@@ -49,7 +92,6 @@ pub struct Trends {
 }
 
 struct Stored {
-    id: PointId,
     /// Its number in the file.
     number: i64,
     /// The last interval that has a value, counted from 1970.
@@ -74,11 +116,94 @@ impl Trends {
         let file = folder.join(DATA).join(FILE);
         let trends = prepare_folder(folder)
             .map_err(|error| error.to_string())
-            .and_then(|()| Self::open_file(&file, settings));
+            .and_then(|()| Store::open(&file, settings))
+            .and_then(|store| Self::start(store, settings));
         trends.map_err(|error| format!("{}: {error}", file.display()))
     }
 
-    fn open_file(file: &Path, settings: &TrendSettings) -> Result<Self, String> {
+    fn start(store: Store, settings: &TrendSettings) -> Result<Self, String> {
+        let (work, orders) = sync_channel(QUEUE);
+        let outcome = Arc::new(Mutex::new(Ok(())));
+        let of_thread = Arc::clone(&outcome);
+        let thread = thread::Builder::new()
+            .name("trends".to_owned())
+            .spawn(move || store.serve(&orders, &of_thread))
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
+            points: settings.points.clone(),
+            work: Some(work),
+            thread: Some(thread),
+            outcome,
+        })
+    }
+
+    /// Stores what was read at `now`, if it is time for that. It does not wait for the disk.
+    ///
+    /// # Errors
+    /// Why an earlier reading could not be stored, if the last one that was tried could not.
+    /// It is tried again with the next reading.
+    pub fn store(&self, points: &Points, now: SystemTime) -> Result<(), String> {
+        let values = self.points.iter().map(|it| {
+            let last = points.point(&it.device, &it.point)?.last()?;
+            (last.at == now).then_some(match last.value {
+                Value::Number(number) => number,
+                Value::Switch(is_on) => f64::from(u8::from(is_on)),
+            })
+        });
+        let values = values.collect();
+        let time = to_milliseconds(now);
+        self.ask(Work::Store { time, values })?;
+        let outcome = self.outcome.lock();
+        outcome.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The values of a point from one time to another, both included. All that was given to
+    /// [`Self::store`] before counts.
+    ///
+    /// # Errors
+    /// If the point is not stored.
+    pub fn read(&self, id: &PointId, from: i64, to: i64) -> Result<Reading, String> {
+        let point = self.points.iter().position(|it| it == id);
+        let point = point.ok_or_else(|| format!("{id}: this point is not stored"))?;
+        let (answer, answered) = oneshot::channel();
+        self.ask(Work::Read {
+            point,
+            from,
+            to,
+            answer,
+        })?;
+        Ok(Reading(answered))
+    }
+
+    fn ask(&self, work: Work) -> Result<(), String> {
+        let thread = self.work.as_ref().ok_or(ENDED)?;
+        thread.send(work).map_err(|_| ENDED.to_owned())
+    }
+}
+
+/// Waits until everything is in the file.
+impl Drop for Trends {
+    fn drop(&mut self) {
+        self.work = None;
+        if let Some(thread) = self.thread.take() {
+            // After a panic there is nothing left to wait for.
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Reading {
+    /// Waits for the trend.
+    ///
+    /// # Errors
+    /// Why the file cannot be read.
+    pub async fn done(self) -> Result<Trend, String> {
+        self.0.await.map_err(|_| ENDED)?
+    }
+}
+
+impl Store {
+    fn open(file: &Path, settings: &TrendSettings) -> Result<Self, String> {
         let file = Connection::open(file).map_err(explain)?;
         let version = prepare(&file).map_err(explain)?;
         if version != VERSION {
@@ -89,12 +214,11 @@ impl Trends {
         let mut points = Vec::new();
         for id in &settings.points {
             points.push(Stored {
-                id: id.clone(),
                 number: number(&file, id).map_err(explain)?,
                 last: None,
             });
         }
-        let mut trends = Self {
+        let mut store = Self {
             file,
             interval: milliseconds(settings.interval),
             keep: milliseconds(settings.keep),
@@ -102,20 +226,34 @@ impl Trends {
             last: None,
             cleaned: None,
         };
-        trends.find_last().map_err(explain)?;
-        Ok(trends)
+        store.find_last().map_err(explain)?;
+        Ok(store)
     }
 
-    /// Stores what was read at `now`, if it is time for that.
-    ///
-    /// # Errors
-    /// Why it could not be stored. It is tried again with the next reading.
-    pub fn store(&mut self, points: &Points, now: SystemTime) -> Result<(), String> {
-        self.store_at(points, now).map_err(explain)
+    /// Works until nobody can ask for more.
+    fn serve(mut self, orders: &Receiver<Work>, outcome: &Mutex<Result<(), String>>) {
+        for work in orders {
+            match work {
+                Work::Store { time, values } => {
+                    let stored = self.store(time, &values).map_err(explain);
+                    *outcome.lock().unwrap_or_else(PoisonError::into_inner) = stored;
+                }
+                Work::Read {
+                    point,
+                    from,
+                    to,
+                    answer,
+                } => {
+                    let trend = self.read(self.points[point].number, from, to);
+                    // The client may be gone, and that is fine.
+                    drop(answer.send(trend.map_err(explain)));
+                }
+            }
+        }
     }
 
-    fn store_at(&mut self, points: &Points, now: SystemTime) -> rusqlite::Result<()> {
-        let time = to_milliseconds(now);
+    /// Stores the values that were read at `time`, if it is time for that.
+    fn store(&mut self, time: i64, values: &[Option<f64>]) -> rusqlite::Result<()> {
         if self.last.is_some_and(|last| time < last) {
             self.remove("time_ms > ?2", time)?;
             self.find_last()?;
@@ -129,15 +267,14 @@ impl Trends {
         }
 
         let interval = time.div_euclid(self.interval);
-        let fresh = self.points.iter_mut().filter_map(|it| {
-            let last = points.point(&it.id.device, &it.id.point)?.last()?;
-            let is_due = it.last.is_none_or(|last| last < interval);
-            let value = match last.value {
-                Value::Number(number) => number,
-                Value::Switch(is_on) => f64::from(u8::from(is_on)),
-            };
-            (is_due && last.at == now).then_some((it, value))
-        });
+        let fresh = self
+            .points
+            .iter_mut()
+            .zip(values)
+            .filter_map(|(it, value)| {
+                let is_due = it.last.is_none_or(|last| last < interval);
+                is_due.then_some((it, (*value)?))
+            });
         let fresh: Vec<_> = fresh.collect();
         if fresh.is_empty() {
             return Ok(());
@@ -159,27 +296,19 @@ impl Trends {
         Ok(())
     }
 
-    /// The values of a point from one time to another, both included.
-    ///
-    /// # Errors
-    /// If the point is not stored, or why the file cannot be read.
-    pub fn read(&self, id: &PointId, from: i64, to: i64) -> Result<Trend, String> {
-        let point = self.points.iter().find(|it| it.id == *id);
-        let point = point.ok_or_else(|| format!("{id}: this point is not stored"))?;
-        let read = || {
-            let mut select = self.file.prepare_cached(
-                "SELECT time_ms, value FROM samples
-                 WHERE point = ?1 AND time_ms BETWEEN ?2 AND ?3 ORDER BY time_ms",
-            )?;
-            let mut rows = select.query(params![point.number, from, to])?;
-            let mut trend = Trend::default();
-            while let Some(row) = rows.next()? {
-                trend.times.push(row.get(0)?);
-                trend.values.push(row.get(1)?);
-            }
-            Ok(trend)
-        };
-        read().map_err(explain)
+    /// The values of the point with this `number`.
+    fn read(&self, number: i64, from: i64, to: i64) -> rusqlite::Result<Trend> {
+        let mut select = self.file.prepare_cached(
+            "SELECT time_ms, value FROM samples
+             WHERE point = ?1 AND time_ms BETWEEN ?2 AND ?3 ORDER BY time_ms",
+        )?;
+        let mut rows = select.query(params![number, from, to])?;
+        let mut trend = Trend::default();
+        while let Some(row) = rows.next()? {
+            trend.times.push(row.get(0)?);
+            trend.values.push(row.get(1)?);
+        }
+        Ok(trend)
     }
 
     /// Finds the last interval of each point, and the last of all times.

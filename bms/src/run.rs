@@ -107,7 +107,7 @@ impl Bms {
         self.alarms.update(self.poller.points(), now);
         // Before new decisions, because those are not written until the next poll.
         self.tell_news();
-        if let Some(trends) = &mut self.trends {
+        if let Some(trends) = &self.trends {
             let state = match trends.store(self.poller.points(), now) {
                 Ok(()) => "stored".to_owned(),
                 Err(problem) => format!("cannot be stored: {problem}"),
