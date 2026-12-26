@@ -11,6 +11,7 @@ import { holdsTime } from '../ui/programs'
 import { equipmentIn, type SystemId } from '../ui/systems'
 import { Installation } from './installation'
 import type { EquipmentModel, Readings } from './model'
+import { litresIn, tapWaterOf } from './tap-water'
 import { typeOf } from './type'
 
 /** From where a piece of equipment is looked at: to the right, up and to its front. */
@@ -132,15 +133,16 @@ export class EquipmentView {
     const { installation, system } = this
     const { building } = this.store
     if (system === 'temp') return []
-    if (!building || (system !== 'air' && system !== 'heat' && system !== 'el')) {
-      return [installation.object]
-    }
+    if (!building || !['air', 'heat', 'el', 'water'].includes(system)) return [installation.object]
     const belongs = new Set(equipmentIn(building, system))
     const equipment = installation.all.filter(({ id }) => belongs.has(id))
     // Glass ducts show the air in them. The pipes are cut open for that, and the pulses of a cable
     // are around it.
-    const drawnIn = { air: undefined, heat: 'water', el: 'electricity' }[system]
-    const lines = building.model.connections.filter(({ medium }) => medium === drawnIn)
+    const { connections: ofTaps } = tapWaterOf(building.model)
+    const lines = building.model.connections.filter(({ id, medium }) => {
+      if (system === 'el') return medium === 'electricity'
+      return medium === 'water' && system !== 'air' && ofTaps.has(id) === (system === 'water')
+    })
     const drawn = installation.connections?.object.children ?? []
     return [
       ...equipment.map(({ object }) => object),
@@ -162,6 +164,7 @@ export class EquipmentView {
       electricity: (id) => building.electricity.get(id),
       hasTripped: (point) => building.tripped.has(point),
       light: (equipment) => lampsAt(building, equipment),
+      flow: (way) => litresIn(building.flows, [way]),
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)
     const text = this.installation.describe()

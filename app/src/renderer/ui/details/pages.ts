@@ -1,6 +1,8 @@
 import type { Building } from '../../state/building'
 import { type Chart, createChart } from '../chart'
 import { html, setText } from '../dom'
+import { formatNumber } from '../format'
+import { createHoursChart, type HoursChart } from '../hours-chart'
 import type { Selection } from '../view'
 import type { Changes } from '../changes'
 import { buildingInWords, lastChanges, roomInWords } from './building'
@@ -16,6 +18,7 @@ import {
 import { equipmentInWords, type Fact, type Row } from './equipment'
 import { howItWorks, type Step } from './how'
 import { type Line, Rows, type Tab } from './rows'
+import { useByHour, waterCounterOf } from './water-use'
 import { roomTrend, type Trend, trendOf, type Trends } from './trends'
 
 export interface Heading {
@@ -260,6 +263,7 @@ function createLiveTab(
   actions: Tab,
 ): Tab {
   const chart = createTrendBox(trends)
+  const use = createUseBox(trends)
   const lines = html('tbody')
   const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
   const table = html(
@@ -286,6 +290,7 @@ function createLiveTab(
   return {
     elements: [
       chart.element,
+      use.element,
       controls.element,
       ...actions.elements,
       table,
@@ -299,6 +304,7 @@ function createLiveTab(
       const words = equipmentInWords(building, id)
       if (!words) return
       chart.update(building, trendOf(building, id), words.name)
+      use.update(building, id, words.name)
       rows.update(words.rows, (row, it) => {
         row.update(it)
       })
@@ -402,6 +408,41 @@ function createStep(): Line & { update: (step: Step) => void } {
   }
 }
 
+/** When the run began, in seconds after midnight. */
+function startOfDayOf({ model }: Building): number {
+  const [hour = 0, minute = 0] = model.start.slice(11, 16).split(':').map(Number)
+  return hour * 3600 + minute * 60
+}
+
+/** How much water was used in each hour of the last day, for what has a water meter. */
+function createUseBox(trends: Trends) {
+  const total = html('p', { class: 'total' })
+  const element = html(
+    'section',
+    { class: 'trend-box', hidden: '' },
+    html('div', {}, html('h3', {}, 'Water used, last 24 hours'), total),
+  )
+  let chart: HoursChart | undefined
+  let drawnAt: number | undefined
+  return {
+    element,
+    update: (building: Building, equipment: string, name: string) => {
+      const counter = waterCounterOf(building, equipment)
+      element.hidden = !counter
+      if (!counter || drawnAt === building.seconds) return
+      drawnAt = building.seconds
+      if (!chart) {
+        chart = createHoursChart(`${name}: water used in each hour, last 24 hours`, 'l')
+        element.append(chart.element)
+      }
+      const hours = useByHour(trends.samplesOf(counter), startOfDayOf(building))
+      const litres = hours.reduce((sum, hour) => sum + hour.litres, 0)
+      setText(total, `${formatNumber(litres)} l`)
+      chart.draw(hours.map((hour) => ({ from: hour.from, value: hour.litres })))
+    },
+  }
+}
+
 /** The chart with its title, and what each line is. */
 function createTrendBox(trends: Trends) {
   const title = html('h3')
@@ -417,8 +458,7 @@ function createTrendBox(trends: Trends) {
     element,
     update: (building: Building, trend: Trend | undefined, name: string) => {
       element.hidden = !trend
-      const [hour = 0, minute = 0] = building.model.start.slice(11, 16).split(':').map(Number)
-      startOfDay = hour * 3600 + minute * 60
+      startOfDay = startOfDayOf(building)
       const key = JSON.stringify(trend)
       if (key === shown) {
         if (building.seconds !== drawnAt) chart?.draw()

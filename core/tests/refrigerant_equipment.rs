@@ -322,7 +322,8 @@ fn coolers_and_a_condensing_unit_make_one_circuit() {
     for cooler in ["cooler-1", "cooler-2"] {
         let room = number(&clock, "room-unit-1/room-temperature");
         let cold = number(&clock, &format!("{cooler}/cold-air"));
-        assert!(cold < room - 4.0, "{cold} °C from {room} °C");
+        // The air also loses water, which takes a part of the cooling.
+        assert!(cold < room - 3.0, "{cold} °C from {room} °C");
         let boiling = circuit
             .state(&place(cooler, "behind-valve"))
             .expect("a place");
@@ -547,7 +548,7 @@ fn assert_problem(problems: Result<Building, Vec<Problem>>, field: &str, message
 #[test]
 fn a_description_with_mistakes_is_refused() {
     type Change = fn(&mut Json);
-    let cases: [(&str, Change, &str, &str); 7] = [
+    let cases: [(&str, Change, &str, &str); 9] = [
         (
             "condensing-unit",
             |it| drop(it["body"][2].as_object_mut().unwrap().remove("refrigerant")),
@@ -591,6 +592,23 @@ fn a_description_with_mistakes_is_refused() {
             |it| drop(it["actuators"].as_array_mut().unwrap().remove(0)),
             "body[0].id",
             "no actuator moves \"expansion-valve\"",
+        ),
+        (
+            "condensing-unit",
+            |it| it["body"][3]["paths"]["air"]["from"] = json!("room"),
+            "body[3].paths.air.from",
+            "only works in a room",
+        ),
+        (
+            "condensing-unit",
+            |it| {
+                it["body"].as_array_mut().unwrap().push(json!({
+                    "id": "heater", "type": "defrost-heater", "paths": {},
+                    "sizes": { "power": { "value": 1, "unit": "kW" } },
+                }));
+            },
+            "body[4].type",
+            "there must be exactly one of each",
         ),
     ];
     for (name, change, field, message) in cases {

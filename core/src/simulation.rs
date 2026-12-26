@@ -11,8 +11,8 @@ use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{
-    Change as TypeChange, Controllers, CustomPartNow, Decision, Electronics, OwnTypes, Plant,
-    Program, RoomState, changes, file_in, people_in,
+    Change as TypeChange, CoilState, Controllers, CustomPartNow, Decision, DoorState, Electronics,
+    OwnTypes, Plant, Program, RoomState, changes, file_in, people_in,
 };
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
@@ -404,6 +404,16 @@ impl Simulation {
     /// What is true in every room, in the order of the building.
     pub fn rooms(&self) -> impl Iterator<Item = RoomState<'_>> {
         self.plant.iter().flat_map(Plant::rooms)
+    }
+
+    /// Every evaporator that cools air, with the frost on it.
+    pub fn coils(&self) -> impl Iterator<Item = CoilState<'_>> {
+        self.plant.iter().flat_map(Plant::coils)
+    }
+
+    /// Every door that lets air through between two rooms, in the order of the building.
+    pub fn doors(&self) -> impl Iterator<Item = DoorState<'_>> {
+        self.plant.iter().flat_map(Plant::doors)
     }
 
     /// The refrigerant circuits, with the true state in every place.

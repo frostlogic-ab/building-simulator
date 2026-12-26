@@ -915,7 +915,7 @@ fn a_client_gets_the_true_temperature_of_a_room_that_nothing_measures() {
         let id = room["id"].as_str().expect("an id");
         let celsius = first["room_temperatures"][id].as_f64();
         let celsius = celsius.unwrap_or_else(|| panic!("{id} has no temperature"));
-        assert!((0.0..40.0).contains(&celsius), "{id}: {celsius} °C");
+        assert!((-25.0..40.0).contains(&celsius), "{id}: {celsius} °C");
     }
 
     // They are sent again only when one of them has changed.

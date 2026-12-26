@@ -669,6 +669,29 @@ export type DeviceBehind = {
 export type Direction = 'in' | 'out' | 'both'
 
 /**
+ * A door between two rooms. While it is open, the cold air flows out below and as much warm
+ * air flows in above, with the moisture that it carries.
+ *
+ * `offset_m` runs from the west or south end of the wall. A door stands on the floor.
+ */
+export type Door = {
+  offset_m: number
+  width_m: number
+  height_m: number
+  /**
+   * How often it is opened in each hour in which the room that has the door is in use. It
+   * is shut the rest of the time.
+   */
+  openings_per_h: number
+  /** The seconds that it stays open each time. */
+  open_s: number
+  /** The share of the air that a curtain of plastic strips holds back. */
+  held_back: number
+  /** Where the values come from. */
+  source?: string
+}
+
+/**
  * The electricity that passes a cable, a breaker or a meter, for the 3D view. It is what is
  * true. The network sees only what sensors measure.
  */
@@ -753,6 +776,14 @@ export type Faces =
   /** A space outside the model that always has the same temperature as this room. */
   | 'same-temperature'
   /**
+   * A space outside the model that always has this temperature, in °C. It can be a space
+   * of the building that is described as a room, but does not have the same size. That
+   * room then does not feel the heat.
+   */
+  | {
+    'space-at': number
+  }
+  /**
    * Another room, by id. The opposite side of that room faces this one. It has the
    * same size and windows, and the same layers in the other order.
    */
@@ -809,6 +840,29 @@ export type Gap = {
 }
 
 export type Gas = 'air' | 'argon' | 'krypton'
+
+/** Goods that lie in a room, such as food on the shelves of a cold room. */
+export type Goods = {
+  /** What they are. */
+  name: string
+  mass_kg: number
+  /**
+   * The share of the mass that is water, in %. It says how much heat they take, and how
+   * much of them can freeze.
+   */
+  water_percent: number
+  /** Between the goods and the air, for all of their surface together, in W/K. */
+  conductance_w_k: number
+  /**
+   * The warmest that they may be, in °C. It changes nothing in the simulation. Tests and
+   * people compare the goods with it.
+   */
+  at_most_c: number
+  /** The same for a short time during a defrost, if they may be warmer then. */
+  at_most_in_defrost_c?: number
+  /** Where the values come from. */
+  source?: string
+}
 
 /** The hours of one day. */
 export type Hours = {
@@ -1355,6 +1409,8 @@ export type Room = {
    * this is empty.
    */
   in_use?: Week
+  /** What lies in the room and takes long to warm. */
+  goods?: Goods
 }
 
 /**
@@ -1588,6 +1644,11 @@ export type Side = {
   /** What is on the other side. */
   faces: Faces
   windows?: Window[]
+  /**
+   * The doors to the next room that let air through. Only one of the two rooms says that
+   * they are there. A wall without any is drawn with a door too, but no air passes that.
+   */
+  doors?: Door[]
 }
 
 /** The six sides that close the room. */

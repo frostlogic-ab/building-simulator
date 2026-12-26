@@ -6,12 +6,14 @@ import electricHeater from '../../../../equipment/electric-heater/equipment.json
 import electricitySupply from '../../../../equipment/electricity-supply/equipment.json'
 import energyMeter from '../../../../equipment/energy-meter/equipment.json'
 import floorBoard from '../../../../equipment/floor-board/equipment.json'
+import evaporator from '../../../../equipment/evaporator/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
 import hotWaterStation from '../../../../equipment/hot-water-station/equipment.json'
 import modbusGateway from '../../../../equipment/modbus-gateway/equipment.json'
 import lighting from '../../../../equipment/lighting/equipment.json'
 import mainSwitchboard from '../../../../equipment/main-switchboard/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
+import refrigerationPlant from '../../../../equipment/refrigeration-plant/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import tap from '../../../../equipment/tap/equipment.json'
@@ -99,12 +101,14 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'electricity-supply': electricitySupply,
   'energy-meter': energyMeter,
   'floor-board': floorBoard,
+  evaporator,
   'heat-source': heatSource,
   'hot-water-station': hotWaterStation,
   'modbus-gateway': modbusGateway,
   lighting,
   'main-switchboard': mainSwitchboard,
   radiator,
+  'refrigeration-plant': refrigerationPlant,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
   tap,

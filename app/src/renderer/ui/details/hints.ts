@@ -17,6 +17,22 @@ export const heatingHint = (isOpen: boolean): Hint =>
     ? { text: 'Heating is on again. Water warms up first, then the rooms.' }
     : { text: 'Heating is closed. The rooms cool over hours.', watch: HOURS }
 
+export const waterHint = (isOpen: boolean): Hint =>
+  isOpen
+    ? { text: 'The water is on again. It runs at every tap that is open.' }
+    : {
+        text: 'The water is shut. Nothing comes from the street, and every tap is dry.',
+        watch: { speed: 60, system: 'water' },
+      }
+
+export const tapHint = (isOpen: boolean): Hint =>
+  isOpen
+    ? {
+        text: 'It runs until you close it. Watch the water meter.',
+        watch: { speed: 60, system: 'water' },
+      }
+    : { text: 'It is closed. People still use it when they need it.' }
+
 export const ventilationHint = (isOn: boolean): Hint =>
   isOn
     ? { text: 'The unit starts. The dampers open first, then the fans turn.' }

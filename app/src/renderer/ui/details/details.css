@@ -247,6 +247,10 @@
   margin-bottom: 6px;
 }
 
+#right .trend-box .total {
+  font-weight: 600;
+}
+
 #right .keys {
   display: flex;
   gap: 10px;

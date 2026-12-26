@@ -16,7 +16,9 @@ import { createPiped, isPiped } from './piped'
 import { createRadiator, isRadiator } from './radiator'
 import { createPlainBox, createShutOffValve } from './small'
 import { createSwitchboard, isSwitchboard } from './switchboard'
+import { createTaps, isTaps } from './taps'
 import { asWideAs, type EquipmentType, isMovedByHand, typeIn } from './type'
+import { createWaterMain, isWaterMain } from './water-main'
 
 type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'> &
   Partial<Pick<Model, 'constructions' | 'window_types' | 'stairs'>>
@@ -143,6 +145,9 @@ export class Installation {
     if (isDistrictHeating(type)) {
       return createDistrictHeating(equipment, type, this.materials, inGroundOf(model))
     }
+    if (isWaterMain(type)) {
+      return createWaterMain(equipment, type, this.materials, inGroundOf(model))
+    }
     return createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
   }
 }
@@ -157,6 +162,8 @@ export function createEquipment(
   const type = asWideAs(usual, equipment)
   if (isAirHandlingUnit(type)) return createAhu(equipment, type, materials)
   if (isDistrictHeating(type)) return createDistrictHeating(equipment, type, materials)
+  if (isWaterMain(type)) return createWaterMain(equipment, type, materials)
+  if (isTaps(type)) return createTaps(equipment, type, materials)
   if (isRadiator(type)) return createRadiator(equipment, type, materials)
   if (isCeilingPanel(type)) return createCeilingPanel(equipment, type, materials)
   if (isPiped(type)) return createPiped(equipment, type, materials)

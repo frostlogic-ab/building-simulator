@@ -21,6 +21,7 @@ import {
 } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { EquipmentModel, Port, Way } from './model'
+import { tapWaterOf } from './tap-water'
 import { ring } from './parts/shapes'
 
 /** How far from the unit a duct turns: the first one, and one that has to go around it. */
@@ -79,10 +80,12 @@ export interface Connections {
  * connection is a group with its id as its name, so that it can fade by itself.
  */
 export function createConnections(
-  { connections, rooms }: Pick<Model, 'connections' | 'rooms'>,
+  model: Pick<Model, 'connections' | 'rooms' | 'equipment' | 'own_equipment_types'>,
   equipment: ReadonlyMap<string, EquipmentModel>,
   materials: Materials,
 ): Connections {
+  const { connections, rooms } = model
+  const { cold } = tapWaterOf(model)
   const group = new Group()
   group.name = 'connections'
   const ways = new Map<string, ConnectionWay>()
@@ -97,9 +100,16 @@ export function createConnections(
       const radius = sizeOf(connection, 'diameter', 16) / 2000 + 0.001
       const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
       let route = given
-      if (given) addPipe(parts, given, radius, isReturn(connection) ? 'blue' : 'red')
+      const isCold = isReturn(connection) || cold.has(id)
+      if (given) addPipe(parts, given, radius, isCold ? 'blue' : 'red')
       else if (start && end && a && b) {
-        route = addPipeBetween(parts, { port: start, model: a }, { port: end, model: b }, radius)
+        route = addPipeBetween(
+          parts,
+          { port: start, model: a },
+          { port: end, model: b },
+          radius,
+          cold.has(id),
+        )
       }
       if (route) ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
     }
@@ -114,15 +124,15 @@ export function createConnections(
     if (medium === 'air' && port && !(start && end)) {
       const radius = sizeOf(connection, 'diameter', 250) / 2000
       const [unit, other] = start ? [from, to] : [to, from]
-      const model = equipment.get(unit.id)
+      const unitModel = equipment.get(unit.id)
       const room = rooms.find((it) => it.id === other.id)
-      if (!model) continue
+      if (!unitModel) continue
       const isOutlet = start !== undefined
       const { route, towards } = given
         ? addDuctAlong(parts, isOutlet ? given : given.toReversed(), radius, room, isOutlet)
         : room
-          ? addDuctToRoom(parts, port, model, room, radius, isOutlet)
-          : addDuctOutdoors(parts, port, model, radius, isOutlet)
+          ? addDuctToRoom(parts, port, unitModel, room, radius, isOutlet)
+          : addDuctOutdoors(parts, port, unitModel, radius, isOutlet)
       const at = route.at(-1) ?? port.at
       ways.set(id, {
         medium,
@@ -335,7 +345,13 @@ interface PipeEnd {
  * A pipe along the axes, for a connection without a route in the building file. It goes over a unit
  * that it joins from above. Gives its middle.
  */
-function addPipeBetween(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number): Point[] {
+function addPipeBetween(
+  parts: Parts,
+  from: PipeEnd,
+  to: PipeEnd,
+  radius: number,
+  isCold: boolean,
+): Point[] {
   const isBig = ({ model: { bounds } }: PipeEnd) => bounds.max.x - bounds.min.x > 1
   const [unit, other] = isBig(from) ? [from, to] : [to, from]
   const isReturn = unit === from
@@ -387,7 +403,7 @@ function addPipeBetween(parts: Parts, from: PipeEnd, to: PipeEnd, radius: number
     route = [upright.port.at, corner, level.port.at]
   }
   route = tidyRoute(route)
-  addPipe(parts, route, radius, isReturn ? 'blue' : 'red')
+  addPipe(parts, route, radius, isReturn || isCold ? 'blue' : 'red')
   const [start] = route
   const isForwards = start !== undefined && direction(start, from.port.at)[1] < 1e-3
   return isForwards ? route : route.toReversed()

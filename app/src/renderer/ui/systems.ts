@@ -1,9 +1,10 @@
 import type { Medium, PointInfo } from '../../shared/api'
 import { powerIntoBuilding } from '../equipment/electricity'
+import { litresIn, tapWaterOf } from '../equipment/tap-water'
 import type { Building } from '../state/building'
 import { formatNumber, formatTemperature } from './format'
 
-export type SystemId = 'all' | 'air' | 'heat' | 'el' | 'net' | 'temp' | 'none'
+export type SystemId = 'all' | 'air' | 'heat' | 'el' | 'water' | 'net' | 'temp' | 'none'
 
 export interface System {
   readonly id: SystemId
@@ -36,6 +37,11 @@ export function systemsOf(building: Building): System[] {
   if (power !== undefined) {
     systems.push({ id: 'el', name: 'Electricity', value: `${formatNumber(power, 1)} kW` })
   }
+  const { fromStreet } = tapWaterOf(building.model)
+  if (fromStreet.length > 0) {
+    const litres = litresIn(building.flows, fromStreet) * 60
+    systems.push({ id: 'water', name: 'Water', value: `${formatNumber(litres, 1)} l/min` })
+  }
   if (devices > 0) {
     const value = devices === 1 ? '1 device' : `${String(devices)} devices`
     systems.push({ id: 'net', name: 'Network', value })
@@ -50,9 +56,12 @@ export function systemsOf(building: Building): System[] {
 /** The equipment that belongs to a system, by id. The two choices that are not one have none. */
 export function equipmentIn({ model }: Pick<Building, 'model'>, system: SystemId): string[] {
   const { equipment, connections, points } = model
+  const tapWater = tapWaterOf(model)
   const joinedBy = (medium: Medium) =>
     new Set(
-      connections.filter((it) => it.medium === medium).flatMap(({ from, to }) => [from.id, to.id]),
+      connections
+        .filter((it) => it.medium === medium && !tapWater.connections.has(it.id))
+        .flatMap(({ from, to }) => [from.id, to.id]),
     )
   const withPoint = (matches: (point: PointInfo) => boolean) =>
     new Set(points.filter(matches).map(({ id }) => id.slice(0, id.indexOf('/'))))
@@ -62,6 +71,7 @@ export function equipmentIn({ model }: Pick<Building, 'model'>, system: SystemId
     temp: () => new Set<string>(),
     air: () => joinedBy('air'),
     heat: () => joinedBy('water'),
+    water: () => tapWater.equipment,
     el: () =>
       new Set([...joinedBy('electricity'), ...withPoint(({ id }) => id.endsWith('/power'))]),
     net: () => withPoint(({ kind }) => kind !== 'physical'),

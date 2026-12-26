@@ -33,7 +33,8 @@
         "refrigerant-temperature": { "value": 5, "unit": "°C", "source": "Invented" },
         "refrigerant-pressure-drop": { "value": 10, "unit": "kPa", "source": "Invented" },
         "refrigerant-volume": { "value": 2, "unit": "l", "source": "Invented" },
-        "metal-mass": { "value": 8, "unit": "kg", "source": "Invented" }
+        "metal-mass": { "value": 8, "unit": "kg", "source": "Invented" },
+        "fin-spacing": { "value": 4, "unit": "mm", "source": "Invented" }
       }
     },
     {

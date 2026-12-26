@@ -17,6 +17,7 @@ import {
   isLighting,
   isSockets,
 } from '../../equipment/electricity'
+import { litresIn, tapWaterOf } from '../../equipment/tap-water'
 import { type EquipmentType, typeIn, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
@@ -36,7 +37,9 @@ import {
   peopleHint,
   radiationHint,
   setpointHint,
+  tapHint,
   ventilationHint,
+  waterHint,
   weatherHint,
   wheelHint,
 } from './hints'
@@ -229,7 +232,24 @@ export function buildingSwitches(building: Building): Switch[] {
       }
     })
   })
-  return [...heating, ...units]
+  return [...heating, ...waterSwitches(building), ...units]
+}
+
+/** The valves that shut the water of the whole building. */
+function waterSwitches(building: Building): Switch[] {
+  const { fromStreet, supplyValves } = tapWaterOf(building.model)
+  const litres = litresIn(building.flows, fromStreet) * 60
+  const used = `${formatValue(litres, LITRES)} being used`
+  return supplyValves.flatMap(({ equipment, point }) => {
+    const found = building.model.equipment.find(({ id }) => id === equipment)
+    const valve = found && handValves(building, found).find(({ id }) => id === point)
+    if (!valve) return []
+    return {
+      ...valve,
+      name: supplyValves.length > 1 ? `${WATER_SUPPLY}, ${found.name}` : WATER_SUPPLY,
+      note: valve.isOn ? used : 'Valve shut',
+    }
+  })
 }
 
 /** The weather: by hand, or real from a day that can be chosen. */
@@ -301,6 +321,8 @@ export function weatherCredit({ model, weather: { real } }: Building): string {
 
 const tenths = (value: number): number => Math.round(value * 10) / 10
 
+const WATER_SUPPLY = 'Water supply'
+const LITRES: Range = { unit: 'l/min', min: 0, max: 100 }
 const celsius: Range = { unit: '°C', min: -50, max: 50 }
 
 const isHeatSource = ({ model }: Building, { id, type }: Equipment): boolean =>
@@ -613,6 +635,8 @@ export function whatIsBehind(building: Building, equipment: string, breaker: Bre
 /** The hand valves of a piece of equipment, and those in the pipes to it. */
 function handValves(building: Building, equipment: Equipment): Switch[] {
   const { model } = building
+  const tapWater = tapWaterOf(model)
+  const supply = new Set(tapWater.supplyValves.map(({ point }) => point))
   const pipes = model.connections.filter(({ medium }) => medium === 'water')
   const joined = (id: string) =>
     pipes.flatMap(({ from, to }) => (from.id === id ? to.id : to.id === id ? from.id : []))
@@ -621,6 +645,23 @@ function handValves(building: Building, equipment: Equipment): Switch[] {
       isHeatSource(building, it),
     )
   const neighbours = joined(equipment.id)
+  /** What the point moves: a part of a kind, that tap water passes or not. */
+  const movedBy = (it: Equipment, name: string) => {
+    const type = typeOf(model, it.id)
+    const part = type?.actuators.find(({ id }) => id === name)?.moves[0]
+    return {
+      isTap: type?.body.some(({ id, type: kind }) => id === part && kind === 'tap') === true,
+      isTapWater: part !== undefined && tapWater.parts.has(`${it.id}/${part}`),
+    }
+  }
+  /** Whether a pipe with tap water, or with other water, goes from here to there. */
+  const isJoinedBy = (id: string, isTapWater: boolean) =>
+    pipes.some(
+      ({ id: pipe, from, to }) =>
+        [from.id, to.id].includes(id) &&
+        [from.id, to.id].includes(equipment.id) &&
+        tapWater.connections.has(pipe) === isTapWater,
+    )
   return model.equipment
     .filter(({ id }) => id === equipment.id || neighbours.includes(id))
     .flatMap((it) => {
@@ -630,14 +671,29 @@ function handValves(building: Building, equipment: Equipment): Switch[] {
       const valves = pointsOf(building, it.id).filter(
         ({ id, kind, range }) => kind === 'physical' && !range && !breakers.includes(id),
       )
-      return valves.map(({ id, name, values }): Switch => ({
-        kind: 'switch',
-        id,
-        name: !isOwn ? it.name : name === 'open' ? 'Valve open' : words(name),
-        isOn: values.true_value === true,
-        command: (value) => ({ type: 'change-physically', point: id, value }),
-        ...(feedsHeat(it) && { hint: heatingHint }),
-        points: [id],
-      }))
+      return valves.flatMap(({ id, name, values }): Switch[] => {
+        const { isTap, isTapWater } = movedBy(it, name)
+        // A tap belongs to its own place, and a valve to the pipe that it is in.
+        if (!isOwn && (isTap || !isJoinedBy(it.id, isTapWater))) return []
+        const own = isTap
+          ? `${words(name)} held open`
+          : name === 'open'
+            ? 'Valve open'
+            : words(name)
+        const usual = isOwn ? own : it.name
+        const heating = feedsHeat(it) && !isTapWater ? heatingHint : undefined
+        const hint = isTap ? tapHint : supply.has(id) ? waterHint : heating
+        return [
+          {
+            kind: 'switch',
+            id,
+            name: supply.has(id) ? `${WATER_SUPPLY} open` : usual,
+            isOn: values.true_value === true,
+            command: (value) => ({ type: 'change-physically', point: id, value }),
+            ...(hint && { hint }),
+            points: [id],
+          },
+        ]
+      })
     })
 }

@@ -175,8 +175,10 @@ describe('the pulses', () => {
 })
 
 describe('a breaker', () => {
+  /** The board alone, because the way of every pipe and cable in the office takes long to find. */
+  const alone = { ...model, equipment: equipment.filter(({ id }) => id === BOARD), connections: [] }
   const handle = (building: Building): Object3D => {
-    const board = installationOf(building).get(BOARD)?.object
+    const board = installationOf({ ...building, model: alone }).get(BOARD)?.object
     const found = board?.getObjectByName('breaker-6')
     if (!found) throw new Error('The breaker has no handle')
     return found
@@ -351,12 +353,15 @@ describe('the name tags of the electricity', () => {
     tagsOf(building, 'el', null, hovered === null ? null : { kind: 'equipment', id: hovered })
 
   it('are on the boards first, and then on what takes most', () => {
-    expect(tags().map(({ id, value }) => `${id}: ${value}`)).toEqual([
+    const all = tags().map(({ id, value }) => `${id}: ${value}`)
+    expect(all.filter((it) => !it.endsWith(': 0 W'))).toEqual([
       `${BOARD}: 6.0 kW`,
       `${FLOOR}: 2.5 kW`,
       'energy-meter-1: 1.2 kW',
       'ahu-1: 0.6 kW',
     ])
+    // A board has its name also when nothing takes power from it.
+    expect(all.indexOf('floor-board-1: 0 W')).toBe(2)
   })
 
   it('leave out the rooms and small devices, but not what is under the pointer', () => {

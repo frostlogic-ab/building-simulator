@@ -164,7 +164,7 @@ export function createTrend(
 
 /** Round numbers between the two, about `most` at the most. */
 export function roundNumbers(from: number, to: number, most = 3.5): number[] {
-  const step = [1, 2, 5, 10, 20, 50].find((it) => (to - from) / it <= most) ?? 100
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((it) => (to - from) / it <= most) ?? 1000
   const numbers: number[] = []
   for (let it = Math.ceil(from / step) * step; it <= to; it += step) numbers.push(it)
   return numbers

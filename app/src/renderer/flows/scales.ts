@@ -2,7 +2,7 @@ import { Color } from 'three/webgpu'
 
 export type ScaleName = 'air' | 'water' | 'room'
 
-interface Scale {
+export interface Scale {
   /** What the legend shows, in °C. Outside of it the colours go on. */
   readonly from: number
   readonly to: number
@@ -71,8 +71,10 @@ export const cssColour = (name: ScaleName, celsius: number): string =>
 const STEPS = 24
 
 /** The part of the scale that the legend shows, from left to right. */
-export function cssGradient(name: ScaleName): string {
-  const { from, to } = SCALES[name]
+export function cssGradient(
+  name: ScaleName,
+  { from, to }: Pick<Scale, 'from' | 'to'> = SCALES[name],
+): string {
   const colours = Array.from({ length: STEPS + 1 }, (_, i) =>
     cssColour(name, from + ((to - from) * i) / STEPS),
   )

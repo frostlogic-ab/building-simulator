@@ -20,6 +20,8 @@ export interface Readings {
   hasTripped?(point: PointId): boolean
   /** How strongly a lamp shines, from 0 to 1. */
   light?(equipment: string): number
+  /** The calculated flow in l/s through a way, such as `taps-1/basin/cold`. It is 0 without one. */
+  flow?(way: string): number
 }
 
 /** Where a duct or a pipe joins, and which way it leaves. */
@@ -54,6 +56,10 @@ export interface Branch {
   done: readonly [number, number]
   /** How many such pieces lie beside each other and share the flow. */
   beside: number
+  /** Whether it falls through the air here, with no pipe around it. */
+  falls?: boolean
+  /** The other flows that have joined it here, by their ids in the state of the core. */
+  mixedWith?: readonly string[]
 }
 
 /** Where a sensor is in the building. */
@@ -113,6 +119,10 @@ function stateOf(
     )
     const pressure = sensor ? readings.number(`${id}/${sensor.id}`) : undefined
     return { position: (pressure ?? 0) / GAUGE_END, status }
+  }
+  if (shape === 'water-meter') {
+    const [path] = Object.keys(type.body.find((it) => it.id === part)?.paths ?? {})
+    return { position: readings.flow?.(`${id}/${part}/${path ?? ''}`) ?? 0, status }
   }
   const actuator = moverOf(type, part)
   if (!actuator) return { position: 0, status }
