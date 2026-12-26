@@ -334,6 +334,13 @@ body.filming #app > .message {
 }
 
 /* The list in the editor has the same shots. */
+/* The names of five shots still fit in the smallest window. */
+@media (max-width: 900px) {
+  #film .bar button {
+    padding-inline: 8px;
+  }
+}
+
 @media (max-width: 1100px) {
   #film.editing .bar .shots {
     display: none;
