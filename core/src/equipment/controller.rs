@@ -16,6 +16,8 @@
 //! begins anew with everything else.
 
 mod compressor_protection;
+mod cooling;
+mod cooling_compressor;
 mod cooling_thermostat;
 mod defrost;
 mod follow;
@@ -134,12 +136,29 @@ pub enum FunctionType {
     /// Reads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where
     /// more gives more heat. Values: `gain` in %/K, and `integral-time` in s.
     RoomHeating,
+    /// Holds a temperature with one motor that cools, such as a fan. Reads: `measured` and
+    /// `setpoint` in °C; `flow` in l/s, if what is cooled can stand still, which stops the
+    /// motor; and `only-when`, a switch without which it asks for 0%. Writes: `motor`, where
+    /// more gives more cold. Values: `gain` in %/K, `integral-time` in s and, with `flow`,
+    /// `least-flow` in l/s, below which it counts as still.
+    Cooling,
+    /// Holds a temperature with the speed of a compressor that cools. It starts it when
+    /// it is more than `start-above` too warm, and stops it when it is more than `stop-below`
+    /// too cold although the compressor turns as slowly as it can. Reads: `measured` and
+    /// `setpoint` in °C; `speed` in %, that of the compressor; and `only-when`, a switch
+    /// without which it stops. Writes: `compressor`; and `cooling`, which is on while it
+    /// wants the compressor or that still turns, for the pumps and fans that must run with it.
+    /// Values: `start-above` and `stop-below` in K, `lowest-speed` in %, `gain` in %/K, and
+    /// `integral-time` in s. A `compressor-protection` belongs behind it.
+    CoolingCompressor,
     /// Holds how much warmer the gas leaves an evaporator than it boils there, so that no
     /// liquid reaches the compressor and the whole evaporator is used. Reads: `gas` and
-    /// `evaporating` in °C, behind and before the evaporator, and `only-when`, a switch
-    /// without which the valve is shut. Writes: `valve`, the expansion valve, where more
-    /// makes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,
-    /// and `start-opening` in %, where the valve begins.
+    /// `evaporating` in °C, behind and before the evaporator; `compressor` in %, if the
+    /// equipment has one, so that the valve is shut while that stands still; and
+    /// `only-when`, a switch without which the valve is shut. Writes: `valve`, the expansion
+    /// valve, where more makes the gas colder. Values: `superheat` in K, `gain` in %/K,
+    /// `integral-time` in s, `start-opening` in %, where the valve begins, and, with
+    /// `compressor`, `stopped-below` in %, where that counts as stopped.
     Superheat,
     /// Holds the temperature of a cold room with an evaporator that is on or off, and runs its
     /// fan. It cools when it is more than `band` too warm, and stops at the setpoint. The fan
@@ -226,6 +245,15 @@ fn number(unit: &str, min: f64, max: f64) -> Tunes {
 }
 
 impl FunctionType {
+    /// What it reads only together with one of its values.
+    pub fn read_with_value(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Cooling => Some(("flow", "least-flow")),
+            Self::Superheat => Some(("compressor", "stopped-below")),
+            _ => None,
+        }
+    }
+
     pub fn reads(self) -> Vec<Role<Reads>> {
         use Reads::{AnyNumber, Number, Switch};
         match self {
@@ -269,9 +297,22 @@ impl FunctionType {
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
             ],
+            Self::Cooling => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                may("flow", Number("l/s")),
+                may("only-when", Switch),
+            ],
+            Self::CoolingCompressor => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                must("speed", Number("%")),
+                may("only-when", Switch),
+            ],
             Self::Superheat => vec![
                 must("gas", Number("°C")),
                 must("evaporating", Number("°C")),
+                may("compressor", Number("%")),
                 may("only-when", Switch),
             ],
             Self::CoolingThermostat => vec![
@@ -326,6 +367,10 @@ impl FunctionType {
                 must("volume", ReportNumber("m³")),
             ],
             Self::RoomHeating => vec![must("valve", ReportNumber("%"))],
+            Self::Cooling => vec![must("motor", Command)],
+            Self::CoolingCompressor => {
+                vec![must("compressor", Command), must("cooling", Report)]
+            }
             Self::Superheat => vec![must("valve", Command)],
             Self::CoolingThermostat => vec![must("cooling", Report), must("fan", Command)],
             Self::Defrost => vec![
@@ -393,11 +438,24 @@ impl FunctionType {
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
             ],
+            Self::Cooling => vec![
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                may("least-flow", number("l/s", 0.0, 10_000.0)),
+            ],
+            Self::CoolingCompressor => vec![
+                must("start-above", number("K", 0.0, 20.0)),
+                must("stop-below", number("K", 0.0, 20.0)),
+                must("lowest-speed", number("%", 1.0, 100.0)),
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
             Self::Superheat => vec![
                 must("superheat", number("K", 0.5, 50.0)),
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
                 must("start-opening", number("%", 0.0, 100.0)),
+                may("stopped-below", number("%", 1.0, 100.0)),
             ],
             Self::CoolingThermostat => vec![
                 must("band", number("K", 0.1, 10.0)),
@@ -453,6 +511,10 @@ fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
         FunctionType::HeatMeter => Box::new(heat_meter::HeatMeter::new(function)),
         FunctionType::WaterMeter => Box::new(water_meter::WaterMeter::new(function)),
         FunctionType::RoomHeating => Box::new(room_heating::RoomHeating::new(function)),
+        FunctionType::Cooling => Box::new(cooling::Cooling::new(function)),
+        FunctionType::CoolingCompressor => {
+            Box::new(cooling_compressor::CoolingCompressor::new(function))
+        }
         FunctionType::Superheat => Box::new(superheat::Superheat::new(function)),
         FunctionType::CoolingThermostat => {
             Box::new(cooling_thermostat::CoolingThermostat::new(function))

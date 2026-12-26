@@ -600,6 +600,11 @@
           "const": "tank"
         },
         {
+          "description": "Holds water that is cold at the bottom and warm at the top, in layers. Two circuits\npass it: the path `up` enters at the bottom and leaves at the top, and `down` enters\nat the top and leaves at the bottom. A chiller takes the warm water with `up`, and the\nbuilding the cold water with `down`. With heating water, it is the other way round.\nSizes: `volume` in l and `height` in m of the water, and the others as for `tank`.",
+          "type": "string",
+          "const": "layered-tank"
+        },
+        {
           "description": "Physics of your own, which the program in the controller calculates: see\n`docs/new-equipment.md`. Paths: `air`, `water`, both or none. With `needs_room` it\ncan also give heat to the room. Sizes: `power` in kW, the most electricity that it can\nuse; `heat` in kW, the most heat that it can give to each of air, water and room, or\ntake from them; `coldest` and `warmest` in °C, the limits for the air and the water that\nleave it; `storage` in kWh, the most heat that it can hold, and `stored` in kWh, what it\nholds when it is new. With the path `air` also `air-flow` in l/s, the most that the\nprogram can ask for, and `air-pressure` in Pa, which the part can give for that. While\nthe program asks for no flow, the air loses that pressure at that flow. With the path\n`water` the same in `water-flow` in l/s and `water-pressure` in kPa.",
           "type": "string",
           "const": "custom"
@@ -1042,6 +1047,33 @@
           "additionalProperties": false
         },
         {
+          "description": "Of the water in a tank with layers, in °C. `height_percent` says how far up: 0 is the\nbottom and 100 the top.",
+          "type": "object",
+          "properties": {
+            "tank-temperature": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                },
+                "height_percent": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part",
+                "height_percent"
+              ]
+            }
+          },
+          "required": [
+            "tank-temperature"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "Of the air outdoors, in °C, wherever the equipment is.",
           "type": "string",
           "const": "outdoor-temperature"
@@ -1430,7 +1462,17 @@
           "const": "room-heating"
         },
         {
-          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator, and `only-when`, a switch\nwithout which the valve is shut. Writes: `valve`, the expansion valve, where more\nmakes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,\nand `start-opening` in %, where the valve begins.",
+          "description": "Holds a temperature with one motor that cools, such as a fan. Reads: `measured` and\n`setpoint` in °C; `flow` in l/s, if what is cooled can stand still, which stops the\nmotor; and `only-when`, a switch without which it asks for 0%. Writes: `motor`, where\nmore gives more cold. Values: `gain` in %/K, `integral-time` in s and, with `flow`,\n`least-flow` in l/s, below which it counts as still.",
+          "type": "string",
+          "const": "cooling"
+        },
+        {
+          "description": "Holds a temperature with the speed of a compressor that cools. It starts it when\nit is more than `start-above` too warm, and stops it when it is more than `stop-below`\ntoo cold although the compressor turns as slowly as it can. Reads: `measured` and\n`setpoint` in °C; `speed` in %, that of the compressor; and `only-when`, a switch\nwithout which it stops. Writes: `compressor`; and `cooling`, which is on while it\nwants the compressor or that still turns, for the pumps and fans that must run with it.\nValues: `start-above` and `stop-below` in K, `lowest-speed` in %, `gain` in %/K, and\n`integral-time` in s. A `compressor-protection` belongs behind it.",
+          "type": "string",
+          "const": "cooling-compressor"
+        },
+        {
+          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator; `compressor` in %, if the\nequipment has one, so that the valve is shut while that stands still; and\n`only-when`, a switch without which the valve is shut. Writes: `valve`, the expansion\nvalve, where more makes the gas colder. Values: `superheat` in K, `gain` in %/K,\n`integral-time` in s, `start-opening` in %, where the valve begins, and, with\n`compressor`, `stopped-below` in %, where that counts as stopped.",
           "type": "string",
           "const": "superheat"
         },

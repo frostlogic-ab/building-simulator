@@ -324,7 +324,7 @@ Equipment can have a program of your own as its controller. [docs/equipment-link
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
 
-A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve, the cold water and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **One interface to all protocols.** `bms/src/poller.rs` asks all devices, and `bms/src/points.rs` knows only values and what to write. `bms/src/modbus_client.rs` and `bms/src/bacnet_client.rs` do the rest, each for its protocol. An address list says which one a device has.
@@ -355,6 +355,16 @@ With `heating_curve` and `rooms` in `control.json`, as in `templates/office/bms/
 - **The supply air follows the room that is most too warm.** It is therefore cooler than the rooms when the sun shines, but it cannot replace a cooling machine: the office gets too warm on sunny days until it has one.
 - **An alarm limit can be `compared_to` another point.** The water of the substation has no fixed lowest temperature when its setpoint moves with the weather.
 - **`every_occupied_room_of_the_office` in `bms/tests/with_core.rs`** runs the office through two cloudy winter workdays. It takes about three minutes, and is ignored unless you ask for it.
+
+### How cold water is made
+
+The chiller, the cold water tank and the dry cooler each have a controller of their own, and `cold_water` in `control.json` only gives the setpoint. `core/tests/chiller.rs` runs them with a cooling load of the tests, from 18 to 100%, and the values that say "Tuned on core/tests/chiller.rs" come from there.
+
+- **`cooling-compressor`** sets the speed of the compressor from the water that leaves. Below its lowest speed the compressor can only stop, and the tank covers the time until it starts again.
+- **`compressor-protection`** comes after it, and decides last. It lets the compressor rest after a stop and after a power cut, because nobody then knows how long it has rested.
+- **`superheat`** sets the expansion valve, and **`cooling`** the fans of the dry cooler. The fans stop when no brine flows, because still brine says nothing about the rest.
+- **The brine counts as water,** also in its freezing point: it never freezes here.
+- **The two circuits of a `layered-tank` share the water, but not the pressure.** Only the first one, `up`, gives its expansion vessel the water of the tank.
 
 ### Alarms, trends and the feed for the app
 

@@ -257,6 +257,23 @@
       "point": "evaporator-2/goods",
       "above": -15,
       "delay_s": 60
+    },
+    {
+      "id": "chiller-1-water-warm",
+      "text": "The cold water is too warm",
+      "priority": "high",
+      "point": "buffer-tank-1/bottom",
+      "compared_to": "chiller-1/cold-water-setpoint",
+      "above": 3,
+      "delay_s": 1800
+    },
+    {
+      "id": "dry-cooler-1-brine-hot",
+      "text": "The dry cooler does not cool the brine",
+      "priority": "low",
+      "point": "dry-cooler-1/brine-out",
+      "above": 45,
+      "delay_s": 600
     }
   ],
   "devices": [
@@ -304,6 +321,19 @@
       "text": "Low pressure has stopped the compressor for the freezer room. Refrigerant may be missing",
       "priority": "high",
       "point": "refrigeration-plant-1/frozen-low-pressure-alarm"
+    },
+    {
+      "id": "chiller-1-high-pressure",
+      "text": "High pressure has stopped the chiller",
+      "priority": "high",
+      "point": "chiller-1/high-pressure-alarm",
+      "acknowledge": "chiller-1/alarm-acknowledge"
+    },
+    {
+      "id": "chiller-1-low-pressure",
+      "text": "Low pressure has stopped the chiller",
+      "priority": "high",
+      "point": "chiller-1/low-pressure-alarm"
     }
   ]
 }

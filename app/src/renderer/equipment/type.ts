@@ -1,7 +1,10 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
+import bufferTank from '../../../../equipment/buffer-tank/equipment.json'
 import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
+import chiller from '../../../../equipment/chiller/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
+import dryCooler from '../../../../equipment/dry-cooler/equipment.json'
 import electricHeater from '../../../../equipment/electric-heater/equipment.json'
 import evaporator from '../../../../equipment/evaporator/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
@@ -86,9 +89,12 @@ export interface EquipmentType {
 /** The built-in types that the 3D view can show, by id. */
 export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
+  'buffer-tank': bufferTank,
   'ceiling-panel': ceilingPanel,
+  chiller,
   'district-heating': districtHeating,
   'district-heating-substation': substation,
+  'dry-cooler': dryCooler,
   'electric-heater': electricHeater,
   evaporator,
   'heat-source': heatSource,
