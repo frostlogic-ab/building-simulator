@@ -539,12 +539,12 @@
         "writes": { "compressor": "compressor", "cooling": "running" },
         "values": {
           "start-above": {
-            "value": 0.4,
+            "value": 0.7,
             "unit": "K",
             "source": "Tuned on core/tests/chiller.rs, so that the water stays within 1 °C at every load"
           },
           "stop-below": {
-            "value": 0.7,
+            "value": 0.6,
             "unit": "K",
             "source": "Tuned as start-above"
           },
@@ -554,12 +554,12 @@
             "source": "Assumption: slower, too little oil comes back to a scroll compressor"
           },
           "gain": {
-            "value": 10,
+            "value": 14,
             "unit": "%/K",
             "source": "Tuned as start-above"
           },
           "integral-time": {
-            "value": 50,
+            "value": 60,
             "unit": "s",
             "source": "Tuned as start-above"
           }

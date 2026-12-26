@@ -760,7 +760,11 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             let flow = size("water-flow") * water_network::LITRE_PER_SECOND;
             let path = FlowCoefficient::at(flow, size("water-pressure-drop") * 1000.0);
             let is_layered = part.part_type == PartType::LayeredTank;
-            let (first, second) = if is_layered { (UP, DOWN) } else { ("water", "second") };
+            let (first, second) = if is_layered {
+                (UP, DOWN)
+            } else {
+                ("water", "second")
+            };
             // All of its water counts in the first circuit, which must give it room to expand.
             let mut water = vec![(first, tank_size.water_mass)];
             if part.paths.contains_key(second) {

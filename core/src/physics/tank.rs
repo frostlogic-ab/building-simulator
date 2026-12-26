@@ -454,6 +454,9 @@ mod tests {
             tank.step(&[], around(16.0));
         }
         let after = tank.temperature_at(1.0) - tank.temperature_at(0.0);
-        assert!(before > 3.5 && after > 0.7 * before, "{before} K, {after} K");
+        assert!(
+            before > 3.5 && after > 0.7 * before,
+            "{before} K, {after} K"
+        );
     }
 }

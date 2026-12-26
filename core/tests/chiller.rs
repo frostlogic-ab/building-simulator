@@ -10,6 +10,7 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, steps_in};
@@ -18,9 +19,11 @@ use bsim_core::model::values::Value;
 use bsim_core::model::{Building, file};
 use bsim_core::points::{PointId, Sender};
 use bsim_core::simulation::{Command, Request, Simulation};
+use common::assert_balance;
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
+const SECOND: Duration = Duration::from_secs(1);
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -114,12 +117,42 @@ fn building() -> Building {
     let connections = [
         duct("cooler-in", "outdoor/air", "dry-cooler-1/outdoor-air"),
         duct("cooler-out", "dry-cooler-1/exhaust-air", "outdoor/air"),
-        pipe("brine-1", "chiller-1/brine-out", "dry-cooler-1/brine-in", 25.0),
-        pipe("brine-2", "dry-cooler-1/brine-out", "chiller-1/brine-back", 25.0),
-        pipe("tank-1", "chiller-1/cold-water-out", "buffer-tank-1/from-chiller", 3.0),
-        pipe("tank-2", "buffer-tank-1/to-chiller", "chiller-1/cold-water-back", 3.0),
-        pipe("load-1", "buffer-tank-1/cold-water-supply", "load-1/cold-in", 10.0),
-        pipe("load-2", "load-1/cold-out", "buffer-tank-1/cold-water-return", 10.0),
+        pipe(
+            "brine-1",
+            "chiller-1/brine-out",
+            "dry-cooler-1/brine-in",
+            25.0,
+        ),
+        pipe(
+            "brine-2",
+            "dry-cooler-1/brine-out",
+            "chiller-1/brine-back",
+            25.0,
+        ),
+        pipe(
+            "tank-1",
+            "chiller-1/cold-water-out",
+            "buffer-tank-1/from-chiller",
+            3.0,
+        ),
+        pipe(
+            "tank-2",
+            "buffer-tank-1/to-chiller",
+            "chiller-1/cold-water-back",
+            3.0,
+        ),
+        pipe(
+            "load-1",
+            "buffer-tank-1/cold-water-supply",
+            "load-1/cold-in",
+            10.0,
+        ),
+        pipe(
+            "load-2",
+            "load-1/cold-out",
+            "buffer-tank-1/cold-water-return",
+            10.0,
+        ),
         pipe("warm-1", "warm-water-1/supply", "load-1/warm-in", 2.0),
         pipe("warm-2", "load-1/warm-out", "warm-water-1/return", 2.0),
         cable("board", "electricity-supply-1/out", "main-board-1/supply"),
@@ -191,8 +224,9 @@ impl Run {
         });
     }
 
+    /// The pump of the load gives a little more than its 26 kW at full speed.
     fn set_load(&self, percent: f64) {
-        self.write("load-1/load", Value::Number(percent));
+        self.write("load-1/load", Value::Number(0.95 * percent));
     }
 
     fn run(&mut self, time: Duration) {
@@ -217,45 +251,316 @@ impl Run {
         }
     }
 
-    fn show(&self) {
-        let at = self.clock.control().status().now.step() / 2;
-        println!(
-            "{at:6} s: supply {:5.2} out {:5.2} back {:5.2} top {:5.2} n {:5.1} v {:4.1} sh {:5.2} pe {:5.2} pc {:5.2} P {:4.2} brine {:5.1}/{:5.1} fan {:5.1} hot {:5.1} flow {:4.2} liq {:4.1}",
-            self.is("load-1/supply"),
-            self.is("chiller-1/cold-water-out"),
-            self.is("chiller-1/cold-water-back"),
-            self.is("buffer-tank-1/top"),
-            self.is("chiller-1/compressor"),
-            self.is("chiller-1/expansion-valve"),
-            self.is("chiller-1/suction-gas") - self.is("chiller-1/evaporating"),
-            self.is("chiller-1/evaporating-pressure"),
-            self.is("chiller-1/condensing-pressure"),
-            self.is("chiller-1/power"),
-            self.is("dry-cooler-1/brine-in"),
-            self.is("dry-cooler-1/brine-out"),
-            self.is("dry-cooler-1/fans"),
-            self.is("chiller-1/hot-gas"),
-            self.is("load-1/flow"),
-            self.is("chiller-1/liquid"),
+    /// The seconds until `is_so`, looked at once a second.
+    #[track_caller]
+    fn seconds_until(&mut self, most: u32, is_so: impl Fn(&Self) -> bool) -> u32 {
+        for second in 0..most {
+            if is_so(self) {
+                return second;
+            }
+            self.run(SECOND);
+        }
+        panic!("not within {most} s");
+    }
+
+    fn turns(&self) -> bool {
+        self.is("chiller-1/compressor") > 0.0
+    }
+
+    /// Runs for `time`, and looks once a second.
+    fn watch(&mut self, time: Duration) -> Watched {
+        let seconds = time.as_secs() as u32;
+        let mut seen = Watched {
+            coldest: f64::INFINITY,
+            warmest: f64::NEG_INFINITY,
+            warmest_back: f64::NEG_INFINITY,
+            coldest_back: f64::INFINITY,
+            load: 0.0,
+            power: 0.0,
+            condensing: 0.0,
+            starts: Vec::new(),
+        };
+        let mut turned = self.turns();
+        for second in 0..seconds {
+            self.run(SECOND);
+            let (supply, back) = (self.is("load-1/supply"), self.is("load-1/return"));
+            seen.coldest = seen.coldest.min(supply);
+            seen.warmest = seen.warmest.max(supply);
+            seen.coldest_back = seen.coldest_back.min(back);
+            seen.warmest_back = seen.warmest_back.max(back);
+            // A litre of water, 1 K warmer, is 4.17 kJ.
+            let share = 1.0 / f64::from(seconds);
+            seen.load += self.is("load-1/flow") * (back - supply) * 4.17 * share;
+            seen.power += self.is("chiller-1/power") * share;
+            seen.condensing += self.is("chiller-1/condensing-pressure") * share;
+            if self.turns() && !turned {
+                seen.starts.push(second);
+            }
+            turned = self.turns();
+            for alarm in ALARMS {
+                assert!(!self.reports(alarm), "{alarm} after {second} s");
+            }
+        }
+        seen
+    }
+}
+
+/// What the building got, and what the chiller did for that. Pressures and power are means.
+#[derive(Debug)]
+struct Watched {
+    /// Of the water to the building, in °C.
+    coldest: f64,
+    warmest: f64,
+    /// Of the water from there.
+    coldest_back: f64,
+    warmest_back: f64,
+    /// kW.
+    load: f64,
+    power: f64,
+    /// bar.
+    condensing: f64,
+    /// When the compressor started, in s.
+    starts: Vec<u32>,
+}
+
+impl Watched {
+    #[track_caller]
+    fn assert_steady(&self) {
+        let is_near = |it: f64| (it - SETPOINT).abs() <= 1.0;
+        assert!(is_near(self.coldest) && is_near(self.warmest), "{self:?}");
+        for pair in self.starts.windows(2) {
+            assert!(pair[1] - pair[0] >= BETWEEN_STARTS, "{self:?}");
+        }
+    }
+}
+
+/// In °C, as the chiller has it at first.
+const SETPOINT: f64 = 14.5;
+/// The shortest run and the shortest rest together, in s: at most 6 starts in an hour.
+const BETWEEN_STARTS: u32 = 600;
+const REST: u32 = 300;
+/// The chiller needs so long until its controller works, in s.
+const START_TIME: u32 = 20;
+
+const ALARMS: [&str; 2] = [
+    "chiller-1/high-pressure-alarm",
+    "chiller-1/low-pressure-alarm",
+];
+
+const MAIN: &str = "main-board-1/main-breaker";
+const CHILLER: &str = "main-board-1/breaker-3";
+const DRY_COOLER: &str = "main-board-1/breaker-10";
+
+/// From less than 20 to 100% of the 26 kW, on a mild and on the hottest day.
+#[test]
+fn it_holds_the_cold_water_at_every_load() {
+    let holds = |outdoors: f64, load: f64| {
+        let mut run = Run::new(outdoors, load);
+        // Everything has 20 °C at first.
+        run.run(HOUR);
+        let seen = run.watch(2 * HOUR);
+        println!("{outdoors} °C, {load}%: {seen:.2?}");
+        seen.assert_steady();
+        let expected = 0.26 * load;
+        let is_load = (seen.load / expected - 1.0).abs() < 0.1;
+        assert!(is_load, "{expected} kW: {seen:?}");
+        assert!(
+            seen.coldest_back > 17.0 && seen.warmest_back < 18.0,
+            "{seen:?}"
         );
+    };
+    thread::scope(|scope| {
+        for (outdoors, load) in [
+            (15.0, 18.0),
+            (31.0, 20.0),
+            (15.0, 30.0),
+            (31.0, 40.0),
+            (15.0, 60.0),
+            (31.0, 80.0),
+            (15.0, 100.0),
+            (31.0, 100.0),
+        ] {
+            scope.spawn(move || holds(outdoors, load));
+        }
+    });
+}
+
+#[test]
+fn it_follows_a_load_that_jumps() {
+    let mut run = Run::new(20.0, 100.0);
+    run.run(HOUR);
+    for load in [20.0, 100.0, 40.0] {
+        run.set_load(load);
+        let seen = run.watch(HOUR);
+        println!("{load}%: {seen:.2?}");
+        seen.assert_steady();
     }
 }
 
 #[test]
-fn explore() {
-    let var = |name: &str, or: f64| {
-        std::env::var(name).map_or(or, |it| it.parse().expect("a number"))
-    };
-    let mut run = Run::new(var("OUT", 25.0), var("LOAD", 100.0));
-    let loads = std::env::var("LOADS").unwrap_or_default();
-    let mut loads = loads.split_whitespace();
-    for i in 0..var("N", 60.0) as u32 {
-        if i % 60 == 0 {
-            if let Some(load) = loads.next() {
-                run.set_load(load.parse().unwrap());
-            }
+fn it_runs_also_on_the_coldest_day() {
+    let mut run = Run::new(-13.3, 50.0);
+    run.run(HOUR);
+    run.watch(HOUR).assert_steady();
+    // The fans hardly turn, and keep the brine warm enough for the expansion valve.
+    let brine = run.is("dry-cooler-1/brine-out");
+    assert!((brine - 25.0).abs() < 1.0, "{brine} °C");
+    assert!(run.is("dry-cooler-1/fans") < 20.0);
+}
+
+#[test]
+fn a_warmer_day_takes_more_power_for_the_same_cooling() {
+    let [mild, warm, hot] = [20.0, 26.0, 31.0].map(|outdoors| {
+        let mut run = Run::new(outdoors, 80.0);
+        run.run(HOUR);
+        let seen = run.watch(HOUR);
+        println!("{outdoors} °C: {seen:.2?}");
+        seen
+    });
+    for (colder, warmer) in [(&mild, &warm), (&warm, &hot)] {
+        assert!((warmer.load / colder.load - 1.0).abs() < 0.01);
+        assert!(warmer.condensing > colder.condensing + 1.0);
+        assert!(warmer.power > 1.1 * colder.power);
+    }
+    // Between a good and a poor machine of this size.
+    let factor = hot.load / hot.power;
+    assert!((2.5..4.5).contains(&factor), "{factor}");
+}
+
+#[test]
+fn the_high_pressure_protection_stops_it_when_the_dry_cooler_has_no_power() {
+    let mut run = Run::new(25.0, 100.0);
+    run.run(HOUR);
+    run.switch(DRY_COOLER, false);
+    let tripped = |it: &Run| it.reports("chiller-1/high-pressure-alarm");
+    let seconds = run.seconds_until(1800, tripped);
+    println!("tripped after {seconds} s");
+    assert!(run.is("chiller-1/condensing-pressure") > 19.0);
+    // It has a travel time of 10 s.
+    run.run(10 * SECOND);
+    assert!(!run.turns());
+    let highest = run.is("chiller-1/condensing-pressure");
+    assert!(highest < 22.0, "{highest} bar");
+    // It stays off, also with power, until someone has seen it.
+    run.switch(DRY_COOLER, true);
+    run.run(HOUR / 2);
+    assert!(tripped(&run) && !run.turns());
+    assert!(run.is("load-1/supply") > 17.0);
+
+    run.write("chiller-1/alarm-acknowledge", Value::Switch(true));
+    run.run(MINUTE);
+    assert!(!tripped(&run) && run.turns());
+    run.run(HOUR);
+    run.watch(HOUR).assert_steady();
+}
+
+/// Of the whole building, and only of the chiller.
+#[test]
+fn it_starts_by_itself_when_the_power_comes_back() {
+    let comes_back = |breaker: &str, load: f64, outage: Duration| {
+        let mut run = Run::new(28.0, load);
+        run.run(HOUR);
+        run.seconds_until(1800, Run::turns);
+        run.switch(breaker, false);
+        run.run(outage);
+        assert!(!run.turns());
+        assert_eq!(run.is("chiller-1/power"), 0.0);
+
+        run.switch(breaker, true);
+        // `watch` sees to it that no protection trips.
+        let seen = run.watch(2 * HOUR);
+        let start = seen.starts[0];
+        println!("{breaker}, {load}%, {outage:?}: starts after {start} s");
+        let rested = START_TIME + REST;
+        assert!((rested - 2..rested + 5).contains(&start), "{start} s");
+        for pair in seen.starts.windows(2) {
+            assert!(pair[1] - pair[0] >= BETWEEN_STARTS, "{seen:?}");
         }
-        run.show();
-        run.run(Duration::from_secs_f64(var("DT", 60.0)));
+        run.watch(HOUR).assert_steady();
+    };
+    thread::scope(|scope| {
+        scope.spawn(|| comes_back(MAIN, 100.0, 15 * SECOND));
+        scope.spawn(|| comes_back(MAIN, 60.0, 2 * HOUR));
+        scope.spawn(|| comes_back(CHILLER, 100.0, 10 * MINUTE));
+    });
+}
+
+#[test]
+fn it_loads_its_breaker() {
+    let mut run = Run::new(31.0, 100.0);
+    run.run(HOUR);
+    let current = |run: &Run| run.is("main-board-1/current-l1");
+    let power = |run: &Run| run.is("main-board-1/power");
+    let (current_before, power_before) = (current(&run), power(&run));
+    let compressor = run.is("chiller-1/power");
+    run.switch(CHILLER, false);
+    run.run(SECOND);
+    let (less_current, less_power) = (current_before - current(&run), power_before - power(&run));
+    println!("{less_power:.2} kW and {less_current:.1} A, of which {compressor:.2} kW compressor");
+    // The rest is for the two pumps and the electronics.
+    assert!(
+        (0.2..1.0).contains(&(less_power - compressor)),
+        "{less_power} kW"
+    );
+    // 3 · 230 V · 0.95
+    let expected = less_power * 1000.0 / 655.5;
+    assert!((less_current - expected).abs() < 1.0, "{less_current} A");
+    // It has not tripped the breaker of 16 A, so it was at its limit at most.
+    assert!((10.0..16.0).contains(&less_current), "{less_current} A");
+}
+
+#[test]
+fn the_network_sets_the_cold_water_and_switches_it_off() {
+    let mut run = Run::new(20.0, 50.0);
+    run.write("chiller-1/cold-water-setpoint", Value::Number(12.0));
+    run.run(2 * HOUR);
+    let supply = run.is("load-1/supply");
+    assert!((supply - 12.0).abs() < 1.0, "{supply} °C");
+
+    run.write("chiller-1/auto", Value::Switch(false));
+    run.run(MINUTE);
+    for motor in [
+        "compressor",
+        "expansion-valve",
+        "cold-water-pump",
+        "brine-pump",
+    ] {
+        assert_eq!(run.is(&format!("chiller-1/{motor}")), 0.0, "{motor}");
+    }
+    // No brine flows any more, so the fans stop too.
+    run.run(MINUTE);
+    assert_eq!(run.is("dry-cooler-1/fans"), 0.0);
+    // The cold water at the bottom of the tank is used up first.
+    let layers = run.is("buffer-tank-1/top") - run.is("buffer-tank-1/bottom");
+    assert!(layers > 1.0, "{layers} K");
+}
+
+#[test]
+fn the_heat_of_the_plant_adds_up() {
+    let mut run = Run::new(25.0, 40.0);
+    run.run(10 * MINUTE);
+    assert_balance(&mut run.clock, HOUR);
+}
+
+/// All of it: the layers of the tank, the propane and what the controllers remember.
+#[test]
+fn it_goes_on_from_a_saved_moment() {
+    let mut whole = Run::new(25.0, 30.0);
+    whole.run(HOUR + 20 * MINUTE);
+    let now = whole.clock.control().status().now;
+    let moment = whole.clock.simulated().save_moment(now);
+    let clock = Simulation::start_from(building(), &moment).expect("the same building");
+    clock.control().set_mode(Mode::Batch);
+    let mut again = Run { clock };
+    whole.run(HOUR);
+    again.run(HOUR);
+    for id in [
+        "load-1/supply",
+        "buffer-tank-1/top",
+        "chiller-1/compressor",
+        "chiller-1/condensing-pressure",
+        "dry-cooler-1/fans",
+    ] {
+        assert_eq!(whole.is(id), again.is(id), "{id}");
     }
 }
