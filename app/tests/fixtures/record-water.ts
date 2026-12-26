@@ -11,7 +11,8 @@ import { join } from 'node:path'
 import { builtProgram, CoreProcess } from '../../src/main/core-process.ts'
 import { SUBPROTOCOL, type Command, type ServerMessage } from '../../src/shared/api.ts'
 
-type State = Extract<ServerMessage, { type: 'state' }>
+type State = Required<Pick<Extract<ServerMessage, { type: 'state' }>, 'flows'>> &
+  Extract<ServerMessage, { type: 'state' }>
 
 const root = join(import.meta.dirname, '../../..')
 const office = join(root, 'templates/office')
@@ -43,7 +44,7 @@ socket.addEventListener('message', ({ data }) => {
     newest = {
       ...message,
       points: { ...newest?.points, ...message.points },
-      flows: message.flows ?? newest?.flows,
+      flows: message.flows ?? newest?.flows ?? {},
     }
   }
   if (message.type === 'refused') throw new Error(message.reason)

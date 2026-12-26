@@ -37,6 +37,9 @@ const at = (moment: Moment, points: Record<string, PointValues> = {}): Building 
 
 const STATION = 'hot-water-station-1'
 const STREET = 'water-main-1/main/water'
+/** How much came from the street in the recording, as the app writes it. */
+const litresAt = (moment: Moment) =>
+  `${((recorded[moment].flows?.[STREET]?.flow ?? 0) * 60).toFixed(1)} l/min`
 const SUPPLY = `${STATION}/supply-valve`
 
 /** Stands in for the library, which needs a browser to load its images. */
@@ -231,7 +234,7 @@ describe('the list of systems', () => {
   const water = (moment: Moment) => systemsOf(at(moment)).find(({ id }) => id === 'water')
 
   it('has how much comes in from the street', () => {
-    expect(water('day')).toEqual({ id: 'water', name: 'Water', value: '6.9 l/min' })
+    expect(water('day')).toEqual({ id: 'water', name: 'Water', value: litresAt('day') })
     expect(water('night')?.value).toBe('0.0 l/min')
     expect(water('shut')?.value).toBe('0.0 l/min')
   })
@@ -249,8 +252,8 @@ describe('the tags', () => {
 
   it('have what says most about each', () => {
     expect(valueOf('open', STATION)).toMatch(/^\d\d\.\d °C$/)
-    expect(valueOf('open', 'water-main-1')).toBe('45.2 l/min')
-    expect(valueOf('day', 'taps-1')).toBe('6.9 l/min')
+    expect(valueOf('open', 'water-main-1')).toBe(litresAt('open'))
+    expect(valueOf('day', 'taps-1')).toBe(litresAt('day'))
     expect(valueOf('day', 'taps-2')).toBe('0.0 l/min')
   })
 })
@@ -262,7 +265,7 @@ describe('the switch for the water supply', () => {
   it('operates the valve in the core', () => {
     const [control, ...others] = inBuilding('open')
     expect(others).toEqual([])
-    expect(control).toMatchObject({ isOn: true, note: '45.2 l/min being used' })
+    expect(control).toMatchObject({ isOn: true, note: `${litresAt('open')} being used` })
     expect(control?.command(false)).toEqual({
       type: 'change-physically',
       point: SUPPLY,
@@ -318,8 +321,8 @@ describe('how it works', () => {
   it('has the water that comes in and that leaves now', () => {
     const litres = (moment: Moment, equipment: string, id: string) =>
       step(moment, equipment, id)?.live.find(({ name }) => name === 'Water')?.value
-    expect(litres('open', 'water-main-1', 'main')).toBe('45.2 l/min')
-    expect(litres('day', 'taps-1', 'toilet')).toBe('6.9 l/min')
+    expect(litres('open', 'water-main-1', 'main')).toBe(litresAt('open'))
+    expect(litres('day', 'taps-1', 'toilet')).toBe(litresAt('day'))
     expect(litres('night', 'taps-1', 'toilet')).toBe('0.0 l/min')
   })
 })
