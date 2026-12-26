@@ -10,7 +10,7 @@ use garde::Validate;
 use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
     Actuator, Controller, EquipmentType, Function, Given, IN_ROOM, Measures, ModbusServer, Motor,
-    MovedBy, OwnServer, Part, Point, SafePosition, Tuning, share,
+    MovedBy, OwnServer, Part, Point, SafePosition, Tuning, WATT, share,
 };
 use super::parts::PartType;
 use crate::clock::STEP;
@@ -351,7 +351,9 @@ impl<'a> Check<'a> {
         for (index, sensor) in it.sensors.iter().enumerate() {
             let field = format!("sensors[{index}]");
             let unit = sensor.measures.unit();
-            if sensor.range.unit != unit {
+            let is_in_watts =
+                matches!(sensor.measures, Measures::Power { .. }) && sensor.range.unit == WATT;
+            if sensor.range.unit != unit && !is_in_watts {
                 self.report(
                     format!("{field}.range.unit"),
                     format!("the unit must be \"{unit}\""),

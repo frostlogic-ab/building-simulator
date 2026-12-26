@@ -160,8 +160,8 @@ test('shows what the sensors measure, as it is in the core', async () => {
   })()`)
   for (const [i, { id, range, accuracy }] of sensors.entries()) {
     const value = measured[`ahu-1/${id}`] ?? NaN
-    // With as many decimals as the sensor has.
-    const decimals = Math.max(0, Math.ceil(-Math.log10(accuracy.rounding)))
+    // With as many decimals as the sensor has, but no more than two.
+    const decimals = Math.min(2, Math.max(0, Math.ceil(-Math.log10(accuracy.rounding))))
     const text = value.toFixed(decimals).replace('-', '−')
     await expect(sensorLabels().nth(i).locator('b')).toHaveText(`${text} ${range.unit}`)
   }

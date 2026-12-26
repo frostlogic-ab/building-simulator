@@ -380,7 +380,8 @@ pub enum Measures {
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
     /// The electricity that a fan, an electric heater, a compressor or a custom part uses, or that
-    /// passes an electricity meter, in kW.
+    /// passes an electricity meter, in kW, or in W where that is the unit of the range. A register
+    /// of Modbus holds whole steps, so W is for what uses less than some kW.
     Power { part: Id },
     /// Between a phase and neutral at a place, in V.
     Voltage { place: Id, phase: PhaseName },
@@ -407,6 +408,9 @@ pub enum Measures {
     /// All sun on level ground, straight and from the rest of the sky, in W/m².
     Sun,
 }
+
+/// The other unit that a power can have.
+pub const WATT: &str = "W";
 
 impl Measures {
     pub fn unit(&self) -> &'static str {

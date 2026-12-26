@@ -139,6 +139,23 @@
             { "file": "rooms.json", "field": "rooms[open-office-2].settings.area-per-person.value" },
             { "file": "rooms.json", "field": "rooms[meeting-room].settings.area-per-person.value" },
             { "file": "rooms.json", "field": "rooms[quiet-room].settings.area-per-person.value" }
+          ],
+          "made_for": [
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-1].sizes.people.value",
+              "room": "open-office-2"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-2].sizes.people.value",
+              "room": "meeting-room"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-3].sizes.people.value",
+              "room": "quiet-room"
+            }
           ]
         }
       },
@@ -156,6 +173,21 @@
         {
           "file": "rooms.json",
           "field": "rooms[quiet-room].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-1].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-2].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-3].sizes.people.source",
           "value": "Chosen when the building was copied from its template"
         }
       ]

@@ -60,6 +60,9 @@ pub enum OptionKind {
         min: u32,
         max: u32,
         changes: Vec<Field>,
+        /// What is made for the people of a room, such as the size of a damper.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        made_for: Vec<PeopleOfRoom>,
     },
     /// The place and the year of the weather. There is a choice for each year that comes
     /// with the program.
@@ -91,6 +94,17 @@ pub struct Field {
     /// The path to the field, for example `rooms[open-office].in_use.*.start`. In brackets
     /// is the id of something in a list, its number from 0, or a star for all of them.
     pub field: String,
+}
+
+/// Fields that get how many people work in a room.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeopleOfRoom {
+    /// As in the other changes.
+    pub file: String,
+    pub field: String,
+    /// One of the rooms that the people are shared between.
+    pub room: Id,
 }
 
 /// Fields and the value that they get.
@@ -350,18 +364,33 @@ impl OptionKind {
     /// The files must have the default, because it changes nothing.
     fn check_default(&self, contents: &mut Contents) -> Result<(), String> {
         if let Self::People {
-            default, changes, ..
+            default,
+            changes,
+            made_for,
+            ..
         } = self
         {
             let rooms = rooms_of(changes, contents)?;
             let people: f64 = rooms.iter().map(|it| it.planned().round()).sum();
-            return if people == f64::from(*default) {
-                Ok(())
-            } else {
-                Err(format!(
+            if people != f64::from(*default) {
+                return Err(format!(
                     "the default is {default} people, but the rooms have {people}"
-                ))
-            };
+                ));
+            }
+            for PeopleOfRoom { file, field, room } in made_for {
+                let planned = rooms[place_of(room, &rooms)?].planned();
+                for at in places(file, field, contents)? {
+                    let json = contents.get(file).map_err(|it| it.to_string())?;
+                    let now = json.pointer(&at).expect("it was just found");
+                    let is_right = |it: f64| (it - planned).abs() < 0.05;
+                    if !now.as_f64().is_some_and(is_right) {
+                        return Err(format!(
+                            "{room} has {planned} people, but {file} has {now} at {at}"
+                        ));
+                    }
+                }
+            }
+            return Ok(());
         }
         for Write { file, at, value } in self.writes(&self.default(), contents)? {
             let json = contents.get(file).map_err(|it| it.to_string())?;
@@ -406,9 +435,22 @@ impl OptionKind {
                     }
                 }
             }
-            (Self::People { changes, .. }, Chosen::Number(people)) => {
+            (
+                Self::People {
+                    changes, made_for, ..
+                },
+                Chosen::Number(people),
+            ) => {
                 let rooms = rooms_of(changes, contents)?;
-                for (room, people) in rooms.iter().zip(share(*people, &rooms)?) {
+                let shares = share(*people, &rooms)?;
+                for PeopleOfRoom { file, field, room } in made_for {
+                    let people = shares[place_of(room, &rooms)?];
+                    for at in places(file, field, contents)? {
+                        let value = json!(people);
+                        writes.push(Write { file, at, value });
+                    }
+                }
+                for (room, people) in rooms.iter().zip(shares) {
                     writes.push(Write {
                         file: ROOMS,
                         at: room.at.clone(),
@@ -503,6 +545,7 @@ fn sets<'a>(sets: &'a [Set], contents: &mut Contents) -> Result<Vec<Write<'a>>, 
 
 /// A room where people work.
 struct Workplace {
+    id: String,
     /// Where its `area-per-person` is.
     at: String,
     /// Of the floor, in m².
@@ -545,7 +588,9 @@ fn rooms_of(changes: &[Field], contents: &mut Contents) -> Result<Vec<Workplace>
             let (Some((width, depth)), Some(area_per_person)) = (area, area_per_person) else {
                 return Err(format!("{at} in {file} is in a room without a size"));
             };
+            let id = room.get("id").and_then(Json::as_str).unwrap_or_default();
             rooms.push(Workplace {
+                id: id.to_owned(),
                 at,
                 area: width * depth,
                 area_per_person,
@@ -553,6 +598,13 @@ fn rooms_of(changes: &[Field], contents: &mut Contents) -> Result<Vec<Workplace>
         }
     }
     Ok(rooms)
+}
+
+/// Which of the rooms this is.
+fn place_of(room: &Id, rooms: &[Workplace]) -> Result<usize, String> {
+    let place = rooms.iter().position(|it| it.id == room.as_str());
+    place
+        .ok_or_else(|| format!("{room} is not one of the rooms that the people are shared between"))
 }
 
 /// Shares `people` between the rooms, in proportion to how many there are now. Each room
@@ -595,6 +647,7 @@ mod tests {
 
     fn rooms(rooms: &[(f64, f64)]) -> Vec<Workplace> {
         let rooms = rooms.iter().map(|&(area, area_per_person)| Workplace {
+            id: String::new(),
             at: String::new(),
             area,
             area_per_person,

@@ -6,7 +6,7 @@
 
 use super::air::{AirHeat, CoilAtWork, Passes, WheelAtWork};
 use super::custom::{CustomAtWork, KILOWATT_HOUR, PartValues, Reaching};
-use super::description::{EquipmentType, IN_ROOM, Measures, PhaseName, Sensor};
+use super::description::{EquipmentType, IN_ROOM, Measures, PhaseName, Sensor, WATT};
 use super::electricity::{Consumer, Electricity};
 use super::parts::{Built, PartId, PartType, UP, Works, build};
 use super::points;
@@ -277,6 +277,8 @@ enum Feels {
     RoomTemperature(usize),
     RoomCo2(usize),
     FanPower(BranchId),
+    /// A power in W, where the others are in kW.
+    InWatts(Box<Feels>),
     GoodsTemperature(usize),
     HeaterPower(usize),
     RefrigerantTemperature(End),
@@ -969,6 +971,21 @@ impl Plant {
     }
 
     fn feels(&self, building: &Building, equipment: &Equipment, sensor: &Sensor) -> Feels {
+        let feels = self.feels_in_usual_unit(building, equipment, sensor);
+        let is_power = matches!(sensor.measures, Measures::Power { .. });
+        if is_power && sensor.range.unit == WATT {
+            Feels::InWatts(Box::new(feels))
+        } else {
+            feels
+        }
+    }
+
+    fn feels_in_usual_unit(
+        &self,
+        building: &Building,
+        equipment: &Equipment,
+        sensor: &Sensor,
+    ) -> Feels {
         let id = |part: &Id| PartId {
             equipment: equipment.id.clone(),
             part: part.clone(),
@@ -1066,6 +1083,7 @@ impl Plant {
             Feels::WaterPressure(place) => self.water.pressure(place).map(|it| it / 1000.0),
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
             Feels::AirPressure(place) => self.air.pressure(place),
+            Feels::InWatts(power) => self.felt(power).map(|it| it * 1000.0),
             Feels::FanPower(fan) => Some(self.electricity_of(&Uses::Fan(fan.clone())) / 1000.0),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
             Feels::RoomCo2(room) => Some(self.rooms[*room].content.content().co2),

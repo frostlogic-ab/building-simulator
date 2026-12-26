@@ -929,7 +929,7 @@
           "additionalProperties": false
         },
         {
-          "description": "The electricity that a fan, an electric heater, a compressor or a custom part uses, or that\npasses an electricity meter, in kW.",
+          "description": "The electricity that a fan, an electric heater, a compressor or a custom part uses, or that\npasses an electricity meter, in kW, or in W where that is the unit of the range. A register\nof Modbus holds whole steps, so W is for what uses less than some kW.",
           "type": "object",
           "properties": {
             "power": {

@@ -194,30 +194,29 @@ fn a_pipe_follows_the_floor_along_the_walls() {
 }
 
 /// Whether one of these stands in the district heating room or the water room, and the other in
-/// a room that does not touch that. Or whether one is in the electrical room, and the other on the roof.
+/// a room that does not touch that.
 fn are_apart(building: &Building, a: &End, b: &End) -> bool {
     let room = |end: &End| {
         let mut all = building.equipment().iter();
         all.find(|it| it.id == end.id)?.room.clone()
     };
-    let on_roof = |end: &End| {
-        let mut all = building.equipment().iter();
-        all.any(|it| it.id == end.id && it.room.is_none())
-    };
     let [heating, water] = ["district-heating-room", "water-room"].map(|it| Some(id(it)));
     let far = ["electrical-room", "cooling-plant", "restaurant"].map(|it| Some(id(it)));
-    let roof = [(a, b), (b, a)].into_iter().any(|(one, other)| {
-        room(one)
-            .as_ref()
-            .is_some_and(|it| it.as_str() == "electrical-room")
-            && on_roof(other)
-    });
     let (a, b) = (room(a), room(b));
-    roof || [(&a, &b), (&b, &a)].into_iter().any(|(one, other)| {
+    [(&a, &b), (&b, &a)].into_iter().any(|(one, other)| {
         // The district heating room is beside the water room.
         let from_water = *one == water && other.is_some() && ![&water, &heating].contains(&other);
         from_water || (far.contains(one) && *other == heating)
     })
+}
+
+/// Whether `a` is in the electrical room, and `b` on the roof.
+fn goes_to_roof(building: &Building, a: &End, b: &End) -> bool {
+    let room = |end: &End| {
+        let mut all = building.equipment().iter();
+        all.find(|it| it.id == end.id).map(|it| it.room.clone())
+    };
+    room(a) == Some(Some(id("electrical-room"))) && room(b) == Some(None)
 }
 
 #[test]
@@ -234,11 +233,18 @@ fn every_port_of_the_office_can_be_reached() {
         let back = route(&building, &it.to, &it.from, laid);
         // Known fault, with a card of its own: "The router lays a longer way than needed
         // between rooms that do not touch". One of the two can go down to the floor and up
-        // again at the end, which is up to 4.5 m here, and 6.5 m for a damper under the ceiling.
-        let most = if are_apart(&building, &it.from, &it.to) {
+        // again at the end, which is up to 4.5 m here. It is more for a damper, which is under
+        // the ceiling, and for the cable from the electrical room to the roof.
+        let ends = [(&it.from, &it.to), (&it.to, &it.from)];
+        let is_at_damper = |end: &End| end.id.as_str().contains("-damper-");
+        let most = if ends.iter().any(|(a, b)| goes_to_roof(&building, a, b)) {
+            4.7
+        } else if !are_apart(&building, &it.from, &it.to) {
+            0.011
+        } else if ends.iter().any(|(end, _)| is_at_damper(end)) {
             6.5
         } else {
-            0.011
+            4.5
         };
         let difference = (there.length_m - back.length_m).abs();
         assert!(difference < most, "{}: {difference} m", it.id);

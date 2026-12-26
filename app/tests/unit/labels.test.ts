@@ -233,8 +233,7 @@ describe('the labels of the sensors', () => {
       const [number, shownUnit] = value.split(' ')
       expect(name).toMatch(/^[A-Z][a-z ]+$/)
       expect(shownUnit).toBe(expected)
-      // A label shows at most two decimals, also of the power of a fan in kW.
-      expect(Number(number?.replace('−', '-'))).toBeCloseTo(values?.measured as number, 2)
+      expect(Number(number?.replace('−', '-'))).toBeCloseTo(values?.measured as number, 5)
       if (values?.measured !== values?.true_value) differs++
     }
     // Otherwise this would not show which of the two it is.

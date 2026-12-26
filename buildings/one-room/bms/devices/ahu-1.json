@@ -233,11 +233,11 @@
       "register": 30018,
       "address": 17,
       "data_type": "int16",
-      "scale": 0.1,
+      "scale": 1.0,
       "kind": "number",
-      "unit": "kW",
+      "unit": "W",
       "min": 0.0,
-      "max": 30.0
+      "max": 30000.0
     },
     {
       "point": "extract-fan-power",
@@ -246,11 +246,11 @@
       "register": 30019,
       "address": 18,
       "data_type": "int16",
-      "scale": 0.1,
+      "scale": 1.0,
       "kind": "number",
-      "unit": "kW",
+      "unit": "W",
       "min": 0.0,
-      "max": 30.0
+      "max": 30000.0
     },
     {
       "point": "auto",

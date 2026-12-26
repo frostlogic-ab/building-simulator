@@ -283,24 +283,24 @@
     {
       "id": "supply-fan-power",
       "measures": { "power": { "part": "supply-fan" } },
-      "range": { "unit": "kW", "min": 0, "max": 30 },
+      "range": { "unit": "W", "min": 0, "max": 30000 },
       "accuracy": {
         "delay_s": 1,
         "noise": 0,
         "offset": 0,
-        "rounding": 0.001,
+        "rounding": 1,
         "source": "Assumption: what the drive of the fan reports"
       }
     },
     {
       "id": "extract-fan-power",
       "measures": { "power": { "part": "extract-fan" } },
-      "range": { "unit": "kW", "min": 0, "max": 30 },
+      "range": { "unit": "W", "min": 0, "max": 30000 },
       "accuracy": {
         "delay_s": 1,
         "noise": 0,
         "offset": 0,
-        "rounding": 0.001,
+        "rounding": 1,
         "source": "Assumption: what the drive of the fan reports"
       }
     }

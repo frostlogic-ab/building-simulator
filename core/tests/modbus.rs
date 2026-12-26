@@ -46,8 +46,8 @@ const UNIT_INPUT: [(&str, f64); 19] = [
     ("filter-alarm", 1.0),
     ("supply-duct-pressure", 10.0),
     ("extract-duct-pressure", 10.0),
-    ("supply-fan-power", 10.0),
-    ("extract-fan-power", 10.0),
+    ("supply-fan-power", 1.0),
+    ("extract-fan-power", 1.0),
 ];
 const UNIT_HOLDING: [(&str, f64); 6] = [
     ("auto", 1.0),

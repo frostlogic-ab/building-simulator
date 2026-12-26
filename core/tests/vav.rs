@@ -172,7 +172,7 @@ impl Run {
         ROOMS.map(|it| self.room(it).air_flow)
     }
 
-    /// Both fans together, in kW.
+    /// Both fans together, in W.
     fn fan_power(&self) -> f64 {
         self.is("ahu-1/supply-fan-power") + self.is("ahu-1/extract-fan-power")
     }
@@ -196,7 +196,7 @@ fn seven_people_raise_the_co2_then_open_the_damper_and_then_the_fans_work_harder
         [
             run.room("meeting-room").co2,
             run.is("supply-damper-2/damper"),
-            run.fan_power() * 1000.0,
+            run.fan_power(),
         ]
     };
     run.set_people("meeting-room", 7.0);
@@ -228,6 +228,12 @@ fn seven_people_raise_the_co2_then_open_the_damper_and_then_the_fans_work_harder
     assert!((700.0..920.0).contains(&with[0]), "{} ppm", with[0]);
     assert!(with[1] > without[1] + 3.0, "{}%", with[1]);
     assert!(with[2] > without[2] * 1.05, "{} W", with[2]);
+    // The BMS sees it too: a register has whole W.
+    let [with, without] = [&run, &empty].map(|it| it.reports("ahu-1/supply-fan-power"));
+    assert!(
+        with.round() >= without.round() + 3.0,
+        "{with} W and {without} W"
+    );
 }
 
 /// From seven in the morning, with as many people as each room is planned for, all day. By three

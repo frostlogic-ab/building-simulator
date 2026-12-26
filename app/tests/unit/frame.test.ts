@@ -191,10 +191,16 @@ describe('the systems list', () => {
       'ahu-1/heating-valve': { commanded: 40, true_value: 38.2, measured: 38 },
       'room-unit-1/room-temperature': { true_value: 20.96, measured: 21.2 },
     }
-    expect(list(building({ points }))).toEqual([
+    const cable = { voltages: [230, 230, 230], currents: [1.5, 0, 0] }
+    const electricity = {
+      'ahu-1-cable': { ...cable, power: 0.35 },
+      'room-unit-1-cable': { ...cable, power: 0.01 },
+    }
+    expect(list(building({ points, electricity }))).toEqual([
       ['all', ''],
       ['air', '150 l/s'],
       ['heat', 'valve 38 %'],
+      ['el', '0.4 kW'],
       ['net', '2 devices'],
       ['temp', '21.0 °C'],
       ['none', ''],
@@ -208,14 +214,15 @@ describe('the systems list', () => {
     ])
   })
 
-  it('gets electricity with equipment that measures its power', () => {
+  it('gets electricity with equipment that measures its power, also without cables', () => {
     const points = { ...first.points, 'heater-1/power': { true_value: 1.96, measured: 1.96 } }
     const range = { unit: 'kW', min: 0, max: 10 }
     const infos = [
       ...model.points,
       { id: 'heater-1/power', kind: 'sensor' as const, writable: false, range },
     ]
-    expect(list(building({ points }, { points: infos }))).toContainEqual(['el', '2.0 kW'])
+    const now = building({ points, electricity: {} }, { points: infos })
+    expect(list(now)).toContainEqual(['el', '2.0 kW'])
   })
 
   it('counts each room once, and a large room for more than a small one', () => {

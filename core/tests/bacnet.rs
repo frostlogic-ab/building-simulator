@@ -86,6 +86,7 @@ fn names_units_and_ranges_are_those_of_the_modbus_address_list() {
                 "%" => EngineeringUnits::PERCENT,
                 "l/s" => EngineeringUnits::LITERS_PER_SECOND,
                 "Pa" => EngineeringUnits::PASCALS,
+                "W" => EngineeringUnits::WATTS,
                 "kW" => EngineeringUnits::KILOWATTS,
                 "ppm" => EngineeringUnits::PARTS_PER_MILLION,
                 other => panic!("what is {other} in BACnet?"),
