@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "An office floor, and a staff restaurant with a kitchen, a cold room and a freezer room. Warmed by district heating",
-  "version": 4,
+  "description": "An office floor, and a staff restaurant with a kitchen, a cold room and a freezer room. Warmed by district heating, with a chiller for cold water",
+  "version": 5,
   "picture": "picture.jpg",
   "options": [
     {

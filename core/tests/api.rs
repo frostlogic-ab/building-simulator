@@ -1503,7 +1503,14 @@ impl Serve {
             .arg("serve")
             .arg(one_room())
             // Another building may run on this computer.
-            .args(["--modbus-port", "0", "--bacnet-port", "0"])
+            .args([
+                "--modbus-port",
+                "0",
+                "--bacnet-port",
+                "0",
+                "--opcua-port",
+                "0",
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

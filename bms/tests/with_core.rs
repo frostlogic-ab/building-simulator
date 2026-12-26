@@ -237,7 +237,15 @@ impl Building {
             .arg("serve")
             .arg(folder.path())
             // Another building may run on this computer.
-            .args(["--followers", "--modbus-port", "0", "--bacnet-port", "0"])
+            .args([
+                "--followers",
+                "--modbus-port",
+                "0",
+                "--bacnet-port",
+                "0",
+                "--opcua-port",
+                "0",
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -981,7 +989,12 @@ fn a_device_without_power_is_silent_and_starts_again_with_what_the_bms_asked_for
         .keys()
         .cloned()
         .collect();
-    assert_eq!(devices.len(), 20);
+    // The BMS knows every device of its list, which `core/tests/office.rs` compares with the core.
+    let list = repository().join("templates/office/bms/devices");
+    let files = fs::read_dir(list).expect("a folder");
+    let files = files.map(|it| it.expect("a file").path());
+    let listed = files.filter(|it| it.extension().is_some_and(|it| it == "json"));
+    assert_eq!(devices.len(), listed.count());
     bms.wait_until("all of them silent", |state| {
         devices.iter().all(|it| contact(state, it) == "silent")
     });

@@ -1,0 +1,140 @@
+{
+  "device": "chiller-1",
+  "name": "Chiller",
+  "protocol": "bacnet-ip",
+  "host": "127.0.0.1",
+  "port": 47808,
+  "device_number": 1021,
+  "points": [
+    {
+      "point": "cold-water-out",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 1,
+      "kind": "number",
+      "unit": "°C",
+      "min": -10.0,
+      "max": 50.0
+    },
+    {
+      "point": "cold-water-back",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 2,
+      "kind": "number",
+      "unit": "°C",
+      "min": -10.0,
+      "max": 50.0
+    },
+    {
+      "point": "compressor",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 3,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "evaporating-pressure",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 4,
+      "kind": "number",
+      "unit": "bar",
+      "min": -1.0,
+      "max": 20.0
+    },
+    {
+      "point": "condensing-pressure",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 5,
+      "kind": "number",
+      "unit": "bar",
+      "min": -1.0,
+      "max": 40.0
+    },
+    {
+      "point": "power",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 6,
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 1000.0
+    },
+    {
+      "point": "running",
+      "access": "read",
+      "object_type": "binary-input",
+      "instance": 1,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "high-pressure-alarm",
+      "access": "read",
+      "object_type": "binary-input",
+      "instance": 2,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "low-pressure-alarm",
+      "access": "read",
+      "object_type": "binary-input",
+      "instance": 3,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "auto",
+      "access": "read-write",
+      "object_type": "binary-value",
+      "instance": 1,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "cold-water-setpoint",
+      "access": "read-write",
+      "object_type": "analog-value",
+      "instance": 1,
+      "kind": "number",
+      "unit": "°C",
+      "min": 5.0,
+      "max": 20.0
+    },
+    {
+      "point": "pump-speed-setpoint",
+      "access": "read-write",
+      "object_type": "analog-value",
+      "instance": 2,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "alarm-acknowledge",
+      "access": "read-write",
+      "object_type": "binary-value",
+      "instance": 2,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    }
+  ]
+}

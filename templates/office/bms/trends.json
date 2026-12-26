@@ -88,6 +88,18 @@
     "refrigeration-plant-1/frozen-pressure",
     "refrigeration-plant-1/high-pressure",
     "refrigeration-plant-1/chilled-power",
-    "refrigeration-plant-1/frozen-power"
+    "refrigeration-plant-1/frozen-power",
+    "chiller-1/cold-water-out",
+    "chiller-1/cold-water-back",
+    "chiller-1/cold-water-setpoint",
+    "chiller-1/compressor",
+    "chiller-1/evaporating-pressure",
+    "chiller-1/condensing-pressure",
+    "chiller-1/power",
+    "buffer-tank-1/top",
+    "buffer-tank-1/bottom",
+    "dry-cooler-1/fans",
+    "dry-cooler-1/brine-in",
+    "dry-cooler-1/brine-out"
   ]
 }

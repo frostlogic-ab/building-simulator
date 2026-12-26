@@ -1043,6 +1043,13 @@ export type PointAddress = ({
     object_type: string
     /** The number of the object, from 1 for each type. */
     instance: number
+  }
+  /** Over OPC UA. */
+  | {
+    /** For example `ns=2;s=supply-air`. */
+    node_id: string
+    /** `Double`, `UInt32` or `Boolean`. */
+    data_type: string
   })
 
 /** Which point of which device, for example "ahu-1/heating-valve". */
@@ -1191,7 +1198,7 @@ export type ProgramState =
   | 'gone'
 
 /** A protocol that equipment can speak on the network. */
-export type ProtocolName = 'modbus-tcp' | 'bacnet-ip'
+export type ProtocolName = 'modbus-tcp' | 'bacnet-ip' | 'opc-ua'
 
 /** One size or setting. */
 export type Quantity = {

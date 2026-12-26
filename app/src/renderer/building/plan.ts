@@ -800,12 +800,23 @@ function isInTheOpen({ room, type }: Equipment, model: Planned): boolean {
 }
 
 /**
+ * Whether it takes its air from the outdoors and blows it out there, as a dry cooler does. A house
+ * around it would be in the way of that.
+ */
+function coolsOutdoors({ id, room }: Equipment, { connections }: Planned): boolean {
+  const others = connections
+    .filter(({ medium, from, to }) => medium === 'air' && (from.id === id || to.id === id))
+    .map(({ from, to }) => (from.id === id ? to.id : from.id))
+  return room === undefined && others.length > 0 && others.every((it) => it === 'outdoor')
+}
+
+/**
  * The building file has no room for this equipment, only where it stands. So the space is as large
  * as the equipment needs, and stands on the roof or beside the building, wherever that is.
  */
 function plantSpace(model: Planned, turns: number, outline: Block): Block | null {
   const places = model.equipment
-    .filter((it) => it.room === undefined && !isInTheOpen(it, model))
+    .filter((it) => it.room === undefined && !isInTheOpen(it, model) && !coolsOutdoors(it, model))
     .map(({ position }) => toPlan(position, turns))
   if (places.length === 0) return null
   const { from, to } = around(places)

@@ -28,9 +28,13 @@ export const nearestOf = (ports: readonly PortPoints[]): Record<string, End> =>
       .flatMap(({ port, points: [best] }) => (best ? [[port, best.at]] : [])),
   )
 
-/** Where the BMS can reach a device: over the first protocol that it speaks. */
+/** Where a device is: over the first protocol that it speaks. */
 const listOf = ({ model }: Building, device: string) =>
   model.network.find((it) => it.device === device)
+
+/** Where the BMS can reach it. It does not know OPC UA yet. */
+const listForBms = ({ model }: Building, device: string) =>
+  model.network.find((it) => it.device === device && it.protocol !== 'opc-ua')
 
 /**
  * For example `127.0.0.1:5021`, `127.0.0.1:5022 as unit 3` behind a gateway, or
@@ -178,12 +182,12 @@ export class Placement {
   isKnownToBms(id: string): boolean | undefined {
     if (this.isOff) return undefined
     const { building } = this.#changes
-    return building && addressOf(building, id) ? this.#bms.knows(id) : undefined
+    return building && listForBms(building, id) ? this.#bms.knows(id) : undefined
   }
 
   async addToBms(id: string): Promise<void> {
     const { building } = this.#changes
-    const protocol = building && listOf(building, id)?.protocol
+    const protocol = building && listForBms(building, id)?.protocol
     if (!protocol) return
     const list = await this.#store.commands.send({
       type: 'export-addresses',

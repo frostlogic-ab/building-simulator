@@ -42,14 +42,19 @@ before(async () => {
   const exported = execFileSync(core, ['addresses', folder, ...options], { encoding: 'utf8' })
 
   // Another building may run on this computer.
-  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--link-port', '0']
-  building = spawn(core, ['serve', folder, ...ports], { stdio: ['pipe', 'pipe', 'inherit'] })
+  const names = ['modbus', 'bacnet', 'opcua', 'link']
+  const ports = names.flatMap((name) => [`--${name}-port`, '0'])
+  files = mkdtempSync(join(tmpdir(), 'modbus-gateway-'))
+  building = spawn(core, ['serve', folder, ...ports], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+    // The settings of whoever runs this stay as they are.
+    env: { ...process.env, BSIM_USER_FOLDER: join(files, 'user') },
+  })
   building.stdin.write(`${KEY}\n`)
   const { api, port } = await portsOf(building)
   for (const list of JSON.parse(exported))
     if (list.gateway === 'gateway-1') lists.set(list.unit_number, { ...list, port })
 
-  files = mkdtempSync(join(tmpdir(), 'modbus-gateway-'))
   const addresses = join(files, 'addresses.json')
   writeFileSync(addresses, JSON.stringify([...lists.values()]))
   const run = ['run', '--quiet', '--locked', '--script', client, addresses]
@@ -58,9 +63,13 @@ before(async () => {
   setpoints = await setpointsIn(api)
 }, TIME)
 
-after(() => {
-  // It ends by itself then.
-  building?.stdin.end()
+after(async () => {
+  if (building && building.exitCode === null) {
+    const ended = new Promise((resolve) => building.once('exit', resolve))
+    // It ends by itself then.
+    building.stdin.end()
+    await ended
+  }
   if (files) rmSync(files, { recursive: true })
 })
 

@@ -73,6 +73,10 @@ pub struct EquipmentType {
     /// piece of equipment.
     #[serde(default)]
     pub protocol: ProtocolName,
+    /// What it speaks besides `protocol` when nobody has chosen. A device list for a BMS has it
+    /// over `protocol`.
+    #[serde(default)]
+    pub also_speaks: BTreeSet<ProtocolName>,
     /// Who answers for it on the network.
     #[serde(default)]
     pub network: Network,
@@ -91,7 +95,9 @@ pub struct EquipmentType {
 impl EquipmentType {
     /// The protocols that equipment of this type speaks when nobody has chosen others.
     pub fn usual_protocols(&self) -> BTreeSet<ProtocolName> {
-        [self.protocol].into()
+        let mut usual = self.also_speaks.clone();
+        usual.insert(self.protocol);
+        usual
     }
 
     /// Whether equipment of this type can go on as one of `other` without starting anew,
@@ -103,6 +109,7 @@ impl EquipmentType {
             placeable: false,
             defaults: Defaults::default(),
             protocol: ProtocolName::default(),
+            also_speaks: BTreeSet::new(),
             network: Network::Simulator,
             look: Look {
                 size: LookSize {
@@ -384,6 +391,9 @@ pub enum Measures {
     /// What a radiator or a ceiling panel gives to its room, by radiation and to the air, in
     /// kW. Below zero, the room warms it.
     HeatToRoom { part: Id },
+    /// Of the water in a tank with layers, in °C. `height_percent` says how far up: 0 is the
+    /// bottom and 100 the top.
+    TankTemperature { part: Id, height_percent: f64 },
     /// Of the air outdoors, in °C, wherever the equipment is.
     OutdoorTemperature,
     /// The relative humidity of the air outdoors, in %.
@@ -399,6 +409,7 @@ impl Measures {
         match self {
             Self::Temperature { .. }
             | Self::SurfaceTemperature { .. }
+            | Self::TankTemperature { .. }
             | Self::RoomTemperature
             | Self::GoodsTemperature
             | Self::OutdoorTemperature => "°C",
@@ -714,6 +725,7 @@ pub enum ProtocolName {
     #[default]
     ModbusTcp,
     BacnetIp,
+    OpcUa,
 }
 
 impl fmt::Display for ProtocolName {
@@ -722,6 +734,7 @@ impl fmt::Display for ProtocolName {
         f.write_str(match self {
             Self::ModbusTcp => "modbus-tcp",
             Self::BacnetIp => "bacnet-ip",
+            Self::OpcUa => "opc-ua",
         })
     }
 }

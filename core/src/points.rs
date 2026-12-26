@@ -214,7 +214,10 @@ impl Points {
         priority: Priority,
         value: Value,
     ) -> Result<(), Refused> {
-        self.change_at(now, who, id, priority, |it| it.write(who, priority, value))
+        let writer = who.clone();
+        self.change_at(now, who, id, priority, |it| {
+            it.write(writer, priority, value)
+        })
     }
 
     /// Takes back what was written with this priority, by anyone. It is no mistake when
@@ -226,11 +229,12 @@ impl Points {
         id: &PointId,
         priority: Priority,
     ) -> Result<(), Refused> {
+        let is_you = who == Sender::You;
         self.change_at(now, who, id, priority, |it| {
             let mut changed = it.release(priority)?;
             // The app has no way to release. It only takes back a write of yours, and to you
             // that is the opposite write.
-            if let (Sender::You, Some(changed)) = (who, &mut changed) {
+            if let (true, Some(changed)) = (is_you, &mut changed) {
                 changed.change = Change::Write;
             }
             Ok(changed)
@@ -248,7 +252,7 @@ impl Points {
             self.point(id)?.check_write(*value)?;
         }
         for (id, value) in values {
-            self.write(now, who, id, *value)?;
+            self.write(now, who.clone(), id, *value)?;
         }
         Ok(())
     }

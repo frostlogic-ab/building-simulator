@@ -565,6 +565,8 @@ fn the_app_allows_a_program_over_standard_input() {
             "0",
             "--bacnet-port",
             "0",
+            "--opcua-port",
+            "0",
             "--link-port",
             "0",
         ])

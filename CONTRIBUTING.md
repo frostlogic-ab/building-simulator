@@ -41,7 +41,7 @@ It runs every check below in order and stops at the first one that fails, with a
 | `rust` | Format, linter, tests, deviations from the reference curves |
 | `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
-| `protocols` | Clients from other authors: `bacpypes3` over BACnet against the office, and `pymodbus` against 40 devices behind a Modbus gateway. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the clients by itself |
+| `protocols` | Clients from other authors: `bacpypes3` over BACnet and `asyncua` over OPC UA against the office, and `pymodbus` against 40 devices behind a Modbus gateway. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the clients by itself |
 | `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. Then the cold rooms of the office for some weeks: goods, frost and defrost. It takes about twenty minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
@@ -296,8 +296,11 @@ A recording is one `.bsimrun` file with a run of the building. `core/src/recorde
 - **Priorities belong to the points,** in `core/src/points/commands.rs`, so that every protocol and the app see the same. Whoever cannot choose one has the lowest, `Priority::LOWEST`.
 - **The trend logs are taken in the step,** in `core/src/points/trend_log.rs`. The BACnet server only shows them. The library has a log of its own, which would follow the clock of the computer.
 - **The library sends the notices of changes.** The device only tells it when a point shows something else, in `core/src/protocols/bacnet/device.rs`.
+- **Every device has an OPC UA port,** from 4840 up, for the same reason. `core/src/protocols/opcua.rs` says how it works. The types that speak it at first have it in `also_speaks` in their `equipment.json`, because the BMS reads the device over `protocol` and does not know OPC UA yet.
+- **The server of an OPC UA device only runs while somebody is connected,** because each takes [12 MB](docs/trials/opcua-memory.md). `core/src/protocols/opcua/front.rs` stands before it. It passes on the messages, and is the only one that knows the address of a client.
+- **The certificate and the password of OPC UA are in the user's own folder.** Never write them anywhere else, and set `BSIM_USER_FOLDER` in a test that serves OPC UA.
 - **`rusty-bacnet` is pinned to one version.** Run [its trial](docs/trials/bacnet-trial.md) again before you take another one.
-- **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` runs one against `templates/office`, and `node tests/protocols/modbus-gateway.mjs` one against `buildings/modbus-gateway`.
+- **`tests/protocols/` has clients from others.** `node tests/protocols/bacnet.mjs` and `node tests/protocols/opcua.mjs` run them against `templates/office`, and `node tests/protocols/modbus-gateway.mjs` one against `buildings/modbus-gateway`. `building.mjs` starts the office for both.
 - **To add a protocol,** add it to `ProtocolName` in `core/src/equipment/description.rs`, and implement `Protocol` from `core/src/protocols.rs` in a file of its own. It gets the devices and a `Network`, which cannot tell a true value. Give it to `Servers::start` in `core/src/main.rs`. In the app, the type check then says what is missing in `src/renderer/ui/details/network.ts`, and the switches need nothing more.
 - **`Serving::follow` is called for every change:** of the building, of what a device speaks, and of who may connect. It may not disturb a connection that the change is not about. `core/tests/network_access.rs` checks that with Modbus and BACnet.
 - **A program can answer in place of the simulator,** with `network` in its `equipment.json`. The device then has an `own_server`, and no port is opened for it. For a new protocol, add its server to `OwnServer` in `core/src/equipment/description.rs`. The compiler then says what is missing: its rules in `check.rs`, its address list, and how `core/src/protocols/own.rs` asks whether it answers. When such a program has stopped, its port is closed, which slows down the BMS on Windows. Keep `timeout_s` of the BMS short.
@@ -321,7 +324,7 @@ Equipment can have a program of your own as its controller. [docs/equipment-link
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
 
-A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve, the cold water and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **One interface to all protocols.** `bms/src/poller.rs` asks all devices, and `bms/src/points.rs` knows only values and what to write. `bms/src/modbus_client.rs` and `bms/src/bacnet_client.rs` do the rest, each for its protocol. An address list says which one a device has.
@@ -352,6 +355,16 @@ With `heating_curve` and `rooms` in `control.json`, as in `templates/office/bms/
 - **The supply air follows the room that is most too warm.** It is therefore cooler than the rooms when the sun shines, but it cannot replace a cooling machine: the office gets too warm on sunny days until it has one.
 - **An alarm limit can be `compared_to` another point.** The water of the substation has no fixed lowest temperature when its setpoint moves with the weather.
 - **`every_occupied_room_of_the_office` in `bms/tests/with_core.rs`** runs the office through two cloudy winter workdays. It takes about three minutes, and is ignored unless you ask for it.
+
+### How cold water is made
+
+The chiller, the cold water tank and the dry cooler each have a controller of their own, and `cold_water` in `control.json` only gives the setpoint. `core/tests/chiller.rs` runs them with a cooling load of the tests, from 18 to 100%, and the values that say "Tuned on core/tests/chiller.rs" come from there.
+
+- **`cooling-compressor`** sets the speed of the compressor from the water that leaves. Below its lowest speed the compressor can only stop, and the tank covers the time until it starts again.
+- **`compressor-protection`** comes after it, and decides last. It lets the compressor rest after a stop and after a power cut, because nobody then knows how long it has rested.
+- **`superheat`** sets the expansion valve, and **`cooling`** the fans of the dry cooler. The fans stop when no brine flows, because still brine says nothing about the rest.
+- **The brine counts as water,** also in its freezing point: it never freezes here.
+- **The two circuits of a `layered-tank` share the water, but not the pressure.** Only the first one, `up`, gives its expansion vessel the water of the tank.
 
 ### Alarms, trends and the feed for the app
 
@@ -432,7 +445,7 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **`store.commands.send` never fails.** It gives what came of the command. Show the `reason` when it was refused.
 - **The core refuses an `Origin` header,** which Chromium adds to every connection of a page. `src/main/without-origin.ts` takes it away, only on the way to the port of the core. Never loosen the rule in the core instead.
 - **When the core cannot start,** the main process shows why in a window of the system. The page only learns that it did not start.
-- **Two apps cannot run at once,** because the devices have fixed ports. Set `BSIM_MODBUS_PORT` and `BSIM_BACNET_PORT` to give one of them other ports. With 0, they get any that are free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
+- **Two apps cannot run at once,** because the devices have fixed ports. Set `BSIM_MODBUS_PORT`, `BSIM_BACNET_PORT` and `BSIM_OPCUA_PORT` to give one of them other ports. With 0, they get any that are free. The end-to-end tests do that, with `launchApp` from `e2e/launch.ts`.
 - **The app starts with a building** when `BSIM_BUILDING` has its folder, and otherwise with the start page. `BSIM_EQUIPMENT` has folders with equipment of your own, separated as in `PATH`. The core finds those in the user's own folder by itself.
 - **Only the main process can allow a program to start.** The page asks the user in `src/renderer/ui/permission.ts`. `allowProgram` in the preload API passes a yes on, and `CoreProcess` writes it to the standard input of the core. Call it for nothing else.
 - **The examples come with the app.** `src/main/examples.ts` lists them, and copies one to the user's own folder with `bsim-core copy-equipment`. The page can only ask for one of those by its id. `e2e/program.spec.ts` runs the Python one, also in a debugger, so that needs Python 3. It prints how long the longest frame took.

@@ -567,7 +567,7 @@ impl Simulation {
             Command::Write { who, point, value } => {
                 let commands = self.points.commands(&point);
                 let before = commands.and_then(|it| it.at(Priority::LOWEST));
-                self.points.write(now, who, &point, value)?;
+                self.points.write(now, who.clone(), &point, value)?;
                 if who != Sender::You {
                     return Ok(None);
                 }
@@ -592,7 +592,7 @@ impl Simulation {
                 priority,
                 value,
             } => {
-                self.check_reaches(who, &point.device)?;
+                self.check_reaches(&who, &point.device)?;
                 self.points.write_at(now, who, &point, priority, value)?;
                 return Ok(None);
             }
@@ -601,7 +601,7 @@ impl Simulation {
                 point,
                 priority,
             } => {
-                self.check_reaches(who, &point.device)?;
+                self.check_reaches(&who, &point.device)?;
                 self.points.release(now, who, &point, priority)?;
                 return Ok(None);
             }
@@ -619,7 +619,7 @@ impl Simulation {
             }
             Command::WriteAll { who, values } => {
                 for (id, _) in &values {
-                    self.check_reaches(who, &id.device)?;
+                    self.check_reaches(&who, &id.device)?;
                 }
                 self.points.write_all(now, who, &values)?;
                 // Only the network writes like this, and its writes are not yours.
@@ -645,8 +645,8 @@ impl Simulation {
     }
 
     /// Whether `who` can reach the device. Only programs on the network can fail to.
-    fn check_reaches(&self, who: Sender, device: &Id) -> Result<(), Refused> {
-        let is_silent = matches!(who, Sender::Address(_)) && self.is_silent(device);
+    fn check_reaches(&self, who: &Sender, device: &Id) -> Result<(), Refused> {
+        let is_silent = who.is_on_network() && self.is_silent(device);
         if is_silent {
             Err(Refused::Silent)
         } else {

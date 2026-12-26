@@ -480,6 +480,8 @@ impl Serve {
                 &modbus_port.to_string(),
                 "--bacnet-port",
                 "0",
+                "--opcua-port",
+                "0",
             ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -685,10 +687,10 @@ fn addresses_lists_every_point_as_csv_and_json() {
     let header = lines.next().expect("a header");
     assert!(header.starts_with("device,name,protocol,host,port,point,"));
     let first = "ahu-1,Air handling unit,modbus-tcp,127.0.0.1,5021,outdoor-air,read,\
-                 input,30001,0,int16,number,0.1,°C,-50,100,,,,,,";
+                 input,30001,0,int16,number,0.1,°C,-50,100,,,,,,,";
     assert_eq!(lines.next(), Some(first));
     let last = "room-unit-1,Room unit,modbus-tcp,127.0.0.1,5022,setpoint,read-write,\
-                holding,40001,0,int16,number,0.1,°C,5,35,,,,,,";
+                holding,40001,0,int16,number,0.1,°C,5,35,,,,,,,";
     assert_eq!(lines.next_back(), Some(last));
     assert_eq!(csv.lines().count(), 1 + 23);
 

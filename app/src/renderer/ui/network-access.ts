@@ -100,7 +100,7 @@ function createQuestion(store: Store, say: (text: string) => void) {
     html(
       'p',
       {},
-      'Anyone on that network can then read every device of this building and control it: stop the ventilation, change setpoints and acknowledge alarms. There is no password, and you are not asked again when someone connects.',
+      'Anyone on that network can then read every device of this building and control it: stop the ventilation, change setpoints and acknowledge alarms. There is no password, except over OPC UA, and you are not asked again when someone connects.',
     ),
     html(
       'p',

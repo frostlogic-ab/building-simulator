@@ -8,12 +8,14 @@ use crate::model::moment::{keep, stored};
 pub struct Superheat {
     gas: Id,
     evaporating: Id,
+    compressor: Option<Id>,
     only_when: Option<Id>,
     valve: Id,
     superheat: f64,
     gain: f64,
     integral_time: f64,
     start_opening: f64,
+    stopped_below: f64,
     /// `None` while the valve is shut.
     state: Option<State>,
 }
@@ -30,12 +32,14 @@ impl Superheat {
         Self {
             gas: function.read("gas"),
             evaporating: function.read("evaporating"),
+            compressor: function.read_if_any("compressor"),
             only_when: function.read_if_any("only-when"),
             valve: function.write("valve"),
             superheat: function.value("superheat"),
             gain: function.value("gain"),
             integral_time: function.value("integral-time"),
             start_opening: function.value("start-opening"),
+            stopped_below: function.value_if_any("stopped-below").unwrap_or(0.0),
             state: None,
         }
     }
@@ -62,7 +66,10 @@ impl Logic for Superheat {
     }
 
     fn run(&mut self, unit: &mut Unit) {
-        let opening = if self.only_when.as_ref().is_none_or(|it| unit.is_on(it)) {
+        let is_active = self.only_when.as_ref().is_none_or(|it| unit.is_on(it));
+        let compressor = self.compressor.as_ref();
+        let turns = compressor.is_none_or(|it| unit.number(it) >= self.stopped_below);
+        let opening = if is_active && turns {
             self.opening(unit)
         } else {
             self.state = None;

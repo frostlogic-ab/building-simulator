@@ -68,6 +68,7 @@ async function start(): Promise<void> {
       ...env,
       BSIM_MODBUS_PORT: '0',
       BSIM_BACNET_PORT: '0',
+      BSIM_OPCUA_PORT: '0',
       BSIM_BUILDINGS_FOLDER: buildings,
       BSIM_USER_FOLDER: join(folder, 'own'),
     },
