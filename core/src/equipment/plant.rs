@@ -10,7 +10,7 @@ use super::description::{EquipmentType, Measures, PhaseName, Sensor};
 use super::electricity::{Consumer, Electricity};
 use super::parts::{Built, PartId, PartType, Works, build};
 use super::points;
-use super::refrigeration::{ExchangerAtWork, Impossible, Refrigeration};
+use super::refrigeration::{ColdCoil, ExchangerAtWork, Impossible, Refrigeration};
 use crate::model::connection::{End, Medium};
 use crate::model::equipment::Equipment;
 use crate::model::file::EQUIPMENT;
@@ -23,6 +23,7 @@ use crate::physics::air_content::{Content, GivenOff, RoomAir};
 use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::custom::Stream;
+use crate::physics::goods::{Goods, GoodsSize};
 use crate::physics::heat_source::SupplyCurve;
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::Water;
@@ -31,7 +32,7 @@ use crate::physics::plate_exchanger::PlateExchanger;
 use crate::physics::powered::PoweredBy;
 use crate::physics::radiator::Radiator;
 use crate::physics::refrigerant;
-use crate::physics::room::{Gains, Inputs, Outdoor, Passage, Room};
+use crate::physics::room::{Doorway, Gains, Inputs, Outdoor, Passage, Room};
 use crate::physics::sun::Sunshine;
 use crate::physics::tank::Tank;
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
@@ -43,13 +44,17 @@ use chrono::NaiveDateTime;
 /// another.
 const START_TEMPERATURE: f64 = 20.0;
 
-/// The setting of a room that it starts at.
-const HEAT_TO: &str = "heat-to";
+/// The settings of a room that it starts at: the first one that it has.
+const STARTS_AT: [&str; 2] = ["heat-to", "cool-to"];
 
 /// The name of the state of a room in a saved moment, besides that of its air in the ducts.
 const ROOM: &str = "room";
 /// The same for the moisture and CO₂ in it.
 const ROOM_CONTENT: &str = "room content";
+/// The same for the goods in it.
+const GOODS: &str = "goods";
+/// The same for the water on its surfaces, in kg. A room without any does not have it.
+const SETTLED: &str = "water on surfaces";
 
 /// Everything in a building that the physics moves.
 pub struct Plant {
@@ -64,6 +69,8 @@ pub struct Plant {
     rooms: Vec<RoomAtWork>,
     /// The ways for heat from one room to the next.
     passages: Vec<Passage>,
+    /// The ways for air from one room to the next.
+    doorways: Vec<Doorway>,
     wheels: Vec<WheelAtWork>,
     coils: Vec<CoilAtWork>,
     plate_exchangers: Vec<PlateExchangerAtWork>,
@@ -93,6 +100,7 @@ struct RoomAtWork {
     room: Room,
     /// The moisture and CO₂ in it.
     content: RoomAir,
+    goods: Option<Goods>,
     occupancy: Occupancy,
     /// The point that says how many people work here.
     people: PointId,
@@ -119,8 +127,36 @@ pub struct RoomState<'a> {
     pub heat_from_sun: f64,
     /// The air that enters, in l/s. As much leaves.
     pub air_flow: f64,
+    /// The goods that lie in it, in °C. `None` without any.
+    pub goods: Option<f64>,
+    /// The water in its air and on its surfaces, in kg.
+    pub water: f64,
     /// For its surfaces, and the heat through its walls.
     pub room: &'a Room,
+}
+
+/// An evaporator that cools air, as it is now.
+#[derive(Clone, Copy, Debug)]
+pub struct CoilState<'a> {
+    pub id: &'a PartId,
+    /// The frost on it, in kg.
+    pub frost: f64,
+    /// All water that has run off it so far, in kg.
+    pub drained: f64,
+    /// The share of the way between its fins that is open, where it is narrowest.
+    pub open: f64,
+}
+
+/// A door between two rooms, as it was in the last step.
+#[derive(Clone, Copy, Debug)]
+pub struct DoorState<'a> {
+    /// The room that has the door, and the one that it leads to.
+    pub rooms: [&'a Id; 2],
+    pub is_open: bool,
+    /// The air that passed in each direction, in kg/s.
+    pub air_flow: f64,
+    /// The water that it brought into the first room, less what it took away, in kg/s.
+    pub water: f64,
 }
 
 struct PlateExchangerAtWork {
@@ -178,6 +214,7 @@ enum Uses {
     Pump(BranchId),
     Compressor(BranchId),
     Heater(usize),
+    DefrostHeater(PartId),
     Custom(usize),
     Lamps(usize),
 }
@@ -194,6 +231,7 @@ enum Moves {
     InRefrigerant(BranchId),
     Wheel(usize),
     Heater(usize),
+    DefrostHeater(PartId),
 }
 
 /// What a sensor feels, by its place in the lists of the plant.
@@ -205,6 +243,7 @@ enum Feels {
     PressureDrop(BranchId),
     RoomTemperature(usize),
     RoomCo2(usize),
+    GoodsTemperature(usize),
     HeaterPower(usize),
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
@@ -217,6 +256,7 @@ enum Feels {
     Energy(PartId, f64),
     /// By its place in the list of the radiators.
     SurfaceTemperature(usize),
+    EvaporatorTemperature(BranchId),
     HeatToRoom(usize),
     OutdoorTemperature,
     OutdoorHumidity,
@@ -242,6 +282,7 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
         | Measures::RoomCo2
+        | Measures::GoodsTemperature
         | Measures::OutdoorTemperature
         | Measures::OutdoorHumidity
         | Measures::WindSpeed
@@ -363,12 +404,26 @@ fn refrigeration_of(
     building: &Building,
     parts: &[PartInPlace],
 ) -> Result<Refrigeration, Vec<Impossible>> {
-    let exchangers = parts
-        .iter()
-        .filter(|it| matches!(it.built.works, Works::Exchanger));
-    let exchangers = exchangers.map(|it| ExchangerAtWork {
-        refrigerant: path_branch(&it.id, "refrigerant"),
-        water: (!it.built.water.is_empty()).then(|| path_branch(&it.id, "water")),
+    let heater_of = |equipment: &Id| {
+        let mut own = parts.iter().filter(|it| it.id.equipment == *equipment);
+        own.find_map(|it| match &it.built.works {
+            Works::DefrostHeater(heater) => Some((it.id.clone(), *heater)),
+            _ => None,
+        })
+    };
+    let exchangers = parts.iter().filter_map(|it| {
+        let Works::Exchanger { fin_spacing } = it.built.works else {
+            return None;
+        };
+        let coil = fin_spacing.map(|spacing| {
+            let heater = heater_of(&it.id.equipment);
+            ColdCoil::new(it.id.clone(), spacing, it.room, heater)
+        });
+        Some(ExchangerAtWork {
+            refrigerant: path_branch(&it.id, "refrigerant"),
+            water: (!it.built.water.is_empty()).then(|| path_branch(&it.id, "water")),
+            coil,
+        })
     });
     Refrigeration::new(
         building,
@@ -470,6 +525,13 @@ impl Plant {
         for it in &self.rooms {
             moment.put(Owner::Place(&it.id), ROOM.to_owned(), &it.room);
             moment.put(Owner::Place(&it.id), ROOM_CONTENT.to_owned(), &it.content);
+            if let Some(goods) = &it.goods {
+                moment.put(Owner::Place(&it.id), GOODS.to_owned(), goods);
+            }
+            let settled = it.content.settled();
+            if settled > 0.0 {
+                moment.put_value(Owner::Place(&it.id), SETTLED.to_owned(), &settled);
+            }
         }
         for it in &self.wheels {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.wheel);
@@ -504,6 +566,14 @@ impl Plant {
         for it in &mut self.rooms {
             saved.restore(Owner::Place(&it.id), ROOM, &mut it.room);
             saved.restore(Owner::Place(&it.id), ROOM_CONTENT, &mut it.content);
+            if let Some(goods) = &mut it.goods {
+                saved.restore(Owner::Place(&it.id), GOODS, goods);
+            }
+            if saved.has(Owner::Place(&it.id), SETTLED)
+                && let Some(settled) = saved.read(Owner::Place(&it.id), SETTLED)
+            {
+                it.content.set_settled(settled);
+            }
         }
         for it in &mut self.wheels {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.wheel);
@@ -620,6 +690,7 @@ impl Plant {
                 | InBody::Radiator
                 | InBody::Tank
                 | InBody::Heater(_)
+                | InBody::DefrostHeater
                 | InBody::Lamps(_)
                 | InBody::InElectricity,
             )
@@ -642,6 +713,7 @@ impl Plant {
                 is_compressor.then_some(Uses::Compressor(branch))
             }
             InBody::Heater(heater) => Some(Uses::Heater(*heater)),
+            InBody::DefrostHeater => Some(Uses::DefrostHeater(id.clone())),
             InBody::Custom(custom) => Some(Uses::Custom(*custom)),
             InBody::Lamps(lamps) => Some(Uses::Lamps(*lamps)),
             InBody::Wheel(_)
@@ -683,6 +755,18 @@ impl Plant {
                     |it| it.room.clone(),
                 ),
                 content: old.map_or_else(|| RoomAir::new(volume, outdoor_air), |it| it.content),
+                goods: room.goods.as_ref().map(|goods| {
+                    let size = GoodsSize {
+                        mass: goods.mass_kg,
+                        water: goods.water_percent / 100.0,
+                        conductance: goods.conductance_w_k,
+                    };
+                    let mut goods = Goods::new(size, start_temperature(room));
+                    if let Some(old) = old.and_then(|it| it.goods.as_ref()) {
+                        goods.replace(old);
+                    }
+                    goods
+                }),
                 occupancy: Occupancy::of(room),
                 people: people_in(&room.id),
                 air,
@@ -716,6 +800,7 @@ impl Plant {
             location: building.location().cloned(),
             rooms,
             passages,
+            doorways: Doorway::all(building),
             wheels,
             coils,
             plate_exchangers,
@@ -774,6 +859,7 @@ impl Plant {
                     Some(match moves {
                         InBody::Wheel(wheel) => Moves::Wheel(*wheel),
                         InBody::Heater(heater) => Moves::Heater(*heater),
+                        InBody::DefrostHeater => Moves::DefrostHeater(id),
                         InBody::InAir => Moves::InAir(path_branch(&id, "air")),
                         InBody::InWater => Moves::InWater(path_branch(&id, "water")),
                         InBody::InRefrigerant => {
@@ -827,6 +913,9 @@ impl Plant {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
             }
             Measures::RoomCo2 => Feels::RoomCo2(room_of(building, equipment).expect("checked")),
+            Measures::GoodsTemperature => {
+                Feels::GoodsTemperature(room_of(building, equipment).expect("checked"))
+            }
             Measures::OutdoorTemperature => Feels::OutdoorTemperature,
             Measures::OutdoorHumidity => Feels::OutdoorHumidity,
             Measures::WindSpeed => Feels::WindSpeed,
@@ -838,6 +927,10 @@ impl Plant {
                 Feels::MeteredPower(id(part))
             }
             Measures::SurfaceTemperature { part } => {
+                let evaporator = path_branch(&id(part), "refrigerant");
+                if self.refrigeration.part(&evaporator).is_some() {
+                    return Feels::EvaporatorTemperature(evaporator);
+                }
                 Feels::SurfaceTemperature(self.radiator(&id(part)))
             }
             Measures::HeatToRoom { part } => Feels::HeatToRoom(self.radiator(&id(part))),
@@ -874,6 +967,14 @@ impl Plant {
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
             Feels::RoomCo2(room) => Some(self.rooms[*room].content.content().co2),
+            Feels::GoodsTemperature(room) => {
+                let RoomAtWork { goods, room, .. } = &self.rooms[*room];
+                let goods = goods.as_ref().map(Goods::temperature);
+                Some(goods.unwrap_or_else(|| room.air_temperature()))
+            }
+            Feels::EvaporatorTemperature(evaporator) => {
+                self.refrigeration.coldest_metal(evaporator)
+            }
             Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),
             Feels::RefrigerantTemperature(place) => {
                 self.refrigeration.state(place).map(|it| it.temperature)
@@ -960,6 +1061,10 @@ impl Plant {
                         other => unreachable!("{other:?} is not a compressor"),
                     },
                     Uses::Heater(index) => self.heaters[*index].heater.set_powered_by(powered_by),
+                    Uses::DefrostHeater(id) => match self.refrigeration.defrost_heater_mut(id) {
+                        Some(heater) => heater.set_powered_by(powered_by),
+                        None => unreachable!("{id} melts no frost"),
+                    },
                     Uses::Custom(index) => self.custom[*index].part.set_powered_by(powered_by),
                     Uses::Lamps(index) => self.lamps[*index].powered_by = powered_by,
                 }
@@ -983,6 +1088,10 @@ impl Plant {
                 power.expect("the refrigeration knows every compressor")
             }
             Uses::Heater(index) => self.heaters[*index].heater.power(),
+            Uses::DefrostHeater(id) => {
+                let heater = self.refrigeration.defrost_heater(id);
+                heater.expect("every one belongs to a coil").power()
+            }
             Uses::Custom(index) => self.custom[*index].part.power(),
             Uses::Lamps(index) => self.lamps[*index].power,
         }
@@ -1016,8 +1125,13 @@ impl Plant {
         }
     }
 
-    /// Gives the pipes and pumps in each room its temperature.
+    /// Gives the pipes, pumps and evaporators in each room its temperature.
     fn feel_the_rooms(&mut self) {
+        for coil in self.refrigeration.coils_mut() {
+            if let Some(room) = coil.room {
+                coil.set_around(self.rooms[room].room.air_temperature());
+            }
+        }
         for (id, room) in &self.warm_water {
             let surroundings = Surroundings {
                 temperature: self.rooms[*room].room.air_temperature(),
@@ -1191,10 +1305,34 @@ impl Plant {
             let rooms = rooms.expect("a room does not face itself");
             passage.pass(rooms.map(|it| &mut it.room));
         }
+        // What the air that passes the doors brings to each room.
+        let mut through_doors = vec![(0.0, GivenOff::default()); self.rooms.len()];
+        for doorway in &mut self.doorways {
+            let rooms = doorway.rooms.map(|it| &self.rooms[it]);
+            let temperatures = rooms.map(|it| it.room.air_temperature());
+            let [here, there] = rooms.map(|it| it.content.content());
+            let flow = doorway.step(time, temperatures);
+            let heat = Doorway::heat(flow, temperatures);
+            let brought = there.brought_by(flow, here);
+            doorway.set_water(brought.water);
+            for (room, sign) in doorway.rooms.into_iter().zip([1.0, -1.0]) {
+                let (all, given_off) = &mut through_doors[room];
+                *all += sign * heat;
+                given_off.co2 += sign * brought.co2;
+                given_off.water += sign * brought.water;
+            }
+        }
         let location = self.location.as_ref();
         let sunshine = location.map_or(Sunshine::NONE, |it| Sunshine::of(it, weather));
         for (index, it) in self.rooms.iter_mut().enumerate() {
-            let RoomAtWork { room, air, .. } = it;
+            let RoomAtWork {
+                room, air, goods, ..
+            } = it;
+            let to_goods = goods.as_mut().map(|it| it.step(room.air_temperature()));
+            let (from_doors, through_doors) = through_doors[index];
+            let coils = self.refrigeration.coils();
+            let coils = coils.filter(|it| it.room == Some(index));
+            let from_coils: f64 = coils.map(ColdCoil::heat_to_room).sum();
             let heaters = self.heaters.iter().filter(|it| it.room == index);
             let radiators = self.radiators.iter().filter(|it| it.room == index);
             let warm_water = self.warm_water.iter().filter(|(_, room)| *room == index);
@@ -1224,17 +1362,20 @@ impl Plant {
                     cables: electricity
                         .map_or(0.0, |electricity| electricity.heat_from_cables(&it.id)),
                     sun: it.heat_from_sun,
+                    goods: -to_goods.unwrap_or_default(),
+                    doors: from_doors,
                     heaters: heaters.map(|it| it.heater.power()).sum::<f64>()
                         + from_water
                         + from_tanks
                         + from_custom
+                        + from_coils
                         + from_electronics,
                     radiators: radiators.map(|it| it.radiator.heat_to_room()).sum(),
                 },
             });
             let given_off = GivenOff {
-                co2: in_room.co2,
-                water: in_room.moisture,
+                co2: in_room.co2 + through_doors.co2,
+                water: in_room.moisture + through_doors.water,
             };
             let content = air.map(|it| self.air_heat.content_arrived(it));
             let content = content.unwrap_or_default();
@@ -1277,6 +1418,10 @@ impl Plant {
                 match moves {
                     Moves::Wheel(wheel) => self.wheels[*wheel].speed = share,
                     Moves::Heater(heater) => self.heaters[*heater].heater.set_level(share),
+                    Moves::DefrostHeater(id) => match self.refrigeration.defrost_heater_mut(id) {
+                        Some(heater) => heater.set_level(share),
+                        None => unreachable!("{id} melts no frost"),
+                    },
                     Moves::InAir(branch) => match self.air.part_mut(branch) {
                         Some(Part::Fan(fan)) => fan.set_speed(share),
                         Some(Part::Damper(damper)) => damper.set_position(share),
@@ -1311,8 +1456,30 @@ impl Plant {
                 people: it.people_there,
                 heat_from_sun: it.heat_from_sun,
                 air_flow: air.unwrap_or_default().flow / LITRE_PER_SECOND,
+                goods: it.goods.as_ref().map(Goods::temperature),
+                water: it.content.water(),
                 room: &it.room,
             }
+        })
+    }
+
+    /// Every evaporator that cools air, with its frost.
+    pub fn coils(&self) -> impl Iterator<Item = CoilState<'_>> {
+        self.refrigeration.coils().map(|it| CoilState {
+            id: &it.id,
+            frost: it.frost().mass(),
+            drained: it.frost().drained(),
+            open: it.frost().open_share(),
+        })
+    }
+
+    /// Every door that lets air through, in the order of the building.
+    pub fn doors(&self) -> impl Iterator<Item = DoorState<'_>> {
+        self.doorways.iter().map(|it| DoorState {
+            rooms: it.rooms.map(|room| &self.rooms[room].id),
+            is_open: it.is_open(),
+            air_flow: it.flow(),
+            water: it.water(),
         })
     }
 
@@ -1335,6 +1502,13 @@ impl Plant {
     /// enters and leaves the building.
     pub fn heat_reports(&self) -> Vec<HeatReport> {
         let mut reports: Vec<_> = self.rooms.iter().map(|it| it.room.heat_report()).collect();
+        for RoomAtWork { id, goods, .. } in &self.rooms {
+            reports.extend(
+                goods
+                    .iter()
+                    .map(|it| it.heat_report(format!("{id}/{GOODS}"))),
+            );
+        }
         let wheels = self.wheels.iter();
         reports.extend(wheels.map(|it| it.wheel.heat_report(it.id.to_string())));
         let coils = self.coils.iter();
@@ -1392,7 +1566,8 @@ pub fn people_in(room: &Id) -> PointId {
 }
 
 fn start_temperature(room: &model::Room) -> f64 {
-    match room.settings.get(HEAT_TO).map(|it| it.value) {
+    let mut settings = STARTS_AT.iter().filter_map(|it| room.settings.get(*it));
+    match settings.next().map(|it| it.value) {
         Some(Value::Number(temperature)) => temperature,
         _ => START_TEMPERATURE,
     }
@@ -1415,6 +1590,8 @@ enum InBody {
     /// By its place in the list of the plant.
     Custom(usize),
     Heater(usize),
+    /// The refrigeration has it, with the evaporator that it warms.
+    DefrostHeater,
     Lamps(usize),
     /// By its place in the list of the refrigeration.
     Exchanger(usize),
@@ -1445,7 +1622,8 @@ impl Lists {
             Works::Nothing if !built.electricity.is_empty() => InBody::InElectricity,
             Works::ElectricitySupply(_) => InBody::InElectricity,
             Works::Nothing => InBody::InRefrigerant,
-            Works::Exchanger => {
+            Works::DefrostHeater(_) => InBody::DefrostHeater,
+            Works::Exchanger { .. } => {
                 self.exchangers += 1;
                 InBody::Exchanger(self.exchangers - 1)
             }

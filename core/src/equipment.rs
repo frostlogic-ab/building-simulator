@@ -34,7 +34,7 @@ pub(crate) use own::{Change, changes};
 pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub use parts::PartType;
 pub(crate) use plant::people_in;
-pub use plant::{CustomPartNow, Plant, RoomState, air_parts};
+pub use plant::{CoilState, CustomPartNow, DoorState, Plant, RoomState, air_parts};
 pub use refrigeration::RefrigerantName;
 
 use crate::model::file::{check_version, parse_and_validate, to_text};

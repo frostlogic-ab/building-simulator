@@ -541,12 +541,17 @@
           "const": "expansion-valve"
         },
         {
-          "description": "Cools air with a refrigerant that boils. Paths: `refrigerant` and `air`. Sizes:\n`power` in kW at `air-flow` in l/s, `air-in` in °C and `refrigerant-temperature`\nin °C where it boils; `air-pressure-drop` in Pa and `refrigerant-pressure-drop`\nin kPa at those flows; `refrigerant-volume` in l and `metal-mass` in kg.",
+          "description": "Cools air with a refrigerant that boils. Water from the air settles on it when it is\ncold enough, as dew or as frost. Paths: `refrigerant` and `air`. Sizes: `power` in kW\nof a dry coil at `air-flow` in l/s, `air-in` in °C and `refrigerant-temperature`\nin °C where it boils; `air-pressure-drop` in Pa and `refrigerant-pressure-drop`\nin kPa at those flows; `refrigerant-volume` in l and `metal-mass` in kg; and\n`fin-spacing` in mm, the way between two fins that frost fills from both sides.",
           "type": "string",
           "const": "air-evaporator"
         },
         {
-          "description": "Heats air with a refrigerant that condenses. Paths and sizes as for\n`air-evaporator`, with the temperature at which the refrigerant condenses.",
+          "description": "Melts the frost on the `air-evaporator` in the same equipment, which must have exactly\none. It warms the metal of that. No paths. Size: `power` in kW when it is fully on.",
+          "type": "string",
+          "const": "defrost-heater"
+        },
+        {
+          "description": "Heats air with a refrigerant that condenses. Paths and sizes as for\n`air-evaporator`, without `fin-spacing`, and with the temperature at which the\nrefrigerant condenses.",
           "type": "string",
           "const": "air-condenser"
         },
@@ -824,6 +829,11 @@
           "const": "room-co2"
         },
         {
+          "description": "Of the goods in the room that the equipment stands in, in °C. In a room without any,\nthe sensor hangs in the air.",
+          "type": "string",
+          "const": "goods-temperature"
+        },
+        {
           "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
           "type": "object",
           "properties": {
@@ -942,7 +952,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Of the metal of a radiator or a ceiling panel, on average, in °C.",
+          "description": "Of the metal of a radiator or a ceiling panel, on average, or of an evaporator in air\nwhere it is coldest, in °C.",
           "type": "object",
           "properties": {
             "surface-temperature": {

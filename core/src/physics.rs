@@ -7,6 +7,8 @@ pub mod coil;
 mod counterflow;
 pub mod custom;
 pub mod electric_network;
+pub mod frost;
+pub mod goods;
 pub mod heat_source;
 pub mod heater;
 pub mod media;

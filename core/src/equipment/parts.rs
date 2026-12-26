@@ -140,13 +140,19 @@ pub enum PartType {
     /// Lets liquid refrigerant into an evaporator. Path: `refrigerant`. Size: `kvs`,
     /// the flow of water in m³/h through the open valve at 1 bar.
     ExpansionValve,
-    /// Cools air with a refrigerant that boils. Paths: `refrigerant` and `air`. Sizes:
-    /// `power` in kW at `air-flow` in l/s, `air-in` in °C and `refrigerant-temperature`
+    /// Cools air with a refrigerant that boils. Water from the air settles on it when it is
+    /// cold enough, as dew or as frost. Paths: `refrigerant` and `air`. Sizes: `power` in kW
+    /// of a dry coil at `air-flow` in l/s, `air-in` in °C and `refrigerant-temperature`
     /// in °C where it boils; `air-pressure-drop` in Pa and `refrigerant-pressure-drop`
-    /// in kPa at those flows; `refrigerant-volume` in l and `metal-mass` in kg.
+    /// in kPa at those flows; `refrigerant-volume` in l and `metal-mass` in kg; and
+    /// `fin-spacing` in mm, the way between two fins that frost fills from both sides.
     AirEvaporator,
+    /// Melts the frost on the `air-evaporator` in the same equipment, which must have exactly
+    /// one. It warms the metal of that. No paths. Size: `power` in kW when it is fully on.
+    DefrostHeater,
     /// Heats air with a refrigerant that condenses. Paths and sizes as for
-    /// `air-evaporator`, with the temperature at which the refrigerant condenses.
+    /// `air-evaporator`, without `fin-spacing`, and with the temperature at which the
+    /// refrigerant condenses.
     AirCondenser,
     /// Cools water with a refrigerant that boils. Paths: `refrigerant` and `water`.
     /// Sizes: `power` in kW at `water-flow` in l/s, `water-in` in °C and
@@ -226,7 +232,12 @@ pub enum Works {
     Tank(Tank),
     Custom(CustomPart),
     /// Between refrigerant, and air or water.
-    Exchanger,
+    Exchanger {
+        /// Between two fins, in m. Only an evaporator in air has this.
+        fin_spacing: Option<f64>,
+    },
+    /// It warms an evaporator, and not the room.
+    DefrostHeater(ElectricHeater),
     /// Electricity from the street, with its voltage in V.
     ElectricitySupply(f64),
     Lighting,
@@ -252,7 +263,7 @@ impl PartType {
             | Self::Radiator
             | Self::CeilingPanel => &[("water", Medium::Water)],
             Self::PlateHeatExchanger => &[("primary", Medium::Water), ("secondary", Medium::Water)],
-            Self::ElectricHeater | Self::Lighting => &[],
+            Self::ElectricHeater | Self::DefrostHeater | Self::Lighting => &[],
             Self::ElectricitySupply | Self::Breaker | Self::ElectricityMeter | Self::Sockets => {
                 &[("electricity", Medium::Electricity)]
             }
@@ -378,7 +389,9 @@ impl PartType {
                 ValueSpec::number("water-content", "l/m", 0.01, 100.0),
                 ValueSpec::number("metal-content", "kg/m", 0.01, 1000.0),
             ],
-            Self::ElectricHeater => vec![ValueSpec::number("power", "kW", 0.01, 1000.0)],
+            Self::ElectricHeater | Self::DefrostHeater => {
+                vec![ValueSpec::number("power", "kW", 0.01, 1000.0)]
+            }
             Self::ElectricitySupply => vec![ValueSpec::number("voltage", "V", 0.0, 300.0)],
             Self::Breaker => vec![
                 ValueSpec::number("rating", "A", 0.5, 6300.0),
@@ -407,6 +420,10 @@ impl PartType {
             ]
             .into_iter()
             .chain(refrigerant())
+            .chain(
+                (self == Self::AirEvaporator)
+                    .then(|| ValueSpec::number("fin-spacing", "mm", 0.5, 100.0)),
+            )
             .collect(),
             Self::WaterEvaporator | Self::WaterCondenser => [
                 ValueSpec::number("power", "kW", 0.01, 10_000.0),
@@ -473,6 +490,7 @@ impl PartType {
             | Self::ShutOffValve
             | Self::BalancingValve
             | Self::ElectricHeater
+            | Self::DefrostHeater
             | Self::Compressor
             | Self::ExpansionValve
             | Self::Breaker => true,
@@ -827,8 +845,15 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 air: vec![("air", AirPart::Resistance(fins))],
                 refrigerant: vec![("refrigerant", Sized::HeatExchanger(exchanger))],
-                ..only(Works::Exchanger)
+                ..only(Works::Exchanger {
+                    fin_spacing: (part.part_type == PartType::AirEvaporator)
+                        .then(|| size("fin-spacing") / 1000.0),
+                })
             }
+        }
+        PartType::DefrostHeater => {
+            let heater = ElectricHeater::new(size("power") * 1000.0);
+            only(Works::DefrostHeater(heater))
         }
         PartType::WaterEvaporator | PartType::WaterCondenser => {
             let flow = size("water-flow") * water_network::LITRE_PER_SECOND;
@@ -846,7 +871,7 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 water: vec![("water", WaterPart::Exchanger(tubes))],
                 refrigerant: vec![("refrigerant", Sized::HeatExchanger(exchanger))],
-                ..only(Works::Exchanger)
+                ..only(Works::Exchanger { fin_spacing: None })
             }
         }
     })

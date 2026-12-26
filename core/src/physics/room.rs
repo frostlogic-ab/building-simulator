@@ -18,6 +18,9 @@
 //! The air is a store of its own. It is small, so it answers within minutes,
 //! while the walls take days.
 //!
+//! A door between two rooms is a [`Doorway`]. While it is open, cold air flows out at the
+//! bottom and as much warm air flows in at the top, with its moisture and CO₂.
+//!
 //! It differs from VDI 6007 in two ways. Both bring it closer to the reference
 //! model in `validation/`:
 //!
@@ -46,11 +49,13 @@ mod window;
 
 use std::time::Duration;
 
+use chrono::{NaiveDateTime, Timelike};
 use serde_json::{Map, Value as Json, json};
 
 use crate::clock::STEP;
 use crate::model::Building;
 use crate::model::moment::{Keep, Stored, field};
+use crate::model::occupancy::Week;
 use crate::model::room::{self, Faces};
 
 use super::balance::{HeatReport, Side};
@@ -66,6 +71,8 @@ pub use surface::{Material, SurfaceTemperature};
 /// Between a surface outdoors and the air, in m²·K/W, for wind and radiation
 /// together (ISO 6946).
 const OUTDOOR_RESISTANCE: f64 = 0.04;
+/// The same indoors. It is part of the U-value of a frame.
+const INDOOR_RESISTANCE: f64 = 0.13;
 
 /// What acts on a room during one step.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,6 +112,12 @@ pub struct Gains {
     pub cables: f64,
     /// What comes in through the windows: see [`Room::heat_from_sun`].
     pub sun: f64,
+    /// What goods in the room give to its air, or take from it when it is below zero. They
+    /// report the same heat.
+    pub goods: f64,
+    /// What the air that comes in through doors brings, less what leaves with as much air
+    /// from here. The next room reports the same heat.
+    pub doors: f64,
 }
 
 impl Gains {
@@ -127,6 +140,8 @@ impl Gains {
             + self.radiators.total()
             + self.cables
             + self.sun
+            + self.goods
+            + self.doors
     }
 
     fn radiant(&self) -> f64 {
@@ -165,6 +180,8 @@ struct Flows {
     radiators: f64,
     cables: f64,
     from_network: f64,
+    goods: f64,
+    doors: f64,
     other_gains: f64,
     from_outdoors: f64,
     from_next_rooms: f64,
@@ -210,6 +227,8 @@ impl Room {
                 Faces::Outdoor => Behind::Outdoors,
                 Faces::SameTemperature => Behind::SameTemperature,
                 Faces::Room(_) => Behind::NextRoom,
+                // The building is checked, so it has no windows there.
+                Faces::SpaceAt(_) => Behind::SameTemperature,
             };
             let windows = Windows::of(&side.windows, building.window_types());
             let construction = building
@@ -225,11 +244,17 @@ impl Room {
                     SunWindow::new(name, window, window_type)
                 }));
                 Wall::to_outdoors(&construction.layers)
+            } else if let Faces::SpaceAt(_) = side.faces {
+                Wall::to_space(&construction.layers)
             } else {
                 Wall::to_next_room(&construction.layers)
             };
             let wall_area = length * height - windows.area();
-            surfaces.push(Surface::of_wall(name, wall_area, &wall, temperature));
+            let surface = Surface::of_wall(name, wall_area, &wall, temperature);
+            surfaces.push(match side.faces {
+                Faces::SpaceAt(there) => surface.to_space(there),
+                _ => surface,
+            });
             surfaces.extend(windows.surfaces(name, behind, temperature));
         }
         // A side can be all window, and a window all glass.
@@ -339,18 +364,22 @@ impl Room {
             radiators: gains.radiators.total(),
             cables: gains.cables,
             from_network: gains.from_network,
+            goods: gains.goods,
+            doors: gains.doors,
             other_gains: gains.total()
                 - gains.heaters
                 - gains.radiators.total()
                 - gains.cables
-                - gains.from_network,
+                - gains.from_network
+                - gains.goods
+                - gains.doors,
             from_outdoors,
         };
     }
 
     /// Heat in and out in the last step. The unit that gives and takes the air,
-    /// the heaters, the radiators, the cables and the next rooms must report the same
-    /// heat.
+    /// the heaters, the radiators, the cables, the goods and the next rooms must report the
+    /// same heat.
     pub fn heat_report(&self) -> HeatReport {
         let in_walls: f64 = self.surfaces.iter().map(Surface::stored).sum();
         HeatReport::new(&self.name, self.air_capacity * self.air + in_walls)
@@ -360,6 +389,8 @@ impl Room {
             .heat_in(Side::Part, self.flows.radiators)
             .heat_in(Side::Part, self.flows.cables)
             .heat_in(Side::Part, self.flows.from_network)
+            .heat_in(Side::Part, self.flows.goods)
+            .heat_in(Side::Part, self.flows.doors)
             .heat_in(Side::Part, self.flows.from_next_rooms)
             .heat_in(Side::Outside, self.flows.other_gains)
             .heat_in(Side::Outside, self.flows.from_outdoors)
@@ -413,5 +444,183 @@ impl Passage {
     pub fn pass(&self, [here, there]: [&mut Room; 2]) {
         let [one, other] = self.surfaces;
         here.surfaces[one].exchange(&mut there.surfaces[other]);
+    }
+}
+
+/// m/s².
+const GRAVITY: f64 = 9.81;
+/// 0 °C in K.
+const ZERO_CELSIUS: f64 = 273.15;
+
+/// The share of the full flow that gets through a door that is open for a short time. It
+/// takes a while to begin (ASHRAE Handbook, Refrigeration, "Refrigeration Load").
+const SHORT_OPENING: f64 = 0.8;
+
+/// What gets through the seals of a door that is shut, as a share of the same door when it is
+/// open. Assumption: about 3 m³/h for a cold room.
+const SHUT: f64 = 0.002;
+
+/// A door between two rooms.
+///
+/// The air in the colder room is heavier, so it falls out at the bottom of the open door, and
+/// warm air takes its place at the top. The flow is that of Gosney and Olama (1975), as in
+/// the ASHRAE Handbook, Refrigeration.
+///
+/// Not included: that people push air through it, and a difference in pressure.
+#[derive(Clone, Debug)]
+pub struct Doorway {
+    /// The room that has the door and the one that it leads to, by their place in the list of
+    /// the building.
+    pub rooms: [usize; 2],
+    /// m².
+    area: f64,
+    /// m.
+    height: f64,
+    /// The share of the air that gets past the curtain.
+    passes: f64,
+    /// It is opened this often, in s, and stays open for so long.
+    every: f64,
+    open: f64,
+    in_use: Option<Week>,
+    // The last step.
+    is_open: bool,
+    flow: f64,
+    water: f64,
+}
+
+impl Doorway {
+    /// All of them in `building`.
+    pub fn all(building: &Building) -> Vec<Self> {
+        let mut doorways = Vec::new();
+        for (here, room) in building.rooms().iter().enumerate() {
+            for (_, side, _, _) in room.sides.with_measures(room.size) {
+                let Faces::Room(next) = &side.faces else {
+                    continue;
+                };
+                let there = building.rooms().iter().position(|it| it.id == *next);
+                let there = there.expect("the building is checked");
+                doorways.extend(side.doors.iter().map(|door| Self {
+                    rooms: [here, there],
+                    area: door.width_m * door.height_m,
+                    height: door.height_m,
+                    passes: 1.0 - door.held_back,
+                    every: 3600.0 / door.openings_per_h,
+                    open: door.open_s,
+                    in_use: room.in_use,
+                    is_open: false,
+                    flow: 0.0,
+                    water: 0.0,
+                }));
+            }
+        }
+        doorways
+    }
+
+    /// Whether it was open in the last step.
+    pub fn is_open(&self) -> bool {
+        self.is_open
+    }
+
+    /// The air that passed in each direction in the last step, in kg/s.
+    pub fn flow(&self) -> f64 {
+        self.flow
+    }
+
+    /// The water that the air brought to the first room in the last step, less what it took
+    /// away, in kg/s. The second room lost it.
+    pub fn water(&self) -> f64 {
+        self.water
+    }
+
+    pub fn set_water(&mut self, water: f64) {
+        self.water = water;
+    }
+
+    /// Finds the air that passes in each direction in a step, in kg/s. `time` is that on the
+    /// clocks of the building, and `temperatures` are those of the two rooms in °C.
+    pub fn step(&mut self, time: NaiveDateTime, temperatures: [f64; 2]) -> f64 {
+        let is_in_use = self.in_use.is_some_and(|it| it.is_in_use(time));
+        let seconds =
+            f64::from(time.num_seconds_from_midnight()) + f64::from(time.nanosecond()) / 1e9;
+        // Without any openings, the time between two of them has no end.
+        self.is_open = is_in_use && self.every.is_finite() && seconds % self.every < self.open;
+        let share = if self.is_open { 1.0 } else { SHUT };
+        self.flow = share * self.passes * SHORT_OPENING * self.full_flow(temperatures);
+        self.flow
+    }
+
+    /// Through the open door without a curtain, when it has been open for some time.
+    fn full_flow(&self, [one, other]: [f64; 2]) -> f64 {
+        // How much heavier the cold air is than the warm.
+        let heavier = (one.max(other) + ZERO_CELSIUS) / (one.min(other) + ZERO_CELSIUS);
+        let speed = 0.221 * (GRAVITY * self.height * (1.0 - 1.0 / heavier)).sqrt();
+        let shape = (2.0 / (1.0 + heavier.cbrt())).powf(1.5);
+        AIR_DENSITY * self.area * speed * shape
+    }
+
+    /// The heat that `flow` kg/s in each direction brings to the first room, in W. The second
+    /// one loses it.
+    pub fn heat(flow: f64, [one, other]: [f64; 2]) -> f64 {
+        flow * AIR_HEAT_CAPACITY * (other - one)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+
+    use super::*;
+
+    fn door() -> Doorway {
+        let week = r#"{ "monday": { "start": "07:00", "end": "15:00" } }"#;
+        Doorway {
+            rooms: [0, 1],
+            area: 1.8,
+            height: 2.0,
+            passes: 1.0,
+            every: 900.0,
+            open: 30.0,
+            in_use: Some(serde_json::from_str(week).expect("a week")),
+            is_open: false,
+            flow: 0.0,
+            water: 0.0,
+        }
+    }
+
+    /// 2026-01-12 is a Monday.
+    fn at(hour: u32, minute: u32, second: u32) -> NaiveDateTime {
+        let day = NaiveDate::from_ymd_opt(2026, 1, 12).expect("a date");
+        day.and_hms_opt(hour, minute, second).expect("a time")
+    }
+
+    #[test]
+    fn a_door_is_opened_only_while_its_room_is_in_use() {
+        let mut door = door();
+        for (time, is_open) in [
+            (at(6, 45, 0), false),
+            (at(7, 0, 0), true),
+            (at(7, 0, 29), true),
+            (at(7, 0, 30), false),
+            (at(7, 15, 10), true),
+            (at(15, 0, 0), false),
+        ] {
+            door.step(time, [3.0, 20.0]);
+            assert_eq!(door.is_open(), is_open, "{time}");
+        }
+    }
+
+    /// By hand for 3 and 20 °C: 0.221 · 1.8 m² · √(9.81 · 2 · 0.058) = 0.424 m³/s, and 0.8 of
+    /// it.
+    #[test]
+    fn more_air_passes_the_larger_the_difference() {
+        let mut door = door();
+        let flow = door.step(at(7, 0, 0), [3.0, 20.0]);
+        assert!((flow / AIR_DENSITY - 0.339).abs() < 0.01, "{flow} kg/s");
+        assert!(door.step(at(7, 0, 0), [-20.0, 20.0]) > 1.3 * flow);
+        assert_eq!(door.step(at(7, 0, 0), [20.0, 20.0]), 0.0);
+        let same = door.step(at(7, 0, 0), [20.0, 3.0]);
+        assert!((same - flow).abs() < 1e-12);
+        assert!(door.step(at(7, 5, 0), [3.0, 20.0]) < 0.01 * flow);
+        assert!(Doorway::heat(flow, [3.0, 20.0]) > 5000.0);
     }
 }
