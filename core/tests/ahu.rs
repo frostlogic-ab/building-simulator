@@ -363,6 +363,7 @@ fn every_number_in_a_built_in_type_has_a_source() {
             Json::Object(fields) => {
                 let is_value = fields.get("value").is_some_and(Json::is_number);
                 let is_guess = is_value
+                    || fields.contains_key("percent")
                     || fields.contains_key("travel_time_s")
                     || fields.contains_key("delay_s");
                 assert!(!is_guess || fields.contains_key("source"), "{path}");
@@ -716,7 +717,7 @@ fn a_controller_that_cannot_work_is_named() {
     assert_problem(
         |json| {
             let values = &mut json["controller"]["functions"][4]["values"];
-            values["below"]["unit"] = json!("Pa");
+            values["below"] = json!({ "value": 30, "unit": "Pa" });
         },
         "controller.functions[4].values.below.unit",
         "must be \"l/s\"",
@@ -736,6 +737,84 @@ fn a_controller_that_cannot_work_is_named() {
         },
         "controller.functions[3].values.release-above",
         "must be more than 7",
+    );
+}
+
+/// Checks what is said about the values of the low air flow alarm. They are `below`, which
+/// is 20% of 50 to 5000 l/s, and `delay`.
+#[track_caller]
+fn assert_tuning(name: &str, value: Json, field: &str, message: &str) {
+    let change = |json: &mut Json| {
+        let function = &mut json["controller"]["functions"][4];
+        assert_eq!(function["id"], "low-air-flow");
+        function["values"][name] = value;
+    };
+    let problems = changed(change).expect_err("the file is broken");
+    let [problem] = &problems[..] else {
+        panic!("expected one problem, got {problems:#?}");
+    };
+    let field = format!("controller.functions[4].values.{field}");
+    assert_eq!(problem.field, field, "{problem}");
+    assert!(problem.message.contains(message), "{problem}");
+}
+
+#[test]
+fn a_share_of_a_size_that_cannot_work_is_named() {
+    assert_tuning(
+        "below",
+        json!({ "size": "flow", "percent": 20 }),
+        "below.size",
+        "there is no size with the id \"flow\". Use one of these: air-flow, coil-air-in",
+    );
+    assert_tuning(
+        "below",
+        json!({ "size": "coil-power", "percent": 20 }),
+        "below.size",
+        "20% of \"coil-power\" is in kW, but this must be in l/s",
+    );
+    assert_tuning(
+        "below",
+        json!({ "size": "air-flow", "percent": 300 }),
+        "below.size",
+        "300% of \"air-flow\" can be from 150 to 15000 l/s, but this must be from 0 to 10000 l/s",
+    );
+    for percent in [0, -20] {
+        assert_tuning(
+            "below",
+            json!({ "size": "air-flow", "percent": percent }),
+            "below.percent",
+            "must be more than 0",
+        );
+    }
+    for mixed in [
+        json!({ "size": "air-flow" }),
+        json!({ "percent": 20 }),
+        json!({ "size": "air-flow", "percent": 20, "unit": "l/s" }),
+        json!({ "size": "air-flow", "percent": 20, "value": 30 }),
+    ] {
+        let message = "a value with its unit, or a size with a percent of it";
+        assert_tuning("below", mixed, "below", message);
+    }
+}
+
+#[test]
+fn limits_with_nothing_between_them_are_named_for_every_size() {
+    let above =
+        |above: Json| changed(|json| json["controller"]["functions"][4]["values"]["above"] = above);
+    assert_eq!(above(json!({ "size": "air-flow", "percent": 120 })), Ok(()));
+    assert_eq!(above(json!({ "value": 1001, "unit": "l/s" })), Ok(()));
+    assert_tuning(
+        "above",
+        json!({ "size": "air-flow", "percent": 20 }),
+        "above",
+        "must be more than \"below\" for every size that a building can give, but it can be 10 \
+         when \"below\" is 10",
+    );
+    assert_tuning(
+        "above",
+        json!({ "value": 500, "unit": "l/s" }),
+        "above",
+        "it can be 500 when \"below\" is 1000",
     );
 }
 

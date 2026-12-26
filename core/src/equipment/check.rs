@@ -10,7 +10,7 @@ use garde::Validate;
 use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
     Actuator, Controller, EquipmentType, Function, Given, Measures, ModbusServer, Motor, MovedBy,
-    OwnServer, Part, Point, SafePosition,
+    OwnServer, Part, Point, SafePosition, Tuning, share,
 };
 use super::parts::PartType;
 use crate::clock::STEP;
@@ -227,10 +227,7 @@ impl<'a> Check<'a> {
             Given::Setting(id) => ("setting", id, &self.it.settings),
         };
         let message = match find(specs, id) {
-            None => Some(format!(
-                "there is no {what} with the id \"{id}\". {}",
-                known(specs.iter().map(|it| &it.id))
-            )),
+            None => Some(not_there(what, id, specs)),
             Some(spec) => misfit(&spec.kind, expected).map(|text| format!("\"{id}\" {text}")),
         };
         if let Some(message) = message {
@@ -789,16 +786,10 @@ impl<'a> Check<'a> {
                     measured.and_then(|it| self.kind_of(it))
                 }
             };
-            if let (Some(quantity), Some(kind)) = (function.values.get(role.name), kind)
-                && let Some((part, text)) = check_quantity(quantity, &kind)
-            {
-                self.report(format!("{field}.{}{part}", role.name), text);
+            if let (Some(tuning), Some(kind)) = (function.values.get(role.name), kind) {
+                self.tuned(&format!("{field}.{}", role.name), tuning, &kind);
             }
         }
-        let number = |name: &str| match function.values.get(name)?.value {
-            Value::Number(number) => Some(number),
-            Value::Switch(_) => None,
-        };
         // The second must be more than the first, or there is nothing between them.
         let pairs: &[_] = match function.function_type {
             FunctionType::FrostProtection => &[("trip-below", "release-above")],
@@ -816,17 +807,86 @@ impl<'a> Check<'a> {
             | FunctionType::RoomHeating => &[],
         };
         for (low, high) in pairs {
-            match (number(low), number(high)) {
-                (Some(low), Some(more)) if more <= low => {
-                    self.report(
-                        format!("{field}.{high}"),
-                        format!("must be more than {low}"),
-                    );
+            match (function.values.get(*low), function.values.get(*high)) {
+                (Some(less), Some(more)) => {
+                    if let Some(message) = self.not_more(more, low, less) {
+                        self.report(format!("{field}.{high}"), message);
+                    }
                 }
                 (None, None) if function.function_type == FunctionType::LimitAlarm => {
                     self.report(field, "must have \"below\", \"above\" or both");
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// Whatever size a building gives, the value must fit where it is used.
+    fn tuned(&mut self, field: &str, tuning: &Tuning, expected: &ValueKind) {
+        let (size, percent) = match tuning {
+            Tuning::Fixed(quantity) => {
+                if let Some((part, text)) = check_quantity(quantity, expected) {
+                    self.report(format!("{field}{part}"), text);
+                }
+                return;
+            }
+            Tuning::Share { size, percent, .. } => (size, *percent),
+        };
+        if percent <= 0.0 {
+            self.report(format!("{field}.percent"), "must be more than 0");
+            return;
+        }
+        let sizes = &self.it.sizes;
+        let message = match find(sizes, size) {
+            None => Some(not_there("size", size, sizes)),
+            Some(spec) => misfit(&share_of(&spec.kind, percent), expected)
+                .map(|text| format!("{percent}% of \"{size}\" {text}")),
+        };
+        if let Some(message) = message {
+            self.report(format!("{field}.size"), message);
+        }
+    }
+
+    /// Why `more` is not always more than `less`, which has the name `low`. `None` when it
+    /// is, or when one of them has a mistake of its own.
+    fn not_more(&self, more: &Tuning, low: &str, less: &Tuning) -> Option<String> {
+        if let (Tuning::Fixed(more), Tuning::Fixed(less)) = (more, less) {
+            return match (more.value, less.value) {
+                (Value::Number(more), Value::Number(less)) if more <= less => {
+                    Some(format!("must be more than {less}"))
+                }
+                _ => None,
+            };
+        }
+        let (smallest, largest) = self.range_of(more)?;
+        let (low_smallest, low_largest) = self.range_of(less)?;
+        let pairs = match (more, less) {
+            // Both follow the same size, so they are at the same end of it.
+            (Tuning::Share { size, .. }, Tuning::Share { size: other, .. }) if size == other => {
+                vec![(smallest, low_smallest), (largest, low_largest)]
+            }
+            _ => vec![(smallest, low_largest)],
+        };
+        let (more, less) = pairs.into_iter().find(|(more, less)| more <= less)?;
+        Some(format!(
+            "must be more than \"{low}\" for every size that a building can give, but it can be \
+             {more} when \"{low}\" is {less}"
+        ))
+    }
+
+    /// The smallest and largest that it can be. `None` when it is not a number, or has a
+    /// mistake.
+    fn range_of(&self, tuning: &Tuning) -> Option<(f64, f64)> {
+        match tuning {
+            Tuning::Fixed(quantity) => match quantity.value {
+                Value::Number(number) => Some((number, number)),
+                Value::Switch(_) => None,
+            },
+            Tuning::Share { size, percent, .. } => {
+                match share_of(&find(&self.it.sizes, size)?.kind, *percent) {
+                    ValueKind::Number { min, max, .. } if *percent > 0.0 => Some((min, max)),
+                    _ => None,
+                }
             }
         }
     }
@@ -989,6 +1049,21 @@ fn misfit(given: &ValueKind, expected: &ValueKind) -> Option<String> {
 
 fn find<'a>(specs: &'a [ValueSpec], id: &Id) -> Option<&'a ValueSpec> {
     specs.iter().find(|it| it.id == *id)
+}
+
+fn not_there(what: &str, id: &Id, specs: &[ValueSpec]) -> String {
+    let known = known(specs.iter().map(|it| &it.id));
+    format!("there is no {what} with the id \"{id}\". {known}")
+}
+
+/// What so many percent of a size of this kind can be.
+fn share_of(kind: &ValueKind, percent: f64) -> ValueKind {
+    match kind {
+        ValueKind::Number { unit, min, max, .. } => {
+            ValueKind::number(unit, share(*min, percent), share(*max, percent))
+        }
+        ValueKind::Switch => ValueKind::Switch,
+    }
 }
 
 fn point_field(index: usize, point: &Point, field: &str) -> String {
