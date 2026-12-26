@@ -531,17 +531,24 @@ fn a_wrong_status_names_the_field_and_nothing_of_the_answer_is_used() {
 
 #[test]
 fn two_runs_with_the_same_writes_give_identical_data() {
-    // In simulated steps, also between two rounds, with the setpoint in °C.
-    const WRITES: [(u64, f64); 4] = [(200, 25.0), (601, 19.0), (1000, 27.5), (1003, 22.0)];
-    let run = |delay: Duration| {
+    // In simulated steps, with the setpoint in °C. One of four is between two rounds. There
+    // are many, because the write and the program race for each.
+    let writes = (1..=80).map(|it: u32| {
+        let step = 25 * u64::from(it) + u64::from(it % 4 == 1);
+        (step, 18.0 + f64::from(it % 10))
+    });
+    let writes: Vec<_> = writes.collect();
+    let run = |delay: Option<Duration>| {
         let folders = Folders::with_program_and(&["--log", "log"], with_points);
         let data = record(&folders, Mode::Batch, 20 * MINUTE, |control, _| {
             let hold = control.hold("the test");
-            for (step, setpoint) in WRITES {
+            for &(step, setpoint) in &writes {
                 hold.run_until(step);
                 assert_eq!(hold.wait().expect("the run goes on").step(), step);
-                // The program is asked at this time too, and may be first or last.
-                thread::sleep(delay);
+                // The program is asked at this time too. After a delay it is always first.
+                if let Some(delay) = delay {
+                    thread::sleep(delay);
+                }
                 let write = Command::Write {
                     who: Sender::Bms,
                     point: point("heater-1/setpoint"),
@@ -553,8 +560,8 @@ fn two_runs_with_the_same_writes_give_identical_data() {
         });
         (data, folders.log())
     };
-    let first = run(Duration::ZERO);
-    let second = run(Duration::from_millis(200));
+    let first = run(None);
+    let second = run(Some(Duration::from_millis(20)));
     assert!(first == second, "the runs differ");
 
     // The program heard every write, in the first round after it.
@@ -564,10 +571,12 @@ fn two_runs_with_the_same_writes_give_identical_data() {
         .collect();
     let changes = (1..heard.len()).filter(|&it| heard[it] != heard[it - 1]);
     let changes: Vec<_> = changes.map(|it| (it, heard[it])).collect();
-    assert_eq!(
-        changes,
-        [(101, 25.0), (301, 19.0), (501, 27.5), (502, 22.0)]
-    );
+    let expected = writes.iter().map(|(step, setpoint)| {
+        // It counts at the end of the next step.
+        let round = (step + 1).div_ceil(ROUND);
+        (round as usize, *setpoint)
+    });
+    assert_eq!(changes, expected.collect::<Vec<_>>());
 }
 
 #[test]
