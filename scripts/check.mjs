@@ -3,6 +3,7 @@
 //
 //   node scripts/check.mjs             all checks
 //   node scripts/check.mjs licences    only the licences of code and assets
+//   node scripts/check.mjs release     only the version, and the scripts of the release
 //   node scripts/check.mjs rust        only the core and the BMS
 //   node scripts/check.mjs ashrae140   only the rooms of ASHRAE 140 through a year
 //   node scripts/check.mjs examples    only the example equipment in Python and C
@@ -28,6 +29,14 @@ const groups = {
     {
       name: 'Tests of the licence checks',
       command: 'node --test scripts/tests/licences.test.mjs',
+      cwd: root,
+    },
+  ],
+  release: [
+    { name: 'Version and list of changes', command: 'node scripts/release.mjs check', cwd: root },
+    {
+      name: 'Tests of the release scripts',
+      command: 'node --test scripts/tests/release.test.mjs',
       cwd: root,
     },
   ],

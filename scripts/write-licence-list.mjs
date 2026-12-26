@@ -34,6 +34,12 @@ const NOTES = {
   'libsqlite3-sys': 'Contains SQLite, which is in the public domain.',
 }
 
+// The licence of packages that leave it out, from their repository at the commit that they were made
+// from. Look at it again when their version changes.
+const TEXTS_FROM_SOURCE = {
+  'https://github.com/jscott3201/rusty-bacnet': 'rusty-bacnet.txt',
+}
+
 run('cargo', ['deny', 'check', 'licenses'], { stdio: 'inherit' })
 const npmPackages = JSON.parse(
   run(process.execPath, [join(root, 'scripts/check-npm-licences.mjs'), '--json']),
@@ -134,12 +140,18 @@ function licenceTexts(folder) {
 
 /**
  * Some packages name their licence but leave the text out. The text of Apache 2.0 is the same for
- * all, so it can come from another package. Other licences have the name of the author in them.
+ * all, so it can come from another package. Other licences have the name of the author in them, so
+ * scripts/licences/ has those.
  */
 function addMissingTexts(entries) {
   const texts = entries.flatMap((entry) => entry.texts)
   const apache = texts.find((text) => /^\s*Apache License\s+Version 2\.0/.test(text))
   for (const entry of entries.filter(({ texts }) => texts.length === 0)) {
+    const file = TEXTS_FROM_SOURCE[entry.source]
+    if (file) {
+      entry.texts.push(readFileSync(join(root, 'scripts/licences', file), 'utf8').trim())
+      continue
+    }
     if (!apache || !/\bApache-2\.0\b/.test(entry.license)) {
       console.error(`${entry.name} ${entry.version} (${entry.license}) has no licence text.`)
       process.exit(1)

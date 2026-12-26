@@ -1,0 +1,129 @@
+name: Release
+
+# Started by a version tag such as v0.1.0. It tests, makes signed packages and leaves a draft release,
+# which a person publishes. docs/release.md says how, and which keys it needs.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  # The checks and the packages have groups of their own.
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Version and keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Its secrets and variables are only seen from here.
+    environment: release
+    outputs:
+      missing: ${{ steps.keys.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/release.mjs check "$GITHUB_REF_NAME"
+      - name: Only what is on main is released
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is on a commit that is not on main."
+            exit 1
+          fi
+      # Only whether each one is there. The keys themselves never come to this computer.
+      - name: Look for the keys
+        id: keys
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID && 'set' }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID && 'set' }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET && 'set' }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+          CSC_LINK: ${{ secrets.CSC_LINK && 'set' }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD && 'set' }}
+          MAC_SIGNING_IDENTITY: ${{ vars.MAC_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY && 'set' }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID && 'set' }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER && 'set' }}
+        run: |
+          missing="$(node scripts/release.mjs missing-keys)"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          if [ -n "$missing" ]; then
+            echo "::warning::The packages will not be signed, and there will be no release. Not set: $missing"
+          fi
+
+  # The tests and the licence check.
+  checks:
+    name: Checks
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+
+  # Without the keys, the packages are still made and tested, but not signed.
+  packages:
+    name: Packages
+    needs: prepare
+    uses: ./.github/workflows/package.yml
+    with:
+      sign: ${{ needs.prepare.outputs.missing == '' }}
+    secrets: inherit
+
+  draft:
+    name: Draft release
+    needs: [prepare, checks, packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Stop without the keys
+        if: needs.prepare.outputs.missing != ''
+        env:
+          MISSING: ${{ needs.prepare.outputs.missing }}
+        run: |
+          echo "::error::There is no release, because the packages are not signed. Not set in the environment \"release\" of this repository: $MISSING. docs/release.md says what they are. The unsigned packages are on the page of this run, for tests only."
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: building-simulator-*
+          path: files
+          merge-multiple: true
+      - name: Write the checksums
+        working-directory: files
+        run: |
+          # Both systems, or nothing.
+          ls Building-Simulator-*-windows-x64.exe Building-Simulator-*-macos-arm64.dmg
+          sha256sum Building-Simulator-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Make the draft
+        run: |
+          tag="$GITHUB_REF_NAME"
+          state="$(gh release view "$tag" --json isDraft --jq .isDraft || true)"
+          if [ "$state" = false ]; then
+            echo "::error::$tag is published already. Its files are not replaced: make a new version."
+            exit 1
+          elif [ "$state" = true ]; then
+            # This run was started again. The text may have been changed by hand, so it stays.
+            gh release upload "$tag" files/* --clobber
+          else
+            node scripts/release.mjs notes > notes.md
+            prerelease=()
+            case "$tag" in *-*) prerelease=(--prerelease) ;; esac
+            gh release create "$tag" files/* --draft --verify-tag \
+              --title "Building Simulator ${tag#v}" --notes-file notes.md "${prerelease[@]}"
+          fi
+          echo "The draft is on the page **Releases**. Try both files, and then publish it: see docs/release.md." >> "$GITHUB_STEP_SUMMARY"

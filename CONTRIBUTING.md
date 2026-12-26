@@ -32,11 +32,12 @@ Set up [Rust](#core-and-bms-rust), [Node.js](#app-electron) and [cargo-deny](#li
 node scripts/check.mjs
 ```
 
-It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `rust`, `ashrae140`, `examples`, `protocols`, `templates` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `release`, `rust`, `ashrae140`, `examples`, `protocols`, `templates` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
 
 | Part | Checks |
 |---|---|
 | `licences` | Licences of the Rust crates, the npm packages and the assets |
+| `release` | The version is the same everywhere and has its changes, and the scripts of the [release](docs/release.md) |
 | `rust` | Format, linter, tests, deviations from the reference curves |
 | `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
@@ -596,8 +597,10 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Never write to the packed files.** An update replaces them, and on macOS a change breaks the signature. The user works in a copy of a template.
 - **The list of licences** in the Help menu is made by `scripts/write-licence-list.mjs`, from the packages that `check-npm-licences.mjs` checks and the crates that are built into the programs. It stops when a licence is not accepted. Run it to open the list from the source folder.
 - **`npx playwright test e2e/packaged.spec.ts`** tests the last package, from a copy outside the source folder. Without a package it is skipped. An old package can fail after a change: make it again, or delete `app/dist/`.
+- **What is new** in the Help menu is made from `CHANGELOG.md` by `scripts/write-changes.mjs`.
+- **A crate without its licence text** stops the package. Take the text from its repository, put it in `scripts/licences/` and add it to `TEXTS_FROM_SOURCE` in `scripts/write-licence-list.mjs`.
 
-The workflow `.github/workflows/package.yml` makes both packages, installs them, tests them and keeps them as downloads. Start it by hand on the Actions page of GitHub, or with a version tag such as `v0.1.0`.
+The workflow `.github/workflows/package.yml` makes both packages, installs them, tests them and keeps them as downloads. Start it by hand on the Actions page of GitHub. A version tag starts `.github/workflows/release.yml` instead, which signs them and makes a draft release: see [docs/release.md](docs/release.md).
 
 ### Test without the core
 
