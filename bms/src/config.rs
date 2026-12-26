@@ -37,6 +37,9 @@ pub const FORMAT_VERSION: u32 = 1;
 /// The largest number that a BACnet device can have.
 const LAST_DEVICE: u32 = 4_194_302;
 
+/// The largest unit number that a Modbus device can have.
+const LAST_UNIT: u8 = 247;
+
 const PROJECT: &str = "project.json";
 const DEVICES: &str = "devices";
 const CONTROL: &str = "control.json";
@@ -126,6 +129,9 @@ pub struct Device {
     /// The number of a BACnet device. All of them have the address of their router. Others have
     /// none.
     pub number: Option<u32>,
+    /// The unit number of a device behind a Modbus gateway. All of them have the address of the
+    /// gateway. A device with an address of its own has none.
+    pub unit: Option<u8>,
     pub points: Vec<Point>,
 }
 
@@ -173,6 +179,9 @@ pub struct AddressList {
     /// Of a BACnet device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_number: Option<u32>,
+    /// Of a device behind a Modbus gateway.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit_number: Option<u8>,
     pub points: Vec<PointAddress>,
 }
 
@@ -577,14 +586,18 @@ impl Device {
     }
 }
 
-/// Where it is, for example `127.0.0.1:5021`, or `127.0.0.1:47808 device 1004`.
+/// Where it is, for example `127.0.0.1:5021`, `127.0.0.1:5021 unit 3` behind a gateway, or
+/// `127.0.0.1:47808 device 1004`.
 impl fmt::Display for Device {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.address())?;
-        match self.number {
-            Some(number) => write!(f, " device {number}"),
-            None => Ok(()),
+        if let Some(number) = self.number {
+            write!(f, " device {number}")?;
         }
+        if let Some(unit) = self.unit {
+            write!(f, " unit {unit}")?;
+        }
+        Ok(())
     }
 }
 
@@ -600,6 +613,7 @@ impl TryFrom<AddressList> for Device {
             host,
             port,
             device_number,
+            unit_number,
             points,
         } = list;
         let number = match (protocol, device_number) {
@@ -614,6 +628,17 @@ impl TryFrom<AddressList> for Device {
                 return Err("device_number: a BACnet device needs it".to_owned());
             }
         };
+        // The standard keeps 0 for all devices at once, and those above for other uses.
+        if let Some(unit) = unit_number
+            && !(1..=LAST_UNIT).contains(&unit)
+        {
+            return Err(format!(
+                "unit_number: must be from 1 to {LAST_UNIT}, not {unit}"
+            ));
+        }
+        if protocol == Protocol::BacnetIp && unit_number.is_some() {
+            return Err("unit_number: only a Modbus device has one".to_owned());
+        }
         if protocol == Protocol::BacnetIp && !host.is_ipv4() {
             return Err("host: BACnet/IP needs an address with four numbers".to_owned());
         }
@@ -639,6 +664,7 @@ impl TryFrom<AddressList> for Device {
             host,
             port,
             number,
+            unit: unit_number,
             points: checked,
         })
     }
@@ -1023,11 +1049,16 @@ fn check_device(device: &Device, others: &[Device]) -> Result<(), String> {
     if others.iter().any(|it| it.id == device.id) {
         return Err(format!("device: there are two with the name {}", device.id));
     }
-    let is_same = |it: &&Device| it.address() == device.address() && it.number == device.number;
+    let is_same = |it: &&Device| {
+        // One without a unit number has the port for itself.
+        let is_same_unit = it.unit == device.unit || it.unit.is_none() || device.unit.is_none();
+        it.address() == device.address() && it.number == device.number && is_same_unit
+    };
     if let Some(other) = others.iter().find(is_same) {
-        let place = match device.number {
-            Some(_) => "device_number",
-            None => "port",
+        let place = match (device.number, device.unit) {
+            (Some(_), _) => "device_number",
+            (None, Some(_)) => "unit_number",
+            (None, None) => "port",
         };
         return Err(format!("{place}: {} is already at {device}", other.id));
     }

@@ -84,6 +84,13 @@
           "items": {
             "$ref": "#/$defs/ProtocolName"
           }
+        },
+        "devices": {
+          "description": "The devices behind it, when it is a Modbus gateway. They have no port of their own: a\nprogram reaches each of them at the port of the gateway, by its unit number.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeviceBehind"
+          }
         }
       },
       "additionalProperties": false,
@@ -173,6 +180,28 @@
       "enum": [
         "modbus-tcp",
         "bacnet-ip"
+      ]
+    },
+    "DeviceBehind": {
+      "description": "A device behind a Modbus gateway.",
+      "type": "object",
+      "properties": {
+        "unit_number": {
+          "description": "The unit number that it answers to, from 1 to 247. No other device behind the same\ngateway has it.",
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 1,
+          "maximum": 247
+        },
+        "device": {
+          "description": "The id of the device.",
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "unit_number",
+        "device"
       ]
     }
   }

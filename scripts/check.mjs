@@ -68,6 +68,11 @@ const groups = {
   protocols: [
     { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
     { name: 'BACnet client', command: 'node tests/protocols/bacnet.mjs', cwd: root },
+    {
+      name: 'Modbus client behind a gateway',
+      command: 'node tests/protocols/modbus-gateway.mjs',
+      cwd: root,
+    },
   ],
   templates: [
     {
@@ -81,6 +86,11 @@ const groups = {
       cwd: root,
     },
     { name: 'Weeks of every template', command: 'node tests/templates/run.mjs', cwd: root },
+    {
+      name: 'Weeks of the cold rooms',
+      command: 'cargo test -p bsim-core --release --test cold_rooms -- --include-ignored',
+      cwd: root,
+    },
   ],
   app: [
     { name: 'App packages', command: 'npm ci', cwd: app },

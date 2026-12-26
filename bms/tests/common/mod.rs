@@ -59,6 +59,10 @@ pub struct State {
     /// Where the last connection came from.
     pub client: Option<SocketAddr>,
     asked: Vec<Asked>,
+    /// The unit number of each request.
+    pub units: Vec<u8>,
+    /// Those that a gateway gets no answer from.
+    pub dead_units: BTreeSet<u8>,
 }
 
 /// A Modbus TCP server on a port of its own.
@@ -80,6 +84,8 @@ impl TestDevice {
             connections: 0,
             client: None,
             asked: Vec::new(),
+            units: Vec::new(),
+            dead_units: BTreeSet::new(),
         }));
         let shared = Arc::clone(&state);
         thread::spawn(move || {
@@ -135,6 +141,9 @@ impl TestDevice {
     }
 }
 
+/// The exception of a gateway when the device does not answer.
+const GATEWAY_TARGET_DEVICE: u8 = 11;
+
 fn serve(mut stream: TcpStream, state: &Mutex<State>) -> io::Result<()> {
     stream.set_nodelay(true)?;
     let mut answered = 0;
@@ -153,9 +162,14 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) -> io::Result<()> {
                 Behaviour::ClosesWhenIdle if answered > 0 => return Ok(()),
                 _ => {}
             }
-            match state.answer(function, first, second) {
-                Some(answer) => answer,
-                None => continue,
+            state.units.push(request[6]);
+            if state.dead_units.contains(&request[6]) {
+                Err(GATEWAY_TARGET_DEVICE)
+            } else {
+                match state.answer(function, first, second) {
+                    Some(answer) => answer,
+                    None => continue,
+                }
             }
         };
         let answer = answer.unwrap_or_else(|exception| vec![function | 0x80, exception]);

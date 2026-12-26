@@ -6,7 +6,7 @@ use super::connection::{Connection, Direction, End, Port};
 use super::construction::Layer;
 use super::exterior::Facade;
 use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
-use super::room::{self, Faces, Position, Room, Side, Window};
+use super::room::{self, Door, Faces, Position, Room, Side, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, OUTDOOR, Problem};
 use crate::equipment::description::{ModbusServer, OwnServer};
@@ -45,6 +45,7 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
     check_rooms(building, &mut problems);
     check_equipment(building, library, &mut problems);
     check_own_servers(building, library, &mut problems);
+    check_gateways(building, library, &mut problems);
     check_connections(building, library, &mut problems);
     problems
 }
@@ -174,7 +175,22 @@ fn check_rooms(building: &Building, problems: &mut Vec<Problem>) {
                     message.map(|text| Problem::new(ROOMS, format!("{path}.faces.room"), text)),
                 );
             }
+            if let Faces::SpaceAt(temperature) = side.faces {
+                if !(-50.0..=100.0).contains(&temperature) {
+                    let message = "must be from -50 to 100 °C";
+                    problems.push(Problem::new(
+                        ROOMS,
+                        format!("{path}.faces.space-at"),
+                        message,
+                    ));
+                }
+                if !side.windows.is_empty() {
+                    let message = "a side that faces a space outside the model has no windows";
+                    problems.push(Problem::new(ROOMS, format!("{path}.windows"), message));
+                }
+            }
             check_windows(building, &path, &side.windows, (length, height), problems);
+            check_doors(&path, name, side, (length, height), problems);
         }
     }
 }
@@ -273,6 +289,52 @@ fn check_windows(
     }
 }
 
+/// A door leads to another room, and stands in its wall.
+fn check_doors(
+    path: &str,
+    name: &str,
+    side: &Side,
+    (length, height): (f64, f64),
+    problems: &mut Vec<Problem>,
+) {
+    let is_wall = !matches!(name, "floor" | "ceiling");
+    for (index, door) in side.doors.iter().enumerate() {
+        let path = format!("{path}.doors[{index}]");
+        let mut report = |field: &str, message: String| {
+            problems.push(Problem::new(ROOMS, format!("{path}{field}"), message));
+        };
+        if !is_wall || !matches!(side.faces, Faces::Room(_)) {
+            let message = "only a wall that faces another room can have a door";
+            report("", message.to_owned());
+        }
+        let Door {
+            offset_m,
+            width_m,
+            height_m,
+            openings_per_h,
+            open_s,
+            ..
+        } = door;
+        if offset_m + width_m > length + TOLERANCE_M {
+            let message = format!(
+                "the door does not fit: it starts at {offset_m} m and is {width_m} m, but the \
+                 wall is {length} m long"
+            );
+            report(".width_m", message);
+        }
+        if *height_m > height + TOLERANCE_M {
+            let message = format!("the door is higher than the wall, which is {height} m");
+            report(".height_m", message);
+        }
+        if openings_per_h * open_s > 3600.0 {
+            let message = format!(
+                "open {openings_per_h} times in an hour for {open_s} s is more than an hour"
+            );
+            report(".open_s", message);
+        }
+    }
+}
+
 fn overlap(a: &Window, b: &Window) -> bool {
     let meet = |a_start: f64, a_extent: f64, b_start: f64, b_extent: f64| {
         a_start + a_extent > b_start + TOLERANCE_M && b_start + b_extent > a_start + TOLERANCE_M
@@ -339,6 +401,61 @@ fn check_own_servers(building: &Building, library: &Library, problems: &mut Vec<
             ));
         } else {
             listening.insert(*address, &equipment.id);
+        }
+    }
+}
+
+/// Each device behind a gateway must be there, and must be the only one with its number.
+fn check_gateways(building: &Building, library: &Library, problems: &mut Vec<Problem>) {
+    // Which gateway each device is behind.
+    let mut behind = BTreeMap::new();
+    for (index, gateway) in building.equipment.iter().enumerate() {
+        let path = format!("equipment[{index}].devices");
+        let gateway_type = library.get(&gateway.type_id);
+        // One of an unknown type is already reported.
+        if !gateway.devices.is_empty()
+            && gateway_type.is_some_and(|it| it.network.gateway().is_none())
+        {
+            let message = format!(
+                "only a Modbus gateway has devices behind it, and \"{}\" is not one",
+                gateway.type_id
+            );
+            problems.push(Problem::new(EQUIPMENT, path, message));
+            continue;
+        }
+        let mut numbers = BTreeMap::new();
+        for (place, it) in gateway.devices.iter().enumerate() {
+            let (number, id) = (it.unit_number, &it.device);
+            let mut report = |field: &str, message: String| {
+                let field = format!("{path}[{place}].{field}");
+                problems.push(Problem::new(EQUIPMENT, field, message));
+            };
+            if let Some(other) = numbers.get(&number) {
+                report(
+                    "unit_number",
+                    format!("\"{other}\" has the unit number {number} already"),
+                );
+            } else {
+                numbers.insert(number, id);
+            }
+            let Some(device) = building.equipment.iter().find(|it| it.id == *id) else {
+                report(
+                    "device",
+                    format!("there is no equipment with the id \"{id}\""),
+                );
+                continue;
+            };
+            if let Some(other) = behind.insert(id, &gateway.id) {
+                report("device", format!("\"{id}\" is already behind \"{other}\""));
+            }
+            let device_type = library.get(&device.type_id);
+            if device_type.is_some_and(|it| it.points.is_empty()) {
+                let message = format!(
+                    "\"{id}\" has no points that the simulator offers on the network, so it \
+                     cannot be behind a gateway"
+                );
+                report("device", message);
+            }
         }
     }
 }

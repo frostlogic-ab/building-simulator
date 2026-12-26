@@ -74,6 +74,15 @@
   font-weight: 600;
 }
 
+/* The colour of the water in the list of systems, darker so that it suits an area */
+.chart .bars path {
+  fill: #1fa593;
+}
+
+.chart.pointed .bars path:not(.pointed) {
+  opacity: 0.55;
+}
+
 /* What a line looks like, beside its name */
 .key {
   width: 12px;

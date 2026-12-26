@@ -436,7 +436,7 @@ export class BuildingView {
 
   /** Whether equipment, or a system that goes through the whole building, is looked at. */
   private get isThrough(): boolean {
-    return this.open === 'equipment' || this.system === 'air' || this.system === 'heat'
+    return this.open === 'equipment' || ['air', 'heat', 'water'].includes(this.system)
   }
 
   private setDim(amount: number): void {

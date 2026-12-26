@@ -1,8 +1,9 @@
 import type { PointId } from '../../../shared/api'
+import { litresIn, tapWaterOf } from '../../equipment/tap-water'
 import { type BodyPart, type EquipmentType, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
-import { formatTemperature } from '../format'
+import { formatNumber, formatTemperature } from '../format'
 import { formatValue, words } from './words'
 
 /** A live number of a part. It is the true one where there is one, as in the 3D view. */
@@ -50,6 +51,20 @@ const PARTS: Partial<Record<string, string>> = {
   custom: 'Your own program calculates what this part does.',
 }
 
+/** The same for the parts that tap water passes, where that is something else. */
+const TAP_WATER: Partial<Record<string, string>> = {
+  'shut-off-valve': 'Lets the cold water in, or shuts it off. Only a hand can turn it.',
+  'flow-meter': 'Counts every litre. Its wheel turns as fast as the water flows.',
+  'plate-heat-exchanger':
+    'Heating water makes the tap water hot here, warm enough to keep bacteria away. Thin steel plates keep the two waters apart.',
+  pump: 'Keeps the hot water moving through the pipes, so that no tap runs cold first.',
+  'check-valve':
+    'Lets the water through in one direction only, so that hot water never gets into the cold.',
+}
+
+/** The parts where water comes into the building and where it leaves. */
+const ENDS: ReadonlySet<string> = new Set(['water-main', 'tap'])
+
 /** What a motor or a hand changes on a kind of part. */
 const MOVES: Partial<Record<string, string>> = {
   damper: 'Open',
@@ -58,7 +73,7 @@ const MOVES: Partial<Record<string, string>> = {
   'heat-recovery-wheel': 'Speed',
   fan: 'Speed',
   pump: 'Speed',
-  tap: 'Open',
+  tap: 'Held open',
   'electric-heater': 'Power',
 }
 
@@ -118,6 +133,7 @@ export function howItWorks(building: Building, equipment: string): Step[] {
     }))
   }
 
+  const { parts: ofTaps } = tapWaterOf(building.model)
   const steps = type.body.map((part): Step => {
     const live = (names: readonly string[], title?: string): Live[] =>
       points
@@ -128,13 +144,17 @@ export function howItWorks(building: Building, equipment: string): Step[] {
     return {
       id: part.id,
       title: words(part.id),
-      text: PARTS[part.type] ?? '',
+      text:
+        (ofTaps.has(`${equipment}/${part.id}`) ? TAP_WATER[part.type] : undefined) ??
+        PARTS[part.type] ??
+        '',
       live: [
         ...live(
           moving.map((it) => it.id),
           MOVES[part.type] ?? 'Position',
         ),
         ...live(measuring.map((it) => it.id)),
+        ...(ENDS.has(part.type) ? litresOf(building, equipment, part) : []),
         ...(HEATS.has(part.type) ? waterOf(building, equipment, part) : []),
       ],
     }
@@ -144,6 +164,15 @@ export function howItWorks(building: Building, equipment: string): Step[] {
     steps.push({ ...FROST, live })
   }
   return steps
+}
+
+/** How much water passes a part now. */
+function litresOf({ flows }: Building, equipment: string, { id, paths }: BodyPart): Live[] {
+  const ways = Object.keys(paths).map((path) => `${equipment}/${id}/${path}` as const)
+  const [first] = ways
+  if (first === undefined || !ways.some((way) => flows.has(way))) return []
+  const litres = `${formatNumber(litresIn(flows, ways) * 60, 1)} l/min`
+  return [{ id: `${first}/flow`, name: 'Water', value: litres }]
 }
 
 /** How warm the water comes to a part, and how warm it leaves, on each way through it. */

@@ -82,6 +82,12 @@ const office: Model = {
   connections: connectionsFile.connections as unknown as Model['connections'],
 }
 
+/** The office as if the file described nothing on the ground. */
+const withoutGroundFloor: Model = {
+  ...office,
+  rooms: office.rooms.filter(({ position }) => position.z_m !== 0),
+}
+
 const build = (it: Model) => {
   const plan = planOf(it)
   return createBuildingModel(plan, materials, footprintsOf(it, plan.turns))
@@ -224,20 +230,25 @@ describe('the office', () => {
   const built = build(office)
 
   it('has the floors that its rooms are on, by the name that people give them', () => {
-    expect(plan.floors.map(({ name }) => name)).toEqual(['Basement', 'Floor 2'])
+    expect(plan.floors.map(({ name }) => name)).toEqual(['Basement', 'Floor 1', 'Floor 2'])
     expect(plan.rooms.map(({ name, level }) => [name, level])).toEqual([
       ['District heating room', 0],
-      ['Open office 2', 1],
-      ['Meeting room', 1],
-      ['Quiet room', 1],
-      ['Server room', 1],
+      ['Open office 2', 2],
+      ['Meeting room', 2],
+      ['Quiet room', 2],
+      ['Server room', 2],
       ['Electrical room', 0],
       ['Water room', 0],
+      ['Restaurant', 1],
+      ['Kitchen', 1],
+      ['Cold room', 1],
+      ['Freezer room', 1],
       ['Cooling plant', 0],
     ])
     expect(levelAt(plan.floors, -3.6)).toBe(0)
-    expect(levelAt(plan.floors, 5)).toBe(1)
-    expect(levelAt(plan.floors, 10.8)).toBe(2)
+    expect(levelAt(plan.floors, 1.5)).toBe(1)
+    expect(levelAt(plan.floors, 5)).toBe(2)
+    expect(levelAt(plan.floors, 10.8)).toBe(3)
   })
 
   it('is cut open where all rooms of a floor can be seen beside each other', () => {
@@ -246,11 +257,41 @@ describe('the office', () => {
   })
 
   it('stands on the ground, also where the file describes nothing under a room', () => {
-    expect(plan.hollows).toHaveLength(4)
-    for (const { inside } of plan.hollows) {
+    const { hollows } = planOf(withoutGroundFloor)
+    expect(hollows).toHaveLength(4)
+    for (const { inside } of hollows) {
       expect(inside.from[1]).toBe(0)
       expect(inside.to[1]).toBeCloseTo(3.338, 2)
     }
+  })
+
+  it('fills the ground floor beside the rooms that the file describes there', () => {
+    // The restaurant is under the rest of the open office.
+    expect(plan.hollows).toHaveLength(1)
+    const [hollow] = plan.hollows
+    expect(hollow?.inside.from[0]).toBeCloseTo(0)
+    expect(hollow?.inside.to[0]).toBeCloseTo(9.1)
+    expect(hollow?.walls.left?.isFacade).toBe(true)
+    expect(hollow?.walls.right).toBeNull()
+    const windows = hollow?.walls.front?.openings ?? []
+    expect(windows.length).toBeGreaterThan(0)
+    for (const { to } of windows) expect(to).toBeLessThan(9.1)
+    // So the doors into the building have a wall to be in.
+    const shell: Model['shell'] = {
+      front: 'walls',
+      roof: { shape: 'flat', cover: 'gravel', parapet_m: 0.3 },
+      entrance: { side: 'west', offset_m: 1.4, width_m: 9.2 },
+    }
+    expect(planOf({ ...office, shell }).exterior.entrance?.side).toBe('left')
+  })
+
+  it('has the door of a cold room where the file says it is', () => {
+    const door = roomIn(plan, 'cold-room').doors.left
+    // 6.2 m from the south end of the wall, and the plan has the south in front, at zero.
+    expect(door?.to).toBeCloseTo(-6.2)
+    expect(door?.from).toBeCloseTo(-7.15)
+    expect(door?.head).toBeCloseTo(2.1)
+    expect(roomIn(plan, 'kitchen').doors.right).toEqual(door)
   })
 
   it('has walls of concrete in the ground, without the soil behind them', () => {
@@ -400,6 +441,9 @@ describe('the light in the rooms', () => {
   const light = (id: string) => lit[plan.rooms.findIndex((room) => room.id === id)]
 
   it('comes from a photo in a room with daylight, not in the larger empty storey under it', () => {
+    const plan = planOf(withoutGroundFloor)
+    const lit = litRoomsOf(plan)
+    const light = (id: string) => lit[plan.rooms.findIndex((room) => room.id === id)]
     const area = ({ from, to }: Block) => (to[0] - from[0]) * (to[2] - from[2])
     const { inside } = roomIn(plan, 'open-office-2')
     expect(Math.max(...plan.hollows.map((it) => area(it.inside)))).toBeGreaterThan(area(inside))
@@ -544,7 +588,7 @@ describe('the building on the stage', () => {
     const lid: Block = { from: [from[0], to[1], from[2]], to: [to[0], to[1] + 0.2, to[2]] }
     const room: Block = { from, to }
     expect(seenIn(lid)).toContain('concrete')
-    view.setTopFloor(1)
+    view.setTopFloor(2)
     expect(seenIn(lid)).not.toContain('concrete')
     expect(seenIn(room)).toContain('steel')
     view.setTopFloor(0)

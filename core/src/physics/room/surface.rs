@@ -53,6 +53,8 @@ pub struct Surface {
     nodes: Vec<Node>,
     /// From the last node, or from the surface, to the outdoor air in W/K.
     to_outdoors: f64,
+    /// The temperature that is there in place of the outdoor air, in °C.
+    space: Option<f64>,
     /// From the last node to the part of the wall that belongs to the next room, in
     /// W/K. 0 if there is none.
     to_next_part: f64,
@@ -164,10 +166,19 @@ impl Surface {
             emissivity,
             nodes: Vec::new(),
             to_outdoors,
+            space: None,
             to_next_part: 0.0,
             from_next_part: 0.0,
             links: Links::default(),
         }
+    }
+
+    /// The same surface with a space of this temperature behind it, in °C, and not the
+    /// outdoor air.
+    #[must_use]
+    pub fn facing(mut self, temperature: f64) -> Self {
+        self.space = Some(temperature);
+        self
     }
 
     /// Unique in its room, for example `north wall`.
@@ -191,6 +202,7 @@ impl Surface {
     /// Begins a step of this length, with the temperatures of the room before it and
     /// the outdoor temperature during it.
     pub fn links(&mut self, step: Duration, air: f64, radiant: f64, outdoor: f64) -> Links {
+        let outdoor = self.space.unwrap_or(outdoor);
         let mut behind = Behind {
             conductance: self.to_outdoors,
             heat: self.to_outdoors * outdoor + self.from_next_part,
@@ -233,8 +245,9 @@ impl Surface {
         }
     }
 
-    /// Heat that enters from the outdoor air, in W.
+    /// Heat that enters from the outdoor air, or from the space in its place, in W.
     pub fn heat_from_outdoors(&self, outdoor: f64) -> f64 {
+        let outdoor = self.space.unwrap_or(outdoor);
         let last = self.nodes.last();
         let last = last.map_or(self.state.temperature, |it| it.temperature);
         self.to_outdoors * (outdoor - last)

@@ -164,6 +164,8 @@ pub struct Occupancy {
     running: f64,
     /// The same when the room is not in use.
     left_on: f64,
+    /// From cooking and washing while the room is in use, in kg/s.
+    moisture: f64,
 }
 
 /// What is in a room at one time.
@@ -175,7 +177,7 @@ pub struct InRoom {
     pub heat_from_people: f64,
     /// The CO₂ from all of them, in m³/s.
     pub co2: f64,
-    /// The moisture from all of them, in kg/s.
+    /// The moisture from all of them, and from cooking and washing, in kg/s.
     pub moisture: f64,
     /// W
     pub lighting: f64,
@@ -195,6 +197,10 @@ impl Occupancy {
             heat_per_person: setting(room, "heat-per-person").unwrap_or(HEAT_PER_PERSON),
             running: watts("lighting-and-equipment-in-use"),
             left_on: watts("lighting-and-equipment-not-in-use"),
+            moisture: match room.in_use {
+                Some(_) => setting(room, "moisture-in-use").unwrap_or(0.0) / 1000.0 / 3600.0,
+                None => 0.0,
+            },
         }
     }
 
@@ -211,7 +217,8 @@ impl Occupancy {
             people,
             heat_from_people: people * self.heat_per_person,
             co2: people * CO2_PER_PERSON / 1000.0 / 3600.0,
-            moisture: people * MOISTURE_PER_PERSON / 1000.0 / 3600.0,
+            moisture: people * MOISTURE_PER_PERSON / 1000.0 / 3600.0
+                + if is_in_use { self.moisture } else { 0.0 },
             lighting: electricity * LIGHTING,
             equipment: electricity * (1.0 - LIGHTING),
         }

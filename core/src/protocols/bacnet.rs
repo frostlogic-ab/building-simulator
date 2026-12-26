@@ -143,6 +143,8 @@ fn address_list(
         network_host,
         port,
         device_number: Some(number),
+        unit_number: None,
+        gateway: None,
         own_server: false,
         points: objects.iter().map(Object::address).collect(),
     }

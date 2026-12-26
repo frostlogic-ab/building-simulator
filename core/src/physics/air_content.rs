@@ -10,8 +10,13 @@
 //! ```
 //!
 //! They change no temperature here: the heat in the moisture is left out, and so is
-//! the moisture that walls and furniture take up and give back. Coils and wheels
-//! leave both as they are.
+//! the moisture that walls and furniture take up and give back. Heating coils and wheels
+//! leave both as they are. A cold coil takes water out of the air: see
+//! [`super::frost`].
+//!
+//! Water that the air of a room cannot carry settles on its surfaces, as dew or as frost
+//! on the floor and the goods. It goes back when the air is drier. All water is thus
+//! somewhere.
 
 use super::media::AIR_DENSITY;
 use crate::clock::STEP;
@@ -25,6 +30,11 @@ pub const OUTDOOR_CO2: f64 = 420.0;
 const PRESSURE: f64 = 101_325.0;
 /// The weight of a molecule of water, compared with one of air.
 const WATER_TO_AIR: f64 = 0.622;
+
+/// Water that has settled goes back to the air as if this much dry air came in, in air
+/// changes for each second. Assumption: three in an hour, which is what 3 W/(m²·K) between
+/// the air and the floor means in a room of 3 m.
+const DRYING: f64 = 3.0 / 3600.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Content {
@@ -61,6 +71,15 @@ impl Content {
         })
     }
 
+    /// What `flow` kg/s of this air brings to a room, when as much air with `other` leaves it.
+    pub fn brought_by(self, flow: f64, other: Self) -> GivenOff {
+        GivenOff {
+            // From ppm of the volume.
+            co2: flow / AIR_DENSITY * (self.co2 - other.co2) / 1e6,
+            water: flow * (self.water - other.water),
+        }
+    }
+
     /// The relative humidity at `temperature` in °C, as a share. As in weather
     /// reports, it is counted over water, also below 0 °C.
     pub fn relative_humidity(self, temperature: f64) -> f64 {
@@ -76,12 +95,28 @@ fn saturated(temperature: f64) -> f64 {
     611.2 * (17.62 * temperature / (243.12 + temperature)).exp()
 }
 
+/// The same at ice of `temperature`, with the values of the World Meteorological
+/// Organization for −65 to 0 °C. Above 0 °C it is at water.
+fn saturated_over_ice(temperature: f64) -> f64 {
+    if temperature >= 0.0 {
+        saturated(temperature)
+    } else {
+        611.2 * (22.46 * temperature / (272.62 + temperature)).exp()
+    }
+}
+
+/// What the air right at ice or water of `temperature` in °C carries, in kg of water for
+/// each kg of dry air.
+pub fn water_over_ice(temperature: f64) -> f64 {
+    water_at(saturated_over_ice(temperature))
+}
+
 /// kg of water for each kg of dry air, when its vapour has this pressure in Pa.
 fn water_at(pressure: f64) -> f64 {
     WATER_TO_AIR * pressure / (PRESSURE - pressure)
 }
 
-/// What is given off in a room.
+/// What is given off in a room. Below zero, it is taken away.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GivenOff {
     /// m³/s
@@ -96,34 +131,72 @@ pub struct RoomAir {
     /// m³
     volume: f64,
     content: Content,
+    /// The water on the surfaces of the room, in kg.
+    settled: f64,
 }
 
 keep!(RoomAir: content);
 
 impl RoomAir {
     pub fn new(volume: f64, content: Content) -> Self {
-        Self { volume, content }
+        Self {
+            volume,
+            content,
+            settled: 0.0,
+        }
     }
 
     pub fn content(&self) -> Content {
         self.content
     }
 
+    /// The water that has settled on the surfaces of the room, in kg.
+    pub fn settled(&self) -> f64 {
+        self.settled
+    }
+
+    /// For a saved moment.
+    pub fn set_settled(&mut self, kilograms: f64) {
+        self.settled = kilograms.max(0.0);
+    }
+
+    /// All water in the room: in its air and on its surfaces, in kg.
+    pub fn water(&self) -> f64 {
+        self.volume * AIR_DENSITY * self.content.water + self.settled
+    }
+
     /// Moves it one [`STEP`] ahead. `flow` kg/s of air enters with `supply` in it, and
     /// as much room air leaves. `temperature` is that of the room in °C.
     ///
-    /// Water that the air cannot carry at that temperature becomes dew, and is gone.
+    /// Water that the air cannot carry at that temperature settles on the surfaces. The
+    /// air takes it back when it is drier than it would be right at them.
     pub fn step(&mut self, flow: f64, supply: Content, given_off: GivenOff, temperature: f64) {
         let flow = flow / AIR_DENSITY;
-        let store = self.volume / STEP.as_secs_f64();
+        let seconds = STEP.as_secs_f64();
+        let store = self.volume / seconds;
         let after = |now: f64, supply: f64, given_off: f64| {
             (store * now + flow * supply + given_off) / (store + flow)
         };
         let Content { co2, water } = self.content;
-        let water = after(water, supply.water, given_off.water / AIR_DENSITY);
+        let given_water = given_off.water / AIR_DENSITY;
+        let mut water = after(water, supply.water, given_water).max(0.0);
+
+        let most = water_at(saturated(temperature));
+        let dry = water_over_ice(temperature) - water;
+        if water > most {
+            self.settled += (water - most) * (store + flow) * AIR_DENSITY * seconds;
+            water = most;
+        } else if self.settled > 0.0 && dry > 0.0 {
+            // As if so much air came in that is damp enough.
+            let drying = DRYING * self.volume;
+            let goes = drying * dry * (store + flow) / (store + flow + drying);
+            let goes = goes.min(self.settled / (AIR_DENSITY * seconds));
+            self.settled -= goes * AIR_DENSITY * seconds;
+            water += goes / (store + flow);
+        }
         self.content = Content {
             co2: after(co2, supply.co2, given_off.co2 * 1e6),
-            water: water.min(water_at(saturated(temperature))),
+            water,
         };
     }
 }
@@ -155,6 +228,37 @@ mod tests {
             room.step(0.0, Content::default(), wet, 5.0);
         }
         assert!((room.content().relative_humidity(5.0) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn water_that_settles_goes_back_when_the_air_is_dry() {
+        let mut room = RoomAir::new(30.0, Content::outdoors(5.0, 0.8));
+        let before = room.water();
+        let wet = GivenOff {
+            co2: 0.0,
+            water: 0.0001,
+        };
+        for _ in 0..7200 {
+            room.step(0.0, Content::default(), wet, 5.0);
+        }
+        let settled = room.settled();
+        assert!(settled > 0.2, "{settled} kg");
+        // Nothing is lost.
+        assert!((room.water() - before - 0.36).abs() < 1e-9);
+
+        let dry = Content::outdoors(-10.0, 0.8);
+        for _ in 0..12 * 7200 {
+            room.step(0.03, dry, GivenOff::default(), 5.0);
+        }
+        assert!(room.settled() < 0.5 * settled, "{} kg", room.settled());
+    }
+
+    #[test]
+    fn ice_dries_the_air_more_than_water_as_cold() {
+        // From a table: 103.2 Pa over ice of −20 °C, and 125.4 Pa over water.
+        assert!((saturated_over_ice(-20.0) - 103.2).abs() < 0.5);
+        assert!((saturated(-20.0) - 125.4).abs() < 1.0);
+        assert!((water_over_ice(0.0) - water_at(611.2)).abs() < 1e-12);
     }
 
     #[test]

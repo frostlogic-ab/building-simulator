@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
 import type { SensorPlace } from '../equipment/model'
+import { litresIn, tapsOf, tapWaterOf } from '../equipment/tap-water'
 import { typeOf, waitsFor } from '../equipment/type'
 import { cssColour } from '../flows/scales'
 import { type Spot, spotOf } from '../scene/camera'
@@ -46,6 +47,9 @@ const EDGE = 14
 /** How often the values change, in seconds, so that they can be read. */
 const READABLE = 0.18
 
+/** A sensor can tell more than anyone can read while it changes. */
+const MOST_DECIMALS = 2
+
 export interface SensorLabel {
   /** Its id in equipment.json. */
   readonly id: string
@@ -59,7 +63,8 @@ export function sensorLabels({ model, points }: Building, equipment: string): Se
     const point = `${equipment}/${id}`
     const unit = model.points.find((it) => it.id === point)?.range?.unit ?? ''
     const measured = points.get(point)?.measured
-    const decimals = rounding > 0 ? Math.max(0, Math.ceil(-Math.log10(rounding))) : 1
+    const decimals =
+      rounding > 0 ? Math.min(MOST_DECIMALS, Math.max(0, Math.ceil(-Math.log10(rounding)))) : 1
     const value =
       typeof measured === 'number' ? `${formatNumber(measured, decimals)} ${unit}`.trimEnd() : '–'
     return { id, name: words(id), value }
@@ -71,10 +76,18 @@ const KEY_POINTS: Partial<Record<SystemId, readonly string[]>> = {
   air: ['air-flow'],
   heat: ['heating-valve', 'building-supply'],
   el: ['power'],
+  water: ['hot-water'],
 }
 
-function keyValue({ model, points }: Building, system: SystemId, equipment: string): string {
+function keyValue(building: Building, system: SystemId, equipment: string): string {
+  const { model, points } = building
   if (waitsFor(model, equipment).length > 0) return 'Not connected'
+  if (system === 'water') {
+    // Where the water comes in and where it leaves, how much of it does says most.
+    const here = tapWaterOf(model).fromStreet.filter((it) => it.startsWith(`${equipment}/`))
+    const ends = [...here, ...tapsOf(model, equipment)]
+    if (ends.length > 0) return `${formatNumber(litresIn(building.flows, ends) * 60, 1)} l/min`
+  }
   const keys = KEY_POINTS[system]?.map((key) => `${equipment}/${key}`) ?? []
   const point = keys.find((key) => typeof points.get(key)?.measured === 'number')
   const measured = point === undefined ? undefined : points.get(point)?.measured
@@ -109,6 +122,8 @@ export function tagsOf(
     .map(({ id, name }): Tag => {
       return { kind: 'equipment', id, name, value: keyValue(building, system, id) }
     })
+    // A value tells more than a name alone, where there is no room for both.
+    .sort((a, b) => Number(b.value !== '') - Number(a.value !== ''))
     .sort((a, b) => Number(isPointedAt(b.id)) - Number(isPointedAt(a.id)))
   if (isOpen || system === 'none') return equipment
   const rooms = model.rooms.map(({ id, name }): Tag => {

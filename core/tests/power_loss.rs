@@ -324,10 +324,16 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "room-unit-5",
         "hot-water-station-1",
         "room-unit-7",
+        "room-unit-8",
+        "room-unit-9",
+        "room-unit-6",
+        "floor-board-1",
+        "refrigeration-plant-1",
+        "evaporator-1",
+        "evaporator-2",
         "chiller-1",
         "buffer-tank-1",
         "dry-cooler-1",
-        "room-unit-6",
     ];
     assert_eq!(run.silent(), devices);
     run.run(5 * MINUTE);

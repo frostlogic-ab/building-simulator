@@ -9,8 +9,8 @@ use garde::Validate;
 
 use super::controller::{FunctionType, Reads, Role, Tunes, Writes};
 use super::description::{
-    Actuator, Controller, EquipmentType, Function, Given, Measures, ModbusServer, Motor, MovedBy,
-    OwnServer, Part, Point, SafePosition, Tuning, share,
+    Actuator, Controller, EquipmentType, Function, Given, IN_ROOM, Measures, ModbusServer, Motor,
+    MovedBy, OwnServer, Part, Point, SafePosition, Tuning, share,
 };
 use super::parts::PartType;
 use crate::clock::STEP;
@@ -45,6 +45,9 @@ const NEEDS_ROOM: &str = "only works in a room, so \"needs_room\" must be true";
 /// About a part that does nothing by itself.
 const NEEDS_PROGRAM: &str =
     "only a program can say what this part does, so \"controller\" must have a \"program\"";
+
+/// The longest that a serial line can be busy with one request. A BMS would give up first.
+const MAX_REQUEST_TIME_MS: f64 = 10_000.0;
 
 struct Check<'a> {
     file: &'a str,
@@ -189,6 +192,17 @@ impl<'a> Check<'a> {
             if part.part_type == PartType::Custom && self.it.program().is_none() {
                 self.report(format!("body[{index}].type"), NEEDS_PROGRAM);
             }
+            if part.part_type == PartType::DefrostHeater {
+                let count = |wanted: PartType| {
+                    let parts = self.it.body.iter();
+                    parts.filter(|it| it.part_type == wanted).count()
+                };
+                if (count(PartType::AirEvaporator), count(part.part_type)) != (1, 1) {
+                    let message = "melts the frost on the \"air-evaporator\" in the same \
+                                   equipment, so there must be exactly one of each";
+                    self.report(format!("body[{index}].type"), message);
+                }
+            }
             let paths = part.part_type.paths().iter().map(|(name, _)| *name);
             let (optional, required): (Vec<_>, Vec<_>) =
                 paths.partition(|it| part.part_type.is_optional(it));
@@ -282,6 +296,12 @@ impl<'a> Check<'a> {
         for end in &ends {
             let connection = it.connections.iter().find(|it| it.id == *end.place);
             let place = end.place;
+            if connection.is_none() && place.as_str() == IN_ROOM && end.medium == Medium::Air {
+                if !it.needs_room {
+                    self.report(end.field(), NEEDS_ROOM);
+                }
+                continue;
+            }
             let other = match connection {
                 Some(connection) => Some(connection.medium),
                 None => {
@@ -376,24 +396,34 @@ impl<'a> Check<'a> {
                     let field = format!("{field}.measures.pressure-drop");
                     self.path(&field, part, path, Medium::Air);
                 }
-                Measures::RoomTemperature | Measures::RoomCo2 if !it.needs_room => {
+                Measures::RoomTemperature | Measures::RoomCo2 | Measures::GoodsTemperature
+                    if !it.needs_room =>
+                {
                     self.report(format!("{field}.measures"), NEEDS_ROOM);
                 }
                 Measures::RoomTemperature
                 | Measures::RoomCo2
+                | Measures::GoodsTemperature
                 | Measures::OutdoorTemperature
                 | Measures::OutdoorHumidity
                 | Measures::WindSpeed
                 | Measures::Sun => {}
                 Measures::SurfaceTemperature { part } | Measures::HeatToRoom { part } => {
+                    let (quantity, expected) = match &sensor.measures {
+                        Measures::HeatToRoom { .. } => {
+                            ("heat-to-room", "a radiator or a ceiling panel")
+                        }
+                        _ => (
+                            "surface-temperature",
+                            "a radiator, a ceiling panel or an evaporator in air",
+                        ),
+                    };
+                    let is_surface = quantity == "surface-temperature";
                     let message = match self.part(part).map(|it| it.part_type) {
                         None => self.no_part(part),
                         Some(it) if it.is_warmed_by_water() => continue,
-                        Some(_) => format!("\"{part}\" is not a radiator or a ceiling panel"),
-                    };
-                    let quantity = match &sensor.measures {
-                        Measures::HeatToRoom { .. } => "heat-to-room",
-                        _ => "surface-temperature",
+                        Some(PartType::AirEvaporator) if is_surface => continue,
+                        Some(_) => format!("\"{part}\" is not {expected}"),
                     };
                     self.report(format!("{field}.measures.{quantity}.part"), message);
                 }
@@ -608,6 +638,16 @@ impl<'a> Check<'a> {
     /// cannot see what the server of a program really has.
     fn network(&mut self) {
         let it = self.it;
+        if let Some(gateway) = it.network.gateway() {
+            let kind = ValueKind::number("ms", 0.0, MAX_REQUEST_TIME_MS);
+            let field = "network.modbus-gateway.request_time";
+            self.given(field, &gateway.request_time, &kind);
+            if !it.points.is_empty() {
+                let message = "must be empty, because a gateway only passes on requests to the \
+                               devices behind it";
+                self.report("points", message);
+            }
+        }
         let Some(server) = it.network.own() else {
             return;
         };
@@ -907,7 +947,10 @@ impl<'a> Check<'a> {
             | FunctionType::RoomHeating
             | FunctionType::Cooling
             | FunctionType::CoolingCompressor
-            | FunctionType::Superheat => &[],
+            | FunctionType::Superheat
+            | FunctionType::CoolingThermostat
+            | FunctionType::Defrost
+            | FunctionType::Pressure => &[],
         };
         for (low, high) in pairs {
             match (function.values.get(*low), function.values.get(*high)) {

@@ -242,8 +242,13 @@ pub struct Part {
     pub refrigerant: Option<RefrigerantName>,
 }
 
+/// The place where air comes from the room that the equipment stands in, or goes back to it,
+/// without any duct.
+pub const IN_ROOM: &str = "room";
+
 /// From one place to another. A place is a connection of the equipment, or any
-/// name for a place between two parts. Parts that share a place are joined there.
+/// name for a place between two parts. Parts that share a place are joined there. For air,
+/// the place `room` is the room that the equipment stands in.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Path {
@@ -358,6 +363,9 @@ pub enum Measures {
     RoomTemperature,
     /// Of the air in the room that the equipment stands in, in ppm.
     RoomCo2,
+    /// Of the goods in the room that the equipment stands in, in °C. In a room without any,
+    /// the sensor hangs in the air.
+    GoodsTemperature,
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
     /// The electricity that an electric heater, a compressor or a custom part uses, or that
@@ -370,7 +378,8 @@ pub enum Measures {
     /// What an electricity meter has counted, in kWh. It starts again from zero at the
     /// largest value of the range.
     Energy { part: Id },
-    /// Of the metal of a radiator or a ceiling panel, on average, in °C.
+    /// Of the metal of a radiator or a ceiling panel, on average, or of an evaporator in air
+    /// where it is coldest, in °C.
     SurfaceTemperature { part: Id },
     /// What a radiator or a ceiling panel gives to its room, by radiation and to the air, in
     /// kW. Below zero, the room warms it.
@@ -395,6 +404,7 @@ impl Measures {
             | Self::SurfaceTemperature { .. }
             | Self::TankTemperature { .. }
             | Self::RoomTemperature
+            | Self::GoodsTemperature
             | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
@@ -730,16 +740,35 @@ pub enum Network {
     /// Its own program has a server of its own, as the real product will. The simulator
     /// opens no port for it, and only tells others where it is.
     Own(OwnServer),
+    /// It passes on Modbus requests to other devices, and has no `points` itself. Each
+    /// building lists them in the `devices` of the equipment, with a unit number each.
+    ModbusGateway(ModbusGateway),
 }
 
 impl Network {
     /// The server of its own program, if that answers.
     pub fn own(&self) -> Option<&OwnServer> {
         match self {
-            Self::Simulator => None,
             Self::Own(server) => Some(server),
+            Self::Simulator | Self::ModbusGateway(_) => None,
         }
     }
+
+    pub fn gateway(&self) -> Option<&ModbusGateway> {
+        match self {
+            Self::ModbusGateway(gateway) => Some(gateway),
+            Self::Simulator | Self::Own(_) => None,
+        }
+    }
+}
+
+/// One port on the network, with a serial line to many small devices behind it.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ModbusGateway {
+    /// How long the serial line is busy with one request and its answer, in ms. The next
+    /// request waits until then.
+    pub request_time: Given,
 }
 
 /// How to reach the server of a program of your own, by the protocol that it speaks.
@@ -892,6 +921,8 @@ pub enum ShapeName {
     CheckValve,
     ExpansionVessel,
     HeatMeter,
+    /// A water meter with a wheel that turns as fast as the water flows.
+    WaterMeter,
     /// Two steel panels with folded plates between them.
     Radiator,
     /// The valve at a radiator, with a small motor on it.

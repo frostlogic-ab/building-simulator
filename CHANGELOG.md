@@ -8,6 +8,7 @@ The first version with an installer.
 
 - **Start your own office** from a template, with its weather and season. Your copy is saved in your documents, and the template never changes.
 - **See the building work in 3D:** the air and the heating water flow as they are calculated, and each piece of equipment opens to show what is inside.
+- **Follow the tap water** from the street, through the meter and the heat exchanger, to every tap. Shut the water supply and see it stop, or look at how much was used in each hour.
 - **Change it while it runs:** switch equipment off, resize it, or add more from the library and connect it to pipes and ducts. You can undo each change.
 - **Run it with its BMS,** which has schedules, setpoints, a heating curve, alarms and trends, and reaches the equipment only over the network.
 - **Connect other programs** over Modbus TCP and BACnet/IP.

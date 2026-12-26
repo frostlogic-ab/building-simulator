@@ -155,12 +155,108 @@
       "delay_s": 60
     },
     {
+      "id": "restaurant-cold",
+      "text": "The restaurant is too cold",
+      "priority": "low",
+      "point": "room-unit-8/room-temperature",
+      "below": 17,
+      "delay_s": 600
+    },
+    {
+      "id": "restaurant-warm",
+      "text": "The restaurant is too warm",
+      "priority": "low",
+      "point": "room-unit-8/room-temperature",
+      "above": 28,
+      "delay_s": 600
+    },
+    {
+      "id": "restaurant-co2",
+      "text": "The restaurant needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-8/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "kitchen-cold",
+      "text": "The kitchen is too cold",
+      "priority": "low",
+      "point": "room-unit-9/room-temperature",
+      "below": 17,
+      "delay_s": 600
+    },
+    {
+      "id": "kitchen-warm",
+      "text": "The kitchen is too warm",
+      "priority": "low",
+      "point": "room-unit-9/room-temperature",
+      "above": 28,
+      "delay_s": 600
+    },
+    {
+      "id": "kitchen-co2",
+      "text": "The kitchen needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-9/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
       "id": "cooling-plant-cold",
-      "text": "The cooling plant room is too cold",
+      "text": "The cooling plant is too cold",
       "priority": "high",
       "point": "room-unit-6/room-temperature",
       "below": 8,
       "delay_s": 600
+    },
+    {
+      "id": "floor-board-1-power",
+      "text": "Floor 1 uses nearly more than its breaker allows",
+      "priority": "low",
+      "point": "floor-board-1/power",
+      "above": 20,
+      "delay_s": 60
+    },
+    {
+      "id": "cold-room-warm",
+      "text": "The air in the cold room is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "evaporator-1/room-air",
+      "above": 6,
+      "delay_s": 1800
+    },
+    {
+      "id": "cold-room-goods-warm",
+      "text": "The goods in the cold room are too warm",
+      "priority": "high",
+      "point": "evaporator-1/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "freezer-room-warm",
+      "text": "The air in the freezer room is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "evaporator-2/room-air",
+      "above": -17,
+      "delay_s": 2700
+    },
+    {
+      "id": "freezer-room-goods-warm",
+      "text": "The goods in the freezer room are too warm",
+      "priority": "high",
+      "point": "evaporator-2/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "freezer-room-goods-thaw",
+      "text": "The goods in the freezer room are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "evaporator-2/goods",
+      "above": -15,
+      "delay_s": 60
     },
     {
       "id": "chiller-1-water-warm",
@@ -199,6 +295,32 @@
       "text": "The filter of the air handling unit is dirty",
       "priority": "low",
       "point": "ahu-1/filter-alarm"
+    },
+    {
+      "id": "refrigeration-plant-1-chilled-high-pressure",
+      "text": "High pressure has stopped the compressor for the cold room",
+      "priority": "high",
+      "point": "refrigeration-plant-1/chilled-high-pressure-alarm",
+      "acknowledge": "refrigeration-plant-1/chilled-alarm-acknowledge"
+    },
+    {
+      "id": "refrigeration-plant-1-chilled-low-pressure",
+      "text": "Low pressure has stopped the compressor for the cold room. Refrigerant may be missing",
+      "priority": "high",
+      "point": "refrigeration-plant-1/chilled-low-pressure-alarm"
+    },
+    {
+      "id": "refrigeration-plant-1-frozen-high-pressure",
+      "text": "High pressure has stopped the compressor for the freezer room",
+      "priority": "high",
+      "point": "refrigeration-plant-1/frozen-high-pressure-alarm",
+      "acknowledge": "refrigeration-plant-1/frozen-alarm-acknowledge"
+    },
+    {
+      "id": "refrigeration-plant-1-frozen-low-pressure",
+      "text": "Low pressure has stopped the compressor for the freezer room. Refrigerant may be missing",
+      "priority": "high",
+      "point": "refrigeration-plant-1/frozen-low-pressure-alarm"
     },
     {
       "id": "chiller-1-high-pressure",
