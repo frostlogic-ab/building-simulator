@@ -91,6 +91,22 @@ describe('The project of the BMS', () => {
     expect(read('project.json')).toMatchObject({ bacnet: { router: '127.0.0.1:6100' } })
   })
 
+  it('has the unit number of a device behind a gateway, and none of one that is not', async () => {
+    const at = (place: string) =>
+      new DevicesOnNetwork([`ahu-1 modbus-tcp 127.0.0.1:5021`, `heater-1 modbus-tcp ${place}`])
+    project.add(heater({ port: 5022, unit_number: 3 }))
+    expect(await project.at(at('127.0.0.1:5022 unit 3'))).toBe(folder)
+
+    const read = async (place: string) => {
+      const file = join(await project.at(at(place)), 'devices/heater-1.json')
+      return JSON.parse(readFileSync(file, 'utf8')) as object
+    }
+    expect(await read('127.0.0.1:6100 unit 3')).toMatchObject({ port: 6100, unit_number: 3 })
+    expect(await read('127.0.0.1:5022 unit 4')).toMatchObject({ port: 5022, unit_number: 4 })
+    // Without its gateway it has a port of its own.
+    expect(await read('127.0.0.1:5025')).not.toHaveProperty('unit_number')
+  })
+
   it('has the same devices in the copy for other ports', async () => {
     const addresses = new DevicesOnNetwork([
       'ahu-1 modbus-tcp 127.0.0.1:6001',

@@ -730,16 +730,35 @@ pub enum Network {
     /// Its own program has a server of its own, as the real product will. The simulator
     /// opens no port for it, and only tells others where it is.
     Own(OwnServer),
+    /// It passes on Modbus requests to other devices, and has no `points` itself. Each
+    /// building lists them in the `devices` of the equipment, with a unit number each.
+    ModbusGateway(ModbusGateway),
 }
 
 impl Network {
     /// The server of its own program, if that answers.
     pub fn own(&self) -> Option<&OwnServer> {
         match self {
-            Self::Simulator => None,
             Self::Own(server) => Some(server),
+            Self::Simulator | Self::ModbusGateway(_) => None,
         }
     }
+
+    pub fn gateway(&self) -> Option<&ModbusGateway> {
+        match self {
+            Self::ModbusGateway(gateway) => Some(gateway),
+            Self::Simulator | Self::Own(_) => None,
+        }
+    }
+}
+
+/// One port on the network, with a serial line to many small devices behind it.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ModbusGateway {
+    /// How long the serial line is busy with one request and its answer, in ms. The next
+    /// request waits until then.
+    pub request_time: Given,
 }
 
 /// How to reach the server of a program of your own, by the protocol that it speaks.

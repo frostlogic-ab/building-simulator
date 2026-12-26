@@ -49,6 +49,8 @@ interface AddressList {
   port: number
   /** Of a BACnet device. */
   device_number?: number
+  /** Of a device behind a Modbus gateway. */
+  unit_number?: number | undefined
 }
 
 /** Where the BMS keeps what it stores while it runs, in its project folder. */
@@ -142,9 +144,20 @@ export class BmsProject {
     const lists = this.#lists().map(({ file, list }) => {
       const now = network.find({ id: list.device, protocol: list.protocol })
       if (!now) return { file, list, isMoved: false }
-      const { host, port, number = list.device_number } = now
-      const isMoved = host !== list.host || port !== list.port || number !== list.device_number
-      const moved = { ...list, host, port, ...(number !== undefined && { device_number: number }) }
+      const { host, port, number = list.device_number, unit } = now
+      const isMoved =
+        host !== list.host ||
+        port !== list.port ||
+        number !== list.device_number ||
+        unit !== list.unit_number
+      const moved = {
+        ...list,
+        host,
+        port,
+        ...(number !== undefined && { device_number: number }),
+        // One that is not behind a gateway any more has none.
+        unit_number: unit,
+      }
       return { file, list: moved, isMoved }
     })
     const { router } = network

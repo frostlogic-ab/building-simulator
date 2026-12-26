@@ -391,6 +391,9 @@ impl Building {
                 building.equipment.remove(index);
                 let its_own = |it: &Connection| it.from.id == equipment || it.to.id == equipment;
                 building.connections.retain(|it| !its_own(it));
+                for gateway in &mut building.equipment {
+                    gateway.devices.retain(|it| it.device != equipment);
+                }
                 vec![BuildingChange::Removed { equipment }]
             }
             Edit::Connect { connection } => {

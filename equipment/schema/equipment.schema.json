@@ -1573,6 +1573,19 @@
             "own"
           ],
           "additionalProperties": false
+        },
+        {
+          "description": "It passes on Modbus requests to other devices, and has no `points` itself. Each\nbuilding lists them in the `devices` of the equipment, with a unit number each.",
+          "type": "object",
+          "properties": {
+            "modbus-gateway": {
+              "$ref": "#/$defs/ModbusGateway"
+            }
+          },
+          "required": [
+            "modbus-gateway"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1668,6 +1681,20 @@
           "type": "string",
           "const": "holding"
         }
+      ]
+    },
+    "ModbusGateway": {
+      "description": "One port on the network, with a serial line to many small devices behind it.",
+      "type": "object",
+      "properties": {
+        "request_time": {
+          "description": "How long the serial line is busy with one request and its answer, in ms. The next\nrequest waits until then.",
+          "$ref": "#/$defs/Given"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "request_time"
       ]
     },
     "Point": {

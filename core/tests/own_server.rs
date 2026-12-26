@@ -284,8 +284,8 @@ fn others_find_it_in_the_address_list_as_they_find_every_device() {
     assert_eq!(
         of_heater,
         [
-            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,room-temperature,read,input,30008,7,int16,number,0.1,°C,0,50,,,,",
-            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,setpoint,read-write,holding,40001,0,int16,number,0.5,°C,5,30,,,,",
+            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,room-temperature,read,input,30008,7,int16,number,0.1,°C,0,50,,,,,,",
+            "heater-1,Own heater,modbus-tcp,127.0.0.1,5022,setpoint,read-write,holding,40001,0,int16,number,0.5,°C,5,30,,,,,,",
         ]
     );
 

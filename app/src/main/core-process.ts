@@ -208,6 +208,8 @@ export interface DeviceAddress {
   readonly port: number
   /** The number of a BACnet device. */
   readonly number?: number
+  /** The unit number of a device behind a Modbus gateway, whose port it has. */
+  readonly unit?: number
 }
 
 /** Where each device is on the network, over each protocol that it speaks. */
@@ -218,11 +220,16 @@ export class DevicesOnNetwork {
 
   /** Reads lines such as `ahu-1 modbus-tcp 127.0.0.1:5021`, and leaves out all others. */
   constructor(lines: readonly string[]) {
-    const pattern = /^(\S+) (modbus-tcp|bacnet-ip) ([\d.]+):(\d+)(?: device (\d+))?$/
+    const pattern = /^(\S+) (modbus-tcp|bacnet-ip) ([\d.]+):(\d+)(?: device (\d+)| unit (\d+))?$/
     for (const line of lines) {
-      const [, id, protocol, host = '', port, number] = pattern.exec(line) ?? []
+      const [, id, protocol, host = '', port, number, unit] = pattern.exec(line) ?? []
       if (!id || !protocol) continue
-      const address = { host, port: Number(port), ...(number && { number: Number(number) }) }
+      const address = {
+        host,
+        port: Number(port),
+        ...(number && { number: Number(number) }),
+        ...(unit && { unit: Number(unit) }),
+      }
       // A device that gets another address is there twice, and the last line counts.
       this.#found.set(`${id} ${protocol}`, address)
       if (protocol === 'bacnet-ip') this.router = address
