@@ -1036,36 +1036,12 @@
       }
     },
     {
-      "id": "radiator-12",
-      "name": "Radiator 12, restaurant",
-      "type": "radiator",
-      "room": "restaurant",
-      "position": {
-        "x_m": 10.6,
-        "y_m": 0.1,
-        "z_m": 0.15
-      },
-      "rotation_deg": 180,
-      "sizes": {
-        "power": {
-          "value": 1,
-          "unit": "kW",
-          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
-        },
-        "valve-kvs": {
-          "value": 0.25,
-          "unit": "m³/h",
-          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
-        }
-      }
-    },
-    {
       "id": "radiator-13",
       "name": "Radiator 13, restaurant",
       "type": "radiator",
       "room": "restaurant",
       "position": {
-        "x_m": 17.6,
+        "x_m": 10.6,
         "y_m": 0.1,
         "z_m": 0.15
       },
@@ -1089,6 +1065,30 @@
       "type": "radiator",
       "room": "restaurant",
       "position": {
+        "x_m": 17.6,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-15",
+      "name": "Radiator 15, restaurant",
+      "type": "radiator",
+      "room": "restaurant",
+      "position": {
         "x_m": 13.6,
         "y_m": 11.9,
         "z_m": 0.15
@@ -1108,8 +1108,8 @@
       }
     },
     {
-      "id": "radiator-15",
-      "name": "Radiator 15, kitchen",
+      "id": "radiator-16",
+      "name": "Radiator 16, kitchen",
       "type": "radiator",
       "room": "kitchen",
       "position": {
@@ -1132,16 +1132,16 @@
       }
     },
     {
-      "id": "radiator-16",
-      "name": "Radiator 16, cooling plant",
+      "id": "radiator-12",
+      "name": "Radiator 12, cooling plant",
       "type": "radiator",
       "room": "cooling-plant",
       "position": {
-        "x_m": 16,
-        "y_m": 0.1,
+        "x_m": 18.7,
+        "y_m": 11.9,
         "z_m": -3.45
       },
-      "rotation_deg": 180,
+      "rotation_deg": 0,
       "sizes": {
         "power": {
           "value": 1,
@@ -1156,7 +1156,7 @@
       }
     },
     {
-      "id": "room-unit-6",
+      "id": "room-unit-7",
       "name": "Room unit, restaurant",
       "type": "room-unit",
       "room": "restaurant",
@@ -1175,7 +1175,7 @@
       }
     },
     {
-      "id": "room-unit-7",
+      "id": "room-unit-8",
       "name": "Room unit, kitchen",
       "type": "room-unit",
       "room": "kitchen",
@@ -1194,16 +1194,16 @@
       }
     },
     {
-      "id": "room-unit-8",
+      "id": "room-unit-6",
       "name": "Room unit, cooling plant",
       "type": "room-unit",
       "room": "cooling-plant",
       "position": {
-        "x_m": 14.25,
+        "x_m": 23.15,
         "y_m": 3,
         "z_m": -2.1
       },
-      "rotation_deg": 90,
+      "rotation_deg": 270,
       "settings": {
         "setpoint": {
           "value": 15,

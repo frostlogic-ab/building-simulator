@@ -13,7 +13,7 @@ pub struct Superheat {
     superheat: f64,
     gain: f64,
     integral_time: f64,
-    first_opening: f64,
+    start_opening: f64,
     /// `None` while the valve is shut.
     state: Option<State>,
 }
@@ -35,7 +35,7 @@ impl Superheat {
             superheat: function.value("superheat"),
             gain: function.value("gain"),
             integral_time: function.value("integral-time"),
-            first_opening: function.value("first-opening"),
+            start_opening: function.value("start-opening"),
             state: None,
         }
     }
@@ -43,7 +43,7 @@ impl Superheat {
     fn opening(&mut self, unit: &Unit) -> f64 {
         let error = unit.number(&self.gas) - unit.number(&self.evaporating) - self.superheat;
         let state = self.state.get_or_insert(State {
-            opening: self.first_opening,
+            opening: self.start_opening,
             error,
         });
         let change = error - state.error + error * unit.interval / self.integral_time;

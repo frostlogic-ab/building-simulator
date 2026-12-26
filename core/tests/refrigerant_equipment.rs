@@ -548,7 +548,7 @@ fn assert_problem(problems: Result<Building, Vec<Problem>>, field: &str, message
 #[test]
 fn a_description_with_mistakes_is_refused() {
     type Change = fn(&mut Json);
-    let cases: [(&str, Change, &str, &str); 7] = [
+    let cases: [(&str, Change, &str, &str); 9] = [
         (
             "condensing-unit",
             |it| drop(it["body"][2].as_object_mut().unwrap().remove("refrigerant")),
@@ -592,6 +592,23 @@ fn a_description_with_mistakes_is_refused() {
             |it| drop(it["actuators"].as_array_mut().unwrap().remove(0)),
             "body[0].id",
             "no actuator moves \"expansion-valve\"",
+        ),
+        (
+            "condensing-unit",
+            |it| it["body"][3]["paths"]["air"]["from"] = json!("room"),
+            "body[3].paths.air.from",
+            "only works in a room",
+        ),
+        (
+            "condensing-unit",
+            |it| {
+                it["body"].as_array_mut().unwrap().push(json!({
+                    "id": "heater", "type": "defrost-heater", "paths": {},
+                    "sizes": { "power": { "value": 1, "unit": "kW" } },
+                }));
+            },
+            "body[4].type",
+            "there must be exactly one of each",
         ),
     ];
     for (name, change, field, message) in cases {

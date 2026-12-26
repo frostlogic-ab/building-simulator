@@ -219,6 +219,115 @@ fn a_wall_between_rooms_lets_through_what_the_hand_calculation_says() {
     }
 }
 
+/// An open door mixes the air of two rooms, and what leaves one enters the other: heat,
+/// moisture and CO₂.
+#[test]
+fn an_open_door_lets_warm_and_damp_air_into_a_cold_room() {
+    let with_door = |openings: f64| {
+        changed(|files| {
+            let rooms = files.get_mut("rooms.json").expect("the rooms");
+            let south = &mut rooms["rooms"][0];
+            assert_eq!(south["id"], "south-office");
+            south["settings"]["heat-to"]["value"] = json!(5);
+            south["sides"]["east"]["doors"] = json!([{
+                "offset_m": 1, "width_m": 1, "height_m": 2.1,
+                "openings_per_h": openings, "open_s": 60,
+            }]);
+        })
+    };
+    let run = |building: Result<Building, Vec<Problem>>| {
+        let mut run = Run::new(building.unwrap_or_else(|wrong| panic!("{wrong:#?}")));
+        run.switch_off_the_unit();
+        // People come at 07:00, and the door is opened from then on.
+        run.run(7 * HOUR);
+        run.set_people("meeting-room", 7.0);
+        run.set_people("south-office", 0.0);
+        assert_balance(&mut run.clock, HOUR);
+        run
+    };
+    let (shut, open) = (run(with_door(0.0)), run(with_door(30.0)));
+    let door = shut.clock.simulated().doors().next().expect("a door");
+    assert!(
+        !door.is_open && door.air_flow > 0.0,
+        "the seals leak a little: {door:?}"
+    );
+    for (it, sign) in [("south-office", 1.0), ("meeting-room", -1.0)] {
+        let (shut, open) = (shut.room(it), open.room(it));
+        assert!(sign * (open.temperature - shut.temperature) > 0.3, "{it}");
+        assert!(sign * (open.co2 - shut.co2) > 20.0, "{it}");
+        assert!(sign * (open.water - shut.water) > 0.005, "{it}");
+    }
+}
+
+/// Behind the wall is a space of −20 °C, and not the outdoors.
+#[test]
+fn a_side_can_face_a_space_that_is_always_as_warm() {
+    let mut run = Run::new(
+        changed(|files| {
+            let rooms = files.get_mut("rooms.json").expect("the rooms");
+            rooms["rooms"][0]["sides"]["floor"]["faces"] = json!({ "space-at": -20 });
+        })
+        .unwrap_or_else(|wrong| panic!("{wrong:#?}")),
+    );
+    let mut usual = Run::new(four_rooms());
+    for it in [&mut run, &mut usual] {
+        it.switch_off_the_unit();
+    }
+    assert_balance(&mut run.clock, 12 * HOUR);
+    usual.run(12 * HOUR);
+    let (colder, usual) = (run.room("south-office"), usual.room("south-office"));
+    assert!(colder.temperature < usual.temperature - 0.3);
+}
+
+#[test]
+fn doors_and_spaces_that_cannot_be_are_refused() {
+    type Change = fn(&mut Json);
+    let cases: [(&str, Change, &str, &str); 6] = [
+        (
+            "north",
+            |it| it["offset_m"] = json!(500),
+            ".width_m",
+            "the door does not fit",
+        ),
+        (
+            "north",
+            |it| it["height_m"] = json!(9),
+            ".height_m",
+            "higher than the wall",
+        ),
+        (
+            "north",
+            |it| it["open_s"] = json!(900),
+            ".open_s",
+            "more than an hour",
+        ),
+        ("ceiling", |_| {}, "", "only a wall that faces another room"),
+        ("west", |_| {}, "", "only a wall that faces another room"),
+        ("floor", |_| {}, "", "only a wall that faces another room"),
+    ];
+    for (side, change, field, message) in cases {
+        let mut door = json!({
+            "offset_m": 1, "width_m": 1, "height_m": 2, "openings_per_h": 6, "open_s": 20,
+        });
+        change(&mut door);
+        let problems = changed(|files| {
+            let rooms = files.get_mut("rooms.json").expect("the rooms");
+            rooms["rooms"][0]["sides"][side]["doors"] = json!([door]);
+        });
+        let problems = problems.expect_err("it should be refused");
+        let field = format!("rooms[0].sides.{side}.doors[0]{field}");
+        let is_there = |it: &Problem| it.field == field && it.message.contains(message);
+        assert!(problems.iter().any(is_there), "{field}: {problems:#?}");
+    }
+
+    let problems = changed(|files| {
+        let rooms = files.get_mut("rooms.json").expect("the rooms");
+        rooms["rooms"][0]["sides"]["floor"]["faces"] = json!({ "space-at": 500 });
+    });
+    let problems = problems.expect_err("it should be refused");
+    assert_eq!(problems[0].field, "rooms[0].sides.floor.faces.space-at");
+}
+
 #[test]
 fn the_heat_of_the_whole_floor_adds_up_over_a_day() {
     assert_balance(&mut Run::new(four_rooms()).clock, 24 * HOUR);

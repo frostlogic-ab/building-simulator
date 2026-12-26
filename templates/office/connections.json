@@ -3859,11 +3859,148 @@
       "id": "radiator-12-supply-pipe",
       "medium": "water",
       "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "radiator-12",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 1 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 27.2,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 4.679,
+          "y_m": 11.1,
+          "z_m": -1.8
+        },
+        {
+          "x_m": 4.679,
+          "y_m": 11.1,
+          "z_m": -1.65
+        },
+        {
+          "x_m": 4.679,
+          "y_m": 11.984,
+          "z_m": -1.65
+        },
+        {
+          "x_m": 4.679,
+          "y_m": 11.984,
+          "z_m": 3.616
+        },
+        {
+          "x_m": 14.216,
+          "y_m": 11.984,
+          "z_m": 3.616
+        },
+        {
+          "x_m": 14.216,
+          "y_m": 11.984,
+          "z_m": -3.584
+        },
+        {
+          "x_m": 18.164,
+          "y_m": 11.984,
+          "z_m": -3.584
+        },
+        {
+          "x_m": 18.164,
+          "y_m": 11.9,
+          "z_m": -3.584
+        },
+        {
+          "x_m": 18.164,
+          "y_m": 11.9,
+          "z_m": -3.45
+        }
+      ]
+    },
+    {
+      "id": "radiator-12-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "radiator-12",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 12,
+          "unit": "mm",
+          "source": "Assumption: about 0.2 m/s at 1 kW and 55/45 °C"
+        },
+        "length": {
+          "value": 27.64,
+          "unit": "m",
+          "source": "Calculated: the length of the route"
+        }
+      },
+      "route": [
+        {
+          "x_m": 19.226,
+          "y_m": 11.9,
+          "z_m": -3.45
+        },
+        {
+          "x_m": 19.226,
+          "y_m": 11.9,
+          "z_m": -3.584
+        },
+        {
+          "x_m": 19.226,
+          "y_m": 11.984,
+          "z_m": -3.584
+        },
+        {
+          "x_m": 19.226,
+          "y_m": 11.984,
+          "z_m": 3.616
+        },
+        {
+          "x_m": 5.3,
+          "y_m": 11.984,
+          "z_m": 3.616
+        },
+        {
+          "x_m": 5.3,
+          "y_m": 11.984,
+          "z_m": -1.65
+        },
+        {
+          "x_m": 5.3,
+          "y_m": 11.1,
+          "z_m": -1.65
+        },
+        {
+          "x_m": 5.3,
+          "y_m": 11.1,
+          "z_m": -1.8
+        }
+      ]
+    },
+    {
+      "id": "radiator-13-supply-pipe",
+      "medium": "water",
+      "from": {
         "id": "floor-1-supply-valve",
         "port": "outlet"
       },
       "to": {
-        "id": "radiator-12",
+        "id": "radiator-13",
         "port": "heating-supply"
       },
       "sizes": {
@@ -3922,10 +4059,10 @@
       ]
     },
     {
-      "id": "radiator-12-return-pipe",
+      "id": "radiator-13-return-pipe",
       "medium": "water",
       "from": {
-        "id": "radiator-12",
+        "id": "radiator-13",
         "port": "heating-return"
       },
       "to": {
@@ -3983,14 +4120,14 @@
       ]
     },
     {
-      "id": "radiator-13-supply-pipe",
+      "id": "radiator-14-supply-pipe",
       "medium": "water",
       "from": {
         "id": "floor-1-supply-valve",
         "port": "outlet"
       },
       "to": {
-        "id": "radiator-13",
+        "id": "radiator-14",
         "port": "heating-supply"
       },
       "sizes": {
@@ -4049,10 +4186,10 @@
       ]
     },
     {
-      "id": "radiator-13-return-pipe",
+      "id": "radiator-14-return-pipe",
       "medium": "water",
       "from": {
-        "id": "radiator-13",
+        "id": "radiator-14",
         "port": "heating-return"
       },
       "to": {
@@ -4115,14 +4252,14 @@
       ]
     },
     {
-      "id": "radiator-14-supply-pipe",
+      "id": "radiator-15-supply-pipe",
       "medium": "water",
       "from": {
         "id": "floor-1-supply-valve",
         "port": "outlet"
       },
       "to": {
-        "id": "radiator-14",
+        "id": "radiator-15",
         "port": "heating-supply"
       },
       "sizes": {
@@ -4176,10 +4313,10 @@
       ]
     },
     {
-      "id": "radiator-14-return-pipe",
+      "id": "radiator-15-return-pipe",
       "medium": "water",
       "from": {
-        "id": "radiator-14",
+        "id": "radiator-15",
         "port": "heating-return"
       },
       "to": {
@@ -4237,14 +4374,14 @@
       ]
     },
     {
-      "id": "radiator-15-supply-pipe",
+      "id": "radiator-16-supply-pipe",
       "medium": "water",
       "from": {
         "id": "floor-1-supply-valve",
         "port": "outlet"
       },
       "to": {
-        "id": "radiator-15",
+        "id": "radiator-16",
         "port": "heating-supply"
       },
       "sizes": {
@@ -4318,10 +4455,10 @@
       ]
     },
     {
-      "id": "radiator-15-return-pipe",
+      "id": "radiator-16-return-pipe",
       "medium": "water",
       "from": {
-        "id": "radiator-15",
+        "id": "radiator-16",
         "port": "heating-return"
       },
       "to": {
@@ -4385,163 +4522,6 @@
           "x_m": 9.652,
           "y_m": 11.85,
           "z_m": 0.31
-        }
-      ]
-    },
-    {
-      "id": "radiator-16-supply-pipe",
-      "medium": "water",
-      "from": {
-        "id": "substation-1",
-        "port": "building-supply"
-      },
-      "to": {
-        "id": "radiator-16",
-        "port": "heating-supply"
-      },
-      "sizes": {
-        "diameter": {
-          "value": 12,
-          "unit": "mm",
-          "source": "Assumption: about 0.2 m/s at 1 kW and 55/45 °C"
-        },
-        "length": {
-          "value": 37.54,
-          "unit": "m",
-          "source": "Calculated: the length of the route"
-        }
-      },
-      "route": [
-        {
-          "x_m": 4.679,
-          "y_m": 11.1,
-          "z_m": -1.8
-        },
-        {
-          "x_m": 4.679,
-          "y_m": 11.1,
-          "z_m": -1.65
-        },
-        {
-          "x_m": 4.679,
-          "y_m": 11.984,
-          "z_m": -1.65
-        },
-        {
-          "x_m": 4.679,
-          "y_m": 11.984,
-          "z_m": 3.616
-        },
-        {
-          "x_m": 14.216,
-          "y_m": 11.984,
-          "z_m": 3.616
-        },
-        {
-          "x_m": 14.216,
-          "y_m": 11.984,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 14.216,
-          "y_m": 0.016,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 16.536,
-          "y_m": 0.016,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 16.536,
-          "y_m": 0.1,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 16.536,
-          "y_m": 0.1,
-          "z_m": -3.45
-        }
-      ]
-    },
-    {
-      "id": "radiator-16-return-pipe",
-      "medium": "water",
-      "from": {
-        "id": "radiator-16",
-        "port": "heating-return"
-      },
-      "to": {
-        "id": "substation-1",
-        "port": "building-return"
-      },
-      "sizes": {
-        "diameter": {
-          "value": 12,
-          "unit": "mm",
-          "source": "Assumption: about 0.2 m/s at 1 kW and 55/45 °C"
-        },
-        "length": {
-          "value": 39.73,
-          "unit": "m",
-          "source": "Calculated: the length of the route"
-        }
-      },
-      "route": [
-        {
-          "x_m": 15.474,
-          "y_m": 0.1,
-          "z_m": -3.45
-        },
-        {
-          "x_m": 15.474,
-          "y_m": 0.1,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 15.474,
-          "y_m": 0.016,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 15.474,
-          "y_m": 0.016,
-          "z_m": 3.616
-        },
-        {
-          "x_m": 8.984,
-          "y_m": 0.016,
-          "z_m": 3.616
-        },
-        {
-          "x_m": 8.984,
-          "y_m": 0.016,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 8.984,
-          "y_m": 11.984,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 5.3,
-          "y_m": 11.984,
-          "z_m": -3.584
-        },
-        {
-          "x_m": 5.3,
-          "y_m": 11.984,
-          "z_m": -1.65
-        },
-        {
-          "x_m": 5.3,
-          "y_m": 11.1,
-          "z_m": -1.65
-        },
-        {
-          "x_m": 5.3,
-          "y_m": 11.1,
-          "z_m": -1.8
         }
       ]
     },
@@ -4846,14 +4826,14 @@
       ]
     },
     {
-      "id": "room-unit-6-cable",
+      "id": "room-unit-7-cable",
       "medium": "electricity",
       "from": {
         "id": "floor-board-1",
         "port": "group-7"
       },
       "to": {
-        "id": "room-unit-6",
+        "id": "room-unit-7",
         "port": "power"
       },
       "sizes": {
@@ -4912,14 +4892,14 @@
       ]
     },
     {
-      "id": "room-unit-7-cable",
+      "id": "room-unit-8-cable",
       "medium": "electricity",
       "from": {
         "id": "floor-board-1",
         "port": "group-7"
       },
       "to": {
-        "id": "room-unit-7",
+        "id": "room-unit-8",
         "port": "power"
       },
       "sizes": {
@@ -4968,14 +4948,14 @@
       ]
     },
     {
-      "id": "room-unit-8-cable",
+      "id": "room-unit-6-cable",
       "medium": "electricity",
       "from": {
         "id": "main-board-1",
         "port": "group-9"
       },
       "to": {
-        "id": "room-unit-8",
+        "id": "room-unit-6",
         "port": "power"
       },
       "sizes": {
@@ -4985,7 +4965,7 @@
           "source": "Assumption: common for one group of 16 A"
         },
         "length": {
-          "value": 25.61,
+          "value": 10.67,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -5017,32 +4997,12 @@
           "z_m": -3.585
         },
         {
-          "x_m": 23.185,
+          "x_m": 23.15,
           "y_m": 3,
           "z_m": -3.585
         },
         {
-          "x_m": 23.185,
-          "y_m": 0.015,
-          "z_m": -3.585
-        },
-        {
-          "x_m": 14.215,
-          "y_m": 0.015,
-          "z_m": -3.585
-        },
-        {
-          "x_m": 14.215,
-          "y_m": 3,
-          "z_m": -3.585
-        },
-        {
-          "x_m": 14.25,
-          "y_m": 3,
-          "z_m": -3.585
-        },
-        {
-          "x_m": 14.25,
+          "x_m": 23.15,
           "y_m": 3,
           "z_m": -2.1
         }
@@ -5274,7 +5234,7 @@
           "source": "Assumption: about 3 m/s at 1000 l/s"
         },
         "length": {
-          "value": 11.33,
+          "value": 11.77,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -5293,12 +5253,17 @@
         {
           "x_m": 19.2,
           "y_m": 5.4,
-          "z_m": -2.575
+          "z_m": -1.4
         },
         {
-          "x_m": 20.05,
+          "x_m": 21.524,
           "y_m": 5.4,
-          "z_m": -2.575
+          "z_m": -1.4
+        },
+        {
+          "x_m": 21.524,
+          "y_m": 5.4,
+          "z_m": -1.55
         }
       ]
     },

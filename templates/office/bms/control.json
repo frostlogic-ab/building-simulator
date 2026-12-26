@@ -106,23 +106,23 @@
         "occupied": false
       },
       {
-        "name": "Restaurant",
+        "name": "Cooling plant",
         "temperature": "room-unit-6/room-temperature",
         "setpoint": "room-unit-6/setpoint",
+        "setpoint_c": 15,
+        "occupied": false
+      },
+      {
+        "name": "Restaurant",
+        "temperature": "room-unit-7/room-temperature",
+        "setpoint": "room-unit-7/setpoint",
         "setpoint_c": 21
       },
       {
         "name": "Kitchen",
-        "temperature": "room-unit-7/room-temperature",
-        "setpoint": "room-unit-7/setpoint",
-        "setpoint_c": 20
-      },
-      {
-        "name": "Cooling plant",
         "temperature": "room-unit-8/room-temperature",
         "setpoint": "room-unit-8/setpoint",
-        "setpoint_c": 15,
-        "occupied": false
+        "setpoint_c": 20
       }
     ]
   }

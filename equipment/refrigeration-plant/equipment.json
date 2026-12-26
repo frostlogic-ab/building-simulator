@@ -479,5 +479,16 @@
     { "status": { "id": "frozen-high-pressure-alarm", "kind": "switch" } },
     { "status": { "id": "frozen-low-pressure-alarm", "kind": "switch" } }
   ],
-  "look": { "size": { "width_m": 2.3, "depth_m": 1.1, "height_m": 2.05 }, "shapes": [] }
+  "look": {
+    "size": { "width_m": 2.3, "depth_m": 1.1, "height_m": 2.05 },
+    "shapes": [
+      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 1.02 } },
+      { "shape": "tank", "part": "receiver", "position": { "x_m": -0.75, "y_m": 0, "z_m": 0.5 } },
+      { "shape": "coil", "part": "condenser", "position": { "x_m": 0.1, "y_m": 0, "z_m": 1.45 } },
+      { "shape": "fan", "part": "fan", "position": { "x_m": 0.6, "y_m": 0, "z_m": 1.45 } },
+      { "shape": "controller-box", "position": { "x_m": 0.82, "y_m": -0.4, "z_m": 0.7 } },
+      { "shape": "gauge", "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.45 } },
+      { "shape": "gauge", "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.7 } }
+    ]
+  }
 }

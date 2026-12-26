@@ -1,10 +1,10 @@
 {
   "device": "room-unit-6",
-  "name": "Room unit, restaurant",
+  "name": "Room unit, cooling plant",
   "protocol": "bacnet-ip",
   "host": "127.0.0.1",
   "port": 47808,
-  "device_number": 1012,
+  "device_number": 1014,
   "points": [
     {
       "point": "room-temperature",

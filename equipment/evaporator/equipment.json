@@ -269,7 +269,7 @@
             "source": "Tuned in templates/office: the valve settles within minutes"
           },
           "integral-time": { "value": 60, "unit": "s", "source": "Tuned together with the gain" },
-          "first-opening": {
+          "start-opening": {
             "value": 40,
             "unit": "%",
             "source": "Tuned in templates/office: about where the valve ends when the room is a little too warm"
@@ -310,6 +310,11 @@
   "look": {
     "size": { "width_m": 1.7, "depth_m": 0.7, "height_m": 0.7 },
     "below_ceiling_m": 0.15,
-    "shapes": []
+    "shapes": [
+      { "shape": "coil", "part": "coil", "position": { "x_m": 0.1, "y_m": 0.05, "z_m": 0.35 } },
+      { "shape": "fan", "part": "fan", "position": { "x_m": -0.35, "y_m": -0.1, "z_m": 0.35 } },
+      { "shape": "fan", "part": "fan", "position": { "x_m": 0.5, "y_m": -0.1, "z_m": 0.35 } },
+      { "shape": "valve", "part": "expansion-valve", "position": { "x_m": 0.75, "y_m": 0.2, "z_m": 0.5 } }
+    ]
   }
 }

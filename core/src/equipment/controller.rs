@@ -125,7 +125,7 @@ pub enum FunctionType {
     /// `evaporating` in °C, behind and before the evaporator, and `only-when`, a switch
     /// without which the valve is shut. Writes: `valve`, the expansion valve, where more
     /// makes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,
-    /// and `first-opening` in %, where the valve begins.
+    /// and `start-opening` in %, where the valve begins.
     Superheat,
     /// Holds the temperature of a cold room with an evaporator that is on or off, and runs its
     /// fan. It cools when it is more than `band` too warm, and stops at the setpoint. The fan
@@ -363,7 +363,7 @@ impl FunctionType {
                 must("superheat", number("K", 0.5, 50.0)),
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
-                must("first-opening", number("%", 0.0, 100.0)),
+                must("start-opening", number("%", 0.0, 100.0)),
             ],
             Self::CoolingThermostat => vec![
                 must("band", number("K", 0.1, 10.0)),
