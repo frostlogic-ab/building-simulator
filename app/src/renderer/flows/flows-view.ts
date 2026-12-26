@@ -55,7 +55,6 @@ export class FlowsView {
   /** Says in words what the streams show, for those who cannot see them. */
   readonly description = document.createElement('p')
   private readonly drawing: StreamDrawing
-  private readonly motion = matchMedia('(prefers-reduced-motion: reduce)')
   private moving: Moving[] = []
   private system: SystemId = 'all'
   private selected: string | null = null
@@ -73,6 +72,9 @@ export class FlowsView {
     this.drawing = new StreamDrawing(stage.depth)
     stage.onFrame((seconds) => {
       this.tick(seconds)
+    })
+    stage.onCut(() => {
+      for (const it of this.moving) it.travel = 0
     })
   }
 
@@ -133,7 +135,7 @@ export class FlowsView {
     if (!building) return
     const { flows, roomTemperatures } = building
     const isMoving = this.equipment.isMoving
-    const moved = isMoving ? seconds * (this.motion.matches ? LESS_MOTION : 1) : 0
+    const moved = isMoving ? seconds * (this.stage.lessMotion ? LESS_MOTION : 1) : 0
     const share = 1 - Math.exp(-seconds * 6)
     this.moving.forEach((it, row) => {
       const { stream } = it

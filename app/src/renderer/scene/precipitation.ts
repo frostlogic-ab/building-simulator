@@ -74,6 +74,11 @@ export class Precipitation {
     this.slant.value = (wind * IN_WIND.rain) / DROP_SPEED
   }
 
+  /** Has everything in the air where it was at first. */
+  restart(): void {
+    this.time.value = this.drift.value = 0
+  }
+
   dispose(): void {
     for (const { material } of Object.values(this.sprites)) material.dispose()
   }

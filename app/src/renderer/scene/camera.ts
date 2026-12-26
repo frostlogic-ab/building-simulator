@@ -245,6 +245,11 @@ export class CameraRig {
     this.insets = { ...NO_INSETS, ...insets }
   }
 
+  /** Has the target in the middle of the free part at once, without moving there. */
+  settle(): void {
+    this.shownInsets = this.insets
+  }
+
   /** Goes to a view: smoothly, or at once if the user wants less motion or `seconds` is 0. */
   fly(to: View, seconds = FLIGHT_SECONDS): void {
     if (seconds > 0 && !this.lessMotion()) {
@@ -252,7 +257,7 @@ export class CameraRig {
       return
     }
     this.flight = null
-    if (seconds === 0) this.shownInsets = this.insets
+    if (seconds === 0) this.settle()
     this.place(to)
   }
 
