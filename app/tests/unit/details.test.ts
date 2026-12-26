@@ -13,7 +13,13 @@ import { networkInWords } from '../../src/renderer/ui/details/network'
 import { prioritiesInWords } from '../../src/renderer/ui/details/priorities'
 import { statusOf } from '../../src/renderer/ui/details/status'
 import { roomTrend, trendOf, Trends } from '../../src/renderer/ui/details/trends'
-import type { ActivityEntry, Model, PointValues, ProtocolName } from '../../src/shared/api'
+import type {
+  ActivityEntry,
+  Equipment,
+  Model,
+  PointValues,
+  ProtocolName,
+} from '../../src/shared/api'
 import { fogMachine } from '../fixtures/fog-machine'
 import { readRecording } from '../fixtures/recording'
 
@@ -612,6 +618,60 @@ describe('the network', () => {
     expect(rowOf('bacnet-ip')).toMatchObject({ place: 'AI:1', value: '21.3 °C' })
     // The air handling unit does not speak it.
     expect(networkInWords(now, 'ahu-1', true, 'bacnet-ip')?.shown).toBe('modbus-tcp')
+  })
+
+  /** The room unit has unit number 3 behind a gateway, and the air handling unit number 1. */
+  const behindGateway = (silent: string[] = []): Building => {
+    const units: Record<string, number> = { 'ahu-1': 1, 'room-unit-1': 3 }
+    const devices = [
+      { unit_number: 3, device: 'room-unit-1' },
+      { unit_number: 1, device: 'ahu-1' },
+    ]
+    const [unit] = model.equipment
+    if (!unit) throw new Error('There is no equipment')
+    const gateway: Equipment = { ...unit, id: 'gateway-1', name: 'Gateway 1', devices }
+    const network = model.network.map((it) => {
+      const unit_number = units[it.device]
+      if (it.protocol !== 'modbus-tcp' || unit_number === undefined) return it
+      return { ...it, port: 5022, unit_number, gateway: 'gateway-1', network_host: '192.168.1.20' }
+    })
+    const equipment = [...model.equipment, gateway]
+    return { ...building(values), silent, model: { ...model, equipment, network } }
+  }
+
+  it('shows the port and the unit number of a device behind a gateway', () => {
+    const unit = networkInWords(behindGateway(), 'room-unit-1', true)
+    expect(unit?.behind).toBe('Gateway 1')
+    expect(unit?.protocols[0]?.address).toBe('Unit 3 at 127.0.0.1:5022')
+    expect(unit?.protocols[0]?.addressForOthers).toBe('Unit 3 at 192.168.1.20:5022')
+    // It keeps its own place over BACnet.
+    expect(unit?.protocols[1]?.address).toMatch(/^Device 1002 at /)
+    expect(networkInWords(building(values), 'room-unit-1', true)).not.toHaveProperty('behind')
+  })
+
+  it('shows the port of a gateway, and the devices behind it by unit number', () => {
+    const shown = (silent: string[], isRunning = true) => {
+      const it = networkInWords(behindGateway(silent), 'gateway-1', isRunning)
+      return [it?.answers, it?.rows.map(({ place, name, value }) => [place, name, value])]
+    }
+    const [ahu, room] = ['ahu-1', 'room-unit-1'].map(
+      (id) => model.equipment.find((it) => it.id === id)?.name,
+    )
+    const rows = (first: string, second: string) => [
+      ['1', ahu, first],
+      ['3', room, second],
+    ]
+    expect(shown([])).toEqual([true, rows('Answers', 'Answers')])
+    expect(shown(['room-unit-1'])).toEqual([true, rows('Answers', 'Silent')])
+    const all = ['gateway-1', 'ahu-1', 'room-unit-1']
+    expect(shown(all)).toEqual([false, rows('Silent', 'Silent')])
+    expect(shown([], false)).toEqual([false, rows('Silent', 'Silent')])
+
+    const gateway = networkInWords(behindGateway(), 'gateway-1', true)
+    expect(gateway?.canChoose).toBe(false)
+    expect(gateway?.protocols).toMatchObject([
+      { address: '127.0.0.1:5022', addressForOthers: '192.168.1.20:5022' },
+    ])
   })
 
   it('says where other computers find a device, and why they do not', () => {

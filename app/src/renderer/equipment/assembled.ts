@@ -28,6 +28,12 @@ const STANDS_ALONE: ReadonlySet<string> = new Set([
   'radiator',
   'wall-unit',
 ])
+/** This one hangs on a wall too when there is nothing else. */
+const CONTROLLER = 'controller-box'
+
+const needsRack = (parts: readonly Shape[]): boolean =>
+  parts.some(({ shape }) => shape !== CONTROLLER) &&
+  !parts.some(({ shape }) => STANDS_ALONE.has(shape))
 
 /** A part in its place, with where pipes join it in the coordinates of the equipment. */
 export interface JoinedPart extends PlacedPart {
@@ -109,7 +115,7 @@ export function createAssembled(
   const object = new Group()
   const placed = placeParts(equipment, type, materials, object)
   const still = new Parts()
-  if (!placed.some(({ shape }) => STANDS_ALONE.has(shape))) {
+  if (needsRack(placed)) {
     still.add('frame', roundedBox(width, SLAB, depth, 0.004), [0, SLAB / 2, 0])
     for (const x of [-1, 1]) {
       for (const z of [-1, 1]) {

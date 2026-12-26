@@ -1,0 +1,61 @@
+{
+  "format_version": 1,
+  "name": "Modbus gateway",
+  "description": "One port on the network for many small devices, which have a unit number each. It passes on one request at a time over the serial line behind it. Without power, nothing behind it can be reached.",
+  "sizes": [],
+  "settings": [
+    {
+      "id": "request-time",
+      "kind": { "number": { "unit": "ms", "min": 0, "max": 1000 } }
+    }
+  ],
+  "defaults": {
+    "settings": {
+      "request-time": {
+        "value": 30,
+        "unit": "ms",
+        "source": "Assumption: about 20 characters of 11 bits at 19 200 bit/s take 11 ms, the silence around them 4 ms, and a small controller needs about 15 ms to answer"
+      }
+    }
+  },
+  "connections": [
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 4,
+    "power_factor": 0.6,
+    "start_time_s": 20,
+    "source": "Assumption: a common gateway on a rail"
+  },
+  "body": [],
+  "sensors": [],
+  "actuators": [],
+  "protocol": "modbus-tcp",
+  "network": {
+    "modbus-gateway": { "request_time": { "setting": "request-time" } }
+  },
+  "points": [],
+  "look": {
+    "size": { "width_m": 0.1, "depth_m": 0.07, "height_m": 0.12 },
+    "above_floor_m": 1.5,
+    "shapes": [
+      {
+        "shape": "controller-box",
+        "position": { "x_m": 0, "y_m": 0, "z_m": 0.06 }
+      }
+    ]
+  }
+}

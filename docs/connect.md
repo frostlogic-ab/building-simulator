@@ -4,7 +4,7 @@ Each device in a building has an address of its own on the network, and answers 
 
 | Protocol | Who speaks it at first | Where |
 |---|---|---|
-| [Modbus TCP](#read-and-write-a-register) | Every device except the room units | A port for each device, from 5021 |
+| [Modbus TCP](#read-and-write-a-register) | Every device except the room units | A port for each device, from 5021. Those [behind a gateway](#devices-behind-a-modbus-gateway) share the port of the gateway, and have a unit number each |
 | [BACnet/IP](#over-bacnetip) | Room units, as most do in real buildings | One port for all of them, 47808, and a number for each device |
 
 The devices listen on this computer only, on `127.0.0.1`, until you [let other computers in](#from-another-computer).
@@ -73,11 +73,37 @@ A device that you add in the app gets the next free port, and keeps it until the
 | `kind` | A `switch` is 0 for off and 1 for on |
 | `min`, `max` | A write outside these is refused with exception 3 |
 
-- **The unit number does not matter,** because there is one device behind each port.
+- **The unit number does not matter** for a device with a port of its own. [Behind a gateway](#devices-behind-a-modbus-gateway) it says which device you mean.
 - **Your write stays until someone else writes.** The BMS writes a value only when its own decision changes. The activity list in the app shows who changed what.
 - **Every write over Modbus has priority 16,** the lowest [priority of BACnet](#priorities). The last write wins there. A stronger one over BACnet wins over yours until it is released, and the register then shows that value and not yours.
 - **A device can be silent.** When it has no power, or when its controller is a program that has stopped, it closes the connection without an answer.
 - **A program can answer by itself.** Equipment of your own can have [its own server](equipment-link.md#answer-on-the-network-yourself). It is in the address list as every other device, with `own_server` in the JSON, and **Network** says who answers. The rules above are then up to that program.
+
+### Devices behind a Modbus gateway
+
+Small devices, such as room units and refrigerated cabinets, often have no network port. They share a serial line, and a gateway passes requests on to them. `buildings/modbus-gateway` has 40 room units behind one gateway:
+
+```
+your program -- 127.0.0.1:5022 -- gateway -- serial line -- units 1, 2, ... 40
+```
+
+A gateway is equipment of the type `modbus-gateway`. In `equipment.json` of the building, it has a list of the devices behind it:
+
+```json
+"devices": [
+  { "unit_number": 1, "device": "room-unit-1" },
+  { "unit_number": 2, "device": "room-unit-2" }
+]
+```
+
+- **Send the unit number of the device,** from 1 to 247, in each request. It is `unit_number` in the address list, and `gateway` there is the id of the gateway. **Network** in the app shows it with the port. For the gateway, it lists all devices behind it.
+- **One request at a time.** Each takes 30 ms of the time in the building, and the others wait in turn. Change this with the setting `request-time` of the gateway, from 0 to 1000 ms.
+- **Exception 11 means that the gateway gets no answer** from the device: it has no power, or nobody has that unit number. The gateway goes on with the others.
+- **Without power, the gateway is silent,** and so is every device behind it.
+- **Two devices behind one gateway cannot have the same unit number.** The building is then not loaded, and the message says where the mistake is.
+- **At 1×, a BMS that reads many of them slows the building down,** because the clock waits until it has read them all. With 40 devices and two requests for each, that is about 2.4 s in every 5 s, and the app then shows a true speed of about 0.7×. A shorter `request-time`, or a longer `interval_s` in the `project.json` of the BMS, helps. Keep one round under 5 s: the clock does not wait longer than that.
+
+`tests/protocols/modbus_gateway_client.py` in the repository is a complete example, with the library `pymodbus`.
 
 ## Over BACnet/IP
 

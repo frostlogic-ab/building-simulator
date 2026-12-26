@@ -13,7 +13,7 @@ import { makePlates } from './plates'
 import { makePump } from './pump'
 import { makeRadiator, makeRadiatorValve } from './radiator'
 import { makeTank } from './tank'
-import { makeValve } from './valve'
+import { makeCheckValve, makeValve } from './valve'
 import { makeVessel } from './vessel'
 import { makeWallUnit } from './wall-unit'
 import { makeAnemometer, makeMast, makeSunSensor, makeWeatherScreen } from './weather'
@@ -28,6 +28,7 @@ export const PARTS = {
   fan: makeFan,
   coil: makeCoil,
   valve: makeValve,
+  'check-valve': makeCheckValve,
   gauge: makeGauge,
   pump: makePump,
   tank: makeTank,

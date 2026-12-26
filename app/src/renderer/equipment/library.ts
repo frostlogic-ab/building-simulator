@@ -36,6 +36,10 @@ const GROUPS: readonly { name: string; parts: readonly string[] }[] = [
     ],
   },
   {
+    name: 'Tap water',
+    parts: ['tap', 'water-main'],
+  },
+  {
     name: 'Ventilation',
     parts: ['fan', 'damper', 'filter', 'heat-recovery-wheel', 'heating-coil'],
   },

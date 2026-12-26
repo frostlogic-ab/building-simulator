@@ -138,6 +138,7 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
     /^Ceiling heating panel 4 m Connect to heating supply and heating return$/,
     /^Electric heater 2 kW, thermostat$/,
     /^Radiator 1.5 kW Connect to heating supply and heating return$/,
+    /^Taps 1 pcs Connect to cold water and hot water$/,
     /^Weather station\s+Stands outside the rooms/,
     /^Smart heater \(C\) Example, 2 kW$/,
     /^Smart heater \(Modbus\) Example, 2 kW$/,

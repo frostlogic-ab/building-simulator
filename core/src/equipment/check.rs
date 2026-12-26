@@ -46,6 +46,9 @@ const NEEDS_ROOM: &str = "only works in a room, so \"needs_room\" must be true";
 const NEEDS_PROGRAM: &str =
     "only a program can say what this part does, so \"controller\" must have a \"program\"";
 
+/// The longest that a serial line can be busy with one request. A BMS would give up first.
+const MAX_REQUEST_TIME_MS: f64 = 10_000.0;
+
 struct Check<'a> {
     file: &'a str,
     it: &'a EquipmentType,
@@ -355,6 +358,15 @@ impl<'a> Check<'a> {
                         );
                     }
                 }
+                Measures::WaterPressure { place } => {
+                    let mut ends = ends(it).into_iter();
+                    if !ends.any(|it| it.place == place && it.medium == Medium::Water) {
+                        self.report(
+                            format!("{field}.measures.water-pressure.place"),
+                            format!("no water passes a place with the id \"{place}\""),
+                        );
+                    }
+                }
                 Measures::AirFlow { part, path } => {
                     let field = format!("{field}.measures.air-flow");
                     self.path(&field, part, path, Medium::Air);
@@ -587,6 +599,16 @@ impl<'a> Check<'a> {
     /// cannot see what the server of a program really has.
     fn network(&mut self) {
         let it = self.it;
+        if let Some(gateway) = it.network.gateway() {
+            let kind = ValueKind::number("ms", 0.0, MAX_REQUEST_TIME_MS);
+            let field = "network.modbus-gateway.request_time";
+            self.given(field, &gateway.request_time, &kind);
+            if !it.points.is_empty() {
+                let message = "must be empty, because a gateway only passes on requests to the \
+                               devices behind it";
+                self.report("points", message);
+            }
+        }
         let Some(server) = it.network.own() else {
             return;
         };
@@ -873,7 +895,9 @@ impl<'a> Check<'a> {
             | FunctionType::Sequence
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature
+            | FunctionType::HotWaterTemperature
             | FunctionType::HeatMeter
+            | FunctionType::WaterMeter
             | FunctionType::RoomHeating => &[],
         };
         for (low, high) in pairs {

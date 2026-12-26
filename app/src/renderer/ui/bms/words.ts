@@ -48,9 +48,14 @@ export const PROTOCOLS: Record<Protocol, string> = {
   'bacnet-ip': 'BACnet/IP',
 }
 
-/** For example `127.0.0.1:5021`, or `device 1004` where the number says which it is. */
-export const inNetwork = ({ address, device_number: number }: Device): string =>
-  number === undefined ? address : `device ${String(number)}`
+/**
+ * For example `127.0.0.1:5021`, `127.0.0.1:5022 unit 3` behind a gateway, or `device 1004` where the
+ * number says which it is.
+ */
+export function inNetwork({ address, device_number: number, unit_number: unit }: Device): string {
+  if (number !== undefined) return `device ${String(number)}`
+  return unit === undefined ? address : `${address} unit ${String(unit)}`
+}
 
 export const PERIODS: Record<Period, string> = {
   open: 'Open now',
@@ -66,10 +71,10 @@ export const ROOMS_MODES: Record<RoomsMode, string> = {
 
 export const NOTHING = '–'
 
-/** `ahu-1` is AHU-1, and `room-unit-1` is Room unit 1. A short first word is an abbreviation. */
+/** `ahu-1` is AHU-1, and `room-unit-1` is Room unit 1. A short word before the number is an abbreviation. */
 export function nameOf(device: string): string {
   const [first = '', ...rest] = device.split('-')
-  if (first.length <= 3) return [first.toUpperCase(), ...rest].join('-')
+  if (first.length <= 3 && rest.length <= 1) return [first.toUpperCase(), ...rest].join('-')
   return [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(' ')
 }
 

@@ -14,12 +14,12 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use futures_util::future::join_all;
+use futures_util::future::{join, join_all};
 
 use crate::bacnet_client::{self, Network};
 use crate::config::{Project, Protocol};
 use crate::modbus_client;
-use crate::points::{Device, Points, Value};
+use crate::points::{Points, Value};
 
 /// How many of the last requests are kept.
 const KEPT: usize = 200;
@@ -29,6 +29,8 @@ pub struct Poller {
     points: Points,
     /// In the order of the devices.
     clients: Vec<Client>,
+    /// The connections to the Modbus devices. Those behind a gateway share one.
+    lines: Vec<modbus_client::Line>,
     /// The BACnet networks that the devices are in.
     networks: Vec<Arc<Network>>,
     timeout: Duration,
@@ -84,7 +86,11 @@ pub(crate) struct Said {
 
 /// Speaks with one device.
 enum Client {
-    Modbus(modbus_client::Client),
+    Modbus {
+        client: modbus_client::Client,
+        /// Where its connection is in the list of the poller.
+        line: usize,
+    },
     Bacnet(bacnet_client::Client),
 }
 
@@ -93,8 +99,18 @@ impl Poller {
     pub fn new(project: &Project, now: SystemTime) -> Self {
         let timeout = project.poll.timeout;
         let mut networks = Vec::new();
+        let mut lines: Vec<modbus_client::Line> = Vec::new();
         let clients = project.devices.iter().map(|device| match device.protocol {
-            Protocol::ModbusTcp => Client::Modbus(modbus_client::Client::new(device, timeout)),
+            Protocol::ModbusTcp => {
+                let address = device.address();
+                let line = lines.iter().position(|it| it.address() == address);
+                let line = line.unwrap_or_else(|| {
+                    lines.push(modbus_client::Line::new(address, timeout));
+                    lines.len() - 1
+                });
+                let client = modbus_client::Client::new(device);
+                Client::Modbus { client, line }
+            }
             Protocol::BacnetIp => {
                 let network = behind(device.address(), &mut networks, timeout);
                 let priority = project.bacnet.write_priority;
@@ -105,6 +121,7 @@ impl Poller {
         Self {
             clients: clients.collect(),
             points: Points::new(project),
+            lines,
             networks,
             timeout,
             interval: project.poll.interval,
@@ -141,7 +158,7 @@ impl Poller {
         self.next
     }
 
-    /// Asks all devices at the same time, and writes what was decided since the
+    /// Asks all devices at the same time, but those behind one gateway in turn, and writes what was decided since the
     /// last poll. It returns when each has answered or run out of time.
     pub async fn poll(&mut self, now: SystemTime) {
         self.next = self.next.min(now);
@@ -151,8 +168,17 @@ impl Poller {
         self.next += self.interval * missed.saturating_add(1);
 
         let devices = self.points.devices_mut().iter_mut();
-        let polls = devices.zip(&mut self.clients);
-        join_all(polls.map(|(device, client)| client.poll(device, now))).await;
+        let mut in_turn: Vec<_> = self.lines.iter_mut().map(|it| (it, Vec::new())).collect();
+        let mut alone = Vec::new();
+        for (device, client) in devices.zip(&mut self.clients) {
+            match client {
+                Client::Modbus { client, line } => in_turn[*line].1.push((device, client)),
+                Client::Bacnet(client) => alone.push(client.poll(device, now)),
+            }
+        }
+        let in_turn = in_turn.into_iter();
+        let in_turn = in_turn.map(|(line, all)| modbus_client::poll_in_turn(line, all, now));
+        join(join_all(in_turn), join_all(alone)).await;
 
         for (device, client) in self.points.devices().iter().zip(&mut self.clients) {
             for said in client.said() {
@@ -184,16 +210,9 @@ fn behind(router: SocketAddr, networks: &mut Vec<Arc<Network>>, timeout: Duratio
 }
 
 impl Client {
-    async fn poll(&mut self, device: &mut Device, now: SystemTime) {
-        match self {
-            Self::Modbus(client) => client.poll(device, now).await,
-            Self::Bacnet(client) => client.poll(device, now).await,
-        }
-    }
-
     fn said(&mut self) -> Vec<Said> {
         match self {
-            Self::Modbus(client) => client.said(),
+            Self::Modbus { client, .. } => client.said(),
             Self::Bacnet(client) => client.said(),
         }
     }

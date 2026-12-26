@@ -7,11 +7,15 @@ import electricitySupply from '../../../../equipment/electricity-supply/equipmen
 import energyMeter from '../../../../equipment/energy-meter/equipment.json'
 import floorBoard from '../../../../equipment/floor-board/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
+import hotWaterStation from '../../../../equipment/hot-water-station/equipment.json'
+import modbusGateway from '../../../../equipment/modbus-gateway/equipment.json'
 import lighting from '../../../../equipment/lighting/equipment.json'
 import mainSwitchboard from '../../../../equipment/main-switchboard/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
+import tap from '../../../../equipment/tap/equipment.json'
+import waterMain from '../../../../equipment/water-main/equipment.json'
 import sockets from '../../../../equipment/sockets/equipment.json'
 import weatherStation from '../../../../equipment/weather-station/equipment.json'
 import type { End, Equipment, Model, Position } from '../../shared/api'
@@ -96,11 +100,15 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'energy-meter': energyMeter,
   'floor-board': floorBoard,
   'heat-source': heatSource,
+  'hot-water-station': hotWaterStation,
+  'modbus-gateway': modbusGateway,
   lighting,
   'main-switchboard': mainSwitchboard,
   radiator,
   'room-unit': roomUnit,
   'shut-off-valve': shutOffValve,
+  tap,
+  'water-main': waterMain,
   sockets,
   'weather-station': weatherStation,
 }

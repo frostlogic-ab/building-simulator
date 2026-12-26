@@ -89,6 +89,7 @@ impl Device<'_> {
             host: self.router.ip(),
             port: self.router.port(),
             device_number: Some(self.number),
+            unit_number: None,
             points,
         })
     }
