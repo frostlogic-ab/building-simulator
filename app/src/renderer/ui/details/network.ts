@@ -12,12 +12,13 @@ import { formatNumber } from '../format'
 import { formatValue, NOTHING, words } from './words'
 
 type RegisterAddress = Extract<PointAddress, { register: number }>
-type ObjectAddress = Exclude<PointAddress, RegisterAddress>
+type ObjectAddress = Extract<PointAddress, { instance: number }>
+type NodeAddress = Extract<PointAddress, { node_id: string }>
 
-/** One register or object of a device. */
+/** One register, object or node of a device. */
 export interface PointRow {
   readonly id: PointId
-  /** For example `30003` or `AV:1`. */
+  /** For example `30003`, `AV:1` or `s=supply-air`. */
   readonly place: string
   readonly name: string
   readonly access: 'read' | 'write'
@@ -57,10 +58,15 @@ export interface NetworkInWords {
 export const PROTOCOLS: Record<ProtocolName, string> = {
   'modbus-tcp': 'Modbus TCP',
   'bacnet-ip': 'BACnet/IP',
+  'opc-ua': 'OPC UA',
 }
 
 /** What each protocol calls the place of a point. */
-const PLACES: Record<ProtocolName, string> = { 'modbus-tcp': 'Register', 'bacnet-ip': 'Object' }
+const PLACES: Record<ProtocolName, string> = {
+  'modbus-tcp': 'Register',
+  'bacnet-ip': 'Object',
+  'opc-ua': 'Node',
+}
 
 /** As most BACnet tools write them. */
 const OBJECTS: Partial<Record<string, string>> = {
@@ -130,10 +136,12 @@ export function addressOf({ device_number, port }: AddressList, host: string): s
 const problemInWords = (it: { only_from_network: boolean; reason: string }): string =>
   `${it.only_from_network ? 'Other computers cannot reach it' : 'It cannot be reached'}: ${it.reason}.`
 
-const placeOf = (it: PointAddress): string =>
-  'register' in it
-    ? String(it.register)
-    : `${OBJECTS[it.object_type] ?? it.object_type}:${String(it.instance)}`
+function placeOf(it: PointAddress): string {
+  if ('register' in it) return String(it.register)
+  // Every node of a device is in the same namespace, and the file has all of the id.
+  if ('node_id' in it) return it.node_id.replace(/^ns=\d+;/, '')
+  return `${OBJECTS[it.object_type] ?? it.object_type}:${String(it.instance)}`
+}
 
 /** What can be written gives back what is asked for, and never what is true. */
 const valueThere = ({ access }: PointAddress, { measured, commanded }: PointValues) =>
@@ -142,7 +150,7 @@ const valueThere = ({ access }: PointAddress, { measured, commanded }: PointValu
 function valueInWords(it: PointAddress, value: Value | undefined): string {
   if (typeof value !== 'number')
     return value === undefined ? NOTHING : formatValue(value, undefined)
-  const decimals = 'register' in it ? decimalsOfRegister(it) : decimalsOfObject(it)
+  const decimals = 'register' in it ? decimalsOfRegister(it) : decimalsOf(it)
   return `${formatNumber(value, decimals)} ${it.unit ?? ''}`.trimEnd()
 }
 
@@ -150,8 +158,8 @@ function valueInWords(it: PointAddress, value: Value | undefined): string {
 const decimalsOfRegister = ({ scale }: RegisterAddress): number =>
   Math.max(0, Math.ceil(-Math.log10(scale)))
 
-/** An object has all of them. More than a register has would only be noise. */
-function decimalsOfObject({ min, max, states = [] }: ObjectAddress): number {
+/** An object or a node has all of them. More than a register has would only be noise. */
+function decimalsOf({ min, max, states = [] }: ObjectAddress | NodeAddress): number {
   if (states.length > 0) return 0
   return max - min < 10 ? 2 : 1
 }

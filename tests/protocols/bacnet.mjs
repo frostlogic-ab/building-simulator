@@ -6,23 +6,9 @@
 // It needs uv, which gets Python and bacpypes3 by itself: https://docs.astral.sh/uv/
 
 import assert from 'node:assert/strict'
-import { execFile, execFileSync, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
-import { promisify } from 'node:util'
 
-const root = join(import.meta.dirname, '../..')
-const core = join(
-  root,
-  'target/debug',
-  process.platform === 'win32' ? 'bsim-core.exe' : 'bsim-core',
-)
-const office = join(root, 'templates/office')
-const client = join(import.meta.dirname, 'bacnet_client.py')
-const TIME = { timeout: 180_000 }
-const KEY = 'a-key-for-tests-with-40-characters-in-it'
+import { addressesOf, office, runFor, see, serve, TIME } from './building.mjs'
 
 /** What the core says about each device that has BACnet on. */
 let expected
@@ -31,62 +17,21 @@ let seen
 let building
 
 before(async () => {
-  assert.ok(existsSync(core), 'Run `cargo build -p bsim-core` first.')
-  const options = ['--protocol', 'bacnet-ip', '--format', 'json']
-  const lists = execFileSync(core, ['addresses', office, ...options], {
-    encoding: 'utf8',
-  })
-  expected = JSON.parse(lists)
-
-  // Another building, or another BACnet program, may run on this computer.
-  const ports = ['--modbus-port', '0', '--bacnet-port', '0', '--opcua-port', '0', '--link-port', '0']
-  building = spawn(core, ['serve', office, ...ports], {
-    stdio: ['pipe', 'pipe', 'inherit'],
-  })
-  building.stdin.write(`${KEY}\n`)
-  const { api, port } = await portsOf(building)
-  await runFor(3600, api)
-  const run = ['run', '--quiet', '--locked', '--script', client, port]
-  const { stdout } = await promisify(execFile)('uv', run, {
-    encoding: 'utf8',
-    ...TIME,
-  })
-  seen = JSON.parse(stdout)
+  expected = addressesOf(office, 'bacnet-ip')
+  building = await serve(office)
+  const port = await portOfRouter(building)
+  await runFor(3600, building.api)
+  seen = await see('bacnet_client.py', port)
 }, TIME)
 
-after(() => {
-  // It ends by itself then.
-  building?.stdin.end()
-})
+after(() => building?.end())
 
-/** The port of the local API, which comes first, and that of the router. */
-async function portsOf(program) {
-  let api
-  for await (const line of createInterface(program.stdout)) {
-    api ??= line
+async function portOfRouter({ lines }) {
+  for await (const line of lines) {
     const port = / bacnet-ip 127\.0\.0\.1:(\d+) device \d+$/.exec(line)?.[1]
-    if (port) return { api, port }
+    if (port) return port
   }
   assert.fail('The core ended before it said where the BACnet devices are.')
-}
-
-/** Runs the building fast for so many simulated seconds, as the app would, and then in real time. */
-async function runFor(seconds, api) {
-  const socket = new WebSocket(`ws://127.0.0.1:${api}`, ['building-simulator', KEY])
-  const setMode = (id, mode) =>
-    socket.send(JSON.stringify({ id, command: { type: 'set-mode', mode } }))
-  await new Promise((resolve, reject) => {
-    socket.onopen = () => setMode(1, { type: 'fast', speed: 600 })
-    socket.onerror = () => reject(new Error('The local API does not answer.'))
-    socket.onclose = () => reject(new Error('The local API has closed the connection.'))
-    socket.onmessage = ({ data }) => {
-      const message = JSON.parse(data)
-      if (message.type === 'state' && message.seconds >= seconds) resolve()
-    }
-  })
-  setMode(2, { type: 'live' })
-  socket.onclose = null
-  socket.close()
 }
 
 const seenOf = ({ device_number }) => seen[`device,${device_number}`]

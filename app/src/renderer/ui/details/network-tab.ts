@@ -180,9 +180,12 @@ function noteFor(on: readonly ProtocolRow[], openOn: string | undefined, own: bo
   if (on.length === 0)
     return 'It speaks no protocol now, so nothing can reach it, not even the BMS.'
   const names = on.map(({ name }) => name).join(' or ')
-  return openOn === undefined
-    ? `Listens on this computer only. Any program on it that speaks ${names} can connect.`
-    : `Listens on the local network too. Anyone there with a program that speaks ${names} can connect.`
+  if (openOn === undefined)
+    return `Listens on this computer only. Any program on it that speaks ${names} can connect.`
+  const login = on.some(({ id }) => id === 'opc-ua')
+    ? ` Over ${PROTOCOLS['opc-ua']} they need the name and password in opcua/user.json, which is with your settings on this computer.`
+    : ''
+  return `Listens on the local network too. Anyone there with a program that speaks ${names} can connect.${login}`
 }
 
 /** A protocol with its addresses, and a switch for it. */

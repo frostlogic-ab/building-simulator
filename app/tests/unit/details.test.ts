@@ -564,6 +564,14 @@ describe('the network', () => {
           addressForOthers: '',
           problem: '',
         },
+        {
+          id: 'opc-ua',
+          name: 'OPC UA',
+          isOn: false,
+          address: '',
+          addressForOthers: '',
+          problem: '',
+        },
       ],
       canChoose: true,
       answers: true,
@@ -614,6 +622,20 @@ describe('the network', () => {
     expect(networkInWords(now, 'ahu-1', true, 'bacnet-ip')?.shown).toBe('modbus-tcp')
   })
 
+  it('shows the nodes of a device that speaks OPC UA, with the same values', () => {
+    const [unit] = model.network.filter((it) => it.device === 'room-unit-1')
+    if (!unit) throw new Error('the room unit is not on the network')
+    const point = { point: 'room-temperature', access: 'read', kind: 'number', unit: '°C' } as const
+    const node = { ...point, node_id: 'ns=2;s=room-temperature', data_type: 'Double' }
+    const opcUa = { ...unit, protocol: 'opc-ua', port: 4841 } as const
+    const network = [{ ...opcUa, points: [{ ...node, min: 0, max: 50 }] }]
+    const now = building({ 'room-unit-1/room-temperature': { true_value: 21.4, measured: 21.3 } })
+    const shown = networkInWords({ ...now, model: { ...model, network } }, 'room-unit-1', true)
+    expect(shown?.placeName).toBe('Node')
+    expect(shown?.rows).toMatchObject([{ place: 's=room-temperature', value: '21.3 °C' }])
+    expect(shown?.protocols.at(-1)).toMatchObject({ isOn: true, address: '127.0.0.1:4841' })
+  })
+
   it('says where other computers find a device, and why they do not', () => {
     const network = model.network.map((it) =>
       it.protocol === 'bacnet-ip' ? { ...it, network_host: '192.168.1.20' } : it,
@@ -647,7 +669,7 @@ describe('the network', () => {
     const silenced: Building = { ...building(), model: { ...model, equipment, network } }
     const unit = networkInWords(silenced, 'ahu-1', true)
     expect(unit).toMatchObject({ canChoose: true, answers: false, rows: [] })
-    expect(unit?.protocols.map(({ isOn }) => isOn)).toEqual([false, false])
+    expect(unit?.protocols.map(({ isOn }) => isOn)).toEqual([false, false, false])
   })
 
   it('has nothing to say of equipment without points on the network', () => {

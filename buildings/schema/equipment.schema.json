@@ -172,7 +172,8 @@
       "type": "string",
       "enum": [
         "modbus-tcp",
-        "bacnet-ip"
+        "bacnet-ip",
+        "opc-ua"
       ]
     }
   }
