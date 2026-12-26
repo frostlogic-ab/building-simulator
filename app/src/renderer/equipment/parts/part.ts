@@ -82,7 +82,13 @@ export function openness(position: number): string {
   return 'partly open'
 }
 
-/** Keeps the angle of something that turns. */
+/** Turns something that has a `Turning` back to where it began. */
+export function turnBack({ rotation, userData }: Object3D): void {
+  const axis = userData['turnsAround'] as 'x' | 'y' | 'z' | undefined
+  if (axis) rotation[axis] = 0
+}
+
+/** Keeps the angle of something that turns. It begins at 0. */
 export class Turning {
   private rate = 0
 
@@ -91,7 +97,9 @@ export class Turning {
     private readonly object: Object3D,
     private readonly axis: 'x' | 'y' | 'z',
     private readonly fullSpeed: number,
-  ) {}
+  ) {
+    object.userData['turnsAround'] = axis
+  }
 
   turn(position: number, seconds: number): void {
     if (seconds <= 0) return

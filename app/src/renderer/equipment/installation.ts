@@ -11,6 +11,7 @@ import { createDistrictHeating, type InGround, isDistrictHeating } from './distr
 import { createElectric, isElectric } from './electric'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
 import type { EquipmentModel, Readings, Way } from './model'
+import { turnBack } from './parts/part'
 import { createPiped, isPiped } from './piped'
 import { createRadiator, isRadiator } from './radiator'
 import { createPlainBox, createShutOffValve } from './small'
@@ -115,6 +116,11 @@ export class Installation {
       }
       model.update(readings, seconds)
     }
+  }
+
+  /** Turns everything that goes round back to where it began. */
+  turnBack(): void {
+    this.object.traverse(turnBack)
   }
 
   /** What can be seen of the equipment that changes, in words. */

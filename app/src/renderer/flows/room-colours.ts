@@ -36,6 +36,8 @@ interface Tinted {
   id: string
   mesh: Mesh
   colour: Color
+  /** The colour that it goes to. */
+  wanted: Color
   isNew: boolean
 }
 
@@ -47,7 +49,6 @@ export class RoomColours {
   private readonly amount = uniform(0)
   private isShown = false
   private isInPicture: (room: string) => boolean = () => true
-  private readonly wanted = new Color()
 
   constructor(private readonly stage: Stage) {
     this.material = createMaterial(stage.depth, this.amount)
@@ -59,6 +60,9 @@ export class RoomColours {
       for (const { id, mesh } of this.rooms) {
         mesh.visible = this.amount.value > 0.002 && this.isInPicture(id)
       }
+    })
+    stage.onCut(() => {
+      for (const { colour, wanted } of this.rooms) colour.copy(wanted)
     })
   }
 
@@ -83,7 +87,7 @@ export class RoomColours {
       // A room that nothing measures has no colour, as it has no number.
       room.mesh.scale.setScalar(celsius === undefined ? 0 : 1)
       if (celsius === undefined) continue
-      room.colour.lerp(colourOf('room', celsius, this.wanted), room.isNew ? 1 : 0.2)
+      room.colour.lerp(colourOf('room', celsius, room.wanted), room.isNew ? 1 : 0.2)
       room.isNew = false
     }
   }
@@ -100,7 +104,7 @@ export class RoomColours {
     mesh.userData['box'] = box
     mesh.userData['colour'] = colour
     this.stage.addOver(mesh)
-    return { id, mesh, colour, isNew: true }
+    return { id, mesh, colour, wanted: new Color(), isNew: true }
   }
 }
 

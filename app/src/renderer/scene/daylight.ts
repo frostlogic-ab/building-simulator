@@ -39,6 +39,7 @@ import {
 } from 'three/tsl'
 import { type Fades, SHADOW_ONLY } from './fade'
 import type { Point } from './geometry'
+import type { Quality } from './picture'
 import { daytime, lampsOutsideAt, Sky, skyColours, throughClouds } from './sky'
 import type { Sun } from './sun'
 
@@ -50,6 +51,13 @@ const SUN_STEP = 0.25
 const CLOUDS_STEP = 0.04
 /** The fewest milliseconds between two times, for when a day goes by in a minute. */
 const PAUSE = 300
+/** In a film, the shadows move with the sun in each frame, instead of a step every now and then. */
+const FILM_SUN_STEP = 0.001
+const FILM_CLOUDS_STEP = 0.001
+
+/** Pixels on each side of the shadows. */
+const SHADOW_PIXELS = 4096
+const FILM_SHADOW_PIXELS = 8192
 
 /** The inside of a room, and how it gets its light. */
 export interface Room {
@@ -170,6 +178,7 @@ export class Daylight {
   private photographedClouds = 0
   private photographedAt = -Infinity
   private outdated = true
+  private isFilm = false
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -223,7 +232,7 @@ export class Daylight {
 
     this.light.castShadow = true
     const { shadow } = this.light
-    shadow.mapSize.set(4096, 4096)
+    shadow.mapSize.set(SHADOW_PIXELS, SHADOW_PIXELS)
     shadow.radius = 2.2
     shadow.bias = -0.0005
     shadow.autoUpdate = false
@@ -256,6 +265,14 @@ export class Daylight {
     })
     this.rooms.needsUpdate = true
     this.lamps.value = levels[this.photographed] ?? 0
+  }
+
+  /** Film has sharper shadows, and light that follows the sun in each frame. */
+  setQuality(quality: Quality): void {
+    this.isFilm = quality === 'film'
+    const pixels = this.isFilm ? FILM_SHADOW_PIXELS : SHADOW_PIXELS
+    this.light.shadow.mapSize.set(pixels, pixels)
+    this.refresh()
   }
 
   /** Call this when something that throws a shadow or gives light has changed. */
@@ -296,8 +313,11 @@ export class Daylight {
 
     const sunNow = new Vector3(...direction)
     const moved = (sunNow.angleTo(this.photographedSun) * 180) / Math.PI
-    const isAsBefore = moved < SUN_STEP && Math.abs(clouds - this.photographedClouds) < CLOUDS_STEP
-    if (!this.outdated && (isAsBefore || now - this.photographedAt < PAUSE)) return
+    const [sunStep, cloudsStep, pause] = this.isFilm
+      ? [FILM_SUN_STEP, FILM_CLOUDS_STEP, 0]
+      : [SUN_STEP, CLOUDS_STEP, PAUSE]
+    const isAsBefore = moved < sunStep && Math.abs(clouds - this.photographedClouds) < cloudsStep
+    if (!this.outdated && (isAsBefore || now - this.photographedAt < pause)) return
     this.photographedSun.copy(sunNow)
     this.photographedClouds = clouds
     this.photographedAt = now
@@ -369,7 +389,7 @@ export class Daylight {
     camera.far = reach * 2
     camera.updateProjectionMatrix()
     // As wide as one or two pixels of the shadow, whatever the size of the building.
-    shadow.normalBias = (radius / 4096) * 4
+    shadow.normalBias = (radius / shadow.mapSize.width) * 4
     shadow.needsUpdate = true
   }
 

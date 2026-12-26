@@ -62,6 +62,8 @@ export class Replay {
   /** Another one for each jump, so that a slow one cannot come after the next. */
   #jumps = 0
   #isJumping = false
+  /** The time in the film that is being exported. Without one, the time is that of the computer. */
+  #filmTime: (() => number) | undefined
   /** Hears why a recording that was played cannot go on. */
   failed: (reason: string) => void = () => undefined
 
@@ -81,6 +83,32 @@ export class Replay {
   /** The simulated seconds since the start of the run. It goes on evenly between two samples. */
   get seconds(): number {
     return this.#seconds
+  }
+
+  /**
+   * Goes on only when `advance` is called from now on, and by exactly so much. `now` is the time of
+   * the film in milliseconds. Without it, the recording follows the clock of the computer again.
+   */
+  follow(now?: () => number): void {
+    this.#filmTime = now
+    this.#ticked = this.#now
+  }
+
+  /** Lets so many seconds of the film pass, and waits for the parts of the recording that it needs. */
+  async advance(seconds: number): Promise<void> {
+    const recording = this.#recording
+    const speed = speedOf(this.#mode)
+    if (!recording || speed === 0) return
+    const to = this.#seconds + seconds * speed
+    try {
+      for (let { part } = this.#place; (recording.parts[part] ?? Infinity) <= to; part += 1) {
+        await this.#load(part)
+      }
+    } catch (error) {
+      this.#fail(error)
+      return
+    }
+    if (this.#recording === recording) this.#pass(seconds)
   }
 
   /** Shows a recording from its beginning. The reason says why not. */
@@ -111,9 +139,9 @@ export class Replay {
     store.startReplay(new Set(recording.bms))
     const isLong = recording.last - recording.first > LONG
     this.#mode = isLong ? { type: 'fast', speed: 60 } : { type: 'live' }
-    this.#ticked = performance.now()
+    this.#ticked = this.#now
     this.#timer = setInterval(() => {
-      this.#tick(performance.now())
+      this.#tick()
     }, TICK)
     await this.jump(recording.first)
     return { accepted: true }
@@ -132,7 +160,7 @@ export class Replay {
   setMode(mode: ClockMode): void {
     if (!this.#recording) return
     this.#mode = mode
-    this.#ticked = performance.now()
+    this.#ticked = this.#now
     if (mode.type !== 'paused' && this.#seconds >= this.#recording.last) {
       void this.jump(this.#recording.first)
     } else if (!this.#isJumping) {
@@ -163,7 +191,7 @@ export class Replay {
     // The user may have gone on in the meantime.
     if (jump !== this.#jumps) return
     this.#isJumping = false
-    this.#ticked = performance.now()
+    this.#ticked = this.#now
 
     // Changes from before this part are in the model already.
     const start = samples[0]?.seconds ?? 0
@@ -174,11 +202,23 @@ export class Replay {
     this.#show(this.#samplesUntil(seconds))
   }
 
-  #tick(now: number): void {
-    const recording = this.#recording
-    if (!recording) return
+  /** In milliseconds. */
+  get #now(): number {
+    return this.#filmTime?.() ?? performance.now()
+  }
+
+  #tick(): void {
+    if (this.#filmTime) return
+    const now = performance.now()
     const passed = (now - this.#ticked) / 1000
     this.#ticked = now
+    this.#pass(passed)
+  }
+
+  /** Goes on by so many seconds of the clock that it follows. */
+  #pass(passed: number): void {
+    const recording = this.#recording
+    if (!recording) return
     const speed = speedOf(this.#mode)
     if (speed === 0 || this.#isJumping) return
     // It waits where the next part is not there yet, rather than leaving something out.
@@ -288,7 +328,7 @@ export class Replay {
     }
     const between = speed === 0 ? 0 : (recording.interval / speed) * 1000
     const longestMove = Math.min(Math.max(between, SHORTEST_LONGEST_MOVE), LONGEST_MOVE)
-    this.#store.replay(message, performance.now(), longestMove)
+    this.#store.replay(message, this.#now, longestMove)
   }
 
   #modelAfter(changes: number): Model {

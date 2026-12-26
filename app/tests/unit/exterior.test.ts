@@ -7,7 +7,7 @@ import {
   Sprite,
   Vector3,
 } from 'three/webgpu'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { BuildingView, createBuildingModel } from '../../src/renderer/building/building-view'
 import { seasonOf, weatherLook } from '../../src/renderer/building/conditions'
 import { type Block, type Plan, planOf, type ViewSide } from '../../src/renderer/building/plan'
@@ -224,6 +224,7 @@ describe('the weather around the building', () => {
   function show(changes: Partial<WeatherNow>) {
     if (!building) throw new Error('The recording has no building')
     let frame: (seconds: number) => void = () => undefined
+    let cut: () => void = () => undefined
     let content: Content | undefined
     const nothing = () => undefined
     const stage = {
@@ -233,6 +234,11 @@ describe('the weather around the building', () => {
         frame = listener
         return nothing
       },
+      onCut: (listener: typeof cut) => {
+        cut = listener
+        return nothing
+      },
+      lessMotion: false,
       show: (shown: Content) => {
         content = shown
       },
@@ -256,15 +262,22 @@ describe('the weather around the building', () => {
       const [snows, rains] = seen.sprites
       return { onRoof: seen.onRoof, onGround: seen.onGround, snows, rains }
     }
-    return { ...update(changes), update }
+    /** For how many seconds it has snowed and rained, and how far the wind has gone. */
+    const inTheAir = () => {
+      const { shown } = view as unknown as {
+        shown: { falling: Record<'time' | 'drift', { value: number }> }
+      }
+      return [shown.falling.time.value, shown.falling.drift.value]
+    }
+    return {
+      ...update(changes),
+      update,
+      inTheAir,
+      cut: () => {
+        cut()
+      },
+    }
   }
-
-  beforeEach(() => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false }))
-  })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
 
   it('has snow on the ground and the roof only when the core has calculated some', () => {
     const bare = { onRoof: false, onGround: 0 }
@@ -283,6 +296,17 @@ describe('the weather around the building', () => {
     expect(update({ ...dry, temperature: -10 })).toMatchObject({ snows: false, rains: false })
     expect(update({ ...dry, snowfall: 0.8 })).toMatchObject({ snows: true, rains: false })
     expect(update({ ...dry, rain: 2 })).toMatchObject({ snows: false, rains: true })
+  })
+
+  it('begins again at each cut, so that a shot in the snow looks the same each time', () => {
+    const { update, inTheAir, cut } = show({ snowfall: 0.8, wind_speed: 5 })
+    const [seconds, metres] = inTheAir()
+    expect(seconds).toBeGreaterThan(1)
+    expect(metres).toBeGreaterThan(1)
+    cut()
+    expect(inTheAir()).toEqual([0, 0])
+    update({ snowfall: 0.8, wind_speed: 5 })
+    expect(inTheAir()).toEqual([seconds, metres])
   })
 
   it('covers the ground more when more snow lies', () => {
