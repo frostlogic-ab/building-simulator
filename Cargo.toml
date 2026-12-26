@@ -10,6 +10,14 @@ edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
+# Full debug info takes about half of each target folder. Line tables are enough for file and line
+# numbers in backtraces. To inspect variables in a debugger, set "debug" to true for a while.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # Without this, a debug build takes many seconds to make the key of the OPC UA servers, and longer
 # than a client waits to begin a signed connection.
 [profile.dev.package.crypto-bigint]
