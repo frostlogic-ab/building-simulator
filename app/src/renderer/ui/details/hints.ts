@@ -114,9 +114,15 @@ export function breakerHint(isClosed: boolean, behind: Behind, hasVoltage: boole
   return { text: `The breaker is open. ${whatStops(behind, hasVoltage)}` }
 }
 
-/** For a breaker that has opened by itself, with its name. */
-export const tripHint = (breaker: string, behind: Behind): string =>
-  `${breaker} has tripped: too much current passed it. ${whatStops(behind, true)}`
+/** For breakers that have opened by themselves at once, with the name of each and what it feeds. */
+export function tripHint(trips: readonly { breaker: string; behind: Behind }[]): string {
+  // One can be behind another one. Then the first of them says all that stops.
+  const [widest] = trips.toSorted((a, b) => behindCount(b.behind) - behindCount(a.behind))
+  if (!widest) return ''
+  const names = listed(trips.map(({ breaker }) => breaker))
+  const [have, them] = trips.length === 1 ? ['has', 'it'] : ['have', 'them']
+  return `${names} ${have} tripped: too much current passed ${them}. ${whatStops(widest.behind, true)}`
+}
 
 const allOf = ({ lit, sockets, devices }: Behind): string[] => [
   ...new Set([...lit, ...sockets, ...devices]),

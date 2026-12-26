@@ -82,7 +82,7 @@ export function createFrame(
     else message.replaceChildren()
   }
   const changes = new Changes(store, view, say)
-  tellTrips(store, say)
+  tellTrips(store, view, say)
   const bms = new BmsList(bmsProject, async () => {
     // One that the user has stopped reads its project when it starts.
     if (feed.status !== 'running' && feed.status !== 'starting') return

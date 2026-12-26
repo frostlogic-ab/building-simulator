@@ -1,4 +1,4 @@
-import { type Group, MeshStandardNodeMaterial } from 'three/webgpu'
+import { MeshStandardNodeMaterial, type Object3D } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import connectionsFile from '../../../templates/office/connections.json'
 import equipmentFile from '../../../templates/office/equipment.json'
@@ -27,14 +27,14 @@ import { equipmentInWords, headline } from '../../src/renderer/ui/details/equipm
 import { statusOf } from '../../src/renderer/ui/details/status'
 import { equipmentIn, systemsOf } from '../../src/renderer/ui/systems'
 import { tripsInWords } from '../../src/renderer/ui/trips'
-import type { ElectricFlow, Model, PointId, PointValues } from '../../src/shared/api'
+import type { ElectricFlow, Model, PointValues } from '../../src/shared/api'
 
 const shared = new MeshStandardNodeMaterial()
 const materials = new Proxy({} as Materials, { get: () => shared })
 
 const [BOARD, FLOOR] = ['main-board-1', 'floor-board-2']
 /** The breaker in the main board for all of floor 2. */
-const FLOOR_BREAKER = `${BOARD}/breaker-6` as PointId
+const FLOOR_BREAKER = `${BOARD}/breaker-6`
 
 const equipment = equipmentFile.equipment as unknown as Model['equipment']
 const breakers = equipment.flatMap(({ id, type }) => {
@@ -174,11 +174,11 @@ describe('the pulses', () => {
 })
 
 describe('a breaker', () => {
-  const handle = (building: Building): Group => {
+  const handle = (building: Building): Object3D => {
     const board = installationOf(building).get(BOARD)?.object
     const found = board?.getObjectByName('breaker-6')
     if (!found) throw new Error('The breaker has no handle')
-    return found as Group
+    return found
   }
   const flag = (building: Building) => handle(building).parent?.getObjectByName('flag')?.visible
   const lamp = (building: Building): number => {
@@ -241,6 +241,13 @@ describe('a breaker', () => {
     expect(tripsInWords(tripped, floorOff.tripped)).toContain(
       'Main switchboard breaker 6 has tripped: too much current passed it. Open office 2,',
     )
+    const both = {
+      ...tripped,
+      tripped: new Set([FLOOR_BREAKER, `${FLOOR}/main-breaker`]),
+    }
+    const text = tripsInWords(both, floorOff.tripped)
+    expect(text).toContain('breaker 6 and Floor board 2 main breaker have tripped')
+    expect(text.match(/go dark/g)).toHaveLength(1)
     expect(tripsInWords(tripped, tripped.tripped)).toBe('')
     expect(tripsInWords(floorOff, atWork.tripped)).toBe('')
   })
