@@ -1450,7 +1450,7 @@
           "unit": "h",
           "source": "Assumption: often enough for little frost, and at night when nobody opens the door"
         },
-        "setpoint": {
+        "room-air-setpoint": {
           "value": 2,
           "unit": "°C",
           "source": "Assumption: the air is then 3 °C on average, as in the linked design (js/sim.js)"
@@ -1521,7 +1521,7 @@
           "unit": "h",
           "source": "The linked design (js/sim.js)"
         },
-        "setpoint": {
+        "room-air-setpoint": {
           "value": -21,
           "unit": "°C",
           "source": "Assumption: the air is then −20 °C on average, as in the linked design (js/sim.js)"

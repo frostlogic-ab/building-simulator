@@ -8,7 +8,9 @@
 //! ```
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, STEP, steps_in};
@@ -21,6 +23,7 @@ use bsim_core::model::{Building, Id, file};
 use bsim_core::physics::balance::{Balance, TOLERANCE};
 use bsim_core::points::{PointId, Sender};
 use bsim_core::simulation::{Command, Request, Simulation};
+use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -79,12 +82,22 @@ struct Run {
 impl Run {
     /// From the saved moment of this season. The rooms have been cold for a week then.
     fn in_season(season: &str) -> Self {
+        Self::changed(season, |_| ())
+    }
+
+    /// The same with a change of its `rooms.json`.
+    fn changed(season: &str, change: impl FnOnce(&mut Json)) -> Self {
         let folder = TempDir::new().expect("a temporary folder");
         let template = Template::load(&templates().join("office"));
         let template = template.unwrap_or_else(|wrong| panic!("{wrong:#?}"));
         let options = BTreeMap::from([(id("season"), Chosen::Text(season.to_owned()))]);
         let copied = template.copy(&folder.path().join("office"), &options, &library());
         let copied = copied.unwrap_or_else(|wrong| panic!("{wrong}"));
+        let rooms = copied.folder.join("rooms.json");
+        let text = fs::read_to_string(&rooms).expect("the rooms");
+        let mut json = serde_json::from_str(&text).expect("JSON");
+        change(&mut json);
+        fs::write(&rooms, json.to_string()).expect("a file");
         let building = file::load(&copied.folder, &library());
         let building = building.unwrap_or_else(|wrong| panic!("{wrong:#?}"));
         let moment = SavedMoment::load(&copied.moment.expect("each season has one"));
@@ -405,52 +418,81 @@ fn without_the_plant_the_air_warms_in_minutes_and_the_goods_in_hours() {
     }
 }
 
+/// A summer in which the kitchen opens the door of the freezer room every five minutes. The
+/// frost then grows in a week as it does in a month otherwise.
+fn in_a_busy_kitchen() -> Run {
+    Run::changed("summer", |json| {
+        let rooms = json["rooms"].as_array_mut().expect("a list");
+        for (id, openings) in [(COLD.room, 12), (FREEZER.room, 12)] {
+            let room = rooms.iter_mut().find(|it| it["id"] == id);
+            let door = &mut room.expect("the room")["sides"]["west"]["doors"][0];
+            assert!(door["openings_per_h"].is_number());
+            door["openings_per_h"] = json!(openings);
+        }
+    })
+}
+
+/// Runs a day, and gives the warmest air in the freezer room in its last four hours, when
+/// nobody has opened a door for a long time.
+fn warmest_in_the_evening(run: &mut Run) -> f64 {
+    run.run(20 * HOUR);
+    let minutes = (0..4 * 60).map(|_| {
+        run.run(MINUTE);
+        run.air(FREEZER)
+    });
+    minutes.fold(f64::NEG_INFINITY, f64::max)
+}
+
 /// Criterion: without defrost, the frost grows until the room can no longer hold its
-/// temperature.
+/// temperature. With defrost, the same room holds it.
 #[test]
-#[ignore = "it takes minutes: weeks of the whole office"]
+#[ignore = "it takes minutes: a week or two of the whole office"]
 fn without_defrost_the_frost_grows_until_the_room_gets_warm() {
     /// Longer than it takes.
-    const DAYS: u32 = 42;
+    const DAYS: u32 = 21;
+    /// °C. The room is lost when it is warmer in the evening.
+    const LOST: f64 = FREEZER.setpoint + BAND + 3.0;
 
-    let mut run = Run::in_season("summer");
+    let with_defrost = thread::spawn(|| {
+        let mut run = in_a_busy_kitchen();
+        let evenings = (0..10).map(|_| warmest_in_the_evening(&mut run));
+        evenings.fold(f64::NEG_INFINITY, f64::max)
+    });
+
+    let mut run = in_a_busy_kitchen();
     for room in [COLD, FREEZER] {
-        run.write(
-            &format!("{}/defrost-interval", room.evaporator),
-            Value::Number(0.0),
-        );
+        let interval = format!("{}/defrost-interval", room.evaporator);
+        run.write(&interval, Value::Number(0.0));
     }
     let mut before = run.coil(FREEZER).0;
     let lost = (1..=DAYS).find(|day| {
-        // The last of the day, when nobody has opened a door for hours.
-        let mut warmest = f64::NEG_INFINITY;
-        run.run(20 * HOUR);
-        for _ in 0..4 * 60 {
-            run.run(MINUTE);
-            warmest = warmest.max(run.air(FREEZER));
-        }
+        let warmest = warmest_in_the_evening(&mut run);
         let (frost, _, open) = run.coil(FREEZER);
         println!(
             "day {day}: {frost:.1} kg of frost, {:.0}% open, {warmest:.1} °C at most from 20:00",
             open * 100.0
         );
-        let is_lost = warmest > FREEZER.setpoint + BAND + 3.0;
+        let is_lost = warmest > LOST;
         assert!(is_lost || frost > before, "day {day}: the frost must grow");
         before = frost;
         is_lost
     });
     let lost = lost.expect("the room gets warm");
-    assert!(lost > 3, "it takes longer than {lost} days");
-    assert!(run.goods(FREEZER) > FREEZER.setpoint + BAND);
+    assert!((3..=10).contains(&lost), "after {lost} days");
+    assert!(run.goods(FREEZER) > run.limits(FREEZER).at_most_c - 2.0);
 
     // One defrost, and it is cold again.
     run.write("evaporator-2/start-defrost", Value::Switch(true));
     run.run(12 * HOUR);
-    let (frost, drained, _) = run.coil(FREEZER);
-    println!("{drained:.1} kg ran off");
+    let frost = run.coil(FREEZER).0;
     assert!(frost < 0.2 * before, "{frost} kg");
     let air = run.air(FREEZER);
     assert!(air < FREEZER.setpoint + BAND + NEAR, "{air} °C");
+
+    let warmest = with_defrost.join().expect("the other run");
+    println!("with defrost: {warmest:.1} °C at most in ten evenings");
+    // One of its defrosts is at midnight, so none is in these hours.
+    assert!(warmest < FREEZER.setpoint + BAND + NEAR, "{warmest} °C");
 }
 
 /// Someone asks for a defrost over the network. The fan and the valve stop, the heater melts

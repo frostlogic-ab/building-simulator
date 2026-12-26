@@ -15,7 +15,7 @@
     { "id": "valve-kvs", "kind": { "number": { "unit": "m³/h", "min": 0.001, "max": 10 } } }
   ],
   "settings": [
-    { "id": "setpoint", "kind": { "number": { "unit": "°C", "min": -35, "max": 20 } } },
+    { "id": "room-air-setpoint", "kind": { "number": { "unit": "°C", "min": -35, "max": 20 } } },
     { "id": "defrost-interval", "kind": { "number": { "unit": "h", "min": 0, "max": 168 } } }
   ],
   "connections": [
@@ -236,7 +236,7 @@
         "type": "cooling-thermostat",
         "reads": {
           "measured": "room-air",
-          "setpoint": "setpoint",
+          "setpoint": "room-air-setpoint",
           "coil": "coil",
           "only-when": "on",
           "blocked-by": "defrosting"
@@ -293,9 +293,9 @@
     { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
     {
       "setpoint": {
-        "id": "setpoint",
+        "id": "room-air-setpoint",
         "kind": { "number": { "unit": "°C", "min": -35, "max": 20 } },
-        "start": { "setting": "setpoint" }
+        "start": { "setting": "room-air-setpoint" }
       }
     },
     {

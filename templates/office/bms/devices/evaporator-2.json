@@ -149,7 +149,7 @@
       "max": 1.0
     },
     {
-      "point": "setpoint",
+      "point": "room-air-setpoint",
       "access": "read-write",
       "table": "holding",
       "register": 40002,
