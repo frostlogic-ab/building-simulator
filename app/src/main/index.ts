@@ -15,6 +15,7 @@ import { appMenu } from './menu'
 import { keepOnAppPage } from './navigation'
 import { Recent, summaryOf } from './recent'
 import { copyTemplate, freeFolder, nameOfCopy, templatesIn } from './templates'
+import { Videos } from './videos'
 import { connectWithoutOrigin } from './without-origin'
 
 /** The folder of the repository. The packaged app does not have it. */
@@ -267,6 +268,7 @@ async function moveBuilding(folder: string): Promise<void> {
 
 const appPage = appPageUrl()
 let appWindow: BrowserWindow | undefined
+const videos = new Videos(() => appWindow)
 const core = createCore()
 // It has a port before it has read all of its files, so it can still find a problem in them then.
 const bms = new BmsProcess(
@@ -403,9 +405,9 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', (event) => {
-  if (!core.isRunning && !bms.isRunning) return
+  if (!core.isRunning && !bms.isRunning && !videos.isWriting) return
   event.preventDefault()
-  void Promise.all([bms.stop(), core.stop()]).then(() => {
+  void Promise.all([bms.stop(), core.stop(), videos.discard()]).then(() => {
     app.quit()
   })
 })

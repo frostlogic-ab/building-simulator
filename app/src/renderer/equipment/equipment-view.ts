@@ -45,6 +45,9 @@ export class EquipmentView {
     stage.onFrame((seconds) => {
       this.tick(seconds)
     })
+    stage.onCut(() => {
+      this.installation.turnBack()
+    })
   }
 
   /** Builds the equipment again when it, a size of it or a connection has changed. */
@@ -140,7 +143,7 @@ export class EquipmentView {
   private tick(seconds: number): void {
     const { building } = this.store
     if (!building) return
-    const now = performance.now()
+    const { now } = this.stage
     const readings: Readings = {
       number: (point) => this.store.smoothed(point, now),
       isOn: (point) => {

@@ -395,6 +395,55 @@ describe('playing', () => {
   })
 })
 
+describe('following the clock of a film', () => {
+  let filmed: number
+  const advance = async (seconds: number) => {
+    filmed += seconds * 1000
+    const advanced = replay.advance(seconds)
+    // It may need more than one part, one after the other.
+    await vi.advanceTimersByTimeAsync(2 * slowness + 10)
+    await advanced
+  }
+
+  beforeEach(async () => {
+    await open()
+    replay.setMode(fast(60))
+    filmed = 0
+    replay.follow(() => filmed)
+  })
+
+  it('goes on by exactly what it is told, however long a frame takes', async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(building().seconds).toBe(FIRST)
+    for (let frame = 0; frame < 30; frame++) await advance(1 / 30)
+    expect(replay.seconds).toBeCloseTo(FIRST + 60)
+    expect(trueValve()).toBeCloseTo(valveAt(FIRST + 60))
+  })
+
+  it('waits for a part of the recording that is read slowly', async () => {
+    slowness = 3000
+    const to = PART * INTERVAL + 20
+    await advance(to / 60)
+    expect(replay.seconds).toBeCloseTo(FIRST + to)
+    expect(trueValve()).toBeCloseTo(valveAt(FIRST + to))
+  })
+
+  it('stands still at the end', async () => {
+    await advance((LAST - FIRST) / 60 + 5)
+    expect(replay.seconds).toBe(LAST)
+    await advance(1)
+    expect(replay.seconds).toBe(LAST)
+  })
+
+  it('follows the computer again after it, and leaves nothing out', async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+    replay.follow()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(replay.seconds).toBeGreaterThan(FIRST + 50)
+    expect(replay.seconds).toBeLessThan(FIRST + 70)
+  })
+})
+
 describe('the building that runs', () => {
   it('stands still in the meantime, and goes on as before', async () => {
     const before = building()
