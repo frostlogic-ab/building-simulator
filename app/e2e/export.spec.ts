@@ -150,7 +150,7 @@ async function watchFrames(): Promise<() => Promise<Drawn[]>> {
     window.watching?.disconnect()
     window.watching = new MutationObserver(() => {
       const { frame, camera } = canvas.dataset
-      const texts = [...document.querySelectorAll('#film .picture > *, #room-labels')]
+      const texts = [...document.querySelectorAll('#film .film-texts > *, #room-labels')]
         .map((it) => (it.hidden ? '' : it.textContent))
         .join(' | ')
       const button = document.querySelector('#room-labels button')
@@ -519,4 +519,36 @@ test('an export that is cancelled leaves no file', async () => {
   await inPanel('Close').click()
   await expect(page.locator('#film')).toHaveAttribute('data-state', 'playing')
   expect(problems).toEqual([])
+})
+
+test('nothing is begun for a page that is gone when the file is chosen', async () => {
+  const before = readdirSync(videos)
+  await app.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = () =>
+      new Promise((resolve) => {
+        ;(globalThis as { answer?: (filePath: string) => void }).answer = (filePath) => {
+          resolve({ canceled: false, filePath })
+        }
+      })
+  })
+  const answer = (path: string) =>
+    app.evaluate((_, filePath) => {
+      ;(globalThis as { answer?: (filePath: string) => void }).answer?.(filePath)
+    }, path)
+  await page.evaluate("void window.buildingSimulator.createVideo('Building')")
+  await page.reload()
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
+  await answer(join(videos, 'gone.mp4'))
+  // The new page can make one.
+  await expect
+    .poll(async () => {
+      await saveAs('next.mp4')
+      return page.evaluate<string | undefined>(`(async () => {
+        const video = await window.buildingSimulator.createVideo('Building')
+        await video?.discard()
+        return video?.name
+      })()`)
+    })
+    .toBe('next.mp4')
+  expect(readdirSync(videos)).toEqual(before)
 })

@@ -1,5 +1,12 @@
 import { join } from 'node:path'
-import { app, type BrowserWindow, dialog, ipcMain, powerSaveBlocker } from 'electron'
+import {
+  app,
+  type BrowserWindow,
+  dialog,
+  ipcMain,
+  powerSaveBlocker,
+  type WebContents,
+} from 'electron'
 import { fileName } from './files'
 import { VideoFile } from './video-file'
 
@@ -54,22 +61,25 @@ export class Videos {
     const window = this.#window()
     if (!window || this.isWriting || this.#isAsking) return null
     this.#isAsking = true
+    // Also while the user is asked, because the page can be loaded again meanwhile.
+    const page = watch(window.webContents, () => void this.discard())
     try {
       const { filePath } = await dialog.showSaveDialog(window, {
         title: 'Export a video',
         defaultPath: join(app.getPath('videos'), `${fileName(suggestedName)}.mp4`),
         filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
       })
-      if (!filePath || window.isDestroyed()) return null
+      if (!filePath || page.isGone()) return null
       this.#video = await VideoFile.create(filePath)
-      if (window.isDestroyed()) {
+      if (page.isGone()) {
         await this.discard()
         return null
       }
-      this.#stayAwake(window)
+      this.#stayAwake(window.webContents, page.leave)
       return this.#video.name
     } finally {
       this.#isAsking = false
+      if (!this.#rest) page.leave()
     }
   }
 
@@ -83,23 +93,37 @@ export class Videos {
 
   /**
    * The page draws the video frame by frame, also when nobody can see its window, and the computer
-   * does not go to sleep. When the page is gone, nobody can finish the video any more.
+   * does not go to sleep. `rested` is called when that is over.
    */
-  #stayAwake({ webContents }: BrowserWindow): void {
+  #stayAwake(page: WebContents, rested: () => void): void {
     const blocker = powerSaveBlocker.start('prevent-app-suspension')
-    webContents.setBackgroundThrottling(false)
-    const gone = () => void this.discard()
-    webContents.on('did-navigate', gone)
-    webContents.on('render-process-gone', gone)
-    webContents.on('destroyed', gone)
+    page.setBackgroundThrottling(false)
     this.#rest = () => {
       this.#rest = undefined
       powerSaveBlocker.stop(blocker)
-      if (webContents.isDestroyed()) return
-      webContents.setBackgroundThrottling(true)
-      webContents.off('did-navigate', gone)
-      webContents.off('render-process-gone', gone)
-      webContents.off('destroyed', gone)
+      if (!page.isDestroyed()) page.setBackgroundThrottling(true)
+      rested()
     }
+  }
+}
+
+/** Calls `gone` when the page is, because nobody can finish its video then. `leave` ends that. */
+function watch(page: WebContents, gone: () => void): { isGone: () => boolean; leave: () => void } {
+  let isGone = false
+  const hear = () => {
+    isGone = true
+    gone()
+  }
+  page.on('did-navigate', hear)
+  page.on('render-process-gone', hear)
+  page.on('destroyed', hear)
+  return {
+    isGone: () => isGone,
+    leave: () => {
+      if (page.isDestroyed()) return
+      page.off('did-navigate', hear)
+      page.off('render-process-gone', hear)
+      page.off('destroyed', hear)
+    },
   }
 }

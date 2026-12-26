@@ -460,7 +460,7 @@ describe('a recording', () => {
     expect(sent).toEqual([])
   })
 
-  it('is filmed from its beginning when it has ended', async () => {
+  it('is filmed from its beginning when it has ended, and is at its end again after it', async () => {
     const { store } = running()
     const jumps: number[] = []
     const replay = {
@@ -477,6 +477,8 @@ describe('a recording', () => {
     await run.back()
     expect(jumps).toEqual([100])
     expect(run.left).toBe(800)
+    await run.leave()
+    expect(jumps).toEqual([100, 900])
   })
 
   it('can get other shots, although nothing in it can be changed', async () => {

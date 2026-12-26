@@ -70,11 +70,17 @@ export class LiveRun implements Run {
   }
 }
 
-/** A recording. Each shot begins at the time that was shown when the film view was opened. */
+/**
+ * A recording. Each shot begins at the time that was shown when the film view was opened, or at the
+ * beginning when the recording was over.
+ */
 export class ReplayRun implements Run {
   readonly #store: Store
   readonly #replay: Replay
   #mode: ClockMode = { type: 'paused' }
+  /** Where the recording was when the film view was opened. */
+  #before = 0
+  /** Where each shot begins. */
   #seconds = 0
 
   constructor(store: Store, replay: Replay) {
@@ -90,15 +96,14 @@ export class ReplayRun implements Run {
   enter(): Promise<Outcome> {
     this.#mode = this.#store.building?.mode ?? this.#mode
     const { recording, seconds } = this.#replay
+    this.#before = seconds
     // At its end nothing is left to be filmed, and playing begins it again.
     this.#seconds = recording && seconds >= recording.last ? recording.first : seconds
     return this.go(0)
   }
 
-  async back(): Promise<Outcome> {
-    this.#replay.setMode({ type: 'paused' })
-    await this.#replay.jump(this.#seconds)
-    return DONE
+  back(): Promise<Outcome> {
+    return this.#jump(this.#seconds)
   }
 
   go(speed: number): Promise<Outcome> {
@@ -111,8 +116,14 @@ export class ReplayRun implements Run {
   }
 
   async leave(): Promise<Outcome> {
-    await this.back()
+    await this.#jump(this.#before)
     this.#replay.setMode(this.#mode)
+    return DONE
+  }
+
+  async #jump(to: number): Promise<Outcome> {
+    this.#replay.setMode({ type: 'paused' })
+    await this.#replay.jump(to)
     return DONE
   }
 }
