@@ -34,6 +34,8 @@ test('gives the page only the preload API', async () => {
   expect(api).toEqual({
     platform: process.platform,
     forceWebGL: process.env['BSIM_FORCE_WEBGL'] === '1',
+    draftVideos: false,
+    createVideo: 'function',
     startCore: 'function',
     startBms: 'function',
     stopBms: 'function',
