@@ -335,6 +335,7 @@ describe('the overview and the devices', () => {
 
   it('writes names, values and times for people', () => {
     expect([nameOf('ahu-1'), nameOf('room-unit-1')]).toEqual(['AHU-1', 'Room unit 1'])
+    expect(nameOf('hot-water-station-1')).toBe('Hot water station 1')
     expect(pointName('ahu-1/coil-return-water')).toBe('AHU-1 coil return water')
     expect(formatValue(undefined, celsius)).toBe('–')
     expect(formatValue(true)).toBe('On')
