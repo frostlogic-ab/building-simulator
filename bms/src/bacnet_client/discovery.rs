@@ -111,9 +111,12 @@ impl Device<'_> {
             self.read(object, asked).await.ok()?;
         let kind = object_type.kind();
         let number = |it: Option<PropertyValue>| it.as_ref().and_then(values::number);
+        // Some devices answer for states also where there are none.
         let (min, max) = match (kind, states) {
             (Kind::Switch, _) => (0.0, 1.0),
-            (_, Some(PropertyValue::Unsigned(states))) => (1.0, states as f64),
+            (_, Some(PropertyValue::Unsigned(states))) if object_type.is_choice() => {
+                (1.0, states as f64)
+            }
             _ => (
                 number(min).unwrap_or(-LARGEST),
                 number(max).unwrap_or(LARGEST),

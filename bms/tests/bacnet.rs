@@ -325,6 +325,13 @@ async fn a_search_finds_a_device_and_what_the_bms_can_use_in_it() {
     let project = Project::load(folder.path()).expect("a project");
     let mut poller = Poller::new(&project, SystemTime::UNIX_EPOCH);
     let network = poller.network(project.bacnet.router.into());
+    // The device does not answer the second search at first, because it comes so soon.
+    for _ in 0..2 {
+        let connection = network.connect(None).await.expect("a network");
+        let numbers = network.search(&connection).await.expect("an answer");
+        assert_eq!(numbers.len(), 1);
+        network.find(&connection, NUMBER, true).await.expect("it");
+    }
     let found = discovery::find(&network).await.expect("a network");
     let [found] = &found[..] else {
         panic!("{found:?}");

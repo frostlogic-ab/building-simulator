@@ -25,6 +25,10 @@ const NOTICES: usize = 8192;
 /// How often to look for something that the library does not tell about.
 const LOOK: Duration = Duration::from_millis(2);
 
+/// How many times to ask who is there, within the time limit. A device may leave out an answer: those
+/// of the library do when the same program has asked the same less than 0.2 s ago.
+const QUESTIONS: u32 = 2;
+
 /// A router, and one connection to it that all its devices share.
 ///
 /// Programs on one computer cannot hear each other's broadcasts. The BMS therefore registers with
@@ -213,12 +217,14 @@ impl Network {
         }
         let range = DeviceInstanceRange::new(number, number);
         let range = range.map_err(|error| Failed::NoAnswer(error.to_string()))?;
-        let asked = connection.client.who_is(Broadcast::Global, Some(range));
-        asked.await.map_err(|error| self.failed(&error))?;
-        while since.elapsed() < self.timeout {
-            time::sleep(LOOK).await;
-            if let Some(device) = find().await {
-                return Ok(station(&device));
+        for part in 1..=QUESTIONS {
+            let asked = connection.client.who_is(Broadcast::Global, Some(range));
+            asked.await.map_err(|error| self.failed(&error))?;
+            while since.elapsed() < self.timeout * part / QUESTIONS {
+                time::sleep(LOOK).await;
+                if let Some(device) = find().await {
+                    return Ok(station(&device));
+                }
             }
         }
         connection.note(false);
@@ -228,9 +234,11 @@ impl Network {
     /// Everyone who answers within the time limit, in the order of their numbers.
     pub async fn search(&self, connection: &Connection) -> Result<Vec<(u32, Station)>, String> {
         let since = Instant::now();
-        let asked = connection.client.who_is(Broadcast::Global, None).await;
-        asked.map_err(|error| self.failed(&error).to_string())?;
-        time::sleep(self.timeout).await;
+        for _ in 0..QUESTIONS {
+            let asked = connection.client.who_is(Broadcast::Global, None).await;
+            asked.map_err(|error| self.failed(&error).to_string())?;
+            time::sleep(self.timeout / QUESTIONS).await;
+        }
         let known = connection.client.discovered_devices().await;
         let answered = known
             .iter()

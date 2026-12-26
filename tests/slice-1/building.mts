@@ -112,7 +112,8 @@ export class Building {
       it = new Building(core, socket, addresses)
       await it.until('the first state', () => true)
       await it.send({ type: 'set-mode', mode: { type: 'paused' } })
-      it.#bms = new Bms(join(folder, 'bms'), (await core.forBms(['ahu-1', 'room-unit-1'])).time)
+      const devices = ['ahu-1', 'room-unit-1'].map((id) => ({ id, protocol: 'modbus-tcp' }) as const)
+      it.#bms = new Bms(join(folder, 'bms'), (await core.forBms(devices)).time)
       await it.#bms.start()
       await it.#bms.follows()
       return it

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { BuildingsApi, BuildingSummary, Change, Choice } from '../shared/start-api'
-import type { BmsAddress, BuildingSimulatorApi, CoreAddress } from './api'
+import type { BmsAddress, BmsDevice, BuildingSimulatorApi, CoreAddress } from './api'
 
 const api: BuildingSimulatorApi & BuildingsApi = {
   platform: process.platform,
@@ -14,11 +14,11 @@ const api: BuildingSimulatorApi & BuildingsApi = {
       listener()
     })
   },
-  bmsDevices: () => ipcRenderer.invoke('bms:devices') as Promise<readonly string[] | null>,
+  bmsDevices: () => ipcRenderer.invoke('bms:devices') as Promise<readonly BmsDevice[] | null>,
   addToBms: (addressList) =>
-    ipcRenderer.invoke('bms:add-device', addressList) as Promise<readonly string[] | null>,
+    ipcRenderer.invoke('bms:add-device', addressList) as Promise<readonly BmsDevice[] | null>,
   removeFromBms: (device) =>
-    ipcRenderer.invoke('bms:remove-device', device) as Promise<readonly string[] | null>,
+    ipcRenderer.invoke('bms:remove-device', device) as Promise<readonly BmsDevice[] | null>,
   examples: () => ipcRenderer.invoke('examples:all') as Promise<Readonly<Record<string, string>>>,
   copyExample: (id) => ipcRenderer.invoke('examples:copy', id) as Promise<boolean>,
   allowProgram: (equipment, fingerprint) => {

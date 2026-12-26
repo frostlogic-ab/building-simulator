@@ -1,4 +1,5 @@
 import type {
+  Device,
   Period,
   Point,
   PointId,
@@ -42,7 +43,14 @@ const HEADLINES: readonly { point: string; setpoint?: string }[] = [
   { point: 'running', setpoint: 'auto' },
 ]
 
-export const PROTOCOLS: Record<Protocol, string> = { 'modbus-tcp': 'Modbus TCP' }
+export const PROTOCOLS: Record<Protocol, string> = {
+  'modbus-tcp': 'Modbus TCP',
+  'bacnet-ip': 'BACnet/IP',
+}
+
+/** For example `127.0.0.1:5021`, or `device 1004` where the number says which it is. */
+export const inNetwork = ({ address, device_number: number }: Device): string =>
+  number === undefined ? address : `device ${String(number)}`
 
 export const PERIODS: Record<Period, string> = {
   open: 'Open now',
