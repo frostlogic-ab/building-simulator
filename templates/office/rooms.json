@@ -842,11 +842,6 @@
           "value": 15,
           "unit": "°C",
           "source": "The linked design (js/sim.js)"
-        },
-        "outdoor-air": {
-          "value": 0.35,
-          "unit": "l/s per m²",
-          "source": "The linked design (js/sim.js)"
         }
       }
     }

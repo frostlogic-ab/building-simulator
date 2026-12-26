@@ -3492,7 +3492,7 @@
           "source": "Assumption: about 0.8 m/s when many taps run"
         },
         "length": {
-          "value": 4.57,
+          "value": 5.12,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -3514,22 +3514,22 @@
           "z_m": -3.542
         },
         {
-          "x_m": 13,
+          "x_m": 12.45,
           "y_m": 11.942,
           "z_m": -3.542
         },
         {
-          "x_m": 13,
+          "x_m": 12.45,
           "y_m": 11.942,
           "z_m": -1.35
         },
         {
-          "x_m": 13,
+          "x_m": 12.45,
           "y_m": 11.1,
           "z_m": -1.35
         },
         {
-          "x_m": 13,
+          "x_m": 12.45,
           "y_m": 11.1,
           "z_m": -1.5
         }
@@ -3553,7 +3553,7 @@
           "source": "Assumption: about 0.6 m/s at 56 kW and 65/22 °C"
         },
         "length": {
-          "value": 12.63,
+          "value": 12.48,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -3580,22 +3580,22 @@
           "z_m": -3.233
         },
         {
-          "x_m": 11.288,
+          "x_m": 11.138,
           "y_m": 11.633,
           "z_m": -3.233
         },
         {
-          "x_m": 11.288,
+          "x_m": 11.138,
           "y_m": 11.633,
           "z_m": -1.35
         },
         {
-          "x_m": 11.288,
+          "x_m": 11.138,
           "y_m": 11.1,
           "z_m": -1.35
         },
         {
-          "x_m": 11.288,
+          "x_m": 11.138,
           "y_m": 11.1,
           "z_m": -1.5
         }
@@ -3619,29 +3619,29 @@
           "source": "Assumption: about 0.6 m/s at 56 kW and 65/22 °C"
         },
         "length": {
-          "value": 12.05,
+          "value": 12.65,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
       },
       "route": [
         {
-          "x_m": 10,
+          "x_m": 10.6,
           "y_m": 11.1,
           "z_m": -1.5
         },
         {
-          "x_m": 10,
+          "x_m": 10.6,
           "y_m": 11.1,
           "z_m": -1.35
         },
         {
-          "x_m": 10,
+          "x_m": 10.6,
           "y_m": 11.553,
           "z_m": -1.35
         },
         {
-          "x_m": 10,
+          "x_m": 10.6,
           "y_m": 11.553,
           "z_m": -3.153
         },
@@ -3685,29 +3685,29 @@
           "source": "Assumption: about 1 m/s when many taps run"
         },
         "length": {
-          "value": 7.89,
+          "value": 8.25,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
       },
       "route": [
         {
-          "x_m": 12.475,
+          "x_m": 12.11,
           "y_m": 11.1,
           "z_m": -2.016
         },
         {
-          "x_m": 12.475,
+          "x_m": 12.11,
           "y_m": 11.1,
           "z_m": -1.35
         },
         {
-          "x_m": 12.475,
+          "x_m": 12.11,
           "y_m": 11.948,
           "z_m": -1.35
         },
         {
-          "x_m": 12.475,
+          "x_m": 12.11,
           "y_m": 11.948,
           "z_m": 3.652
         },
@@ -3746,29 +3746,29 @@
           "source": "Assumption: about 0.8 m/s when many taps run"
         },
         "length": {
-          "value": 7.82,
+          "value": 7.97,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
       },
       "route": [
         {
-          "x_m": 11.912,
+          "x_m": 11.762,
           "y_m": 11.1,
           "z_m": -1.5
         },
         {
-          "x_m": 11.912,
+          "x_m": 11.762,
           "y_m": 11.1,
           "z_m": -1.35
         },
         {
-          "x_m": 11.912,
+          "x_m": 11.762,
           "y_m": 11.957,
           "z_m": -1.35
         },
         {
-          "x_m": 11.912,
+          "x_m": 11.762,
           "y_m": 11.957,
           "z_m": 3.643
         },
@@ -4122,7 +4122,7 @@
           "source": "Assumption: about 0.4 m/s"
         },
         "length": {
-          "value": 22.32,
+          "value": 22.92,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -4154,22 +4154,22 @@
           "z_m": -3.503
         },
         {
-          "x_m": 13.2,
+          "x_m": 12.6,
           "y_m": 11.903,
           "z_m": -3.503
         },
         {
-          "x_m": 13.2,
+          "x_m": 12.6,
           "y_m": 11.903,
           "z_m": -1.35
         },
         {
-          "x_m": 13.2,
+          "x_m": 12.6,
           "y_m": 11.1,
           "z_m": -1.35
         },
         {
-          "x_m": 13.2,
+          "x_m": 12.6,
           "y_m": 11.1,
           "z_m": -1.5
         }

@@ -1891,6 +1891,11 @@
           "const": "frame"
         },
         {
+          "description": "A valve that lets water through one way only.",
+          "type": "string",
+          "const": "check-valve"
+        },
+        {
           "description": "Two steel panels with folded plates between them.",
           "type": "string",
           "const": "radiator"

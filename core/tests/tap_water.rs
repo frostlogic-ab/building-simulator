@@ -118,7 +118,7 @@ impl Run {
     }
 
     /// The water that leaves through all taps now, in l/s.
-    fn from_taps(&self) -> f64 {
+    fn leaving_taps(&self) -> f64 {
         let passing = self.clock.simulated().water_passing();
         let taps = passing.filter(|(id, _)| match id {
             BranchId::Inside { equipment, .. } => equipment.as_str().starts_with("taps-"),
@@ -164,7 +164,7 @@ fn the_meter_agrees_with_the_water_that_leaves_the_taps() {
     for _ in 0..steps_in(24 * HOUR) {
         run.run(STEP);
         entered += run.flow("water-main-pipe") * STEP.as_secs_f64();
-        left += run.from_taps() * STEP.as_secs_f64();
+        left += run.leaving_taps() * STEP.as_secs_f64();
     }
     // The mass balance of the building: water does not take room anywhere in it.
     assert_close(entered, left, 0.005 * left);
@@ -281,13 +281,13 @@ fn a_shut_supply_valve_stops_the_water() {
     run.turn(&of_station("supply-valve"), false);
     run.turn("taps-1/kitchen", true);
     run.run(MINUTE);
-    assert_close(run.from_taps(), 0.0, 1e-9);
+    assert_close(run.leaving_taps(), 0.0, 1e-9);
     assert_close(run.truth("taps-2/pressure"), 0.0, 1e-3);
     assert_eq!(run.measured(&of_station("flow")), 0.0);
     // What is in the pipes still goes round.
     assert!(run.flow("circulation-pipe") > 0.05);
     run.turn(&of_station("supply-valve"), true);
-    assert!(run.from_taps() > 0.1);
+    assert!(run.leaving_taps() > 0.1);
 }
 
 /// Without its check valve, cold water would take the short way through the pump.
@@ -312,7 +312,7 @@ fn people_use_the_taps_while_they_are_there() {
         let mut sum = 0.0;
         for _ in 0..steps_in(hours * HOUR) {
             run.run(STEP);
-            sum += run.from_taps() * STEP.as_secs_f64();
+            sum += run.leaving_taps() * STEP.as_secs_f64();
         }
         sum
     };
@@ -363,7 +363,7 @@ fn the_hot_water_settles_after_a_draw_whatever_the_district_heating_gives() {
 fn a_saved_moment_goes_on_in_the_middle_of_a_draw() {
     let mut run = Run::new();
     run.run(9 * HOUR);
-    while run.from_taps() == 0.0 {
+    while run.leaving_taps() == 0.0 {
         run.run(STEP);
     }
     let now = run.clock.control().status().now;
@@ -374,7 +374,7 @@ fn a_saved_moment_goes_on_in_the_middle_of_a_draw() {
     for _ in 0..steps_in(20 * MINUTE) {
         run.run(STEP);
         again.run(STEP);
-        assert_eq!(run.from_taps(), again.from_taps());
+        assert_eq!(run.leaving_taps(), again.leaving_taps());
     }
     for point in ["hot-water", "circulation", "control-valve", "volume"] {
         let point = of_station(point);

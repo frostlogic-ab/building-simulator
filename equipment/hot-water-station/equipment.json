@@ -764,8 +764,8 @@
   ],
   "look": {
     "size": {
-      "width_m": 3.4,
-      "depth_m": 1.2,
+      "width_m": 2.2,
+      "depth_m": 0.7,
       "height_m": 2.1
     },
     "shapes": [
@@ -781,7 +781,7 @@
         "shape": "plate-heat-exchanger",
         "part": "heat-exchanger",
         "position": {
-          "x_m": 0,
+          "x_m": -0.15,
           "y_m": 0,
           "z_m": 0.95
         }
@@ -790,7 +790,7 @@
         "shape": "valve",
         "part": "control-valve",
         "position": {
-          "x_m": -0.55,
+          "x_m": -0.6,
           "y_m": 0,
           "z_m": 0.45
         }
@@ -799,7 +799,7 @@
         "shape": "valve",
         "part": "supply-valve",
         "position": {
-          "x_m": 1.4,
+          "x_m": 0.85,
           "y_m": 0,
           "z_m": 1.6
         }
@@ -808,7 +808,7 @@
         "shape": "heat-meter",
         "part": "water-meter",
         "position": {
-          "x_m": 1.1,
+          "x_m": 0.62,
           "y_m": 0,
           "z_m": 1.2
         }
@@ -817,7 +817,7 @@
         "shape": "check-valve",
         "part": "cold-check-valve",
         "position": {
-          "x_m": 0.65,
+          "x_m": 0.4,
           "y_m": 0,
           "z_m": 1.1
         }
@@ -826,24 +826,24 @@
         "shape": "pump",
         "part": "pump",
         "position": {
-          "x_m": 1.2,
+          "x_m": 0.78,
           "y_m": 0,
-          "z_m": 0.5
+          "z_m": 0.45
         }
       },
       {
         "shape": "check-valve",
         "part": "circulation-check-valve",
         "position": {
-          "x_m": 0.85,
+          "x_m": 0.56,
           "y_m": 0,
-          "z_m": 0.55
+          "z_m": 0.5
         }
       },
       {
         "shape": "gauge",
         "position": {
-          "x_m": 0.5,
+          "x_m": 0.3,
           "y_m": 0.1,
           "z_m": 1.7
         }
@@ -851,8 +851,8 @@
       {
         "shape": "controller-box",
         "position": {
-          "x_m": -1.1,
-          "y_m": 0.35,
+          "x_m": -0.72,
+          "y_m": 0.24,
           "z_m": 1.4
         }
       }

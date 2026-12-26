@@ -66,10 +66,10 @@ export const ROOMS_MODES: Record<RoomsMode, string> = {
 
 export const NOTHING = '–'
 
-/** `ahu-1` is AHU-1, and `room-unit-1` is Room unit 1. A short first word is an abbreviation. */
+/** `ahu-1` is AHU-1, and `room-unit-1` is Room unit 1. A short word before the number is an abbreviation. */
 export function nameOf(device: string): string {
   const [first = '', ...rest] = device.split('-')
-  if (first.length <= 3) return [first.toUpperCase(), ...rest].join('-')
+  if (first.length <= 3 && rest.length <= 1) return [first.toUpperCase(), ...rest].join('-')
   return [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(' ')
 }
 
