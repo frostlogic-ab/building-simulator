@@ -17,6 +17,7 @@ import { describedIn } from '../equipment/library'
 import { asWideAs } from '../equipment/type'
 import type { Point } from '../scene/geometry'
 import type { MaterialName } from '../scene/materials'
+import { besideOf } from './rooms/set'
 
 /** A block along the axes, from its lowest corner to its highest one. */
 export interface Block {
@@ -413,6 +414,9 @@ function sharedArea(a: Block, b: Block): number {
 
 const areaOf = (block: Block) => sharedArea(block, block)
 
+/** The share of a room that must have nothing under it to be worth drawing. */
+const LEAST_LEFT = 0.05
+
 function floorAbove({ inside }: SpacePlan, rooms: readonly RoomPlan[]): number | null {
   const above = rooms
     .filter(({ inside: it }) => it.from[1] > inside.from[1] + SAME_FLOOR)
@@ -422,8 +426,9 @@ function floorAbove({ inside }: SpacePlan, rooms: readonly RoomPlan[]): number |
 }
 
 /**
- * The space from the ground up to a room, when the file has nothing there. Without it, the room
- * would hang in the air. It has the walls and the windows of the room, as most buildings do.
+ * The space from the ground up to a room, where the file has nothing there. Without it, the room
+ * would hang in the air. It has the walls and the windows of the room, as most buildings do. Beside
+ * rooms that are under a part of it, it is the largest part that is left.
  */
 function hollowUnder(room: RoomPlan, rooms: readonly RoomPlan[]): SpacePlan[] {
   const { inside, floor, walls } = room
@@ -434,17 +439,32 @@ function hollowUnder(room: RoomPlan, rooms: readonly RoomPlan[]): SpacePlan[] {
       sharedArea(it, inside) > 0.05 * areaOf(inside),
   )
   const top = inside.from[1] - Math.min(floor.thickness, USUAL_SLAB)
-  if (supports.length > 0 || top < GROUND + SAME_FLOOR) return []
+  // Only what is beside each other counts here, so all of them get the height of the room.
+  const left = besideOf(
+    inside,
+    supports.map(({ inside: { from, to } }) => ({
+      from: [from[0], inside.from[1], from[2]],
+      to: [to[0], inside.to[1], to[2]],
+    })),
+  )
+  if (top < GROUND + SAME_FLOOR || areaOf(left) < LEAST_LEFT * areaOf(inside)) return []
   // It has no inner walls, so it goes on to where the next room begins.
+  const isAtEdge = (side: ViewSide) => {
+    const end = side === 'front' || side === 'right' ? 'to' : 'from'
+    const across = axisOf(side) === 0 ? 2 : 0
+    return Math.abs(left[end][across] - inside[end][across]) < 0.01
+  }
   const inner = (side: ViewSide) => {
     const wall = walls[side]
-    return wall && !wall.isFacade ? wall.thickness : 0
+    return wall && !wall.isFacade && isAtEdge(side) ? wall.thickness : 0
   }
   const outer = (side: ViewSide): WallPlan | null => {
     const wall = walls[side]
-    if (!wall?.isFacade) return null
+    if (!wall?.isFacade || !isAtEdge(side)) return null
     const down = inside.from[1] - GROUND
+    const axis = axisOf(side)
     const openings = wall.openings
+      .filter((it) => it.from > left.from[axis] && it.to < left.to[axis])
       .map((it) => ({ ...it, sill: it.sill - down, head: it.head - down }))
       .filter(({ head }) => head < top)
     return { ...wall, openings, door: null }
@@ -452,8 +472,8 @@ function hollowUnder(room: RoomPlan, rooms: readonly RoomPlan[]): SpacePlan[] {
   return [
     {
       inside: {
-        from: [inside.from[0] - inner('left'), GROUND, inside.from[2] - inner('back')],
-        to: [inside.to[0] + inner('right'), top, inside.to[2] + inner('front')],
+        from: [left.from[0] - inner('left'), GROUND, left.from[2] - inner('back')],
+        to: [left.to[0] + inner('right'), top, left.to[2] + inner('front')],
       },
       walls: {
         front: outer('front'),
@@ -487,8 +507,13 @@ const axisOf = (side: ViewSide): 0 | 2 => (side === 'front' || side === 'back' ?
  */
 function addDoors(rooms: readonly RoomPlan[], model: Planned, turns: number): void {
   const equipment = model.equipment.map((it) => toPlan(it.position, turns))
-  const put = (planned: RoomPlan, view: ViewSide, wall: WallPlan): Door | null => {
-    const door = doorIn(planned, view, equipment)
+  const put = (
+    planned: RoomPlan,
+    view: ViewSide,
+    wall: WallPlan,
+    described?: Door,
+  ): Door | null => {
+    const door = described ?? doorIn(planned, view, equipment)
     wall.door = door
     if (door) planned.doors[view] = door
     return door
@@ -504,19 +529,47 @@ function addDoors(rooms: readonly RoomPlan[], model: Planned, turns: number): vo
       const isWayOut = wall && !wall.isOuter && view !== 'front'
       return wall && (canHaveDoor || isWayOut) ? [{ view, wall, faces }] : []
     })
-    const toRooms = sides.filter(({ faces }) => typeof faces === 'object')
-    for (const { view, wall, faces } of toRooms) {
-      const door = put(planned, view, wall)
+    for (const { view, wall, faces } of sides) {
+      const next = nextRoom(faces)
+      if (next === undefined) continue
+      const door = put(
+        planned,
+        view,
+        wall,
+        describedDoor(model, room, compassOf(view, turns), turns),
+      )
       between.add(room.id)
-      if (typeof faces !== 'object') continue
-      between.add(faces.room)
-      const neighbour = rooms.find(({ id }) => id === faces.room)
+      between.add(next)
+      const neighbour = rooms.find(({ id }) => id === next)
       if (door && neighbour) neighbour.doors[OPPOSITE[view]] = door
     }
     if (between.has(room.id)) return
     const [first] = sides
     if (first) put(planned, first.view, first.wall)
   })
+}
+
+/** The room on the other side, if there is one in the file. */
+const nextRoom = (faces: Side['faces']): string | undefined =>
+  typeof faces === 'object' && 'room' in faces ? faces.room : undefined
+
+/** The door that the file has in a wall between two rooms. Only one of them says where it is. */
+function describedDoor(model: Planned, room: Room, side: Compass, turns: number): Door | undefined {
+  const opposite = COMPASS[(COMPASS.indexOf(side) + 2) % 4] ?? side
+  const next = model.rooms.find(({ id }) => id === nextRoom(room.sides[side].faces))
+  const door = room.sides[side].doors?.[0] ?? next?.sides[opposite].doors?.[0]
+  if (!door) return undefined
+  const { position: at } = room
+  const isAlongNorth = side === 'east' || side === 'west'
+  const ends = [door.offset_m, door.offset_m + door.width_m].map((along) => {
+    const point = isAlongNorth
+      ? { ...at, x_m: 0, y_m: at.y_m + along }
+      : { ...at, x_m: at.x_m + along, y_m: 0 }
+    const [x, , z] = toPlan(point, turns)
+    // A quarter turn puts what runs to the north along the other axis.
+    return isAlongNorth === (turns % 2 === 0) ? z : x
+  })
+  return { from: Math.min(...ends), to: Math.max(...ends), head: at.z_m + door.height_m }
 }
 
 function doorIn({ inside }: RoomPlan, side: ViewSide, equipment: readonly Point[]): Door | null {
@@ -645,7 +698,8 @@ function planRoom(
   const wall = (view: ViewSide): WallPlan | null => {
     const compass = compassOf(view, turns)
     const side = sides[compass]
-    if (typeof side.faces === 'object' && before.has(side.faces.room)) return null
+    const next = nextRoom(side.faces)
+    if (next !== undefined && before.has(next)) return null
     const layers = layersOf(side)
     // The file can say of an outer wall that it is as warm behind it, to leave it out of the sums.
     const cover = isAboveGround ? coverOf(compass) : undefined
@@ -653,7 +707,7 @@ function planRoom(
       thickness: thicknessOf(side),
       isOuter: side.faces === 'outdoor',
       isFacade: side.faces === 'outdoor' || cover !== undefined,
-      isBetweenRooms: typeof side.faces === 'object',
+      isBetweenRooms: next !== undefined,
       inside: lookOf(layers.at(0)?.material, 'wall'),
       outside:
         cover ?? lookOf(layers.at(-1)?.material, side.faces === 'outdoor' ? 'concrete' : 'wall'),

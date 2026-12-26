@@ -17,8 +17,11 @@
 //! Boiling and condensing refrigerant takes heat far better than gas or liquid alone.
 //! A section that has run dry therefore hardly cools. Above the critical pressure nothing
 //! condenses, but near the critical temperature the refrigerant takes almost as much heat
-//! for each degree, and takes it almost as well. Not included: water from the air
-//! that settles on a cold coil, as dew or as frost.
+//! for each degree, and takes it almost as well.
+//!
+//! Water from the air that settles on a cold coil, as dew or as frost, is not known here.
+//! [`super::super::frost`] calculates it, and says how much heat it keeps out and how much
+//! it brings.
 
 use std::fmt;
 
@@ -205,6 +208,12 @@ impl HeatExchanger {
     /// Lets air or water pass for one step, and returns the temperature at which it
     /// leaves. The metal gets the heat while the refrigerant moves.
     pub fn pass(&mut self, stream: Stream) -> f64 {
+        self.pass_covered(stream, &[0.0; SECTIONS])
+    }
+
+    /// The same when something covers the metal, such as frost. `covers` is the resistance
+    /// of that to heat in each section, in K/W.
+    pub fn pass_covered(&mut self, stream: Stream, covers: &[f64; SECTIONS]) -> f64 {
         let Stream {
             capacity_flow,
             mut temperature,
@@ -213,17 +222,48 @@ impl HeatExchanger {
             self.from_outside = [0.0; SECTIONS];
             return temperature;
         }
-        let share = (capacity_flow / self.capacity_flow).powf(FLOW_EXPONENT);
-        let efficiency = efficiency(self.outer_conductance * share, capacity_flow);
+        let clean = self.clean_conductance(capacity_flow);
+        let most = self.heat_capacity / STEP.as_secs_f64();
         // The metal keeps the temperature that it has now for the whole step. A flow far
         // above what it is built for must still not take it past its own temperature.
-        let conductance = (capacity_flow * efficiency).min(self.heat_capacity / STEP.as_secs_f64());
-        let sections = self.metal.iter().zip(&mut self.from_outside);
-        for (metal, heat) in sections.rev() {
+        let through = |cover: f64| {
+            let conductance = clean / (1.0 + clean * cover);
+            (capacity_flow * efficiency(conductance, capacity_flow)).min(most)
+        };
+        let uncovered = through(0.0);
+        let sections = self.metal.iter().zip(&mut self.from_outside).zip(covers);
+        for ((metal, heat), cover) in sections.rev() {
+            let conductance = if *cover > 0.0 {
+                through(*cover)
+            } else {
+                uncovered
+            };
             *heat = conductance * (temperature - metal);
             temperature -= *heat / capacity_flow;
         }
         temperature
+    }
+
+    /// Between the air or the water and the metal of one section without a cover, in W/K,
+    /// when so much flows, in W/K.
+    pub fn clean_conductance(&self, capacity_flow: f64) -> f64 {
+        self.outer_conductance * (capacity_flow / self.capacity_flow).powf(FLOW_EXPONENT)
+    }
+
+    /// The same for all sections together, at the flow that it is built for.
+    pub fn built_conductance(&self) -> f64 {
+        self.outer_conductance * SECTIONS as f64
+    }
+
+    /// Of the metal of each section, in °C, in the order of the refrigerant. The air or the
+    /// water passes them from the last to the first.
+    pub fn metal(&self) -> &[f64; SECTIONS] {
+        &self.metal
+    }
+
+    /// What passed gives this heat to each section in the present step, in W.
+    pub fn heat_from_outside(&self) -> &[f64; SECTIONS] {
+        &self.from_outside
     }
 
     /// Between the metal and the refrigerant in `section`, in W/K, `seconds` from now, when
@@ -288,7 +328,8 @@ impl HeatExchanger {
         Width(self.width.0 * ((SECTIONS + 1) as f64).sqrt())
     }
 
-    pub(super) fn heat_capacity(&self) -> f64 {
+    /// Of the metal and the water of one section, in J/K.
+    pub fn heat_capacity(&self) -> f64 {
         self.heat_capacity
     }
 

@@ -86,6 +86,14 @@
       {
         "position": "supply-damper-4/damper",
         "in_use": "supply-damper-4/in-use"
+      },
+      {
+        "position": "supply-damper-5/damper",
+        "in_use": "supply-damper-5/in-use"
+      },
+      {
+        "position": "supply-damper-6/damper",
+        "in_use": "supply-damper-6/in-use"
       }
     ],
     "min_pa": 20,
@@ -138,6 +146,25 @@
         "setpoint": "room-unit-7/setpoint",
         "setpoint_c": 15,
         "occupied": false
+      },
+      {
+        "name": "Cooling plant",
+        "temperature": "room-unit-6/room-temperature",
+        "setpoint": "room-unit-6/setpoint",
+        "setpoint_c": 15,
+        "occupied": false
+      },
+      {
+        "name": "Restaurant",
+        "temperature": "room-unit-8/room-temperature",
+        "setpoint": "room-unit-8/setpoint",
+        "setpoint_c": 21
+      },
+      {
+        "name": "Kitchen",
+        "temperature": "room-unit-9/room-temperature",
+        "setpoint": "room-unit-9/setpoint",
+        "setpoint_c": 20
       }
     ]
   }

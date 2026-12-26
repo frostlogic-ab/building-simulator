@@ -4,7 +4,7 @@
   "protocol": "bacnet-ip",
   "host": "127.0.0.1",
   "port": 47808,
-  "device_number": 1020,
+  "device_number": 1027,
   "points": [
     {
       "point": "air-flow",

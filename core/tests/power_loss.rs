@@ -335,6 +335,13 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "room-unit-5",
         "hot-water-station-1",
         "room-unit-7",
+        "room-unit-8",
+        "room-unit-9",
+        "room-unit-6",
+        "floor-board-1",
+        "refrigeration-plant-1",
+        "evaporator-1",
+        "evaporator-2",
         "supply-damper-1",
         "supply-damper-2",
         "supply-damper-3",
@@ -343,6 +350,10 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "extract-damper-2",
         "extract-damper-3",
         "extract-damper-4",
+        "supply-damper-5",
+        "supply-damper-6",
+        "extract-damper-5",
+        "extract-damper-6",
     ];
     assert_eq!(run.silent(), devices);
     run.run(5 * MINUTE);

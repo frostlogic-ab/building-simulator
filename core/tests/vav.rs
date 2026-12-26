@@ -23,18 +23,27 @@ use tempfile::TempDir;
 const MINUTE: Duration = Duration::from_secs(60);
 
 /// Each room with dampers. Its number is that of its dampers.
-const ROOMS: [&str; 4] = [
+const ROOMS: [&str; 6] = [
     "open-office-2",
     "meeting-room",
     "quiet-room",
     "district-heating-room",
+    "restaurant",
+    "kitchen",
 ];
 
-/// The rooms where people work.
-const OCCUPIED: [&str; 3] = [ROOMS[0], ROOMS[1], ROOMS[2]];
+/// The rooms where people work or eat.
+const OCCUPIED: [&str; 5] = [ROOMS[0], ROOMS[1], ROOMS[2], ROOMS[4], ROOMS[5]];
 
 /// The people that each room is made for, and its floor, in m².
-const PEOPLE_AND_FLOOR: [(f64, f64); 4] = [(8.4, 168.0), (7.2, 72.0), (3.0, 60.0), (0.0, 108.0)];
+const PEOPLE_AND_FLOOR: [(f64, f64); 6] = [
+    (8.4, 168.0),
+    (7.2, 72.0),
+    (3.0, 60.0),
+    (0.0, 108.0),
+    (12.0, 120.0),
+    (2.0, 48.0),
+];
 
 /// The least outdoor air for each person and for each m², in l/s.
 const PER_PERSON: f64 = 7.0;
@@ -159,7 +168,7 @@ impl Run {
     }
 
     /// The air to each room, in l/s.
-    fn flows(&self) -> [f64; 4] {
+    fn flows(&self) -> [f64; 6] {
         ROOMS.map(|it| self.room(it).air_flow)
     }
 
@@ -227,7 +236,7 @@ fn seven_people_raise_the_co2_then_open_the_damper_and_then_the_fans_work_harder
 fn co2_stays_below_1000_ppm_in_every_occupied_room_on_a_normal_day() {
     let mut run = Run::new(office("07:00"));
     run.write("ahu-1/duct-pressure-setpoint", Value::Number(PRESSURES[0]));
-    let mut most = [0.0_f64; 3];
+    let mut most = [0.0_f64; 5];
     for _ in 0..8 * 60 {
         run.run(MINUTE);
         for (most, id) in most.iter_mut().zip(OCCUPIED) {

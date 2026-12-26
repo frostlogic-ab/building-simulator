@@ -2,7 +2,7 @@
 
 use crate::model::construction::Layer;
 
-use super::OUTDOOR_RESISTANCE;
+use super::{INDOOR_RESISTANCE, OUTDOOR_RESISTANCE};
 
 /// A layer of concrete of 0.2 m gets this many stores. Others get as many as
 /// they need for the same precision, as in the Modelica Buildings Library.
@@ -41,6 +41,14 @@ impl Wall {
             to_outdoors: Some(rest + OUTDOOR_RESISTANCE),
             to_next_part: None,
         }
+    }
+
+    /// To a space inside the building that is not simulated.
+    pub fn to_space(layers: &[Layer]) -> Self {
+        let mut wall = Self::to_outdoors(layers);
+        let more = INDOOR_RESISTANCE - OUTDOOR_RESISTANCE;
+        wall.to_outdoors = wall.to_outdoors.map(|it| it + more);
+        wall
     }
 
     /// The part of an inner wall that belongs to this room.

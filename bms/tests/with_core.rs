@@ -983,7 +983,7 @@ fn a_device_without_power_is_silent_and_starts_again_with_what_the_bms_asked_for
         .keys()
         .cloned()
         .collect();
-    assert_eq!(devices.len(), 21);
+    assert_eq!(devices.len(), 32);
     bms.wait_until("all of them silent", |state| {
         devices.iter().all(|it| contact(state, it) == "silent")
     });

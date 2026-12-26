@@ -588,13 +588,37 @@ impl Circuit {
     /// # Panics
     /// If there is no such heat exchanger.
     pub fn pass(&mut self, id: &BranchId, stream: Stream) -> f64 {
+        self.pass_covered(id, stream, &[0.0; SECTIONS])
+    }
+
+    /// The same when something covers the metal: see [`HeatExchanger::pass_covered`].
+    ///
+    /// # Panics
+    /// If there is no such heat exchanger.
+    pub fn pass_covered(&mut self, id: &BranchId, stream: Stream, covers: &[f64; SECTIONS]) -> f64 {
         let Some(Part::HeatExchanger(exchanger)) = self.part_mut(id) else {
             panic!("{id:?} is not a heat exchanger");
         };
-        let leaving = exchanger.pass(stream);
+        let leaving = exchanger.pass_covered(stream, covers);
         self.passed.entering += stream.capacity_flow * stream.temperature;
         self.passed.leaving += stream.capacity_flow * leaving;
         leaving
+    }
+
+    /// Gives heat to the metal of each section of the heat exchanger `id` in this step, in
+    /// W, besides that of the air or the water that [passes](Self::pass) it. It comes after
+    /// that.
+    ///
+    /// # Panics
+    /// If there is no such heat exchanger.
+    pub fn warm(&mut self, id: &BranchId, heat: &[f64; SECTIONS]) {
+        let Some(Part::HeatExchanger(exchanger)) = self.part_mut(id) else {
+            panic!("{id:?} is not a heat exchanger");
+        };
+        for (section, heat) in exchanger.from_outside.iter_mut().zip(heat) {
+            *section += heat;
+        }
+        self.passed.entering += heat.iter().sum::<f64>();
     }
 
     /// Moves one step.

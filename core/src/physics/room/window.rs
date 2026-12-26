@@ -5,13 +5,10 @@
 use crate::model::construction::{Gap, Gas, WindowType};
 use crate::model::room::Window;
 
-use super::OUTDOOR_RESISTANCE;
 use super::surface::{EMISSIVITY, Material, RADIATION, Surface};
 use super::wall::{Store, Wall};
+use super::{INDOOR_RESISTANCE, OUTDOOR_RESISTANCE};
 
-/// Surface resistance indoors in m²·K/W (ISO 6946). It is part of the U-value of
-/// a frame.
-const INDOOR_RESISTANCE: f64 = 0.13;
 /// Mean temperature of the gaps in K (EN 673).
 const GAP_TEMPERATURE: f64 = 283.0;
 /// Temperature difference over all gaps together in K (EN 673).

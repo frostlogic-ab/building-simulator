@@ -17,6 +17,8 @@
 
 mod air_demand;
 mod compressor_protection;
+mod cooling_thermostat;
+mod defrost;
 mod fan_control;
 mod flow_control;
 mod follow;
@@ -24,10 +26,12 @@ mod frost_protection;
 mod heat_meter;
 mod hot_water_temperature;
 mod limit_alarm;
+mod pressure;
 mod room_heating;
 mod sequence;
 mod start_stop;
 mod steering;
+mod superheat;
 mod supply_temperature;
 mod thermostat;
 mod water_meter;
@@ -157,6 +161,37 @@ pub enum FunctionType {
     /// Reads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where
     /// more gives more heat. Values: `gain` in %/K, and `integral-time` in s.
     RoomHeating,
+    /// Holds how much warmer the gas leaves an evaporator than it boils there, so that no
+    /// liquid reaches the compressor and the whole evaporator is used. Reads: `gas` and
+    /// `evaporating` in °C, behind and before the evaporator, and `only-when`, a switch
+    /// without which the valve is shut. Writes: `valve`, the expansion valve, where more
+    /// makes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,
+    /// and `start-opening` in %, where the valve begins.
+    Superheat,
+    /// Holds the temperature of a cold room with an evaporator that is on or off, and runs its
+    /// fan. It cools when it is more than `band` too warm, and stops at the setpoint. The fan
+    /// always runs, except while `blocked-by` is on. After that, it waits until the coil is
+    /// `colder-by` colder than the room, for `longest-wait` at most, so that it blows no
+    /// warm air and no water into the room. Reads: `measured`, `setpoint` and `coil` in °C;
+    /// `only-when`, a switch without which nothing runs; and `blocked-by`, a switch that is
+    /// on during a defrost. Writes: `cooling`, a status that a `superheat` can follow, and
+    /// `fan`. Values: `band` and `colder-by` in K, and `longest-wait` in s.
+    CoolingThermostat,
+    /// Melts the frost on an evaporator every `interval` hours, or when someone asks for it. It
+    /// heats until the coil is warmer than `end-above`, for `longest` at most, and then lets
+    /// the water run off for `drip-time`. Reads: `coil` in °C, and `interval` in h, where 0
+    /// is never; and `only-when`, a switch without which it does nothing. Writes: `heater`;
+    /// `defrosting`, a status that keeps the cooling off; and `start`, a switch that asks
+    /// for a defrost now, and that it sets back when it has seen it. Values: `end-above` in
+    /// °C, `longest` and `drip-time` in s.
+    Defrost,
+    /// Holds a pressure with a motor that lowers it: that before a compressor with the
+    /// compressor, or that behind it with the fan of the condenser. The motor starts when the
+    /// pressure is `start-above` over the setpoint, and stops when it is `stop-below` under
+    /// it. Reads: `measured` and `setpoint` in bar, and `only-when`, a switch without which
+    /// the motor stands still. Writes: `motor`. Values: `gain` in %/bar, `integral-time` in
+    /// s, `lowest-speed` in %, and `start-above` and `stop-below` in bar.
+    Pressure,
 }
 
 /// What a function calls something that it reads, writes or is tuned with.
@@ -282,6 +317,28 @@ impl FunctionType {
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
             ],
+            Self::Superheat => vec![
+                must("gas", Number("°C")),
+                must("evaporating", Number("°C")),
+                may("only-when", Switch),
+            ],
+            Self::CoolingThermostat => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                must("coil", Number("°C")),
+                may("only-when", Switch),
+                may("blocked-by", Switch),
+            ],
+            Self::Defrost => vec![
+                must("coil", Number("°C")),
+                must("interval", Number("h")),
+                may("only-when", Switch),
+            ],
+            Self::Pressure => vec![
+                must("measured", Number("bar")),
+                must("setpoint", Number("bar")),
+                may("only-when", Switch),
+            ],
         }
     }
 
@@ -320,6 +377,14 @@ impl FunctionType {
                 must("volume", ReportNumber("m³")),
             ],
             Self::RoomHeating => vec![must("valve", ReportNumber("%"))],
+            Self::Superheat => vec![must("valve", Command)],
+            Self::CoolingThermostat => vec![must("cooling", Report), must("fan", Command)],
+            Self::Defrost => vec![
+                must("heater", Command),
+                must("defrosting", Report),
+                must("start", TakeBack),
+            ],
+            Self::Pressure => vec![must("motor", Command)],
         }
     }
 
@@ -398,6 +463,29 @@ impl FunctionType {
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
             ],
+            Self::Superheat => vec![
+                must("superheat", number("K", 0.5, 50.0)),
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                must("start-opening", number("%", 0.0, 100.0)),
+            ],
+            Self::CoolingThermostat => vec![
+                must("band", number("K", 0.1, 10.0)),
+                must("colder-by", number("K", 0.0, 50.0)),
+                must("longest-wait", number("s", 0.0, 86400.0)),
+            ],
+            Self::Defrost => vec![
+                must("end-above", number("°C", 0.0, 50.0)),
+                must("longest", number("s", 1.0, 86400.0)),
+                must("drip-time", number("s", 0.0, 86400.0)),
+            ],
+            Self::Pressure => vec![
+                must("gain", number("%/bar", 0.01, 1000.0)),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                must("lowest-speed", number("%", 1.0, 100.0)),
+                must("start-above", number("bar", 0.0, 50.0)),
+                must("stop-below", number("bar", 0.0, 50.0)),
+            ],
         }
     }
 }
@@ -438,6 +526,12 @@ fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
         FunctionType::HeatMeter => Box::new(heat_meter::HeatMeter::new(function)),
         FunctionType::WaterMeter => Box::new(water_meter::WaterMeter::new(function)),
         FunctionType::RoomHeating => Box::new(room_heating::RoomHeating::new(function)),
+        FunctionType::Superheat => Box::new(superheat::Superheat::new(function)),
+        FunctionType::CoolingThermostat => {
+            Box::new(cooling_thermostat::CoolingThermostat::new(function))
+        }
+        FunctionType::Defrost => Box::new(defrost::Defrost::new(function)),
+        FunctionType::Pressure => Box::new(pressure::Pressure::new(function)),
     }
 }
 

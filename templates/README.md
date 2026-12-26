@@ -4,7 +4,7 @@ A template is a complete, ready-made building that you copy. The template itself
 
 | Folder | Building |
 |---|---|
-| `office/` | A Swedish office in Stockholm. So far floor 2, and the plant room, the water room and the electrical room in the basement |
+| `office/` | A Swedish office in Stockholm. So far floor 2, the staff restaurant with its kitchen and cold rooms on floor 1, and four rooms with machines in the basement |
 
 **A template is data only.** The core, the BMS and the app contain nothing that is special to an office or any other template. What a new template needs goes into the shared library in `equipment/`, where every building can use it.
 
@@ -19,7 +19,8 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **Equipment** | Which units, their size, settings and place | `equipment.json` |
 | **Connections** | Ducts, pipes and cables | `connections.json` |
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
-| **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment | `rooms.json`: `in_use` and `settings` |
+| **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment. How often the door of a cold room is opened | `rooms.json`: `in_use`, `settings` and `doors` |
+| **Goods** | What lies in cold rooms, and how warm it may get | `rooms.json`: `goods` |
 | **Film** | The shots of the film view: camera points, captions and events | `film.json` |
 | **Weather** | The place, and the year of real weather | `building.json`: `location` and `weather` |
 | **Options** | What people choose for a copy, and which fields that changes. Also the name, version and picture of the template | `template.json`, `picture.jpg` |
@@ -36,6 +37,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
    `shell` and `surroundings` say how the building looks from outside, and change nothing that is calculated. Without them it has the outside of its real walls, a flat roof and trees around it.
 2. **Add equipment and connect it,** in `equipment.json` and `connections.json`. The `route` of a duct or a pipe is for the 3D view: the port where it starts, each bend, and the port where it ends. The physics uses its `length`. When its equipment is moved in the app, both are worked out again. Size it for the coldest day, −13.3 °C in Stockholm. Give each number a `source`, and begin it with "Assumption" when it is one.
    **For electricity,** add an `electricity-supply`, the boards and a cable to each piece of equipment. What has no cable then has no power. Give each room with hours of use its `lighting` and `sockets`, which use what the settings of the room say. A template without a supply works too: everything in it has power, and nobody measures it.
+   **For a cold room,** give its walls insulated panels, and a `door` to the next room in one of the two. Say in `goods` what lies there and what the limits are. A side can face `{ "space-at": 15 }` when the room behind it has another size: it then always is that warm. Add a `refrigeration-plant`, which can serve several rooms, and an `evaporator` in each of them with two refrigerant pipes. Stagger the defrosts with `defrost-interval`.
 3. **Check it** until this prints "ok":
 
    ```
@@ -113,7 +115,7 @@ It prints the energy balance with the electricity in it, the coldest and the war
 
 **The limits** are in `normal_temperatures` in `template.json`: for each saved moment and each room `min_c`, `max_c` and the `reason` for them. They are for the true temperature of the air, on average over each hour. Take them from what the room is made for, and not from what the last run gave. When they must be wider than that, say why and until when.
 
-**In the office, the summer limits are 46 °C** in all rooms on floor 2 until slice 6 brings the cooling. The week has the weather of 22 to 28 July 2019, up to 31 °C, and the sun shines through large windows. With the ventilation off at night and at weekends, the open office gets to 45 °C on Sunday.
+**In the office, the summer limits are 46 °C** in the rooms on floor 2, the restaurant and the kitchen until slice 6 brings the cooling. The cold room and the freezer room have the same limits in summer and in winter. The week has the weather of 22 to 28 July 2019, up to 31 °C, and the sun shines through large windows. With the ventilation off at night and at weekends, the open office gets to 45 °C on Sunday.
 
 ## When you change one
 
@@ -138,17 +140,26 @@ It prints the energy balance with the electricity in it, the coldest and the war
 | District heating room, in the basement | 9 × 12 m | 15 °C |
 | Water room, in the basement | 5 × 12 m | 15 °C |
 | Electrical room, in the basement | 7 × 12 m | 16 °C |
+| Cooling plant, in the basement | 9 × 12 m | 15 °C |
+| Restaurant | 10 × 12 m | 21 °C |
+| Kitchen | 4 × 12 m | 20 °C |
+| Cold room | 3.45 × 12 m | Cooled to 3 °C |
+| Freezer room | 3.4 × 12 m | Cooled to −20 °C |
 
 - **The names and sizes** are from the linked design (`js/sim.js`), and the design values from section 4 of the spec.
 - **The BMS** sets the heating water by the outdoor temperature, lowers the rooms by 2 °C at night and warms them up from 04:00. The ventilation runs from 07:00 to 19:00 on workdays.
-- **Each room gets the air that it needs.** Open office 2, the meeting room, the quiet room and the district heating room have a damper for the supply air and one for the extract air, `supply-damper-1` to `-4` and `extract-damper-1` to `-4`. The first measures the room and decides, and the second stands as it does. While a room is in use, it gets at least 7 l/s for each person that it is planned for and 0.35 l/s per m². It gets more above 800 ppm of CO₂, or above 23 °C when the supply air is colder than the room. When a room is not in use, its dampers shut. The BMS tells them, with the hours of the building.
+- **Each room gets the air that it needs.** Open office 2, the meeting room, the quiet room, the district heating room, the restaurant and the kitchen have a damper for the supply air and one for the extract air, `supply-damper-1` to `-6` and `extract-damper-1` to `-6`. The first measures the room and decides, and the second stands as it does. While a room is in use, it gets at least 7 l/s for each person that it is planned for and 0.35 l/s per m². It gets more above 800 ppm of CO₂, or above 23 °C when the supply air is colder than the room. When a room is not in use, its dampers shut. The BMS tells them, with the hours of the building.
 - **The rooms are heated to 21 °C and cooled to 23 °C,** as section 4 of the spec says. In between, people and computers warm them, and no extra air is used to cool them. On a cloudy winter day they get to 22 or 23 °C in the afternoon.
 - **The largest flow of a damper** is its size `air-flow`. With another number of people, change its `people` as well.
 - **The unit holds the pressure in its ducts** with its fans. The BMS lowers its setpoint from 50 Pa while no damper is wide open: `duct_pressure` in `bms/control.json`. On a winter day it settles at about 38 Pa.
-- **The electricity** comes into the electrical room. The groups of the main switchboard follow the design: 1 heating and hot water, 2 ventilation, 6 floor 2 and 8 the server room. Group 9 has the weather station, and the room units and the dampers in the basement, and the others are spare. Floor board 2 has the lighting and the sockets of each room in groups 1 to 6, the room units in group 7 and the dampers in group 8.
+- **The electricity** comes into the electrical room. The groups of the main switchboard follow the design: 1 heating and hot water, 2 ventilation, 6 floor 2 and 8 the server room. Group 4 has the refrigeration plant and both evaporators, and group 5 floor board 1. Group 9 has the weather station, and the room units and the dampers in the basement, and the others are spare. Floor board 2 has the lighting and the sockets of each room in groups 1 to 6, the room units in group 7 and the dampers in group 8. Floor board 1 has its dampers in group 8 too.
 - **The tap water** comes from the street into the water room. The hot water station there warms it to 58 °C with district heating, and sends it round past the taps and back. It must be at least 50 °C at the taps and all the way round: BFS 2024:8, chapter 8, section 6. The BMS raises an alarm when it comes back colder than that for 10 minutes.
 - **The taps** are in two groups: one by the open office, and one at the quiet room, which is the farthest. The people at work share the use of them, so there is none at night. To shut off the water of floor 2, use `floor-2-cold-water-valve` and `floor-2-hot-water-valve`. `quiet-room-hot-water-valve` is where the circulation turns back.
-- **There is no cooling yet.** On a sunny day, also in winter, the rooms where people work can get warmer than 22 °C.
+- **The restaurant** is open from 11:00 to 14:00 on workdays, and the kitchen works from 07:00 to 15:00. The guests come from the other rooms, so the option "Number of people" does not count them, and they are in two places at lunch.
+- **The cold room and the freezer room** share a plant in the basement, as in the design: two compressors, one receiver, and propane. Each has an evaporator with its own controller, which also defrosts it: every 12 hours in the cold room and every 8 in the freezer room. The kitchen opens the door of the cold room six times an hour, and the freezer room is entered from there. The goods may be +8 °C at most in the cold room. In the freezer room they may be −18 °C, and −15 °C for a short time in a defrost. `core/tests/cold_rooms.rs` checks this for a week.
+- **The condenser of the plant is cooled with outdoor air,** through two ducts. In the design it shares the dry cooler of the chiller.
+- **The light in the cold rooms** is left out, because it is only on while someone is there.
+- **There are no chilled beams yet.** On a sunny day, also in winter, the rooms where people work can get warmer than 22 °C.
 - **The server room** has only the heat of its servers, 480 W, until its cooling comes in slice 6. With the 6.2 kW of the design it would get far too hot before that.
 - **The stair core** stands at the back of the meeting room, as in the design. It goes from the ground to the ceiling of floor 2.
-- **Floors that are not described yet** are drawn empty, and count as equally warm: nothing passes through the slabs above and below floor 2.
+- **What is not described yet,** such as the reception, is drawn empty and counts as equally warm. Nothing passes through the slabs between the floors, except into the cold room and the freezer room: they feel 15 °C below and 21 °C above.

@@ -13,9 +13,9 @@
       "rotation_deg": 0,
       "sizes": {
         "air-flow": {
-          "value": 490,
+          "value": 742,
           "unit": "l/s",
-          "source": "The outdoor air of all rooms together: 1.5 l/s per m² for the 300 m² where people work, and 0.35 l/s per m² for the plant room"
+          "source": "The outdoor air of all rooms together: 1.5 l/s per m² for the 468 m² where people work, cook and eat, and 0.35 l/s per m² for the district heating room"
         },
         "coil-air-in": {
           "value": 5,
@@ -23,14 +23,14 @@
           "source": "Assumption: air after a wheel that recovers less than normal"
         },
         "coil-metal-mass": {
-          "value": 13,
+          "value": 20,
           "unit": "kg",
           "source": "Assumption: as much for each l/s of air as in buildings/one-room"
         },
         "coil-power": {
-          "value": 10,
+          "value": 15,
           "unit": "kW",
-          "source": "Lifts 490 l/s from 5 to 22 °C. At −13.3 °C the wheel alone reaches 14 °C, so there is a margin for a wheel that recovers less"
+          "source": "Lifts 742 l/s from 5 to 22 °C. At −13.3 °C the wheel alone reaches 14 °C, so there is a margin for a wheel that recovers less"
         },
         "coil-water-in": {
           "value": 55,
@@ -43,14 +43,14 @@
           "source": "Assumption: colder than from the radiators, so that the district heating water is cooled more"
         },
         "coil-water-volume": {
-          "value": 3.3,
+          "value": 5,
           "unit": "l",
           "source": "Assumption: as much for each l/s of air as in buildings/one-room"
         },
         "extract-fan-pressure": {
           "value": 286,
           "unit": "Pa",
-          "source": "What the unit and the ducts take at 490 l/s"
+          "source": "What the unit and the ducts take at 742 l/s"
         },
         "heat-recovery": {
           "value": 80,
@@ -58,14 +58,14 @@
           "source": "Hand calculation in the first-slice spec (section 12)"
         },
         "heating-valve-kvs": {
-          "value": 1.6,
+          "value": 2.5,
           "unit": "m³/h",
-          "source": "Assumption: the common size nearest to 10 kPa at 10 kW and 55/35 °C"
+          "source": "Assumption: the common size nearest to 10 kPa at 15 kW and 55/35 °C"
         },
         "supply-fan-pressure": {
           "value": 326,
           "unit": "Pa",
-          "source": "What the unit and the ducts take at 490 l/s"
+          "source": "What the unit and the ducts take at 742 l/s"
         }
       },
       "settings": {
@@ -77,7 +77,7 @@
         "fan-speed-setpoint": {
           "value": 100,
           "unit": "%",
-          "source": "The fans give 490 l/s at full speed"
+          "source": "The fans give 742 l/s at full speed"
         },
         "pressure-control": {
           "value": true,
@@ -113,9 +113,9 @@
           "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, has 40 to 60 °C for new buildings"
         },
         "control-valve-kvs": {
-          "value": 0.5,
+          "value": 0.75,
           "unit": "m³/h",
-          "source": "Half of the default of the library, which is for 40 kW: takes as large a part of the pressure"
+          "source": "Three quarters of the default of the library, which is for 40 kW: takes as large a part of the pressure"
         },
         "district-water-in": {
           "value": 100,
@@ -128,14 +128,14 @@
           "source": "F:101 (2021), section 5.4.1: at most 3 °C above the water that comes back from the building"
         },
         "exchanger-metal-mass": {
-          "value": 3.5,
+          "value": 5.3,
           "unit": "kg",
-          "source": "Assumption: half of the default of the library, which is for 40 kW"
+          "source": "Assumption: three quarters of the default of the library, which is for 40 kW"
         },
         "exchanger-water-volume": {
-          "value": 0.5,
+          "value": 0.75,
           "unit": "l",
-          "source": "Assumption: half of the default of the library, which is for 40 kW"
+          "source": "Assumption: three quarters of the default of the library, which is for 40 kW"
         },
         "heat-meter-kvs": {
           "value": 3,
@@ -143,14 +143,14 @@
           "source": "Energiföretagen Sverige, F:104 Energimätare för termisk energi, version 2.1, September 2021, section 5.2: at most 0.25 bar at the permanent flow, here 1.5 m³/h. The hot water station takes most of it"
         },
         "heating-power": {
-          "value": 20,
+          "value": 30,
           "unit": "kW",
-          "source": "The radiators take 8.7 kW and the coil of ahu-1 10 kW at most"
+          "source": "The radiators take 13.5 kW and the coil of ahu-1 15 kW at most"
         },
         "pump-flow": {
-          "value": 0.48,
+          "value": 0.72,
           "unit": "l/s",
-          "source": "20 kW at 55/45 °C"
+          "source": "30 kW at 55/45 °C"
         },
         "pump-pressure": {
           "value": 30,
@@ -173,9 +173,9 @@
           "source": "Assumption: 50 kPa above the pre-charge, so that no air comes in at the top"
         },
         "vessel-volume": {
-          "value": 12,
+          "value": 15,
           "unit": "l",
-          "source": "Assumption: for about 100 l of heating water, with room for the floors that are still to come"
+          "source": "Assumption: for about 130 l of heating water, with room for the floors that are still to come"
         }
       },
       "settings": {
@@ -704,9 +704,9 @@
           "source": "Assumption: spare, for the floors and systems that are still to come"
         },
         "group-5-rating": {
-          "value": 16,
+          "value": 32,
           "unit": "A",
-          "source": "Assumption: spare, for the floors and systems that are still to come"
+          "source": "Assumption: the same as for floor 2"
         },
         "group-6-rating": {
           "value": 32,
@@ -1315,6 +1315,557 @@
       }
     },
     {
+      "id": "floor-1-supply-valve",
+      "name": "Heating supply valve, floor 1",
+      "type": "shut-off-valve",
+      "room": "restaurant",
+      "position": {
+        "x_m": 9.6,
+        "y_m": 11.85,
+        "z_m": 0.45
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-1-return-valve",
+      "name": "Heating return valve, floor 1",
+      "type": "shut-off-valve",
+      "room": "restaurant",
+      "position": {
+        "x_m": 9.6,
+        "y_m": 11.85,
+        "z_m": 0.25
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 25,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "radiator-14",
+      "name": "Radiator 14, restaurant",
+      "type": "radiator",
+      "room": "restaurant",
+      "position": {
+        "x_m": 10.6,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-15",
+      "name": "Radiator 15, restaurant",
+      "type": "radiator",
+      "room": "restaurant",
+      "position": {
+        "x_m": 17.6,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-16",
+      "name": "Radiator 16, restaurant",
+      "type": "radiator",
+      "room": "restaurant",
+      "position": {
+        "x_m": 13.6,
+        "y_m": 11.9,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-17",
+      "name": "Radiator 17, kitchen",
+      "type": "radiator",
+      "room": "kitchen",
+      "position": {
+        "x_m": 21.2,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-12",
+      "name": "Radiator 12, cooling plant",
+      "type": "radiator",
+      "room": "cooling-plant",
+      "position": {
+        "x_m": 18.7,
+        "y_m": 11.9,
+        "z_m": -3.45
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The linked design (js/sim.js): 12 W/m²"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "room-unit-8",
+      "name": "Room unit, restaurant",
+      "type": "room-unit",
+      "room": "restaurant",
+      "position": {
+        "x_m": 9.15,
+        "y_m": 3,
+        "z_m": 1.5
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-9",
+      "name": "Room unit, kitchen",
+      "type": "room-unit",
+      "room": "kitchen",
+      "position": {
+        "x_m": 19.25,
+        "y_m": 3,
+        "z_m": 1.5
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "room-unit-6",
+      "name": "Room unit, cooling plant",
+      "type": "room-unit",
+      "room": "cooling-plant",
+      "position": {
+        "x_m": 23.15,
+        "y_m": 3,
+        "z_m": -2.1
+      },
+      "rotation_deg": 270,
+      "settings": {
+        "setpoint": {
+          "value": 15,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "floor-board-1",
+      "name": "Floor board 1",
+      "type": "floor-board",
+      "room": "restaurant",
+      "position": {
+        "x_m": 19.01,
+        "y_m": 6,
+        "z_m": 1
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "group-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: common for lighting and sockets"
+        },
+        "main-rating": {
+          "value": 32,
+          "unit": "A",
+          "source": "Assumption: the same as in the main switchboard"
+        }
+      },
+      "settings": {
+        "breaker-1": {
+          "value": true
+        },
+        "breaker-10": {
+          "value": true
+        },
+        "breaker-11": {
+          "value": true
+        },
+        "breaker-12": {
+          "value": true
+        },
+        "breaker-2": {
+          "value": true
+        },
+        "breaker-3": {
+          "value": true
+        },
+        "breaker-4": {
+          "value": true
+        },
+        "breaker-5": {
+          "value": true
+        },
+        "breaker-6": {
+          "value": true
+        },
+        "breaker-7": {
+          "value": true
+        },
+        "breaker-8": {
+          "value": true
+        },
+        "breaker-9": {
+          "value": true
+        },
+        "main-breaker": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "lighting-5",
+      "name": "Lighting, restaurant",
+      "type": "lighting",
+      "room": "restaurant",
+      "position": {
+        "x_m": 14.1,
+        "y_m": 6,
+        "z_m": 2.9
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "lighting-6",
+      "name": "Lighting, kitchen",
+      "type": "lighting",
+      "room": "kitchen",
+      "position": {
+        "x_m": 21.2,
+        "y_m": 6,
+        "z_m": 2.9
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "sockets-5",
+      "name": "Sockets, restaurant",
+      "type": "sockets",
+      "room": "restaurant",
+      "position": {
+        "x_m": 12.2,
+        "y_m": 0.05,
+        "z_m": 0.3
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "sockets-6",
+      "name": "Sockets, kitchen",
+      "type": "sockets",
+      "room": "kitchen",
+      "position": {
+        "x_m": 19.6,
+        "y_m": 0.05,
+        "z_m": 0.3
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "refrigeration-plant-1",
+      "name": "Refrigeration plant",
+      "type": "refrigeration-plant",
+      "room": "cooling-plant",
+      "position": {
+        "x_m": 21.2,
+        "y_m": 5.4,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "charge": {
+          "value": 3,
+          "unit": "kg",
+          "source": "Assumption: the evaporators, the condenser and the pipes full, and some liquid left in the receiver"
+        },
+        "chilled-displacement": {
+          "value": 7.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: 3 kW at −10 °C, with a margin for warm days"
+        },
+        "condenser-air-flow": {
+          "value": 1000,
+          "unit": "l/s",
+          "source": "Assumption: 8 K warmer behind the condenser"
+        },
+        "condenser-power": {
+          "value": 8,
+          "unit": "kW",
+          "source": "Hand calculation: 5.5 kW from both rooms and 2.2 kW from the compressors"
+        },
+        "frozen-displacement": {
+          "value": 14,
+          "unit": "m³/h",
+          "source": "Hand calculation: 2.5 kW at −30 °C, with a margin for warm days"
+        },
+        "receiver-volume": {
+          "value": 10,
+          "unit": "l",
+          "source": "Assumption: room for twice the charge"
+        }
+      },
+      "settings": {
+        "chilled-setpoint": {
+          "value": 2.7,
+          "unit": "bar",
+          "source": "Assumption: the refrigerant boils at -8 °C, as in the linked design (js/sim.js)"
+        },
+        "frozen-setpoint": {
+          "value": 0.8,
+          "unit": "bar",
+          "source": "Assumption: the refrigerant boils at -28 °C, as in the linked design (js/sim.js)"
+        },
+        "high-setpoint": {
+          "value": 8.8,
+          "unit": "bar",
+          "source": "The linked design (js/sim.js): the refrigerant condenses at 26 °C"
+        }
+      }
+    },
+    {
+      "id": "evaporator-1",
+      "name": "Evaporator, cold room",
+      "type": "evaporator",
+      "room": "cold-room",
+      "position": {
+        "x_m": 25.025,
+        "y_m": 6,
+        "z_m": 2.45
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 950,
+          "unit": "l/s",
+          "source": "Assumption: about 25 changes of the air in an hour"
+        },
+        "air-in": {
+          "value": 3,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        },
+        "defrost-power": {
+          "value": 1.5,
+          "unit": "kW",
+          "source": "Assumption: usual for a coil of this size"
+        },
+        "fin-spacing": {
+          "value": 6,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature: wide enough for the frost of a day"
+        },
+        "metal-mass": {
+          "value": 14,
+          "unit": "kg",
+          "source": "Assumption: about 1 kg for each m² of surface, of copper and aluminium"
+        },
+        "power": {
+          "value": 3,
+          "unit": "kW",
+          "source": "Hand calculation: about twice what the room needs on a normal day, for defrosts, open doors and warm weather"
+        },
+        "refrigerant-temperature": {
+          "value": -8,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        },
+        "refrigerant-volume": {
+          "value": 3,
+          "unit": "l",
+          "source": "Assumption: usual for a coil of this size"
+        },
+        "valve-kvs": {
+          "value": 0.045,
+          "unit": "m³/h",
+          "source": "Assumption: half open at full power"
+        }
+      },
+      "settings": {
+        "defrost-interval": {
+          "value": 12,
+          "unit": "h",
+          "source": "Assumption: often enough for little frost, and at night when nobody opens the door"
+        },
+        "room-air-setpoint": {
+          "value": 2,
+          "unit": "°C",
+          "source": "Assumption: the air is then 3 °C on average, as in the linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "evaporator-2",
+      "name": "Evaporator, freezer room",
+      "type": "evaporator",
+      "room": "freezer-room",
+      "position": {
+        "x_m": 28.6,
+        "y_m": 6,
+        "z_m": 2.45
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 950,
+          "unit": "l/s",
+          "source": "Assumption: about 25 changes of the air in an hour"
+        },
+        "air-in": {
+          "value": -20,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        },
+        "defrost-power": {
+          "value": 2.5,
+          "unit": "kW",
+          "source": "Assumption: usual for a coil of this size"
+        },
+        "fin-spacing": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature: wide enough for the frost of a day"
+        },
+        "metal-mass": {
+          "value": 15,
+          "unit": "kg",
+          "source": "Assumption: about 1 kg for each m² of surface, of copper and aluminium"
+        },
+        "power": {
+          "value": 2.5,
+          "unit": "kW",
+          "source": "Hand calculation: about twice what the room needs on a normal day, for defrosts, open doors and warm weather"
+        },
+        "refrigerant-temperature": {
+          "value": -28,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        },
+        "refrigerant-volume": {
+          "value": 3,
+          "unit": "l",
+          "source": "Assumption: usual for a coil of this size"
+        },
+        "valve-kvs": {
+          "value": 0.04,
+          "unit": "m³/h",
+          "source": "Assumption: half open at full power"
+        }
+      },
+      "settings": {
+        "defrost-interval": {
+          "value": 8,
+          "unit": "h",
+          "source": "The linked design (js/sim.js)"
+        },
+        "room-air-setpoint": {
+          "value": -21,
+          "unit": "°C",
+          "source": "Assumption: the air is then −20 °C on average, as in the linked design (js/sim.js)"
+        }
+      }
+    },
+    {
       "id": "supply-damper-1",
       "name": "Supply air damper, open office 2",
       "type": "vav-damper",
@@ -1549,6 +2100,126 @@
       "sizes": {
         "air-flow": {
           "value": 38,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-5",
+      "name": "Supply air damper, restaurant",
+      "type": "vav-damper",
+      "room": "restaurant",
+      "position": {
+        "x_m": 10.6,
+        "y_m": 3.3,
+        "z_m": 2.74
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 180,
+          "unit": "l/s",
+          "source": "1.5 l/s per m², as the room is planned for: an assumption"
+        },
+        "floor-area": {
+          "value": 120,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 12,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 12 people in 120 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-6",
+      "name": "Supply air damper, kitchen",
+      "type": "vav-damper",
+      "room": "kitchen",
+      "position": {
+        "x_m": 20.1,
+        "y_m": 2.6,
+        "z_m": 2.74
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 72,
+          "unit": "l/s",
+          "source": "1.5 l/s per m², as the room is planned for: an assumption"
+        },
+        "floor-area": {
+          "value": 48,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 2,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 2 people in 48 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-5",
+      "name": "Extract air damper, restaurant",
+      "type": "vav-extract-damper",
+      "room": "restaurant",
+      "position": {
+        "x_m": 11.5,
+        "y_m": 7.3,
+        "z_m": 2.74
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 180,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-6",
+      "name": "Extract air damper, kitchen",
+      "type": "vav-extract-damper",
+      "room": "kitchen",
+      "position": {
+        "x_m": 21,
+        "y_m": 6.6,
+        "z_m": 2.74
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 72,
           "unit": "l/s",
           "source": "As the supply air damper of the room"
         }
