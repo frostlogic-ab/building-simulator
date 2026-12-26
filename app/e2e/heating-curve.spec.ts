@@ -96,7 +96,7 @@ test('changes the setpoint of the substation when the curve is shifted', async (
 
 test('has a tile for each room of the project, and moves every setpoint', async () => {
   // It is Monday at midnight, so the rooms where people work are 2 °C lower.
-  await expect(bms().locator('.room-tiles li')).toHaveCount(4)
+  await expect(bms().locator('.room-tiles li')).toHaveCount(9)
   await expect(tile('Meeting room')).toContainText('Set to 19.0 °C')
   await expect(tile('District heating room')).toContainText('Set to 15.0 °C')
   await expect(tile('Quiet room')).toContainText(/\d+\.\d °C$/)

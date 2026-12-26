@@ -15,7 +15,8 @@ const OFFICE = join(import.meta.dirname, '../../templates/office')
 /** The rooms of the office by floor, from the top. Each has a tag in the picture. */
 const FLOORS = {
   'Floor 2': ['Open office 2', 'Meeting room', 'Quiet room', 'Server room'],
-  Basement: ['District heating room', 'Electrical room', 'Water room'],
+  'Floor 1': ['Restaurant', 'Kitchen', 'Cold room', 'Freezer room'],
+  Basement: ['District heating room', 'Electrical room', 'Water room', 'Cooling plant'],
 }
 const ROOMS = Object.values(FLOORS).flat()
 

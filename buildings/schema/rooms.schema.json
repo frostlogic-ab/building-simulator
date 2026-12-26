@@ -75,6 +75,17 @@
               "type": "null"
             }
           ]
+        },
+        "goods": {
+          "description": "What lies in the room and takes long to warm.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Goods"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -202,6 +213,13 @@
           "items": {
             "$ref": "#/$defs/Window"
           }
+        },
+        "doors": {
+          "description": "The doors to the next room that let air through. Only one of the two rooms says that\nthey are there. A wall without any is drawn with a door too, but no air passes that.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Door"
+          }
         }
       },
       "additionalProperties": false,
@@ -222,6 +240,22 @@
           "description": "A space outside the model that always has the same temperature as this room.",
           "type": "string",
           "const": "same-temperature"
+        },
+        {
+          "description": "A space outside the model that always has this temperature, in °C. It can be a space\nof the building that is described as a room, but does not have the same size. That\nroom then does not feel the heat.",
+          "type": "object",
+          "properties": {
+            "space-at": {
+              "type": "number",
+              "format": "double",
+              "minimum": -50,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "space-at"
+          ],
+          "additionalProperties": false
         },
         {
           "description": "Another room, by id. The opposite side of that room faces this one. It has the\nsame size and windows, and the same layers in the other order.",
@@ -322,6 +356,67 @@
         }
       },
       "additionalProperties": false
+    },
+    "Door": {
+      "description": "A door between two rooms. While it is open, the cold air flows out below and as much warm\nair flows in above, with the moisture that it carries.\n\n`offset_m` runs from the west or south end of the wall. A door stands on the floor.",
+      "type": "object",
+      "properties": {
+        "offset_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "width_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 20
+        },
+        "height_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 20
+        },
+        "openings_per_h": {
+          "description": "How often it is opened in each hour in which the room that has the door is in use. It\nis shut the rest of the time.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 720
+        },
+        "open_s": {
+          "description": "The seconds that it stays open each time.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "held_back": {
+          "description": "The share of the air that a curtain of plastic strips holds back.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "offset_m",
+        "width_m",
+        "height_m",
+        "openings_per_h",
+        "open_s"
+      ]
     },
     "Quantity": {
       "description": "One size or setting.",
@@ -460,6 +555,67 @@
     "TimeOfDay": {
       "description": "What a clock on the wall shows, from `00:00` to `24:00`.",
       "type": "string"
+    },
+    "Goods": {
+      "description": "Goods that lie in a room, such as food on the shelves of a cold room.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "What they are.",
+          "type": "string",
+          "minLength": 1
+        },
+        "mass_kg": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 1000000
+        },
+        "water_percent": {
+          "description": "The share of the mass that is water, in %. It says how much heat they take, and how\nmuch of them can freeze.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "conductance_w_k": {
+          "description": "Between the goods and the air, for all of their surface together, in W/K.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 1000000
+        },
+        "at_most_c": {
+          "description": "The warmest that they may be, in °C. It changes nothing in the simulation. Tests and\npeople compare the goods with it.",
+          "type": "number",
+          "format": "double",
+          "minimum": -50,
+          "maximum": 50
+        },
+        "at_most_in_defrost_c": {
+          "description": "The same for a short time during a defrost, if they may be warmer then.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "mass_kg",
+        "water_percent",
+        "conductance_w_k",
+        "at_most_c"
+      ]
     },
     "Stairs": {
       "description": "A closed core with stairs and a lift, through one floor or more. It can stand in a\nroom. It has no effect on the physics.",

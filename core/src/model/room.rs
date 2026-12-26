@@ -41,6 +41,10 @@ pub struct Room {
     /// this is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub in_use: Option<Week>,
+    /// What lies in the room and takes long to warm.
+    #[garde(dive)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goods: Option<Goods>,
 }
 
 impl Room {
@@ -54,6 +58,8 @@ impl Room {
             ValueSpec::number("heat-per-person", "W", 0.0, 1000.0),
             ValueSpec::number("lighting-and-equipment-in-use", "W/m²", 0.0, 5000.0),
             ValueSpec::number("lighting-and-equipment-not-in-use", "W/m²", 0.0, 5000.0),
+            // What cooking and washing give off besides the people, while the room is in use.
+            ValueSpec::number("moisture-in-use", "g/h", 0.0, 1_000_000.0),
         ]
     }
 }
@@ -177,6 +183,11 @@ pub struct Side {
     #[garde(dive)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub windows: Vec<Window>,
+    /// The doors to the next room that let air through. Only one of the two rooms says that
+    /// they are there. A wall without any is drawn with a door too, but no air passes that.
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doors: Vec<Door>,
 }
 
 /// What is on the other side of a wall, floor or ceiling.
@@ -187,6 +198,10 @@ pub enum Faces {
     Outdoor,
     /// A space outside the model that always has the same temperature as this room.
     SameTemperature,
+    /// A space outside the model that always has this temperature, in °C. It can be a space
+    /// of the building that is described as a room, but does not have the same size. That
+    /// room then does not feel the heat.
+    SpaceAt(#[schemars(range(min = -50.0, max = 100.0))] f64),
     /// Another room, by id. The opposite side of that room faces this one. It has the
     /// same size and windows, and the same layers in the other order.
     Room(Id),
@@ -233,6 +248,66 @@ pub struct Shading {
     #[garde(range(min = 0.0, max = 1.0))]
     #[serde(default = "everything")]
     pub lets_through: f64,
+    /// Where the values come from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// A door between two rooms. While it is open, the cold air flows out below and as much warm
+/// air flows in above, with the moisture that it carries.
+///
+/// `offset_m` runs from the west or south end of the wall. A door stands on the floor.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Door {
+    #[garde(range(min = 0.0, max = 500.0))]
+    pub offset_m: f64,
+    #[garde(range(min = 0.1, max = 20.0))]
+    pub width_m: f64,
+    #[garde(range(min = 0.1, max = 20.0))]
+    pub height_m: f64,
+    /// How often it is opened in each hour in which the room that has the door is in use. It
+    /// is shut the rest of the time.
+    #[garde(range(min = 0.0, max = 720.0))]
+    pub openings_per_h: f64,
+    /// The seconds that it stays open each time.
+    #[garde(range(min = 0.0, max = 3600.0))]
+    pub open_s: f64,
+    /// The share of the air that a curtain of plastic strips holds back.
+    #[garde(range(min = 0.0, max = 1.0))]
+    #[serde(default)]
+    pub held_back: f64,
+    /// Where the values come from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// Goods that lie in a room, such as food on the shelves of a cold room.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Goods {
+    /// What they are.
+    #[garde(length(min = 1))]
+    pub name: String,
+    #[garde(range(min = 0.1, max = 1e6))]
+    pub mass_kg: f64,
+    /// The share of the mass that is water, in %. It says how much heat they take, and how
+    /// much of them can freeze.
+    #[garde(range(min = 0.0, max = 100.0))]
+    pub water_percent: f64,
+    /// Between the goods and the air, for all of their surface together, in W/K.
+    #[garde(range(min = 0.1, max = 1e6))]
+    pub conductance_w_k: f64,
+    /// The warmest that they may be, in °C. It changes nothing in the simulation. Tests and
+    /// people compare the goods with it.
+    #[garde(range(min = -50.0, max = 50.0))]
+    pub at_most_c: f64,
+    /// The same for a short time during a defrost, if they may be warmer then.
+    #[garde(inner(range(min = -50.0, max = 50.0)))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_most_in_defrost_c: Option<f64>,
     /// Where the values come from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,

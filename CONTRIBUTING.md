@@ -42,7 +42,7 @@ It runs every check below in order and stops at the first one that fails, with a
 | `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
 | `protocols` | Clients from other authors: `bacpypes3` over BACnet against the office, and `pymodbus` against 40 devices behind a Modbus gateway. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the clients by itself |
-| `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. It takes about four minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
+| `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. Then the cold rooms of the office for some weeks: goods, frost and defrost. It takes about twenty minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
 GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. Each night, `.github/workflows/nightly.yml` runs the part `templates` on what is on `main`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
@@ -117,6 +117,7 @@ Run these from the root of the repository.
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Check that a building can go on from a saved moment, and list what does not match | `cargo run -p bsim-core -- check BUILDING --moment FILE` |
 | Test the room model through a year against ASHRAE 140 | `cargo test -p bsim-core --release --test ashrae140 -- --include-ignored` |
+| Test the cold room and the freezer room of the office for a week in winter and in summer, and for weeks without defrost. Takes about ten minutes | `cargo test -p bsim-core --release --test cold_rooms -- --include-ignored` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
