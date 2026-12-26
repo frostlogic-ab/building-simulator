@@ -30,7 +30,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::custom::PartValues;
-use super::description::{EquipmentType, Function, MovedBy, Tuning};
+use super::description::{EquipmentType, Function, MovedBy, Point, Tuning};
 use crate::clock::{Moment, STEP};
 use crate::link;
 use crate::model::equipment::Equipment;
@@ -415,11 +415,19 @@ pub struct Program {
     /// Those of `motors` that it has commanded since it started. The others have
     /// nobody to move them.
     driven: BTreeSet<Id>,
+    /// What each setpoint asked for at the end of the last step. The program hears this and
+    /// not the value now: others write while the clock stands still, and a run would then
+    /// depend on who was first. `None` until it is noted.
+    setpoints: Vec<(PointId, Option<Value>)>,
+    /// Everything that it can report.
+    statuses: BTreeMap<Id, ValueKind>,
     /// Another one when the equipment is taken away and comes back, for it then
     /// starts anew.
     pub life: Arc<()>,
     /// What it asks of each actuator from the next step on.
     commands: Vec<(Id, Value)>,
+    /// What it reports in the next step.
+    reports: BTreeMap<Id, Value>,
     /// The last that it asked of each part whose physics it calculates.
     parts: BTreeMap<Id, PartValues>,
     /// `None` until the link has said.
@@ -433,18 +441,40 @@ pub struct Program {
 pub struct Decision {
     /// For actuators, in %.
     pub commands: Vec<(Id, Value)>,
+    /// For statuses. What it leaves out stays as it was.
+    pub statuses: Vec<(Id, Value)>,
     /// For the parts whose physics it calculates. What it leaves out stays as it was.
     pub parts: BTreeMap<Id, PartValues>,
 }
 
 impl Program {
-    fn new(equipment_type: &EquipmentType) -> Self {
+    fn new(equipment: &Id, equipment_type: &EquipmentType) -> Self {
         let actuators = equipment_type.actuators.iter();
         let motors = actuators.filter(|it| matches!(it.by, MovedBy::Motor(_)));
-        Self {
+        let mut program = Self {
             motors: motors.map(|it| it.id.clone()).collect(),
             ..Self::default()
+        };
+        for point in &equipment_type.points {
+            match point {
+                Point::Setpoint { id, .. } => {
+                    let id = PointId::new(equipment.clone(), id.clone());
+                    program.setpoints.push((id, None));
+                }
+                Point::Status { id, kind } => {
+                    program.statuses.insert(id.clone(), kind.clone());
+                }
+                Point::Sensor { .. } | Point::Actuator { .. } => {}
+            }
         }
+        program
+    }
+
+    /// What each setpoint asked for at the end of the last step.
+    pub fn setpoints(&self) -> BTreeMap<Id, Value> {
+        let setpoints = self.setpoints.iter();
+        let noted = setpoints.filter_map(|(id, value)| Some((id.point.clone(), (*value)?)));
+        noted.collect()
     }
 
     /// Whether it works. Equipment with a program that does not is hardware with a dead
@@ -454,10 +484,20 @@ impl Program {
     }
 
     /// Takes in what the program asks for from the next step on.
-    pub fn decide(&mut self, Decision { commands, parts }: Decision) {
+    pub fn decide(&mut self, decision: Decision) {
+        let Decision {
+            commands,
+            statuses,
+            parts,
+        } = decision;
         self.commands = commands;
         // The type may be another one than the program was told of.
         self.commands.retain(|(id, _)| self.motors.contains(id));
+        self.reports
+            .extend(statuses.into_iter().filter(|(id, value)| {
+                let kind = self.statuses.get(id);
+                kind.is_some_and(|it| it.problem_with(*value).is_none())
+            }));
         for (part, values) in parts {
             self.parts.entry(part).or_default().extend(values);
         }
@@ -469,6 +509,7 @@ impl Program {
         self.orders = Some(orders);
         if !self.is_alive() {
             self.commands.clear();
+            self.reports.clear();
             self.driven.clear();
             self.parts.clear();
         }
@@ -486,7 +527,7 @@ impl Controllers {
             let its_type = Arc::clone(&building.types()[&equipment.type_id]);
             controllers.types.insert(id.clone(), its_type);
             if controller.program.is_some() {
-                let program = Program::new(building.type_of(equipment));
+                let program = Program::new(&id, building.type_of(equipment));
                 controllers.programs.insert(id, program);
             } else {
                 controllers.built_in.push(Controller {
@@ -510,6 +551,23 @@ impl Controllers {
     /// `None` when there is no such equipment, or no program in it.
     pub fn program_mut(&mut self, equipment: &Id) -> Option<&mut Program> {
         self.programs.get_mut(equipment)
+    }
+
+    /// Remembers for the programs what every setpoint asks for, at the end of a step.
+    pub(crate) fn note_setpoints(&mut self, points: &Points) {
+        let programs = self.programs.values_mut();
+        for (id, value) in programs.flat_map(|it| &mut it.setpoints) {
+            *value = points.reading_inside(id).and_then(|it| it.commanded);
+        }
+    }
+
+    /// The same between two steps, only for programs that have come since the last one.
+    pub(crate) fn note_new_setpoints(&mut self, points: &Points) {
+        let programs = self.programs.values_mut();
+        let setpoints = programs.flat_map(|it| &mut it.setpoints);
+        for (id, value) in setpoints.filter(|(_, value)| value.is_none()) {
+            *value = points.reading_inside(id).and_then(|it| it.commanded);
+        }
     }
 
     /// The controllers after a change of the building. Those that were there go on
@@ -613,6 +671,9 @@ impl Controllers {
             for id in &program.motors {
                 let is_driven = program.driven.contains(id);
                 accepted(id, points.set_driven(id.as_str(), is_driven));
+            }
+            for (id, value) in mem::take(&mut program.reports) {
+                accepted(&id, points.report(id.as_str(), value));
             }
         }
         for Wire { signal, motor } in &self.wires {
