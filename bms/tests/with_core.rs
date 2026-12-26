@@ -515,8 +515,10 @@ fn every_occupied_room_of_the_office_is_warm_on_two_winter_workdays() {
                 let point = format!("{room}/room-temperature");
                 let now = it.number(&point, "true_value");
                 (*low, *high) = (low.min(now), high.max(now));
+                // Heated to 21 °C and cooled to 23 °C, half a degree more or less. In between, a
+                // room gets no more air than its people need.
                 assert!(
-                    (now - 21.0).abs() <= 0.5,
+                    (20.5..=23.5).contains(&now),
                     "{room}: {now:.2} °C at {}",
                     it.time
                 );

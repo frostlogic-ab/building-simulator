@@ -9,7 +9,7 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 })
 
 const file = join(import.meta.dirname, '../../equipment/ahu/equipment.json')
 const { sensors } = JSON.parse(readFileSync(file, 'utf8')) as {
-  sensors: { id: string; range: { unit: string } }[]
+  sensors: { id: string; range: { unit: string }; accuracy: { rounding: number } }[]
 }
 
 let app: ElectronApplication
@@ -92,7 +92,7 @@ test('selects the unit, shows all its sensors with units, and goes back with Esc
   for (const { id, range } of sensors) {
     const name = id.replaceAll('-', ' ')
     const label = sensorLabels().filter({ hasText: new RegExp(`^${name} `, 'i') })
-    await expect(label).toHaveText(new RegExp(` −?\\d+(\\.\\d)? ${range.unit}$`))
+    await expect(label).toHaveText(new RegExp(` −?\\d+(\\.\\d+)? ${range.unit}$`))
     await expect(label).toBeInViewport({ ratio: 1 })
   }
 
@@ -158,9 +158,11 @@ test('shows what the sensors measure, as it is in the core', async () => {
       Object.entries(state.points).map(([id, values]) => [id, values.measured]),
     )
   })()`)
-  for (const [i, { id, range }] of sensors.entries()) {
+  for (const [i, { id, range, accuracy }] of sensors.entries()) {
     const value = measured[`ahu-1/${id}`] ?? NaN
-    const text = value.toFixed(range.unit === '°C' ? 1 : 0).replace('-', '−')
+    // With as many decimals as the sensor has.
+    const decimals = Math.max(0, Math.ceil(-Math.log10(accuracy.rounding)))
+    const text = value.toFixed(decimals).replace('-', '−')
     await expect(sensorLabels().nth(i).locator('b')).toHaveText(`${text} ${range.unit}`)
   }
   await page.keyboard.press('Escape')
