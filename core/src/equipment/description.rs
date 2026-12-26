@@ -372,6 +372,9 @@ pub enum Measures {
     /// What a radiator or a ceiling panel gives to its room, by radiation and to the air, in
     /// kW. Below zero, the room warms it.
     HeatToRoom { part: Id },
+    /// Of the water in a tank with layers, in °C. `height_percent` says how far up: 0 is the
+    /// bottom and 100 the top.
+    TankTemperature { part: Id, height_percent: f64 },
     /// Of the air outdoors, in °C, wherever the equipment is.
     OutdoorTemperature,
     /// The relative humidity of the air outdoors, in %.
@@ -387,6 +390,7 @@ impl Measures {
         match self {
             Self::Temperature { .. }
             | Self::SurfaceTemperature { .. }
+            | Self::TankTemperature { .. }
             | Self::RoomTemperature
             | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",

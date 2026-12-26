@@ -388,6 +388,18 @@ impl<'a> Check<'a> {
                     };
                     self.report(format!("{field}.measures.{quantity}.part"), message);
                 }
+                Measures::TankTemperature {
+                    part,
+                    height_percent,
+                } => {
+                    let field = format!("{field}.measures.tank-temperature");
+                    let fit = [PartType::LayeredTank];
+                    self.measured_part(&field, part, &fit, "a tank with layers");
+                    if !(0.0..=100.0).contains(height_percent) {
+                        let message = "must be from 0, the bottom, to 100, the top";
+                        self.report(format!("{field}.height_percent"), message);
+                    }
+                }
                 Measures::Power { part } => {
                     const FIT: [PartType; 4] = [
                         PartType::ElectricHeater,
@@ -860,6 +872,13 @@ impl<'a> Check<'a> {
                 self.tuned(&format!("{field}.{}", role.name), tuning, &kind);
             }
         }
+        if let Some((read, value)) = function.function_type.read_with_value() {
+            let is_read = function.reads.contains_key(read);
+            if is_read != function.values.contains_key(value) {
+                let message = format!("\"{read}\" and \"{value}\" only work together");
+                self.report(format!("{field}.{value}"), message);
+            }
+        }
         // The second must be more than the first, or there is nothing between them.
         let pairs: &[_] = match function.function_type {
             FunctionType::FrostProtection => &[("trip-below", "release-above")],
@@ -874,7 +893,10 @@ impl<'a> Check<'a> {
             | FunctionType::Thermostat
             | FunctionType::SupplyTemperature
             | FunctionType::HeatMeter
-            | FunctionType::RoomHeating => &[],
+            | FunctionType::RoomHeating
+            | FunctionType::Cooling
+            | FunctionType::CoolingCompressor
+            | FunctionType::Superheat => &[],
         };
         for (low, high) in pairs {
             match (function.values.get(*low), function.values.get(*high)) {

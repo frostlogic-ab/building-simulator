@@ -1,0 +1,231 @@
+{
+  "format_version": 1,
+  "name": "Dry cooler",
+  "description": "Stands outdoors and gives the heat of a brine circuit to the air. Its controller holds the temperature of the brine that leaves with the speed of the fans, and stops them when no brine flows. The brine counts as water here.",
+  "sizes": [
+    { "id": "power", "kind": { "number": { "unit": "kW", "min": 1, "max": 3000 } } },
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 10, "max": 100000 } } },
+    { "id": "brine-flow", "kind": { "number": { "unit": "l/s", "min": 0.01, "max": 200 } } },
+    { "id": "coil-water-volume", "kind": { "number": { "unit": "l", "min": 0.1, "max": 2000 } } },
+    { "id": "coil-metal-mass", "kind": { "number": { "unit": "kg", "min": 1, "max": 20000 } } }
+  ],
+  "settings": [{ "id": "brine-setpoint", "kind": { "number": { "unit": "°C", "min": 5, "max": 50 } } }],
+  "defaults": {
+    "sizes": {
+      "power": {
+        "value": 42,
+        "unit": "kW",
+        "source": "26 kW of cooling and about 9 kW of electricity on the hottest day, and 20% more so that the propane condenses below 50 °C"
+      },
+      "air-flow": {
+        "value": 7000,
+        "unit": "l/s",
+        "source": "Assumption: the air gets 5 K warmer"
+      },
+      "brine-flow": {
+        "value": 2,
+        "unit": "l/s",
+        "source": "42 kW between 40 and 35 °C"
+      },
+      "coil-water-volume": {
+        "value": 25,
+        "unit": "l",
+        "source": "Assumption: about 0.75 l for each kW"
+      },
+      "coil-metal-mass": {
+        "value": 120,
+        "unit": "kg",
+        "source": "Assumption: tubes of copper and fins of aluminium, about 4 kg for each kW"
+      }
+    },
+    "settings": {
+      "brine-setpoint": {
+        "value": 25,
+        "unit": "°C",
+        "source": "Assumption: the propane then condenses at about 35 °C at full load, which leaves enough pressure for the expansion valve on a cold day"
+      }
+    }
+  },
+  "connections": [
+    { "id": "outdoor-air", "medium": "air", "direction": "in" },
+    { "id": "exhaust-air", "medium": "air", "direction": "out" },
+    { "id": "brine-in", "medium": "water", "direction": "in", "line": "brine-supply" },
+    { "id": "brine-out", "medium": "water", "direction": "out", "line": "brine-return" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 15,
+    "power_factor": 0.95,
+    "start_time_s": 10,
+    "source": "Assumption: the controller and its sensors. The fans have motors with drives in them"
+  },
+  "body": [
+    {
+      "id": "coil",
+      "type": "heating-coil",
+      "paths": {
+        "air": { "from": "outdoor-air", "to": "before-fans" },
+        "water": { "from": "brine-in", "to": "brine-out" }
+      },
+      "sizes": {
+        "power": { "size": "power" },
+        "air-flow": { "size": "air-flow" },
+        "air-in": {
+          "value": 30,
+          "unit": "°C",
+          "source": "Assumption: the hottest day. In Stockholm it was 31 °C in July 2019"
+        },
+        "water-in": {
+          "value": 40,
+          "unit": "°C",
+          "source": "Assumption: 10 K above the air"
+        },
+        "water-out": {
+          "value": 35,
+          "unit": "°C",
+          "source": "Assumption: 5 K below the brine that enters"
+        },
+        "air-pressure-drop": {
+          "value": 45,
+          "unit": "Pa",
+          "source": "Assumption"
+        },
+        "water-pressure-drop": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Assumption"
+        },
+        "water-volume": { "size": "coil-water-volume" },
+        "metal-mass": { "size": "coil-metal-mass" }
+      }
+    },
+    {
+      "id": "fans",
+      "type": "fan",
+      "paths": { "air": { "from": "before-fans", "to": "exhaust-air" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure": {
+          "value": 60,
+          "unit": "Pa",
+          "source": "Assumption: the coil takes 45 Pa, and the openings the rest"
+        },
+        "efficiency": {
+          "value": 45,
+          "unit": "%",
+          "source": "Assumption: slow axial fans with their motors"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "brine-in",
+      "measures": { "temperature": { "place": "brine-in" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.02,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the water, as in the substation"
+      }
+    },
+    {
+      "id": "brine-out",
+      "measures": { "temperature": { "place": "brine-out" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.02,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "As brine-in"
+      }
+    },
+    {
+      "id": "brine-flow",
+      "measures": { "water-flow": { "part": "coil", "path": "water" } },
+      "range": { "unit": "l/s", "min": 0, "max": 200 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a flow switch would be enough"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "fans",
+      "moves": ["fans"],
+      "by": {
+        "motor": {
+          "travel_time_s": 20,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: the fans take 20 s to full speed"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "fan-speed",
+        "type": "cooling",
+        "reads": { "measured": "brine-out", "setpoint": "brine-setpoint", "flow": "brine-flow" },
+        "writes": { "motor": "fans" },
+        "values": {
+          "gain": {
+            "value": 3,
+            "unit": "%/K",
+            "source": "Tuned on core/tests/chiller.rs"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Tuned as gain"
+          },
+          "least-flow": {
+            "size": "brine-flow",
+            "percent": 5,
+            "source": "Assumption: the pump stands still"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "bacnet-ip",
+  "points": [
+    { "actuator": { "id": "fans" } },
+    { "sensor": { "id": "brine-in" } },
+    { "sensor": { "id": "brine-out" } },
+    {
+      "setpoint": {
+        "id": "brine-setpoint",
+        "kind": { "number": { "unit": "°C", "min": 5, "max": 50 } },
+        "start": { "setting": "brine-setpoint" }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 4.4, "depth_m": 2.2, "height_m": 1.5 },
+    "shapes": [
+      { "shape": "casing", "position": { "x_m": 0, "y_m": 0, "z_m": 0.75 } },
+      { "shape": "coil", "part": "coil", "position": { "x_m": -1, "y_m": 0, "z_m": 0.75 } },
+      { "shape": "fan", "part": "fans", "position": { "x_m": 1, "y_m": 0, "z_m": 0.75 } }
+    ]
+  }
+}

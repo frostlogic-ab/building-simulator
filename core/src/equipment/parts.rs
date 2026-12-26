@@ -27,13 +27,17 @@ use crate::physics::media::{AIR_HEAT_CAPACITY, WATER_DENSITY, WATER_HEAT_CAPACIT
 use crate::physics::plate_exchanger::{PlateExchanger, PlateExchangerSize};
 use crate::physics::radiator::{Radiator, RadiatorSize};
 use crate::physics::refrigerant::{Around, CompressorSize, HeatExchangerSize, Receiver, Width};
-use crate::physics::tank::{Tank, TankSize};
+use crate::physics::tank::{LayeredTank, LayeredTankSize, Tank, TankSize};
 use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
 use crate::physics::water_network::{
     self, Exchanger, ExpansionVessel, Part as WaterPart, Pump, PumpSize, Valve, ValveKind,
     VesselSize,
 };
 use crate::physics::wheel::{Wheel, WheelSize};
+
+/// The paths of a tank with layers.
+pub const UP: &str = "up";
+pub const DOWN: &str = "down";
 
 /// Which part of which piece of equipment. It reads `ahu-1/coil`.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -168,6 +172,12 @@ pub enum PartType {
     /// insulation, to the room that the equipment stands in or else to 20 °C; and
     /// `water-pressure-drop` in kPa at `water-flow` in l/s, the same for each path.
     Tank,
+    /// Holds water that is cold at the bottom and warm at the top, in layers. Two circuits
+    /// pass it: the path `up` enters at the bottom and leaves at the top, and `down` enters
+    /// at the top and leaves at the bottom. A chiller takes the warm water with `up`, and the
+    /// building the cold water with `down`. With heating water, it is the other way round.
+    /// Sizes: `volume` in l and `height` in m of the water, and the others as for `tank`.
+    LayeredTank,
     /// Physics of your own, which the program in the controller calculates: see
     /// `docs/new-equipment.md`. Paths: `air`, `water`, both or none. With `needs_room` it
     /// can also give heat to the room. Sizes: `power` in kW, the most electricity that it can
@@ -224,6 +234,7 @@ pub enum Works {
     Radiator(Radiator),
     Heater(ElectricHeater),
     Tank(Tank),
+    LayeredTank(Box<LayeredTank>),
     Custom(CustomPart),
     /// Between refrigerant, and air or water.
     Exchanger,
@@ -267,6 +278,7 @@ impl PartType {
                 ("water", Medium::Water),
             ],
             Self::Tank => &[("water", Medium::Water), ("second", Medium::Water)],
+            Self::LayeredTank => &[(UP, Medium::Water), (DOWN, Medium::Water)],
             Self::Custom => &[("air", Medium::Air), ("water", Medium::Water)],
         }
     }
@@ -428,6 +440,13 @@ impl PartType {
                 ValueSpec::number("water-flow", "l/s", 0.001, 10_000.0),
                 water_pressure_drop("water-pressure-drop"),
             ],
+            Self::LayeredTank => vec![
+                ValueSpec::number("volume", "l", 0.1, 1_000_000.0),
+                ValueSpec::number("height", "m", 0.05, 100.0),
+                ValueSpec::number("heat-loss", "W/K", 0.0, 10_000.0),
+                ValueSpec::number("water-flow", "l/s", 0.001, 10_000.0),
+                water_pressure_drop("water-pressure-drop"),
+            ],
             Self::Custom => {
                 let mut sizes = vec![
                     ValueSpec::number("power", "kW", 0.0, 10_000.0),
@@ -491,6 +510,7 @@ impl PartType {
             | Self::WaterCondenser
             | Self::Receiver
             | Self::Tank
+            | Self::LayeredTank
             | Self::Custom
             | Self::ElectricitySupply
             | Self::ElectricityMeter
@@ -732,25 +752,36 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             };
             warmed_by_water(panel, size("water-pressure-drop"), temperature)?
         }
-        PartType::Tank => {
+        PartType::Tank | PartType::LayeredTank => {
             let tank_size = TankSize {
                 water_mass: size("volume") / 1000.0 * WATER_DENSITY,
                 heat_loss: size("heat-loss"),
             };
             let flow = size("water-flow") * water_network::LITRE_PER_SECOND;
             let path = FlowCoefficient::at(flow, size("water-pressure-drop") * 1000.0);
+            let is_layered = part.part_type == PartType::LayeredTank;
+            let (first, second) = if is_layered { (UP, DOWN) } else { ("water", "second") };
             // All of its water counts in the first circuit, which must give it room to expand.
-            let mut water = vec![("water", tank_size.water_mass)];
-            if part.paths.contains_key("second") {
-                water.push(("second", 0.0));
+            let mut water = vec![(first, tank_size.water_mass)];
+            if part.paths.contains_key(second) {
+                water.push((second, 0.0));
             }
             let water = water.into_iter().map(|(name, mass)| {
                 let water = Exchanger::new(path, mass, temperature);
                 (name, WaterPart::Exchanger(water))
             });
+            let works = if is_layered {
+                let size = LayeredTankSize {
+                    tank: tank_size,
+                    height: size("height"),
+                };
+                Works::LayeredTank(Box::new(LayeredTank::new(size, temperature)))
+            } else {
+                Works::Tank(Tank::new(tank_size, temperature))
+            };
             Built {
                 water: water.collect(),
-                ..only(Works::Tank(Tank::new(tank_size, temperature)))
+                ..only(works)
             }
         }
         PartType::Custom => {

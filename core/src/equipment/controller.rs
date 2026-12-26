@@ -16,6 +16,8 @@
 //! begins anew with everything else.
 
 mod compressor_protection;
+mod cooling;
+mod cooling_compressor;
 mod follow;
 mod frost_protection;
 mod heat_meter;
@@ -23,6 +25,7 @@ mod limit_alarm;
 mod room_heating;
 mod sequence;
 mod start_stop;
+mod superheat;
 mod supply_temperature;
 mod thermostat;
 
@@ -116,6 +119,29 @@ pub enum FunctionType {
     /// Reads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where
     /// more gives more heat. Values: `gain` in %/K, and `integral-time` in s.
     RoomHeating,
+    /// Holds a temperature with one motor that cools, such as a fan. Reads: `measured` and
+    /// `setpoint` in °C; `flow` in l/s, if what is cooled can stand still, which stops the
+    /// motor; and `only-when`, a switch without which it asks for 0%. Writes: `motor`, where
+    /// more gives more cold. Values: `gain` in %/K, `integral-time` in s and, with `flow`,
+    /// `least-flow` in l/s, below which it counts as still.
+    Cooling,
+    /// Holds a temperature with the speed of a compressor that cools. It starts it when
+    /// it is more than `start-above` too warm, and stops it when it is more than `stop-below`
+    /// too cold although the compressor turns as slowly as it can. Reads: `measured` and
+    /// `setpoint` in °C; `speed` in %, that of the compressor; and `only-when`, a switch
+    /// without which it stops. Writes: `compressor`; and `cooling`, which is on while it
+    /// wants the compressor or that still turns, for the pumps and fans that must run with it.
+    /// Values: `start-above` and `stop-below` in K, `lowest-speed` in %, `gain` in %/K, and
+    /// `integral-time` in s. A `compressor-protection` belongs behind it.
+    CoolingCompressor,
+    /// Lets as much refrigerant into an evaporator as can boil there. It opens the expansion
+    /// valve when the gas that leaves is more than `superheat` warmer than the refrigerant
+    /// that boils, and shuts it while the compressor stands still. Reads: `gas` and
+    /// `evaporating` in °C; `compressor` in %, if the equipment has one; and `only-when`, a
+    /// switch without which the valve is shut. Writes: `valve`. Values: `superheat` in K,
+    /// `gain` in %/K, `integral-time` in s, `start-opening` in %, where it begins, and, with
+    /// `compressor`, `stopped-below` in %, where that counts as stopped.
+    Superheat,
 }
 
 /// What a function calls something that it reads, writes or is tuned with.
@@ -177,6 +203,15 @@ fn number(unit: &str, min: f64, max: f64) -> Tunes {
 }
 
 impl FunctionType {
+    /// What it reads only together with one of its values.
+    pub fn read_with_value(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Cooling => Some(("flow", "least-flow")),
+            Self::Superheat => Some(("compressor", "stopped-below")),
+            _ => None,
+        }
+    }
+
     pub fn reads(self) -> Vec<Role<Reads>> {
         use Reads::{AnyNumber, Number, Switch};
         match self {
@@ -213,6 +248,24 @@ impl FunctionType {
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
             ],
+            Self::Cooling => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                may("flow", Number("l/s")),
+                may("only-when", Switch),
+            ],
+            Self::CoolingCompressor => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                must("speed", Number("%")),
+                may("only-when", Switch),
+            ],
+            Self::Superheat => vec![
+                must("gas", Number("°C")),
+                must("evaporating", Number("°C")),
+                may("compressor", Number("%")),
+                may("only-when", Switch),
+            ],
         }
     }
 
@@ -244,6 +297,11 @@ impl FunctionType {
                 must("energy", ReportNumber("MWh")),
             ],
             Self::RoomHeating => vec![must("valve", ReportNumber("%"))],
+            Self::Cooling => vec![must("motor", Command)],
+            Self::CoolingCompressor => {
+                vec![must("compressor", Command), must("cooling", Report)]
+            }
+            Self::Superheat => vec![must("valve", Command)],
         }
     }
 
@@ -294,6 +352,25 @@ impl FunctionType {
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
             ],
+            Self::Cooling => vec![
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                may("least-flow", number("l/s", 0.0, 10_000.0)),
+            ],
+            Self::CoolingCompressor => vec![
+                must("start-above", number("K", 0.0, 20.0)),
+                must("stop-below", number("K", 0.0, 20.0)),
+                must("lowest-speed", number("%", 1.0, 100.0)),
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
+            Self::Superheat => vec![
+                must("superheat", number("K", 0.5, 50.0)),
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                must("start-opening", number("%", 0.0, 100.0)),
+                may("stopped-below", number("%", 1.0, 100.0)),
+            ],
         }
     }
 }
@@ -327,6 +404,11 @@ fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
         }
         FunctionType::HeatMeter => Box::new(heat_meter::HeatMeter::new(function)),
         FunctionType::RoomHeating => Box::new(room_heating::RoomHeating::new(function)),
+        FunctionType::Cooling => Box::new(cooling::Cooling::new(function)),
+        FunctionType::CoolingCompressor => {
+            Box::new(cooling_compressor::CoolingCompressor::new(function))
+        }
+        FunctionType::Superheat => Box::new(superheat::Superheat::new(function)),
     }
 }
 
