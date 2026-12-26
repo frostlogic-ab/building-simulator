@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "name": "Office with taps",
+  "description": "The room of one-room with two groups of taps, one near and one far away. A hot water station warms their water with district heating. A small building for tests.",
+  "start": "2026-01-12T00:00:00",
+  "random_seed": 1,
+  "settings": {
+    "outdoor-temperature": {
+      "value": -5,
+      "unit": "°C",
+      "source": "Assumption: a normal day in winter"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C",
+      "source": "Boverket and SMHI, winter design temperatures 1991–2020, Stockholm, 1 day"
+    }
+  }
+}

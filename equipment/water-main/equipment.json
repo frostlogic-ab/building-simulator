@@ -1,0 +1,42 @@
+{
+  "format_version": 1,
+  "name": "Water main",
+  "description": "Cold drinking water from the street. It has a fixed temperature and a fixed pressure, which is counted at the height of the street.",
+  "sizes": [],
+  "settings": [
+    { "id": "temperature", "kind": { "number": { "unit": "°C", "min": 0, "max": 30 } } },
+    { "id": "pressure", "kind": { "number": { "unit": "kPa", "min": 0, "max": 1000 } } }
+  ],
+  "defaults": {
+    "settings": {
+      "temperature": {
+        "value": 8,
+        "unit": "°C",
+        "source": "Assumption: the mean of a year in the middle of Sweden. F:101 Fjärrvärmecentralen – utförande och installation (Energiföretagen Sverige, September 2021), table 3, designs for 10 °C. The linked design has 6.2 °C in winter"
+      },
+      "pressure": {
+        "value": 400,
+        "unit": "kPa",
+        "source": "Assumption: enough for a building with a few floors. Extracts of EN 806-3 say at most 500 kPa at a tap without flow and at least 100 kPa with flow. The standard itself was not read"
+      }
+    }
+  },
+  "connections": [
+    { "id": "out", "medium": "water", "direction": "out", "required": false, "line": "cold-water" }
+  ],
+  "body": [
+    {
+      "id": "main",
+      "type": "water-main",
+      "paths": { "water": { "from": "in-the-street", "to": "out" } },
+      "sizes": {
+        "temperature": { "setting": "temperature" },
+        "pressure": { "setting": "pressure" }
+      }
+    }
+  ],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": { "size": { "width_m": 0.3, "depth_m": 0.2, "height_m": 0.3 }, "shapes": [] }
+}
