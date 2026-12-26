@@ -29,6 +29,7 @@ fn main() -> ExitCode {
                     let load = network.load_mut(&load_id(board, circuit));
                     match load.expect("the load exists") {
                         Load::Motor(it) => it.set_load(level(step)),
+                        Load::Machine(it) => it.set_power(1200.0 * level(step)),
                         Load::Lighting(it) => it.set_level(level(step)),
                         Load::Sockets(it) => it.set_power(1200.0 * level(step)),
                     }

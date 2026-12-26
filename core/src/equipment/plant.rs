@@ -976,7 +976,7 @@ impl Plant {
                 };
                 let is_here = |it: &LampsAtWork| it.room == room && it.kind == kind;
                 let count = self.lamps.iter().filter(|it| is_here(it)).count();
-                // Nobody has said what the electricity of this room passes.
+                // Then nobody knows where the electricity comes from, and there is always some.
                 if count == 0 {
                     continue;
                 }
