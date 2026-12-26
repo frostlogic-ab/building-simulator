@@ -348,7 +348,7 @@ fn frost_protection_stops_the_unit_before_the_water_freezes() {
     let activity = run.clock.simulated().points().activity();
     let taken = activity.iter().filter_map(|it| match &it.what {
         What::Point { point, change, .. } if *change == Change::Protection => {
-            Some((it.who, point.point.as_str()))
+            Some((it.who.clone(), point.point.as_str()))
         }
         _ => None,
     });

@@ -116,6 +116,7 @@ Your equipment runs as if it always had power, unless it says what it needs:
 `sensors` measure a temperature at a place, a flow through a part, the power of a part, how warm the surface of a radiator or a ceiling panel is and what heat it gives the room, or the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
 
 - **`"protocol": "bacnet-ip"`** lets the equipment speak BACnet/IP too. Without it, it speaks Modbus TCP only.
+- **`"also_speaks": ["opc-ua"]`** lets it speak [OPC UA](connect.md#over-opc-ua) besides its `protocol`, which the BMS uses.
 - **A `setpoint` or a `status` can be a choice between states:** `"kind": { "number": { "unit": "", "min": 1, "max": 3, "states": ["Off", "Auto", "Boost"] } }`. The value is then 1, 2 or 3.
 
 ### The look

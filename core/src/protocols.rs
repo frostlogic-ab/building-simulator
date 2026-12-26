@@ -25,7 +25,7 @@
 //!
 //! The servers listen on 127.0.0.1 only, because these protocols take commands
 //! from anyone who reaches them. A [`Gate`] lets others on the local network in, over one
-//! network card, for as long as a person wants that.
+//! network card, for as long as a person wants that. Only OPC UA then asks who they are.
 
 mod access;
 mod address_list;

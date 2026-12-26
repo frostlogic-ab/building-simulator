@@ -10,6 +10,6 @@ The first version with an installer.
 - **See the building work in 3D:** the air and the heating water flow as they are calculated, and each piece of equipment opens to show what is inside.
 - **Change it while it runs:** switch equipment off, resize it, or add more from the library and connect it to pipes and ducts. You can undo each change.
 - **Run it with its BMS,** which has schedules, setpoints, a heating curve, alarms and trends, and reaches the equipment only over the network.
-- **Connect other programs** over Modbus TCP and BACnet/IP.
+- **Connect other programs** over Modbus TCP, BACnet/IP and OPC UA.
 - **Test software of your own** as equipment in the building, with examples in Python and C.
 - **Record a run** and film it again with camera paths and captions.

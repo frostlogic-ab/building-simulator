@@ -1,7 +1,7 @@
 //! The server of the library behind an address of a device.
 //!
 //! Each has the whole model of the standard in memory, which is 12 MB. So there is only one while
-//! somebody is connected, and for a while after that. See docs/opcua-memory.md.
+//! somebody is connected, and for a while after that. See docs/trials/opcua-memory.md.
 
 use std::env;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};

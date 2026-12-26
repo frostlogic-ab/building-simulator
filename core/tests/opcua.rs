@@ -758,3 +758,15 @@ fn the_ports_are_in_the_order_of_the_building_also_for_those_that_do_not_speak_i
     devices[0].protocols.clear();
     assert_eq!(ports(&devices), [room_unit]);
 }
+
+#[test]
+fn switchboards_speak_it_at_first_and_the_bms_still_reads_them_over_modbus() {
+    let library = library();
+    for id in ["main-switchboard", "floor-board"] {
+        let kind = &library[id];
+        assert_eq!(kind.protocol, ProtocolName::ModbusTcp, "{id}");
+        let usual = kind.usual_protocols();
+        let both = [ProtocolName::ModbusTcp, ProtocolName::OpcUa];
+        assert_eq!(usual, both.into(), "{id}");
+    }
+}
