@@ -85,6 +85,10 @@ const inPanel = (name: string) => panel().getByRole('button', { name, exact: tru
 async function openPanel(): Promise<void> {
   await button('Film view').click()
   await expect(page.locator('#film')).toHaveAttribute('data-state', 'playing')
+  await openPanelWithKey()
+}
+
+async function openPanelWithKey(): Promise<void> {
   await page.keyboard.press('x')
   await expect(panel()).toBeVisible()
 }
@@ -298,6 +302,27 @@ test('a video that cannot replace another file is kept under a free name', async
   await exportTo('taken.mp4', { saved: `The video is saved as taken 2.mp4. ${why}` })
   expect((await read(join(videos, 'taken 2.mp4'))).times).toHaveLength(FRAMES)
   expect(readdirSync(videos).filter((name) => name.endsWith('.part'))).toEqual([])
+})
+
+test('the panel opens after the shot editor, whatever is pressed meanwhile', async () => {
+  const editor = page.getByRole('complementary', { name: 'Shot editor' })
+  await inPanel('Close').click()
+  await expect(panel()).toBeHidden()
+  // The editor closes first, and the picture goes dark for that.
+  for (const key of ['e', 'Escape']) {
+    await page.keyboard.press('e')
+    await expect(editor).toBeVisible()
+    await page.locator('#film').focus()
+    await page.keyboard.press('x')
+    await page.keyboard.press(key)
+    await expect(panel()).toBeVisible()
+    await expect(editor).toBeHidden()
+    await expect(page.locator('#film')).toBeVisible()
+    await inPanel('Close').click()
+    await expect(page.locator('#film')).toHaveAttribute('data-state', 'playing')
+  }
+  expect(problems).toEqual([])
+  await openPanelWithKey()
 })
 
 test('an export that is cancelled leaves no file', async () => {

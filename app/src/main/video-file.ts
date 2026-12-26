@@ -14,6 +14,8 @@ const PAUSE = 200
  */
 export class VideoFile {
   readonly #path: string
+  /** Where it is until it is whole. */
+  readonly #unfinished: string
   readonly #file: FileHandle
   /** What is being written now. The file can only be closed after that. */
   #writing: Promise<unknown> = Promise.resolve()
@@ -21,15 +23,24 @@ export class VideoFile {
   #ended: Promise<void> | undefined
   #isOpen = true
 
-  private constructor(path: string, file: FileHandle) {
+  private constructor(path: string, unfinished: string, file: FileHandle) {
     this.#path = path
+    this.#unfinished = unfinished
     this.#file = file
   }
 
   /** Begins a video that will be at `path`. */
   static async create(path: string): Promise<VideoFile> {
     const whole = extname(path) === '' ? `${path}.mp4` : path
-    return new VideoFile(whole, await open(whole + UNFINISHED, 'w'))
+    for (let number = 1; ; number++) {
+      const unfinished = numbered(whole, number) + UNFINISHED
+      try {
+        return new VideoFile(whole, unfinished, await open(unfinished, 'wx'))
+      } catch (error) {
+        // One that is there already may be a whole video that could not get its name.
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+      }
+    }
   }
 
   get name(): string {
@@ -79,7 +90,7 @@ export class VideoFile {
         await this.#file.close()
       } catch (error) {
         // The end of it may be missing.
-        await rm(this.#path + UNFINISHED, { force: true })
+        await rm(this.#unfinished, { force: true })
         throw error
       }
       return await this.#giveName()
@@ -93,7 +104,7 @@ export class VideoFile {
       await this.#writing
       await this.#file.close().catch(() => undefined)
       // A virus scanner may still look at it.
-      await rm(this.#path + UNFINISHED, { force: true, maxRetries: 10, retryDelay: 100 })
+      await rm(this.#unfinished, { force: true, maxRetries: 10, retryDelay: 100 })
     } finally {
       this.#isOpen = false
     }
@@ -101,10 +112,9 @@ export class VideoFile {
 
   /** It may have taken hours to make the video, so it is never removed here. */
   async #giveName(): Promise<string> {
-    const unfinished = this.#path + UNFINISHED
     for (let attempt = 1; attempt <= TRIES; attempt++) {
       try {
-        await rename(unfinished, this.#path)
+        await rename(this.#unfinished, this.#path)
         return this.name
       } catch {
         // A virus scanner lets go of a file soon, and a player only when it is closed.
@@ -113,21 +123,22 @@ export class VideoFile {
     }
     const free = await this.#freePath()
     try {
-      await rename(unfinished, free)
+      await rename(this.#unfinished, free)
       return basename(free)
     } catch (error) {
-      throw new Error(`all of it is in ${basename(unfinished)}, which could not get another name`, {
-        cause: error,
-      })
+      throw new Error(
+        `all of it is in ${basename(this.#unfinished)}, which could not get another name`,
+        {
+          cause: error,
+        },
+      )
     }
   }
 
   /** The same name with a number that no file has yet. */
   async #freePath(): Promise<string> {
-    const ending = extname(this.#path)
-    const start = join(dirname(this.#path), basename(this.#path, ending))
     for (let number = 2; ; number++) {
-      const path = `${start} ${String(number)}${ending}`
+      const path = numbered(this.#path, number)
       const isTaken = await access(path).then(
         () => true,
         () => false,
@@ -148,4 +159,11 @@ export class VideoFile {
       done += bytesWritten
     }
   }
+}
+
+/** `film.mp4`, `film 2.mp4`, `film 3.mp4` and so on. */
+function numbered(path: string, number: number): string {
+  if (number === 1) return path
+  const ending = extname(path)
+  return join(dirname(path), `${basename(path, ending)} ${String(number)}${ending}`)
 }

@@ -180,6 +180,8 @@ export function createFilmView(
   let hasCaptions = true
   let hasSpeed = true
   let isEditing = false
+  /** Whether the export panel is there, or about to come. Nobody can reach what is behind it. */
+  let isExportOpen = false
   let isPreview = false
   /** The export that runs. `done` never fails, and comes when all is as before. */
   let exporting: { readonly stop: AbortController; readonly done: Promise<void> } | undefined
@@ -348,7 +350,7 @@ export function createFilmView(
     exporting?.stop.abort(new Error('The recording is gone'))
     await exporting?.done
     exporter.close()
-    setBehindInert(false)
+    setExportOpen(false)
     editor.commit()
     player?.stop()
     const back: Outcome = isGone ? { accepted: true } : await run.leave()
@@ -414,26 +416,32 @@ export function createFilmView(
 
   // The export.
 
-  /** Behind the panel, nobody can reach the bar or the picture, also not with the keyboard. */
-  function setBehindInert(isInert: boolean): void {
-    bar.inert = host.inert = isInert
+  function setExportOpen(isOpen: boolean): void {
+    isExportOpen = isOpen
+    // Also not with the keyboard.
+    bar.inert = host.inert = editor.element.inert = isOpen
   }
 
   async function openExport(): Promise<void> {
-    if (!player || !run || isBusy || !exporter.element.hidden) return
-    if (isEditing) await finishEditing()
-    await player.setPlaying(false)
-    const { shots } = player
-    const recorded = run instanceof ReplayRun ? run.left : null
-    exporter.open({ shots, recorded, hasCaptions, hasSpeed })
-    setBehindInert(true)
+    if (!player || !run || isBusy || isExportOpen) return
+    const [filmed, behind] = [player, run]
+    // Before the editor closes, which takes a moment, so that nobody opens it again meanwhile.
+    setExportOpen(true)
+    await finishEditing()
+    await filmed.setPlaying(false)
+    // The recording may have ended, and the film view with it.
+    if (!isShown(filmed)) return
+    const recorded = behind instanceof ReplayRun ? behind.left : null
+    exporter.open({ shots: filmed.shots, recorded, hasCaptions, hasSpeed })
   }
+
+  const isShown = (filmed: Player) => player === filmed && !isBusy
 
   /** The film goes on from the beginning of its shot. */
   async function closeExport(): Promise<void> {
     if (exporting || exporter.element.hidden) return
     exporter.close()
-    setBehindInert(false)
+    setExportOpen(false)
     element.focus({ preventScroll: true })
     wake()
     if (player) await player.begin(player.index)
@@ -632,7 +640,7 @@ export function createFilmView(
       if (event.ctrlKey || event.metaKey) editor.commit()
       if (!player || event.ctrlKey || event.metaKey || event.altKey) return
       const { key, target } = event
-      if (!exporter.element.hidden) {
+      if (isExportOpen) {
         // While a video is made, only its button stops it, and not a key that was pressed in passing.
         if (key === 'Escape') void closeExport()
         return
