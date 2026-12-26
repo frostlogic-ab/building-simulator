@@ -87,6 +87,11 @@ const groups = {
       cwd: root,
     },
     { name: 'Weeks of every template', command: 'node tests/templates/run.mjs', cwd: root },
+    {
+      name: 'Weeks of the cold rooms',
+      command: 'cargo test -p bsim-core --release --test cold_rooms -- --include-ignored',
+      cwd: root,
+    },
   ],
   app: [
     { name: 'App packages', command: 'npm ci', cwd: app },

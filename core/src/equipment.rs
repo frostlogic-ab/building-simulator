@@ -34,7 +34,7 @@ pub(crate) use own::{Change, changes};
 pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub use parts::PartType;
 pub(crate) use plant::people_in;
-pub use plant::{CustomPartNow, Plant, RoomState, air_parts};
+pub use plant::{CoilState, CustomPartNow, DoorState, Plant, RoomState, air_parts};
 pub use refrigeration::RefrigerantName;
 
 use crate::model::file::{check_version, parse_and_validate, to_text};
@@ -50,7 +50,7 @@ const FILE: &str = "equipment.json";
 pub type Library = BTreeMap<Id, Arc<EquipmentType>>;
 
 /// The folder and the `equipment.json` of each built-in type.
-const BUILT_IN: [(&str, &str); 20] = [
+const BUILT_IN: [(&str, &str); 22] = [
     ("ahu", include_str!("../../equipment/ahu/equipment.json")),
     (
         "ceiling-panel",
@@ -75,6 +75,10 @@ const BUILT_IN: [(&str, &str); 20] = [
     (
         "energy-meter",
         include_str!("../../equipment/energy-meter/equipment.json"),
+    ),
+    (
+        "evaporator",
+        include_str!("../../equipment/evaporator/equipment.json"),
     ),
     (
         "floor-board",
@@ -103,6 +107,10 @@ const BUILT_IN: [(&str, &str); 20] = [
     (
         "radiator",
         include_str!("../../equipment/radiator/equipment.json"),
+    ),
+    (
+        "refrigeration-plant",
+        include_str!("../../equipment/refrigeration-plant/equipment.json"),
     ),
     (
         "room-unit",

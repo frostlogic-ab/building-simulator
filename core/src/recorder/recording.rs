@@ -17,7 +17,7 @@ use std::time::Duration;
 use super::Interval;
 use super::run_file::RunWriter;
 use crate::api::client::Picture;
-use crate::clock::{Control, Moment, Waited};
+use crate::clock::{Control, Hold, Moment, Waited};
 use crate::protocols::AddressBook;
 use crate::simulation::{Request, Simulation};
 
@@ -64,10 +64,12 @@ impl Recording {
         let file = File::create_new(path)?;
         let shared = Arc::new(Shared::default());
         let writer = RunWriter::new(file, interval);
+        // The thread takes a while to begin. The clock must not go on without it.
+        let hold = control.hold("the recording");
         let thread = thread::Builder::new().name("recording".to_owned()).spawn({
             let shared = Arc::clone(&shared);
             move || {
-                if let Err(error) = record(writer, &control, &network, &shared) {
+                if let Err(error) = record(writer, &hold, &control, &network, &shared) {
                     shared.progress().problem = Some(error.to_string());
                 }
             }
@@ -125,11 +127,11 @@ const NOT_POISONED: &str = "nothing panics while it has the lock";
 
 fn record(
     mut writer: RunWriter<File>,
+    hold: &Hold<Request>,
     control: &Control<Request>,
     network: &AddressBook,
     shared: &Shared,
 ) -> io::Result<()> {
-    let hold = control.hold("the recording");
     loop {
         let is_last = loop {
             if shared.is_over.load(Ordering::Relaxed) {

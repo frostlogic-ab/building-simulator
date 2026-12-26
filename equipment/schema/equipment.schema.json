@@ -565,12 +565,17 @@
           "const": "expansion-valve"
         },
         {
-          "description": "Cools air with a refrigerant that boils. Paths: `refrigerant` and `air`. Sizes:\n`power` in kW at `air-flow` in l/s, `air-in` in °C and `refrigerant-temperature`\nin °C where it boils; `air-pressure-drop` in Pa and `refrigerant-pressure-drop`\nin kPa at those flows; `refrigerant-volume` in l and `metal-mass` in kg.",
+          "description": "Cools air with a refrigerant that boils. Water from the air settles on it when it is\ncold enough, as dew or as frost. Paths: `refrigerant` and `air`. Sizes: `power` in kW\nof a dry coil at `air-flow` in l/s, `air-in` in °C and `refrigerant-temperature`\nin °C where it boils; `air-pressure-drop` in Pa and `refrigerant-pressure-drop`\nin kPa at those flows; `refrigerant-volume` in l and `metal-mass` in kg; and\n`fin-spacing` in mm, the way between two fins that frost fills from both sides.",
           "type": "string",
           "const": "air-evaporator"
         },
         {
-          "description": "Heats air with a refrigerant that condenses. Paths and sizes as for\n`air-evaporator`, with the temperature at which the refrigerant condenses.",
+          "description": "Melts the frost on the `air-evaporator` in the same equipment, which must have exactly\none. It warms the metal of that. No paths. Size: `power` in kW when it is fully on.",
+          "type": "string",
+          "const": "defrost-heater"
+        },
+        {
+          "description": "Heats air with a refrigerant that condenses. Paths and sizes as for\n`air-evaporator`, without `fin-spacing`, and with the temperature at which the\nrefrigerant condenses.",
           "type": "string",
           "const": "air-condenser"
         },
@@ -627,7 +632,7 @@
       ]
     },
     "Path": {
-      "description": "From one place to another. A place is a connection of the equipment, or any\nname for a place between two parts. Parts that share a place are joined there.",
+      "description": "From one place to another. A place is a connection of the equipment, or any\nname for a place between two parts. Parts that share a place are joined there. For air,\nthe place `room` is the room that the equipment stands in.",
       "type": "object",
       "properties": {
         "from": {
@@ -870,6 +875,11 @@
           "const": "room-co2"
         },
         {
+          "description": "Of the goods in the room that the equipment stands in, in °C. In a room without any,\nthe sensor hangs in the air.",
+          "type": "string",
+          "const": "goods-temperature"
+        },
+        {
           "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
           "type": "object",
           "properties": {
@@ -988,7 +998,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Of the metal of a radiator or a ceiling panel, on average, in °C.",
+          "description": "Of the metal of a radiator or a ceiling panel, on average, or of an evaporator in air\nwhere it is coldest, in °C.",
           "type": "object",
           "properties": {
             "surface-temperature": {
@@ -1418,6 +1428,26 @@
           "description": "Holds the temperature of a room with the valves of its radiators. They belong\nto other equipment in the room, whose motors follow the status that it writes.\nReads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where\nmore gives more heat. Values: `gain` in %/K, and `integral-time` in s.",
           "type": "string",
           "const": "room-heating"
+        },
+        {
+          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator, and `only-when`, a switch\nwithout which the valve is shut. Writes: `valve`, the expansion valve, where more\nmakes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,\nand `start-opening` in %, where the valve begins.",
+          "type": "string",
+          "const": "superheat"
+        },
+        {
+          "description": "Holds the temperature of a cold room with an evaporator that is on or off, and runs its\nfan. It cools when it is more than `band` too warm, and stops at the setpoint. The fan\nalways runs, except while `blocked-by` is on. After that, it waits until the coil is\n`colder-by` colder than the room, for `longest-wait` at most, so that it blows no\nwarm air and no water into the room. Reads: `measured`, `setpoint` and `coil` in °C;\n`only-when`, a switch without which nothing runs; and `blocked-by`, a switch that is\non during a defrost. Writes: `cooling`, a status that a `superheat` can follow, and\n`fan`. Values: `band` and `colder-by` in K, and `longest-wait` in s.",
+          "type": "string",
+          "const": "cooling-thermostat"
+        },
+        {
+          "description": "Melts the frost on an evaporator every `interval` hours, or when someone asks for it. It\nheats until the coil is warmer than `end-above`, for `longest` at most, and then lets\nthe water run off for `drip-time`. Reads: `coil` in °C, and `interval` in h, where 0\nis never; and `only-when`, a switch without which it does nothing. Writes: `heater`;\n`defrosting`, a status that keeps the cooling off; and `start`, a switch that asks\nfor a defrost now, and that it sets back when it has seen it. Values: `end-above` in\n°C, `longest` and `drip-time` in s.",
+          "type": "string",
+          "const": "defrost"
+        },
+        {
+          "description": "Holds a pressure with a motor that lowers it: that before a compressor with the\ncompressor, or that behind it with the fan of the condenser. The motor starts when the\npressure is `start-above` over the setpoint, and stops when it is `stop-below` under\nit. Reads: `measured` and `setpoint` in bar, and `only-when`, a switch without which\nthe motor stands still. Writes: `motor`. Values: `gain` in %/bar, `integral-time` in\ns, `lowest-speed` in %, and `start-above` and `stop-below` in bar.",
+          "type": "string",
+          "const": "pressure"
         }
       ]
     },

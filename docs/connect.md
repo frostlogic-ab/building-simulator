@@ -6,7 +6,7 @@ Each device in a building has an address of its own on the network, and answers 
 |---|---|---|
 | [Modbus TCP](#read-and-write-a-register) | Every device except the room units | A port for each device, from 5021. Those [behind a gateway](#devices-behind-a-modbus-gateway) share the port of the gateway, and have a unit number each |
 | [BACnet/IP](#over-bacnetip) | Room units, as most do in real buildings | One port for all of them, 47808, and a number for each device |
-| [OPC UA](#over-opc-ua) | The main switchboard and the floor boards, besides Modbus TCP | A port for each device, from 4840 |
+| [OPC UA](#over-opc-ua) | The main switchboard, the floor boards and the refrigeration plant, besides Modbus TCP | A port for each device, from 4840 |
 
 The devices listen on this computer only, on `127.0.0.1`, until you [let other computers in](#from-another-computer).
 

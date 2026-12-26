@@ -304,6 +304,8 @@ impl Filter {
 pub struct Resistance {
     flow: f64,
     pressure: f64,
+    /// How many times as much pressure it takes now, for example with frost on it.
+    narrowing: f64,
 }
 
 impl Resistance {
@@ -315,11 +317,20 @@ impl Resistance {
         Self {
             flow: above_zero(flow),
             pressure: above_zero(pressure),
+            narrowing: 1.0,
         }
     }
 
+    /// Makes it take so many times the pressure that it is built for.
+    ///
+    /// # Panics
+    /// If `times` is not above zero.
+    pub fn narrow(&mut self, times: f64) {
+        self.narrowing = above_zero(times);
+    }
+
     fn per_square_flow(&self) -> f64 {
-        self.pressure / (self.flow * self.flow)
+        self.narrowing * self.pressure / (self.flow * self.flow)
     }
 
     fn loss(&self, flow: f64) -> Loss {

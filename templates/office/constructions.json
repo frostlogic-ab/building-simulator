@@ -203,6 +203,294 @@
           "source": "ISO 13370, sand or gravel. Thickness: assumption, half of the 4 m that the heat goes from under the floor to the air above the ground. A layer can be 2 m at most"
         }
       ]
+    },
+    {
+      "id": "cold-room-wall",
+      "name": "Cold room wall of insulated panels",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.1,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        }
+      ]
+    },
+    {
+      "id": "cold-room-outside-wall",
+      "name": "Outside wall with the panels of the cold room inside it",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.1,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.12,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "cold-room-ceiling",
+      "name": "Cold room ceiling of insulated panels under a concrete slab",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.1,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "cold-room-floor",
+      "name": "Cold room floor of plywood and insulation on a concrete slab",
+      "layers": [
+        {
+          "material": "Plywood",
+          "thickness_m": 0.012,
+          "conductivity_w_mk": 0.12,
+          "density_kg_m3": 540,
+          "heat_capacity_j_kgk": 1210,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Plywood. Thickness: assumption"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.1,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "freezer-room-wall",
+      "name": "Freezer room wall of insulated panels",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        }
+      ]
+    },
+    {
+      "id": "freezer-room-outside-wall",
+      "name": "Outside wall with the panels of the freezer room inside it",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.12,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "freezer-room-ceiling",
+      "name": "Freezer room ceiling of insulated panels under a concrete slab",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        }
+      ]
+    },
+    {
+      "id": "freezer-room-floor",
+      "name": "Freezer room floor of plywood and insulation on a concrete slab",
+      "layers": [
+        {
+          "material": "Plywood",
+          "thickness_m": 0.012,
+          "conductivity_w_mk": 0.12,
+          "density_kg_m3": 540,
+          "heat_capacity_j_kgk": 1210,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Plywood. Thickness: assumption"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        }
+      ]
     }
   ],
   "window_types": [

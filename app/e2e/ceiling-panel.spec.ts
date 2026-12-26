@@ -91,14 +91,15 @@ test('is placed under the ceiling of a room, and does nothing until it is connec
   await item.click()
   const hint = page.locator('#placing')
   await expect(hint).toBeVisible()
-  // The floor begins somewhere below the tag of the room, which is in the middle of it.
-  let down = 0
+  // The tag is at the front edge of the room, so its floor goes on above it in the picture. Below
+  // it is the room on the floor under it.
+  let up = 0
   await expect(async () => {
-    down = (down + 8) % 160
-    await page.mouse.move(x, y + down)
+    up = (up + 8) % 160
+    await page.mouse.move(x, y - up)
     await expect(hint).toContainText('Click a floor in the building', { timeout: 100 })
   }).toPass({ timeout: 60_000, intervals: [50] })
-  await page.mouse.click(x, y + down)
+  await page.mouse.click(x, y - up)
 
   await expect(lookAt(NAME)).toHaveAttribute('aria-pressed', 'true')
   await expect(panel()).toContainText('Quiet room')

@@ -475,7 +475,7 @@ fn mistakes_in_its_file_are_found() {
     };
     type Change = fn(&mut Json);
     let wrong: [(Change, &str); 4] = [
-        (not_warm, "not a radiator or a ceiling panel"),
+        (not_warm, "not a radiator, a ceiling panel or an evaporator"),
         (
             |json| json["look"]["width_from"] = json!("valve-kvs"),
             "look.width_from",

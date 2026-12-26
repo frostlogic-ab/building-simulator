@@ -13,14 +13,14 @@ Each simulated device is an OPC UA server of its own, as real devices are. The l
 
 ## Results
 
-Measured on 2026-12-26 with a release build on Windows 11, with `bsim-core serve` and a copy of `templates/office` in which all 13 devices with points speak Modbus TCP, BACnet/IP and OPC UA. The numbers are the private memory of the process.
+Measured on 2026-12-26 with a release build on Windows 11, with `bsim-core serve` and a copy of `templates/office` in which all 20 devices with points speak Modbus TCP, BACnet/IP and OPC UA. The numbers are the private memory of the process.
 
 | | Memory |
 |---|---|
-| Without OPC UA | 7 MB |
-| With OPC UA on every device, and nobody connected | 7 MB |
-| With a client on every device, each subscribed to all points | 160 MB |
-| 66 seconds after they have left | 12 MB |
+| Without OPC UA | 9 MB |
+| With OPC UA on every device, and nobody connected | 9 MB |
+| With a client on every device, each subscribed to all points | 244 MB |
+| 66 seconds after they have left | 17 MB |
 
 That is 12 MB for each device with a client. A trial with 20 servers of the library alone gave the same: 13 MB for the first, and 244 MB for all.
 

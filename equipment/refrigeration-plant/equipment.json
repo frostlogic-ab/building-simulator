@@ -1,0 +1,495 @@
+{
+  "format_version": 1,
+  "name": "Refrigeration plant",
+  "description": "Two compressors for two temperatures, one for chilled and one for frozen goods, that share a condenser and a receiver. Any number of evaporators can get liquid from it. Its fan blows outdoor air through the condenser.",
+  "needs_room": false,
+  "sizes": [
+    { "id": "chilled-displacement", "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 1000 } } },
+    { "id": "frozen-displacement", "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 1000 } } },
+    { "id": "condenser-power", "kind": { "number": { "unit": "kW", "min": 0.5, "max": 1000 } } },
+    { "id": "condenser-air-flow", "kind": { "number": { "unit": "l/s", "min": 50, "max": 100000 } } },
+    { "id": "receiver-volume", "kind": { "number": { "unit": "l", "min": 1, "max": 1000 } } },
+    { "id": "charge", "kind": { "number": { "unit": "kg", "min": 0.1, "max": 500 } } }
+  ],
+  "settings": [
+    { "id": "chilled-setpoint", "kind": { "number": { "unit": "bar", "min": 0, "max": 10 } } },
+    { "id": "frozen-setpoint", "kind": { "number": { "unit": "bar", "min": 0, "max": 10 } } },
+    { "id": "high-setpoint", "kind": { "number": { "unit": "bar", "min": 3, "max": 18 } } }
+  ],
+  "connections": [
+    { "id": "outdoor-air", "medium": "air", "direction": "in" },
+    { "id": "exhaust-air", "medium": "air", "direction": "out" },
+    { "id": "chilled-gas", "medium": "refrigerant", "direction": "in" },
+    { "id": "frozen-gas", "medium": "refrigerant", "direction": "in" },
+    { "id": "liquid", "medium": "refrigerant", "direction": "out" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 30,
+    "power_factor": 0.9,
+    "start_time_s": 20,
+    "source": "Assumption: the controller and its sensors. The compressors have drives with filters"
+  },
+  "body": [
+    {
+      "id": "chilled-compressor",
+      "type": "compressor",
+      "paths": { "refrigerant": { "from": "chilled-gas", "to": "hot-gas" } },
+      "sizes": {
+        "displacement": { "size": "chilled-displacement" },
+        "clearance": { "value": 4, "unit": "%", "source": "Assumption: usual for a small piston compressor" },
+        "efficiency": { "value": 60, "unit": "%", "source": "Assumption: a small hermetic compressor" }
+      }
+    },
+    {
+      "id": "frozen-compressor",
+      "type": "compressor",
+      "paths": { "refrigerant": { "from": "frozen-gas", "to": "hot-gas" } },
+      "sizes": {
+        "displacement": { "size": "frozen-displacement" },
+        "clearance": { "value": 4, "unit": "%", "source": "Assumption: usual for a small piston compressor" },
+        "efficiency": { "value": 60, "unit": "%", "source": "Assumption: a small hermetic compressor" }
+      }
+    },
+    {
+      "id": "condenser",
+      "type": "air-condenser",
+      "paths": {
+        "refrigerant": { "from": "hot-gas", "to": "condensed" },
+        "air": { "from": "outdoor-air", "to": "behind-condenser" }
+      },
+      "sizes": {
+        "power": { "size": "condenser-power" },
+        "air-flow": { "size": "condenser-air-flow" },
+        "air-in": { "value": 25, "unit": "°C", "source": "Assumption: a warm summer day in Sweden" },
+        "air-pressure-drop": {
+          "value": 30,
+          "unit": "Pa",
+          "source": "Assumption: a coil with two rows of tubes"
+        },
+        "refrigerant-temperature": { "value": 38, "unit": "°C", "source": "Assumption: 13 K above the air" },
+        "refrigerant-pressure-drop": {
+          "value": 20,
+          "unit": "kPa",
+          "source": "Assumption: usual for a small condenser"
+        },
+        "refrigerant-volume": {
+          "value": 3,
+          "unit": "l",
+          "source": "Assumption: the tubes of a coil for 8 kW"
+        },
+        "metal-mass": { "value": 15, "unit": "kg", "source": "Assumption: a coil for 8 kW" }
+      }
+    },
+    {
+      "id": "receiver",
+      "type": "receiver",
+      "paths": { "refrigerant": { "from": "condensed", "to": "liquid" } },
+      "sizes": { "volume": { "size": "receiver-volume" }, "charge": { "size": "charge" } },
+      "refrigerant": "propane"
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": { "air": { "from": "behind-condenser", "to": "exhaust-air" } },
+      "sizes": {
+        "air-flow": { "size": "condenser-air-flow" },
+        "pressure": { "value": 110, "unit": "Pa", "source": "Assumption: the condenser and two short ducts" },
+        "efficiency": {
+          "value": 45,
+          "unit": "%",
+          "source": "Assumption: an axial fan with an electronic motor"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "chilled-pressure",
+      "measures": { "refrigerant-pressure": { "place": "chilled-gas" } },
+      "range": { "unit": "bar", "min": -1, "max": 30 },
+      "accuracy": {
+        "delay_s": 0.5,
+        "noise": 0.005,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure transmitter"
+      }
+    },
+    {
+      "id": "frozen-pressure",
+      "measures": { "refrigerant-pressure": { "place": "frozen-gas" } },
+      "range": { "unit": "bar", "min": -1, "max": 30 },
+      "accuracy": {
+        "delay_s": 0.5,
+        "noise": 0.005,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure transmitter"
+      }
+    },
+    {
+      "id": "high-pressure",
+      "measures": { "refrigerant-pressure": { "place": "hot-gas" } },
+      "range": { "unit": "bar", "min": -1, "max": 30 },
+      "accuracy": {
+        "delay_s": 0.5,
+        "noise": 0.005,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure transmitter"
+      }
+    },
+    {
+      "id": "hot-gas",
+      "measures": { "temperature": { "place": "hot-gas" } },
+      "range": { "unit": "°C", "min": -50, "max": 150 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "liquid",
+      "measures": { "temperature": { "place": "liquid" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "chilled-power",
+      "measures": { "power": { "part": "chilled-compressor" } },
+      "range": { "unit": "kW", "min": 0, "max": 30 },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: the drive reports it"
+      }
+    },
+    {
+      "id": "frozen-power",
+      "measures": { "power": { "part": "frozen-compressor" } },
+      "range": { "unit": "kW", "min": 0, "max": 30 },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: the drive reports it"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "chilled-compressor",
+      "moves": ["chilled-compressor"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a frequency drive that starts softly"
+        }
+      }
+    },
+    {
+      "id": "frozen-compressor",
+      "moves": ["frozen-compressor"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a frequency drive that starts softly"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a drive that starts softly"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 0.5,
+    "functions": [
+      {
+        "id": "chilled",
+        "type": "pressure",
+        "reads": { "measured": "chilled-pressure", "setpoint": "chilled-setpoint", "only-when": "on" },
+        "writes": { "motor": "chilled-compressor" },
+        "values": {
+          "gain": {
+            "value": 20,
+            "unit": "%/bar",
+            "source": "Tuned in templates/office: the pressure settles without swinging"
+          },
+          "integral-time": { "value": 40, "unit": "s", "source": "Tuned together with the gain" },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: usual for a compressor with a frequency drive"
+          },
+          "start-above": {
+            "value": 0.3,
+            "unit": "bar",
+            "source": "Assumption: an evaporator has opened its valve"
+          },
+          "stop-below": {
+            "value": 0.8,
+            "unit": "bar",
+            "source": "Assumption: all valves are shut, and the evaporators are nearly empty"
+          }
+        }
+      },
+      {
+        "id": "frozen",
+        "type": "pressure",
+        "reads": { "measured": "frozen-pressure", "setpoint": "frozen-setpoint", "only-when": "on" },
+        "writes": { "motor": "frozen-compressor" },
+        "values": {
+          "gain": {
+            "value": 40,
+            "unit": "%/bar",
+            "source": "Tuned in templates/office: the pressure settles without swinging"
+          },
+          "integral-time": { "value": 40, "unit": "s", "source": "Tuned together with the gain" },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: usual for a compressor with a frequency drive"
+          },
+          "start-above": {
+            "value": 0.2,
+            "unit": "bar",
+            "source": "Assumption: an evaporator has opened its valve"
+          },
+          "stop-below": {
+            "value": 0.45,
+            "unit": "bar",
+            "source": "Assumption: all valves are shut, and the evaporators are nearly empty"
+          }
+        }
+      },
+      {
+        "id": "condensing",
+        "type": "pressure",
+        "reads": { "measured": "high-pressure", "setpoint": "high-setpoint", "only-when": "on" },
+        "writes": { "motor": "fan" },
+        "values": {
+          "gain": {
+            "value": 10,
+            "unit": "%/bar",
+            "source": "Tuned in templates/office: the pressure settles without swinging"
+          },
+          "integral-time": { "value": 60, "unit": "s", "source": "Tuned together with the gain" },
+          "lowest-speed": { "value": 10, "unit": "%", "source": "Assumption: usual for an electronic motor" },
+          "start-above": {
+            "value": 0.5,
+            "unit": "bar",
+            "source": "Assumption: the condenser gives too little heat"
+          },
+          "stop-below": { "value": 1, "unit": "bar", "source": "Assumption: cold air needs no fan" }
+        }
+      },
+      {
+        "id": "chilled-protection",
+        "type": "compressor-protection",
+        "reads": { "high-pressure": "high-pressure", "low-pressure": "chilled-pressure" },
+        "writes": {
+          "compressor": "chilled-compressor",
+          "high-alarm": "chilled-high-pressure-alarm",
+          "low-alarm": "chilled-low-pressure-alarm",
+          "acknowledge": "chilled-alarm-acknowledge"
+        },
+        "values": {
+          "high-above": {
+            "value": 20,
+            "unit": "bar",
+            "source": "Assumption: the refrigerant condenses at 59 °C there, and pipes and vessels are built for more"
+          },
+          "high-release-below": {
+            "value": 15,
+            "unit": "bar",
+            "source": "Assumption: the condenser has cooled"
+          },
+          "low-below": {
+            "value": 0.5,
+            "unit": "bar",
+            "source": "Assumption: far below normal, as when the refrigerant has leaked out"
+          },
+          "low-release-above": {
+            "value": 1.2,
+            "unit": "bar",
+            "source": "Assumption: an evaporator boils again"
+          },
+          "low-delay": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: the pressure falls for a while after a valve shuts"
+          },
+          "shortest-run": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: so that oil comes back. Longer, it would empty an evaporator whose valve has just shut"
+          },
+          "shortest-rest": {
+            "value": 120,
+            "unit": "s",
+            "source": "Assumption: so that the motor cools between two starts"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: usual for a compressor with a frequency drive"
+          }
+        }
+      },
+      {
+        "id": "frozen-protection",
+        "type": "compressor-protection",
+        "reads": { "high-pressure": "high-pressure", "low-pressure": "frozen-pressure" },
+        "writes": {
+          "compressor": "frozen-compressor",
+          "high-alarm": "frozen-high-pressure-alarm",
+          "low-alarm": "frozen-low-pressure-alarm",
+          "acknowledge": "frozen-alarm-acknowledge"
+        },
+        "values": {
+          "high-above": {
+            "value": 20,
+            "unit": "bar",
+            "source": "Assumption: the refrigerant condenses at 59 °C there, and pipes and vessels are built for more"
+          },
+          "high-release-below": {
+            "value": 15,
+            "unit": "bar",
+            "source": "Assumption: the condenser has cooled"
+          },
+          "low-below": {
+            "value": 0.05,
+            "unit": "bar",
+            "source": "Assumption: far below normal, as when the refrigerant has leaked out"
+          },
+          "low-release-above": {
+            "value": 0.4,
+            "unit": "bar",
+            "source": "Assumption: an evaporator boils again"
+          },
+          "low-delay": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: the pressure falls for a while after a valve shuts"
+          },
+          "shortest-run": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: so that oil comes back. Longer, it would empty an evaporator whose valve has just shut"
+          },
+          "shortest-rest": {
+            "value": 120,
+            "unit": "s",
+            "source": "Assumption: so that the motor cools between two starts"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: usual for a compressor with a frequency drive"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "also_speaks": ["opc-ua"],
+  "points": [
+    { "sensor": { "id": "chilled-pressure" } },
+    { "sensor": { "id": "frozen-pressure" } },
+    { "sensor": { "id": "high-pressure" } },
+    { "sensor": { "id": "hot-gas" } },
+    { "sensor": { "id": "liquid" } },
+    { "sensor": { "id": "chilled-power" } },
+    { "sensor": { "id": "frozen-power" } },
+    { "actuator": { "id": "chilled-compressor" } },
+    { "actuator": { "id": "frozen-compressor" } },
+    { "actuator": { "id": "fan" } },
+    { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "chilled-setpoint",
+        "kind": { "number": { "unit": "bar", "min": 0, "max": 10 } },
+        "start": { "setting": "chilled-setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "frozen-setpoint",
+        "kind": { "number": { "unit": "bar", "min": 0, "max": 10 } },
+        "start": { "setting": "frozen-setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "high-setpoint",
+        "kind": { "number": { "unit": "bar", "min": 3, "max": 18 } },
+        "start": { "setting": "high-setpoint" }
+      }
+    },
+    { "setpoint": { "id": "chilled-alarm-acknowledge", "kind": "switch", "start": { "value": false } } },
+    { "setpoint": { "id": "frozen-alarm-acknowledge", "kind": "switch", "start": { "value": false } } },
+    { "status": { "id": "chilled-high-pressure-alarm", "kind": "switch" } },
+    { "status": { "id": "chilled-low-pressure-alarm", "kind": "switch" } },
+    { "status": { "id": "frozen-high-pressure-alarm", "kind": "switch" } },
+    { "status": { "id": "frozen-low-pressure-alarm", "kind": "switch" } }
+  ],
+  "look": {
+    "size": { "width_m": 2.3, "depth_m": 1.1, "height_m": 2.05 },
+    "shapes": [
+      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 1.02 } },
+      { "shape": "tank", "part": "receiver", "position": { "x_m": -0.75, "y_m": 0, "z_m": 0.5 } },
+      { "shape": "coil", "part": "condenser", "position": { "x_m": 0.1, "y_m": 0, "z_m": 1.45 } },
+      { "shape": "fan", "part": "fan", "position": { "x_m": 0.6, "y_m": 0, "z_m": 1.45 } },
+      { "shape": "controller-box", "position": { "x_m": 0.82, "y_m": -0.4, "z_m": 0.7 } },
+      { "shape": "gauge", "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.45 } },
+      { "shape": "gauge", "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.7 } }
+    ]
+  }
+}

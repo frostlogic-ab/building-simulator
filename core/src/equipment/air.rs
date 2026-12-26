@@ -4,7 +4,8 @@
 //! In each step the air is followed from the rooms and the outdoors, in the
 //! direction that it flows. Where flows meet, they mix. Fans, wheels, coils,
 //! evaporators and condensers change its temperature, and everything else leaves it as it is.
-//! Nothing but the mixing changes its moisture and CO₂.
+//! Nothing but the mixing and cold evaporators change its moisture, and only the mixing its
+//! CO₂.
 //!
 //! Air that stands still in a duct takes the temperature of the room or the
 //! outdoors at its end. Inside the equipment it keeps the temperature it had.
@@ -23,7 +24,6 @@ use crate::physics::coil::Coil;
 use crate::physics::custom;
 use crate::physics::media::{Air, Water};
 use crate::physics::network::Passing;
-use crate::physics::refrigerant::Stream;
 use crate::physics::wheel::Wheel;
 
 /// Air that flows slower than this stands still, in kg/s. It is about 1 ml/s, which
@@ -230,6 +230,16 @@ impl AirHeat {
         })
     }
 
+    /// The air that arrived through ducts in the last step, in kg/s. The rest came from
+    /// equipment that takes it from the same room.
+    pub fn through_ducts(&self, junction: usize) -> f64 {
+        let ducts = self
+            .routes
+            .iter()
+            .filter(|it| matches!(it.id, BranchId::Connection(_)) && it.outlet() == junction);
+        ducts.map(|it| it.flow.abs()).sum()
+    }
+
     /// What the air carried that arrived in the last step, mixed.
     pub fn content_arrived(&self, junction: usize) -> Content {
         let junction = &self.junctions[junction];
@@ -326,6 +336,7 @@ impl AirHeat {
             return false;
         };
         let route = &self.routes[index];
+        let mut content = self.junctions[route.inlet()].content;
         let leaving = match route.passes {
             Passes::Nothing => air,
             Passes::Fan => {
@@ -349,12 +360,10 @@ impl AirHeat {
                 air
             }
             Passes::Refrigerant(exchanger) => {
-                let stream = Stream {
-                    capacity_flow: air.capacity_flow(),
-                    temperature: air.temperature,
-                };
+                let passed = refrigeration.pass_air(exchanger, air, content.water);
+                content.water = passed.water;
                 Air {
-                    temperature: refrigeration.pass(exchanger, stream),
+                    temperature: passed.temperature,
                     ..air
                 }
             }
@@ -376,17 +385,21 @@ impl AirHeat {
                 let WheelAtWork { wheel, speed, .. } = &mut wheels[wheel];
                 if matches!(route.passes, Passes::WheelSupply(_)) {
                     let (supply, exhaust) = wheel.step(*speed, air, other_air);
-                    self.arrive(other, exhaust);
+                    self.arrive(other, exhaust, self.content_entering(other));
                     supply
                 } else {
                     let (supply, exhaust) = wheel.step(*speed, other_air, air);
-                    self.arrive(other, supply);
+                    self.arrive(other, supply, self.content_entering(other));
                     exhaust
                 }
             }
         };
-        self.arrive(index, leaving);
+        self.arrive(index, leaving, content);
         true
+    }
+
+    fn content_entering(&self, route: usize) -> Content {
+        self.junctions[self.routes[route].inlet()].content
     }
 
     fn entering(&self, route: usize) -> Option<Air> {
@@ -407,10 +420,9 @@ impl AirHeat {
         self.routes.iter().position(|it| it.passes == other)
     }
 
-    fn arrive(&mut self, route: usize, air: Air) {
+    fn arrive(&mut self, route: usize, air: Air, content: Content) {
         let route = &mut self.routes[route];
         route.is_done = true;
-        let content = self.junctions[route.inlet()].content;
         let junction = &mut self.junctions[route.outlet()];
         junction.arrived.push((air, content));
         junction.waiting -= 1;

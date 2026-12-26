@@ -294,9 +294,15 @@ fn a_copy_starts_from_the_moment_of_its_season_and_runs() {
         for (room, now) in building.rooms().iter().zip(clock.simulated().rooms()) {
             println!("{season}: {} {:.1} °C", room.id, now.temperature);
             // The room with the servers gets as warm as it likes until it has cooling.
-            let is_warm = now.temperature > 14.0;
+            let is_cooled = room.goods.is_some();
             let is_for_people = room.planned_people() > 0.0;
-            let is_normal = is_warm && (!is_for_people || (20.0..25.0).contains(&now.temperature));
+            let normal = match (is_cooled, is_for_people) {
+                (true, _) => -25.0..5.0,
+                // The kitchen is heated to 20 °C, and the others to 21 °C.
+                (false, true) => 19.5..25.0,
+                (false, false) => 14.0..100.0,
+            };
+            let is_normal = normal.contains(&now.temperature);
             assert!(is_normal, "{season}: {} °C in {}", now.temperature, room.id);
         }
     }
@@ -329,6 +335,10 @@ fn the_saved_moments_fit_their_templates() {
     }
 }
 
+/// The guests of the restaurant and the cooks. The option is about those who work in the
+/// offices.
+const IN_THE_RESTAURANT: f64 = 12.0 + 2.0;
+
 #[test]
 fn as_many_people_work_there_as_were_chosen() {
     let folder = TempDir::new().expect("a temporary folder");
@@ -337,12 +347,12 @@ fn as_many_people_work_there_as_were_chosen() {
         let copied = copy(&office(), &to, json!({ "people": people }));
         let building = building_in(&to);
         let planned: f64 = building.rooms().iter().map(|it| it.planned_people()).sum();
-        assert_eq!(planned, f64::from(people));
+        assert_eq!(planned, f64::from(people) + IN_THE_RESTAURANT);
         // They also come when it goes on from the moment, which was saved with others.
         let clock = start(&copied);
         let rooms = building.rooms().iter();
         let there = rooms.map(|room| number(&clock, &format!("{}/people", room.id)));
-        assert_eq!(there.sum::<f64>(), f64::from(people));
+        assert_eq!(there.sum::<f64>(), f64::from(people) + IN_THE_RESTAURANT);
         // Sveby has another number, so it is not the source any more.
         let settings = &json_in(&to, "rooms.json")["rooms"][1]["settings"];
         let source = settings["area-per-person"]["source"].as_str();
@@ -359,7 +369,7 @@ fn a_later_change_of_the_template_leaves_the_copy_as_it_is() {
     copy(&load(&source), &to, json!({}));
     let (files, building) = (files_in(&to), building_in(&to));
 
-    change(&source, "template.json", |it| it["version"] = json!(4));
+    change(&source, "template.json", |it| it["version"] = json!(5));
     change(&source, "building.json", |it| it["random_seed"] = json!(7));
     change(&source, "rooms.json", |it| {
         it["rooms"][1]["settings"]["heat-to"]["value"] = json!(19);
@@ -372,7 +382,7 @@ fn a_later_change_of_the_template_leaves_the_copy_as_it_is() {
     assert!(files_in(&to) == files);
     assert_eq!(building_in(&to), building);
     let version = |folder| building_in(folder).template().map(|it| it.version);
-    assert_eq!((version(&to), version(&second)), (Some(3), Some(4)));
+    assert_eq!((version(&to), version(&second)), (Some(4), Some(5)));
     assert_ne!(building_in(&second).rooms(), building.rooms());
 
     // And the other way round.

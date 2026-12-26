@@ -6,6 +6,8 @@
 // It needs uv, which gets Python and bacpypes3 by itself: https://docs.astral.sh/uv/
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { addressesOf, office, runFor, see, serve, TIME } from './building.mjs'
@@ -38,8 +40,10 @@ const seenOf = ({ device_number }) => seen[`device,${device_number}`]
 const objectOf = ({ object_type, instance }) => `${object_type},${instance}`
 
 test('the client finds every device that has BACnet on, and no other', () => {
-  // The six room units.
-  assert.equal(expected.length, 6)
+  const { equipment } = JSON.parse(readFileSync(join(office, 'equipment.json'), 'utf8'))
+  const units = equipment.filter(({ type }) => type === 'room-unit').map(({ id }) => id)
+  assert.ok(units.length > 0)
+  assert.deepEqual(expected.map((it) => it.device).sort(), units.sort())
   const numbers = expected.map((it) => `device,${it.device_number}`)
   assert.deepEqual(Object.keys(seen).sort(), numbers.sort())
   for (const list of expected) {
