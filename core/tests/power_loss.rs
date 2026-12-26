@@ -14,6 +14,7 @@ use bsim_core::model::commands::Edit;
 use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::values::Value;
 use bsim_core::model::{Building, Id, file};
+use bsim_core::physics::balance::Balanced;
 use bsim_core::points::{Change, PointId, Refused, Sender, Values, What};
 use bsim_core::simulation::{Command, Request, Simulation};
 use common::assert_balance;
@@ -524,6 +525,137 @@ fn own_equipment_that_needs_power_from_now_on_is_plugged_in() {
     run.run(MINUTE);
     assert!(cables(&run) && run.answers("heater-1"));
     assert_eq!(run.is("heater-1/power"), 2.0);
+}
+
+/// A type of the user's own in the folder of a test, whose file can change.
+struct OwnHeater {
+    _folder: TempDir,
+    path: PathBuf,
+}
+
+impl OwnHeater {
+    fn new() -> Self {
+        let folder = TempDir::new().expect("a temporary folder");
+        let path = folder.path().join("my-heater");
+        fs::create_dir(&path).expect("a folder");
+        Self {
+            _folder: folder,
+            path,
+        }
+    }
+
+    /// The electric heater of the library, with or without what it says of its power.
+    fn as_it_is_now(&self, needs_power: bool) -> Library {
+        let mut json = read_json(&repository().join("equipment/electric-heater/equipment.json"));
+        if !needs_power {
+            json.as_object_mut().expect("an object").remove("power");
+        }
+        fs::write(self.path.join("equipment.json"), json.to_string()).expect("a file");
+        [load(&self.path).expect("a valid type")].into()
+    }
+}
+
+/// What a user may try when their heater is dead: they delete what it says of its power.
+#[test]
+fn a_dead_heater_starts_when_its_type_needs_no_power_any_more() {
+    let own = OwnHeater::new();
+    let mut types = library();
+    types.extend(own.as_it_is_now(true));
+    let mut run = Run::new(changed("templates/office", &types, |_, _| {}));
+    run.change(heater("heater-1", "my-heater", 2.0));
+    run.run(MINUTE);
+    run.switch(SOCKETS, OFF);
+    run.run(MINUTE);
+    assert!(!run.answers("heater-1"));
+    assert_eq!(run.is("heater-1/power"), 0.0);
+
+    let types = OwnTypes {
+        types: own.as_it_is_now(false),
+        problems: vec![],
+    };
+    run.clock.control().send(Request::UseEquipment(types));
+    run.run(MINUTE);
+    assert!(run.answers("heater-1"));
+    assert_eq!(run.is("heater-1/power"), 2.0);
+    assert_balance(&mut run.clock, MINUTE);
+}
+
+/// `ahu-1` of `one-room` must work, and use electricity from outside the building.
+#[track_caller]
+fn assert_the_unit_works_without_a_supply(run: &mut Run) {
+    assert_eq!(run.clock.simulated().electricity_supplied(), None);
+    run.run(10 * MINUTE);
+    assert_eq!(run.silent(), [""; 0]);
+    assert_eq!(run.reports("ahu-1/running"), ON);
+    for motor in ["supply-fan", "extract-fan", "dampers", "wheel"] {
+        assert_eq!(run.is(&format!("ahu-1/{motor}")), 100.0, "{motor}");
+    }
+    let reports = run.clock.simulated().heat_reports();
+    let fan = reports.iter().find(|it| it.part() == "ahu-1/supply-fan");
+    assert!(fan.expect("a report").electricity() > 50.0);
+    assert_balance(&mut run.clock, MINUTE);
+}
+
+#[test]
+fn a_dead_unit_starts_when_the_building_has_no_supply_any_more() {
+    let mut run = Run::new(changed("buildings/one-room", &library(), |_, _| {}));
+    run.run(10 * MINUTE);
+    run.change(Command::Edit(Edit::Disconnect {
+        connection: id("ahu-1-cable"),
+    }));
+    run.run(2 * MINUTE);
+    assert_eq!(run.silent(), ["ahu-1"]);
+    assert_eq!(run.is("ahu-1/supply-fan"), 0.0);
+    run.change(Command::Edit(Edit::Remove {
+        equipment: id("electricity-supply-1"),
+    }));
+    assert_the_unit_works_without_a_supply(&mut run);
+}
+
+#[test]
+fn everything_starts_again_when_a_supply_without_cables_is_undone() {
+    let is_electric =
+        |it: &Json| it["medium"] == "electricity" || it["type"] == "electricity-supply";
+    let with = changed("buildings/one-room", &library(), |_, _| {});
+    let mut all = with.equipment().iter();
+    let supply = all.find(|it| it.id == id("electricity-supply-1"));
+    let supply = supply.expect("a supply").clone();
+    let mut run = Run::new(changed("buildings/one-room", &library(), |name, json| {
+        if let "equipment.json" | "connections.json" = name {
+            let list = json.as_object_mut().expect("an object").values_mut().next();
+            let list = list.and_then(Json::as_array_mut).expect("a list");
+            list.retain(|it| !is_electric(it));
+        }
+    }));
+    run.run(10 * MINUTE);
+    run.change(Command::Edit(Edit::Add {
+        equipment: supply,
+        connections: vec![],
+    }));
+    run.run(2 * MINUTE);
+    assert_eq!(run.silent(), ["ahu-1", "room-unit-1"]);
+    assert_eq!(run.is("ahu-1/supply-fan"), 0.0);
+
+    // Also when it goes on from a moment right after the change, before the units have started.
+    run.change(Command::Undo);
+    let (send, sent) = channel();
+    let look = move |now, simulation: &Simulation| {
+        send.send(simulation.save_moment(now)).expect("listens");
+    };
+    run.clock.control().send(Request::Look(Box::new(look)));
+    run.run(STEP);
+    let moment = sent.recv().expect("a moment");
+    let building = Building::clone(run.clock.simulated().building());
+    let clock = Simulation::start_from(building, &moment).expect("the same building");
+    let mut other = Run { clock };
+    other.clock.control().set_mode(Mode::Batch);
+    assert_eq!(
+        other.clock.simulated().differences().expect("a list")[..],
+        []
+    );
+    for run in [&mut run, &mut other] {
+        assert_the_unit_works_without_a_supply(run);
+    }
 }
 
 #[test]

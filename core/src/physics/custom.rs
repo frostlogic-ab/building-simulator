@@ -174,7 +174,6 @@ impl CustomPart {
         self.stored = old.stored.min(self.size.storage);
         self.brought = old.brought + (self.stored - old.stored);
         self.asked = old.asked;
-        self.powered_by = old.powered_by;
         self.last = old.last;
         self.missing = old.missing;
         self.passed = old.passed;

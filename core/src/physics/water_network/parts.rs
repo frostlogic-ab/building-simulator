@@ -150,7 +150,6 @@ impl Pump {
     /// heat from outside the building.
     pub fn replace(&mut self, old: &Self) {
         self.speed = old.speed;
-        self.powered_by = old.powered_by;
         self.temperature = old.temperature;
         self.last = old.last;
         self.brought = old.brought + (self.stored() - old.stored());

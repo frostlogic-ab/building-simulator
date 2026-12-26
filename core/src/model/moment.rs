@@ -335,6 +335,15 @@ impl<'a> Restoring<'a> {
         }
     }
 
+    /// Whether the moment has a state with this name. Nothing is listed when it has none.
+    pub fn has(&self, owner: Owner, name: &str) -> bool {
+        let (Owner::Place(id) | Owner::Connection(id)) = owner else {
+            return self.moment.networks.contains_key(name);
+        };
+        let thing = self.thing(owner, id);
+        thing.is_some_and(|(_, it)| it.state.contains_key(name))
+    }
+
     /// Reads something that is all state. `None` when it is not there or does not fit, and
     /// `owner` is then listed.
     pub fn read<T: Stored>(&mut self, owner: Owner, name: &str) -> Option<T> {
