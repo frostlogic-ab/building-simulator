@@ -26,7 +26,7 @@ A type of equipment is a folder with an `equipment.json`. Its controller has a `
 - The program runs in the equipment folder.
 - What it prints is shown in the app, in the tab **Program** of its equipment: the last 200 lines. It also goes to the standard error of the simulator.
 - A program that writes files should do that in a folder `data` in the equipment folder. See [Permission](#permission).
-- `points` can list the sensors and actuators. It cannot have setpoints or statuses, because the link does not carry them. A program that [answers on the network itself](#answer-on-the-network-yourself) can offer whatever it likes.
+- `points` lists what the simulator offers on the network: sensors, actuators, and [setpoints and statuses](#setpoints-and-statuses) of your program. When the program [answers on the network itself](#answer-on-the-network-yourself), it is empty.
 
 Every type in your own [equipment folder](new-equipment.md#begin-with-a-folder-that-works) is found by itself. Give any other folder to the simulator with `--equipment`:
 
@@ -109,7 +109,7 @@ The simulator listens on 127.0.0.1 only, with one port for each piece of equipme
 
 To start a program yourself that the simulator has started until now, choose **Wait for a debugger** in the tab **Program** of its equipment. The simulator ends its own, and the building stands still until yours has connected. **Start program** gives it back to the simulator. This changes nothing in `equipment.json`, and is forgotten when the building is closed.
 
-The building does not take its first step until every program that runs in step has connected. Equipment that is added while the building runs gets its program in the same way, and the building stands still until that has connected. The app shows the port of each program that you start yourself. When a change of `equipment.json` gives a program other sensors, actuators or parts, it gets a `stop`, and is started again with a new `hello`.
+The building does not take its first step until every program that runs in step has connected. Equipment that is added while the building runs gets its program in the same way, and the building stands still until that has connected. The app shows the port of each program that you start yourself. When a change of `equipment.json` gives a program other sensors, actuators, setpoints, statuses or parts, it gets a `stop`, and is started again with a new `hello`.
 
 ## Timing
 
@@ -152,6 +152,7 @@ The first message says what the equipment has.
 | `step_s` | The simulated seconds from one step message to the next |
 | `sensors` | Each sensor with its unit and range |
 | `actuators` | Each actuator that has a motor. All are in %, from 0 to 100 |
+| `points` | Only when the equipment has [setpoints or statuses](#setpoints-and-statuses): each of them with its kind |
 | `parts` | Only when the program calculates [physics of its own](new-equipment.md#physics-of-your-own): each such part, with the `inputs` that it is told and the `outputs` that it can answer with |
 
 One of the `parts` looks like this:
@@ -181,6 +182,7 @@ It is time for a round of your controller. In step, the building stands still un
 | `time_ms` | The simulated date and time in milliseconds since 1970-01-01 00:00, both on the clocks of the building |
 | `sensors` | What each sensor measures, with its delay, noise, offset and rounding, and never the true value |
 | `positions` | Where each actuator reports that it is. Only those with a position sensor are here |
+| `setpoints` | Only when the equipment has [setpoints](#setpoints-and-statuses): the value of each at the end of the last step |
 | `parts` | Only when the program calculates physics of its own: what truly reaches each such part, such as `{"store":{"room-temperature":20.4}}`. These are the only true values, because here the program is the physics |
 
 Answer with what each actuator should do:
@@ -191,8 +193,52 @@ Answer with what each actuator should do:
 
 - The actuators move at their real speed. If one takes 60 seconds from 0 to 100%, you see it on its way in `positions`.
 - An actuator that you leave out keeps its last command. Until you have commanded it once, it is in its safe position.
+- `statuses` has what the program reports for its [statuses](#setpoints-and-statuses), such as `"statuses":{"alarm":true}`. `actuators` can then be left out.
 - `parts` has what each part does whose physics the program calculates, such as `"parts":{"store":{"power":1.5,"room-heat":0.8}}`. `actuators` can then be left out.
 - A person can put an actuator in Hand in the app. It then follows your commands again when it is back in Auto.
+
+### Setpoints and statuses
+
+With a `setpoint` in `points` of `equipment.json`, the BMS can ask your program for something. With a `status`, the program can report something, such as an alarm:
+
+```json
+"points": [
+  { "sensor": { "id": "room-temperature" } },
+  {
+    "setpoint": {
+      "id": "setpoint",
+      "kind": { "number": { "unit": "°C", "min": 5, "max": 30 } },
+      "start": { "value": 21, "unit": "°C" }
+    }
+  },
+  { "status": { "id": "alarm", "kind": "switch" } }
+]
+```
+
+The simulator offers them on the network, and three messages have a field more. `hello` lists them in `points`, in the same form but without `start`:
+
+```json
+{"type":"hello","version":1,"equipment":"heater-1","step_s":1.0,"sensors":[{"id":"room-temperature","unit":"°C","min":0.0,"max":50.0}],"actuators":[{"id":"heater","unit":"%","min":0.0,"max":100.0}],"points":[{"setpoint":{"id":"setpoint","kind":{"number":{"unit":"°C","min":5.0,"max":30.0}}}},{"status":{"id":"alarm","kind":"switch"}}]}
+```
+
+`step` has the value of each setpoint in `setpoints`:
+
+```json
+{"type":"step","time_ms":1768176001000,"sensors":{"room-temperature":21.3},"positions":{"heater":12.0},"setpoints":{"setpoint":22.5}}
+```
+
+`commands` can have a value for each status in `statuses`:
+
+```json
+{"type":"commands","actuators":{"heater":45.0},"statuses":{"alarm":false}}
+```
+
+- **A `switch` is `true` or `false`.** A `number` has a unit and a range. One with `states` is a [choice](new-equipment.md#sensors-and-actuators): 1 for the first, 2 for the second and so on.
+- **A setpoint has the value from the end of the last step.** What someone writes while the building stands still for your program is in the next `step`. Two runs are then the same, whoever is first.
+- **A status that you leave out keeps its last value,** also when the program is started again. Until the first report, a switch is `false` and a number is at its smallest.
+- **A wrong status gives an [`error`](#error)** with a `field` such as `statuses.alarm`, as a wrong command does.
+- **The program cannot change a setpoint.** Only others can.
+- **Without setpoints and statuses, the messages have none of these fields,** so a program from before they existed works as it did.
 
 ### Reset
 
@@ -232,7 +278,7 @@ Something was wrong with your last answer.
 
 An `error` about `parts` can also say that the energy of a part does not add up. It comes once, before a `step`, and the answer is still used.
 
-Otherwise, nothing in the wrong answer is used, but it counts as your answer. The building goes on, the actuators keep their last commands, and the next `step` comes as always. After a line that is too long, the simulator closes the connection.
+Otherwise, nothing in the wrong answer is used, but it counts as your answer. The building goes on, the actuators keep their last commands, the statuses keep their last values, and the next `step` comes as always. After a line that is too long, the simulator closes the connection.
 
 ## What the building does
 
@@ -270,7 +316,7 @@ Two runs with the same building, the same program and the same changes give iden
 
 ## A complete program
 
-This holds a room at 21 °C with the heater from the examples above. It needs Python 3 and no other packages.
+This holds a room at 21 °C with the heater from the examples above, or at its setpoint when it has one. It needs Python 3 and no other packages.
 
 ```python
 import json
@@ -288,8 +334,10 @@ for line in connection.makefile("r", encoding="utf-8"):
     if message["type"] == "hello":
         answer = {"type": "ready", "version": 1}
     elif message["type"] == "step":
-        error = SETPOINT - message["sensors"]["room-temperature"]
-        heater = min(max(error * 50.0, 0.0), 100.0)
+        setpoints = message.get("setpoints", {})
+        error = setpoints.get("setpoint", SETPOINT) - message["sensors"]["room-temperature"]
+        is_on = setpoints.get("on", True)
+        heater = min(max(error * 50.0, 0.0), 100.0) if is_on else 0.0
         answer = {"type": "commands", "actuators": {"heater": heater}}
     elif message["type"] == "error":
         print(message, flush=True)
@@ -301,6 +349,6 @@ for line in connection.makefile("r", encoding="utf-8"):
         break
 ```
 
-[The examples](../examples/README.md) have the same in Python and in C, with a helper file that you can use in your own equipment.
+[The examples](../examples/README.md) have the same in Python and in C, with a helper file that you can use in your own equipment. The helper files know only sensors and commands. For setpoints and statuses, add those two fields there.
 
 `TCP_NODELAY` matters: without it, some systems hold short messages back, and the building runs slower.

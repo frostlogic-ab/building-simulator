@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value as Json};
 
+use crate::equipment::description::Point;
 use crate::equipment::{Decision, Interface, PartValues};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind, ValueSpec};
@@ -25,6 +26,9 @@ pub enum ToProgram<'a> {
         step_s: f64,
         sensors: &'a [Described],
         actuators: &'a [Described],
+        /// The setpoints and statuses.
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        points: &'a [DescribedPoint],
         /// Those whose physics the program calculates.
         #[serde(skip_serializing_if = "<[_]>::is_empty")]
         parts: &'a [DescribedPart],
@@ -35,6 +39,9 @@ pub enum ToProgram<'a> {
         sensors: &'a BTreeMap<Id, Value>,
         /// Where each actuator that can tell reports that it is.
         positions: &'a BTreeMap<Id, Value>,
+        /// What each setpoint asked for at the end of the last step.
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        setpoints: &'a BTreeMap<Id, Value>,
         /// What truly reaches each part whose physics the program calculates.
         #[serde(skip_serializing_if = "BTreeMap::is_empty")]
         parts: &'a BTreeMap<Id, PartValues>,
@@ -61,6 +68,70 @@ impl Described {
     fn kind(&self) -> ValueKind {
         ValueKind::number(&self.unit, self.min, self.max)
     }
+}
+
+/// A setpoint or a status, as a program is told of it: as in `points` of its equipment.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DescribedPoint {
+    Setpoint {
+        id: Id,
+        #[serde(serialize_with = "write_kind")]
+        kind: ValueKind,
+    },
+    Status {
+        id: Id,
+        #[serde(serialize_with = "write_kind")]
+        kind: ValueKind,
+    },
+}
+
+impl DescribedPoint {
+    /// `None` for a sensor or an actuator, which the program is told of elsewhere.
+    pub fn of(point: &Point) -> Option<Self> {
+        match point {
+            Point::Setpoint { id, kind, .. } => Some(Self::Setpoint {
+                id: id.clone(),
+                kind: kind.clone(),
+            }),
+            Point::Status { id, kind } => Some(Self::Status {
+                id: id.clone(),
+                kind: kind.clone(),
+            }),
+            Point::Sensor { .. } | Point::Actuator { .. } => None,
+        }
+    }
+}
+
+/// Writes it as in `equipment.json`.
+fn write_kind<S: Serializer>(kind: &ValueKind, to: S) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "kebab-case")]
+    enum Written<'a> {
+        Number {
+            unit: &'a str,
+            min: f64,
+            max: f64,
+            #[serde(skip_serializing_if = "<[_]>::is_empty")]
+            states: &'a [String],
+        },
+        Switch,
+    }
+    let written = match kind {
+        ValueKind::Number {
+            unit,
+            min,
+            max,
+            states,
+        } => Written::Number {
+            unit,
+            min: *min,
+            max: *max,
+            states,
+        },
+        ValueKind::Switch => Written::Switch,
+    };
+    written.serialize(to)
 }
 
 /// A part whose physics the program calculates, as it is told of it.
@@ -145,22 +216,37 @@ pub fn done(line: &[u8]) -> Result<(), Wrong> {
     Answer::read(line, "done")?.end()
 }
 
-/// Reads the answer to a step: what it asks of each of `actuators` and `parts`. Those
-/// that it leaves out keep what they were asked for before.
+/// Reads the answer to a step: what it asks of each of `actuators` and `parts`, and what it
+/// reports for each status in `points`. Those that it leaves out stay as they were.
 pub fn decision(
     line: &[u8],
     actuators: &[Described],
+    points: &[DescribedPoint],
     parts: &[DescribedPart],
 ) -> Result<Decision, Wrong> {
     const ACTUATORS: &str = "actuators";
+    const STATUSES: &str = "statuses";
     const PARTS: &str = "parts";
 
     let mut answer = Answer::read(line, "commands")?;
-    // A program that calculates a part may have nothing to say about actuators.
-    let commands = if !parts.is_empty() && !answer.has(ACTUATORS) {
+    let statuses: Vec<_> = (points.iter())
+        .filter_map(|it| match it {
+            DescribedPoint::Status { id, kind } => Some((id, kind.clone())),
+            DescribedPoint::Setpoint { .. } => None,
+        })
+        .collect();
+    // A program with something else to answer may have nothing to say about actuators.
+    let has_more = !parts.is_empty() || !statuses.is_empty();
+    let commands = if has_more && !answer.has(ACTUATORS) {
         Vec::new()
     } else {
-        values(ACTUATORS, answer.take(ACTUATORS)?, actuators, "actuator")?
+        let actuators = kinds(actuators);
+        values(ACTUATORS, answer.take(ACTUATORS)?, &actuators, "actuator")?
+    };
+    let reported = if !statuses.is_empty() && answer.has(STATUSES) {
+        values(STATUSES, answer.take(STATUSES)?, &statuses, "status")?
+    } else {
+        Vec::new()
     };
     let mut asked = BTreeMap::new();
     if answer.has(PARTS) {
@@ -175,7 +261,7 @@ pub fn decision(
                 let message = format!("there is no such part. Known: {known}");
                 return Err(Wrong::field(field, message));
             };
-            let outputs = values(&field, json, &part.outputs, "output")?;
+            let outputs = values(&field, json, &kinds(&part.outputs), "output")?;
             let outputs = outputs.into_iter().filter_map(|(id, value)| match value {
                 Value::Number(number) => Some((id, number)),
                 Value::Switch(_) => None,
@@ -186,34 +272,47 @@ pub fn decision(
     answer.end()?;
     Ok(Decision {
         commands,
+        statuses: reported,
         parts: asked,
     })
 }
 
-/// Reads an object with a number for some of `described`, each of which is a `what`.
+fn kinds(described: &[Described]) -> Vec<(&Id, ValueKind)> {
+    described.iter().map(|it| (&it.id, it.kind())).collect()
+}
+
+/// Reads an object with a value for some of `described`, each of which is a `what`.
 fn values(
     field: &str,
     json: Json,
-    described: &[Described],
+    described: &[(&Id, ValueKind)],
     what: &str,
 ) -> Result<Vec<(Id, Value)>, Wrong> {
     let Json::Object(asked) = json else {
-        let message = format!("must be an object with a number for each {what}");
+        let has_switch = described.iter().any(|(_, it)| *it == ValueKind::Switch);
+        let value = if has_switch { "value" } else { "number" };
+        let message = format!("must be an object with a {value} for each {what}");
         return Err(Wrong::field(field, message));
     };
-    let values = asked.into_iter().map(|(id, value)| {
-        let field = format!("{field}.{id}");
-        let Some(it) = described.iter().find(|it| it.id.as_str() == id) else {
-            let known = known(described.iter().map(|it| &it.id));
+    let values = asked.into_iter().map(|(name, value)| {
+        let field = format!("{field}.{name}");
+        let Some((id, kind)) = described.iter().find(|(id, _)| id.as_str() == name) else {
+            let known = known(described.iter().map(|(id, _)| *id));
             let message = format!("there is no such {what}. Known: {known}");
             return Err(Wrong::field(field, message));
         };
-        let value = Value::deserialize(value)
-            .map_err(|_| Wrong::field(&field, format!("must be a number in {}", it.unit)))?;
-        match it.kind().problem_with(value) {
-            Some(message) => Err(Wrong::field(field, message)),
-            None => Ok((it.id.clone(), value)),
-        }
+        let problem = match (Value::deserialize(value), kind) {
+            (Ok(value), _) => match kind.problem_with(value) {
+                None => return Ok(((*id).clone(), value)),
+                Some(problem) => problem,
+            },
+            (Err(_), ValueKind::Switch) => "must be true or false".to_owned(),
+            (Err(_), ValueKind::Number { unit, .. }) if unit.is_empty() => {
+                "must be a number".to_owned()
+            }
+            (Err(_), ValueKind::Number { unit, .. }) => format!("must be a number in {unit}"),
+        };
+        Err(Wrong::field(field, problem))
     });
     values.collect()
 }
