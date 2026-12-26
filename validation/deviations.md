@@ -9,7 +9,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **Largest** is the largest difference in either direction, and **when** is its time in the curve. **Average** is the mean size of the difference over the time of the case.
 - **The limit** is for the largest difference. It is 0.5 °C, which the spec asks of the room over 48 h with the heating off. A wider one has a number that leads to its reason.
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
-- **It also gets what the reference has instead of the building:** no fan heat, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
+- **It also gets what the reference has instead of the building:** no fan heat, no heat from the electronics of the equipment, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 - **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
 - **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
@@ -135,7 +135,7 @@ The room after 6 h and after 24 h, at −10 °C outdoors. This is `buildings/one
 | Nothing | 21.2 °C | 21.2 °C | 21.2 °C | 21.2 °C | 21 °C, 21 °C | No |
 | Close the heating, unit keeps running | 14.2 °C | 12.1 °C | 13.9 °C | 11.7 °C | 17 °C, 12 °C | No |
 | Stop the whole unit | 18.3 °C | 17.3 °C | 18.3 °C | 17.3 °C | 19.5 °C, 17.5 °C | No |
-| Close the heating and stop the wheel | 18.2 °C | 17.3 °C | – | – | Frost protection stops the unit, then as above | Yes |
+| Close the heating and stop the wheel | 18.3 °C | 17.3 °C | – | – | Frost protection stops the unit, then as above | Yes |
 
 ## Rooms with sun: ASHRAE 140
 

@@ -97,6 +97,13 @@
         "setpoint": "room-unit-4/setpoint",
         "setpoint_c": 15,
         "occupied": false
+      },
+      {
+        "name": "Electrical room",
+        "temperature": "room-unit-5/room-temperature",
+        "setpoint": "room-unit-5/setpoint",
+        "setpoint_c": 16,
+        "occupied": false
       }
     ]
   }

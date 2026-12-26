@@ -625,7 +625,7 @@ fn a_circuit_that_cannot_be_filled_is_refused() {
     let message = "\"evaporator\" is impossible: the refrigerant must boil colder";
     assert_problem(
         coolers(&too_warm.expect("a valid type")),
-        &field(5),
+        &field(6),
         message,
     );
 
@@ -635,7 +635,7 @@ fn a_circuit_that_cannot_be_filled_is_refused() {
     let message = "\"evaporator\" is impossible: no heat exchanger can";
     assert_problem(
         coolers(&too_strong.expect("a valid type")),
-        &field(5),
+        &field(6),
         message,
     );
 }

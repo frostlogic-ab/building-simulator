@@ -172,6 +172,7 @@ The finished curves do not depend on how the temperature control is tuned: in ea
 - **The wheel stores no heat** in the library model. `wheel-stop.csv` proves the efficiency at each speed, not the delay of the matrix. Its efficiency at part speed is the ASHRAE curve in the library.
 - **The coil gives 3.96 kW** at its design point instead of 4 kW, because it is divided into 40 parts.
 - **Fans** are an ideal air flow. The models leave out the fan pressures in the building files, so there is no fan heat. In our engine the supply fan adds about 0.5 °C.
+- **The electronics of the equipment** give no heat in the models. In our engine a room unit gives 1 W to its room. That is left out of the comparison, and is about 0.01 °C.
 - **Ducts and pipes** lose no heat and hold no water.
 - **Frost protection** is not included.
 - **`unit-stopped.csv` has no temperatures from inside the unit.** Air and water stand still there, and the model has no heat loss through the casing.

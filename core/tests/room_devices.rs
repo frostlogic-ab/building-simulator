@@ -292,7 +292,7 @@ fn a_heater_gives_2_kw_by_default_and_can_have_from_half_a_kw_to_6() {
         let wrong = one_room_with(&[], &[heater_of(kilowatts, 21.0)]);
         let wrong = wrong.expect_err("the size is out of range");
         assert_eq!(wrong.len(), 1, "{wrong:#?}");
-        assert_eq!(wrong[0].field, "equipment[4].sizes.power.value");
+        assert_eq!(wrong[0].field, "equipment[5].sizes.power.value");
     }
 }
 

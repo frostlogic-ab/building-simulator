@@ -204,6 +204,9 @@ function describe(report, limits) {
     `  Energy balance: ${kwh(energy.in_kwh)} in, ${kwh(energy.out_kwh)} out, ` +
       `${kwh(energy.stored_kwh)} more stored. Missing: ${energy.missing_percent.toFixed(4)}% ` +
       `(at most ${energy.allowed_percent}%)`,
+    ...(energy.electricity_kwh === null
+      ? []
+      : [`  Of what came in, ${kwh(energy.electricity_kwh)} was electricity from the supply`]),
     `  Time per step: ${((took / steps) * 1000).toFixed(3)} ms with the BMS, ` +
       `${took.toFixed(0)} s for ${steps} steps`,
   ]

@@ -97,6 +97,38 @@
       "point": "substation-1/building-supply",
       "above": 65,
       "delay_s": 600
+    },
+    {
+      "id": "electrical-room-cold",
+      "text": "The electrical room is too cold",
+      "priority": "high",
+      "point": "room-unit-5/room-temperature",
+      "below": 8,
+      "delay_s": 600
+    },
+    {
+      "id": "main-board-1-voltage",
+      "text": "The voltage of the building is too low",
+      "priority": "high",
+      "point": "main-board-1/voltage-l1",
+      "below": 207,
+      "delay_s": 60
+    },
+    {
+      "id": "floor-board-2-power",
+      "text": "Floor 2 uses nearly more than its breaker allows",
+      "priority": "low",
+      "point": "floor-board-2/power",
+      "above": 20,
+      "delay_s": 60
+    },
+    {
+      "id": "energy-meter-1-power",
+      "text": "The servers have stopped",
+      "priority": "high",
+      "point": "energy-meter-1/power",
+      "below": 0.1,
+      "delay_s": 60
     }
   ],
   "devices": [

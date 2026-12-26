@@ -36,6 +36,17 @@
     "substation-1/building-return",
     "substation-1/control-valve",
     "substation-1/heat",
-    "substation-1/energy"
+    "substation-1/energy",
+    "room-unit-5/room-temperature",
+    "room-unit-5/setpoint",
+    "room-unit-5/radiator-valve",
+    "room-unit-5/co2",
+    "main-board-1/power",
+    "main-board-1/voltage-l1",
+    "main-board-1/current-l1",
+    "main-board-1/energy",
+    "floor-board-2/power",
+    "energy-meter-1/power",
+    "energy-meter-1/energy"
   ]
 }

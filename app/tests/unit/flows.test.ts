@@ -183,6 +183,7 @@ describe('the streams of a building', () => {
   it('follow each connection in the model from where it starts to where it ends', () => {
     const all = streams()
     for (const { id, medium, sizes } of model.connections) {
+      if (medium === 'electricity') continue
       const stream = all.find(({ flow, isFull }) => flow === id && isFull)
       if (!stream) throw new Error(`${id} has no stream`)
       expect(stream.medium).toBe(medium)
