@@ -1,4 +1,5 @@
 import { makeCasing } from './casing'
+import { makeCeilingPanel } from './ceiling-panel'
 import { makeCoil } from './coil'
 import { makeController } from './controller'
 import { makeDamper } from './damper'
@@ -37,6 +38,7 @@ export const PARTS = {
   'heat-meter': makeHeatMeter,
   radiator: makeRadiator,
   'radiator-valve': makeRadiatorValve,
+  'ceiling-panel': makeCeilingPanel,
   'wall-unit': makeWallUnit,
   mast: makeMast,
   'weather-screen': makeWeatherScreen,

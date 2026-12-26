@@ -26,6 +26,8 @@ export interface Stream {
   done?: readonly [number, number]
   /** The room whose air rises here, because what the flow heats is warmer than it. */
   risesIn?: string
+  /** The room that heat falls into here, from what the flow heats above it. */
+  fallsIn?: string
   /** The flow whose start is as warm as the end of this one: the air that leaves the room. */
   endsAs?: string
 }
@@ -61,7 +63,7 @@ export function lookOf({ medium, area }: Pick<Stream, 'medium' | 'area'>, litres
 const [WARMER, RISING] = [30, 0.35]
 
 /**
- * How the air rises in a room at `room` °C from what a flow of water heats. Warm water that stands
+ * How the air rises in a room at `room` °C from what a flow of water heats, or how heat falls. Warm water that stands
  * still still heats it.
  */
 export function lookOfRising(flow: Flow, room: number): Look {
@@ -75,6 +77,16 @@ export function lookOfRising(flow: Flow, room: number): Look {
 export function colourRising(flow: Flow, room: number, start: Color, end: Color): void {
   colourOf('air', ((flow.start + flow.end) / 2 + room) / 2, start)
   colourOf('air', room, end)
+}
+
+/** How much of the difference is left where the heat arrives, so that it is seen in the room. */
+const ARRIVES = 0.3
+
+/** Heat leaves as warm as the water, and what it reaches is a little warmer than the room. */
+export function colourFalling(flow: Flow, room: number, start: Color, end: Color): void {
+  const water = (flow.start + flow.end) / 2
+  colourOf('water', water, start)
+  colourOf('air', room + (water - room) * ARRIVES, end)
 }
 
 /** The colours at the start and the end of a stream. They are written to `start` and `end`. */
@@ -117,18 +129,24 @@ function ofWay(flow: string, way: Way): Stream[] {
 /** From one plume of warm air to the next, how high it rises, and how far it stays from the ceiling. */
 const [PLUMES, RISES, UNDER_CEILING] = [0.13, 1.5, 0.25]
 
-/** The warm air that rises from what a way heats, up to the ceiling of its room. */
-function rising(flow: string, { warms }: Way, rooms: readonly RoomSize[]): Stream[] {
-  if (!warms) return []
-  const { from, to, towards } = warms
+/** The room that has the middle of a line in it. */
+function roomAround(from: Point, to: Point, rooms: readonly RoomSize[]): RoomSize | undefined {
   const [x, y, z] = [(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2]
-  const room = rooms.find(({ position: at, size }) => {
+  return rooms.find(({ position: at, size }) => {
     const [east, north, up] = [x - at.x_m, -z - at.y_m, y - at.z_m]
     const isInside = (value: number, length: number) => value >= 0 && value <= length
     return (
       isInside(east, size.width_m) && isInside(north, size.depth_m) && isInside(up, size.height_m)
     )
   })
+}
+
+/** The warm air that rises from what a way heats, up to the ceiling of its room. */
+function rising(flow: string, { warms }: Way, rooms: readonly RoomSize[]): Stream[] {
+  if (!warms) return []
+  const { from, to, towards } = warms
+  const y = from[1]
+  const room = roomAround(from, to, rooms)
   if (!room) return []
   const high = Math.min(RISES, room.position.z_m + room.size.height_m - UNDER_CEILING - y)
   if (high <= 0) return []
@@ -157,6 +175,43 @@ function rising(flow: string, { warms }: Way, rooms: readonly RoomSize[]): Strea
   })
 }
 
+/** From one stream of heat to the next below a plate, and how wide each is. From the 3D design. */
+const [APART, WIDE] = [1.2, 0.4]
+/** Where the heat fades out, as a part of the height of the plate above the floor. */
+const FADES = 0.37
+
+/** The heat that falls from what a way heats, towards the floor of its room. */
+function falling(flow: string, { radiates }: Way, rooms: readonly RoomSize[]): Stream[] {
+  if (!radiates) return []
+  const { from, to } = radiates
+  const room = roomAround(from, to, rooms)
+  if (!room) return []
+  const floor = room.position.z_m
+  const high = from[1] - floor
+  const count = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[2] - from[2]) / APART))
+  return Array.from({ length: count }, (_, i): Stream => {
+    const at = (share: number, up: number): Point => [
+      from[0] + (to[0] - from[0]) * share,
+      floor + high * up,
+      from[2] + (to[2] - from[2]) * share,
+    ]
+    const share = (i + 0.5) / count
+    // It spreads a little to both ends.
+    const wider = 0.5 + (share - 0.5) * 1.15
+    return {
+      flow,
+      medium: 'air',
+      route: [at(share, 0.99), at(share, 0.65), at(wider, FADES)],
+      bend: 0.4,
+      radius: WIDE,
+      isFull: false,
+      spreads: 'outwards',
+      area: 1,
+      fallsIn: room.id,
+    }
+  })
+}
+
 type RoomSize = Pick<Room, 'id' | 'position' | 'size'>
 
 /**
@@ -177,6 +232,7 @@ export function streamsOf(
       .flatMap(([flow, way]) => ofWay(flow, way))
       .sort((a, b) => a.radius - b.radius),
     ...[...parts].flatMap(([flow, way]) => rising(flow, way, rooms)),
+    ...[...parts].flatMap(([flow, way]) => falling(flow, way, rooms)),
     ...rooms.flatMap((room) =>
       throughRoom(
         room,

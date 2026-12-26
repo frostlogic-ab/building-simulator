@@ -10,6 +10,7 @@ const CLOSE = 'M4 4l8 8M12 4l-8 8'
 
 /** A drawing of each type, in a square of 32 by 32. From the 3D design. */
 const DRAWINGS: Partial<Record<string, string>> = {
+  'ceiling-panel': 'M3 4h26M8 4v6M24 4v6M3 10h26v4H3zM9 18v5M16 18v8M23 18v5',
   'electric-heater': 'M4 9h24v13H4zM8 12v7M12 12v7M16 12v7M20 12v7M24 12v7M8 22v3M24 22v3',
   radiator: 'M4 8h24v14H4zM9 8v14M14 8v14M19 8v14M24 8v14M4 12H1M28 18h3',
   'weather-station': 'M16 29V9M10 29h12M7 9h18M7 9V5M25 9V5M4 5h6M22 5h6M12 14h8v6h-8z',
