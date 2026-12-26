@@ -78,22 +78,25 @@ pub async fn serve(
                     Ok(message) => handle.carry_out(message.command).await,
                     Err(error) => Err(error.to_string()),
                 };
-                send(&mut socket, &answer_to(id, done)).await?;
+                send(&mut socket, &answer_to(id, done).await).await?;
             }
             Some((id, done)) = searches.next() => {
-                send(&mut socket, &answer_to(id, done)).await?;
+                send(&mut socket, &answer_to(id, done).await).await?;
             }
         }
     }
 }
 
-fn answer_to(id: u32, done: Result<Answer, String>) -> ServerMessage {
+async fn answer_to(id: u32, done: Result<Answer, String>) -> ServerMessage {
     match done {
         Ok(Answer::Done) => ServerMessage::Accepted { id },
-        Ok(Answer::Trend(trend)) => ServerMessage::Trend {
-            id,
-            times_ms: trend.times,
-            values: trend.values,
+        Ok(Answer::Trend(reading)) => match reading.done().await {
+            Ok(trend) => ServerMessage::Trend {
+                id,
+                times_ms: trend.times,
+                values: trend.values,
+            },
+            Err(reason) => ServerMessage::Refused { id, reason },
         },
         Ok(Answer::Found(devices)) => ServerMessage::Found { id, devices },
         Err(reason) => ServerMessage::Refused { id, reason },

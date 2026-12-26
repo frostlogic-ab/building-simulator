@@ -493,7 +493,7 @@ async fn trend(bms: &mut Bms) -> Vec<f64> {
     .expect("a command");
     bms.answer(Order::Do(Box::new(command), answer));
     match answered.await.expect("an answer") {
-        Ok(Answer::Trend(trend)) => trend.values,
+        Ok(Answer::Trend(reading)) => reading.done().await.expect("a trend").values,
         Ok(_) => panic!("no trend"),
         Err(why) => panic!("{why}"),
     }

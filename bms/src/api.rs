@@ -26,7 +26,7 @@ pub(crate) use protocol::Look;
 pub use protocol::{Command, State};
 
 use crate::config::AddressList;
-use crate::trends::Trend;
+use crate::trends::Reading;
 use protocol::{ClientMessage, ServerMessage};
 
 /// The subprotocol that the server speaks.
@@ -51,7 +51,8 @@ pub enum Order {
 /// What came of a command that was not refused.
 pub enum Answer {
     Done,
-    Trend(Trend),
+    /// It comes when the disk has given it. The BMS does not wait for that.
+    Trend(Reading),
     Found(Vec<AddressList>),
 }
 
