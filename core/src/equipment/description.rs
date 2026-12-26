@@ -506,7 +506,91 @@ pub struct Function {
     pub writes: BTreeMap<Id, Id>,
     /// How it is tuned.
     #[serde(default)]
-    pub values: Values,
+    pub values: BTreeMap<Id, Tuning>,
+}
+
+/// What a function is tuned with: the same in every building, or a share of what the
+/// equipment is built for.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(try_from = "TuningFields")]
+pub enum Tuning {
+    Fixed(Quantity),
+    /// So much of the size of the equipment with this id. It follows when the size is
+    /// changed.
+    Share {
+        size: Id,
+        percent: f64,
+        /// Where `percent` comes from.
+        source: Option<String>,
+    },
+}
+
+/// A value with its unit, or a share of a size of the equipment.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "Tuning")]
+#[serde(deny_unknown_fields)]
+struct TuningFields {
+    /// The same value in every building.
+    value: Option<Value>,
+    /// The unit of `value`, if it is a number.
+    unit: Option<String>,
+    /// The id of a size of the equipment, in the unit that is needed here. Each building
+    /// gives the size, and `percent` says how much of it this is.
+    size: Option<Id>,
+    /// The share of `size`, in %. More than 0, and it can be more than 100.
+    percent: Option<f64>,
+    /// Where `value` or `percent` comes from.
+    source: Option<String>,
+}
+
+impl TryFrom<TuningFields> for Tuning {
+    type Error = &'static str;
+
+    fn try_from(fields: TuningFields) -> Result<Self, Self::Error> {
+        match fields {
+            TuningFields {
+                value: Some(value),
+                unit,
+                size: None,
+                percent: None,
+                source,
+            } => Ok(Self::Fixed(Quantity {
+                value,
+                unit,
+                source,
+            })),
+            TuningFields {
+                value: None,
+                unit: None,
+                size: Some(size),
+                percent: Some(percent),
+                source,
+            } => Ok(Self::Share {
+                size,
+                percent,
+                source,
+            }),
+            _ => Err("must have a value with its unit, or a size with a percent of it"),
+        }
+    }
+}
+
+impl Tuning {
+    /// What it is for `equipment`, which must be of the type that says this.
+    pub fn value(&self, equipment: &Equipment) -> Value {
+        match self {
+            Self::Fixed(quantity) => quantity.value,
+            Self::Share { size, percent, .. } => match equipment.sizes[size].value {
+                Value::Number(whole) => Value::Number(share(whole, *percent)),
+                Value::Switch(_) => unreachable!("the type is checked"),
+            },
+        }
+    }
+}
+
+/// So many percent of `whole`.
+pub(super) fn share(whole: f64, percent: f64) -> f64 {
+    whole * percent / 100.0
 }
 
 /// A protocol that equipment can speak on the network.
