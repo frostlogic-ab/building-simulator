@@ -38,7 +38,7 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 | Pump | `pump` |
 | Coil and other heat exchangers | `heating-coil`, `plate-heat-exchanger`, `heat-recovery-wheel`, `radiator`, `ceiling-panel` |
 | Valve | `control-valve`, `shut-off-valve`, `balancing-valve` |
-| Heater | `electric-heater` |
+| Heater | `electric-heater`, and `defrost-heater` on an evaporator |
 | Tank | `tank`, and `expansion-vessel` |
 | Source of heat | `heat-source`, `district-heating` |
 | Refrigeration | `compressor`, `expansion-valve`, `receiver`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
@@ -79,6 +79,8 @@ A path goes from one place to another. A place is a connection of the equipment,
   }
 ]
 ```
+
+Air has one more place: `room` is the room that the equipment stands in. A fan that blows from `room` through a coil and back to `room` needs no ducts, as in `equipment/evaporator`.
 
 Here, `return` and `supply` are in `connections`, where the pipes of the building join:
 

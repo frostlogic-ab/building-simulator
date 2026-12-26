@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "One floor, a plant room and an electrical room, warmed by district heating",
-  "version": 2,
+  "description": "An office floor, and a staff restaurant with a kitchen, a cold room and a freezer room. Warmed by district heating",
+  "version": 3,
   "picture": "picture.jpg",
   "options": [
     {
@@ -129,21 +129,33 @@
     {
       "id": "people",
       "name": "Number of people",
-      "description": "How many work here. The ventilation is made for about 30",
+      "description": "How many work in the offices. The ventilation is made for about 30. The restaurant and the kitchen keep theirs",
       "kind": {
         "people": {
           "default": 18,
           "min": 3,
           "max": 60,
           "changes": [
-            { "file": "rooms.json", "field": "rooms[*].settings.area-per-person.value" }
+            { "file": "rooms.json", "field": "rooms[open-office-2].settings.area-per-person.value" },
+            { "file": "rooms.json", "field": "rooms[meeting-room].settings.area-per-person.value" },
+            { "file": "rooms.json", "field": "rooms[quiet-room].settings.area-per-person.value" }
           ]
         }
       },
       "also": [
         {
           "file": "rooms.json",
-          "field": "rooms[*].settings.area-per-person.source",
+          "field": "rooms[open-office-2].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "rooms.json",
+          "field": "rooms[meeting-room].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "rooms.json",
+          "field": "rooms[quiet-room].settings.area-per-person.source",
           "value": "Chosen when the building was copied from its template"
         }
       ]
@@ -182,6 +194,31 @@
           "min_c": 14,
           "max_c": 20,
           "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
+        },
+        "restaurant": {
+          "min_c": 18.5,
+          "max_c": 25,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest, and there is no cooling against the sun until slice 6"
+        },
+        "kitchen": {
+          "min_c": 17.5,
+          "max_c": 26,
+          "reason": "Heated to 20 °C, and to 18 °C at night and at weekends. The stoves warm it, and the cold room behind its wall cools it"
+        },
+        "cold-room": {
+          "min_c": 1,
+          "max_c": 6,
+          "reason": "Cooled to 3 °C on average, also when the door is opened. Its goods may be 8 °C at most"
+        },
+        "freezer-room": {
+          "min_c": -23,
+          "max_c": -16,
+          "reason": "Cooled to −20 °C on average. A defrost and open doors warm the air for some minutes. Its goods may be −18 °C at most, and −15 °C for a short time in a defrost"
+        },
+        "cooling-plant": {
+          "min_c": 14,
+          "max_c": 20,
+          "reason": "Heated to 15 °C. The ground around it keeps it even"
         }
       }
     },
@@ -217,6 +254,31 @@
           "min_c": 14,
           "max_c": 22,
           "reason": "Heated to 16 °C, and warmed by the switchboard. The ground around it keeps it even"
+        },
+        "restaurant": {
+          "min_c": 20,
+          "max_c": 46,
+          "reason": "Wider until slice 6 brings the cooling: the sun shines through large windows, the ventilation stands still at night and at weekends, and this week is the heat of July 2019, up to 31 °C. Then make it 26 °C"
+        },
+        "kitchen": {
+          "min_c": 20,
+          "max_c": 46,
+          "reason": "Wider until slice 6 brings the cooling, as in the restaurant, and with the heat of the stoves. Then make it 28 °C"
+        },
+        "cold-room": {
+          "min_c": 1,
+          "max_c": 6,
+          "reason": "Cooled to 3 °C on average, also when the door is opened. Its goods may be 8 °C at most"
+        },
+        "freezer-room": {
+          "min_c": -23,
+          "max_c": -16,
+          "reason": "Cooled to −20 °C on average. A defrost and open doors warm the air for some minutes. Its goods may be −18 °C at most, and −15 °C for a short time in a defrost"
+        },
+        "cooling-plant": {
+          "min_c": 14,
+          "max_c": 22,
+          "reason": "Heated to 15 °C. The ground around it keeps it even"
         }
       }
     }

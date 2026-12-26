@@ -741,7 +741,7 @@ export type Faces =
    * room then does not feel the heat.
    */
   | {
-    space-at: number
+    'space-at': number
   }
   /**
    * Another room, by id. The opposite side of that room faces this one. It has the

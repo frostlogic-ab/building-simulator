@@ -608,7 +608,7 @@
       ]
     },
     "Path": {
-      "description": "From one place to another. A place is a connection of the equipment, or any\nname for a place between two parts. Parts that share a place are joined there.",
+      "description": "From one place to another. A place is a connection of the equipment, or any\nname for a place between two parts. Parts that share a place are joined there. For air,\nthe place `room` is the room that the equipment stands in.",
       "type": "object",
       "properties": {
         "from": {
@@ -1372,6 +1372,26 @@
           "description": "Holds the temperature of a room with the valves of its radiators. They belong\nto other equipment in the room, whose motors follow the status that it writes.\nReads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where\nmore gives more heat. Values: `gain` in %/K, and `integral-time` in s.",
           "type": "string",
           "const": "room-heating"
+        },
+        {
+          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator, and `only-when`, a switch\nwithout which the valve is shut. Writes: `valve`, the expansion valve, where more\nmakes the gas colder. Values: `superheat` in K, `gain` in %/K, `integral-time` in s,\nand `first-opening` in %, where the valve begins.",
+          "type": "string",
+          "const": "superheat"
+        },
+        {
+          "description": "Holds the temperature of a cold room with an evaporator that is on or off, and runs its\nfan. It cools when it is more than `band` too warm, and stops at the setpoint. The fan\nalways runs, except while `blocked-by` is on. After that, it waits until the coil is\n`colder-by` colder than the room, for `longest-wait` at most, so that it blows no\nwarm air and no water into the room. Reads: `measured`, `setpoint` and `coil` in °C;\n`only-when`, a switch without which nothing runs; and `blocked-by`, a switch that is\non during a defrost. Writes: `cooling`, a status that a `superheat` can follow, and\n`fan`. Values: `band` and `colder-by` in K, and `longest-wait` in s.",
+          "type": "string",
+          "const": "cooling-thermostat"
+        },
+        {
+          "description": "Melts the frost on an evaporator every `interval` hours, or when someone asks for it. It\nheats until the coil is warmer than `end-above`, for `longest` at most, and then lets\nthe water run off for `drip-time`. Reads: `coil` in °C, and `interval` in h, where 0\nis never; and `only-when`, a switch without which it does nothing. Writes: `heater`;\n`defrosting`, a status that keeps the cooling off; and `start`, a switch that asks\nfor a defrost now, and that it sets back when it has seen it. Values: `end-above` in\n°C, `longest` and `drip-time` in s.",
+          "type": "string",
+          "const": "defrost"
+        },
+        {
+          "description": "Holds a pressure with a motor that lowers it: that before a compressor with the\ncompressor, or that behind it with the fan of the condenser. The motor starts when the\npressure is `start-above` over the setpoint, and stops when it is `stop-below` under\nit. Reads: `measured` and `setpoint` in bar, and `only-when`, a switch without which\nthe motor stands still. Writes: `motor`. Values: `gain` in %/bar, `integral-time` in\ns, `lowest-speed` in %, and `start-above` and `stop-below` in bar.",
+          "type": "string",
+          "const": "pressure"
         }
       ]
     },

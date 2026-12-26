@@ -831,7 +831,14 @@
             },
             {
               "window_type": "triple-glazed",
-              "offset_m": 3.45,
+              "offset_m": 2.85,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 5.25,
               "sill_m": 0.85,
               "width_m": 2.1,
               "height_m": 1.9

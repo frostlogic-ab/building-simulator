@@ -168,7 +168,14 @@ fn object(schema: &Map<String, Value>, indent: &str) -> String {
         let property = fields(property);
         text += &comment(property, &inner);
         let value = type_of(property, &inner);
-        text += &if is_required(name) {
+        let is_needed = is_required(name);
+        // `space-at` would be a subtraction.
+        let name = if name.contains('-') {
+            format!("'{name}'")
+        } else {
+            name.clone()
+        };
+        text += &if is_needed {
             format!("{inner}{name}: {value}\n")
         } else {
             // serde leaves the field out instead of writing null.

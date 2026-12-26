@@ -21,6 +21,11 @@ opt-level = 3
 [profile.dev.package.crc32fast]
 opt-level = 3
 
+# The refrigerant circuits calculate more than all the rest. Without this, the tests that run a
+# whole building for a day take many minutes.
+[profile.dev.package.bsim-core]
+opt-level = 1
+
 [workspace.dependencies]
 # rusty-bacnet, at exactly the version of docs/trials/bacnet-trial.md. Run that trial again before
 # taking another one, because each new version may break the last.

@@ -1,12 +1,16 @@
-//! The office template, `templates/office`: one floor and the plant room under it.
+//! The office template, `templates/office`: an office floor, the staff restaurant, and the
+//! rooms for machines under them. `cold_rooms.rs` has the tests of the cold rooms.
 //!
 //! ```text
 //!   floor 2    ┌───────────────┬──────────────┬────────────┬─────────────┐ N
 //!              │ open-office-2 │ meeting-room │ quiet-room │ server-room │ ↑
 //!              └───────────────┴──────────────┴────────────┴─────────────┘
-//!   basement   ┌───────────────────────┐
-//!              │ district-heating-room │  with the substation and the unit
-//!              └───────────────────────┘
+//!   floor 1              ┌────────────┬─────────┬───────────┬──────────────┐
+//!                        │ restaurant │ kitchen │ cold-room │ freezer-room │
+//!                        └────────────┴─────────┴───────────┴──────────────┘
+//!   basement   ┌───────────────────────┐   ┌───────────────┬─────────────────┐
+//!              │ district-heating-room │   │ cooling-plant │ electrical-room │
+//!              └───────────────────────┘   └───────────────┴─────────────────┘
 //! ```
 
 mod common;
@@ -35,12 +39,17 @@ const HOUR: Duration = Duration::from_secs(3600);
 const COLD: f64 = -13.3;
 
 /// Each room with a room unit, and the setpoint that the unit has, in °C.
-const HEATED: [(&str, f64); 4] = [
+const HEATED: [(&str, f64); 7] = [
     ("open-office-2", 21.0),
     ("meeting-room", 21.0),
     ("quiet-room", 21.0),
+    ("restaurant", 21.0),
+    ("kitchen", 20.0),
     ("district-heating-room", 15.0),
+    ("cooling-plant", 15.0),
 ];
+/// How many of them are above the ground.
+const ABOVE_GROUND: usize = 5;
 const SERVER_ROOM: &str = "server-room";
 
 fn folder() -> PathBuf {
@@ -165,11 +174,12 @@ fn every_heated_room_reaches_its_setpoint_on_the_coldest_day() {
     let mut run = Run::on_a_cold_weekend();
     run.switch_the_heating(false);
     run.run(8 * HOUR);
-    // The plant room is under the ground and hardly cools, so it is not among these.
-    for (id, setpoint) in &HEATED[..3] {
+    // The plant rooms are under the ground and hardly cool, so they are not among these.
+    for (id, setpoint) in &HEATED[..ABOVE_GROUND] {
         let cold = run.room(id).temperature;
         println!("{id}: {cold:.2} °C without heating");
-        assert!(cold < setpoint - 1.0, "{id}: {cold} °C");
+        // The restaurant has the least outside walls, and cools the least.
+        assert!(cold < setpoint - 0.5, "{id}: {cold} °C");
     }
 
     // Until six on Sunday morning, when there has been no sun for 14 hours.
@@ -183,9 +193,9 @@ fn every_heated_room_reaches_its_setpoint_on_the_coldest_day() {
         let least = setpoint - 0.3;
         assert!(room.temperature > least, "{id}: {} °C", room.temperature);
     }
-    // Nor are they too warm. The plant room is, by a degree: it gets supply air of
-    // 19 °C, and the heat of the pump and the pipes.
-    for (id, setpoint) in &HEATED[..3] {
+    // Nor are they too warm. The room of the district heating is, by a degree: it gets supply
+    // air of 19 °C, and the heat of the pump and the pipes.
+    for (id, setpoint) in &HEATED[..ABOVE_GROUND] {
         let room = run.room(id);
         assert!(room.temperature < setpoint + 0.3, "{id}");
     }

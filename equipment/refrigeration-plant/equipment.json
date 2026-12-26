@@ -366,7 +366,11 @@
             "unit": "s",
             "source": "Assumption: the pressure falls for a while after a valve shuts"
           },
-          "shortest-run": { "value": 60, "unit": "s", "source": "Assumption: so that oil comes back" },
+          "shortest-run": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: so that oil comes back. Longer, it would empty an evaporator whose valve has just shut"
+          },
           "shortest-rest": {
             "value": 120,
             "unit": "s",
@@ -415,7 +419,11 @@
             "unit": "s",
             "source": "Assumption: the pressure falls for a while after a valve shuts"
           },
-          "shortest-run": { "value": 60, "unit": "s", "source": "Assumption: so that oil comes back" },
+          "shortest-run": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: so that oil comes back. Longer, it would empty an evaporator whose valve has just shut"
+          },
           "shortest-rest": {
             "value": 120,
             "unit": "s",

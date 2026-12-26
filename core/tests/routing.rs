@@ -193,15 +193,16 @@ fn a_pipe_follows_the_floor_along_the_walls() {
     }
 }
 
-/// Whether these stand in the two rooms of the basement, which are far from each other.
+/// Whether these stand in the district heating room and in a room that does not touch it.
 fn are_apart(building: &Building, a: &End, b: &End) -> bool {
     let room = |end: &End| {
         let mut all = building.equipment().iter();
         all.find(|it| it.id == end.id)?.room.clone()
     };
-    let basement = ["district-heating-room", "electrical-room"].map(|it| Some(id(it)));
+    let from = Some(id("district-heating-room"));
+    let far = ["electrical-room", "cooling-plant", "restaurant"].map(|it| Some(id(it)));
     let (a, b) = (room(a), room(b));
-    a != b && basement.contains(&a) && basement.contains(&b)
+    (a == from && far.contains(&b)) || (b == from && far.contains(&a))
 }
 
 #[test]

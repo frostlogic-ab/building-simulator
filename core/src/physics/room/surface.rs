@@ -176,7 +176,7 @@ impl Surface {
     /// The same surface with a space of this temperature behind it, in °C, and not the
     /// outdoor air.
     #[must_use]
-    pub fn to_space(mut self, temperature: f64) -> Self {
+    pub fn facing(mut self, temperature: f64) -> Self {
         self.space = Some(temperature);
         self
     }

@@ -252,7 +252,7 @@ impl Room {
             let wall_area = length * height - windows.area();
             let surface = Surface::of_wall(name, wall_area, &wall, temperature);
             surfaces.push(match side.faces {
-                Faces::SpaceAt(there) => surface.to_space(there),
+                Faces::SpaceAt(there) => surface.facing(there),
                 _ => surface,
             });
             surfaces.extend(windows.surfaces(name, behind, temperature));
