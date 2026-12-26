@@ -48,6 +48,8 @@ The schema says which paths and sizes each type has, and in which units.
 
 A size is a fixed value, such as `{ "value": 2, "unit": "kW" }`, or it comes from the equipment, such as `{ "size": "power" }`. Then people can change it for each piece of equipment in the building.
 
+A value of a controller function can also be a share of a size, such as `{ "size": "air-flow", "percent": 20 }`. It follows when someone changes the size.
+
 ### How parts connect
 
 A path goes from one place to another. A place is a connection of the equipment, or any name that you choose. **Parts that share a place are joined there.** This pump sends water through a tank:

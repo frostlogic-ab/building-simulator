@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, steps_in};
 use bsim_core::equipment::{Library, library, load};
-use bsim_core::model::file;
+use bsim_core::model::commands::Edit;
 use bsim_core::model::values::Value;
+use bsim_core::model::{Building, file};
 use bsim_core::points::{Change, Decider, PointId, Sender, Values, What};
 use bsim_core::simulation::{Command, Request, Simulation};
 use serde_json::{Value as Json, json};
@@ -33,7 +34,10 @@ impl Run {
 
     fn with(library: &Library) -> Self {
         let folder = repository().join("buildings/one-room");
-        let building = file::load(&folder, library).expect("one-room should be valid");
+        Self::of(file::load(&folder, library).expect("one-room should be valid"))
+    }
+
+    fn of(building: Building) -> Self {
         let clock = Simulation::start(building);
         clock.control().set_mode(Mode::Batch);
         Self { clock }
@@ -454,6 +458,143 @@ fn low_air_flow_raises_an_alarm_after_its_delay() {
     // A unit that is meant to stand still has no alarm.
     run.write("auto", OFF);
     run.watch(HOUR, |run| assert!(!run.is_on("low-air-flow-alarm")));
+}
+
+/// `buildings/one-room` with a unit and ducts for this air flow, in l/s. It is mild
+/// outdoors, so that the pipes to its coil, which are as before, do not matter.
+fn built_for(air_flow: f64) -> Run {
+    let from = repository().join("buildings/one-room");
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    for name in [
+        "building.json",
+        "constructions.json",
+        "rooms.json",
+        "equipment.json",
+        "connections.json",
+    ] {
+        let text = std::fs::read_to_string(from.join(name)).expect("a file");
+        let mut json: Json = serde_json::from_str(&text).expect("JSON");
+        if name == "equipment.json" {
+            let unit = &mut json["equipment"][0];
+            assert_eq!(unit["id"], "ahu-1");
+            unit["sizes"]["air-flow"]["value"] = json!(air_flow);
+            unit["sizes"]["coil-power"]["value"] = json!(4.0 * air_flow / 150.0);
+        }
+        if name == "connections.json" {
+            // The same speed of the air as with 150 l/s.
+            let diameter = 250.0 * (air_flow / 150.0).sqrt();
+            for duct in json["connections"].as_array_mut().expect("a list") {
+                if duct["medium"] == "air" {
+                    duct["sizes"]["diameter"]["value"] = json!(diameter.round());
+                }
+            }
+        }
+        std::fs::write(folder.path().join(name), json.to_string()).expect("a file");
+    }
+    let building = file::load(folder.path(), &library());
+    let run = Run::of(building.unwrap_or_else(|wrong| panic!("{wrong:#?}")));
+    run.set_outdoors(15.0);
+    run
+}
+
+#[test]
+fn a_small_unit_at_reduced_speed_has_no_low_air_flow() {
+    let mut run = built_for(50.0);
+    run.write("fan-speed-setpoint", Value::Number(30.0));
+    run.watch(HOUR, |run| assert!(!run.is_on("low-air-flow-alarm")));
+    assert!(run.is_on("running"));
+    // Less than the limit of a unit for 150 l/s.
+    let flow = run.true_value("air-flow");
+    assert!((10.0..30.0).contains(&flow), "{flow} l/s");
+}
+
+#[test]
+fn a_large_unit_with_shut_dampers_has_low_air_flow() {
+    let mut run = built_for(5000.0);
+    run.watch(HOUR, |run| assert!(!run.is_on("low-air-flow-alarm")));
+    let flow = run.true_value("air-flow");
+    assert!(flow > 4000.0, "{flow} l/s");
+    run.set_hand("dampers", 0.0);
+    let seconds = seconds_until(&mut run, "low-air-flow-alarm", true, 300);
+    assert_in(seconds, 150..=200);
+    assert!(run.is_on("running"));
+}
+
+/// Checks that the alarm is on 5 l/s below a limit, and off 5 l/s above it.
+#[track_caller]
+fn assert_limit(run: &mut Run, limit: f64) {
+    for (expected, is_alarm) in [(limit - 5.0, true), (limit + 5.0, false)] {
+        // Slow fans move less than their share of the air, so the speed is found in steps.
+        let mut speed = 40.0;
+        for _ in 0..8 {
+            run.write("fan-speed-setpoint", Value::Number(speed));
+            run.run(3 * MINUTE);
+            speed *= (expected / run.true_value("air-flow")).sqrt();
+        }
+        run.run(5 * MINUTE);
+        let flow = run.true_value("air-flow");
+        assert!((flow - expected).abs() < 1.0, "{flow} l/s at {speed}%");
+        assert_eq!(run.is_on("low-air-flow-alarm"), is_alarm, "{flow} l/s");
+    }
+}
+
+#[test]
+fn the_unit_in_one_room_has_its_limit_at_30_litres_per_second() {
+    let mut run = Run::new();
+    let building = run.clock.simulated().building();
+    let unit = &building.equipment()[0];
+    let controller = building.type_of(unit).controller.as_ref();
+    let mut functions = controller.expect("a controller").functions.iter();
+    let function = functions.find(|it| it.id.as_str() == "low-air-flow");
+    let limit = function.expect("the alarm").values["below"].value(unit);
+    assert_eq!(limit, Value::Number(30.0));
+
+    run.set_outdoors(15.0);
+    assert_limit(&mut run, 30.0);
+}
+
+fn resize(air_flow: f64) -> Command {
+    Command::Edit(Edit::Resize {
+        equipment: "ahu-1".to_owned().try_into().expect("an id"),
+        sizes: [(
+            "air-flow".to_owned().try_into().expect("an id"),
+            Value::Number(air_flow),
+        )]
+        .into(),
+    })
+}
+
+#[test]
+fn the_limit_follows_a_change_of_the_size_while_the_unit_runs() {
+    let mut run = Run::new();
+    run.set_outdoors(15.0);
+    run.run(5 * MINUTE);
+    run.send(resize(100.0));
+    assert_limit(&mut run, 20.0);
+    run.send(resize(200.0));
+    assert_limit(&mut run, 40.0);
+}
+
+#[test]
+fn a_change_of_the_size_keeps_what_the_controller_was_doing() {
+    let mut run = Run::after(5 * MINUTE);
+    run.set_hand("dampers", 0.0);
+    let whole = seconds_until(&mut run, "low-air-flow-alarm", true, 300);
+
+    // The delay of the alarm goes on, and the unit does not stop and start again.
+    let mut run = Run::after(5 * MINUTE);
+    run.set_hand("dampers", 0.0);
+    run.watch(Duration::from_secs(u64::from(whole) - 30), |run| {
+        assert!(!run.is_on("low-air-flow-alarm"));
+    });
+    run.send(resize(200.0));
+    let rest = seconds_until(&mut run, "low-air-flow-alarm", true, 60);
+    assert_in(rest, 25..=35);
+    run.send(resize(150.0));
+    run.watch(5 * MINUTE, |run| {
+        assert!(run.is_on("running"));
+        assert!(run.is_on("low-air-flow-alarm"));
+    });
 }
 
 /// The unit with a change made to its type.
