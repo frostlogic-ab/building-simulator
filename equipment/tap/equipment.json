@@ -2,13 +2,14 @@
   "format_version": 1,
   "name": "Taps",
   "description": "The kitchen taps, basins and toilets in one place, for example on one floor. The people in the building use them, from morning to evening as the hours of its rooms say. They spread their uses evenly over the taps of the same kind in the whole building. A hand can also hold the taps open.",
+  "needs_room": true,
   "placeable": true,
   "sizes": [
     {
       "id": "kitchen-taps",
       "kind": {
         "number": {
-          "unit": "taps",
+          "unit": "pcs",
           "min": 0,
           "max": 20
         }
@@ -18,7 +19,7 @@
       "id": "basins",
       "kind": {
         "number": {
-          "unit": "taps",
+          "unit": "pcs",
           "min": 0,
           "max": 100
         }
@@ -28,7 +29,7 @@
       "id": "toilets",
       "kind": {
         "number": {
-          "unit": "taps",
+          "unit": "pcs",
           "min": 0,
           "max": 100
         }
@@ -53,17 +54,17 @@
     "sizes": {
       "kitchen-taps": {
         "value": 1,
-        "unit": "taps",
+        "unit": "pcs",
         "source": "Assumption: one small kitchen for a floor of an office"
       },
       "basins": {
         "value": 2,
-        "unit": "taps",
+        "unit": "pcs",
         "source": "Assumption: one in each toilet"
       },
       "toilets": {
         "value": 2,
-        "unit": "taps",
+        "unit": "pcs",
         "source": "Assumption: about one for each 15 people"
       }
     },

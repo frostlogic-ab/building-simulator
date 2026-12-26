@@ -231,6 +231,7 @@ describe('the office', () => {
       ['Quiet room', 1],
       ['Server room', 1],
       ['Electrical room', 0],
+      ['Water room', 0],
     ])
     expect(levelAt(plan.floors, -3.6)).toBe(0)
     expect(levelAt(plan.floors, 5)).toBe(1)

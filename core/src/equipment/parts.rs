@@ -374,7 +374,7 @@ impl PartType {
             ],
             Self::Tap => {
                 let mut sizes = vec![
-                    ValueSpec::number("number", "taps", 0.0, 1000.0),
+                    ValueSpec::number("number", "pcs", 0.0, 1000.0),
                     ValueSpec::number("flow", "l/s", 0.001, 100.0),
                     ValueSpec::number("pressure", "kPa", 1.0, 2000.0),
                     ValueSpec::number("uses", "1/h", 0.0, 1000.0),

@@ -47,6 +47,17 @@
     "main-board-1/energy",
     "floor-board-2/power",
     "energy-meter-1/power",
-    "energy-meter-1/energy"
+    "energy-meter-1/energy",
+    "hot-water-station-1/hot-water",
+    "hot-water-station-1/circulation",
+    "hot-water-station-1/flow",
+    "hot-water-station-1/volume",
+    "hot-water-station-1/cold-water",
+    "hot-water-station-1/control-valve",
+    "hot-water-station-1/pump",
+    "room-unit-7/room-temperature",
+    "room-unit-7/setpoint",
+    "room-unit-7/radiator-valve",
+    "room-unit-7/co2"
   ]
 }

@@ -781,7 +781,7 @@
         "shape": "plate-heat-exchanger",
         "part": "heat-exchanger",
         "position": {
-          "x_m": 0.2,
+          "x_m": 0,
           "y_m": 0,
           "z_m": 0.95
         }
@@ -790,7 +790,7 @@
         "shape": "valve",
         "part": "control-valve",
         "position": {
-          "x_m": -0.35,
+          "x_m": -0.55,
           "y_m": 0,
           "z_m": 0.45
         }
@@ -799,9 +799,9 @@
         "shape": "valve",
         "part": "supply-valve",
         "position": {
-          "x_m": 1.45,
+          "x_m": 1.4,
           "y_m": 0,
-          "z_m": 1.4
+          "z_m": 1.6
         }
       },
       {
@@ -810,30 +810,48 @@
         "position": {
           "x_m": 1.1,
           "y_m": 0,
-          "z_m": 1.0
+          "z_m": 1.2
+        }
+      },
+      {
+        "shape": "check-valve",
+        "part": "cold-check-valve",
+        "position": {
+          "x_m": 0.65,
+          "y_m": 0,
+          "z_m": 1.1
         }
       },
       {
         "shape": "pump",
         "part": "pump",
         "position": {
-          "x_m": -0.9,
+          "x_m": 1.2,
           "y_m": 0,
           "z_m": 0.5
         }
       },
       {
+        "shape": "check-valve",
+        "part": "circulation-check-valve",
+        "position": {
+          "x_m": 0.85,
+          "y_m": 0,
+          "z_m": 0.55
+        }
+      },
+      {
         "shape": "gauge",
         "position": {
-          "x_m": 0.7,
-          "y_m": 0.3,
-          "z_m": 1.5
+          "x_m": 0.5,
+          "y_m": 0.1,
+          "z_m": 1.7
         }
       },
       {
         "shape": "controller-box",
         "position": {
-          "x_m": -1.35,
+          "x_m": -1.1,
           "y_m": 0.35,
           "z_m": 1.4
         }

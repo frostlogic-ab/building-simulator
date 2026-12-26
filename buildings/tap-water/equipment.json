@@ -251,17 +251,17 @@
       "sizes": {
         "kitchen-taps": {
           "value": 1,
-          "unit": "taps",
+          "unit": "pcs",
           "source": "Assumption: one small kitchen for a floor of an office"
         },
         "basins": {
           "value": 2,
-          "unit": "taps",
+          "unit": "pcs",
           "source": "Assumption: one in each toilet"
         },
         "toilets": {
           "value": 2,
-          "unit": "taps",
+          "unit": "pcs",
           "source": "Assumption: about one for each 15 people"
         }
       },
@@ -290,17 +290,17 @@
       "sizes": {
         "kitchen-taps": {
           "value": 1,
-          "unit": "taps",
+          "unit": "pcs",
           "source": "Assumption: one small kitchen for a floor of an office"
         },
         "basins": {
           "value": 2,
-          "unit": "taps",
+          "unit": "pcs",
           "source": "Assumption: one in each toilet"
         },
         "toilets": {
           "value": 2,
-          "unit": "taps",
+          "unit": "pcs",
           "source": "Assumption: about one for each 15 people"
         }
       },

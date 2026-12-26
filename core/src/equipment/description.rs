@@ -884,6 +884,8 @@ pub enum ShapeName {
     /// A floor plate with an open rack behind it, for equipment without a casing.
     Frame,
     PlateHeatExchanger,
+    /// A valve that lets water through one way only.
+    CheckValve,
     ExpansionVessel,
     HeatMeter,
     /// Two steel panels with folded plates between them.
