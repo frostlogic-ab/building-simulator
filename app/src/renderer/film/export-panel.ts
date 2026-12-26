@@ -1,9 +1,9 @@
 import type { Shot } from '../../shared/api'
 import { html, setText } from '../ui/dom'
 import { formatNumber } from '../ui/format'
-import { formatDuration, formatSize } from '../ui/recordings-in-words'
-import { bitrateOf, framesOf, type VideoFormat } from './export'
+import { formatSize } from '../ui/recordings-in-words'
 import { lengthOf } from './shots'
+import { bitrateOf, framesOf, timeLeft, tooShort, type VideoFormat } from './video'
 
 export interface VideoChoices {
   readonly format: VideoFormat
@@ -47,29 +47,6 @@ const SIZES = [
   { name: 'Full HD (1920 × 1080)', size: { width: 1920, height: 1080 } },
 ] as const
 const RATES = [60, 30] as const
-
-/** How long it still takes, when `done` of `total` frames have taken so many seconds. */
-export function timeLeft(done: number, total: number, seconds: number): string {
-  // The first frames say little about the others.
-  if (done < 5) return 'Working out how long it takes'
-  const left = (seconds / done) * (total - done)
-  if (left < 60) return 'Less than a minute left'
-  const minutes = Math.round(left / 60)
-  if (minutes < 60) return `About ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} left`
-  return `About ${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min left`
-}
-
-/** Says which shots need more of the recording than there is. In what is missing, all stands still. */
-export function tooShort(shots: readonly Shot[], recorded: number): string {
-  const names = shots
-    .filter((shot) => lengthOf(shot) * shot.speed > recorded + 1)
-    .map(({ name, speed, camera }) => {
-      return `“${name}” (${formatDuration(lengthOf({ camera }) * speed)})`
-    })
-  if (names.length === 0) return ''
-  const has = `The recording goes on for ${formatDuration(recorded)} after the moment that is shown`
-  return `${has}. That is less than what is needed for ${names.join(', ')}. The building stands still when it ends.`
-}
 
 /** Asks what the video is to be like, and then shows how far it has come. */
 export function createExportPanel(parts: ExportPanelParts): ExportPanel {

@@ -106,12 +106,12 @@ export class Stage {
 
   /**
    * Draws in Film quality and in this size from now on, and only when `drawFilm` is called. What the
-   * canvas looks like on the page does not matter for that.
+   * canvas looks like on the page does not matter for that. A draft has the quality of the live view.
    */
-  beginFilm({ width, height }: PictureSize): void {
+  beginFilm({ width, height }: PictureSize, isDraft = false): void {
     this.stop()
     this.filmTime = performance.now()
-    this.setQuality('film')
+    this.setQuality(isDraft ? 'live' : 'film')
     this.renderer.setSize(width, height, false)
     this.rig.setSize(FILM_LAYOUT.width, FILM_LAYOUT.height)
   }

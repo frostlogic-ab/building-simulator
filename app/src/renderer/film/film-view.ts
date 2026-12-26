@@ -473,6 +473,7 @@ export function createFilmView(
       player,
       overlay: new Overlay(() => [...(roomLabels ? [roomLabels] : []), picture]),
       format,
+      isDraft: window.buildingSimulator.draftVideos,
       video,
       canvas: exporter.canvas,
       signal: stop.signal,

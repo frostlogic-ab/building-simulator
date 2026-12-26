@@ -1,59 +1,17 @@
 import { CanvasSource, Mp4OutputFormat, Output, Quality, StreamTarget } from 'mediabunny'
 import type { VideoFile } from '../../preload/api'
-import type { Shot } from '../../shared/api'
 import type { PictureSize, Stage } from '../scene/stage'
 import type { Replay } from '../state/replay'
 import type { Overlay } from './overlay'
 import type { Player } from './player'
-import { lengthOf } from './shots'
-
-export interface VideoFormat {
-  readonly size: PictureSize
-  /** Frames per second. */
-  readonly rate: number
-}
+import { bitrateOf, codecOf, darknessAt, framesIn, framesOf, type VideoFormat } from './video'
 
 /** Frames drawn before the first one of a shot, until the light and the smoothing have settled. */
 const RUN_UP = 6
-/** The picture goes dark in this many seconds before a cut, and comes back in as many after it. */
-const DARK = 0.4
+/** The frames of a draft, which are made larger for the video. */
+const DRAFT: PictureSize = { width: 320, height: 180 }
 /** The colour between two shots, as in film.css. */
 const COVER = '#05080d'
-/** The encoder may use so many bits for a pixel. That is enough for thin lines that move. */
-const BITS_PER_PIXEL = 0.16
-
-export const framesIn = (shot: Pick<Shot, 'camera'>, rate: number): number =>
-  Math.max(1, Math.round(lengthOf(shot) * rate))
-
-export const framesOf = (shots: readonly Shot[], rate: number): number =>
-  shots.reduce((sum, shot) => sum + framesIn(shot, rate), 0)
-
-/** Bits per second. The eye sees less of each frame when there are more of them. */
-export const bitrateOf = ({ size: { width, height }, rate }: VideoFormat): number =>
-  Math.round((width * height * (rate + 30) * BITS_PER_PIXEL) / 1e6) * 1e6
-
-/**
- * H.264 High, which the players of Windows and macOS have. The number at the end is the level that
- * a player must have for this many pixels each second: 4.0, 4.2, 5.1 or 5.2.
- */
-export function codecOf({ size, rate }: VideoFormat): string {
-  const [isLarge, isFast] = [size.width > 1920, rate > 30]
-  return `avc1.6400${isLarge ? (isFast ? '34' : '33') : isFast ? '2a' : '28'}`
-}
-
-/** How dark a frame is, from 0 to 1. The film itself begins and ends in the light. */
-export function darknessAt(
-  frame: number,
-  frames: number,
-  rate: number,
-  { isFirst, isLast }: { isFirst: boolean; isLast: boolean },
-): number {
-  // A short shot must also be seen.
-  const fade = Math.min(DARK * rate, frames / 3)
-  const [after, before] = [isFirst ? 1 : frame / fade, isLast ? 1 : (frames - 1 - frame) / fade]
-  return 1 - Math.min(1, after, before)
-}
-
 /** Whether this computer has an encoder for such a video. */
 export async function canEncode(format: VideoFormat): Promise<boolean> {
   const { size, rate } = format
@@ -71,6 +29,8 @@ export interface Export {
   /** What is written in the picture. */
   readonly overlay: Overlay
   readonly format: VideoFormat
+  /** Whether each frame is drawn small and fast, for a test. */
+  readonly isDraft: boolean
   readonly video: VideoFile
   /** Each frame is put together here. It shows how far the film has come. */
   readonly canvas: HTMLCanvasElement
@@ -86,7 +46,7 @@ export interface Export {
  */
 export async function exportFilm(film: Export): Promise<void> {
   const { stage, replay, video } = film
-  stage.beginFilm(film.format.size)
+  stage.beginFilm(film.isDraft ? DRAFT : film.format.size, film.isDraft)
   replay.follow(() => stage.now)
   try {
     await write(film)

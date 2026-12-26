@@ -29,6 +29,11 @@ export interface BuildingSimulatorApi {
   /** Whether the 3D view must use WebGL 2 even where WebGPU works. Tests ask for it. */
   readonly forceWebGL: boolean
   /**
+   * Whether the frames of a video are only drafts, which are drawn small and fast. Tests ask for it
+   * on a computer without a graphics card, where each frame in Film quality takes many seconds.
+   */
+  readonly draftVideos: boolean
+  /**
    * Starts the core unless it runs already. Gives `null` when it could not start. The app has then
    * told the user why.
    */

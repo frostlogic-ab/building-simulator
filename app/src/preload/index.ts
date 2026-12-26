@@ -28,6 +28,7 @@ async function createVideo(suggestedName: string): Promise<VideoFile | null> {
 const api: BuildingSimulatorApi & BuildingsApi = {
   platform: process.platform,
   forceWebGL: process.env['BSIM_FORCE_WEBGL'] === '1',
+  draftVideos: process.env['BSIM_DRAFT_VIDEOS'] === '1',
   startCore: () => ipcRenderer.invoke('core:start') as Promise<CoreAddress | null>,
   restartCore: () => ipcRenderer.invoke('core:restart') as Promise<CoreAddress | null>,
   startBms: () => ipcRenderer.invoke('bms:start') as Promise<BmsAddress | 'absent' | null>,
