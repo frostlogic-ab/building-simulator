@@ -68,6 +68,33 @@
     "max_c": 65,
     "interval_s": 600
   },
+  "duct_pressure": {
+    "setpoint": "ahu-1/duct-pressure-setpoint",
+    "dampers": [
+      {
+        "position": "supply-damper-1/damper",
+        "in_use": "supply-damper-1/in-use"
+      },
+      {
+        "position": "supply-damper-2/damper",
+        "in_use": "supply-damper-2/in-use"
+      },
+      {
+        "position": "supply-damper-3/damper",
+        "in_use": "supply-damper-3/in-use"
+      },
+      {
+        "position": "supply-damper-4/damper",
+        "in_use": "supply-damper-4/in-use"
+      }
+    ],
+    "min_pa": 20,
+    "max_pa": 50,
+    "step_pa": 2,
+    "more_above_percent": 90,
+    "less_below_percent": 80,
+    "interval_s": 120
+  },
   "rooms": {
     "shift_k": 0,
     "night_setback_k": 2,

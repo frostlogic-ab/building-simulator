@@ -2,7 +2,7 @@
   "format_version": 1,
   "name": "Office",
   "description": "One floor, a plant room and an electrical room, warmed by district heating",
-  "version": 2,
+  "version": 3,
   "picture": "picture.jpg",
   "options": [
     {
