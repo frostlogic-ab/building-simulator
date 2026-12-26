@@ -45,6 +45,9 @@ export class EquipmentView {
     stage.onFrame((seconds) => {
       this.tick(seconds)
     })
+    stage.onCut(() => {
+      this.installation.turnBack()
+    })
   }
 
   /** Builds the equipment again when it, a size of it or a connection has changed. */

@@ -101,6 +101,9 @@ export interface Picture {
 /** The size of the blur, in pixels of a picture that is 1080 high. */
 const MOST_BLUR = 4
 
+/** After so many frames, Three.js traces the indirect light in the same directions again. */
+const LIGHT_REPEATS = 12
+
 /** Rougher surfaces than this get their reflections from the indirect light only. */
 const ROUGHEST_MIRROR = 0.45
 
@@ -221,9 +224,10 @@ export function createPicture(
     reflections.resolutionScale = level.reflectionScale
     reflections.quality.value = level.reflectionQuality
     setLensScale(level.lensScale)
-    // The grain and the small moves of the camera begin again, so that a film that is exported twice
-    // has the same ones.
+    // The grain, the small moves of the camera and the directions of the light begin again, so that a
+    // film that is exported twice has the same ones.
     frame.value = 0
+    while (renderer.info.frame % LIGHT_REPEATS !== 0) renderer.updateFrame(0)
     ;(smooth as unknown as Smoothing)._jitterIndex = 0
   }
   setQuality('live')

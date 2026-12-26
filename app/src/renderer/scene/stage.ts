@@ -42,6 +42,9 @@ export class Stage {
   private readonly picture: Picture
   private readonly sizes: ResizeObserver
   private readonly listeners = new Set<(seconds: number) => void>()
+  private readonly cutListeners = new Set<() => void>()
+  // Asked each time, because the user can change it while the app is open.
+  private readonly motion = matchMedia('(prefers-reduced-motion: reduce)')
   private content: Content | null = null
   private sun = sunOverStockholm('2026-01-12T12:00:00')
   /** How much of the sky they cover, from 0 to 1. */
@@ -57,10 +60,7 @@ export class Stage {
     private readonly canvas: HTMLCanvasElement,
     readonly renderer: WebGPURenderer,
   ) {
-    const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    // Asked each time, because the user can change it while the app is open.
-    // A film is for others, and has all of its movement.
-    const lessMotion = () => motion.matches && this.filmTime === null
+    const lessMotion = () => this.lessMotion
     this.fades = new Fades(lessMotion)
     this.rig = new CameraRig(canvas, lessMotion)
     this.daylight = new Daylight(renderer, this.scene, this.fades)
@@ -102,6 +102,14 @@ export class Stage {
    */
   get now(): number {
     return this.filmTime ?? performance.now()
+  }
+
+  /**
+   * Whether the user wants less movement. A film that is exported is for others, and has all of it.
+   * Whatever moves on the stage must ask this, and not the browser.
+   */
+  get lessMotion(): boolean {
+    return this.motion.matches && this.filmTime === null
   }
 
   /**
@@ -226,12 +234,22 @@ export class Stage {
     return () => this.listeners.delete(listener)
   }
 
-  /** Lets everything that fades or moves to its place arrive there at once, as after a cut. */
+  /**
+   * Calls `listener` at each cut. What goes on for as long as the app is open, such as a fan that
+   * turns, begins again there. So a shot looks the same each time.
+   */
+  onCut(listener: () => void): () => void {
+    this.cutListeners.add(listener)
+    return () => this.cutListeners.delete(listener)
+  }
+
+  /** Makes a cut: everything that fades or moves to its place arrives there at once. */
   settle(): void {
     const long = 5
     this.rig.settle()
     this.fades.tick(long)
     for (const listener of this.listeners) listener(long)
+    for (const listener of this.cutListeners) listener()
   }
 
   start(): void {

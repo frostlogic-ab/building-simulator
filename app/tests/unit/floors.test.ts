@@ -7,7 +7,7 @@ import {
   type Object3D,
   Vector3,
 } from 'three/webgpu'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import constructionsFile from '../../../templates/office/constructions.json'
 import equipmentFile from '../../../templates/office/equipment.json'
 import roomsFile from '../../../templates/office/rooms.json'
@@ -463,6 +463,8 @@ describe('the building on the stage', () => {
         frame = listener
         return nothing
       },
+      onCut: nothing,
+      lessMotion: true,
       show: (shown: Content) => {
         content = shown
         times += 1
@@ -493,13 +495,6 @@ describe('the building on the stage', () => {
     }
     return { view, seenIn, update }
   }
-
-  beforeEach(() => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true }))
-  })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
 
   it('is not built again when equipment is put against the wall with the door', () => {
     const { update } = show(model)

@@ -7,7 +7,7 @@ import {
   Sprite,
   Vector3,
 } from 'three/webgpu'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { BuildingView, createBuildingModel } from '../../src/renderer/building/building-view'
 import { seasonOf, weatherLook } from '../../src/renderer/building/conditions'
 import { type Block, type Plan, planOf, type ViewSide } from '../../src/renderer/building/plan'
@@ -233,6 +233,8 @@ describe('the weather around the building', () => {
         frame = listener
         return nothing
       },
+      onCut: nothing,
+      lessMotion: false,
       show: (shown: Content) => {
         content = shown
       },
@@ -258,13 +260,6 @@ describe('the weather around the building', () => {
     }
     return { ...update(changes), update }
   }
-
-  beforeEach(() => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false }))
-  })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
 
   it('has snow on the ground and the roof only when the core has calculated some', () => {
     const bare = { onRoof: false, onGround: 0 }

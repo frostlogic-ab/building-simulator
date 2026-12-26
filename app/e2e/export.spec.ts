@@ -164,12 +164,24 @@ async function watchFrames(): Promise<() => Promise<Drawn[]>> {
         square: [at.left + at.width / 2, at.top + at.height / 2],
         colour: square.style.background,
       }
+      if (frame === '45') {
+        const small = new OffscreenCanvas(960, 540).getContext('2d')
+        small.drawImage(canvas, 0, 0, 960, 540)
+        window.pictures = [...(window.pictures ?? []), small.getImageData(0, 0, 960, 540).data]
+      }
       window.drawn.push({ frame: Number(frame), camera: JSON.parse(camera), texts, label })
     })
     window.watching.observe(canvas, { attributeFilter: ['data-frame'] })
   })()`)
   return () => page.evaluate<Drawn[]>('window.drawn')
 }
+
+/** How much of frame 45 is another colour in the last two exports that had one, from 0 to 1. */
+const changed = () =>
+  page.evaluate<number>(`(() => {
+    const [one, other] = window.pictures.slice(-2)
+    return one.filter((value, at) => Math.abs(value - other[at]) > 12).length / one.length
+  })()`)
 
 /** Hides the window, or shows it again. */
 async function setMinimized(isMinimized: boolean): Promise<void> {
@@ -347,6 +359,15 @@ test('the same shot gives the same frames again, also when the window is hidden'
   // The numbers and the clock in the picture also change in the same frames.
   expect(new Set(first.map(({ texts }) => texts)).size).toBeGreaterThan(1)
   expect(drawn).toEqual(first)
+  // What flows and turns is in the same places too.
+  expect(await changed()).toBeLessThan(0.0005)
+})
+
+test('a video has all of its movement, also when the user wants less', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await exportTo('less motion.mp4')
+  await page.emulateMedia({ reducedMotion: null })
+  expect(await changed()).toBeLessThan(0.0005)
 })
 
 test('the label of a room looks as in the film view', async () => {
