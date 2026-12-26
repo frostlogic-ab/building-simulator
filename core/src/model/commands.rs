@@ -41,7 +41,8 @@ pub enum Edit {
         connections: Vec<Connection>,
     },
     /// Puts another size or type in the place of equipment. It keeps the id, the name, the
-    /// connections that fit and what else is the same in both.
+    /// connections that fit and what else is the same in both. If the new one needs
+    /// electricity and the old one had none, it is plugged in as with [`Self::Add`].
     Replace {
         equipment: Id,
         type_id: Id,
@@ -235,12 +236,13 @@ impl Building {
 
     /// This building with other types of equipment. Equipment that is there gets the
     /// defaults for sizes and settings that are new in its type, and loses those that are not
-    /// there any more.
+    /// there any more. Where the type needs electricity from now on, it is plugged in.
     ///
     /// # Errors
     /// Why the building cannot be with these types, in words for people.
     pub(crate) fn with_types(&self, types: Library) -> Result<Self, String> {
         let mut building = self.clone();
+        let mut need_power = Vec::new();
         for equipment in &mut building.equipment {
             let its_type = types.get(&equipment.type_id);
             let Some(new) = its_type.filter(|it| self.types.get(&equipment.type_id) != Some(*it))
@@ -258,8 +260,15 @@ impl Building {
                 values.retain(|id, _| specs.iter().any(|it| it.id == *id));
                 add_defaults(values, defaults);
             }
+            let old = self.types.get(&equipment.type_id);
+            if new.power.is_some() && old.is_some_and(|it| it.power.is_none()) {
+                need_power.push(equipment.id.clone());
+            }
         }
         building.types = types;
+        for equipment in need_power {
+            building.plug_in(&equipment)?;
+        }
         let mut problems = Vec::new();
         check::check_all(&building, &mut problems);
         if problems.is_empty() {
@@ -508,7 +517,7 @@ impl Building {
             })
         });
         self.lay_again(&id);
-        Ok(())
+        self.plug_in(&id)
     }
 
     /// How far equipment reaches from its middle, towards the east and towards the north.

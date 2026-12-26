@@ -105,6 +105,7 @@ It copies each folder in `templates/` once for each of its saved moments, and ru
 It prints the energy balance with the electricity in it, the coldest and the warmest hour of each room, and the time per step. It fails when:
 
 - the heat does not add up within 0.5%, in the building or in any part of it;
+- a building with cables got no electricity from its supply;
 - the BMS cannot reach a device, or leaves the run;
 - a template has no saved moment, or a room has no limits;
 - a room is outside its limits in any hour. It says in which room, when, and how warm it was.

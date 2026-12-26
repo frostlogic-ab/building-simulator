@@ -114,6 +114,19 @@ describe('the report of a run', () => {
     assert.equal(problem, 'the heat does not add up in coil: 5 kJ went missing')
   })
 
+  test('has a problem when a building with cables got no electricity', () => {
+    const withElectricity = (electricity_kwh) => {
+      const it = report([20])
+      return { ...it, energy: { ...it.energy, electricity_kwh } }
+    }
+    assert.deepEqual(problemsIn(withElectricity(12), limits, true), [])
+    assert.deepEqual(problemsIn(withElectricity(null), limits, false), [])
+    for (const none of [0, null, undefined]) {
+      const [problem] = problemsIn(withElectricity(none), limits, true)
+      assert.equal(problem, 'it has cables, but no electricity came in from a supply')
+    }
+  })
+
   test('has a problem when a room is too warm, or has no temperature', () => {
     assert.deepEqual(problemsIn(report([20, 25.4, 26.1, 21]), limits), [
       'Shop (shop) is outside 18 to 25 °C for 2 hours, the first from Monday 2026-07-20 01:00 ' +

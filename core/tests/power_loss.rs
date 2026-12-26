@@ -9,7 +9,7 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, STEP, steps_in};
-use bsim_core::equipment::{Library, library, load};
+use bsim_core::equipment::{Library, OwnTypes, library, load};
 use bsim_core::model::commands::Edit;
 use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::values::Value;
@@ -453,6 +453,76 @@ fn what_is_added_is_plugged_in_and_dead_when_it_is_unplugged() {
     assert!(!run.answers("heater-1"));
     run.change(Command::Undo);
     run.run(MINUTE);
+    assert_eq!(run.is("heater-1/power"), 2.0);
+}
+
+/// As the app does from its form. The radiator has pipes, and no place for a cable.
+#[test]
+fn a_heater_in_the_place_of_a_radiator_gets_a_cable_and_gives_heat() {
+    let mut run = Run::new(office(AT_WORK));
+    let before = run.clock.simulated().building().clone();
+    run.change(Command::Edit(Edit::Replace {
+        equipment: id("radiator-1"),
+        type_id: id("electric-heater"),
+        sizes: [].into(),
+    }));
+    run.change(Command::ChangePhysically {
+        point: point("outdoor/temperature"),
+        value: Value::Number(-15.0),
+    });
+    run.change(Command::Edit(Edit::ChangeSetting {
+        equipment: id("radiator-1"),
+        setting: id("setpoint"),
+        value: Value::Number(30.0),
+    }));
+    let building = run.clock.simulated().building().clone();
+    let mut all = building.connections().iter();
+    let cable = all
+        .find(|it| it.to.id == id("radiator-1"))
+        .expect("a cable");
+    assert_eq!(cable.to.port, id("power"));
+    run.run(MINUTE);
+    assert!(run.answers("radiator-1"));
+    assert_eq!(run.is("radiator-1/power"), 2.0);
+
+    for _ in 0..3 {
+        run.change(Command::Undo);
+    }
+    assert_eq!(run.clock.simulated().building(), &before);
+}
+
+/// Someone writes into the description of their own heater what it needs, while it runs.
+#[test]
+fn own_equipment_that_needs_power_from_now_on_is_plugged_in() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let folder = folder.path().join("my-heater");
+    fs::create_dir(&folder).expect("a folder");
+    let file = folder.join("equipment.json");
+    let needs_power = read_json(&repository().join("equipment/electric-heater/equipment.json"));
+    let mut without = needs_power.clone();
+    without.as_object_mut().expect("an object").remove("power");
+    let own = |json: &Json| {
+        fs::write(&file, json.to_string()).expect("a file");
+        load(&folder).expect("a valid type")
+    };
+    let mut types = library();
+    types.extend([own(&without)]);
+    let mut run = Run::new(changed("templates/office", &types, |_, _| {}));
+    run.change(heater("heater-1", "my-heater", 2.0));
+    let cables = |it: &Run| {
+        let building = it.clock.simulated().building().clone();
+        let mut all = building.connections().iter();
+        all.any(|it| it.to.id == id("heater-1"))
+    };
+    assert!(!cables(&run));
+
+    let types = OwnTypes {
+        types: [own(&needs_power)].into(),
+        problems: vec![],
+    };
+    run.clock.control().send(Request::UseEquipment(types));
+    run.run(MINUTE);
+    assert!(cables(&run) && run.answers("heater-1"));
     assert_eq!(run.is("heater-1/power"), 2.0);
 }
 
