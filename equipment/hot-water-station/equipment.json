@@ -805,7 +805,7 @@
         }
       },
       {
-        "shape": "heat-meter",
+        "shape": "water-meter",
         "part": "water-meter",
         "position": {
           "x_m": 0.62,

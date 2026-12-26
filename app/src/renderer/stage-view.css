@@ -63,7 +63,7 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  max-height: 65%;
+  max-height: 57%;
 }
 
 #stage-panel fieldset {

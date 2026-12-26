@@ -30,6 +30,8 @@ export interface Stream {
   fallsIn?: string
   /** The flow whose start is as warm as the end of this one: the air that leaves the room. */
   endsAs?: string
+  /** Other flows that are in it too, such as the hot water that falls from a tap with the cold. */
+  mixedWith?: readonly string[]
 }
 
 /** How a stream looks at one moment. */
@@ -107,6 +109,24 @@ export function colourStream(
   colourOf(medium, last ? last.start : after(to), end)
 }
 
+/**
+ * What passes a stream now. Flows that have mixed are as warm as their shares make them, and one that
+ * goes the other way, into a tap, has no share. `undefined` when the core has none of them.
+ */
+export function flowOf(
+  { flow, mixedWith }: Pick<Stream, 'flow' | 'mixedWith'>,
+  flows: ReadonlyMap<string, Flow>,
+): Flow | undefined {
+  if (!mixedWith?.length) return flows.get(flow)
+  const all = [flow, ...mixedWith].flatMap((id) => flows.get(id) ?? [])
+  const [first] = all
+  if (!first) return undefined
+  const litres = all.reduce((sum, it) => sum + Math.max(0, it.flow), 0)
+  if (litres === 0) return { ...first, flow: 0 }
+  const warm = all.reduce((sum, it) => sum + Math.max(0, it.flow) * it.end, 0) / litres
+  return { ...first, flow: litres, start: warm, end: warm }
+}
+
 const circle = (radius: number) => Math.PI * radius ** 2
 
 /** The streams of a way: one for each of its branches, or one for all of it. */
@@ -123,9 +143,10 @@ function ofWay(flow: string, way: Way): Stream[] {
     area: circle(radius),
   }
   if (!branches) return [whole]
-  return branches.map(({ beside, ...branch }) => ({
+  return branches.map(({ beside, falls, ...branch }) => ({
     ...whole,
     ...branch,
+    isFull: whole.isFull && falls !== true,
     area: circle(branch.radius) * beside,
   }))
 }

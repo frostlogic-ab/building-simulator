@@ -924,6 +924,8 @@ pub enum ShapeName {
     CheckValve,
     ExpansionVessel,
     HeatMeter,
+    /// A water meter with a wheel that turns as fast as the water flows.
+    WaterMeter,
     /// Two steel panels with folded plates between them.
     Radiator,
     /// The valve at a radiator, with a small motor on it.

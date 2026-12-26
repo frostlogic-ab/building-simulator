@@ -300,10 +300,15 @@ export function planOf(model: Planned): Plan {
   return { turns, floors, rooms, hollows, stairs, masts, plant, outline, exterior }
 }
 
+/** What has a part with another name in equipment.json, where it comes in from the street. */
+const PART_OF: Partial<Record<Surroundings['services'][number], string>> = { water: 'water-main' }
+
 /** Without the pipes that equipment draws itself, from the ground and with the true water in them. */
 const servicesOf = ({ services }: Surroundings, model: Planned): Surroundings['services'] => {
   const bodies = model.equipment.flatMap(({ type }) => describedIn(model, type)?.body ?? [])
-  return services.filter((service) => !bodies.some(({ type }) => type === service))
+  return services.filter(
+    (service) => !bodies.some(({ type }) => type === (PART_OF[service] ?? service)),
+  )
 }
 
 /** Whether a floor at this height is on the ground, and not below it or higher up. */

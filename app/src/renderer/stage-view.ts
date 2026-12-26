@@ -172,7 +172,7 @@ async function fill(
     rooms.setFrontClosed(view.isFrontClosed)
     // One system, and what stands in no room, is always seen through the walls.
     const isOutside = equipment.targets.some((it) => it.id === unit && it.room === undefined)
-    cutOpen.setLocked(isOutside || ['air', 'heat', 'temp'].includes(system))
+    cutOpen.setLocked(isOutside || ['air', 'heat', 'water', 'temp'].includes(system))
   }
   highlight()
   /**
