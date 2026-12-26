@@ -34,6 +34,7 @@ use crate::physics::refrigerant;
 use crate::physics::room::{Gains, Inputs, Outdoor, Passage, Room};
 use crate::physics::sun::Sunshine;
 use crate::physics::tank::Tank;
+use crate::physics::tap::Taps;
 use crate::physics::water_network::{self, Surroundings, WaterNetwork};
 use crate::physics::weather::Weather;
 use crate::points::{PointId, Points};
@@ -72,6 +73,7 @@ pub struct Plant {
     radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
+    taps: Vec<TapsAtWork>,
     /// Parts whose physics a program calculates.
     custom: Vec<CustomAtWork>,
     lamps: Vec<LampsAtWork>,
@@ -101,6 +103,16 @@ struct RoomAtWork {
     /// In the last step.
     people_there: f64,
     heat_from_sun: f64,
+}
+
+impl RoomAtWork {
+    /// How many people work here. They are not always there.
+    fn people_working(&self, points: &Points) -> f64 {
+        match points.values(&self.people).and_then(|it| it.true_value) {
+            Some(Value::Number(people)) => people,
+            _ => unreachable!("every room has the point"),
+        }
+    }
 }
 
 /// What is true in a room now. The network sees only what sensors measure.
@@ -155,6 +167,13 @@ struct TankAtWork {
     room: Option<usize>,
 }
 
+struct TapsAtWork {
+    id: PartId,
+    taps: Taps,
+    /// Cold, and hot if they have that, in the water network.
+    water: Vec<BranchId>,
+}
+
 /// The lighting or the sockets of a room, or the share of them that one piece of equipment
 /// has.
 struct LampsAtWork {
@@ -194,6 +213,7 @@ enum Moves {
     InRefrigerant(BranchId),
     Wheel(usize),
     Heater(usize),
+    Taps(usize),
 }
 
 /// What a sensor feels, by its place in the lists of the plant.
@@ -202,6 +222,7 @@ enum Feels {
     WaterTemperature(usize),
     AirFlow(BranchId),
     WaterFlow(BranchId),
+    WaterPressure(End),
     PressureDrop(BranchId),
     RoomTemperature(usize),
     RoomCo2(usize),
@@ -237,6 +258,7 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         Measures::RefrigerantPressure { .. }
         | Measures::AirFlow { .. }
         | Measures::WaterFlow { .. }
+        | Measures::WaterPressure { .. }
         | Measures::PressureDrop { .. }
         | Measures::HeatToRoom { .. }
         | Measures::Power { .. } => Some(0.0),
@@ -486,6 +508,9 @@ impl Plant {
         for it in &self.tanks {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.tank);
         }
+        for it in &self.taps {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.taps);
+        }
         for it in &self.custom {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.part);
         }
@@ -519,6 +544,9 @@ impl Plant {
         }
         for it in &mut self.tanks {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.tank);
+        }
+        for it in &mut self.taps {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.taps);
         }
         for it in &mut self.custom {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.part);
@@ -583,6 +611,7 @@ impl Plant {
             radiators,
             heaters,
             tanks,
+            taps,
             custom,
             lamps,
             ..
@@ -619,6 +648,7 @@ impl Plant {
                 | InBody::PlateExchanger
                 | InBody::Radiator
                 | InBody::Tank
+                | InBody::Taps(_)
                 | InBody::Heater(_)
                 | InBody::Lamps(_)
                 | InBody::InElectricity,
@@ -649,6 +679,7 @@ impl Plant {
             | InBody::PlateExchanger
             | InBody::Radiator
             | InBody::Tank
+            | InBody::Taps(_)
             | InBody::Exchanger(_)
             | InBody::InElectricity => None,
         };
@@ -723,6 +754,7 @@ impl Plant {
             radiators,
             heaters,
             tanks,
+            taps,
             custom,
             lamps,
             electricity,
@@ -774,6 +806,7 @@ impl Plant {
                     Some(match moves {
                         InBody::Wheel(wheel) => Moves::Wheel(*wheel),
                         InBody::Heater(heater) => Moves::Heater(*heater),
+                        InBody::Taps(taps) => Moves::Taps(*taps),
                         InBody::InAir => Moves::InAir(path_branch(&id, "air")),
                         InBody::InWater => Moves::InWater(path_branch(&id, "water")),
                         InBody::InRefrigerant => {
@@ -822,6 +855,7 @@ impl Plant {
             }
             Measures::AirFlow { part, path } => Feels::AirFlow(branch(part, path)),
             Measures::WaterFlow { part, path } => Feels::WaterFlow(branch(part, path)),
+            Measures::WaterPressure { place } => Feels::WaterPressure(end(&equipment.id, place)),
             Measures::PressureDrop { part, path } => Feels::PressureDrop(branch(part, path)),
             Measures::RoomTemperature => {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
@@ -871,6 +905,7 @@ impl Plant {
                 let flow = self.water.flow(branch);
                 flow.map(|it| it / water_network::LITRE_PER_SECOND)
             }
+            Feels::WaterPressure(place) => self.water.pressure(place).map(|it| it / 1000.0),
             Feels::PressureDrop(branch) => self.air.pressure_drop(branch),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
             Feels::RoomCo2(room) => Some(self.rooms[*room].content.content().co2),
@@ -1100,6 +1135,7 @@ impl Plant {
         let outcome = self.air.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
         self.follow_the_weather(outdoor);
+        self.use_taps(time, points);
         let outcome = self.water.begin_step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
         for coil in &mut self.coils {
@@ -1170,13 +1206,10 @@ impl Plant {
         self.refrigeration.pass_water(&mut self.water);
         self.water.end_step();
         self.refrigeration.step();
-        let in_rooms = self.rooms.iter().map(|it| {
-            let people = match points.values(&it.people).and_then(|it| it.true_value) {
-                Some(Value::Number(people)) => people,
-                _ => unreachable!("every room has the point"),
-            };
-            it.occupancy.at(time, people)
-        });
+        let in_rooms = self
+            .rooms
+            .iter()
+            .map(|it| it.occupancy.at(time, it.people_working(points)));
         let mut in_rooms: Vec<_> = in_rooms.collect();
         let mut from_network = vec![0.0; self.rooms.len()];
         self.light(&mut in_rooms, &mut from_network);
@@ -1254,6 +1287,33 @@ impl Plant {
         }
     }
 
+    /// Lets everyone in the building use its taps. Those of one kind share the people, by how
+    /// many there are.
+    fn use_taps(&mut self, time: NaiveDateTime, points: &Points) {
+        if self.taps.is_empty() {
+            return;
+        }
+        let rooms = self.rooms.iter();
+        let people = rooms.map(|it| it.occupancy.at(time, it.people_working(points)).people);
+        let people: f64 = people.sum();
+        let kinds = self.taps.iter();
+        let kinds: Vec<_> = kinds
+            .map(|it| (it.id.part.clone(), it.taps.number()))
+            .collect();
+        for it in &mut self.taps {
+            let same = kinds.iter().filter(|(kind, _)| *kind == it.id.part);
+            let all: usize = same.map(|(_, number)| number).sum();
+            let share = it.taps.number() as f64 / all.max(1) as f64;
+            let running = it.taps.step(people * share);
+            for branch in &it.water {
+                match self.water.part_mut(branch) {
+                    Some(water_network::Part::Outlet(outlet)) => outlet.set_running(running),
+                    other => unreachable!("{other:?} is not a tap"),
+                }
+            }
+        }
+    }
+
     /// Sets how warm the water from each district heating network is.
     fn follow_the_weather(&mut self, outdoor: f64) {
         for (branch, curve) in &self.district_heating {
@@ -1277,6 +1337,7 @@ impl Plant {
                 match moves {
                     Moves::Wheel(wheel) => self.wheels[*wheel].speed = share,
                     Moves::Heater(heater) => self.heaters[*heater].heater.set_level(share),
+                    Moves::Taps(taps) => self.taps[*taps].taps.hold_open(share > 0.0),
                     Moves::InAir(branch) => match self.air.part_mut(branch) {
                         Some(Part::Fan(fan)) => fan.set_speed(share),
                         Some(Part::Damper(damper)) => damper.set_position(share),
@@ -1412,6 +1473,7 @@ enum InBody {
     PlateExchanger,
     Radiator,
     Tank,
+    Taps(usize),
     /// By its place in the list of the plant.
     Custom(usize),
     Heater(usize),
@@ -1429,6 +1491,7 @@ struct Lists {
     radiators: Vec<RadiatorAtWork>,
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
+    taps: Vec<TapsAtWork>,
     custom: Vec<CustomAtWork>,
     lamps: Vec<LampsAtWork>,
     /// How many evaporators and condensers there are. The refrigeration has the list, in
@@ -1504,6 +1567,15 @@ impl Lists {
                 });
                 InBody::Tank
             }
+            Works::Taps(taps) => {
+                let ways = built.water.iter();
+                self.taps.push(TapsAtWork {
+                    water: ways.map(|(path, _)| path_branch(&id, path)).collect(),
+                    id,
+                    taps,
+                });
+                InBody::Taps(self.taps.len() - 1)
+            }
             Works::Custom(part) => {
                 let has_air = !built.air.is_empty();
                 let has_water = !built.water.is_empty();
@@ -1564,6 +1636,11 @@ impl Lists {
         for it in &mut self.tanks {
             if let Some(old) = before.tanks.iter().find(|old| old.id == it.id) {
                 it.tank.replace(&old.tank);
+            }
+        }
+        for it in &mut self.taps {
+            if let Some(old) = before.taps.iter().find(|old| old.id == it.id) {
+                it.taps.replace(&old.taps);
             }
         }
         for it in &mut self.custom {

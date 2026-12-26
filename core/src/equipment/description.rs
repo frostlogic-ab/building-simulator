@@ -349,6 +349,9 @@ pub enum Measures {
     AirFlow { part: Id, path: Id },
     /// Along a path of a part, in l/s.
     WaterFlow { part: Id, path: Id },
+    /// Of the water at a place, in kPa above the air outside the pipe. It is counted at the
+    /// height of the street.
+    WaterPressure { place: Id },
     /// The air pressure lost along a path of a part, in Pa.
     PressureDrop { part: Id, path: Id },
     /// Of the air in the room that the equipment stands in, in °C.
@@ -391,6 +394,7 @@ impl Measures {
             | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
+            Self::WaterPressure { .. } => "kPa",
             Self::PressureDrop { .. } => "Pa",
             Self::RefrigerantPressure { .. } => "bar",
             Self::Power { .. } | Self::HeatToRoom { .. } => "kW",

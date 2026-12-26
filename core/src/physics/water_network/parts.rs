@@ -3,6 +3,7 @@
 //! Flows are in kg/s and pressures in Pa. Every size must be above zero.
 
 use super::Surroundings;
+use super::open::{Outlet, WaterMain};
 use super::pipe::Pipe;
 use crate::clock::STEP;
 use crate::model::moment::{Keep, keep};
@@ -12,7 +13,9 @@ use crate::physics::media::{WATER_HEAT_CAPACITY, Water};
 use crate::physics::network::Loss;
 use crate::physics::network::losses::{Drive, WATER, above_zero, share};
 use crate::physics::powered::PoweredBy;
-use crate::physics::valve::{BalancingValve, ControlValve, FlowCoefficient, ShutOffValve};
+use crate::physics::valve::{
+    BalancingValve, CheckValve, ControlValve, FlowCoefficient, ShutOffValve,
+};
 
 pub use crate::physics::network::losses::ImpellerSize as PumpSize;
 
@@ -26,18 +29,22 @@ pub enum Part {
     HeatSource(HeatSource),
     /// Gives heat to something else than water, or takes it, such as a coil.
     Exchanger(Exchanger),
+    /// From the open air to the building: water from the street.
+    WaterMain(WaterMain),
+    /// From the building to the open air: water that runs out of taps.
+    Outlet(Outlet),
 }
 
 impl Part {
     /// Its state for a saved moment. `None` when it has none: a valve is where its motor
-    /// or a hand has moved it, which is a point.
+    /// or a hand has moved it, which is a point, and a tap runs as long as people let it.
     pub(super) fn state(&self) -> Option<&dyn Keep> {
         match self {
             Self::Pump(it) => Some(it),
             Self::Pipe(it) => Some(it),
             Self::ExpansionVessel(it) => Some(it),
             Self::Exchanger(it) => Some(it),
-            Self::Valve(_) | Self::HeatSource(_) => None,
+            Self::Valve(_) | Self::HeatSource(_) | Self::WaterMain(_) | Self::Outlet(_) => None,
         }
     }
 
@@ -47,7 +54,7 @@ impl Part {
             Self::Pipe(it) => Some(it),
             Self::ExpansionVessel(it) => Some(it),
             Self::Exchanger(it) => Some(it),
-            Self::Valve(_) | Self::HeatSource(_) => None,
+            Self::Valve(_) | Self::HeatSource(_) | Self::WaterMain(_) | Self::Outlet(_) => None,
         }
     }
 
@@ -56,7 +63,12 @@ impl Part {
             Self::Valve(it) => it.is_shut(),
             // Water neither comes out of it nor goes in.
             Self::ExpansionVessel(_) => true,
-            Self::Pump(_) | Self::Pipe(_) | Self::HeatSource(_) | Self::Exchanger(_) => false,
+            Self::Outlet(it) => it.is_shut(),
+            Self::Pump(_)
+            | Self::Pipe(_)
+            | Self::HeatSource(_)
+            | Self::Exchanger(_)
+            | Self::WaterMain(_) => false,
         }
     }
 
@@ -64,9 +76,11 @@ impl Part {
         match self {
             Self::Pump(it) => it.size.loss(&WATER, it.speed, flow),
             Self::Pipe(it) => it.loss(flow),
-            Self::Valve(it) => square_loss(it.path(), flow),
+            Self::Valve(it) => square_loss(it.path(flow), flow),
             Self::ExpansionVessel(_) => unreachable!("it is always shut"),
             Self::HeatSource(it) => it.loss(flow),
+            Self::WaterMain(it) => it.loss(flow),
+            Self::Outlet(it) => it.loss(flow),
             Self::Exchanger(it) => match &it.way {
                 Way::Passage(path) => square_loss(*path, flow),
                 Way::Drive(drive) => drive.loss(&WATER, flow),
@@ -254,6 +268,8 @@ pub enum ValveKind {
     /// A hand valve, or any other that is meant to be open or shut.
     ShutOff(ShutOffValve),
     Balancing(BalancingValve),
+    /// Lets water through in one direction only.
+    Check(CheckValve),
 }
 
 impl Valve {
@@ -280,11 +296,12 @@ impl Valve {
         self.opening < Self::SHUT
     }
 
-    fn path(&self) -> FlowCoefficient {
+    fn path(&self, flow: f64) -> FlowCoefficient {
         match &self.kind {
             ValveKind::Control(it) => it.at(self.opening),
             ValveKind::ShutOff(it) => it.at(self.opening),
             ValveKind::Balancing(it) => it.at(self.opening),
+            ValveKind::Check(it) => it.at(flow),
         }
     }
 }
