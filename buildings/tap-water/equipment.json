@@ -242,6 +242,7 @@
       "id": "taps-1",
       "name": "Taps, near",
       "type": "tap",
+      "room": "room-1",
       "position": {
         "x_m": 7,
         "y_m": 7.4,
@@ -281,6 +282,7 @@
       "id": "taps-2",
       "name": "Taps, far",
       "type": "tap",
+      "room": "room-1",
       "position": {
         "x_m": 11,
         "y_m": 7.4,
