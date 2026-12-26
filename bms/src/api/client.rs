@@ -70,10 +70,13 @@ pub async fn serve(
                 };
                 let answer = match done {
                     Ok(Answer::Done) => ServerMessage::Accepted { id },
-                    Ok(Answer::Trend(trend)) => ServerMessage::Trend {
-                        id,
-                        times_ms: trend.times,
-                        values: trend.values,
+                    Ok(Answer::Trend(reading)) => match reading.done().await {
+                        Ok(trend) => ServerMessage::Trend {
+                            id,
+                            times_ms: trend.times,
+                            values: trend.values,
+                        },
+                        Err(reason) => ServerMessage::Refused { id, reason },
                     },
                     Err(reason) => ServerMessage::Refused { id, reason },
                 };
