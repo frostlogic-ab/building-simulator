@@ -11,6 +11,10 @@
 //! server ends the connection without an answer. A program that is a server itself has a
 //! computer of its own, so the simulator cannot silence it.
 //!
+//! Many small devices can be behind a Modbus gateway, which has one address for all of them. A
+//! device there that is silent is one that the gateway gets no answer from, and it says so. When
+//! the gateway is silent, so are they all.
+//!
 //! The servers follow the building. A device that is added gets an address of its own,
 //! which it keeps for the rest of the run. One that is removed is silent, and has the
 //! same address again when that is undone. [`AddressBook`] says where each device is now.
@@ -52,7 +56,7 @@ pub use address_list::{AddressList, Place, PointAddress, Table, write_csv, write
 
 use access::GateKeeper;
 
-use crate::clock::{Control, Moment};
+use crate::clock::{Control, Mode, Moment};
 use crate::equipment::description::{OwnServer, ProtocolName};
 use crate::model::Id;
 use crate::model::values::{Value, ValueKind};
@@ -110,6 +114,17 @@ pub struct Device {
     /// The server in its own program, which answers in the place of the simulator. It then
     /// has no `points` here.
     pub own_server: Option<OwnServer>,
+    /// What it passes on, when it is a Modbus gateway. It then has no `points` here.
+    pub gateway: Option<Gateway>,
+}
+
+/// What is behind a Modbus gateway.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gateway {
+    /// How long its serial line is busy with one request, in the time of the building.
+    pub request_time: Duration,
+    /// The devices by their unit numbers.
+    pub devices: BTreeMap<u8, Id>,
 }
 
 /// One point that a device offers.
@@ -122,7 +137,8 @@ pub struct DevicePoint {
 
 impl Device {
     /// Every device with points on the network, in the order of the building. Those with a
-    /// server of their own are here too, and so are those that speak no protocol now.
+    /// server of their own are here too, and so are gateways and those that speak no protocol
+    /// now.
     pub fn all(simulation: &Simulation) -> Vec<Self> {
         let building = simulation.building();
         let readings = simulation.points().readings();
@@ -138,15 +154,29 @@ impl Device {
                     id,
                 })
             });
+            let gateway = equipment_type.network.gateway().map(|it| {
+                let request_time = match it.request_time.value(equipment) {
+                    Value::Number(ms) => Duration::from_secs_f64(ms / 1000.0),
+                    Value::Switch(_) => unreachable!("the type is checked"),
+                };
+                let devices = equipment.devices.iter();
+                let devices = devices.map(|it| (it.unit_number, it.device.clone()));
+                Gateway {
+                    request_time,
+                    devices: devices.collect(),
+                }
+            });
             Self {
                 id: equipment.id.clone(),
                 name: equipment.name.clone(),
                 protocols: building.protocols_of(equipment),
                 points: points.collect(),
                 own_server: equipment_type.network.own().cloned(),
+                gateway,
             }
         });
-        let is_there = |it: &Self| !it.points.is_empty() || it.own_server.is_some();
+        let is_there =
+            |it: &Self| !it.points.is_empty() || it.own_server.is_some() || it.gateway.is_some();
         devices.filter(is_there).collect()
     }
 
@@ -169,6 +199,8 @@ struct Known<'a> {
 #[derive(Clone)]
 pub struct Network {
     control: Control<Request>,
+    /// What passes on the requests, for devices that are behind a gateway.
+    gateway: Option<Id>,
 }
 
 /// Why nothing could be read.
@@ -176,6 +208,8 @@ pub struct Network {
 pub enum NoAnswer {
     /// The device must not answer at all.
     Silent,
+    /// The gateway in front of the device works, but the device does not answer it.
+    NotBehindGateway,
     /// The clock ended before it could be done.
     Ended,
 }
@@ -191,7 +225,28 @@ pub enum NotWritten {
 
 impl Network {
     pub fn new(control: Control<Request>) -> Self {
-        Self { control }
+        Self {
+            control,
+            gateway: None,
+        }
+    }
+
+    /// The same for the devices behind this gateway.
+    fn behind(&self, gateway: Id) -> Self {
+        Self {
+            control: self.control.clone(),
+            gateway: Some(gateway),
+        }
+    }
+
+    /// How long something that takes `time` in the building takes in the real world. A building
+    /// that runs as fast as it can does not wait, and one that stands still is as in real time.
+    fn in_real_time(&self, time: Duration) -> Duration {
+        match self.control.status().mode {
+            Mode::Paused | Mode::Step | Mode::Live => time,
+            Mode::Fast(speed) => time.div_f64(speed.get()),
+            Mode::Batch => Duration::ZERO,
+        }
     }
 
     /// Reads points of `device` between two steps, so that everything in one call
@@ -216,23 +271,35 @@ impl Network {
         read: impl FnOnce(Known<'_>) -> T + Send + 'static,
     ) -> Result<T, NoAnswer> {
         let (show, shown) = oneshot::channel();
+        let gateway = self.gateway.clone();
         let look = move |now, simulation: &Simulation| {
             // One that was removed has nobody left to answer. For one with a server of its
             // own, nobody here may.
             let building = simulation.building();
-            let mut equipment = building.equipment().iter();
-            let is_there =
-                equipment.any(|it| it.id == device && building.type_of(it).network.own().is_none());
-            let is_silent = !is_there || simulation.is_silent(&device);
+            let is_silent = |device: &Id| {
+                let mut equipment = building.equipment().iter();
+                let is_there = equipment
+                    .any(|it| it.id == *device && building.type_of(it).network.own().is_none());
+                !is_there || simulation.is_silent(device)
+            };
+            let problem = if gateway.as_ref().is_some_and(is_silent) {
+                Some(NoAnswer::Silent)
+            } else if !is_silent(&device) {
+                None
+            } else if gateway.is_some() {
+                Some(NoAnswer::NotBehindGateway)
+            } else {
+                Some(NoAnswer::Silent)
+            };
             let known = || Known {
                 at: now,
                 utc_offset_h: building.location().map_or(0.0, |it| it.utc_offset_h),
                 readings: simulation.points().readings(),
                 logs: simulation.trend_logs(),
             };
-            let read = (!is_silent).then(|| read(known()));
+            let read = problem.map_or_else(|| Ok(read(known())), Err);
             // The client may have left in the meantime.
-            drop(show.send(read.ok_or(NoAnswer::Silent)));
+            drop(show.send(read));
         };
         self.control.send(Request::Look(Box::new(look)));
         shown.await.unwrap_or(Err(NoAnswer::Ended))

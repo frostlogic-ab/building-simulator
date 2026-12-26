@@ -43,4 +43,23 @@ pub struct Equipment {
     /// type. It is not on the network when there are none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocols: Option<BTreeSet<ProtocolName>>,
+    /// The devices behind it, when it is a Modbus gateway. They have no port of their own: a
+    /// program reaches each of them at the port of the gateway, by its unit number.
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<DeviceBehind>,
+}
+
+/// A device behind a Modbus gateway.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceBehind {
+    /// The unit number that it answers to, from 1 to 247. No other device behind the same
+    /// gateway has it.
+    #[garde(range(min = 1, max = 247))]
+    #[schemars(range(min = 1, max = 247))]
+    pub unit_number: u8,
+    /// The id of the device.
+    pub device: Id,
 }

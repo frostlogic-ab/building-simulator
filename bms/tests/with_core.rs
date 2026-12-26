@@ -827,6 +827,68 @@ fn the_bms_reads_and_writes_a_program_that_is_a_modbus_server_by_itself() {
     bms.wait_until("online again", |state| contact(state) == "online");
 }
 
+/// `buildings/modbus-gateway` has 40 room units behind one gateway, whose serial line takes 30 ms
+/// for each request. The BMS needs two for each of them, so all of them take half of the 5 s from
+/// one poll to the next. Asked all at once, most of them would run out of time.
+#[test]
+fn the_bms_reads_forty_devices_behind_a_gateway_in_each_interval() {
+    const INTERVAL_MS: i64 = 5000;
+    let folder = tempfile::tempdir().expect("a folder");
+    let start = "2026-01-12T08:00:00";
+    let mut building =
+        Building::start_copy(folder, "buildings/modbus-gateway", start, None, |_| {});
+    let mut bms = Client::connect(building.bms_port);
+    let units: Vec<_> = (1..=40).map(|it| format!("room-unit-{it}")).collect();
+
+    for (mode, polls) in [(&*LIVE, 2), (&*AT_600X, 100)] {
+        building.set_mode(mode);
+        building.look_until("the mode counts", |_, state| {
+            state["mode"]["type"] == mode["type"]
+        });
+        // When each of them was read. The first polls may still be from the time before.
+        let begun = Instant::now();
+        let mut read: BTreeMap<&str, Vec<i64>> = BTreeMap::new();
+        let mut now = 0;
+        while units
+            .iter()
+            .any(|it| read.get(it.as_str()).map_or(0, Vec::len) <= polls)
+        {
+            assert!(begun.elapsed() < 2 * PATIENCE, "{mode}: {read:?}");
+            bms.next();
+            now = bms.state["time_ms"].as_i64().unwrap_or(now);
+            for unit in &units {
+                for point in ["room-temperature", "setpoint"] {
+                    let point = &bms.state["points"][format!("{unit}/{point}")];
+                    let Some(at) = point["read_at_ms"].as_i64() else {
+                        continue;
+                    };
+                    // It may be just about to be read again.
+                    let age = now - at;
+                    assert!(age <= INTERVAL_MS + 1000, "{mode}: {unit} is {age} ms old");
+                    let times = read.entry(unit).or_default();
+                    if times.last() != Some(&at) {
+                        times.push(at);
+                    }
+                }
+            }
+        }
+        for (unit, times) in &read {
+            assert_eq!(bms.state["devices"][*unit]["contact"], "online");
+            let steps = times.windows(2).map(|it| it[1] - it[0]);
+            let longest = steps.max().expect("several polls");
+            // The app is told less often than the BMS polls when that is fast.
+            if mode["type"] == "live" {
+                assert_eq!(longest, INTERVAL_MS, "{unit}: {times:?}");
+            }
+        }
+        let taken = begun.elapsed().as_secs_f64();
+        println!(
+            "measured: {} polls of 40 devices in {taken:.1} s, {mode}",
+            polls
+        );
+    }
+}
+
 /// 08:39 on that day, in milliseconds since 1970.
 const NEARLY_TWENTY_TO_NINE: i64 = 1_768_207_140_000;
 
