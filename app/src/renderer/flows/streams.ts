@@ -59,6 +59,10 @@ export function lookOf({ medium, area }: Pick<Stream, 'medium' | 'area'>, litres
   return { speed: velocity * shown, strength: Math.min(1, 0.35 + 0.65 * share) }
 }
 
+/** How fast it really is in a duct or a pipe that shows this speed on the stage, in m/s. */
+export const velocityOf = (medium: Stream['medium'], speed: number): number =>
+  Math.abs(speed) / MOTION[medium].shown
+
 /** How fast air rises from something that is this much warmer than it, at most, in m/s. */
 const [WARMER, RISING] = [30, 0.35]
 

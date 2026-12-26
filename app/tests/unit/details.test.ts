@@ -332,7 +332,11 @@ describe('how it works', () => {
       steps.find((it) => it.id === id)?.live.map(({ name, value }) => `${name} ${value}`)
     expect(live('heating-valve')).toEqual(['Open 31 %'])
     expect(live('wheel')).toEqual(['Speed 100 %', 'After wheel 14.2 °C'])
-    expect(live('coil')).toEqual(['Coil return water 20.0 °C', 'Supply air 21.0 °C'])
+    expect(live('coil')).toEqual([
+      'Coil return water 20.0 °C',
+      'Supply air 21.0 °C',
+      'Supply duct pressure 0 Pa',
+    ])
   })
 
   it('tells what a radiator does, and how warm its water comes and leaves', () => {

@@ -14,6 +14,7 @@ import {
   lookOfRising,
   type Stream,
   streamsOf,
+  velocityOf,
 } from './streams'
 
 /** The systems that show each medium. */
@@ -181,10 +182,13 @@ export class FlowsView {
     })
     const streams = chosen
       .filter(({ stream }) => stream.isFull)
-      .map(({ stream: { flow, medium }, start, strength }) => {
+      .map(({ stream: { flow, medium }, start, speed, strength }) => {
         const celsius = formatNumber(flows.get(flow)?.start ?? 0)
         const colour = `#${start.getHexString()}`
-        const moves = isMoving && strength > 0.01 ? 'moving' : 'standing still'
+        const moves =
+          isMoving && strength > 0.01
+            ? `moving at ${velocityOf(medium, speed).toFixed(1)} m/s`
+            : 'standing still'
         return `${nameOf(flow, medium)}: ${medium} at ${celsius} °C, ${moves}, ${colour}.`
       })
       .concat(
