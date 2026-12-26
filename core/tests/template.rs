@@ -357,6 +357,22 @@ fn as_many_people_work_there_as_were_chosen() {
         let settings = &json_in(&to, "rooms.json")["rooms"][1]["settings"];
         let source = settings["area-per-person"]["source"].as_str();
         assert!(!source.expect("a source").contains("Sveby"));
+        // The dampers are made for them, so that each of them gets the air of one.
+        let mut dampers = 0;
+        for damper in building.equipment() {
+            let Some(Value::Number(people)) = damper.sizes.get(&id("people")).map(|it| it.value)
+            else {
+                continue;
+            };
+            let room = building
+                .rooms()
+                .iter()
+                .find(|it| Some(&it.id) == damper.room.as_ref());
+            let planned = room.expect("its room").planned_people();
+            assert!((people - planned).abs() < 0.5, "{}: {people}", damper.id);
+            dampers += 1;
+        }
+        assert_eq!(dampers, 6);
     }
 }
 
@@ -436,7 +452,11 @@ fn mistakes_in_a_template_are_found() {
         json["options"][option]["kind"][kind][field] = value;
     };
     type Change<'a> = Box<dyn Fn(&mut Json) + 'a>;
-    let changes: [(Change, &str); 11] = [
+    let made_for = |room: &str, damper: &str| {
+        let field = format!("equipment[{damper}].sizes.people.value");
+        json!([{ "file": "equipment.json", "field": field, "room": room }])
+    };
+    let changes: [(Change, &str); 13] = [
         (
             Box::new(|it| it["format_version"] = json!(9)),
             "reads version 1, not 9",
@@ -456,6 +476,20 @@ fn mistakes_in_a_template_are_found() {
         (
             Box::new(|it| kind(it, 5, "people", "max", json!(900))),
             "too many for the rooms",
+        ),
+        (
+            Box::new(|it| {
+                let other = made_for("quiet-room", "supply-damper-1");
+                kind(it, 5, "people", "made_for", other);
+            }),
+            "quiet-room has 3 people, but equipment.json has 8.4",
+        ),
+        (
+            Box::new(|it| {
+                let other = made_for("restaurant", "supply-damper-5");
+                kind(it, 5, "people", "made_for", other);
+            }),
+            "restaurant is not one of the rooms",
         ),
         (
             Box::new(|it| {

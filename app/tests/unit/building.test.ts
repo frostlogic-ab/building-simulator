@@ -150,9 +150,12 @@ describe('the plan', () => {
 })
 
 describe('the plant space', () => {
-  const outside = model.equipment.filter((it) => it.room === undefined)
+  // The electricity comes in from the street, so the space is not made for it.
+  const outside = model.equipment.filter(
+    (it) => it.room === undefined && it.type !== 'electricity-supply',
+  )
 
-  it('is on the roof, around all equipment that stands in no room', () => {
+  it('is on the roof, around the equipment with ducts and pipes that stands in no room', () => {
     const { plant, outline, turns } = planOf(model)
     if (!plant) throw new Error('There is no plant space')
     expect(plant.from[1]).toBeGreaterThanOrEqual(outline.to[1])

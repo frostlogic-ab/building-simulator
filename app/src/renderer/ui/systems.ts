@@ -4,6 +4,9 @@ import { litresIn, tapWaterOf } from '../equipment/tap-water'
 import type { Building } from '../state/building'
 import { formatNumber, formatTemperature } from './format'
 
+/** The end of a duct that is outside, in the building file. */
+const OUTDOORS = 'outdoor'
+
 export type SystemId = 'all' | 'air' | 'heat' | 'el' | 'water' | 'net' | 'temp' | 'none'
 
 export interface System {
@@ -18,7 +21,7 @@ export interface System {
  * ones it has, so there is nothing here about any one building or type of equipment.
  */
 export function systemsOf(building: Building): System[] {
-  const flows = trueNumbers(building, 'air-flow')
+  const flows = airFromOutdoors(building)
   const valves = trueNumbers(building, 'heating-valve')
   const meters = trueNumbers(building, 'power')
   // What each device reports is not all of it: lamps and sockets have no meter.
@@ -102,6 +105,19 @@ function trueNumbers({ points }: Building, name: string): number[] {
   return [...points].flatMap(([id, { true_value: value }]) =>
     id.endsWith(`/${name}`) && typeof value === 'number' ? [value] : [],
   )
+}
+
+/** What each unit that is joined to the outdoors moves. The dampers behind it pass the same air on. */
+function airFromOutdoors({ model, points }: Building): number[] {
+  const units = new Set(
+    model.connections
+      .filter(({ medium, from, to }) => medium === 'air' && [from.id, to.id].includes(OUTDOORS))
+      .flatMap(({ from, to }) => [from.id, to.id]),
+  )
+  return [...units].flatMap((id) => {
+    const value = points.get(`${id}/air-flow`)?.true_value
+    return typeof value === 'number' ? [value] : []
+  })
 }
 
 /** A device has something to say on the network. A part that only a hand can change has not. */

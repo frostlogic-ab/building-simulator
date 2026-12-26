@@ -357,8 +357,16 @@ fn a_larger_fan_and_a_new_heater_make_nothing_else_jump() {
 
     for (id, (kind, old)) in &before {
         let now = after[id].1;
-        // The pressure and the flow are what a larger fan is for.
-        let is_effect = ["ahu-1/air-flow", "ahu-1/filter-pressure-drop"].contains(&id.as_str());
+        // The pressure and the flow are what a larger fan is for, and it takes more electricity.
+        let is_effect = [
+            "ahu-1/air-flow",
+            "ahu-1/filter-pressure-drop",
+            "ahu-1/supply-duct-pressure",
+            "ahu-1/extract-duct-pressure",
+            "ahu-1/supply-fan-power",
+            "ahu-1/extract-fan-power",
+        ]
+        .contains(&id.as_str());
         let limit = match id.as_str() {
             "room-unit-1/room-temperature" | "ahu-1/extract-air" => ROOM_LIMIT,
             "ahu-1/coil-return-water" => WATER_LIMIT,
@@ -1146,8 +1154,14 @@ fn a_radiator_twice_as_large_leaves_all_other_temperatures_as_they_are() {
     const LIMIT: f64 = 0.001;
     const OWN_WATER: &str = "radiator-2/radiator/water end";
     let office = load("templates/office", &library());
-    let mut run = Run::of(office.clone(), 2 * HOUR);
-    let mut without = Run::of(office.clone(), 2 * HOUR);
+    // The room gets warmer, so that its radiators have something to do.
+    let of_a_heated_office = || {
+        let mut run = Run::of(office.clone(), HOUR);
+        run.change([write(Sender::You, "room-unit-1/setpoint", 23.0)]);
+        run.run(HOUR);
+        run
+    };
+    let (mut run, mut without) = (of_a_heated_office(), of_a_heated_office());
     run.change([replace("radiator-2", "radiator", &[("power", 2.0)])]);
     without.run(STEP);
     let (now, old) = (temperatures(&run), temperatures(&without));

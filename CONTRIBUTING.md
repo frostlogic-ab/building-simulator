@@ -324,7 +324,7 @@ Equipment can have a program of your own as its controller. [docs/equipment-link
 
 The BMS reaches the equipment only over the network protocols, as a real one does. `bsim-bms` may therefore never depend on `bsim-core`, directly or through another crate. The test in `bms/tests/independence.rs` fails if it does.
 
-A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the heating curve, the cold water and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
+A BMS project is a folder, such as `buildings/one-room/bms/`. `project.json` says how often devices are read, `devices/` has the address list of each one, as the core exports it, and `control.json` has the schedule, how the supply air is adjusted, the pressure in the ducts, the heating curve, the cold water and the setpoints of the rooms. `alarms.json` and `trends.json` say what raises an alarm and what is stored. `bms/src/config.rs` has the details.
 
 - **All times come from the caller.** `Poller::poll` gets the time of the BMS, so that it can follow the simulated time. Only the time limit for an answer is real time.
 - **One interface to all protocols.** `bms/src/poller.rs` asks all devices, and `bms/src/points.rs` knows only values and what to write. `bms/src/modbus_client.rs` and `bms/src/bacnet_client.rs` do the rest, each for its protocol. An address list says which one a device has.
@@ -353,6 +353,7 @@ With `heating_curve` and `rooms` in `control.json`, as in `templates/office/bms/
 - **The setpoints of the rooms** are in `bms/src/control/rooms.rs`. At night they are `night_setback_k` lower, and `warm_up_h` before people come they are back. A room with `"occupied": false` keeps its setpoint at night.
 - **The BMS writes these setpoints to the room units,** so the ones in `equipment.json` only count until its first reading. `bms/tests/office.rs` checks that they are the same.
 - **The supply air follows the room that is most too warm.** It is therefore cooler than the rooms when the sun shines, but it cannot replace a cooling machine: the office gets too warm on sunny days until it has one.
+- **The pressure in the ducts** is in `bms/src/control/duct_pressure.rs`. The BMS asks for a little less while no damper is nearly open, and for a little more when one is wide open. A damper that is silent counts as wide open, so that its room does not lose its air. This works with a unit whose setting `pressure-control` is on. Without it, as in `buildings/one-room`, the fans keep the speed that they are asked for.
 - **An alarm limit can be `compared_to` another point.** The water of the substation has no fixed lowest temperature when its setpoint moves with the weather.
 - **`every_occupied_room_of_the_office` in `bms/tests/with_core.rs`** runs the office through two cloudy winter workdays. It takes about three minutes, and is ignored unless you ask for it.
 

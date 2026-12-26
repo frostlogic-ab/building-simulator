@@ -226,6 +226,13 @@
                   "items": {
                     "$ref": "#/$defs/Field"
                   }
+                },
+                "made_for": {
+                  "description": "What is made for the people of a room, such as the size of a damper.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PeopleOfRoom"
+                  }
                 }
               },
               "additionalProperties": false,
@@ -393,6 +400,29 @@
       "enum": [
         "start",
         "end"
+      ]
+    },
+    "PeopleOfRoom": {
+      "description": "Fields that get how many people work in a room.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "As in the other changes.",
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "room": {
+          "description": "One of the rooms that the people are shared between.",
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "field",
+        "room"
       ]
     },
     "PartOfWeather": {

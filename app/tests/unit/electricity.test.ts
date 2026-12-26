@@ -229,7 +229,8 @@ describe('a breaker', () => {
       breakerSwitches(building, BOARD).find(({ id }) => id === FLOOR_BREAKER)
     const opens = it6(atWork)?.hint?.(false).text
     expect(opens).toContain('Open office 2, Meeting room and Quiet room go dark.')
-    expect(opens).toContain('3 room units and Floor board 2 stop')
+    // The other two are the dampers for the supply air and those for the extract air.
+    expect(opens).toContain('3 room units, Floor board 2 and 2 more stop')
     expect(it6(floorOff)?.hint?.(true).text).toContain('have power again')
     // One with nothing behind it
     const free = breakerSwitches(atWork, BOARD).find(({ note }) => note === 'Nothing connected')

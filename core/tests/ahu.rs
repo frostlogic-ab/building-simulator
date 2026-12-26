@@ -235,7 +235,9 @@ fn the_network_sees_the_points_of_the_spec() {
         "coil-return-water",
         "dampers",
         "extract-air",
+        "extract-duct-pressure",
         "extract-fan",
+        "extract-fan-power",
         "filter-alarm",
         "filter-pressure-drop",
         "frost-alarm",
@@ -244,12 +246,16 @@ fn the_network_sees_the_points_of_the_spec() {
         "outdoor-air",
         "running",
         "supply-air",
+        "supply-duct-pressure",
         "supply-fan",
+        "supply-fan-power",
     ];
     let write = [
         "alarm-acknowledge",
         "auto",
+        "duct-pressure-setpoint",
         "fan-speed-setpoint",
+        "pressure-control",
         "supply-air-setpoint",
     ];
     assert_eq!(of(Access::Read), read.map(str::to_owned).into());
@@ -658,8 +664,8 @@ fn references_to_nothing_are_named() {
         "there is no setting with the id \"speed\"",
     );
     assert_problem(
-        |json| json["controller"]["functions"][1]["writes"]["first"] = json!("supply-air"),
-        "controller.functions[1].writes.first",
+        |json| json["controller"]["functions"][1]["writes"]["supply-fan"] = json!("supply-air"),
+        "controller.functions[1].writes.supply-fan",
         "no motor, setpoint or status with the id \"supply-air\"",
     );
     assert_problem(
@@ -694,7 +700,7 @@ fn a_controller_that_cannot_work_is_named() {
     assert_problem(
         |json| json["controller"]["functions"][1]["reads"]["speed"] = json!("auto"),
         "controller.functions[1].reads.speed",
-        "Known: setpoint, only-when",
+        "Known: speed-setpoint, by-pressure",
     );
     assert_problem(
         |json| json["controller"]["functions"][3]["reads"]["measured"] = json!("air-flow"),

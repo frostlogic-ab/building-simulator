@@ -3,6 +3,7 @@ import { makeCeilingPanel } from './ceiling-panel'
 import { makeCoil } from './coil'
 import { makeController } from './controller'
 import { makeDamper } from './damper'
+import { makeDuctDamper } from './duct-damper'
 import { makeFan } from './fan'
 import { makeFilter } from './filter'
 import { makeFrame } from './frame'
@@ -24,6 +25,7 @@ import { makeWheel } from './wheel'
 export const PARTS = {
   casing: makeCasing,
   damper: makeDamper,
+  'duct-damper': makeDuctDamper,
   filter: makeFilter,
   wheel: makeWheel,
   fan: makeFan,

@@ -186,12 +186,20 @@ export function addPipe(
   }
 }
 
-/** A round duct with its joints, and a soft sleeve that keeps the shaking of the unit out of it. */
-export function addDuct(parts: Parts, route: readonly Point[], radius: number): void {
+/**
+ * A round duct with its joints. Where it starts at a unit with a fan, a soft sleeve keeps the shaking of
+ * the unit out of it.
+ */
+export function addDuct(
+  parts: Parts,
+  route: readonly Point[],
+  radius: number,
+  isAtFan = true,
+): void {
   const bend = ductBend(radius)
   parts.add('galvanised', pipe(route, radius, bend, 40))
   const [start, next] = route
-  if (start && next) {
+  if (start && next && isAtFan) {
     const [towards] = direction(start, next)
     addRing(parts, 'galvanised', radius, 0.05, 0.02, add(start, towards, 0.01), towards)
     addRing(parts, 'black', radius, 0.012, 0.075, add(start, towards, 0.06), towards)

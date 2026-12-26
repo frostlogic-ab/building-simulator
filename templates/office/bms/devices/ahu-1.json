@@ -201,6 +201,58 @@
       "max": 1.0
     },
     {
+      "point": "supply-duct-pressure",
+      "access": "read",
+      "table": "input",
+      "register": 30016,
+      "address": 15,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "Pa",
+      "min": -1000.0,
+      "max": 2000.0
+    },
+    {
+      "point": "extract-duct-pressure",
+      "access": "read",
+      "table": "input",
+      "register": 30017,
+      "address": 16,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "Pa",
+      "min": -2000.0,
+      "max": 1000.0
+    },
+    {
+      "point": "supply-fan-power",
+      "access": "read",
+      "table": "input",
+      "register": 30018,
+      "address": 17,
+      "data_type": "int16",
+      "scale": 1.0,
+      "kind": "number",
+      "unit": "W",
+      "min": 0.0,
+      "max": 30000.0
+    },
+    {
+      "point": "extract-fan-power",
+      "access": "read",
+      "table": "input",
+      "register": 30019,
+      "address": 18,
+      "data_type": "int16",
+      "scale": 1.0,
+      "kind": "number",
+      "unit": "W",
+      "min": 0.0,
+      "max": 30000.0
+    },
+    {
       "point": "auto",
       "access": "read-write",
       "table": "holding",
@@ -251,6 +303,32 @@
       "unit": null,
       "min": 0.0,
       "max": 1.0
+    },
+    {
+      "point": "pressure-control",
+      "access": "read-write",
+      "table": "holding",
+      "register": 40005,
+      "address": 4,
+      "data_type": "int16",
+      "scale": 1.0,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "duct-pressure-setpoint",
+      "access": "read-write",
+      "table": "holding",
+      "register": 40006,
+      "address": 5,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "Pa",
+      "min": 10.0,
+      "max": 500.0
     }
   ]
 }

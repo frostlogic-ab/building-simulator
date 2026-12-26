@@ -148,6 +148,11 @@ impl Run {
         }
     }
 
+    /// So that they run at full speed, and not as fast as the dampers need.
+    fn give_the_fans_a_fixed_speed(&mut self) {
+        assert_eq!(self.write("ahu-1/pressure-control", OFF), Ok(()));
+    }
+
     fn reports(&self, status: &str) -> Value {
         self.values(status).measured.expect("a report")
     }
@@ -200,6 +205,10 @@ impl Run {
 #[test]
 fn a_unit_without_power_runs_down_and_does_not_answer() {
     let mut run = Run::new(office(AT_WORK));
+    run.give_the_fans_a_fixed_speed();
+    // For the little air that the rooms need, the wheel alone would be enough.
+    let warm = Value::Number(26.0);
+    assert_eq!(run.write("ahu-1/supply-air-setpoint", warm), Ok(()));
     run.run(15 * MINUTE);
     assert_eq!(run.is("ahu-1/supply-fan"), 100.0);
     assert_eq!(run.silent(), [""; 0]);
@@ -231,6 +240,7 @@ fn a_unit_without_power_runs_down_and_does_not_answer() {
 #[test]
 fn a_unit_starts_again_by_itself_with_its_last_setpoints() {
     let mut run = Run::new(office(AT_WORK));
+    run.give_the_fans_a_fixed_speed();
     let setpoint = "ahu-1/supply-air-setpoint";
     assert_eq!(run.write(setpoint, Value::Number(17.0)), Ok(()));
     let speed = "ahu-1/fan-speed-setpoint";
@@ -259,6 +269,7 @@ fn a_unit_starts_again_by_itself_with_its_last_setpoints() {
 #[test]
 fn a_frost_trip_that_nobody_has_seen_is_still_there_after_a_power_cut() {
     let mut run = Run::new(office(AT_WORK));
+    run.give_the_fans_a_fixed_speed();
     run.change(Command::ChangePhysically {
         point: point("outdoor/temperature"),
         value: Value::Number(-15.0),
@@ -344,6 +355,18 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "chiller-1",
         "buffer-tank-1",
         "dry-cooler-1",
+        "supply-damper-1",
+        "supply-damper-2",
+        "supply-damper-3",
+        "supply-damper-4",
+        "extract-damper-1",
+        "extract-damper-2",
+        "extract-damper-3",
+        "extract-damper-4",
+        "supply-damper-5",
+        "supply-damper-6",
+        "extract-damper-5",
+        "extract-damper-6",
     ];
     assert_eq!(run.silent(), devices);
     run.run(5 * MINUTE);

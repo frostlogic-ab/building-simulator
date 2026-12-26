@@ -1,0 +1,30 @@
+{
+  "device": "extract-damper-5",
+  "name": "Extract air damper, restaurant",
+  "protocol": "bacnet-ip",
+  "host": "127.0.0.1",
+  "port": 47808,
+  "device_number": 1034,
+  "points": [
+    {
+      "point": "air-flow",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 1,
+      "kind": "number",
+      "unit": "l/s",
+      "min": 0.0,
+      "max": 3000.0
+    },
+    {
+      "point": "damper",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 2,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    }
+  ]
+}

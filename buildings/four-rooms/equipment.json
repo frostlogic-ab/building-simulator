@@ -68,10 +68,19 @@
         }
       },
       "settings": {
+        "duct-pressure-setpoint": {
+          "value": 100,
+          "unit": "Pa",
+          "source": "Not used: the fans have a fixed speed"
+        },
         "fan-speed-setpoint": {
           "value": 100,
           "unit": "%",
           "source": "The fans give about 240 l/s at full speed"
+        },
+        "pressure-control": {
+          "value": false,
+          "source": "The air flow is always the same here"
         },
         "supply-air-setpoint": {
           "value": 21,

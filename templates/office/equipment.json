@@ -48,7 +48,7 @@
           "source": "Assumption: as much for each l/s of air as in buildings/one-room"
         },
         "extract-fan-pressure": {
-          "value": 266,
+          "value": 286,
           "unit": "Pa",
           "source": "What the unit and the ducts take at 742 l/s"
         },
@@ -63,16 +63,25 @@
           "source": "Assumption: the common size nearest to 10 kPa at 15 kW and 55/35 °C"
         },
         "supply-fan-pressure": {
-          "value": 306,
+          "value": 326,
           "unit": "Pa",
           "source": "What the unit and the ducts take at 742 l/s"
         }
       },
       "settings": {
+        "duct-pressure-setpoint": {
+          "value": 50,
+          "unit": "Pa",
+          "source": "Assumption"
+        },
         "fan-speed-setpoint": {
           "value": 100,
           "unit": "%",
           "source": "The fans give 742 l/s at full speed"
+        },
+        "pressure-control": {
+          "value": true,
+          "source": "The dampers of the rooms change how much air is needed"
         },
         "supply-air-setpoint": {
           "value": 19,
@@ -2028,6 +2037,366 @@
           "value": 25,
           "unit": "°C",
           "source": "Assumption: the propane then condenses at about 35 °C at full load, which leaves enough pressure for the expansion valve on a cold day"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-1",
+      "name": "Supply air damper, open office 2",
+      "type": "vav-damper",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 8.6,
+        "y_m": 4.2,
+        "z_m": 6.47
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 252,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for this room"
+        },
+        "floor-area": {
+          "value": 168,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 8.4,
+          "unit": "people",
+          "source": "20 m² per person (Sveby and SBUF, user data for energy calculations in offices, 2010)"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-2",
+      "name": "Supply air damper, meeting room",
+      "type": "vav-damper",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 15.6,
+        "y_m": 3.7,
+        "z_m": 6.47
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 108,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for this room"
+        },
+        "floor-area": {
+          "value": 72,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 7.2,
+          "unit": "people",
+          "source": "10 m² per person, as the linked design (js/sim.js): 7 people in 72 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-3",
+      "name": "Supply air damper, quiet room",
+      "type": "vav-damper",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 21.8,
+        "y_m": 3.3,
+        "z_m": 6.47
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 90,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for this room"
+        },
+        "floor-area": {
+          "value": 60,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 3,
+          "unit": "people",
+          "source": "20 m² per person (Sveby and SBUF, user data for energy calculations in offices, 2010)"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-4",
+      "name": "Supply air damper, district heating room",
+      "type": "vav-damper",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 1.95,
+        "y_m": 4.2,
+        "z_m": -0.76
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "air-flow": {
+          "value": 38,
+          "unit": "l/s",
+          "source": "0.35 l/s per m² for this room"
+        },
+        "floor-area": {
+          "value": 108,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 0,
+          "unit": "people",
+          "source": "Nobody works here"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-1",
+      "name": "Extract air damper, open office 2",
+      "type": "vav-extract-damper",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 4.3,
+        "y_m": 8.2,
+        "z_m": 6.47
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 252,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-2",
+      "name": "Extract air damper, meeting room",
+      "type": "vav-extract-damper",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 15.6,
+        "y_m": 8.7,
+        "z_m": 6.47
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 108,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-3",
+      "name": "Extract air damper, quiet room",
+      "type": "vav-extract-damper",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 21.8,
+        "y_m": 9.1,
+        "z_m": 6.47
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 90,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-4",
+      "name": "Extract air damper, district heating room",
+      "type": "vav-extract-damper",
+      "room": "district-heating-room",
+      "position": {
+        "x_m": 2.45,
+        "y_m": 7.6,
+        "z_m": -0.76
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "air-flow": {
+          "value": 38,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-5",
+      "name": "Supply air damper, restaurant",
+      "type": "vav-damper",
+      "room": "restaurant",
+      "position": {
+        "x_m": 10.6,
+        "y_m": 3.3,
+        "z_m": 2.74
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 180,
+          "unit": "l/s",
+          "source": "1.5 l/s per m², as the room is planned for: an assumption"
+        },
+        "floor-area": {
+          "value": 120,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 12,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 12 people in 120 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-6",
+      "name": "Supply air damper, kitchen",
+      "type": "vav-damper",
+      "room": "kitchen",
+      "position": {
+        "x_m": 20.1,
+        "y_m": 2.6,
+        "z_m": 2.74
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 72,
+          "unit": "l/s",
+          "source": "1.5 l/s per m², as the room is planned for: an assumption"
+        },
+        "floor-area": {
+          "value": 48,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 2,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 2 people in 48 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-5",
+      "name": "Extract air damper, restaurant",
+      "type": "vav-extract-damper",
+      "room": "restaurant",
+      "position": {
+        "x_m": 11.5,
+        "y_m": 7.3,
+        "z_m": 2.74
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 180,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-6",
+      "name": "Extract air damper, kitchen",
+      "type": "vav-extract-damper",
+      "room": "kitchen",
+      "position": {
+        "x_m": 21,
+        "y_m": 6.6,
+        "z_m": 2.74
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 72,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
         }
       }
     }

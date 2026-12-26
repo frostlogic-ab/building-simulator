@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "name": "Extract air damper",
+  "description": "Sits in the extract air duct of one room, and stands as the supply air damper of the same room does. As much air then leaves the room as enters it. It measures the flow too.",
+  "needs_room": true,
+  "sizes": [
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 10, "max": 3000 } } }
+  ],
+  "settings": [],
+  "connections": [
+    { "id": "air-in", "medium": "air", "direction": "in" },
+    { "id": "air-out", "medium": "air", "direction": "out" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 2,
+    "power_factor": 0.6,
+    "start_time_s": 10,
+    "source": "Assumption: a flow sensor and a damper motor"
+  },
+  "body": [
+    {
+      "id": "damper",
+      "type": "damper",
+      "paths": { "air": { "from": "air-in", "to": "air-out" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "velocity": {
+          "value": 5,
+          "unit": "m/s",
+          "source": "As the supply air damper, so that the same stands in the way of the air on both sides"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "air-flow",
+      "measures": { "air-flow": { "part": "damper", "path": "air" } },
+      "range": { "unit": "l/s", "min": 0, "max": 3000 },
+      "accuracy": {
+        "delay_s": 3,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: as the supply air damper"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "damper",
+      "moves": ["damper"],
+      "by": {
+        "motor": {
+          "travel_time_s": 120,
+          "safe_position": "stay",
+          "follows_room": "damper-signal",
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "The same motor as in the supply air damper, wired to its signal"
+        }
+      }
+    }
+  ],
+  "protocol": "bacnet-ip",
+  "points": [{ "sensor": { "id": "air-flow" } }, { "actuator": { "id": "damper" } }],
+  "look": {
+    "size": { "width_m": 0.6, "depth_m": 0.7, "height_m": 0.42 },
+    "below_ceiling_m": 0.01,
+    "shapes": [
+      {
+        "shape": "duct-damper",
+        "part": "damper",
+        "position": { "x_m": 0, "y_m": 0, "z_m": 0.21 }
+      }
+    ]
+  }
+}

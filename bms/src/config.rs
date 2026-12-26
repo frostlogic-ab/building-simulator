@@ -4,7 +4,7 @@
 //! |---|---|
 //! | `project.json` | The name, how often devices are read, and how the BMS uses BACnet |
 //! | `devices/*.json` | The address list of each device, as `bsim-core addresses --out` writes it, over any protocol |
-//! | `control.json` | The schedule, how the supply air is adjusted, the heating curve and the setpoints of the rooms. Without it, the BMS only reads |
+//! | `control.json` | The schedule, how the supply air and the pressure in its ducts are adjusted, the heating curve and the setpoints of the rooms. Without it, the BMS only reads |
 //! | `alarms.json` | Which points raise an alarm, and when. Without it, only a silent device does |
 //! | `trends.json` | Which points are stored, and how often. Without it, none are |
 //! | `data/` | What the BMS stores while it runs. It makes this folder itself |
@@ -27,6 +27,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::control::duct_pressure::{DuctPressureSettings, RoomDamper, Steps};
 use crate::control::heating_curve::{Curve, CurvePoint};
 use crate::control::rooms::{Mode, Room, RoomsSettings};
 use crate::schedule::Schedule;
@@ -274,6 +275,8 @@ pub struct ControlSettings {
     pub supply_air: SupplyAirSettings,
     /// `None` when nobody sets the heating water by the outdoor temperature.
     pub heating_curve: Option<HeatingCurveSettings>,
+    /// `None` when the rooms have no dampers, or the BMS leaves the pressure as it is.
+    pub duct_pressure: Option<DuctPressureSettings>,
     /// `None` when the BMS leaves the cold water as it is.
     pub cold_water: Option<ColdWaterSettings>,
     /// `None` when the BMS leaves the setpoints of the rooms as they are.
@@ -451,6 +454,7 @@ struct ControlInFile {
     schedule: Schedule,
     supply_air: SupplyAirInFile,
     heating_curve: Option<HeatingCurveInFile>,
+    duct_pressure: Option<DuctPressureInFile>,
     cold_water: Option<ColdWaterInFile>,
     rooms: Option<RoomsInFile>,
 }
@@ -484,6 +488,26 @@ struct HeatingCurveInFile {
     min_c: f64,
     max_c: f64,
     interval_s: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DuctPressureInFile {
+    setpoint: PointId,
+    dampers: Vec<RoomDamperInFile>,
+    min_pa: f64,
+    max_pa: f64,
+    step_pa: f64,
+    more_above_percent: f64,
+    less_below_percent: f64,
+    interval_s: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoomDamperInFile {
+    position: PointId,
+    in_use: PointId,
 }
 
 #[derive(Deserialize)]
@@ -855,8 +879,14 @@ impl ControlSettings {
     pub fn adjusts(&self, point: &PointId) -> bool {
         let curve = self.heating_curve.iter().map(|it| &it.supply_setpoint);
         let rooms = self.rooms.iter().flat_map(|it| &it.rooms);
+        let ducts = self.duct_pressure.iter();
+        let ducts = ducts.flat_map(|it| {
+            let dampers = it.dampers.iter().map(|it| &it.in_use);
+            dampers.chain([&it.setpoint])
+        });
         let mut own = curve
             .chain(rooms.map(|it| &it.setpoint))
+            .chain(ducts)
             .chain([&self.supply_air.supply_air_setpoint]);
         own.any(|it| it == point)
     }
@@ -1187,11 +1217,13 @@ fn check_control(control: ControlInFile, devices: &[Device]) -> Result<ControlSe
     let rooms = control.rooms.map(|it| check_rooms(it, devices));
     let rooms = rooms.transpose()?;
     let heating_curve = control.heating_curve.map(|it| check_curve(it, devices));
+    let duct_pressure = control.duct_pressure.map(|it| check_ducts(it, devices));
     let cold_water = control.cold_water.map(|it| check_cold_water(it, devices));
     Ok(ControlSettings {
         schedule: control.schedule,
         supply_air: check_supply_air(control.supply_air, rooms.as_ref(), devices)?,
         heating_curve: heating_curve.transpose()?,
+        duct_pressure: duct_pressure.transpose()?,
         cold_water: cold_water.transpose()?,
         rooms,
     })
@@ -1249,7 +1281,7 @@ fn check_supply_air(
     )?;
 
     let (min, max) = (it.min_c, it.max_c);
-    check_limits("supply_air", min, max, setpoint)?;
+    check_limits("supply_air", "c", min, max, setpoint)?;
     // JSON has no infinite numbers.
     if it.gain <= 0.0 {
         return Err("supply_air.gain: must be more than 0".to_owned());
@@ -1272,15 +1304,22 @@ fn check_supply_air(
 }
 
 /// Checks that `setpoint` can have every value from `min` to `max`.
-fn check_limits(part: &str, min: f64, max: f64, setpoint: &Point) -> Result<(), String> {
+/// The names of the limits end with the `unit`.
+fn check_limits(
+    part: &str,
+    unit: &str,
+    min: f64,
+    max: f64,
+    setpoint: &Point,
+) -> Result<(), String> {
     if min > max {
-        return Err(format!("{part}.min_c: is more than max_c"));
+        return Err(format!("{part}.min_{unit}: is more than max_{unit}"));
     }
-    for (name, limit) in [("min_c", min), ("max_c", max)] {
+    for (name, limit) in [("min", min), ("max", max)] {
         if !(setpoint.min..=setpoint.max).contains(&limit) {
             let Point { min, max, .. } = setpoint;
             return Err(format!(
-                "{part}.{name}: the unit takes {min} to {max}, not {limit}"
+                "{part}.{name}_{unit}: the unit takes {min} to {max}, not {limit}"
             ));
         }
     }
@@ -1294,7 +1333,7 @@ fn check_curve(it: HeatingCurveInFile, devices: &[Device]) -> Result<HeatingCurv
     };
     point("outdoor_temperature", &it.outdoor_temperature, Access::Read)?;
     let setpoint = point("supply_setpoint", &it.supply_setpoint, Access::ReadWrite)?;
-    check_limits("heating_curve", it.min_c, it.max_c, setpoint)?;
+    check_limits("heating_curve", "c", it.min_c, it.max_c, setpoint)?;
     if it.points.is_empty() {
         return Err("heating_curve.points: there must be at least one".to_owned());
     }
@@ -1318,6 +1357,48 @@ fn check_curve(it: HeatingCurveInFile, devices: &[Device]) -> Result<HeatingCurv
             max: it.max_c,
         },
         interval: time("heating_curve.interval_s", it.interval_s)?,
+    })
+}
+
+fn check_ducts(it: DuctPressureInFile, devices: &[Device]) -> Result<DuctPressureSettings, String> {
+    let point = |name: &str, id: &PointId, kind: Kind, access: Access| {
+        let point = find(devices, id, kind, access);
+        point.map_err(|problem| format!("duct_pressure.{name}: {problem}"))
+    };
+    let setpoint = point("setpoint", &it.setpoint, Kind::Number, Access::ReadWrite)?;
+    check_limits("duct_pressure", "pa", it.min_pa, it.max_pa, setpoint)?;
+    if it.step_pa <= 0.0 {
+        return Err("duct_pressure.step_pa: must be more than 0".to_owned());
+    }
+    // Otherwise the pressure would go up and down for ever.
+    if it.less_below_percent >= it.more_above_percent {
+        return Err(
+            "duct_pressure.less_below_percent: must be less than more_above_percent".to_owned(),
+        );
+    }
+    if it.dampers.is_empty() {
+        return Err("duct_pressure.dampers: there must be at least one".to_owned());
+    }
+    for damper in &it.dampers {
+        let (position, in_use) = (&damper.position, &damper.in_use);
+        point("dampers.position", position, Kind::Number, Access::Read)?;
+        point("dampers.in_use", in_use, Kind::Switch, Access::ReadWrite)?;
+    }
+    let dampers = it.dampers.into_iter().map(|it| RoomDamper {
+        position: it.position,
+        in_use: it.in_use,
+    });
+    Ok(DuctPressureSettings {
+        setpoint: it.setpoint,
+        dampers: dampers.collect(),
+        steps: Steps {
+            min: it.min_pa,
+            max: it.max_pa,
+            step: it.step_pa,
+            more_above: it.more_above_percent,
+            less_below: it.less_below_percent,
+            interval: time("duct_pressure.interval_s", it.interval_s)?,
+        },
     })
 }
 
