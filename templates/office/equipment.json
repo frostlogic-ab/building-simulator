@@ -1036,36 +1036,12 @@
       }
     },
     {
-      "id": "radiator-13",
-      "name": "Radiator 13, restaurant",
-      "type": "radiator",
-      "room": "restaurant",
-      "position": {
-        "x_m": 10.6,
-        "y_m": 0.1,
-        "z_m": 0.15
-      },
-      "rotation_deg": 180,
-      "sizes": {
-        "power": {
-          "value": 1,
-          "unit": "kW",
-          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
-        },
-        "valve-kvs": {
-          "value": 0.25,
-          "unit": "m³/h",
-          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
-        }
-      }
-    },
-    {
       "id": "radiator-14",
       "name": "Radiator 14, restaurant",
       "type": "radiator",
       "room": "restaurant",
       "position": {
-        "x_m": 17.6,
+        "x_m": 10.6,
         "y_m": 0.1,
         "z_m": 0.15
       },
@@ -1089,6 +1065,30 @@
       "type": "radiator",
       "room": "restaurant",
       "position": {
+        "x_m": 17.6,
+        "y_m": 0.1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-16",
+      "name": "Radiator 16, restaurant",
+      "type": "radiator",
+      "room": "restaurant",
+      "position": {
         "x_m": 13.6,
         "y_m": 11.9,
         "z_m": 0.15
@@ -1108,8 +1108,8 @@
       }
     },
     {
-      "id": "radiator-16",
-      "name": "Radiator 16, kitchen",
+      "id": "radiator-17",
+      "name": "Radiator 17, kitchen",
       "type": "radiator",
       "room": "kitchen",
       "position": {
@@ -1156,7 +1156,7 @@
       }
     },
     {
-      "id": "room-unit-7",
+      "id": "room-unit-8",
       "name": "Room unit, restaurant",
       "type": "room-unit",
       "room": "restaurant",
@@ -1175,7 +1175,7 @@
       }
     },
     {
-      "id": "room-unit-8",
+      "id": "room-unit-9",
       "name": "Room unit, kitchen",
       "type": "room-unit",
       "room": "kitchen",

@@ -134,7 +134,7 @@
       "id": "restaurant-cold",
       "text": "The restaurant is too cold",
       "priority": "low",
-      "point": "room-unit-7/room-temperature",
+      "point": "room-unit-8/room-temperature",
       "below": 17,
       "delay_s": 600
     },
@@ -142,7 +142,7 @@
       "id": "restaurant-warm",
       "text": "The restaurant is too warm",
       "priority": "low",
-      "point": "room-unit-7/room-temperature",
+      "point": "room-unit-8/room-temperature",
       "above": 28,
       "delay_s": 600
     },
@@ -150,7 +150,7 @@
       "id": "restaurant-co2",
       "text": "The restaurant needs more fresh air",
       "priority": "low",
-      "point": "room-unit-7/co2",
+      "point": "room-unit-8/co2",
       "above": 1000,
       "delay_s": 600
     },
@@ -158,7 +158,7 @@
       "id": "kitchen-cold",
       "text": "The kitchen is too cold",
       "priority": "low",
-      "point": "room-unit-8/room-temperature",
+      "point": "room-unit-9/room-temperature",
       "below": 17,
       "delay_s": 600
     },
@@ -166,7 +166,7 @@
       "id": "kitchen-warm",
       "text": "The kitchen is too warm",
       "priority": "low",
-      "point": "room-unit-8/room-temperature",
+      "point": "room-unit-9/room-temperature",
       "above": 28,
       "delay_s": 600
     },
@@ -174,7 +174,7 @@
       "id": "kitchen-co2",
       "text": "The kitchen needs more fresh air",
       "priority": "low",
-      "point": "room-unit-8/co2",
+      "point": "room-unit-9/co2",
       "above": 1000,
       "delay_s": 600
     },
