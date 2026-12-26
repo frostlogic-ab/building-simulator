@@ -1,4 +1,5 @@
 import type { ActivityEntry, PointId } from '../../../shared/api'
+import { litresIn, tapsOf, tapWaterOf } from '../../equipment/tap-water'
 import { waitsFor } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
@@ -19,6 +20,17 @@ export function statusOf(building: Building, equipment: string): Status {
   // It does nothing then, whatever its points say.
   if (waitsFor(building.model, equipment).length > 0) return NOT_CONNECTED
   const points = pointsOf(building, equipment)
+  const isShut = tapWaterOf(building.model).supplyValves.some(
+    (valve) =>
+      valve.equipment === equipment && building.points.get(valve.point)?.true_value === false,
+  )
+  if (isShut) return { light: 'warn', text: 'Water supply shut' }
+  const taps = tapsOf(building.model, equipment)
+  if (taps.length > 0) {
+    return litresIn(building.flows, taps) > 0
+      ? { light: 'good', text: 'In use' }
+      : { light: 'idle', text: 'Not in use' }
+  }
   const isOn = (name: string): boolean | undefined => {
     const point = points.find((it) => it.name === name && !it.range)
     const value = point && (point.values.measured ?? point.values.true_value)

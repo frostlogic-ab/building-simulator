@@ -3,6 +3,7 @@ import type { Building } from '../../state/building'
 import { History, type Sample } from '../../state/history'
 import { mainPoint } from './equipment'
 import { type Point, pointsOf, setpointsBySensor } from './points'
+import { waterCounterOf } from './water-use'
 import { decimalsOf, words } from './words'
 
 /** One line of a chart: one version of the value of a point. */
@@ -104,7 +105,10 @@ export class Trends {
       ...equipment.map(({ id }) => trendOf(building, id)),
       ...rooms.map(({ id }) => roomTrend(building, id)),
     ]
-    const lines = trends.flatMap((trend) => trend?.lines ?? [])
+    const lines = [
+      ...trends.flatMap((trend) => trend?.lines ?? []),
+      ...equipment.flatMap(({ id }) => waterCounterOf(building, id) ?? []),
+    ]
     const byKey = new Map(lines.map((line) => [keyOf(line), line]))
     this.#lines = [...byKey.values()]
     for (const key of this.#histories.keys()) {

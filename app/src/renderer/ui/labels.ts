@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { roomTemperature } from '../building/conditions'
 import type { SensorPlace } from '../equipment/model'
+import { litresIn, tapsOf, tapWaterOf } from '../equipment/tap-water'
 import { typeOf, waitsFor } from '../equipment/type'
 import { cssColour } from '../flows/scales'
 import { type Spot, spotOf } from '../scene/camera'
@@ -71,10 +72,18 @@ const KEY_POINTS: Partial<Record<SystemId, readonly string[]>> = {
   air: ['air-flow'],
   heat: ['heating-valve', 'building-supply'],
   el: ['power'],
+  water: ['hot-water'],
 }
 
-function keyValue({ model, points }: Building, system: SystemId, equipment: string): string {
+function keyValue(building: Building, system: SystemId, equipment: string): string {
+  const { model, points } = building
   if (waitsFor(model, equipment).length > 0) return 'Not connected'
+  if (system === 'water') {
+    // Where the water comes in and where it leaves, how much of it does says most.
+    const here = tapWaterOf(model).fromStreet.filter((it) => it.startsWith(`${equipment}/`))
+    const ends = [...here, ...tapsOf(model, equipment)]
+    if (ends.length > 0) return `${formatNumber(litresIn(building.flows, ends) * 60, 1)} l/min`
+  }
   const keys = KEY_POINTS[system]?.map((key) => `${equipment}/${key}`) ?? []
   const point = keys.find((key) => typeof points.get(key)?.measured === 'number')
   const measured = point === undefined ? undefined : points.get(point)?.measured

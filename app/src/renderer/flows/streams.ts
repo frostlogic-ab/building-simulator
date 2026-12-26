@@ -119,9 +119,10 @@ function ofWay(flow: string, way: Way): Stream[] {
     area: circle(radius),
   }
   if (!branches) return [whole]
-  return branches.map(({ beside, ...branch }) => ({
+  return branches.map(({ beside, falls, ...branch }) => ({
     ...whole,
     ...branch,
+    isFull: whole.isFull && falls !== true,
     area: circle(branch.radius) * beside,
   }))
 }
