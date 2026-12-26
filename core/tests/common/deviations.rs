@@ -65,7 +65,7 @@ pub struct Deviation {
 
 /// The reasons for wider limits. The first minutes after a stop differ by design.
 const STORED_IN_WHEEL: &str = "In the engine the matrix of the wheel holds heat, as a real one does, and gives it away for some seconds after the wheel has slowed down. The wheel of the library holds none. Tried without that heat, the engine stays within 0.15 °C, as in the rows for each settled speed.";
-const STORED_IN_UNIT: &str = "In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air stays within 0.25 °C.";
+const STORED_IN_UNIT: &str = "In the engine the matrix of the wheel and the metal of the supply fan hold heat, as real ones do. Those of the reference hold none. Tried without that heat, the air after the wheel stays within 0.2 °C and the supply air within 0.8 °C. The rest is because the curve has the position of the valve only once a minute: tried with a curve that has it every 10 s, both stay within 0.3 °C.";
 const STORED_BEFORE_COIL: &str = "The coil gets the warmer air of the rows above. The curve also has the position of the valve only once a minute, although it moves all the time.";
 
 impl Deviation {
@@ -259,7 +259,7 @@ Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand
 - **Largest** is the largest difference in either direction, and **when** is its time in the curve. **Average** is the mean size of the difference over the time of the case.
 - **The limit** is for the largest difference. It is 0.5 °C, which the spec asks of the room over 48 h with the heating off. A wider one has a number that leads to its reason.
 - **The engine gets the inputs of the curve:** the temperature outdoors, the air flow, and where the wheel and the valves are.
-- **It also gets what the reference has instead of the building:** no fan heat, no heat from the electronics of the equipment, no frost protection, 0.1 kg of metal in the coil instead of 4 kg, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
+- **It also gets what the reference has instead of the building:** no fan heat, no heat from the electronics of the equipment, no frost protection, pipes of 1 cm that hold next to no water and lose next to no heat, and valves of exactly the assumed pressures instead of the nearest common size.
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 - **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
 - **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
@@ -452,10 +452,6 @@ fn follow<const N: usize, Out>(
     }
 }
 
-/// The coil of the reference has only 0.1 kg of metal, not the 4 kg of the building:
-/// the library divides the time constant of the metal by the number of elements.
-const LESS_METAL: f64 = 40.0;
-
 /// What the valves, the coil and the pipes take in the reference at the water flow
 /// that the coil is built for, in Pa (`validation/README.md`).
 const CONTROL_VALVE_PRESSURE: f64 = 5000.0;
@@ -607,7 +603,7 @@ fn wheel() -> Vec<Deviation> {
     deviations
 }
 
-/// The coil of the building, with the metal of the reference.
+/// The coil of the building.
 fn coil_size(building: &Building) -> CoilSize {
     let size = |name| size(building, name);
     CoilSize {
@@ -617,7 +613,7 @@ fn coil_size(building: &Building) -> CoilSize {
         water_in: size("coil-water-in"),
         water_out: size("coil-water-out"),
         water_mass: size("coil-water-volume") / 1000.0 * WATER_DENSITY,
-        metal_mass: size("coil-metal-mass") / LESS_METAL,
+        metal_mass: size("coil-metal-mass"),
     }
 }
 
@@ -750,7 +746,7 @@ const SHORTEST_PIPE: f64 = 0.01;
 const LESS_PRESSURE: f64 = 100.0;
 
 /// `one-room` as the reference has it: without fan heat and frost protection, and
-/// with the metal and the valves of its coil.
+/// with the valves of its coil.
 ///
 /// Its pipes lose no heat and hold no water, and their pressure is that of the coil
 /// already. The shortest pipe that a building can have comes close to that.
@@ -789,12 +785,8 @@ fn without_fan_heat() -> Building {
         sizes.retain(|_, it| !it.is_null());
     }
     for size in unit["sizes"].as_array_mut().expect("a list") {
-        match size["id"].as_str() {
-            Some("supply-fan-pressure" | "extract-fan-pressure") => {
-                size["kind"]["number"]["min"] = json!(1);
-            }
-            Some("coil-metal-mass") => size["kind"]["number"]["min"] = json!(0.05),
-            _ => {}
+        if let Some("supply-fan-pressure" | "extract-fan-pressure") = size["id"].as_str() {
+            size["kind"]["number"]["min"] = json!(1);
         }
     }
     let functions = unit["controller"]["functions"].as_array_mut();
@@ -826,7 +818,6 @@ fn without_fan_heat() -> Building {
                 for name in ["supply-fan-pressure", "extract-fan-pressure"] {
                     less(&mut sizes[name]["value"], LESS_PRESSURE);
                 }
-                less(&mut sizes["coil-metal-mass"]["value"], LESS_METAL);
                 sizes["heating-valve-kvs"]["value"] = json!(kvs(CONTROL_VALVE_PRESSURE));
             }
             Some("shut-off-valve") => {
