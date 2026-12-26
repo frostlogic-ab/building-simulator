@@ -21,6 +21,7 @@
     "tests/unit/building.test.ts",
     "tests/unit/connecting.test.ts",
     "tests/unit/duct-damper.test.ts",
+    "tests/unit/electricity.test.ts",
     "tests/unit/export.test.ts",
     "tests/unit/exterior.test.ts",
     "tests/unit/film.test.ts",

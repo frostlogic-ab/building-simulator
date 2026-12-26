@@ -23,6 +23,7 @@ use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, OUTDOOR, Problem};
 use crate::outdoors::{OUTDOOR_TEMPERATURE, Outdoors};
 use crate::physics::balance::{Balanced, HeatReport};
+use crate::physics::electric_network;
 use crate::physics::network::{BranchId, Passing};
 use crate::physics::refrigerant::Circuit;
 use crate::physics::weather;
@@ -76,11 +77,12 @@ pub struct Simulation {
     passed: Option<Passed>,
 }
 
-/// The air and the water in a step, by where they passed.
+/// The air, the water and the electricity in a step, by where they passed.
 #[derive(Clone)]
 struct Passed {
     air: Vec<(BranchId, Passing)>,
     water: Vec<(BranchId, Passing)>,
+    electricity: Vec<(electric_network::PartId, electric_network::Flow)>,
 }
 
 /// A moment that the run can go back to, with what a saved moment does not have.
@@ -435,6 +437,29 @@ impl Simulation {
         passed
             .map(|(id, passing)| (id, *passing))
             .chain(plant.flat_map(Plant::water_passing))
+    }
+
+    /// The electricity that truly passed through every cable, breaker and meter.
+    pub fn electricity_passing(
+        &self,
+    ) -> impl Iterator<Item = (&electric_network::PartId, electric_network::Flow)> {
+        let passed = self.passed.iter().flat_map(|it| &it.electricity);
+        let plant = self.plant.iter().filter(|_| self.passed.is_none());
+        passed
+            .map(|(id, flow)| (id, *flow))
+            .chain(plant.flat_map(Plant::electricity_passing))
+    }
+
+    /// Every breaker that switched itself off and is still off, by its handle.
+    pub fn tripped(&self) -> impl Iterator<Item = &PointId> {
+        self.plant.iter().flat_map(Plant::tripped)
+    }
+
+    /// Whether this equipment has all the electricity that it needs. Equipment that needs
+    /// none has, and so has everything in a building without an electricity supply.
+    pub fn has_power(&self, equipment: &Id) -> bool {
+        let plant = self.plant.as_ref();
+        plant.is_none_or(|it| it.has_power(equipment))
     }
 
     /// The programs of your own that are the controllers of equipment, by its id.
@@ -907,6 +932,7 @@ impl Simulation {
             passed: Passed {
                 air: owned(self.air_passing()),
                 water: owned(self.water_passing()),
+                electricity: owned(self.electricity_passing()),
             },
         });
     }
@@ -957,7 +983,7 @@ impl Simulation {
     }
 }
 
-fn owned<'a>(passing: impl Iterator<Item = (&'a BranchId, Passing)>) -> Vec<(BranchId, Passing)> {
+fn owned<'a, K: Clone + 'a, V>(passing: impl Iterator<Item = (&'a K, V)>) -> Vec<(K, V)> {
     passing.map(|(id, it)| (id.clone(), it)).collect()
 }
 
@@ -1076,7 +1102,7 @@ impl Simulated for Simulation {
                 &mut self.points,
                 works,
             );
-            for breaker in plant.tripped(&self.points) {
+            for breaker in plant.just_tripped(&self.points) {
                 self.points.trip(now, &breaker);
             }
         }

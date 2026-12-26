@@ -1,9 +1,10 @@
 import { type Object3D, Vector3 } from 'three/webgpu'
-import { setFaint } from '../scene/fade'
+import { AROUND_CABLES, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import type { Target } from '../scene/pick'
 import type { Stage } from '../scene/stage'
+import { lampsAt } from '../building/light'
 import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import { holdsTime } from '../ui/programs'
@@ -67,8 +68,6 @@ export class EquipmentView {
       box: bounds,
       room: rooms.get(id),
     }))
-    // Equipment has many parts inside each other.
-    for (const { object } of installation.all) setFaint(object, EQUIPMENT_FAINT)
     this.fade()
     stage.fades.finish(installation.object)
   }
@@ -113,9 +112,14 @@ export class EquipmentView {
   }
 
   private fade(): void {
-    const { installation, selected } = this
+    const { installation, selected, system } = this
     const { fades } = this.stage
     const model = selected === null ? undefined : installation.get(selected)
+    setFaint(installation.object, system === 'el' ? AROUND_CABLES : 0)
+    // Equipment has many parts inside each other.
+    if (system !== 'el') {
+      for (const { object } of installation.all) setFaint(object, EQUIPMENT_FAINT)
+    }
     if (!model) {
       fades.fadeAllBut(this.inSystem(), installation.object)
       return
@@ -129,18 +133,20 @@ export class EquipmentView {
     const { installation, system } = this
     const { building } = this.store
     if (system === 'temp') return []
-    if (!building || !['air', 'heat', 'water'].includes(system)) return [installation.object]
+    if (!building || !['air', 'heat', 'el', 'water'].includes(system)) return [installation.object]
     const belongs = new Set(equipmentIn(building, system))
     const equipment = installation.all.filter(({ id }) => belongs.has(id))
-    // Glass ducts show the air in them. The pipes are cut open for that.
+    // Glass ducts show the air in them. The pipes are cut open for that, and the pulses of a cable
+    // are around it.
     const { connections: ofTaps } = tapWaterOf(building.model)
-    const pipes = building.model.connections.filter(
-      ({ id, medium }) => medium === 'water' && ofTaps.has(id) === (system === 'water'),
-    )
+    const lines = building.model.connections.filter(({ id, medium }) => {
+      if (system === 'el') return medium === 'electricity'
+      return medium === 'water' && system !== 'air' && ofTaps.has(id) === (system === 'water')
+    })
     const drawn = installation.connections?.object.children ?? []
     return [
       ...equipment.map(({ object }) => object),
-      ...(system === 'air' ? [] : drawn.filter(({ name }) => pipes.some(({ id }) => id === name))),
+      ...drawn.filter(({ name }) => lines.some(({ id }) => id === name)),
     ]
   }
 
@@ -154,6 +160,10 @@ export class EquipmentView {
         const values = building.points.get(point)
         return (values?.true_value ?? values?.measured) === true
       },
+      hasPower: (equipment) => !building.withoutPower.has(equipment),
+      electricity: (id) => building.electricity.get(id),
+      hasTripped: (point) => building.tripped.has(point),
+      light: (equipment) => lampsAt(building, equipment),
       flow: (way) => litresIn(building.flows, [way]),
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)

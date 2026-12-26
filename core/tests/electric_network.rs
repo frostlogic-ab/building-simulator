@@ -94,6 +94,26 @@ fn breaker_in<'a>(network: &'a mut ElectricNetwork, id: &PartId) -> &'a mut Brea
     }
 }
 
+#[test]
+fn a_cable_that_is_drawn_towards_the_supply_has_power_the_other_way() {
+    let load = || load_at("sockets", Wiring::Three, sockets(3000.0, 1.0));
+    let (outside, inside) = (|| end("supply", "out"), || end("loads", "in"));
+    for (from, to, sign) in [(outside(), inside(), 1.0), (inside(), outside(), -1.0)] {
+        let way = branch(cable_id(WAY), from, to, cable(20.0, 2.5, "room"));
+        let network = ElectricNetwork::new(supply(), vec![way], vec![load()]);
+        let mut network = network.expect("a tree");
+        solve(&mut network);
+        let flows: Vec<_> = network.flows().collect();
+        let [(id, passing)] = flows[..] else {
+            panic!("{flows:?}");
+        };
+        let entering = flow(&network, id);
+        assert!(entering.power > 3000.0);
+        assert_eq!(passing.power, sign * entering.power);
+        assert_eq!(passing.currents, entering.currents);
+    }
+}
+
 /// A breaker with sockets on L1 that take `times` its rated current.
 fn overloaded(rating: f64, curve: Curve, times: f64) -> ElectricNetwork {
     let load = sockets(times * rating * 230.0, 1.0);

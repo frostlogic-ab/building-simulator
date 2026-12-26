@@ -179,6 +179,16 @@ impl Run {
         !self.clock.simulated().is_silent(&id(device))
     }
 
+    /// The breakers that switched themselves off.
+    fn tripped(&self) -> Vec<String> {
+        let tripped = self.clock.simulated().tripped();
+        tripped.map(ToString::to_string).collect()
+    }
+
+    fn has_power(&self, equipment: &str) -> bool {
+        self.clock.simulated().has_power(&id(equipment))
+    }
+
     /// How long it takes until `is_so`, in seconds.
     #[track_caller]
     fn seconds_until(&mut self, most: u32, is_so: impl Fn(&Self) -> bool) -> f64 {
@@ -705,6 +715,9 @@ fn too_much_at_one_breaker_trips_it_and_a_hand_switches_it_on_again() {
     run.run(MINUTE);
     assert_eq!(run.is("heater-1/power"), 0.0);
     assert!(!run.answers("heater-1"));
+    // Its handle is as one that a hand has moved, but it is known what did it.
+    assert_eq!(run.tripped(), [SOCKETS]);
+    assert!(!run.has_power("sockets-1") && run.has_power("lighting-1"));
     // The next breaker is made for more.
     assert!(run.answers("floor-board-2"));
 
@@ -724,9 +737,13 @@ fn too_much_at_one_breaker_trips_it_and_a_hand_switches_it_on_again() {
     }));
     let before = run.is("floor-board-2/power");
     run.switch(SOCKETS, ON);
+    assert_eq!(run.tripped(), [""; 0]);
+    assert!(run.has_power("sockets-1"));
     run.run(10 * MINUTE);
     assert!(!is_off(&run));
     assert!(run.is("floor-board-2/power") > before + 1.0);
+    run.switch(SOCKETS, OFF);
+    assert_eq!(run.tripped(), [""; 0]);
 }
 
 /// The type of a user has a place for a cable, but says nothing about its power.

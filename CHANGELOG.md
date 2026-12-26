@@ -10,6 +10,7 @@ The first version with an installer.
 - **See the building work in 3D:** the air and the heating water flow as they are calculated, and each piece of equipment opens to show what is inside.
 - **Follow the tap water** from the street, through the meter and the heat exchanger, to every tap. Shut the water supply and see it stop, or look at how much was used in each hour.
 - **Change it while it runs:** switch equipment off, resize it, or add more from the library and connect it to pipes and ducts. You can undo each change.
+- **See the electricity** run as light through every cable, and open and close the breakers. What loses its power goes dark and silent.
 - **Run it with its BMS,** which has schedules, setpoints, a heating curve, alarms and trends, and reaches the equipment only over the network.
 - **Connect other programs** over Modbus TCP, BACnet/IP and OPC UA.
 - **Test software of your own** as equipment in the building, with examples in Python and C.

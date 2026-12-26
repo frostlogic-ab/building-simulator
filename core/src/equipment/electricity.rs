@@ -7,6 +7,8 @@
 //! Equipment that waits for a pipe or a duct is in it too, because its controller works
 //! as soon as it has power.
 
+use std::collections::BTreeMap;
+
 use super::description::{EquipmentType, Part, PhaseName, Phases};
 use super::parts::{PartId, PartType, Works, build};
 use crate::model::connection::{Connection, End, Medium};
@@ -41,6 +43,9 @@ pub struct Electricity {
     consumers: Vec<Consumer>,
     /// Each with the point that says where its handle stands.
     breakers: Vec<(PointId, electric_network::PartId)>,
+    /// What passed in the last step before a change of the building. The network only knows
+    /// that again after the next step.
+    passed: Option<BTreeMap<electric_network::PartId, electric_network::Flow>>,
 }
 
 /// A piece of equipment that needs electricity.
@@ -149,12 +154,14 @@ impl Electricity {
             network,
             consumers,
             breakers,
+            passed: None,
         }))
     }
 
     /// Continues from `old`, the network before a change of the building.
     pub fn continue_from(&mut self, old: &Self) {
         self.network.continue_from(&old.network);
+        self.passed = Some(old.passing().map(|(id, it)| (id.clone(), it)).collect());
     }
 
     pub fn save_in(&self, moment: &mut SavedMoment) {
@@ -185,16 +192,31 @@ impl Electricity {
     }
 
     /// The handles that still stand at On, although the breaker has switched itself off.
-    pub fn tripped<'a>(&'a self, points: &'a Points) -> impl Iterator<Item = &'a PointId> {
-        let tripped = self.breakers.iter().filter(|(point, id)| {
-            let part = self.network.part(id);
-            let has_tripped = matches!(
-                part,
+    pub fn just_tripped<'a>(&'a self, points: &'a Points) -> impl Iterator<Item = &'a PointId> {
+        self.tripped().filter(|point| is_on(points, point))
+    }
+
+    /// The handles of the breakers that switched themselves off, and that nobody has
+    /// switched on since.
+    pub fn tripped(&self) -> impl Iterator<Item = &PointId> {
+        let tripped = self.breakers.iter().filter(|(_, id)| {
+            matches!(
+                self.network.part(id),
                 Some(electric_network::Part::Breaker(it)) if it.state() == BreakerState::Tripped
-            );
-            has_tripped && is_on(points, point)
+            )
         });
         tripped.map(|(point, _)| point)
+    }
+
+    /// What passed every cable, breaker and meter in the last step.
+    pub fn passing(
+        &self,
+    ) -> impl Iterator<Item = (&electric_network::PartId, electric_network::Flow)> {
+        let flows = self.network.flows();
+        flows.map(|(id, now)| match &self.passed {
+            Some(passed) => (id, passed.get(id).copied().unwrap_or_default()),
+            None => (id, now),
+        })
     }
 
     /// Whether this equipment has power in the next step. Equipment that needs none has.
@@ -221,6 +243,7 @@ impl Electricity {
                 other => unreachable!("{other:?} is not what a consumer has"),
             }
         }
+        self.passed = None;
         let outcome = self.network.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
     }

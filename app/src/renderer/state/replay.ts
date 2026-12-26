@@ -1,6 +1,7 @@
 import type {
   ActivityEntry,
   ClockMode,
+  ElectricFlow,
   Flow,
   Model,
   ModelChanges,
@@ -269,6 +270,7 @@ export class Replay {
 
     const points = new Map<PointId, PointValues>()
     const flows = new Map<string, Flow>()
+    const electricity = new Map<string, ElectricFlow>()
     let changes: ModelChanges | undefined
     samples.forEach((sample, index) => {
       // The last sample can be at the same time as the one before it, when the clock was paused.
@@ -281,10 +283,12 @@ export class Replay {
         for (const id of points.keys()) if (left && !left.has(id)) points.delete(id)
         // With a change of the model come all flows.
         flows.clear()
+        electricity.clear()
       }
       // After the changes, because equipment that has come back has its values here.
       for (const [point, values] of Object.entries(sample.points)) points.set(point, values)
       for (const [id, flow] of Object.entries(sample.flows ?? {})) flows.set(id, flow)
+      for (const [id, flow] of Object.entries(sample.electricity ?? {})) electricity.set(id, flow)
     })
     const activity: ActivityEntry[] = []
     if (last) {
@@ -294,6 +298,8 @@ export class Replay {
       }
     }
 
+    const tripped = last ? last.tripped : [...(building?.tripped ?? [])]
+    const withoutPower = last ? last.without_power : [...(building?.withoutPower ?? [])]
     const speed = speedOf(this.#mode)
     const message: StateMessage = {
       type: 'state',
@@ -314,6 +320,9 @@ export class Replay {
       has_unsaved_changes: false,
       points: Object.fromEntries(points),
       ...(flows.size > 0 && { flows: Object.fromEntries(flows) }),
+      ...(electricity.size > 0 && { electricity: Object.fromEntries(electricity) }),
+      ...(tripped && { tripped }),
+      ...(withoutPower && { without_power: withoutPower }),
       ...(changes && { model: changes }),
       activity,
     }

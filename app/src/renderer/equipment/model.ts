@@ -1,5 +1,5 @@
 import { Box3, type Group, type Object3D, Vector3 } from 'three/webgpu'
-import type { Equipment, PointId } from '../../shared/api'
+import type { ElectricFlow, Equipment, PointId } from '../../shared/api'
 import type { Point } from '../scene/geometry'
 import { DOORS } from './parts/casing'
 import type { Part, PartState, Status } from './parts/part'
@@ -12,6 +12,14 @@ export interface Readings {
   number(point: PointId): number | undefined
   /** Whether a switch or an alarm is on. */
   isOn(point: PointId): boolean
+  /** Whether equipment has the electricity that it needs. Without this, all of it has. */
+  hasPower?(equipment: string): boolean
+  /** What passes a cable, a breaker or a meter, by the id that the core gives it. */
+  electricity?(id: string): ElectricFlow | undefined
+  /** Whether the breaker with this handle has switched itself off. */
+  hasTripped?(point: PointId): boolean
+  /** How strongly a lamp shines, from 0 to 1. */
+  light?(equipment: string): number
   /** The calculated flow in l/s through a way, such as `taps-1/basin/cold`. It is 0 without one. */
   flow?(way: string): number
 }
@@ -22,9 +30,9 @@ export interface Port {
   towards: Point
 }
 
-/** The middle of the way that air or water takes, from where it normally comes to where it goes. */
+/** The middle of the way that air, water or electricity takes, from where it normally comes to where it goes. */
 export interface Way {
-  medium: 'air' | 'water'
+  medium: 'air' | 'water' | 'electricity'
   route: readonly Point[]
   /** Of the duct or the pipe, or how far from the middle the air is. */
   radius: number
@@ -128,6 +136,7 @@ const moverOf = ({ actuators }: EquipmentType, part: string) =>
 
 /** Equipment runs when it says so, or when the pump in it turns. */
 function statusOf(id: string, type: EquipmentType, readings: Readings): Status {
+  if (readings.hasPower?.(id) === false) return 'dead'
   if (readings.isOn(`${id}/frost-alarm`)) return 'frost'
   const pumps = type.body.filter((part) => part.type === 'pump')
   const turns = pumps.some(({ id: part }) => {

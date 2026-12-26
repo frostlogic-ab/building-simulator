@@ -21,8 +21,8 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::files::{Files, save_moment};
 use super::protocol::{
-    ClientMessage, ClockMode, Command, EquipmentProblem, FileFormat, Flow, Known, Model,
-    ModelChanges, PointInfo, PortPoints, Program, RefrigerantCircuit, ServerMessage, State,
+    ClientMessage, ClockMode, Command, ElectricFlow, EquipmentProblem, FileFormat, Flow, Known,
+    Model, ModelChanges, PointInfo, PortPoints, Program, RefrigerantCircuit, ServerMessage, State,
     TemplateInfo, WeatherNow,
 };
 use super::recordings::{Asked, Recordings};
@@ -34,6 +34,7 @@ use crate::model::commands::Edit;
 use crate::model::moment::Difference;
 use crate::model::template::Copied;
 use crate::model::{Building, Id};
+use crate::physics::electric_network;
 use crate::physics::network::BranchId;
 use crate::points::{Activity, Commands, PointId, Sender, Values};
 use crate::protocols::{
@@ -475,6 +476,7 @@ struct Told {
     commands: Vec<(PointId, Commands)>,
     room_temperatures: BTreeMap<Id, f64>,
     flows: Vec<(BranchId, Flow)>,
+    electricity: Vec<(electric_network::PartId, ElectricFlow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// How much of the activity list.
     activity: usize,
@@ -498,6 +500,10 @@ pub(crate) struct Picture {
     pub weather: WeatherNow,
     pub room_temperatures: BTreeMap<Id, f64>,
     pub flows: Vec<(BranchId, Flow)>,
+    pub electricity: Vec<(electric_network::PartId, ElectricFlow)>,
+    /// The handles of the breakers that switched themselves off.
+    pub tripped: Vec<PointId>,
+    pub without_power: Vec<Id>,
     pub refrigerant_circuits: Vec<RefrigerantCircuit>,
     pub programs: Vec<(Id, link::Status)>,
     pub equipment_problems: Vec<EquipmentProblem>,
@@ -553,6 +559,7 @@ impl Follower {
                         commands: Vec::new(),
                         room_temperatures: BTreeMap::new(),
                         flows: Vec::new(),
+                        electricity: Vec::new(),
                         refrigerant_circuits: Vec::new(),
                         activity: 0,
                         programs: BTreeMap::new(),
@@ -568,6 +575,7 @@ impl Follower {
                     told.values.clear();
                     told.commands.clear();
                     told.flows.clear();
+                    told.electricity.clear();
                 }
             }
         }
@@ -580,6 +588,7 @@ impl Follower {
             told.commands.clear();
             told.room_temperatures.clear();
             told.flows.clear();
+            told.electricity.clear();
             told.refrigerant_circuits.clear();
             told.activity = 0;
         }
@@ -615,6 +624,12 @@ impl Follower {
             .map(|(_, (id, flow))| (id.to_string(), *flow))
             .collect();
         told.flows = picture.flows;
+        let electricity = picture.electricity.iter().enumerate();
+        let electricity: BTreeMap<_, _> = electricity
+            .filter(|&(i, it)| told.electricity.get(i) != Some(it))
+            .map(|(_, (id, flow))| (id.to_string(), *flow))
+            .collect();
+        told.electricity = picture.electricity;
         let circuits = picture.refrigerant_circuits;
         let circuits = (circuits != told.refrigerant_circuits).then(|| {
             told.refrigerant_circuits.clone_from(&circuits);
@@ -651,6 +666,9 @@ impl Follower {
             priorities: (!priorities.is_empty()).then_some(priorities),
             room_temperatures: (!temperatures.is_empty()).then_some(temperatures),
             flows: (!flows.is_empty()).then_some(flows),
+            electricity: (!electricity.is_empty()).then_some(electricity),
+            tripped: picture.tripped,
+            without_power: picture.without_power,
             refrigerant_circuits: circuits,
             activity: picture.activity.into_iter().map(Into::into).collect(),
             recording: self.recordings.now(),
@@ -724,7 +742,9 @@ impl Picture {
         let air = air.map(|(id, passing)| (id.clone(), Flow::of_air(passing)));
         let water = simulation.water_passing();
         let water = water.map(|(id, passing)| (id.clone(), Flow::of_water(passing)));
+        let electricity = simulation.electricity_passing();
         let devices = simulation.building().equipment().iter().map(|it| &it.id);
+        let without_power = devices.clone().filter(|id| !simulation.has_power(id));
         let silent = devices.filter(|id| simulation.is_silent(id));
         Self {
             now,
@@ -739,6 +759,11 @@ impl Picture {
                 .map(|it| (it.id.clone(), (it.temperature * 100.0).round() / 100.0))
                 .collect(),
             flows: air.chain(water).collect(),
+            electricity: electricity
+                .map(|(id, flow)| (id.clone(), flow.into()))
+                .collect(),
+            tripped: simulation.tripped().cloned().collect(),
+            without_power: without_power.cloned().collect(),
             refrigerant_circuits: simulation
                 .refrigerant_circuits()
                 .iter()

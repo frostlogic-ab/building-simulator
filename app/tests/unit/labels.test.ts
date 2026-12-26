@@ -7,6 +7,7 @@ import type { Materials } from '../../src/renderer/scene/materials'
 import type { Building } from '../../src/renderer/state/building'
 import { Store } from '../../src/renderer/state/store'
 import {
+  type Area,
   type Box,
   type PlacedTag,
   placeSensors,
@@ -69,6 +70,9 @@ const overlap = (a: Box, b: Box) =>
   a.top < b.top + b.height &&
   b.top < a.top + a.height
 
+const isIn = (area: Area, { left, top, width, height }: Box) =>
+  left >= area.left && left + width <= area.right && top >= area.top && top + height <= area.bottom
+
 function overlapping(boxes: readonly (Box | null)[]): [Box, Box][] {
   const shown = boxes.filter((box) => box !== null)
   return shown.flatMap((a, i) =>
@@ -102,8 +106,10 @@ describe('the name tags', () => {
   ])('never overlap in %s, wherever the camera is', (_, tags, middle, distances) => {
     let [shown, hidden] = [0, 0]
     for (const camera of camerasAround(middle, distances)) {
-      const boxes = placeTags(tags, camera, SIZE)
+      const boxes = placeTags(tags, camera, SIZE, AREA)
       expect(overlapping(boxes)).toEqual([])
+      // None is under the bars and the panels, not even a part of it.
+      expect(boxes.filter((box) => box !== null && !isIn(AREA, box))).toEqual([])
       shown += boxes.filter((box) => box !== null).length
       hidden += boxes.filter((box) => box === null).length
     }
@@ -115,14 +121,31 @@ describe('the name tags', () => {
   it('stay off what is there already', () => {
     const camera = cameraAt(new Vector3(6, 3, 20), new Vector3(6, 3, -4))
     const all = [{ left: 0, top: 0, ...SIZE }]
-    expect(placeTags(real, camera, SIZE, all).every((box) => box === null)).toBe(true)
+    expect(placeTags(real, camera, SIZE, AREA, all).every((box) => box === null)).toBe(true)
+  })
+
+  it('move in from the edge of the free area, and are not shown far outside it', () => {
+    const camera = cameraAt(new Vector3(0, 0, 10), new Vector3(0, 0, 0))
+    const tagAt = (x: number): PlacedTag => ({
+      kind: 'equipment',
+      at: new Vector3(x, 0, 0),
+      width: 120,
+    })
+    const { x } = spotOf(new Vector3(0, 0, 0), camera, SIZE) ?? { x: 0 }
+    const perMetre = (spotOf(new Vector3(1, 0, 0), camera, SIZE)?.x ?? 0) - x
+    const leftOf = (at: number) =>
+      placeTags([tagAt((at - x) / perMetre)], camera, SIZE, AREA)[0]?.left
+    expect(leftOf(600)).toBeCloseTo(540)
+    expect(leftOf(AREA.left + 10)).toBe(AREA.left)
+    expect(leftOf(AREA.right - 10)).toBe(AREA.right - 120)
+    expect(leftOf(AREA.right + 100)).toBeUndefined()
   })
 
   it('are not shown for what is behind the camera', () => {
     const tag: PlacedTag = { kind: 'room', at: new Vector3(0, 0, 10), width: 80 }
     const camera = (z: number) => cameraAt(new Vector3(0, 0, 0), new Vector3(0, 0, z))
-    expect(placeTags([tag], camera(1), SIZE)).not.toEqual([null])
-    expect(placeTags([tag], camera(-1), SIZE)).toEqual([null])
+    expect(placeTags([tag], camera(1), SIZE, AREA)).not.toEqual([null])
+    expect(placeTags([tag], camera(-1), SIZE, AREA)).toEqual([null])
   })
 
   it('name the rooms, and the equipment of the chosen system', () => {

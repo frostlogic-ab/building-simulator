@@ -922,6 +922,78 @@ fn a_client_gets_the_true_temperature_of_a_room_that_nothing_measures() {
     assert!(client.state().get("room_temperatures").is_none());
 }
 
+fn office() -> Building {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/office");
+    file::load(&folder, &library()).unwrap_or_else(|wrong| panic!("{wrong:#?}"))
+}
+
+#[test]
+fn a_client_gets_the_electricity_in_every_cable_breaker_and_meter() {
+    const FLOOR: &str = "main-board-1/breaker-6";
+    let mut clock = Simulation::start(office());
+    run(&mut clock, Duration::from_secs(60));
+    let core = Core::serve(clock, Mode::Paused);
+    let mut client = core.client();
+    let model = client.next_of(&["model"]);
+    let first = client.state();
+    let numbers = |state: &Value, id: &str, field: &str| -> Vec<f64> {
+        let all = state["electricity"][id][field].as_array();
+        let all = all.unwrap_or_else(|| panic!("{id} has no {field}"));
+        all.iter()
+            .map(|it| it.as_f64().expect("a number"))
+            .collect()
+    };
+    let power = |state: &Value, id: &str| {
+        let power = state["electricity"][id]["power"].as_f64();
+        power.unwrap_or_else(|| panic!("nobody tells about {id}"))
+    };
+    let connections = model["connections"].as_array().expect("a list").iter();
+    for cable in connections.filter(|it| it["medium"] == "electricity") {
+        let id = cable["id"].as_str().expect("an id");
+        assert!(power(&first, id) > 0.0, "{id}");
+        assert_eq!(numbers(&first, id, "voltages").len(), 3);
+    }
+    // What the breakers share out is what comes in. The meter uses a little itself.
+    let groups: f64 = (1..=10)
+        .map(|it| power(&first, &format!("main-board-1/breaker-{it}")))
+        .sum();
+    let all = power(&first, "main-board-1/main-breaker");
+    assert!((all - groups).abs() < 0.03, "{all} kW, not {groups}");
+    let current = first["points"]["main-board-1/current-l1"]["true_value"].as_f64();
+    let told = numbers(&first, "main-board-1/main-breaker", "currents")[0];
+    assert!((told - current.expect("a number")).abs() < 0.01, "{told} A");
+    for field in ["tripped", "without_power"] {
+        assert!(first.get(field).is_none(), "{first}");
+    }
+    assert!(client.state().get("electricity").is_none());
+
+    // It passes until time goes on, also when the building has changed.
+    let open = json!({ "type": "change-physically", "point": FLOOR, "value": false });
+    assert_eq!(client.command(open), Ok(()));
+    let next = client.state_where(|it| it.get("electricity").is_some());
+    assert_eq!(next["electricity"], first["electricity"]);
+    let step = json!({ "type": "set-mode", "mode": { "type": "step" } });
+    assert_eq!(client.command(step), Ok(()));
+    let next = client.state_where(|it| it.get("electricity").is_some());
+    for id in [FLOOR, "floor-board-2-cable", "lighting-1-cable"] {
+        assert_eq!(power(&next, id), 0.0, "{id}");
+    }
+    assert!(numbers(&next, FLOOR, "voltages")[0] > 200.0);
+    assert_eq!(numbers(&next, "lighting-1-cable", "voltages"), [0.0; 3]);
+    let dead = next["without_power"].as_array().expect("a list");
+    for (id, is_dead) in [
+        ("lighting-1", true),
+        ("room-unit-1", true),
+        ("floor-board-2", true),
+        ("lighting-4", false),
+        ("main-board-1", false),
+        ("radiator-1", false),
+    ] {
+        assert_eq!(dead.contains(&json!(id)), is_dead, "{id}");
+    }
+    assert!(next.get("tripped").is_none());
+}
+
 #[test]
 fn a_change_of_the_building_does_not_change_what_has_passed() {
     let mut clock = Simulation::start(building());
