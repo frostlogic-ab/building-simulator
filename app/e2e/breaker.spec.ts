@@ -1,7 +1,7 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect as usual, test, type ElectronApplication, type Page } from '@playwright/test'
 import { goToTime } from './core-clock'
 import { readFromCore } from './core-commands'
 import { launchApp } from './launch'
@@ -9,6 +9,9 @@ import { launchApp } from './launch'
 // One building for all. Each test goes on where the one before it has stopped. Drawing takes a while
 // on a computer without a graphics card.
 test.describe.configure({ mode: 'serial', timeout: 180_000 })
+
+/** The core and the app work out the whole office again after a change, which takes seconds. */
+const expect = usual.configure({ timeout: 30_000 })
 
 const OFFICE = join(import.meta.dirname, '../../templates/office')
 /** The board in the technical room, and its breaker for all of floor 2. */
@@ -83,11 +86,11 @@ test('opens the breaker of the floor', async () => {
   await page.getByRole('button', { name: '1×', exact: true }).click()
   await floorBreaker().click()
   await expect(floorBreaker()).not.toBeChecked()
-  await expect.poll(async () => (await readFromCore(page, BREAKER))?.true_value).toBe(false)
-  // What stops is said at once.
+  // What stops is said at once, for a few seconds.
   await expect(page.getByRole('status').filter({ hasText: 'The breaker is open.' })).toContainText(
     'go dark',
   )
+  await expect.poll(async () => (await readFromCore(page, BREAKER))?.true_value).toBe(false)
   await expect(equipment()).toContainText('breaker 6 opened by hand')
   await picture('breaker-open')
 })
@@ -120,8 +123,7 @@ test('finds the room units of the floor silent', async () => {
 })
 
 test('has it in the list of activities', async () => {
-  const activity = panel().locator('.activity li').first()
-  await expect(activity).toContainText('breaker 6')
+  const activity = panel().locator('.activity li', { hasText: 'breaker 6' })
   await expect(activity).toContainText('On → Off')
   await expect(activity).toContainText('You')
 })

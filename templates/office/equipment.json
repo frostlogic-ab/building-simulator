@@ -1915,7 +1915,7 @@
         "cooling-power": {
           "value": 40,
           "unit": "kW",
-          "source": "The coldest and the warmest rooms at the same time: see README.md. The linked design has 26 kW, for beams of which each is shorter"
+          "source": "The building needs at most 38 kW at the same time in the heat of July 2019: see README.md. The linked design has 26 kW, for beams of which each is shorter"
         },
         "exchanger-metal-mass": {
           "value": 23,

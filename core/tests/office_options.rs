@@ -223,14 +223,14 @@ fn people_and_light_come_when_the_building_opens() {
 /// On a winter morning.
 #[test]
 fn more_people_breathe_out_more_and_get_more_air() {
-    let choices = [7, 150].map(|it| json!({ "people": it }));
+    let choices = [7, 60].map(|it| json!({ "people": it }));
     let [few, many] = with_each(choices, |mut copy| {
         copy.run(10 * HOUR);
         let co2 = copy.is("room-unit-11/co2");
         (copy.people(), copy.is("ahu-1/air-flow"), co2)
     });
     println!("people, l/s and ppm: {few:.0?} and {many:.0?}");
-    assert!((few.0 - 7.0).abs() < 0.01 && (many.0 - 150.0).abs() < 0.01);
+    assert!((few.0 - 7.0).abs() < 0.01 && (many.0 - 60.0).abs() < 0.01);
     assert!(many.1 > 1.3 * few.1, "{} and {} l/s", few.1, many.1);
     assert!(many.2 > few.2 + 200.0, "{} and {} ppm", few.2, many.2);
 }

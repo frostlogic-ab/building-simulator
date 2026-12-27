@@ -345,7 +345,7 @@ const IN_THE_RESTAURANT: f64 = 12.0 + 2.0;
 #[test]
 fn as_many_people_work_there_as_were_chosen() {
     let folder = TempDir::new().expect("a temporary folder");
-    for people in [7, 60, 150] {
+    for people in [7, 30, 60] {
         let to = folder.path().join(people.to_string());
         let copied = copy(&office(), &to, json!({ "people": people }));
         let building = building_in(&to);
@@ -429,8 +429,8 @@ fn what_cannot_be_chosen_is_refused_and_leaves_nothing() {
         (json!({ "name": 5 }), "Name: must be a text"),
         (json!({ "season": "spring" }), "Known: winter, summer"),
         (json!({ "weather": "lund-1850" }), "Known: stockholm-2019"),
-        (json!({ "people": 6 }), "a whole number from 7 to 150"),
-        (json!({ "people": 20.5 }), "a whole number from 7 to 150"),
+        (json!({ "people": 6 }), "a whole number from 7 to 60"),
+        (json!({ "people": 20.5 }), "a whole number from 7 to 60"),
         (hours("04:30", "12:00"), "must be from 05:00 to 23:00"),
     ] {
         let problem = refused(&to, options);

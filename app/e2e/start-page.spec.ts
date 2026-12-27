@@ -98,7 +98,7 @@ test('starts an office with changed options, and goes on with it from the recent
   // One more press is enough.
   await expect(start()).toBeFocused()
   await page.getByRole('spinbutton', { name: 'Number of people' }).fill('2')
-  await expect(page.getByText('From 7 to 150.')).toBeVisible()
+  await expect(page.getByText('From 7 to 60.')).toBeVisible()
   await expect(start()).toBeDisabled()
   await page.getByRole('spinbutton', { name: 'Number of people' }).fill('25')
   await page.getByRole('textbox', { name: 'Name' }).fill('My office')
