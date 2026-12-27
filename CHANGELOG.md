@@ -12,6 +12,7 @@ The first version with an installer.
 - **Change it while it runs:** switch equipment off, resize it, or add more from the library and connect it to pipes and ducts. You can undo each change.
 - **See the electricity** run as light through every cable, and open and close the breakers. What loses its power goes dark and silent.
 - **Run it with its BMS,** which has schedules, setpoints, a heating curve, alarms and trends, and reaches the equipment only over the network.
-- **Connect other programs** over Modbus TCP, BACnet/IP and OPC UA.
+- **The BMS speaks all three protocols:** Modbus TCP, BACnet/IP and OPC UA. A device can change from one to another, and keeps its trends and alarms.
+- **Connect other programs** over the same protocols.
 - **Test software of your own** as equipment in the building, with examples in Python and C.
 - **Record a run** and film it again with camera paths and captions.

@@ -389,7 +389,7 @@ fn groups(points: &[config::Point]) -> Vec<Group> {
     let mut order: Vec<_> = places
         .filter_map(|(index, point)| match point.place {
             Place::Register { table, address } => Some((table, address, index)),
-            Place::Object { .. } => None,
+            Place::Object { .. } | Place::Node { .. } => None,
         })
         .collect();
     order.sort_unstable();

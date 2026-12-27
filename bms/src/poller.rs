@@ -4,7 +4,8 @@
 //! from its caller, so the BMS can have a time of its own. Only the time limit for an answer is
 //! always real.
 //!
-//! Each protocol has a client with the same interface: [`modbus_client`] and [`bacnet_client`].
+//! Each protocol has a client with the same interface: [`modbus_client`], [`bacnet_client`] and
+//! [`opcua_client`].
 //!
 //! [`Poller::exchanges`] has the last requests, for whoever wants to see what the BMS says on the
 //! network.
@@ -14,11 +15,12 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use futures_util::future::{join, join_all};
+use futures_util::future::{join_all, join3};
 
 use crate::bacnet_client::{self, Network};
 use crate::config::{Project, Protocol};
 use crate::modbus_client;
+use crate::opcua_client::{self, Caller, Security};
 use crate::points::{Points, Value};
 
 /// How many of the last requests are kept.
@@ -33,6 +35,8 @@ pub struct Poller {
     lines: Vec<modbus_client::Line>,
     /// The BACnet networks that the devices are in.
     networks: Vec<Arc<Network>>,
+    /// The way to the OPC UA devices.
+    caller: Arc<Caller>,
     timeout: Duration,
     interval: Duration,
     next: SystemTime,
@@ -64,6 +68,7 @@ pub struct Exchange {
 pub enum Asked {
     Modbus(modbus_client::Asked),
     Bacnet(bacnet_client::Asked),
+    OpcUa(opcua_client::Asked),
 }
 
 /// What a device answered with.
@@ -71,8 +76,8 @@ pub enum Asked {
 pub enum Answer {
     /// Over Modbus.
     Registers(Vec<u16>),
-    /// Over BACnet, one for each object of the request. `None` is for one that it cannot give,
-    /// and there are none at all in the answer to a request for something else.
+    /// Over BACnet and OPC UA, one for each object or node of the request. `None` is for one that
+    /// it cannot give, and there are none at all in the answer to a request for something else.
     Values(Vec<Option<Value>>),
 }
 
@@ -92,12 +97,19 @@ enum Client {
         line: usize,
     },
     Bacnet(bacnet_client::Client),
+    OpcUa(opcua_client::Client),
 }
 
 impl Poller {
-    /// The first poll is due at `now`.
+    /// The first poll is due at `now`. It trusts the OPC UA devices that the user has said yes to.
     pub fn new(project: &Project, now: SystemTime) -> Self {
+        Self::with_security(project, Arc::new(Security::of_user(Vec::new())), now)
+    }
+
+    /// The same, but `security` says which OPC UA devices it trusts.
+    pub fn with_security(project: &Project, security: Arc<Security>, now: SystemTime) -> Self {
         let timeout = project.poll.timeout;
+        let caller = Arc::new(Caller::new(security, timeout));
         let mut networks = Vec::new();
         let mut lines: Vec<modbus_client::Line> = Vec::new();
         let clients = project.devices.iter().map(|device| match device.protocol {
@@ -117,12 +129,16 @@ impl Poller {
                 let client = bacnet_client::Client::new(device, network, priority);
                 Client::Bacnet(client)
             }
+            Protocol::OpcUa => {
+                Client::OpcUa(opcua_client::Client::new(device, Arc::clone(&caller)))
+            }
         });
         Self {
             clients: clients.collect(),
             points: Points::new(project),
             lines,
             networks,
+            caller,
             timeout,
             interval: project.poll.interval,
             next: now,
@@ -151,6 +167,11 @@ impl Poller {
         behind(router, &mut self.networks, self.timeout)
     }
 
+    /// The way to the OPC UA servers.
+    pub fn caller(&self) -> &Arc<Caller> {
+        &self.caller
+    }
+
     /// When the next poll is due. Polls are whole intervals apart, however long
     /// each one takes. Those that are missed are left out. After a poll before it
     /// was due, they count from there, because the clock was then set back.
@@ -169,16 +190,17 @@ impl Poller {
 
         let devices = self.points.devices_mut().iter_mut();
         let mut in_turn: Vec<_> = self.lines.iter_mut().map(|it| (it, Vec::new())).collect();
-        let mut alone = Vec::new();
+        let (mut alone, mut in_sessions) = (Vec::new(), Vec::new());
         for (device, client) in devices.zip(&mut self.clients) {
             match client {
                 Client::Modbus { client, line } => in_turn[*line].1.push((device, client)),
                 Client::Bacnet(client) => alone.push(client.poll(device, now)),
+                Client::OpcUa(client) => in_sessions.push(client.poll(device, now)),
             }
         }
         let in_turn = in_turn.into_iter();
         let in_turn = in_turn.map(|(line, all)| modbus_client::poll_in_turn(line, all, now));
-        join(join_all(in_turn), join_all(alone)).await;
+        join3(join_all(in_turn), join_all(alone), join_all(in_sessions)).await;
 
         for (device, client) in self.points.devices().iter().zip(&mut self.clients) {
             for said in client.said() {
@@ -214,6 +236,7 @@ impl Client {
         match self {
             Self::Modbus { client, .. } => client.said(),
             Self::Bacnet(client) => client.said(),
+            Self::OpcUa(client) => client.said(),
         }
     }
 }

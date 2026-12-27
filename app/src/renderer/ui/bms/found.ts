@@ -5,7 +5,7 @@ import { PROTOCOLS } from './words'
 export interface FoundDevice {
   readonly list: AddressList
   readonly name: string
-  /** For example "device 1005, 4 points". */
+  /** For example "device 1005, 4 points", or "127.0.0.1:4852, 1 point" over OPC UA. */
   readonly about: string
   /** What the BMS has to do with it already. Empty when it is new. */
   readonly note: string
@@ -13,15 +13,22 @@ export interface FoundDevice {
   readonly canAdd: boolean
 }
 
-/** What a search found, the new ones first. The BMS may know some of them, also over Modbus. */
+/**
+ * What a search found, the new ones first. The BMS may know some of them, also over another
+ * protocol.
+ */
 export function foundInWords(found: readonly AddressList[], project: Project): FoundDevice[] {
   const all = found.map((list): FoundDevice => {
     const number = list.device_number
     const count = list.points.length
     const points = count === 1 ? '1 point' : `${String(count)} points`
-    const about = `device ${String(number ?? '')}, ${points}`
+    const address = `${list.host}:${String(list.port)}`
+    const about = `${number === undefined ? address : `device ${String(number)}`}, ${points}`
     const { devices } = project
-    const same = devices.find((it) => it.protocol === list.protocol && it.device_number === number)
+    // Over BACnet the number says which it is, and otherwise the address does.
+    const isSame = (it: Project['devices'][number]) =>
+      number === undefined ? it.address === address : it.device_number === number
+    const same = devices.find((it) => it.protocol === list.protocol && isSame(it))
     const known = devices.find(({ id }) => id === list.device)
     const note = same
       ? 'In the BMS already'

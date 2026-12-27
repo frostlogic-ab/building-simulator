@@ -1,18 +1,15 @@
 {
   "device": "floor-board-1",
   "name": "Floor board 1",
-  "protocol": "modbus-tcp",
+  "protocol": "opc-ua",
   "host": "127.0.0.1",
-  "port": 5037,
+  "port": 4856,
   "points": [
     {
       "point": "power",
       "access": "read",
-      "table": "input",
-      "register": 30001,
-      "address": 0,
-      "data_type": "int16",
-      "scale": 0.1,
+      "node_id": "ns=2;s=power",
+      "data_type": "Double",
       "kind": "number",
       "unit": "kW",
       "min": 0.0,

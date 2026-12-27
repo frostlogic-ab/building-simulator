@@ -516,6 +516,7 @@ dependencies = [
 name = "bsim-bms"
 version = "0.1.0"
 dependencies = [
+ "async-opcua",
  "bacnet-client",
  "bacnet-encoding",
  "bacnet-objects",
@@ -537,6 +538,7 @@ dependencies = [
  "tokio",
  "tokio-modbus",
  "tokio-tungstenite",
+ "tokio-util",
  "toml",
 ]
 

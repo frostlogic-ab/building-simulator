@@ -9,6 +9,7 @@ publish.workspace = true
 # Never add bsim-core here. The BMS reaches the equipment only over the
 # protocols; tests/independence.rs checks this.
 [dependencies]
+async-opcua = { workspace = true, features = ["client"] }
 bacnet-client.workspace = true
 bacnet-encoding.workspace = true
 bacnet-services.workspace = true
@@ -27,8 +28,10 @@ serde_path_to_error.workspace = true
 tokio.workspace = true
 tokio-modbus.workspace = true
 tokio-tungstenite.workspace = true
+tokio-util.workspace = true
 
 [dev-dependencies]
+async-opcua = { workspace = true, features = ["server"] }
 bacnet-objects.workspace = true
 bacnet-server.workspace = true
 serde_json.workspace = true

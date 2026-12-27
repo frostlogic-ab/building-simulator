@@ -180,6 +180,39 @@ impl Building {
         (Self::start_in(folder, start, Some(&equipment)), port)
     }
 
+    /// The same, but every device only speaks OPC UA.
+    fn start_over_opc_ua(start: &str) -> Self {
+        let one_room = repository().join("buildings/one-room");
+        // The changes come before the copy that runs.
+        let changed = tempfile::tempdir().expect("a folder");
+        let project = changed.path().join("bms");
+        copy_folder(&one_room, changed.path());
+        copy_folder(&one_room.join("bms"), &project);
+        let file = changed.path().join("equipment.json");
+        let mut list = read_json(&file);
+        for equipment in list["equipment"].as_array_mut().expect("a list") {
+            if ["ahu-1", "room-unit-1"]
+                .map(Value::from)
+                .contains(&equipment["id"])
+            {
+                equipment["protocols"] = json!(["opc-ua"]);
+            }
+        }
+        write_json(&file, &list);
+        let output = Command::new(&*CORE)
+            .env("BSIM_USER_FOLDER", changed.path().join("user"))
+            .arg("addresses")
+            .arg(changed.path())
+            .arg("--for-bms")
+            .arg(project.join("devices"))
+            .output()
+            .expect("bsim-core should start");
+        assert!(output.status.success(), "{output:?}");
+        let folder = tempfile::tempdir().expect("a folder");
+        let original = changed.path().to_str().expect("text");
+        Self::start_copy(folder, original, start, None, |_| {})
+    }
+
     /// With one heater of the type in the folder `heater`, if there is one.
     fn start_in(folder: TempDir, start: &str, heater: Option<&Path>) -> Self {
         Self::start_copy(folder, "buildings/one-room", start, heater, |building| {
@@ -406,9 +439,15 @@ fn add_own_heater(folder: &Path, type_id: &str) {
 
 /// Returns when the BMS follows the time of the building, with the port of its API.
 fn start_bms(project: &Path, followers: &str) -> (Program, u16) {
+    // Not the certificates of the person who runs the test. The BMS trusts the core, as when the
+    // app has started both.
+    let user = project.with_file_name("user");
     let mut bms = Command::new(env!("CARGO_BIN_EXE_bsim-bms"))
+        .env("BSIM_USER_FOLDER", &user)
         .arg("run")
         .arg(project)
+        .arg("--trust")
+        .arg(user.join("opcua/server/certificate.der"))
         .args(["--follow", followers, "--api"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -673,6 +712,87 @@ fn a_new_schedule_counts_while_the_bms_runs() {
 fn seconds(time: &str) -> f64 {
     let number = |at: &str| at.parse::<f64>().expect("a number");
     (number(&time[11..13]) * 60.0 + number(&time[14..16])) * 60.0 + number(&time[17..])
+}
+
+/// At 600x a minute goes by in 0.1 s. That is less than an OPC UA device takes to send a notice, so
+/// a BMS that only takes in notices knows what was true some minutes ago.
+#[test]
+fn at_600x_the_clock_waits_until_the_bms_has_read_what_is_true_over_opc_ua() {
+    /// 08:00 on that day, in milliseconds since 1970.
+    const EIGHT: i64 = 1_768_204_800_000;
+    const HOURS: i64 = 2;
+    let mut building = Building::start_over_opc_ua("2026-01-12T08:00:00");
+    let mut bms = Client::connect(building.bms_port);
+    let mut notices = 0;
+    building.set_mode(&AT_600X);
+
+    // Someone changes the setpoint again and again.
+    let mut tenths = 0;
+    building.look_until("the end", |it, _| it.time.as_str() >= "2026-01-12T08:00:01");
+    while building.time.as_str() < "2026-01-12T10:00:10" {
+        tenths = (tenths + 7) % 60;
+        building.write(ROOM_SETPOINT, 18.0 + f64::from(tenths) / 10.0);
+        let mut looks = 0;
+        building.look_until("a little later", |_, _| {
+            looks += 1;
+            looks == 3
+        });
+        bms.next();
+    }
+    let is_change = |it: &&Value| it["point"] == ROOM_SETPOINT && it["change"] == "write";
+    let changes = building.activity.iter().filter(is_change);
+    let changes = changes.map(|it| {
+        let at = seconds(it["time"].as_str().expect("a time")) - 8.0 * 3600.0;
+        (at, it["new"].as_f64().expect("a number"))
+    });
+    let changes: Vec<_> = [(f64::NEG_INFINITY, 21.0)]
+        .into_iter()
+        .chain(changes)
+        .collect();
+    assert!(changes.len() > 50, "{changes:?}");
+
+    let until = EIGHT + HOURS * 3_600_000;
+    bms.wait_until("this late", |state| state["time_ms"].as_i64() > Some(until));
+    for request in bms.state["requests"].as_array().expect("a list") {
+        notices += usize::from(request["message"]["service"] == "publish");
+    }
+    let ask = json!({ "type": "get-trend", "point": ROOM_SETPOINT, "to_ms": until });
+    let trend = bms.command(&ask).expect("a trend");
+    let list = |of: &str| trend[of].as_array().expect("a list").clone();
+    let times: Vec<_> = list("times_ms").iter().filter_map(Value::as_i64).collect();
+    let values: Vec<_> = list("values").iter().filter_map(Value::as_f64).collect();
+    // The BMS stores one each minute, and the clock has waited for all of them.
+    let minutes = usize::try_from(HOURS * 60).expect("a number");
+    assert!(times.len() >= minutes, "{} of {minutes}", times.len());
+    let mut stale = Vec::new();
+    for (time, value) in times.iter().zip(&values) {
+        let at = (time - EIGHT) as f64 / 1000.0;
+        // One that comes at the same moment can be just before or just after the reading.
+        let true_before = |until: f64| {
+            let before = changes.iter().take_while(|(at, _)| *at <= until);
+            before.last().expect("one from the start").1
+        };
+        let is_true = [at - 0.5, at].map(true_before);
+        if !is_true.iter().any(|it| (it - value).abs() < 0.01) {
+            stale.push((at, *value, is_true));
+        }
+    }
+    println!(
+        "{} changes, {} readings, {notices} notices",
+        changes.len(),
+        times.len()
+    );
+    assert!(
+        stale.is_empty(),
+        "{} are not of their time: {stale:?}",
+        stale.len()
+    );
+    assert!(notices > 10, "only {notices} notices were on their way");
+    let contact = |device: &str| bms.state["devices"][device]["contact"].clone();
+    assert_eq!(
+        [contact("ahu-1"), contact("room-unit-1")],
+        ["online", "online"]
+    );
 }
 
 #[test]

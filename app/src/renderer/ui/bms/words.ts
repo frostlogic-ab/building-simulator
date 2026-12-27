@@ -1,4 +1,5 @@
 import type {
+  Certificate,
   Device,
   Period,
   Point,
@@ -49,6 +50,7 @@ const HEADLINES: readonly { point: string; setpoint?: string }[] = [
 export const PROTOCOLS: Record<Protocol, string> = {
   'modbus-tcp': 'Modbus TCP',
   'bacnet-ip': 'BACnet/IP',
+  'opc-ua': 'OPC UA',
 }
 
 /**
@@ -58,6 +60,22 @@ export const PROTOCOLS: Record<Protocol, string> = {
 export function inNetwork({ address, device_number: number, unit_number: unit }: Device): string {
   if (number !== undefined) return `device ${String(number)}`
   return unit === undefined ? address : `${address} unit ${String(unit)}`
+}
+
+/** What a person compares with the certificate on the device itself. */
+export function certificateInWords({
+  name,
+  fingerprint,
+  valid_from_ms: from,
+  valid_until_ms: until,
+}: Certificate): readonly { readonly name: string; readonly value: string }[] {
+  // For example "22 Dec 2046".
+  const day = (time: number) => new Date(time).toUTCString().slice(5, 16)
+  return [
+    { name: 'For', value: name },
+    { name: 'Valid', value: `${day(from)} to ${day(until)}` },
+    { name: 'SHA-256', value: fingerprint.replace(/.{4}(?=.)/g, '$& ') },
+  ]
 }
 
 export const PERIODS: Record<Period, string> = {

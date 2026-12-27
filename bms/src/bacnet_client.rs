@@ -146,7 +146,7 @@ impl Client {
                 identifier: values::identifier(object_type, instance),
                 step: point.step as f32,
             }),
-            Place::Register { .. } => None,
+            Place::Register { .. } | Place::Node { .. } => None,
         });
         Self {
             network,
@@ -186,8 +186,7 @@ impl Client {
             match &followed.known {
                 Some(Ok(value)) => point.read(*value, now),
                 Some(Err(why)) => {
-                    let place = point.config().place;
-                    problem = Some(format!("cannot read {place}: {why}"));
+                    problem = Some(format!("cannot read {}: {why}", point.config().place));
                     point.not_read();
                 }
                 None => point.not_read(),

@@ -1,16 +1,18 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::thread;
 
 use bsim_bms::api::protocol::TimeZone;
 use bsim_bms::api::{self, Key};
-use bsim_bms::config::Project;
+use bsim_bms::config::{Project, Protocol};
+use bsim_bms::opcua_client::Security;
 use bsim_bms::points::{Points, Quality};
 use bsim_bms::poller::Poller;
 use bsim_bms::run::Bms;
 use bsim_bms::time::Clock;
-use clap::{Parser, Subcommand, value_parser};
+use clap::{Args, Parser, Subcommand, value_parser};
 use tokio::sync::oneshot;
 use tokio::{runtime, select};
 
@@ -49,11 +51,38 @@ enum Command {
         /// the app is gone
         #[arg(long)]
         api: bool,
+        #[command(flatten)]
+        trust: Trust,
     },
     /// Read every device once, and print the values
     ///
     /// It fails when a value cannot be read.
-    List { project: PathBuf },
+    List {
+        project: PathBuf,
+        #[command(flatten)]
+        trust: Trust,
+    },
+}
+
+#[derive(Args)]
+struct Trust {
+    /// Trust the OPC UA devices with the certificate in this file, besides those that you have
+    /// said yes to in the BMS. The simulator has the one of its devices in opcua/server in your
+    /// own folder
+    #[arg(long = "trust", value_name = "FILE")]
+    files: Vec<PathBuf>,
+}
+
+impl Trust {
+    /// Whom the BMS trusts. It is ready for the devices of `project`.
+    async fn security(self, project: &Project) -> Arc<Security> {
+        let security = Security::of_user(self.files);
+        let mut devices = project.devices.iter();
+        if devices.any(|it| it.protocol == Protocol::OpcUa) {
+            security.prepare().await;
+        }
+        Arc::new(security)
+    }
 }
 
 fn main() -> ExitCode {
@@ -61,7 +90,9 @@ fn main() -> ExitCode {
     let (Command::Run {
         project: folder, ..
     }
-    | Command::List { project: folder }) = &command;
+    | Command::List {
+        project: folder, ..
+    }) = &command;
     let Some(project) = load(folder) else {
         return ExitCode::FAILURE;
     };
@@ -78,8 +109,9 @@ fn main() -> ExitCode {
             project: folder,
             follow,
             api,
-        } => runtime.block_on(run(&folder, project, follow, api)),
-        Command::List { .. } => runtime.block_on(list(&project)),
+            trust,
+        } => runtime.block_on(run(&folder, project, follow, api, trust)),
+        Command::List { trust, .. } => runtime.block_on(list(&project, trust)),
     }
 }
 
@@ -94,7 +126,13 @@ fn load(folder: &Path) -> Option<Project> {
     }
 }
 
-async fn run(folder: &Path, project: Project, follow: Option<u16>, api: bool) -> ExitCode {
+async fn run(
+    folder: &Path,
+    project: Project,
+    follow: Option<u16>,
+    api: bool,
+    trust: Trust,
+) -> ExitCode {
     let keys = match read_keys(follow.is_some(), api) {
         Ok(keys) => keys,
         Err(problem) => {
@@ -118,6 +156,8 @@ async fn run(folder: &Path, project: Project, follow: Option<u16>, api: bool) ->
         }
     }
 
+    // Before the building waits for the BMS.
+    let security = trust.security(&project).await;
     let mut clock = match follow {
         None => Clock::of_computer(),
         Some(port) => match Clock::of_building(port, keys.building).await {
@@ -128,7 +168,7 @@ async fn run(folder: &Path, project: Project, follow: Option<u16>, api: bool) ->
             }
         },
     };
-    let mut bms = match Bms::new(folder, project, clock.now()) {
+    let mut bms = match Bms::with_security(folder, project, security, clock.now()) {
         Ok(bms) => bms,
         Err(problem) => {
             eprintln!("{problem}");
@@ -184,9 +224,10 @@ fn read_keys(follow: bool, api: bool) -> Result<Keys, String> {
     Ok(Keys { building, app })
 }
 
-async fn list(project: &Project) -> ExitCode {
+async fn list(project: &Project, trust: Trust) -> ExitCode {
     let clock = Clock::of_computer();
-    let mut poller = Poller::new(project, clock.now());
+    let security = trust.security(project).await;
+    let mut poller = Poller::with_security(project, security, clock.now());
     for _ in 0..project.poll.tries {
         poller.poll(clock.now()).await;
         if is_complete(poller.points()) {

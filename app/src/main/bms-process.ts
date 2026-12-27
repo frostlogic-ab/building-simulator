@@ -19,6 +19,21 @@ import { type DevicesOnNetwork, type Launch, LocalProgram } from './core-process
 export class BmsProcess extends LocalProgram {
   #project = ''
   #time: CoreAddress = { port: 0, key: '' }
+  readonly #trusted: string
+
+  /**
+   * `trusted` is the file with the certificate of the devices that the app starts itself. Nobody
+   * has to say that it is right. The core may make it later.
+   */
+  constructor(
+    program: string,
+    failed: ((reason: string) => void) | undefined,
+    whenMissing: string | undefined,
+    trusted: string,
+  ) {
+    super(program, failed, whenMissing)
+    this.#trusted = trusted
+  }
 
   /**
    * Starts the BMS unless it runs already. `project` is its folder. At `time` it gets the simulated
@@ -32,7 +47,15 @@ export class BmsProcess extends LocalProgram {
 
   protected prepare(key: string): Launch {
     return {
-      options: ['run', this.#project, '--follow', String(this.#time.port), '--api'],
+      options: [
+        'run',
+        this.#project,
+        '--follow',
+        String(this.#time.port),
+        '--api',
+        '--trust',
+        this.#trusted,
+      ],
       input: [this.#time.key, key],
     }
   }
@@ -86,7 +109,9 @@ function readAddressList(text: string): AddressList {
   const { device, protocol, host, port, device_number } = list ?? {}
   const isDevice = typeof device === 'string' && ID.test(device)
   const isKnown =
-    protocol === 'modbus-tcp' || (protocol === 'bacnet-ip' && Number.isInteger(device_number))
+    protocol === 'modbus-tcp' ||
+    protocol === 'opc-ua' ||
+    (protocol === 'bacnet-ip' && Number.isInteger(device_number))
   if (!isDevice || !isKnown || host !== '127.0.0.1' || !port) {
     throw new Error('This is not the address list of a device in this building.')
   }

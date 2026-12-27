@@ -4,9 +4,9 @@ Each device in a building has an address of its own on the network, and answers 
 
 | Protocol | Who speaks it at first | Where |
 |---|---|---|
-| [Modbus TCP](#read-and-write-a-register) | Every device except the room units | A port for each device, from 5021. Those [behind a gateway](#devices-behind-a-modbus-gateway) share the port of the gateway, and have a unit number each |
+| [Modbus TCP](#read-and-write-a-register) | Most devices: the air handling unit, the substation, the meters and others | A port for each device, from 5021. Those [behind a gateway](#devices-behind-a-modbus-gateway) share the port of the gateway, and have a unit number each |
 | [BACnet/IP](#over-bacnetip) | Room units, as most do in real buildings | One port for all of them, 47808, and a number for each device |
-| [OPC UA](#over-opc-ua) | The main switchboard, the floor boards and the refrigeration plant, besides Modbus TCP | A port for each device, from 4840 |
+| [OPC UA](#over-opc-ua) | The main switchboard, the floor boards and the refrigeration plant | A port for each device, from 4840 |
 
 The devices listen on this computer only, on `127.0.0.1`, until you [let other computers in](#from-another-computer).
 
@@ -20,17 +20,18 @@ Choose a piece of equipment in the app, open **Network** and use the switches. I
 
 - **The values are the same** over all protocols.
 - **The addresses stay the same** when you turn a protocol off and on again.
-- **The BMS uses one protocol for each device.** Turn that one off, and it loses contact with the device. Under **BMS**, **Devices** says which one it is. A device that speaks BACnet/IP can be changed to that: see [the next section](#add-a-device-to-the-bms).
-- **The BMS cannot read OPC UA yet.** Leave Modbus TCP or BACnet/IP on too for a device that it needs.
+- **The BMS uses one protocol for each device.** Turn that one off, and it loses contact with the device. Under **BMS**, **Devices** says which one it is. You can change it to another one that the device speaks: see [the next section](#add-a-device-to-the-bms).
 - **A device with [a server of its own](equipment-link.md#answer-on-the-network-yourself)** has no switches. Its program decides.
 
 ## Add a device to the BMS
 
 As in a real building, the BMS does not find a new device by itself. Open **BMS**, **Devices** and choose **Search for devices**. The BMS asks everyone on the BACnet network who they are and what they can do. Choose the devices that you want and add them.
 
-A device that the BMS reads over Modbus TCP now is in the list too, if it also speaks BACnet/IP. Add it, and the BMS uses BACnet/IP from then on. Its trends, schedule and alarms go on.
+OPC UA has no such search, but a server says what it has. Write its address under **Browse an OPC UA server** and choose **Browse**. The BMS then shows how many points it found. [An example](#read-it-with-the-bms).
 
-Modbus TCP has no such search. Choose the equipment in the building instead, and then **Add to the BMS**. That works for BACnet/IP too.
+A device that the BMS reads over another protocol now is in the list too. Add it, and the BMS uses the new protocol from then on. Its trends, schedule and alarms go on.
+
+Modbus TCP has neither. Choose the equipment in the building instead, and then **Add to the BMS**. That works for every protocol.
 
 ## Find the addresses
 
@@ -278,6 +279,20 @@ The simulator makes its certificate when it first starts with a device that spea
 - **Your program needs a certificate of its own** for such a connection. Most make one by themselves. The simulator accepts any, because the password says who you are.
 - **The security policies** are `Basic256Sha256`, `Aes128_Sha256_RsaOaep` and `Aes256_Sha256_RsaPss`.
 - **To get new ones, delete the folder** while no building runs.
+
+### Read it with the BMS
+
+The BMS of the app can read and write any device over OPC UA. This lets it use OPC UA for the air handling unit of `buildings/one-room`, which it reads over Modbus TCP at first:
+
+1. Open the building, choose the air handling unit, open **Network** and turn on **OPC UA**. Its address is `127.0.0.1:4840`.
+2. Open **BMS**, **Devices**, write `127.0.0.1:4840` under **Browse an OPC UA server** and choose **Browse**.
+3. Choose the air handling unit in the list, and then **Add to the BMS**. **Devices** now says OPC UA, and **Traffic** shows each request, for example `Read ns=2;s=supply-air → 21.3 °C`.
+
+- **The BMS asks once whether a certificate is right.** It does not ask about devices that the app has started, because it knows theirs. For another server it shows the name and the SHA-256 fingerprint. Compare them with what that device shows, and choose **Trust this certificate**. Until then the BMS reads nothing there. A device that gets a new certificate is a stranger again.
+- **The BMS signs and encrypts** as soon as the device can do that, with the safest way that both know. It cannot give a name and a password.
+- **It subscribes to every point,** and the device says what changes. When the building runs faster than real time, a notice comes too late, so the BMS also reads every point each time.
+- **Its own certificate is in `bms/opcua/own`** with your own settings, beside the folder `opcua` above. Another device may ask you to trust `certificate.der` there. The certificates that you have said yes to are in `bms/opcua/trusted`, by their fingerprints. Delete one to stop trusting it.
+- **Without the app,** give `bsim-bms run` or `bsim-bms list` the file to trust: `--trust server/certificate.der`.
 
 ### Python and OPC UA
 

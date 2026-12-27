@@ -1,4 +1,5 @@
 import { html, setText } from '../dom'
+import { createQuestion } from './certificate'
 import { createMark } from './controls'
 import type { Known } from './feed'
 import { headings } from './overview'
@@ -23,24 +24,30 @@ export function createDevices(context: Context, first: Known): Screen {
       reads,
       html('td', {}, mark.element, problem),
     )
-    return { id, row, reads, mark, problem }
+    const question = createQuestion(feed)
+    const asking = html('tr', { class: 'asking' }, html('td', { colspan: '5' }, question.element))
+    return { id, elements: [row, asking], reads, mark, problem, question, asking }
   })
   const table = html(
     'table',
     { class: 'devices' },
     html('thead', {}, headings('Device', 'Protocol', 'Address', 'Reads', 'Contact')),
-    html('tbody', {}, ...rows.map(({ row }) => row)),
+    html('tbody', {}, ...rows.flatMap(({ elements }) => elements)),
   )
   const search = createSearch(context)
   return {
     element: html('div', {}, table, search.element),
     update: (known) => {
       search.update(known)
-      for (const { id, reads, mark, problem } of rows) {
+      for (const { id, reads, mark, problem, question, asking } of rows) {
         const state = known.devices[id]
         setText(reads, headline(known, id))
         mark.show(contactMark(state?.contact, feed.status, 'devices'))
         setText(problem, state?.problem ?? '')
+        // A BMS that has stopped cannot take the answer.
+        const certificate = feed.status === 'running' ? state?.certificate : undefined
+        asking.hidden = certificate === undefined
+        question.show(certificate)
       }
     },
   }

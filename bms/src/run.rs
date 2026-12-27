@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::pin::pin;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use tokio::select;
@@ -14,6 +15,8 @@ use crate::bacnet_client::discovery;
 use crate::config::{Change, ControlFile, ControlSettings, PointId, Problem, Project};
 use crate::control::Control;
 use crate::control::rooms::{self, Mode};
+use crate::opcua_client::Security;
+use crate::opcua_client::browse::{self, Browsed};
 use crate::past::Past;
 use crate::points::{Decisions, Points, Value};
 use crate::poller::Poller;
@@ -49,11 +52,26 @@ struct Memories {
 }
 
 impl Bms {
-    /// For the `project` in `folder`. The first reading is due at `now`.
+    /// For the `project` in `folder`. The first reading is due at `now`. It trusts the OPC UA
+    /// devices that the user has said yes to.
     ///
     /// # Errors
     /// The first problem with its files.
     pub fn new(folder: &Path, project: Project, now: SystemTime) -> Result<Self, Problem> {
+        let security = Arc::new(Security::of_user(Vec::new()));
+        Self::with_security(folder, project, security, now)
+    }
+
+    /// The same, but `security` says which OPC UA devices it trusts.
+    ///
+    /// # Errors
+    /// The first problem with its files.
+    pub fn with_security(
+        folder: &Path,
+        project: Project,
+        security: Arc<Security>,
+        now: SystemTime,
+    ) -> Result<Self, Problem> {
         let mut file = ControlFile::new(folder);
         let settings = if file.exists() {
             file.changed(&project).transpose()?
@@ -67,7 +85,7 @@ impl Bms {
             text,
         })?;
         Ok(Self {
-            poller: Poller::new(&project, now),
+            poller: Poller::with_security(&project, security, now),
             alarms: Alarms::new(&project),
             project,
             file,
@@ -200,6 +218,17 @@ impl Bms {
                 false
             }
             Order::Do(command, answer) => {
+                if let Command::BrowseServer { address } = *command {
+                    let caller = Arc::clone(self.poller.caller());
+                    tokio::spawn(async move {
+                        let found = browse::browse(&caller, &address).await;
+                        drop(answer.send(found.map(|it| match it {
+                            Browsed::Found(list) => Answer::Found(vec![*list]),
+                            Browsed::Untrusted(certificate) => Answer::Untrusted(certificate),
+                        })));
+                    });
+                    return false;
+                }
                 drop(answer.send(self.carry_out(*command)));
                 true
             }
@@ -259,7 +288,12 @@ impl Bms {
                 let to = to_ms.unwrap_or(i64::MAX);
                 return trends.read(&point, from, to).map(Answer::Trend);
             }
-            Command::FindDevices => unreachable!("it is answered later"),
+            Command::TrustCertificate { fingerprint } => {
+                self.poller.caller().security().trust(&fingerprint)?;
+            }
+            Command::FindDevices | Command::BrowseServer { .. } => {
+                unreachable!("it is answered later")
+            }
         }
         Ok(Answer::Done)
     }

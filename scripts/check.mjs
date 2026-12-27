@@ -8,7 +8,7 @@
 //   node scripts/check.mjs ashrae140   only the rooms of ASHRAE 140 through a year
 //   node scripts/check.mjs boptest     only the whole building of BOPTEST for six weeks
 //   node scripts/check.mjs examples    only the example equipment in Python and C
-//   node scripts/check.mjs protocols   only the devices, seen by clients from others
+//   node scripts/check.mjs protocols   only the devices, seen by the BMS and by clients from others
 //   node scripts/check.mjs templates   only every template through a week in each season
 //   node scripts/check.mjs app         only the app
 
@@ -74,7 +74,8 @@ const groups = {
     { name: 'Examples in Python and C', command: 'node examples/test.mjs', cwd: root },
   ],
   protocols: [
-    { name: 'Core build', command: 'cargo build -p bsim-core', cwd: root },
+    { name: 'Core and BMS build', command: 'cargo build -p bsim-core -p bsim-bms', cwd: root },
+    { name: 'BMS over every protocol', command: 'node tests/protocols/run.mjs', cwd: root },
     { name: 'BACnet client', command: 'node tests/protocols/bacnet.mjs', cwd: root },
     { name: 'OPC UA client', command: 'node tests/protocols/opcua.mjs', cwd: root },
     {
