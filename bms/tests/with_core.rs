@@ -938,6 +938,49 @@ fn without_district_heating_the_hot_water_cools_and_the_bms_raises_an_alarm() {
     });
 }
 
+/// Someone stops the cooler of the server room. Its sensors go on, so the BMS sees the servers warm
+/// the room.
+#[test]
+fn without_its_cooler_the_server_room_warms_and_the_bms_raises_an_alarm() {
+    const AIR: &str = "room-cooler-1/air-in";
+    const ON: &str = "room-cooler-1/on";
+    const COOLING: &str = "room-cooler-1/cooling";
+    const ALARM: &str = "server-room-warm";
+    let mut building = Building::start_office("2026-07-20T10:00:00", "2019-07-22");
+    let mut bms = Client::connect(building.bms_port);
+    let turn = |on: bool| json!({ "type": "write", "point": ON, "value": on });
+    building.write("server-rack-1/load", 6.0);
+    building.set_mode(&AT_600X);
+    building.look_until("the cooler holds the room", |it, _| {
+        it.time.as_str() >= "2026-07-20T11:00:00" && it.number(AIR, "true_value") < 23.0
+    });
+    bms.wait_until("the BMS sees that", |state| {
+        state["points"][COOLING]["value"].as_f64() > Some(5.0)
+            && Client::alarm(state, ALARM).is_null()
+    });
+
+    let stopped = seconds(&building.time);
+    building.command(&turn(false));
+    building.look_until("the room is too warm", |it, _| {
+        it.number(AIR, "true_value") >= 28.0
+    });
+    let minutes = (seconds(&building.time) - stopped) / 60.0;
+    println!("28 °C after {minutes:.0} minutes");
+    assert!(minutes < 60.0, "{minutes} minutes");
+    bms.wait_until("an alarm", |state| !Client::alarm(state, ALARM).is_null());
+    let alarm = Client::alarm(&bms.state, ALARM);
+    assert_eq!(alarm["state"], "active");
+    assert_eq!(alarm["priority"], "high");
+
+    building.command(&turn(true));
+    building.look_until("the room is cool again", |it, _| {
+        it.number(AIR, "true_value") < 26.0
+    });
+    bms.wait_until("back to normal", |state| {
+        Client::alarm(state, ALARM)["state"] == "back-to-normal"
+    });
+}
+
 /// 08:39 on that day, in milliseconds since 1970.
 const NEARLY_TWENTY_TO_NINE: i64 = 1_768_207_140_000;
 

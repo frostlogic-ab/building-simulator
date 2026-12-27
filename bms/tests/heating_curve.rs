@@ -461,6 +461,11 @@ async fn settings_with_a_mistake_say_where_it_is() {
             "The library: another room has office/setpoint too",
         ),
         ("/rooms/rooms/0/setpoint_c", json!(120), "not 120"),
+        (
+            "/rooms/rooms/0/cooling_setpoint_c",
+            json!(23),
+            "only work together",
+        ),
         ("/supply_air/warmer_by_k", json!(-1), "warmer_by_k: "),
         (
             "/supply_air/room_setpoint",

@@ -1,0 +1,77 @@
+use super::{Logic, Unit};
+use crate::equipment::description::Function;
+use crate::model::Id;
+use crate::model::moment::{keep, stored};
+use crate::physics::air_content::dew_point;
+
+/// Works out the dew point of a room, and says when a cold surface in it comes too near to that.
+///
+/// A surface gets warm again when the cooling stops, so that alone does not say that it can go
+/// on. It must wait until the air is dry enough for the coldest that the surface was, or, because
+/// the water can be warmer by then, try again after some time.
+pub struct CondensationGuard {
+    temperature: Id,
+    humidity: Id,
+    surface: Id,
+    dew_point: Id,
+    blocked: Id,
+    stop_within: f64,
+    start_beyond: f64,
+    retry_after: f64,
+    /// `None` while the surface is warm enough.
+    stopped: Option<Stopped>,
+}
+
+struct Stopped {
+    /// The coldest that the surface has been since then, in °C.
+    coldest: f64,
+    /// How long ago that was, in s.
+    since: f64,
+}
+
+impl CondensationGuard {
+    pub fn new(function: &Function) -> Self {
+        Self {
+            temperature: function.read("temperature"),
+            humidity: function.read("humidity"),
+            surface: function.read("surface"),
+            dew_point: function.write("dew-point"),
+            blocked: function.write("blocked"),
+            stop_within: function.value("stop-within"),
+            start_beyond: function.value("start-beyond"),
+            retry_after: function.value("retry-after"),
+            stopped: None,
+        }
+    }
+}
+
+keep!(CondensationGuard: stopped);
+stored!(Stopped: coldest, since);
+
+impl Logic for CondensationGuard {
+    fn restart(&mut self) {
+        self.stopped = None;
+    }
+
+    fn run(&mut self, unit: &mut Unit) {
+        let humidity = unit.number(&self.humidity) / 100.0;
+        let dew_point = dew_point(unit.number(&self.temperature), humidity);
+        let surface = unit.number(&self.surface);
+        let start_at = dew_point + self.start_beyond;
+        self.stopped = match self.stopped.take() {
+            None => (surface < dew_point + self.stop_within).then_some(Stopped {
+                coldest: surface,
+                since: 0.0,
+            }),
+            Some(it) => {
+                let coldest = it.coldest.min(surface);
+                let since = it.since + unit.interval;
+                let is_dry = coldest >= start_at;
+                let tries = since >= self.retry_after && surface >= start_at;
+                (!is_dry && !tries).then_some(Stopped { coldest, since })
+            }
+        };
+        unit.report_number(&self.dew_point, dew_point);
+        unit.report(&self.blocked, self.stopped.is_some());
+    }
+}

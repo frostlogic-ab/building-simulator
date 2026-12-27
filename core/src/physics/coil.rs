@@ -1,4 +1,4 @@
-//! Water-to-air heating coil.
+//! Water-to-air coil, which heats or cools the air.
 //!
 //! Water and air pass each other in opposite directions, with the metal between
 //! them. Water and metal are heavy, so the coil reacts with a delay. After the
@@ -10,8 +10,12 @@
 //!    flow. It is the heat capacity of the water, divided by the conductance from
 //!    still water to the air.
 //!
+//! With cold water it cools. It is then the same coil, with all differences the other way
+//! round: see [`CoilSize::mirrored`].
+//!
 //! Not included: ice. Below 0 °C the water goes on cooling as if it were liquid.
-//! A real coil bursts there, so its protection has to act before.
+//! A real coil bursts there, so its protection has to act before. Nor is the water that settles
+//! on a coil which is colder than the dew point of the air.
 
 use std::fmt;
 
@@ -68,6 +72,19 @@ impl CoilSize {
     pub fn water_flow(&self) -> f64 {
         self.power / (WATER_HEAT_CAPACITY * (self.water_in - self.water_out))
     }
+
+    /// The size of a coil that cools, with `power` as the heat that it takes. Everything here
+    /// follows from differences between temperatures. So the coil that cools is the one that
+    /// heats as much where each temperature is as far on the other side of 0 °C.
+    #[must_use]
+    pub fn mirrored(self) -> Self {
+        Self {
+            air_in: -self.air_in,
+            water_in: -self.water_in,
+            water_out: -self.water_out,
+            ..self
+        }
+    }
 }
 
 /// No coil can give that power at those flows and temperatures.
@@ -82,7 +99,7 @@ impl fmt::Display for ImpossibleCoil {
 
 impl std::error::Error for ImpossibleCoil {}
 
-/// A heating coil with its temperatures.
+/// A coil with its temperatures.
 #[derive(Clone, Debug)]
 pub struct Coil {
     body: CoilBody,

@@ -17,6 +17,7 @@
 
 mod air_demand;
 mod compressor_protection;
+mod condensation_guard;
 mod cooling;
 mod cooling_compressor;
 mod cooling_thermostat;
@@ -28,7 +29,9 @@ mod frost_protection;
 mod heat_meter;
 mod hot_water_temperature;
 mod limit_alarm;
+mod power_demand;
 mod pressure;
+mod room_cooling;
 mod room_heating;
 mod sequence;
 mod start_stop;
@@ -163,6 +166,27 @@ pub enum FunctionType {
     /// Reads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where
     /// more gives more heat. Values: `gain` in %/K, and `integral-time` in s.
     RoomHeating,
+    /// Holds the temperature of a room with the water valves of its chilled beams, which follow
+    /// the status that it writes, and never while the room is heated. It cools only when the
+    /// heating has been off for `changeover-time`, and stops when the room is halfway to the
+    /// setpoint of that. Reads: `measured` and `setpoint` in °C; `heating-setpoint` in °C,
+    /// above which the setpoint stays by `least-gap`; `heating` in %, what the heating asks
+    /// for; and `blocked-by`, a switch that keeps the valves shut. Writes: `valve`, a status in
+    /// %, where more takes more heat. Values: `gain` in %/K; `integral-time`, `changeover-time`
+    /// and `opening-time` in s, the last from shut to open; and `least-gap` in K. It must come after the `room-heating`.
+    RoomCooling,
+    /// Works out the dew point of the air, and warns before water from it settles on a cold
+    /// surface: when that is less than `stop-within` warmer than the dew point. The warning ends
+    /// when the coldest that the surface has been since then is `start-beyond` warmer than the
+    /// dew point. The water can be warmer by then, so it also ends after `retry-after`, if the
+    /// surface is that warm now. Reads: `temperature` and `surface` in °C, and `humidity` in %.
+    /// Writes: `dew-point`, a status in °C, and `blocked`, a status that a `room-cooling` can
+    /// follow. Values: `stop-within` and `start-beyond` in K, and `retry-after` in s.
+    CondensationGuard,
+    /// Asks a heater, or whatever else uses electricity in the same way, for a power. Reads:
+    /// `setpoint` in kW, and `only-when`, a switch without which it asks for nothing. Writes:
+    /// `motor`. Values: `full-power` in kW, what that uses at 100%.
+    PowerDemand,
     /// Holds a temperature with one motor that cools, such as a fan. Reads: `measured` and
     /// `setpoint` in °C; `flow` in l/s, if what is cooled can stand still, which stops the
     /// motor; and `only-when`, a switch without which it asks for 0%. Writes: `motor`, where
@@ -345,6 +369,19 @@ impl FunctionType {
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
             ],
+            Self::RoomCooling => vec![
+                must("measured", Number("°C")),
+                must("setpoint", Number("°C")),
+                must("heating-setpoint", Number("°C")),
+                must("heating", Number("%")),
+                may("blocked-by", Switch),
+            ],
+            Self::CondensationGuard => vec![
+                must("temperature", Number("°C")),
+                must("humidity", Number("%")),
+                must("surface", Number("°C")),
+            ],
+            Self::PowerDemand => vec![must("setpoint", Number("kW")), may("only-when", Switch)],
             Self::Cooling => vec![
                 must("measured", Number("°C")),
                 must("setpoint", Number("°C")),
@@ -417,8 +454,12 @@ impl FunctionType {
                 must("flow", ReportNumber("l/min")),
                 must("volume", ReportNumber("m³")),
             ],
-            Self::RoomHeating => vec![must("valve", ReportNumber("%"))],
-            Self::Cooling => vec![must("motor", Command)],
+            Self::RoomHeating | Self::RoomCooling => vec![must("valve", ReportNumber("%"))],
+            Self::CondensationGuard => vec![
+                must("dew-point", ReportNumber("°C")),
+                must("blocked", Report),
+            ],
+            Self::Cooling | Self::PowerDemand => vec![must("motor", Command)],
             Self::CoolingCompressor => {
                 vec![must("compressor", Command), must("cooling", Report)]
             }
@@ -508,6 +549,19 @@ impl FunctionType {
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
             ],
+            Self::RoomCooling => vec![
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+                must("least-gap", number("K", 0.0, 20.0)),
+                must("changeover-time", number("s", 0.0, 86400.0)),
+                must("opening-time", number("s", 1.0, 86400.0)),
+            ],
+            Self::CondensationGuard => vec![
+                must("stop-within", number("K", 0.0, 20.0)),
+                must("start-beyond", number("K", 0.0, 20.0)),
+                must("retry-after", number("s", 0.0, 86400.0)),
+            ],
+            Self::PowerDemand => vec![must("full-power", number("kW", 0.001, 100_000.0))],
             Self::Cooling => vec![
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
@@ -584,6 +638,11 @@ fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
         FunctionType::HeatMeter => Box::new(heat_meter::HeatMeter::new(function)),
         FunctionType::WaterMeter => Box::new(water_meter::WaterMeter::new(function)),
         FunctionType::RoomHeating => Box::new(room_heating::RoomHeating::new(function)),
+        FunctionType::RoomCooling => Box::new(room_cooling::RoomCooling::new(function)),
+        FunctionType::CondensationGuard => {
+            Box::new(condensation_guard::CondensationGuard::new(function))
+        }
+        FunctionType::PowerDemand => Box::new(power_demand::PowerDemand::new(function)),
         FunctionType::Cooling => Box::new(cooling::Cooling::new(function)),
         FunctionType::CoolingCompressor => {
             Box::new(cooling_compressor::CoolingCompressor::new(function))

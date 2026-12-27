@@ -1,15 +1,28 @@
 {
   "format_version": 1,
   "name": "Room unit",
-  "description": "Hangs on the wall of a room. It measures the temperature and the CO₂, and holds the setpoint of the room, for others on the network to read. It moves the valves of the radiators in the room, if there are any.",
+  "description": "Hangs on the wall of a room. It measures the temperature, the CO₂ and the humidity, and holds the setpoints of the room, for others on the network to read. It moves the valves of the radiators and of the chilled beams in the room, if there are any, and never heats and cools at the same time. It shuts the beams before water from the air settles on them.",
   "needs_room": true,
   "sizes": [],
   "settings": [
     {
       "id": "setpoint",
       "kind": { "number": { "unit": "°C", "min": 5, "max": 35 } }
+    },
+    {
+      "id": "cooling-setpoint",
+      "kind": { "number": { "unit": "°C", "min": 15, "max": 40 } }
     }
   ],
+  "defaults": {
+    "settings": {
+      "cooling-setpoint": {
+        "value": 23,
+        "unit": "°C",
+        "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
+      }
+    }
+  },
   "connections": [
     {
       "id": "power",
@@ -30,7 +43,7 @@
     "standby_w": 1,
     "power_factor": 0.6,
     "start_time_s": 10,
-    "source": "Assumption: a small controller with a screen. It also feeds the motors of the radiator valves"
+    "source": "Assumption: a small controller with a screen. It also feeds the motors of the valves in the room"
   },
   "body": [],
   "sensors": [
@@ -57,6 +70,30 @@
         "rounding": 10,
         "source": "Assumption: an infrared sensor that shows the mean of many readings, so that its noise is less than the rounding"
       }
+    },
+    {
+      "id": "humidity",
+      "measures": "room-humidity",
+      "range": { "unit": "%", "min": 0, "max": 100 },
+      "accuracy": {
+        "delay_s": 60,
+        "noise": 0,
+        "offset": 1,
+        "rounding": 0.1,
+        "source": "Assumption: a common sensor in the same box, as the mean of many readings"
+      }
+    },
+    {
+      "id": "cold-surface",
+      "measures": "chilled-surface-temperature",
+      "range": { "unit": "°C", "min": 0, "max": 60 },
+      "accuracy": {
+        "delay_s": 15,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Assumption: a small sensor on the coil of each chilled beam, where the water enters, with a wire to the room unit"
+      }
     }
   ],
   "actuators": [],
@@ -80,6 +117,68 @@
             "source": "Tuned together with the gain. It is longer than the 23 minutes that a radiator takes to warm or cool"
           }
         }
+      },
+      {
+        "id": "condensation",
+        "type": "condensation-guard",
+        "reads": {
+          "temperature": "room-temperature",
+          "humidity": "humidity",
+          "surface": "cold-surface"
+        },
+        "writes": { "dew-point": "dew-point", "blocked": "condensation-risk" },
+        "values": {
+          "stop-within": {
+            "value": 0.7,
+            "unit": "K",
+            "source": "Assumption: the error of the sensors, and what the beam cools further while its valve shuts"
+          },
+          "start-beyond": {
+            "value": 1.2,
+            "unit": "K",
+            "source": "Assumption: half a degree more, so that the valve does not open and shut all the time"
+          },
+          "retry-after": {
+            "value": 3600,
+            "unit": "s",
+            "source": "Assumption: often enough to notice that the water has got warmer"
+          }
+        }
+      },
+      {
+        "id": "cooling",
+        "type": "room-cooling",
+        "reads": {
+          "measured": "room-temperature",
+          "setpoint": "cooling-setpoint",
+          "heating-setpoint": "setpoint",
+          "heating": "radiator-valve",
+          "blocked-by": "condensation-risk"
+        },
+        "writes": { "valve": "cooling-valve" },
+        "values": {
+          "gain": {
+            "value": 60,
+            "unit": "%/K",
+            "source": "Tuned in templates/office: the room settles without swinging"
+          },
+          "integral-time": { "value": 3600, "unit": "s", "source": "Tuned together with the gain" },
+          "least-gap": {
+            "value": 1,
+            "unit": "K",
+            "source": "Assumption: more than the room swings, so that heating and cooling never take turns"
+          },
+          "changeover-time": {
+            "value": 300,
+            "unit": "s",
+            "source": "Assumption: longer than the 3 minutes that the motor of a radiator valve takes to shut it"
+          },
+          "opening-time": {
+            "value": 1800,
+            "unit": "s",
+            "source": "Tuned on core/tests/chilled_water.rs: the beam gets cold so slowly that the valve shuts before water settles on it, also in very damp air"
+          }
+        }
       }
     ]
   },
@@ -99,7 +198,28 @@
         "kind": { "number": { "unit": "%", "min": 0, "max": 100 } }
       }
     },
-    { "sensor": { "id": "co2" } }
+    { "sensor": { "id": "co2" } },
+    { "sensor": { "id": "humidity" } },
+    {
+      "status": {
+        "id": "dew-point",
+        "kind": { "number": { "unit": "°C", "min": -50, "max": 60 } }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "cooling-setpoint",
+        "kind": { "number": { "unit": "°C", "min": 15, "max": 40 } },
+        "start": { "setting": "cooling-setpoint" }
+      }
+    },
+    {
+      "status": {
+        "id": "cooling-valve",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } }
+      }
+    },
+    { "status": { "id": "condensation-risk", "kind": "switch" } }
   ],
   "look": {
     "size": { "width_m": 0.08, "depth_m": 0.02, "height_m": 0.12 },

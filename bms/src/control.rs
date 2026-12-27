@@ -5,6 +5,7 @@
 //! It knows only what was read from the devices, and says what it wants with
 //! [`Points::decide`].
 
+pub mod cold_water;
 pub mod duct_pressure;
 pub mod heating_curve;
 pub mod rooms;
@@ -15,6 +16,7 @@ use std::time::SystemTime;
 use crate::config::{ControlSettings, PointId, SupplyAirSettings};
 use crate::points::{Points, Quality, Value};
 use crate::schedule::Period;
+use cold_water::ColdWater;
 use duct_pressure::{DuctPressure, DuctPressureSettings};
 use heating_curve::{CurvePoint, HeatingCurve};
 use supply_air::SupplyAir;
@@ -25,6 +27,7 @@ pub struct Control {
     supply_air: SupplyAir,
     heating_curve: HeatingCurve,
     duct_pressure: DuctPressure,
+    cold_water: ColdWater,
 }
 
 impl Control {
@@ -42,8 +45,13 @@ impl Control {
             Some(it) => self.heating_curve.run(it, now, points),
             None => self.heating_curve = HeatingCurve::default(),
         }
-        if let Some(it) = &settings.cold_water {
-            decide(points, &it.setpoint, Value::Number(it.cold));
+        match &settings.cold_water {
+            Some(it) => {
+                let dew_points = it.dew_points.iter().filter_map(|it| number(points, it));
+                let cold = self.cold_water.adjust(dew_points, it);
+                decide(points, &it.setpoint, Value::Number(cold));
+            }
+            None => self.cold_water = ColdWater::default(),
         }
         self.run_unit(&settings.supply_air, now, period, points);
         match &settings.duct_pressure {

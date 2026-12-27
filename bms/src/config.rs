@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::control::duct_pressure::{DuctPressureSettings, RoomDamper, Steps};
 use crate::control::heating_curve::{Curve, CurvePoint};
-use crate::control::rooms::{Mode, Room, RoomsSettings};
+use crate::control::rooms::{CoolingSetpoint, Mode, Room, RoomsSettings};
 use crate::schedule::Schedule;
 
 /// The version of the project format that this program reads.
@@ -327,8 +327,14 @@ pub struct ColdWaterSettings {
     /// Of the chiller. A person can write another value there, which stays until this one is
     /// changed.
     pub setpoint: PointId,
-    /// °C.
+    /// How cold it is when the rooms are dry, in °C.
     pub cold: f64,
+    /// Of the rooms with chilled beams. Can be empty.
+    pub dew_points: Vec<PointId>,
+    /// How much warmer than the highest of these the water always is, in K.
+    pub above_dew_point: f64,
+    /// It never gets warmer than this for that, in °C.
+    pub warmest: f64,
 }
 
 /// How the supply air may be adjusted.
@@ -515,6 +521,12 @@ struct RoomDamperInFile {
 struct ColdWaterInFile {
     setpoint: PointId,
     setpoint_c: f64,
+    #[serde(default)]
+    dew_points: Vec<PointId>,
+    #[serde(default)]
+    above_dew_point_k: f64,
+    /// Without it, the water stays at `setpoint_c`.
+    max_c: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -536,6 +548,10 @@ struct RoomInFile {
     temperature: PointId,
     setpoint: PointId,
     setpoint_c: f64,
+    /// Where the room unit takes the setpoint of its cooling. It and `cooling_setpoint_c` go
+    /// together.
+    cooling_setpoint: Option<PointId>,
+    cooling_setpoint_c: Option<f64>,
     #[serde(default = "yes")]
     occupied: bool,
 }
@@ -1412,9 +1428,29 @@ fn check_cold_water(it: ColdWaterInFile, devices: &[Device]) -> Result<ColdWater
             it.setpoint_c
         ));
     }
+    for dew_point in &it.dew_points {
+        find(devices, dew_point, Kind::Number, Access::Read)
+            .map_err(|problem| format!("cold_water.dew_points: {problem}"))?;
+    }
+    if it.above_dew_point_k < 0.0 {
+        return Err("cold_water.above_dew_point_k: must not be less than 0".to_owned());
+    }
+    let warmest = it.max_c.unwrap_or(it.setpoint_c);
+    if !(it.setpoint_c..=*max).contains(&warmest) {
+        return Err(format!(
+            "cold_water.max_c: must be from setpoint_c, {}, to the {max} that the unit takes",
+            it.setpoint_c
+        ));
+    }
+    if it.dew_points.is_empty() == it.max_c.is_some() {
+        return Err("cold_water: dew_points and max_c only work together".to_owned());
+    }
     Ok(ColdWaterSettings {
         setpoint: it.setpoint,
         cold: it.setpoint_c,
+        dew_points: it.dew_points,
+        above_dew_point: it.above_dew_point_k,
+        warmest,
     })
 }
 
@@ -1424,15 +1460,28 @@ fn check_rooms(it: RoomsInFile, devices: &[Device]) -> Result<RoomsSettings, Str
     }
     let warm_up = Duration::try_from_secs_f64(it.warm_up_h * 3600.0);
     let warm_up = warm_up.map_err(|_| "rooms.warm_up_h: must not be less than 0".to_owned())?;
-    let rooms = it.rooms.into_iter().map(|it| Room {
-        name: it.name,
-        temperature: it.temperature,
-        setpoint: it.setpoint,
-        warm: it.setpoint_c,
-        is_occupied: it.occupied,
+    let rooms = it.rooms.into_iter().map(|it| {
+        let cooling = match (it.cooling_setpoint, it.cooling_setpoint_c) {
+            (Some(setpoint), Some(cool)) => Some(CoolingSetpoint { setpoint, cool }),
+            (None, None) => None,
+            _ => {
+                return Err(format!(
+                    "rooms: {}: cooling_setpoint and cooling_setpoint_c only work together",
+                    it.name
+                ));
+            }
+        };
+        Ok(Room {
+            name: it.name,
+            temperature: it.temperature,
+            setpoint: it.setpoint,
+            warm: it.setpoint_c,
+            cooling,
+            is_occupied: it.occupied,
+        })
     });
     let settings = RoomsSettings {
-        rooms: rooms.collect(),
+        rooms: rooms.collect::<Result<_, _>>()?,
         shift: it.shift_k,
         night_setback: it.night_setback_k,
         warm_up,
@@ -1454,6 +1503,23 @@ fn check_rooms(it: RoomsInFile, devices: &[Device]) -> Result<RoomsSettings, Str
             let setpoint = settings.setpoint(room, mode);
             if !(*min..=*max).contains(&setpoint) {
                 return Err(wrong(format!("{id} takes {min} to {max}, not {setpoint}")));
+            }
+        }
+        if let Some(CoolingSetpoint { setpoint: id, cool }) = &room.cooling {
+            let Point { min, max, .. } =
+                find(devices, id, Kind::Number, Access::ReadWrite).map_err(wrong)?;
+            if !setpoints.insert(id) {
+                return Err(wrong(format!("another room has {id} too")));
+            }
+            if !(*min..=*max).contains(cool) {
+                return Err(wrong(format!("{id} takes {min} to {max}, not {cool}")));
+            }
+            // With a shift, the room unit keeps the two apart.
+            if *cool <= room.warm {
+                let warm = room.warm;
+                return Err(wrong(format!(
+                    "it cannot be cooled to {cool} and heated to {warm}"
+                )));
             }
         }
     }

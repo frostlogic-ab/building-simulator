@@ -1,6 +1,7 @@
-//! Gives every room its setpoint: the usual one by day, and a lower one at night.
+//! Gives every room its setpoint: the usual one by day, and a lower one at night. A room with
+//! cooling has one for that too, which is the same day and night.
 //!
-//! The room units hold their rooms at the setpoint with the radiators. The BMS only
+//! The room units hold their rooms at the setpoint with the radiators and the chilled beams. The BMS only
 //! tells them what it is, and again early enough before people come that the rooms are
 //! warm by then.
 
@@ -37,9 +38,20 @@ pub struct Room {
     pub setpoint: PointId,
     /// How warm it should be by day, in °C, before the shift.
     pub warm: f64,
+    /// `None` when the BMS leaves the cooling of the room as it is, or when it has none.
+    pub cooling: Option<CoolingSetpoint>,
     /// If people work there. A room without them, such as a plant room, has the same
     /// setpoint day and night, and the supply air does not follow it.
     pub is_occupied: bool,
+}
+
+/// How warm a room may get before it is cooled.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoolingSetpoint {
+    /// Where the room unit takes it.
+    pub setpoint: PointId,
+    /// °C.
+    pub cool: f64,
 }
 
 /// Which setpoints the rooms have now.
@@ -82,6 +94,9 @@ pub fn run(settings: &RoomsSettings, mode: Mode, points: &mut Points) {
     for room in &settings.rooms {
         let setpoint = settings.setpoint(room, mode);
         decide(points, &room.setpoint, Value::Number(setpoint));
+        if let Some(it) = &room.cooling {
+            decide(points, &it.setpoint, Value::Number(it.cool));
+        }
     }
 }
 

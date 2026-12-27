@@ -14,6 +14,9 @@ use tempfile::TempDir;
 const MINUTE: Duration = Duration::from_secs(60);
 
 const SETPOINT: u16 = 0;
+/// Of the dew point, in the device with the room.
+const DEW_POINT: u16 = 2;
+const COOLING_SETPOINT: u16 = 3;
 
 fn control_json(setpoint_c: f64) -> Json {
     json!({
@@ -34,7 +37,10 @@ fn control_json(setpoint_c: f64) -> Json {
 /// A chiller that begins with 10.0 °C, and the unit that every BMS runs.
 fn plant() -> (TestDevice, TestDevice, TempDir) {
     let chiller = TestDevice::start(&[], &[(SETPOINT, 100)]);
-    let unit = TestDevice::start(&[(0, 210), (1, 0)], &[(0, 0), (1, 190), (2, 210)]);
+    let unit = TestDevice::start(
+        &[(0, 210), (1, 0), (2, 100)],
+        &[(0, 0), (1, 190), (2, 210), (3, 250)],
+    );
     let mut setpoint = number("cold-water-setpoint", "holding", SETPOINT, 0.1, "°C");
     setpoint["min"] = json!(5);
     setpoint["max"] = json!(20);
@@ -48,9 +54,11 @@ fn plant() -> (TestDevice, TestDevice, TempDir) {
                 vec![
                     number("room", "input", 0, 0.1, "°C"),
                     switch("running", "input", 1),
+                    number("dew-point", "input", DEW_POINT, 0.1, "°C"),
                     switch("auto", "holding", 0),
                     number("supply-air-setpoint", "holding", 1, 0.1, "°C"),
                     number("room-setpoint", "holding", 2, 0.1, "°C"),
+                    number("cooling-setpoint", "holding", COOLING_SETPOINT, 0.1, "°C"),
                 ],
             ),
         ],
@@ -87,6 +95,60 @@ async fn it_writes_the_cold_water_setpoint_once_and_again_when_it_is_changed() {
     assert_eq!(chiller.holding(SETPOINT), 160);
 }
 
+#[tokio::test]
+async fn the_water_is_warmer_than_the_dew_point_of_the_rooms() {
+    let (chiller, unit, folder) = plant();
+    let mut control = control_json(14.5);
+    control["cold_water"]["dew_points"] = json!(["unit/dew-point"]);
+    control["cold_water"]["above_dew_point_k"] = json!(1);
+    control["cold_water"]["max_c"] = json!(18);
+    write(folder.path(), "control.json", &control);
+    let project = Project::load(folder.path()).expect("a project");
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_768_176_000);
+    let mut bms = Bms::new(folder.path(), project, now).expect("a good project");
+    run(&mut bms, MINUTE).await;
+    // At a dew point of 10 °C, the water can be as cold as it should be.
+    assert_eq!(chiller.holding(SETPOINT), 145);
+    for (dew_point, expected) in [(152, 165), (150, 165), (250, 180), (100, 145)] {
+        unit.set_input(DEW_POINT, dew_point);
+        run(&mut bms, MINUTE).await;
+        assert_eq!(chiller.holding(SETPOINT), expected, "at {dew_point}");
+    }
+}
+
+#[tokio::test]
+async fn a_room_gets_the_setpoint_of_its_cooling() {
+    let (_chiller, unit, folder) = plant();
+    let mut control = control_json(14.5);
+    let supply_air = control["supply_air"].as_object_mut().expect("an object");
+    supply_air.remove("room_temperature");
+    supply_air.remove("room_setpoint");
+    control["rooms"] = json!({ "night_setback_k": 2, "rooms": [{
+        "name": "The room",
+        "temperature": "unit/room",
+        "setpoint": "unit/room-setpoint",
+        "setpoint_c": 21,
+        "cooling_setpoint": "unit/cooling-setpoint",
+        "cooling_setpoint_c": 23,
+    }] });
+    write(folder.path(), "control.json", &control);
+    let project = Project::load(folder.path()).expect("a project");
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_768_176_000);
+    let mut bms = Bms::new(folder.path(), project, now).expect("a good project");
+    run(&mut bms, MINUTE).await;
+    // Nobody is there, so the room may be colder. It may not be warmer.
+    assert_eq!(unit.holding(2), 190);
+    assert_eq!(unit.holding(COOLING_SETPOINT), 230);
+
+    control["rooms"]["rooms"][0]["cooling_setpoint_c"] = json!(21);
+    write(folder.path(), "control.json", &control);
+    let project = Project::load(folder.path()).expect("a project");
+    let problem = ControlFile::new(folder.path()).changed(&project);
+    let problem = problem.expect("settings").expect_err("a problem");
+    let expected = "it cannot be cooled to 21 and heated to 21";
+    assert!(problem.text.contains(expected), "{problem}");
+}
+
 #[test]
 fn a_setpoint_that_the_chiller_does_not_take_is_refused() {
     let (_chiller, _unit, folder) = plant();
@@ -103,4 +165,23 @@ fn a_setpoint_that_the_chiller_does_not_take_is_refused() {
     control["cold_water"]["setpoint"] = json!("chiller/water");
     let message = problem(control);
     assert!(message.text.contains("cold_water.setpoint: "), "{message}");
+    for (field, value, expected) in [
+        (
+            "dew_points",
+            json!(["unit/humidity"]),
+            "cold_water.dew_points: ",
+        ),
+        ("max_c", json!(18), "only work together"),
+        ("max_c", json!(14), "cold_water.max_c: "),
+        (
+            "above_dew_point_k",
+            json!(-1),
+            "cold_water.above_dew_point_k: ",
+        ),
+    ] {
+        let mut control = control_json(14.5);
+        control["cold_water"][field] = value;
+        let message = problem(control);
+        assert!(message.text.contains(expected), "{message}");
+    }
 }

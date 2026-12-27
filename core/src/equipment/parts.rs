@@ -18,6 +18,7 @@ use crate::model::values::{Value, ValueKind, ValueSpec};
 use crate::physics::air_network::{
     Damper, Drive, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
 };
+use crate::physics::chilled_beam::{ChilledBeam, ChilledBeamSize};
 use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::custom::{CustomPart, CustomSize};
 use crate::physics::electric_network::{Breaker, Curve, Meter, Part as ElectricPart};
@@ -82,6 +83,10 @@ pub enum PartType {
     /// `air-pressure-drop` in Pa and `water-pressure-drop` in kPa at those flows;
     /// `water-volume` in l and `metal-mass` in kg.
     HeatingCoil,
+    /// Cools air with water. Paths and sizes as for `heating-coil`, with water that enters
+    /// colder than it leaves. Water from the air that settles on it is not included, so it is
+    /// for dry rooms.
+    CoolingCoil,
     /// Moves water. Path: `water`. Sizes: `water-flow` in l/s, and at that flow and
     /// full speed `pressure` in kPa and `efficiency` in % from electricity to
     /// pressure.
@@ -151,6 +156,15 @@ pub enum PartType {
     /// `water-content` in l/m and `metal-content` in kg/m; `water-pressure-drop` in kPa at the
     /// flow that follows from those, and `exponent` and `radiation` as for `radiator`.
     CeilingPanel,
+    /// Takes heat from the air under the ceiling with cold water, and more of it when supply air
+    /// comes out of its nozzles. Water from the air settles on it when it is colder than the
+    /// dew point of the room, and drips from there. Paths: `water`, and `air` for the supply
+    /// air, to the place `room`. Sizes: `length` in m; for each metre of it `power` in W/m at
+    /// `water-in` and `water-out` in a room at `room`, all in °C, with `air-flow` in l/s per m,
+    /// `water-content` in l/m and `metal-content` in kg/m; `still-share` in %, how much of the
+    /// power is left without any supply air; and at those flows `water-pressure-drop` in kPa
+    /// and `air-pressure-drop` in Pa.
+    ChilledBeam,
     /// Gives heat to the room that the equipment stands in. No paths. Size: `power`
     /// in kW when it is fully on.
     ElectricHeater,
@@ -256,6 +270,7 @@ pub enum Works {
     /// A heat source whose temperature follows the weather.
     DistrictHeating(SupplyCurve),
     Radiator(Radiator),
+    ChilledBeam(ChilledBeam),
     Heater(ElectricHeater),
     Tank(Tank),
     LayeredTank(Box<LayeredTank>),
@@ -281,7 +296,9 @@ impl PartType {
         match self {
             Self::Fan | Self::Damper | Self::Filter => &[("air", Medium::Air)],
             Self::HeatRecoveryWheel => &[("supply", Medium::Air), ("extract", Medium::Air)],
-            Self::HeatingCoil => &[("air", Medium::Air), ("water", Medium::Water)],
+            Self::HeatingCoil | Self::CoolingCoil | Self::ChilledBeam => {
+                &[("air", Medium::Air), ("water", Medium::Water)]
+            }
             Self::Pump
             | Self::ControlValve
             | Self::ShutOffValve
@@ -354,7 +371,7 @@ impl PartType {
                 ValueSpec::number("heat-recovery", "%", 0.0, 95.0),
                 pressure_drop("pressure-drop"),
             ],
-            Self::HeatingCoil => vec![
+            Self::HeatingCoil | Self::CoolingCoil => vec![
                 ValueSpec::number("power", "kW", 0.01, 10_000.0),
                 air_flow(),
                 celsius("air-in"),
@@ -440,6 +457,19 @@ impl PartType {
                 water_pressure_drop("water-pressure-drop"),
                 ValueSpec::number("exponent", "1", 1.0, 2.0),
                 ValueSpec::number("radiation", "%", 0.0, 100.0),
+                ValueSpec::number("water-content", "l/m", 0.01, 100.0),
+                ValueSpec::number("metal-content", "kg/m", 0.01, 1000.0),
+            ],
+            Self::ChilledBeam => vec![
+                ValueSpec::number("length", "m", 0.1, 100.0),
+                ValueSpec::number("power", "W/m", 1.0, 10_000.0),
+                celsius("water-in"),
+                celsius("water-out"),
+                celsius("room"),
+                ValueSpec::number("air-flow", "l/s per m", 0.1, 1000.0),
+                ValueSpec::number("still-share", "%", 0.0, 100.0),
+                water_pressure_drop("water-pressure-drop"),
+                pressure_drop("air-pressure-drop"),
                 ValueSpec::number("water-content", "l/m", 0.01, 100.0),
                 ValueSpec::number("metal-content", "kg/m", 0.01, 1000.0),
             ],
@@ -537,7 +567,10 @@ impl PartType {
     /// Whether it only works inside a room.
     pub fn needs_room(self) -> bool {
         self.is_warmed_by_water()
-            || matches!(self, Self::ElectricHeater | Self::Lighting | Self::Sockets)
+            || matches!(
+                self,
+                Self::ChilledBeam | Self::ElectricHeater | Self::Lighting | Self::Sockets
+            )
     }
 
     /// Whether it has a speed, a position or a power that something must set.
@@ -558,6 +591,7 @@ impl PartType {
             | Self::Breaker => true,
             Self::Filter
             | Self::HeatingCoil
+            | Self::CoolingCoil
             | Self::ExpansionVessel
             | Self::CheckValve
             | Self::HeatSource
@@ -567,6 +601,7 @@ impl PartType {
             | Self::FlowMeter
             | Self::Radiator
             | Self::CeilingPanel
+            | Self::ChilledBeam
             | Self::AirEvaporator
             | Self::AirCondenser
             | Self::WaterEvaporator
@@ -678,7 +713,7 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
                 ..only(Works::Wheel(wheel))
             }
         }
-        PartType::HeatingCoil => {
+        PartType::HeatingCoil | PartType::CoolingCoil => {
             let coil_size = CoilSize {
                 power: size("power") * 1000.0,
                 air_flow: air_flow(),
@@ -687,6 +722,11 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
                 water_out: size("water-out"),
                 water_mass: size("water-volume") / 1000.0 * WATER_DENSITY,
                 metal_mass: size("metal-mass"),
+            };
+            let coil_size = if part.part_type == PartType::CoolingCoil {
+                coil_size.mirrored()
+            } else {
+                coil_size
             };
             let coil = Coil::new(coil_size, temperature).map_err(|error| error.to_string())?;
             let pressure_drop = size("water-pressure-drop") * 1000.0;
@@ -846,6 +886,31 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
                 ..panel
             };
             warmed_by_water(panel, size("water-pressure-drop"), temperature)?
+        }
+        PartType::ChilledBeam => {
+            let length = size("length");
+            let air_flow = size("air-flow") * length * LITRE_PER_SECOND;
+            let beam_size = ChilledBeamSize {
+                power: size("power") * length,
+                water_in: size("water-in"),
+                water_out: size("water-out"),
+                room: size("room"),
+                air_flow,
+                still_share: size("still-share") / 100.0,
+                water_mass: size("water-content") * length / 1000.0 * WATER_DENSITY,
+                metal_mass: size("metal-content") * length,
+            };
+            let beam =
+                ChilledBeam::new(beam_size, temperature).map_err(|error| error.to_string())?;
+            let pressure_drop = size("water-pressure-drop") * 1000.0;
+            let path = FlowCoefficient::at(beam_size.water_flow(), pressure_drop);
+            let tubes = Exchanger::new(path, beam_size.water_mass, temperature);
+            let nozzles = Resistance::new(air_flow, size("air-pressure-drop"));
+            Built {
+                air: vec![("air", AirPart::Resistance(nozzles))],
+                water: vec![("water", WaterPart::Exchanger(tubes))],
+                ..only(Works::ChilledBeam(beam))
+            }
         }
         PartType::Tank | PartType::LayeredTank => {
             let tank_size = TankSize {

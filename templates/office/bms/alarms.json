@@ -14,7 +14,7 @@
       "text": "Open office 2 is too warm",
       "priority": "low",
       "point": "room-unit-1/room-temperature",
-      "above": 27,
+      "above": 26.5,
       "delay_s": 600
     },
     {
@@ -38,7 +38,7 @@
       "text": "The meeting room is too warm",
       "priority": "low",
       "point": "room-unit-2/room-temperature",
-      "above": 27,
+      "above": 26.5,
       "delay_s": 600
     },
     {
@@ -62,7 +62,7 @@
       "text": "The quiet room is too warm",
       "priority": "low",
       "point": "room-unit-3/room-temperature",
-      "above": 27,
+      "above": 26.5,
       "delay_s": 600
     },
     {
@@ -151,7 +151,23 @@
       "text": "The servers have stopped",
       "priority": "high",
       "point": "energy-meter-1/power",
-      "below": 0.1,
+      "below": 1,
+      "delay_s": 60
+    },
+    {
+      "id": "server-room-warm",
+      "text": "The server room is too warm. The servers heat it further within minutes",
+      "priority": "high",
+      "point": "room-cooler-1/air-in",
+      "above": 28,
+      "delay_s": 60
+    },
+    {
+      "id": "room-cooler-1-stopped",
+      "text": "The cooler of the server room stands still",
+      "priority": "high",
+      "point": "room-cooler-1/fan",
+      "below": 5,
       "delay_s": 60
     },
     {
@@ -167,7 +183,7 @@
       "text": "The restaurant is too warm",
       "priority": "low",
       "point": "room-unit-8/room-temperature",
-      "above": 28,
+      "above": 26.5,
       "delay_s": 600
     },
     {
@@ -266,6 +282,14 @@
       "compared_to": "chiller-1/cold-water-setpoint",
       "above": 3,
       "delay_s": 1800
+    },
+    {
+      "id": "cold-water-pump-1-stopped",
+      "text": "No cold water flows to the rooms",
+      "priority": "high",
+      "point": "cold-water-pump-1/flow",
+      "below": 0.05,
+      "delay_s": 300
     },
     {
       "id": "dry-cooler-1-brine-hot",

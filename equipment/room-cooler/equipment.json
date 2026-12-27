@@ -1,0 +1,332 @@
+{
+  "format_version": 1,
+  "name": "Room cooler",
+  "description": "A cabinet that stands in a room which is warm day and night, such as a server room. Its fans blow the air of the room through a coil with cold water. It has a controller of its own, and needs no room unit.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    { "id": "power", "kind": { "number": { "unit": "kW", "min": 1, "max": 100 } } },
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s", "min": 100, "max": 20000 } } },
+    { "id": "valve-kvs", "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 40 } } },
+    { "id": "coil-water-volume", "kind": { "number": { "unit": "l", "min": 0.2, "max": 200 } } },
+    { "id": "coil-metal-mass", "kind": { "number": { "unit": "kg", "min": 0.5, "max": 1000 } } }
+  ],
+  "settings": [
+    { "id": "air-setpoint", "kind": { "number": { "unit": "°C", "min": 15, "max": 35 } } }
+  ],
+  "defaults": {
+    "sizes": {
+      "power": {
+        "value": 8,
+        "unit": "kW",
+        "source": "Assumption: the 6.2 kW of servers in the linked design (js/sim.js), and a quarter more for the fans and the sun"
+      },
+      "air-flow": {
+        "value": 1500,
+        "unit": "l/s",
+        "source": "Hand calculation: the air gets about 4.4 K colder at 8 kW. Room air at 24 °C and water at 14.5 °C leave no more"
+      },
+      "valve-kvs": {
+        "value": 6.3,
+        "unit": "m³/h",
+        "source": "The common size that takes about 13 kPa at the 0.64 l/s of 8 kW and 3 K"
+      },
+      "coil-water-volume": {
+        "value": 6,
+        "unit": "l",
+        "source": "Assumption: about 0.75 l for each kW"
+      },
+      "coil-metal-mass": {
+        "value": 25,
+        "unit": "kg",
+        "source": "Assumption: tubes of copper and fins of aluminium, about 3 kg for each kW"
+      }
+    },
+    "settings": {
+      "air-setpoint": { "value": 22, "unit": "°C", "source": "The linked design (js/sim.js)" }
+    }
+  },
+  "connections": [
+    {
+      "id": "cold-water-supply",
+      "medium": "water",
+      "direction": "in",
+      "line": "cooling-supply"
+    },
+    {
+      "id": "cold-water-return",
+      "medium": "water",
+      "direction": "out",
+      "line": "cooling-return"
+    },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 10,
+    "power_factor": 0.9,
+    "start_time_s": 10,
+    "source": "Assumption: a controller with its sensors and the motor of the valve, and fans with electronic motors"
+  },
+  "body": [
+    {
+      "id": "valve",
+      "type": "control-valve",
+      "paths": { "water": { "from": "cold-water-supply", "to": "after-valve" } },
+      "sizes": { "kvs": { "size": "valve-kvs" } }
+    },
+    {
+      "id": "coil",
+      "type": "cooling-coil",
+      "paths": {
+        "air": { "from": "room", "to": "behind-coil" },
+        "water": { "from": "after-valve", "to": "cold-water-return" }
+      },
+      "sizes": {
+        "power": { "size": "power" },
+        "air-flow": { "size": "air-flow" },
+        "air-in": {
+          "value": 24,
+          "unit": "°C",
+          "source": "Assumption: the warm air behind the servers"
+        },
+        "water-in": {
+          "value": 14.5,
+          "unit": "°C",
+          "source": "Spec, section 4: the water that the chilled beams get"
+        },
+        "water-out": {
+          "value": 17.5,
+          "unit": "°C",
+          "source": "Spec, section 4, as for the water in"
+        },
+        "air-pressure-drop": {
+          "value": 60,
+          "unit": "Pa",
+          "source": "Assumption: a coil with some rows of tubes"
+        },
+        "water-pressure-drop": { "value": 10, "unit": "kPa", "source": "Assumption" },
+        "water-volume": { "size": "coil-water-volume" },
+        "metal-mass": { "size": "coil-metal-mass" }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": { "air": { "from": "behind-coil", "to": "room" } },
+      "sizes": {
+        "air-flow": { "size": "air-flow" },
+        "pressure": {
+          "value": 110,
+          "unit": "Pa",
+          "source": "Assumption: the coil and a filter, and a little to throw the air through the room"
+        },
+        "efficiency": {
+          "value": 47,
+          "unit": "%",
+          "source": "So that the fans use the 0.35 kW of the linked design (js/sim.js)"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "air-in",
+      "measures": { "temperature": { "place": "room" } },
+      "range": { "unit": "°C", "min": 0, "max": 60 },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the air that enters"
+      }
+    },
+    {
+      "id": "air-out",
+      "measures": { "temperature": { "place": "behind-coil" } },
+      "range": { "unit": "°C", "min": 0, "max": 60 },
+      "accuracy": {
+        "delay_s": 20,
+        "noise": 0,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor behind the coil"
+      }
+    },
+    {
+      "id": "water-in",
+      "measures": { "temperature": { "place": "cold-water-supply" } },
+      "range": { "unit": "°C", "min": 0, "max": 60 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0,
+        "offset": 0.02,
+        "rounding": 0.01,
+        "source": "Assumption: a sensor in a pocket in the pipe. The two of a heat meter are matched"
+      }
+    },
+    {
+      "id": "water-out",
+      "measures": { "temperature": { "place": "cold-water-return" } },
+      "range": { "unit": "°C", "min": 0, "max": 60 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0,
+        "offset": -0.02,
+        "rounding": 0.01,
+        "source": "Assumption: a sensor in a pocket in the pipe. The two of a heat meter are matched"
+      }
+    },
+    {
+      "id": "water-flow",
+      "measures": { "water-flow": { "part": "coil", "path": "water" } },
+      "range": { "unit": "l/s", "min": 0, "max": 50 },
+      "accuracy": {
+        "delay_s": 2,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.001,
+        "source": "Assumption: a sensor of a heat meter"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "cooling-valve",
+      "moves": ["valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 90,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "The linked design (js/sim.js): 90 s. A motor with a spring that shuts it without power"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: fans with electronic motors"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "fan",
+        "type": "follow",
+        "reads": { "setpoint": "fan-speed-setpoint", "only-when": "on" },
+        "writes": { "first": "fan" }
+      },
+      {
+        "id": "cooling",
+        "type": "cooling",
+        "reads": { "measured": "air-in", "setpoint": "air-setpoint", "only-when": "on" },
+        "writes": { "motor": "cooling-valve" },
+        "values": {
+          "gain": {
+            "value": 15,
+            "unit": "%/K",
+            "source": "Tuned in templates/office: the room settles without swinging from 2 to 8 kW"
+          },
+          "integral-time": {
+            "value": 600,
+            "unit": "s",
+            "source": "Tuned together with the gain"
+          }
+        }
+      },
+      {
+        "id": "heat-meter",
+        "type": "heat-meter",
+        "reads": { "flow": "water-flow", "supply": "water-out", "return": "water-in" },
+        "writes": { "heat": "cooling", "energy": "energy" },
+        "values": {
+          "least-flow": {
+            "value": 0.005,
+            "unit": "l/s",
+            "source": "Assumption: a flow sensor of this size does not notice less"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "bacnet-ip",
+  "points": [
+    { "sensor": { "id": "air-in" } },
+    { "sensor": { "id": "air-out" } },
+    {
+      "status": {
+        "id": "cooling",
+        "kind": { "number": { "unit": "kW", "min": 0, "max": 200 } }
+      }
+    },
+    { "actuator": { "id": "cooling-valve" } },
+    { "actuator": { "id": "fan" } },
+    { "sensor": { "id": "water-in" } },
+    { "sensor": { "id": "water-out" } },
+    { "sensor": { "id": "water-flow" } },
+    {
+      "status": {
+        "id": "energy",
+        "kind": { "number": { "unit": "MWh", "min": 0, "max": 10000 } }
+      }
+    },
+    { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "air-setpoint",
+        "kind": { "number": { "unit": "°C", "min": 15, "max": 35 } },
+        "start": { "setting": "air-setpoint" }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "fan-speed-setpoint",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        "start": {
+          "value": 100,
+          "unit": "%",
+          "source": "The fans give the air that the coil is built for at full speed"
+        }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 1.2, "depth_m": 0.9, "height_m": 2.15 },
+    "shapes": [
+      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 1.075 } },
+      { "shape": "coil", "part": "coil", "position": { "x_m": 0, "y_m": 0, "z_m": 0.95 } },
+      { "shape": "fan", "part": "fan", "position": { "x_m": -0.28, "y_m": 0, "z_m": 1.75 } },
+      { "shape": "fan", "part": "fan", "position": { "x_m": 0.28, "y_m": 0, "z_m": 1.75 } },
+      {
+        "shape": "valve",
+        "part": "valve",
+        "position": { "x_m": 0.45, "y_m": 0.25, "z_m": 0.35 }
+      },
+      { "shape": "controller-box", "position": { "x_m": -0.38, "y_m": -0.38, "z_m": 1.35 } }
+    ]
+  }
+}

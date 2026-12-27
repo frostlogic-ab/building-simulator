@@ -45,6 +45,56 @@
       "unit": "ppm",
       "min": 0.0,
       "max": 5000.0
+    },
+    {
+      "point": "humidity",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 4,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "dew-point",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 5,
+      "kind": "number",
+      "unit": "°C",
+      "min": -50.0,
+      "max": 60.0
+    },
+    {
+      "point": "cooling-setpoint",
+      "access": "read-write",
+      "object_type": "analog-value",
+      "instance": 2,
+      "kind": "number",
+      "unit": "°C",
+      "min": 15.0,
+      "max": 40.0
+    },
+    {
+      "point": "cooling-valve",
+      "access": "read",
+      "object_type": "analog-input",
+      "instance": 6,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "condensation-risk",
+      "access": "read",
+      "object_type": "binary-input",
+      "instance": 1,
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
     }
   ]
 }

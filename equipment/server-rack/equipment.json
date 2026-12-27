@@ -1,0 +1,105 @@
+{
+  "format_version": 1,
+  "name": "Server rack",
+  "description": "Racks with servers, which use electricity day and night. All of it becomes heat in the room. How much they have to do can be changed.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [{"id": "power", "kind": {"number": {"unit": "kW", "min": 1, "max": 40}}}],
+  "settings": [{"id": "load", "kind": {"number": {"unit": "kW", "min": 0, "max": 40}}}],
+  "defaults": {
+    "sizes": {
+      "power": {
+        "value": 12,
+        "unit": "kW",
+        "source": "The linked design (js/ui.js): the most that the load can be set to"
+      }
+    },
+    "settings": {
+      "load": {
+        "value": 4,
+        "unit": "kW",
+        "source": "The linked design (js/sim.js): 4 kW of computers"
+      }
+    }
+  },
+  "connections": [
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 5,
+    "power_factor": 0.95,
+    "start_time_s": 30,
+    "source": "Assumption: power supplies that correct their power factor, shared evenly between the phases, and a small controller that switches the servers on again after a power cut"
+  },
+  "body": [
+    {
+      "id": "servers",
+      "type": "electric-heater",
+      "paths": {},
+      "sizes": { "power": { "size": "power" } }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "power",
+      "measures": { "power": { "part": "servers" } },
+      "range": { "unit": "kW", "min": 0, "max": 40 },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: measured in the power strips of the racks"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "servers",
+      "moves": ["servers"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: the work moves to these servers, or away from them, within some seconds"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "load",
+        "type": "power-demand",
+        "reads": { "setpoint": "load" },
+        "writes": { "motor": "servers" },
+        "values": {
+          "full-power": { "size": "power", "percent": 100, "source": "All servers at work" }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "points": [
+    { "sensor": { "id": "power" } },
+    {
+      "setpoint": {
+        "id": "load",
+        "kind": { "number": { "unit": "kW", "min": 0, "max": 40 } },
+        "start": { "setting": "load" }
+      }
+    }
+  ],
+  "look": { "size": { "width_m": 2.8, "depth_m": 1.1, "height_m": 2.15 }, "shapes": [] }
+}

@@ -374,6 +374,11 @@ pub enum Measures {
     RoomTemperature,
     /// Of the air in the room that the equipment stands in, in ppm.
     RoomCo2,
+    /// The relative humidity of the air in the room that the equipment stands in, in %.
+    RoomHumidity,
+    /// Of the surface of the chilled beams in the room that the equipment stands in, where it is
+    /// coldest, in °C. In a room without any, the sensor hangs in the air.
+    ChilledSurfaceTemperature,
     /// Of the goods in the room that the equipment stands in, in °C. In a room without any,
     /// the sensor hangs in the air.
     GoodsTemperature,
@@ -390,11 +395,11 @@ pub enum Measures {
     /// What an electricity meter has counted, in kWh. It starts again from zero at the
     /// largest value of the range.
     Energy { part: Id },
-    /// Of the metal of a radiator or a ceiling panel, on average, or of an evaporator in air
-    /// where it is coldest, in °C.
+    /// Of the metal of a radiator or a ceiling panel, on average, or of a chilled beam or an
+    /// evaporator in air where it is coldest, in °C.
     SurfaceTemperature { part: Id },
-    /// What a radiator or a ceiling panel gives to its room, by radiation and to the air, in
-    /// kW. Below zero, the room warms it.
+    /// What a radiator, a ceiling panel or a chilled beam gives to its room, by radiation and to
+    /// the air, in kW. Below zero, the room warms it.
     HeatToRoom { part: Id },
     /// Of the water in a tank with layers, in °C. `height_percent` says how far up: 0 is the
     /// bottom and 100 the top.
@@ -419,6 +424,7 @@ impl Measures {
             | Self::SurfaceTemperature { .. }
             | Self::TankTemperature { .. }
             | Self::RoomTemperature
+            | Self::ChilledSurfaceTemperature
             | Self::GoodsTemperature
             | Self::OutdoorTemperature => "°C",
             Self::RoomCo2 => "ppm",
@@ -430,7 +436,7 @@ impl Measures {
             Self::Voltage { .. } => "V",
             Self::Current { .. } => "A",
             Self::Energy { .. } => "kWh",
-            Self::OutdoorHumidity => "%",
+            Self::RoomHumidity | Self::OutdoorHumidity => "%",
             Self::WindSpeed => "m/s",
             Self::Sun => "W/m²",
         }

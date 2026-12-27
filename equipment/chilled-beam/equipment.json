@@ -1,0 +1,167 @@
+{
+  "format_version": 1,
+  "name": "Chilled beam",
+  "description": "Hangs under the ceiling and cools a room with cold water. The supply air of the room comes out of its nozzles and draws the warm air of the room through its coil. Its valve has a motor that follows the room unit in the same room.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    { "id": "length", "kind": { "number": { "unit": "m", "min": 0.6, "max": 12 } } },
+    { "id": "air-flow", "kind": { "number": { "unit": "l/s per m", "min": 1, "max": 40 } } },
+    { "id": "valve-kvs", "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 10 } } }
+  ],
+  "settings": [],
+  "defaults": {
+    "sizes": {
+      "length": { "value": 2.4, "unit": "m", "source": "The linked design (js/equipment.js)" },
+      "air-flow": {
+        "value": 10,
+        "unit": "l/s per m",
+        "source": "Assumption: about what a room with 1.5 l/s per m² has for each metre, with a beam for every 7 m²"
+      },
+      "valve-kvs": {
+        "value": 0.63,
+        "unit": "m³/h",
+        "source": "Assumption: the common size that takes about 10 kPa at 2.4 m"
+      }
+    },
+    "settings": {}
+  },
+  "connections": [
+    {
+      "id": "cold-water-supply",
+      "medium": "water",
+      "direction": "in",
+      "line": "cooling-supply"
+    },
+    {
+      "id": "cold-water-return",
+      "medium": "water",
+      "direction": "out",
+      "line": "cooling-return"
+    },
+    { "id": "supply-air", "medium": "air", "direction": "in", "required": false }
+  ],
+  "body": [
+    {
+      "id": "valve",
+      "type": "control-valve",
+      "paths": { "water": { "from": "cold-water-supply", "to": "after-valve" } },
+      "sizes": { "kvs": { "size": "valve-kvs" } }
+    },
+    {
+      "id": "beam",
+      "type": "chilled-beam",
+      "paths": {
+        "water": { "from": "after-valve", "to": "cold-water-return" },
+        "air": { "from": "supply-air", "to": "room" }
+      },
+      "sizes": {
+        "length": { "size": "length" },
+        "power": {
+          "value": 300,
+          "unit": "W/m",
+          "source": "Assumption: a common beam, 0.6 m wide, with 7 K between the water and the room and the supply air below. No data sheet was read"
+        },
+        "water-in": {
+          "value": 14.5,
+          "unit": "°C",
+          "source": "Spec, section 4: 14–15 °C in and 17–18 °C back, from Lindab, theory of water-based cooling"
+        },
+        "water-out": {
+          "value": 17.5,
+          "unit": "°C",
+          "source": "Spec, section 4: 14–15 °C in and 17–18 °C back, from Lindab, theory of water-based cooling"
+        },
+        "room": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
+        },
+        "air-flow": { "size": "air-flow" },
+        "still-share": {
+          "value": 35,
+          "unit": "%",
+          "source": "Assumption: without supply air only the weight of the cold air moves it, through a coil that is made for more"
+        },
+        "water-pressure-drop": {
+          "value": 5,
+          "unit": "kPa",
+          "source": "Assumption: long beams have more tubes side by side"
+        },
+        "air-pressure-drop": {
+          "value": 15,
+          "unit": "Pa",
+          "source": "Assumption: wide nozzles, for a fan that holds only 50 Pa in the ducts. Others need 50 to 100 Pa, and then draw more air of the room along"
+        },
+        "water-content": {
+          "value": 1,
+          "unit": "l/m",
+          "source": "Hand calculation: eight tubes of 12 mm outside"
+        },
+        "metal-content": {
+          "value": 5,
+          "unit": "kg/m",
+          "source": "Assumption: those tubes, and thin fins of aluminium"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "surface-temperature",
+      "measures": { "surface-temperature": { "part": "beam" } },
+      "range": { "unit": "°C", "min": 0, "max": 50 },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.1,
+        "source": "Not a real sensor: it is there to look at, and nothing on the network can read it"
+      }
+    },
+    {
+      "id": "heat-to-room",
+      "measures": { "heat-to-room": { "part": "beam" } },
+      "range": { "unit": "kW", "min": -20, "max": 5 },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Not a real sensor: it is there to look at, and nothing on the network can read it"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "cooling-valve",
+      "moves": ["valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 120,
+          "safe_position": { "at": 0 },
+          "follows_room": "cooling-valve",
+          "source": "Assumption: a small electric motor, which shuts without power and does not tell where it is"
+        }
+      }
+    }
+  ],
+  "points": [],
+  "look": {
+    "size": { "width_m": 2.4, "depth_m": 0.6, "height_m": 0.25 },
+    "width_from": "length",
+    "below_ceiling_m": 0,
+    "shapes": [
+      {
+        "shape": "ceiling-panel",
+        "part": "beam",
+        "position": { "x_m": 0, "y_m": 0, "z_m": 0.125 }
+      },
+      {
+        "shape": "radiator-valve",
+        "part": "valve",
+        "position": { "x_m": -0.96, "y_m": 0, "z_m": 0.12 }
+      }
+    ]
+  }
+}

@@ -112,19 +112,25 @@
         "name": "Open office 2",
         "temperature": "room-unit-1/room-temperature",
         "setpoint": "room-unit-1/setpoint",
-        "setpoint_c": 21
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-1/cooling-setpoint",
+        "cooling_setpoint_c": 23
       },
       {
         "name": "Meeting room",
         "temperature": "room-unit-2/room-temperature",
         "setpoint": "room-unit-2/setpoint",
-        "setpoint_c": 21
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-2/cooling-setpoint",
+        "cooling_setpoint_c": 23
       },
       {
         "name": "Quiet room",
         "temperature": "room-unit-3/room-temperature",
         "setpoint": "room-unit-3/setpoint",
-        "setpoint_c": 21
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-3/cooling-setpoint",
+        "cooling_setpoint_c": 23
       },
       {
         "name": "District heating room",
@@ -158,18 +164,30 @@
         "name": "Restaurant",
         "temperature": "room-unit-8/room-temperature",
         "setpoint": "room-unit-8/setpoint",
-        "setpoint_c": 21
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-8/cooling-setpoint",
+        "cooling_setpoint_c": 23
       },
       {
         "name": "Kitchen",
         "temperature": "room-unit-9/room-temperature",
         "setpoint": "room-unit-9/setpoint",
-        "setpoint_c": 20
+        "setpoint_c": 20,
+        "cooling_setpoint": "room-unit-9/cooling-setpoint",
+        "cooling_setpoint_c": 23
       }
     ]
   },
   "cold_water": {
     "setpoint": "chiller-1/cold-water-setpoint",
-    "setpoint_c": 14.5
+    "setpoint_c": 14.5,
+    "dew_points": [
+      "room-unit-1/dew-point",
+      "room-unit-2/dew-point",
+      "room-unit-3/dew-point",
+      "room-unit-8/dew-point"
+    ],
+    "above_dew_point_k": 1,
+    "max_c": 18
   }
 }
