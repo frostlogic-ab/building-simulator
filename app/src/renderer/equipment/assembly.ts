@@ -3,6 +3,7 @@ import type { Equipment } from '../../shared/api'
 import { addPipe, bendOf, tidyRoute } from '../building/routes'
 import { cylinder, Parts, type Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
+import { keepApart } from '../scene/paint'
 import type { JoinedPart } from './assembled'
 import { type Branch, type EquipmentModel, type Port, standInPlace, type Way } from './model'
 import { partNamed } from './parts'
@@ -157,6 +158,7 @@ export class Assembly {
     object.add(still.build(materials))
     const closed = doors.build(materials)
     closed.name = DOORS
+    keepApart(closed)
     if (closed.children.length > 0) object.add(closed)
     return standInPlace(this.equipment, this.type, object, this.placed, this.ports, this.ways)
   }

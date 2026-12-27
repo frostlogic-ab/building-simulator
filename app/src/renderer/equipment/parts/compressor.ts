@@ -1,4 +1,5 @@
 import { box, cylinder, Parts, roundedBox, sphere, torus } from '../../scene/geometry'
+import { keepApart } from '../../scene/paint'
 import type { MakePart } from './part'
 import { ALONG_X, count, QUARTER } from './shapes'
 
@@ -84,6 +85,7 @@ export const makeCompressor: MakePart = ({ sizes, room }, materials) => {
   const object = still.build(materials)
   const shaking = shell.build(materials)
   shaking.name = 'shell'
+  keepApart(shaking)
   object.add(shaking)
   let [time, speed] = [0, 0]
   const [length, height] = lies ? [straight + 2 * r, 2 * r] : [2 * r, straight + 1.24 * r]

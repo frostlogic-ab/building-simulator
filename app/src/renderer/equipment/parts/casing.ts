@@ -1,4 +1,5 @@
 import { box, cylinder, Parts, roundedBox } from '../../scene/geometry'
+import { keepApart } from '../../scene/paint'
 import { type MakePart, stillPart } from './part'
 import { ALONG_Z } from './shapes'
 
@@ -123,6 +124,7 @@ export const makeCasing: MakePart = ({ room, doors }, materials) => {
   const group = parts.build(materials)
   const doorGroup = doorParts.build(materials)
   doorGroup.name = DOORS
+  keepApart(doorGroup)
   group.add(doorGroup)
   return stillPart(group, room)
 }

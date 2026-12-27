@@ -76,7 +76,8 @@ export class Installation {
     this.object.add(...[...this.models.values()].map(({ object }) => object))
     this.connected = createConnections(model, this.models, this.materials)
     this.object.add(this.connected.object)
-    mergePaint(this.object, this.materials)
+    const things = [...this.models.values()].map(({ object }) => object)
+    for (const it of [...things, ...this.connected.object.children]) mergePaint(it, this.materials)
     this.object.updateMatrixWorld(true)
   }
 

@@ -1,6 +1,7 @@
 import type { Group, Object3D } from 'three/webgpu'
 import type { Parts, Point } from '../../scene/geometry'
 import type { Materials } from '../../scene/materials'
+import { keepApart } from '../../scene/paint'
 
 /** What the lamp of a piece of equipment tells. */
 export type Status = 'running' | 'stopped' | 'frost' | 'dead'
@@ -71,6 +72,7 @@ export function addMoving(
   const moving = parts.build(materials)
   moving.name = name
   moving.position.set(...at)
+  keepApart(moving)
   // Shadows are only drawn again when the sun has moved, so this one would stand still.
   for (const mesh of moving.children) mesh.castShadow = false
   group.add(moving)

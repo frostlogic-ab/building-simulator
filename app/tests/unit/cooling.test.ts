@@ -317,3 +317,19 @@ describe('the details of cooling equipment', () => {
     }
   })
 })
+
+describe('the meshes of the equipment', () => {
+  it('are few, and what moves keeps its own', () => {
+    const unit = installation.get('evaporator-2')
+    const meshes: string[] = []
+    unit?.object.traverse((it) => {
+      if ('isMesh' in it) meshes.push(it.name)
+    })
+    expect(meshes.filter((name) => name === 'aluminium' || name === 'copper')).toEqual([])
+    const wheel = unit?.object.getObjectByName('fan-wheel')
+    expect(wheel?.children.length).toBeGreaterThan(0)
+    const before = wheel?.rotation.z ?? NaN
+    unit?.update({ number: () => 100, isOn: () => true }, 0.05)
+    expect(wheel?.rotation.z).toBeGreaterThan(before)
+  })
+})
