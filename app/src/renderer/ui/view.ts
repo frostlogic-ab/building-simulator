@@ -13,6 +13,8 @@ export const isSame = (a: Selection | null | undefined, b: Selection | null | un
 export interface Placing {
   /** Its type in the library. */
   readonly type: string
+  /** Which one of its type, when the library has several. */
+  readonly version?: string
   /** The id of the piece that is moved. A new one has none yet. */
   readonly moving?: string
 }

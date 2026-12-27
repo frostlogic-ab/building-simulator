@@ -101,6 +101,11 @@ const groups = {
       command: 'cargo test -p bsim-core --release --test cold_rooms -- --include-ignored',
       cwd: root,
     },
+    {
+      name: 'A week of the cabinets',
+      command: 'cargo test -p bsim-core --release --test cabinet_control -- --include-ignored',
+      cwd: root,
+    },
   ],
   app: [
     { name: 'App packages', command: 'npm ci', cwd: app },

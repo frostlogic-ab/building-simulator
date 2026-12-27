@@ -11,8 +11,8 @@ use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{
-    BeamState, CaseState, Change as TypeChange, CoilState, Controllers, CustomPartNow, Decision, DoorState,
-    Electronics, OwnTypes, Plant, Program, RoomState, changes, file_in, people_in,
+    BeamState, CaseState, Change as TypeChange, CoilState, Controllers, CustomPartNow, Decision,
+    DoorState, Electronics, OwnTypes, Plant, Program, RoomState, changes, file_in, people_in,
 };
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};

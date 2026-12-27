@@ -731,6 +731,9 @@ pub struct Range {
     pub unit: String,
     pub min: f64,
     pub max: f64,
+    /// What 1, 2 and so on mean, for a choice between states. It is left out for others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<String>,
 }
 
 /// The building between two steps.
@@ -1435,7 +1438,13 @@ impl PointInfo {
             },
             writable: spec.access() == Some(Access::ReadWrite),
             range: match &spec.value.kind {
-                ValueKind::Number { unit, min, max, .. } => Some(Range {
+                ValueKind::Number {
+                    unit,
+                    min,
+                    max,
+                    states,
+                } => Some(Range {
+                    states: states.clone(),
                     unit: unit.clone(),
                     min: *min,
                     max: *max,

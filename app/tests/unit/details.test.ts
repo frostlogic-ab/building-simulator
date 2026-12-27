@@ -12,6 +12,7 @@ import { howItWorks } from '../../src/renderer/ui/details/how'
 import { networkInWords } from '../../src/renderer/ui/details/network'
 import { prioritiesInWords } from '../../src/renderer/ui/details/priorities'
 import { statusOf } from '../../src/renderer/ui/details/status'
+import { formatValue } from '../../src/renderer/ui/details/words'
 import { roomTrend, trendOf, Trends } from '../../src/renderer/ui/details/trends'
 import type {
   ActivityEntry,
@@ -790,5 +791,15 @@ describe('the activity list', () => {
       what: 'Heater 1',
       change: 'Electric heater → Radiator',
     })
+  })
+})
+
+describe('a value', () => {
+  it('that is a choice has the name of its state, and doors are counted', () => {
+    const defrost = { unit: '', min: 1, max: 2, states: ['None', 'Melting'] }
+    expect(formatValue(2, defrost)).toBe('Melting')
+    expect(formatValue(0.95, { unit: '', min: 0, max: 1 })).toBe('0.95')
+    const doors = { unit: 'doors', min: 0, max: 100 }
+    expect([0, 1, 3].map((it) => formatValue(it, doors))).toEqual(['0 doors', '1 door', '3 doors'])
   })
 })

@@ -143,12 +143,12 @@
   "versions": [
     {
       "id": "chilled-3",
-      "name": "Ceiling cooler for a cold room, 3 kW",
+      "name": "Cold room, 3 kW",
       "sizes": {}
     },
     {
       "id": "chilled-6",
-      "name": "Ceiling cooler for a cold room, 6 kW",
+      "name": "Cold room, 6 kW",
       "sizes": {
         "power": {
           "value": 6,
@@ -164,7 +164,7 @@
     },
     {
       "id": "meat-3",
-      "name": "Ceiling cooler for a meat storage, 3 kW",
+      "name": "Meat storage, 3 kW",
       "sizes": {
         "air-flow": {
           "value": 700,
@@ -202,7 +202,7 @@
     },
     {
       "id": "frozen-3",
-      "name": "Ceiling cooler for a freezer room, 3 kW",
+      "name": "Freezer room, 3 kW",
       "sizes": {
         "power": {
           "value": 3,
@@ -245,7 +245,7 @@
     },
     {
       "id": "frozen-5",
-      "name": "Ceiling cooler for a freezer room, 5 kW",
+      "name": "Freezer room, 5 kW",
       "sizes": {
         "power": {
           "value": 5,
@@ -535,7 +535,7 @@
       "id": "door",
       "measures": "room-doors",
       "range": {
-        "unit": "",
+        "unit": "doors",
         "min": 0,
         "max": 100
       },

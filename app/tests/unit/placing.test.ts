@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import roomsFile from '../../../buildings/one-room/rooms.json'
 import { rodsFor } from '../../src/renderer/equipment/electric-heater'
 import { createEquipment } from '../../src/renderer/equipment/installation'
-import { inGroups, LIBRARY } from '../../src/renderer/equipment/library'
+import { inGroups, inLibrary, LIBRARY, oneOfEach } from '../../src/renderer/equipment/library'
 import type { Readings } from '../../src/renderer/equipment/model'
 import { asWideAs, TYPES } from '../../src/renderer/equipment/type'
 import {
@@ -222,7 +222,8 @@ describe('A step with an arrow key', () => {
 
 describe('The library', () => {
   it('has the types that are marked as placeable', () => {
-    expect(LIBRARY.map(({ id, name, summary }) => [id, name, summary])).toEqual([
+    const single = LIBRARY.filter(({ version }) => version === undefined)
+    expect(single.map(({ id, name, summary }) => [id, name, summary])).toEqual([
       ['ceiling-panel', 'Ceiling heating panel', '4 m'],
       ['chilled-beam', 'Chilled beam', '2.4 m'],
       ['electric-heater', 'Electric heater', '2 kW, thermostat'],
@@ -234,38 +235,74 @@ describe('The library', () => {
     ])
   })
 
+  it('has a type that comes in several lengths or kinds once for each of them', () => {
+    const of = (type: string) =>
+      LIBRARY.filter(({ id }) => id === type).map(({ name, summary }) => `${name}: ${summary}`)
+    expect(of('chilled-cabinet')).toEqual([
+      'Chilled cabinet: With doors, 1.25 m',
+      'Chilled cabinet: With doors, 2.5 m',
+      'Chilled cabinet: With doors, 3.75 m',
+      'Chilled cabinet: Open, 2.5 m',
+      'Chilled cabinet: Open, 3.75 m',
+      'Chilled cabinet: For meat, with doors, 2.5 m',
+    ])
+    expect(of('deli-counter')).toHaveLength(3)
+    expect(of('tall-freezer')).toHaveLength(3)
+    expect(of('freezer-island')).toHaveLength(3)
+    expect(of('plug-in-cabinet')).toHaveLength(3)
+    expect(of('ceiling-cooler')).toContain('Ceiling cooler: Meat storage, 3 kW')
+    // Who puts another type in the place of equipment chooses its sizes there.
+    const once = oneOfEach(LIBRARY).map(({ id }) => id)
+    expect(once).toEqual([...new Set(LIBRARY.map(({ id }) => id))])
+  })
+
+  it('finds the version that was chosen, with its sizes', () => {
+    const open = inLibrary({}, 'chilled-cabinet', 'open-375')
+    expect(open?.version?.sizes).toMatchObject({ length: { value: 3.75 }, front: { value: 2 } })
+    expect(inLibrary({}, 'chilled-cabinet')?.version?.id).toBe('doors-125')
+    expect(inLibrary({}, 'chilled-cabinet', 'colour')).toBeUndefined()
+  })
+
   it('says why something cannot be placed yet', () => {
-    expect(LIBRARY.map(({ obstacle }) => obstacle)).toEqual([
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      'Stands outside the rooms, where nothing can be placed yet',
+    const obstacles = LIBRARY.filter(({ obstacle }) => obstacle !== '')
+    expect(obstacles.map(({ id, obstacle }) => [id, obstacle])).toEqual([
+      ['weather-station', 'Stands outside the rooms, where nothing can be placed yet'],
     ])
   })
 
   it('says what each type must be connected to', () => {
-    expect(LIBRARY.map(({ needs }) => needs)).toEqual([
-      ['heating supply', 'heating return'],
-      ['cold water supply', 'cold water return'],
-      [],
-      ['heating supply', 'heating return'],
-      ['cold water supply', 'cold water return'],
-      [],
-      ['cold water', 'hot water'],
-      [],
+    const needs = oneOfEach(LIBRARY).map(({ id, needs }) => [id, needs])
+    expect(needs).toEqual([
+      ['ceiling-cooler', ['liquid', 'gas']],
+      ['ceiling-panel', ['heating supply', 'heating return']],
+      ['chilled-beam', ['cold water supply', 'cold water return']],
+      ['chilled-cabinet', ['liquid', 'gas']],
+      ['deli-counter', ['liquid', 'gas']],
+      ['electric-heater', []],
+      ['freezer-island', ['liquid', 'gas']],
+      ['plug-in-cabinet', []],
+      ['radiator', ['heating supply', 'heating return']],
+      ['room-cooler', ['cold water supply', 'cold water return']],
+      ['server-rack', []],
+      ['tall-freezer', ['liquid', 'gas']],
+      ['tap', ['cold water', 'hot water']],
+      ['weather-station', []],
     ])
   })
 
   it('has its types in groups, by what they are made of', () => {
-    const groups = inGroups(LIBRARY).map(({ name, items }) => [name, items.map(({ id }) => id)])
+    const groups = inGroups(oneOfEach(LIBRARY)).map(({ name, items }) => [
+      name,
+      items.map(({ id }) => id),
+    ])
     expect(groups).toEqual([
       ['Heating', ['ceiling-panel', 'electric-heater', 'radiator']],
       ['Tap water', ['tap']],
-      ['Cooling and heat pumps', ['chilled-beam', 'room-cooler']],
+      [
+        'Refrigerated cabinets',
+        ['chilled-cabinet', 'deli-counter', 'freezer-island', 'plug-in-cabinet', 'tall-freezer'],
+      ],
+      ['Cooling and heat pumps', ['ceiling-cooler', 'chilled-beam', 'room-cooler']],
       ['Servers', ['server-rack']],
       ['Sensors', ['weather-station']],
     ])

@@ -66,14 +66,23 @@
     },
     "Medium": {
       "description": "What flows through a connection.",
-      "type": "string",
-      "enum": [
-        "air",
-        "water",
-        "refrigerant",
-        "electricity",
-        "heat",
-        "network"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "air",
+            "water",
+            "refrigerant",
+            "electricity",
+            "heat",
+            "network"
+          ]
+        },
+        {
+          "description": "Water that runs away by itself, such as melted frost. It has no pressure and no heat that\nanything here counts.",
+          "type": "string",
+          "const": "drain"
+        }
       ]
     },
     "End": {
@@ -85,7 +94,7 @@
           "$ref": "#/$defs/Id"
         },
         "port": {
-          "description": "The port there. A room and the outdoors have `air` and `heat`.",
+          "description": "The port there. A room and the outdoors have `air`, `heat` and `drain`.",
           "$ref": "#/$defs/Id"
         }
       },

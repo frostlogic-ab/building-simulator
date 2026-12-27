@@ -43,11 +43,12 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 | Source of heat | `heat-source`, `district-heating` |
 | Tap water | `water-main`, where it comes in from the street, and `tap`, where it runs out |
 | Refrigeration | `compressor`, `expansion-valve`, `receiver` and its `gas-outlet`, `refrigerant-pipe`, `safety-valve`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
+| Refrigerated cabinet | `display-case`, the inside with its goods and its front, and if it has them `case-lighting` and `night-blind` |
 | Physics of your own | `custom`: see [below](#physics-of-your-own) |
 
 The schema says which paths and sizes each type has, and in which units.
 
-A size is a fixed value, such as `{ "value": 2, "unit": "kW" }`, or it comes from the equipment, such as `{ "size": "power" }`. Then people can change it for each piece of equipment in the building.
+A size is a fixed value, such as `{ "value": 2, "unit": "kW" }`, or it comes from the equipment, such as `{ "size": "power" }`. Then people can change it for each piece of equipment in the building. It can also be so many times a size, such as `{ "size": "length", "times": 200, "unit": "l/s" }` for 200 l/s in each metre. Equipment that comes in several lengths then needs only one size.
 
 A value of a controller function can also be a share of a size, such as `{ "size": "air-flow", "percent": 20 }`. It follows when someone changes the size.
 
@@ -81,7 +82,7 @@ A path goes from one place to another. A place is a connection of the equipment,
 ]
 ```
 
-Air has one more place: `room` is the room that the equipment stands in. A fan that blows from `room` through a coil and back to `room` needs no ducts, as in `equipment/evaporator`.
+Air has one more place: `room` is the room that the equipment stands in. A fan that blows from `room` through a coil and back to `room` needs no ducts, as in `equipment/evaporator`. In a cabinet, the air goes round inside: from the `display-case` through an `air-evaporator` and a `fan` back to it, as in `equipment/chilled-cabinet`.
 
 Here, `return` and `supply` are in `connections`, where the pipes of the building join:
 
@@ -93,6 +94,7 @@ Here, `return` and `supply` are in `connections`, where the pipes of the buildin
 ```
 
 - **After you place it, the app suggests the nearest place for each connection.** `line` says which line of the building it belongs on: `heating-supply`, `heating-return`, `district-supply` or `district-return`. Without it, the app offers every port for the same medium that the water can come from or go to.
+- **A connection for `drain`** is for water that runs away by itself, such as melted frost. It goes to the drain in the floor of a room, and changes nothing in the simulation.
 - **The equipment does nothing until everything is connected.** Set `"required": false` for what it can do without.
 
 ### Electricity
@@ -116,8 +118,9 @@ Your equipment runs as if it always had power, unless it says what it needs:
 
 ### Sensors and actuators
 
-`sensors` measure a temperature at a place, a flow through a part, the pressure of water, the air pressure at a place, the power of a part, how warm the surface of a radiator, a ceiling panel or a chilled beam is and what heat it gives the room, or the temperature, the CO₂ and the humidity of the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
+`sensors` measure a temperature at a place, a flow through a part, the pressure of water, the air pressure at a place, the power of a part, how warm the surface of a radiator, a ceiling panel or a chilled beam is and what heat it gives the room, the temperature of the goods in a display case and how many of its doors are open, or the temperature, the CO₂ and the humidity of the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
 
+- **`"broken_when": "SETTING"`** on a sensor lets a person break its wire with a setting that is a switch. It then shows the smallest value of its range, and you can see what your controller does.
 - **`"protocol": "bacnet-ip"` or `"protocol": "opc-ua"`** lets the equipment speak BACnet/IP or [OPC UA](connect.md#over-opc-ua). Without it, it speaks Modbus TCP.
 - **`"also_speaks": ["opc-ua"]`** lets it speak another protocol besides its `protocol`, which the BMS uses.
 - **A `setpoint` or a `status` can be a choice between states:** `"kind": { "number": { "unit": "", "min": 1, "max": 3, "states": ["Off", "Auto", "Boost"] } }`. The value is then 1, 2 or 3.
@@ -200,7 +203,7 @@ In each `step`, the program is told what truly reaches the part, and answers wha
 
 ## 3. Place it in the building
 
-In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. If it needs ducts or pipes, choose what to connect it to under **Connections** and press **Connect**. It does nothing until then.
+In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. With `versions`, the library offers it several times, for example once for each length: each version has an `id`, a `name`, and the `sizes` and `settings` that differ from the defaults. If it needs ducts or pipes, choose what to connect it to under **Connections** and press **Connect**. It does nothing until then.
 
 If it has a program, the app asks before it starts that. When the program or any other file in the folder changes, the app asks again. See [Permission](equipment-link.md#permission).
 

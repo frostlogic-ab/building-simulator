@@ -192,7 +192,9 @@ impl Cabinet {
             let then = self.heater.is_some().then(|| Phase::new(CHILLING));
             (phase.lasted >= self.drip_time).then_some(then)
         } else {
-            let is_cold = coil.zip(air).is_some_and(|(it, air)| it < air - self.colder_by);
+            let is_cold = coil
+                .zip(air)
+                .is_some_and(|(it, air)| it < air - self.colder_by);
             (is_cold || phase.lasted >= self.longest_wait).then_some(None)
         };
         if let Some(next) = next {

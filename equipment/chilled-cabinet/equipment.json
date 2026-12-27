@@ -142,7 +142,7 @@
   "versions": [
     {
       "id": "doors-125",
-      "name": "Chilled cabinet with doors, 1.25 m",
+      "name": "With doors, 1.25 m",
       "sizes": {
         "length": {
           "value": 1.25,
@@ -153,7 +153,7 @@
     },
     {
       "id": "doors-250",
-      "name": "Chilled cabinet with doors, 2.5 m",
+      "name": "With doors, 2.5 m",
       "sizes": {
         "length": {
           "value": 2.5,
@@ -164,7 +164,7 @@
     },
     {
       "id": "doors-375",
-      "name": "Chilled cabinet with doors, 3.75 m",
+      "name": "With doors, 3.75 m",
       "sizes": {
         "length": {
           "value": 3.75,
@@ -175,7 +175,7 @@
     },
     {
       "id": "open-250",
-      "name": "Chilled cabinet, open, 2.5 m",
+      "name": "Open, 2.5 m",
       "sizes": {
         "length": {
           "value": 2.5,
@@ -191,7 +191,7 @@
     },
     {
       "id": "open-375",
-      "name": "Chilled cabinet, open, 3.75 m",
+      "name": "Open, 3.75 m",
       "sizes": {
         "length": {
           "value": 3.75,
@@ -207,7 +207,7 @@
     },
     {
       "id": "meat-250",
-      "name": "Chilled cabinet for meat, 2.5 m",
+      "name": "For meat, with doors, 2.5 m",
       "sizes": {
         "length": {
           "value": 2.5,
@@ -481,9 +481,9 @@
           "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
         },
         "goods-start": {
-          "value": 4,
+          "value": 2,
           "unit": "°C",
-          "source": "Assumption: they come from the cold room"
+          "source": "Assumption: they come from a cold store"
         }
       }
     },
@@ -618,7 +618,7 @@
         }
       },
       "range": {
-        "unit": "",
+        "unit": "doors",
         "min": 0,
         "max": 100
       },
@@ -713,7 +713,7 @@
       }
     },
     {
-      "id": "doors",
+      "id": "doors-held-open",
       "moves": ["case"],
       "by": {
         "hand": {

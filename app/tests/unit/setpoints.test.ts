@@ -65,6 +65,8 @@ describe('a setpoint and its sensor', () => {
   it('belong together as the controller has them, whatever else is measured in °C', () => {
     expect(pairsOf('room-unit')).toEqual([['room-temperature', 'setpoint']])
     expect(pairsOf('room-cooler')).toEqual([['air-in', 'air-setpoint']])
+    expect(pairsOf('chilled-cabinet')).toEqual([['air', 'air-setpoint']])
+    expect(pairsOf('ceiling-cooler')).toEqual([['air', 'air-setpoint']])
     expect(pairsOf('chiller')).toEqual([['cold-water-out', 'cold-water-setpoint']])
     expect(pairsOf('ahu')).toContainEqual(['supply-air', 'supply-air-setpoint'])
     expect(pairsOf('electric-heater')).toEqual([['room-temperature', 'setpoint']])

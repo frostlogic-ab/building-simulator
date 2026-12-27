@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
+use std::thread;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, STEP, steps_in};
@@ -24,6 +25,7 @@ use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::template::{Chosen, Template};
 use bsim_core::model::values::Value;
 use bsim_core::model::{Building, Id, file};
+use bsim_core::physics::balance::Balanced;
 use bsim_core::physics::goods::GoodsLimits;
 use bsim_core::physics::media::AIR_HEAT_CAPACITY;
 use bsim_core::physics::network::BranchId;
@@ -385,6 +387,10 @@ fn hold_for_a_week(cabinets: &[&str]) {
             } else {
                 week.goods = week.goods.max(goods);
             }
+            // The plant and all coils and pipes are as warm as the store when the run begins.
+            if minute < 60 {
+                continue;
+            }
             for alarm in ["high-temperature-alarm", "sensor-alarm"] {
                 let alarm = format!("{cabinet}/{alarm}");
                 assert!(!run.is_on(&alarm), "{alarm} in minute {minute}");
@@ -473,7 +479,10 @@ fn asking_again_changes_nothing(cabinets: &[&str], phases: &[f64]) {
     println!("{cabinet}: {} s, also when asked again", lasted(&once));
     let is_same = once == again;
     let (once, again) = (lasted(&once), lasted(&again));
-    assert!(is_same, "{cabinet}: {once} s, and {again} s when asked again");
+    assert!(
+        is_same,
+        "{cabinet}: {once} s, and {again} s when asked again"
+    );
 }
 
 #[test]
@@ -529,7 +538,10 @@ fn warm_air_gives_an_alarm_long_before_the_goods_are_warm() {
     run.switch("dairy-cabinet/on", false);
     let seconds = run.run_until(3 * HOUR, |it| it.is_on(alarm));
     let (goods, limits) = run.goods(DAIRY);
-    println!("the alarm after {} minutes, with goods at {goods:.1} °C", seconds / 60);
+    println!(
+        "the alarm after {} minutes, with goods at {goods:.1} °C",
+        seconds / 60
+    );
     assert!(goods < limits.at_most - 2.0, "{goods} °C");
     assert_eq!(run.number("dairy-cabinet/fan"), 0.0);
     assert_eq!(run.number("dairy-cabinet/expansion-valve"), 0.0);
@@ -673,9 +685,18 @@ fn a_cabinet_goes_on_from_a_saved_moment() {
 }
 
 /// Of this type as the library offers it, in the middle of a room.
-fn from_library(building: &Building, name: &str, type_id: &str, version: &str, room: &str) -> Equipment {
+fn from_library(
+    building: &Building,
+    name: &str,
+    type_id: &str,
+    version: &str,
+    room: &str,
+) -> Equipment {
     let its_type = &building.types()[&id(type_id)];
-    let version = its_type.versions.iter().find(|it| it.id.as_str() == version);
+    let version = its_type
+        .versions
+        .iter()
+        .find(|it| it.id.as_str() == version);
     let version = version.expect("a version");
     let mut rooms = building.rooms().iter();
     let room = rooms.find(|it| it.id.as_str() == room).expect("the room");
@@ -695,10 +716,24 @@ fn from_library(building: &Building, name: &str, type_id: &str, version: &str, r
 ///
 /// In the same office without it, the restaurant is colder.
 #[test]
-#[ignore = "it takes minutes: a night of two whole offices"]
+#[ignore = "it takes minutes: two days of two whole offices"]
 fn a_plug_in_cabinet_cools_its_goods_and_warms_the_room_in_the_office() {
+    /// Until the middle of the goods is cold too. Before that, their heat warms the room as well.
+    const COOLING_DOWN: Duration = Duration::from_secs(40 * 3600);
+    const COUNTED: Duration = Duration::from_secs(6 * 3600);
+
+    // How warm the restaurant is in each minute that counts, without the cabinet.
+    let without = thread::spawn(|| {
+        let mut run = Run::office("winter");
+        run.run(STEP + COOLING_DOWN);
+        let minutes = 0..COUNTED.as_secs() / 60;
+        let temperatures = minutes.map(|_| {
+            run.run(MINUTE);
+            run.room("restaurant")
+        });
+        temperatures.collect::<Vec<_>>()
+    });
     let mut run = Run::office("winter");
-    let mut without = Run::office("winter");
     let equipment = from_library(
         run.building(),
         PLUG_IN,
@@ -711,7 +746,6 @@ fn a_plug_in_cabinet_cools_its_goods_and_warms_the_room_in_the_office() {
         connections: vec![],
     }));
     assert_eq!(done, Ok(()));
-    without.run(STEP);
     // The office has an electricity supply, and the cabinet was plugged in by itself.
     let cable = run
         .building()
@@ -724,10 +758,7 @@ fn a_plug_in_cabinet_cools_its_goods_and_warms_the_room_in_the_office() {
     let at_first = run.case(PLUG_IN).goods;
     assert!(at_first > 19.0, "{at_first} °C");
 
-    // For a night, until the goods are cold.
-    for it in [&mut run, &mut without] {
-        it.run(14 * HOUR);
-    }
+    run.run(COOLING_DOWN);
     let cold = run.case(PLUG_IN).goods;
     let limits = run.case(PLUG_IN).limits;
     assert!(cold < limits.at_most, "{cold} °C");
@@ -740,18 +771,19 @@ fn a_plug_in_cabinet_cools_its_goods_and_warms_the_room_in_the_office() {
         path: id("air"),
     };
     let (mut electricity, mut to_room, mut hours) = (0.0, 0.0, 0.0);
-    let (mut warmer, mut count) = (0.0, 0.0);
+    let mut with = Vec::new();
     let starts = |it: &Run| it.is_on("plug-in-cabinet-1/cooling");
     let mut was = starts(&run);
     let mut is_counting = false;
-    for step in 0..steps_in(6 * HOUR) {
-        for it in [&mut run, &mut without] {
-            it.run(STEP);
+    for step in 1..=steps_in(COUNTED) {
+        run.run(STEP);
+        if step % steps_in(MINUTE) == 0 {
+            with.push(run.room("restaurant"));
         }
         let is = starts(&run);
         if is && !was {
             // The last whole cycle ends here.
-            is_counting = step < steps_in(5 * HOUR);
+            is_counting = step < steps_in(COUNTED - HOUR);
         }
         was = is;
         if !is_counting {
@@ -763,23 +795,34 @@ fn a_plug_in_cabinet_cools_its_goods_and_warms_the_room_in_the_office() {
         let power = flow.expect("the cable").1.power;
         let mut air = simulated.air_passing();
         let (_, passed) = air.find(|(it, _)| **it == fan).expect("the fan");
+        // The fan adds its electricity to the air that comes from the condenser.
+        let reports = simulated.heat_reports();
+        let of_fan = reports
+            .iter()
+            .find(|it| it.part() == "plug-in-cabinet-1/condenser-fan");
         let from_condenser =
-            passed.flow * AIR_HEAT_CAPACITY * (passed.end - run.room("restaurant"));
+            passed.flow * AIR_HEAT_CAPACITY * (passed.start - run.room("restaurant"))
+                + of_fan.expect("the fan").electricity();
         electricity += power * STEP.as_secs_f64();
         to_room += (from_condenser - run.case(PLUG_IN).taken.heat + 5.0) * STEP.as_secs_f64();
-        warmer += run.room("restaurant") - without.room("restaurant");
-        count += 1.0;
         hours += STEP.as_secs_f64() / 3600.0;
     }
+    let without = without.join().expect("the other office");
+    assert_eq!(with.len(), without.len());
+    let warmer = with
+        .iter()
+        .zip(&without)
+        .map(|(with, without)| with - without);
+    let warmer = warmer.sum::<f64>() / with.len() as f64;
     println!(
         "in {hours:.1} h it used {:.0} W and warmed the room by {:.0} W. The room was {:.2} K warmer",
         electricity / hours / 3600.0,
         to_room / hours / 3600.0,
-        warmer / count
+        warmer
     );
     assert!(electricity / hours / 3600.0 > 100.0);
-    assert!((to_room / electricity - 1.0).abs() < 0.1);
-    assert!(warmer / count > 0.05, "{} K", warmer / count);
+    assert!((to_room / electricity - 1.0).abs() < 0.05);
+    assert!(warmer > 0.1, "{warmer} K");
     assert!(run.case(PLUG_IN).goods < limits.at_most);
 }
 
@@ -803,10 +846,18 @@ fn a_chilled_cabinet_works_with_the_plant_of_the_office() {
         connections: vec![],
     }));
     assert_eq!(done, Ok(()));
-    let ports = run.building().connection_points(&id(cabinet)).expect("it is there");
+    let ports = run
+        .building()
+        .connection_points(&id(cabinet))
+        .expect("it is there");
     let best = |port: &str| {
         let port = ports.iter().find(|it| it.port.as_str() == port);
-        port.expect("the port").points.first().expect("a place").at.clone()
+        port.expect("the port")
+            .points
+            .first()
+            .expect("a place")
+            .at
+            .clone()
     };
     // The app connects it to these places. The plant has a pipe for chilled and one for frozen
     // goods, and only the first one suits it.
@@ -816,7 +867,11 @@ fn a_chilled_cabinet_works_with_the_plant_of_the_office() {
     };
     assert_eq!(best("gas"), end("chilled-gas"));
     assert_eq!(best("drain").port.as_str(), "drain");
-    let ends = [("liquid", end("liquid")), ("gas", end("chilled-gas")), ("drain", best("drain"))];
+    let ends = [
+        ("liquid", end("liquid")),
+        ("gas", end("chilled-gas")),
+        ("drain", best("drain")),
+    ];
     let ends = ends.map(|(port, to)| (id(port), to)).into();
     let done = run.ask(Command::Edit(Edit::ConnectTo {
         equipment: id(cabinet),
@@ -834,7 +889,10 @@ fn a_chilled_cabinet_works_with_the_plant_of_the_office() {
     println!("the goods were {warmest:.1} °C at most");
     assert!(run.goods(cabinet).0 < 3.5, "{} °C", run.goods(cabinet).0);
     for alarm in ["chilled-high", "chilled-low", "frozen-high", "frozen-low"] {
-        assert!(!run.is_on(&format!("{plant}/{alarm}-pressure-alarm")), "{alarm}");
+        assert!(
+            !run.is_on(&format!("{plant}/{alarm}-pressure-alarm")),
+            "{alarm}"
+        );
     }
 }
 
@@ -891,7 +949,10 @@ fn a_cabinet_between_two_refrigerants_is_refused() {
     let reason = done.expect_err("two refrigerants").to_string();
     println!("{reason}");
     for name in ["propane (R290)", "carbon dioxide (R744)"] {
-        assert!(reason.to_lowercase().contains(&name.to_lowercase()), "{reason}");
+        assert!(
+            reason.to_lowercase().contains(&name.to_lowercase()),
+            "{reason}"
+        );
     }
     // Nothing has changed.
     run.run(MINUTE);
@@ -944,13 +1005,20 @@ fn no_code_names_a_type() {
     for path in found {
         let text = fs::read_to_string(&path).expect("a file");
         for name in TYPES {
-            assert!(!text.contains(&format!("\"{name}\"")), "{}: {name}", path.display());
+            assert!(
+                !text.contains(&format!("\"{name}\"")),
+                "{}: {name}",
+                path.display()
+            );
         }
     }
     // They all have the same controller.
     let library = library();
     for name in TYPES {
-        let controller = library[&id(name)].controller.as_ref().expect("a controller");
+        let controller = library[&id(name)]
+            .controller
+            .as_ref()
+            .expect("a controller");
         let first = serde_json::to_value(controller.functions[0].function_type).expect("a name");
         assert_eq!(first, "cabinet", "{name}");
     }
@@ -974,7 +1042,8 @@ fn mistakes_in_a_description_are_found() {
         (
             "a blind without a case",
             |json| {
-                json["body"][3] = json!({ "id": "case", "type": "night-blind", "paths": {}, "sizes": {} });
+                json["body"][3] =
+                    json!({ "id": "case", "type": "night-blind", "paths": {}, "sizes": {} });
             },
             "body[3].type",
         ),

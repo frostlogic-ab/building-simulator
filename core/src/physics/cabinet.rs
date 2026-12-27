@@ -29,8 +29,8 @@ use serde_json::{Value as Json, json};
 
 use super::air_content::Content;
 use super::balance::{HeatReport, Side};
-use super::display_case::{Case, CaseSize, Cooled, LAYERS};
 pub use super::display_case::{Aisle, Exchange, Front};
+use super::display_case::{Case, CaseSize, Cooled, LAYERS};
 use super::frost::{Frost, Section, Surface};
 use super::goods::{GoodsKind, GoodsLimits, GoodsSize};
 use super::media::AIR_HEAT_CAPACITY;
@@ -479,6 +479,7 @@ impl Cabinet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::physics::tap::TapUse;
 
     const SIZE: CabinetSize = CabinetSize {
         length: 3.75,

@@ -126,7 +126,7 @@
   "versions": [
     {
       "id": "length-125",
-      "name": "Deli counter, 1.25 m",
+      "name": "1.25 m",
       "sizes": {
         "length": {
           "value": 1.25,
@@ -137,7 +137,7 @@
     },
     {
       "id": "length-250",
-      "name": "Deli counter, 2.5 m",
+      "name": "2.5 m",
       "sizes": {
         "length": {
           "value": 2.5,
@@ -148,7 +148,7 @@
     },
     {
       "id": "length-375",
-      "name": "Deli counter, 3.75 m",
+      "name": "3.75 m",
       "sizes": {
         "length": {
           "value": 3.75,
@@ -543,7 +543,7 @@
         }
       },
       "range": {
-        "unit": "",
+        "unit": "doors",
         "min": 0,
         "max": 100
       },
@@ -618,7 +618,7 @@
       }
     },
     {
-      "id": "doors",
+      "id": "doors-held-open",
       "moves": ["case"],
       "by": {
         "hand": {

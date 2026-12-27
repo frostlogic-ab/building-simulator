@@ -1027,7 +1027,9 @@ impl<'a> Check<'a> {
                 ),
                 Writes::ReportState(count) => (
                     is_status(id)
-                        && self.kind_of(id).is_some_and(|it| it.states().len() == count),
+                        && self
+                            .kind_of(id)
+                            .is_some_and(|it| it.states().len() == count),
                     format!("a status with {count} states"),
                 ),
                 Writes::TakeBack => (

@@ -343,9 +343,7 @@ impl PartType {
     /// [optional](Self::is_optional).
     pub fn paths(self) -> &'static [(&'static str, Medium)] {
         match self {
-            Self::Fan | Self::Damper | Self::Filter | Self::DisplayCase => {
-                &[("air", Medium::Air)]
-            }
+            Self::Fan | Self::Damper | Self::Filter | Self::DisplayCase => &[("air", Medium::Air)],
             Self::HeatRecoveryWheel => &[("supply", Medium::Air), ("extract", Medium::Air)],
             Self::HeatingCoil | Self::CoolingCoil | Self::ChilledBeam => {
                 &[("air", Medium::Air), ("water", Medium::Water)]

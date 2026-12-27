@@ -48,6 +48,13 @@
       "description": "Sizes and settings to begin with when it is taken from the library. A\nbuilding says all its values itself, also those that are the same. A setting that a\nbuilding does not have gets its default here, because the building can be older than\nthe setting.",
       "$ref": "#/$defs/Defaults"
     },
+    "versions": {
+      "description": "Ready-made ones to take from the library, such as one for each length. Without any, the\nlibrary has only the one with the `defaults`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Version"
+      }
+    },
     "connections": {
       "description": "Where air, water, electricity and so on enter and leave.",
       "type": "array",
@@ -278,6 +285,45 @@
         }
       ]
     },
+    "Version": {
+      "description": "Equipment of a type as a person can take it from the library.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "description": "What the library says of it under the name of the type, for example `Open, 2.5 m`.",
+          "type": "string"
+        },
+        "sizes": {
+          "description": "Those that are not here are as in the `defaults` of the type.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z0-9]+(-[a-z0-9]+)*$": {
+              "$ref": "#/$defs/Quantity"
+            }
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ]
+    },
     "Port": {
       "description": "A place on equipment, a room or the outdoors where a connection can end.",
       "type": "object",
@@ -318,14 +364,23 @@
     },
     "Medium": {
       "description": "What flows through a connection.",
-      "type": "string",
-      "enum": [
-        "air",
-        "water",
-        "refrigerant",
-        "electricity",
-        "heat",
-        "network"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "air",
+            "water",
+            "refrigerant",
+            "electricity",
+            "heat",
+            "network"
+          ]
+        },
+        {
+          "description": "Water that runs away by itself, such as melted frost. It has no pressure and no heat that\nanything here counts.",
+          "type": "string",
+          "const": "drain"
+        }
       ]
     },
     "Direction": {
@@ -585,6 +640,21 @@
           "const": "defrost-heater"
         },
         {
+          "description": "The inside of a refrigerated cabinet, with its goods and the front between them and the\nroom. An `air-evaporator` and a `fan` in the same equipment cool it. Path: `air`, from\nbehind the fan through the air curtain to a place inside, from where the evaporator takes\nit again. Equipment has at most one. An actuator can hold the doors open.\n\nSizes: `length` and `front-height` in m, those of all doors together or of the opening\nwithout them; `front`, 1 for doors and 2 for only an air curtain; `front-heat-loss` in\nW/(m²·K) through doors that are shut; `air-exchange` in %, how much of the air that\npasses an upright front passes this one, for cold air lies still in a chest that opens at\nthe top; `heat-loss` in W/K through all else; `air-volume` in l between the goods, and\n`metal-mass` in kg of the shelves; `air-flow` in l/s that the curtain is built for, and\n`air-pressure-drop` in Pa at that; and `frame-heating` in kW against dew on the frames of\ndoors. For doors, `doors` in pcs, how many there are, `uses` in 1/h, how often each person\nin the room opens one, and `time` in s that it is then open. For the goods, `goods`, which\nsays how warm they may be: 1 for fresh fish, 2 for minced meat and poultry, 3 for dairy\nand cold cuts and 4 for frozen; `goods-mass` in kg, `goods-water` in %, `goods-conductance`\nin W/K between them and the air, and `goods-start` in °C, how warm they are when they are\nput in, with all else inside.",
+          "type": "string",
+          "const": "display-case"
+        },
+        {
+          "description": "The lighting of the `display-case` in the same equipment. No paths. Size: `power` in kW.",
+          "type": "string",
+          "const": "case-lighting"
+        },
+        {
+          "description": "A blind before the `display-case` in the same equipment, which is down at 100%. It does\nnothing before doors. No paths and no sizes.",
+          "type": "string",
+          "const": "night-blind"
+        },
+        {
           "description": "Heats air with a refrigerant that condenses, or that only gets colder when its pressure\nis above the critical one. Paths and sizes as for `air-evaporator`, without\n`fin-spacing`, and with the temperature at which the refrigerant condenses.",
           "type": "string",
           "const": "air-condenser"
@@ -706,6 +776,14 @@
             }
           ]
         },
+        "times": {
+          "description": "The value is so many times `size`, for example 240 l/s for each metre of a length.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
         "value": {
           "description": "The same value in every building.",
           "anyOf": [
@@ -718,14 +796,14 @@
           ]
         },
         "unit": {
-          "description": "The unit of `value`, if it is a number.",
+          "description": "The unit of `value`, if it is a number, or of the result with `times`.",
           "type": [
             "string",
             "null"
           ]
         },
         "source": {
-          "description": "Where `value` comes from.",
+          "description": "Where `value` or `times` comes from.",
           "type": [
             "string",
             "null"
@@ -764,6 +842,18 @@
         },
         "accuracy": {
           "$ref": "#/$defs/Accuracy"
+        },
+        "broken_when": {
+          "description": "The id of a setting that is a switch. While it is on, the wire of the sensor is broken,\nand it shows the smallest value of its range.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
@@ -945,6 +1035,55 @@
           "description": "Of the goods in the room that the equipment stands in, in °C. In a room without any,\nthe sensor hangs in the air.",
           "type": "string",
           "const": "goods-temperature"
+        },
+        {
+          "description": "Of the goods in a display case where they are warmest, in °C.",
+          "type": "object",
+          "properties": {
+            "case-goods-temperature": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "case-goods-temperature"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "How many doors of a display case are open. There are none in an open one.",
+          "type": "object",
+          "properties": {
+            "case-doors": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "case-doors"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "How many doors of the room that the equipment stands in are open.",
+          "type": "string",
+          "const": "room-doors"
         },
         {
           "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
@@ -1599,6 +1738,11 @@
           "description": "Melts the frost on an evaporator every `interval` hours, or when someone asks for it. It\nheats until the coil is warmer than `end-above`, for `longest` at most, and then lets\nthe water run off for `drip-time`. Reads: `coil` in °C, and `interval` in h, where 0\nis never; and `only-when`, a switch without which it does nothing. Writes: `heater`;\n`defrosting`, a status that keeps the cooling off; and `start`, a switch that asks\nfor a defrost now, and that it sets back when it has seen it. Values: `end-above` in\n°C, `longest` and `drip-time` in s.",
           "type": "string",
           "const": "defrost"
+        },
+        {
+          "description": "Runs a refrigerated cabinet or the cooler of a cold room by itself. It does what\n`cooling-thermostat`, `superheat` and `defrost` do together, and more:\n\n- **Temperature.** It cools when the air is more than `band` too warm, and stops at the\n  setpoint. While it cools, the valve holds the superheat.\n- **Defrost.** With `defrost-by-need` off, every `defrost-interval` hours, where 0 is\n  never. With it on, after the valve has been open for `full-cooling` hours, where half\n  open counts half: frost grows only while it cools, and faster the more there is to\n  cool. Also when someone asks for it with `start`, but not while there is one. The\n  refrigerant rests until the coil is warmer than `end-above`, for `longest` at most.\n  Then the water runs off for `drip-time`. With a `heater`, that melts the frost while\n  the fan stands still. The fan then starts when the coil is `colder-by` colder than the\n  air, after `longest-wait` at most. Without a `heater` the fan goes on, and the air\n  melts the frost.\n- **Alarms.** `high-alarm` comes when the air has been more than `alarm-above` too warm\n  for `alarm-delay`, also when it is switched off. A defrost and the `recovery-time` after\n  it do not count. `sensor-alarm` is on while a sensor shows an end of its range, as with\n  a broken wire. Without the air sensor it cools as much of the time as before, without\n  the coil sensor only the time ends a defrost, and without one of the other two the\n  valve stays at `start-opening`.\n\nReads: `air`, `setpoint`, `coil`, and `gas` and `evaporating` as for `superheat`, in °C;\n`defrost-interval` in h; `defrost-by-need` and `on`, switches; `lights-on`, a switch, if\nit has lights or a blind; and `compressor-speed` in %, if it has a compressor of its own.\nWrites: `valve` and `fan`; `lights`; `blind`, a night blind that is down while the lights\nare off; `heater`; `compressor`; `cooling`; `defrost`, a status without a unit that has\nfour states: none, melting, dripping, and cooling the coil; `start`, a switch that it\nsets back when it has seen it; and `high-alarm` and `sensor-alarm`. Values: `band`,\n`colder-by` and `alarm-above` in K; `end-above` in °C; `longest`, `drip-time`,\n`longest-wait`, `alarm-delay` and `recovery-time` in s; `full-cooling` in h; those of\n`superheat`; and `stopped-below` in % with `compressor-speed`.",
+          "type": "string",
+          "const": "cabinet"
         },
         {
           "description": "Holds a pressure with a motor that lowers it: that before a compressor with the\ncompressor, or that behind it with the fan of the condenser. The motor starts when the\npressure is `start-above` over the setpoint, and stops when it is `stop-below` under\nit. Reads: `measured` and `setpoint` in bar, and `only-when`, a switch without which\nthe motor stands still. Writes: `motor`. Values: `gain` in %/bar, `integral-time` in\ns, `lowest-speed` in %, and `start-above` and `stop-below` in bar.",

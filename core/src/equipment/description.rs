@@ -244,7 +244,7 @@ pub struct Defaults {
 #[serde(deny_unknown_fields)]
 pub struct Version {
     pub id: Id,
-    /// What the library calls it, for example `Chilled cabinet, 2.5 m, open`.
+    /// What the library says of it under the name of the type, for example `Open, 2.5 m`.
     pub name: String,
     /// Those that are not here are as in the `defaults` of the type.
     #[serde(default)]
@@ -489,7 +489,7 @@ impl Measures {
             | Self::GoodsTemperature
             | Self::CaseGoodsTemperature { .. }
             | Self::OutdoorTemperature => "°C",
-            Self::CaseDoors { .. } | Self::RoomDoors => "",
+            Self::CaseDoors { .. } | Self::RoomDoors => "doors",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::WaterPressure { .. } => "kPa",
