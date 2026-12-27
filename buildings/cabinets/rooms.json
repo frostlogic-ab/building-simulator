@@ -16,27 +16,39 @@
       "sides": {
         "floor": {
           "construction": "store-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "space-at": 20
+          }
         },
         "ceiling": {
           "construction": "store-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "space-at": 20
+          }
         },
         "north": {
           "construction": "store-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "space-at": 20
+          }
         },
         "east": {
           "construction": "store-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "space-at": 20
+          }
         },
         "south": {
           "construction": "store-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "space-at": 20
+          }
         },
         "west": {
           "construction": "store-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "space-at": 20
+          }
         }
       },
       "settings": {

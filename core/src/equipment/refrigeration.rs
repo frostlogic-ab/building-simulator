@@ -531,9 +531,16 @@ fn circuit(branches: Vec<Branch<Sized>>, temperature: f64) -> Result<Circuit, Im
         let message = "its circuit has no receiver, and so no refrigerant";
         return Err(problem(&part.id, message.to_owned()));
     };
-    if let Some((id, _)) = receivers.find(|(_, other)| *other != name) {
-        let message = "another receiver in its circuit has another refrigerant";
-        return Err(problem(id, message.to_owned()));
+    if let Some((id, other)) = receivers.find(|(_, other)| *other != name) {
+        let [own, first] = [other, name].map(|it| {
+            let table = it.table();
+            format!("{} ({})", table.name().to_lowercase(), table.designation())
+        });
+        let message = format!(
+            "it is filled with {own}, but another receiver in its circuit has {first}. A circuit \
+             can have only one refrigerant"
+        );
+        return Err(problem(id, message));
     }
     let refrigerant = name.table();
     let mut filled = Vec::with_capacity(branches.len());

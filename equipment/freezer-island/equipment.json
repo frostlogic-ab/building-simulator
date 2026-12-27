@@ -713,7 +713,7 @@
           "full-cooling": {
             "value": 8,
             "unit": "h",
-            "source": "Tuned in buildings/cabinets: about as many defrosts as by the clock on a normal day"
+            "source": "Assumption: so that a cabinet that cools hard is defrosted several times a day, and one that rests most of the time hardly once"
           },
           "colder-by": {
             "value": 3,
