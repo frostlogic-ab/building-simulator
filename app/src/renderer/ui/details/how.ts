@@ -44,6 +44,8 @@ const PARTS: Partial<Record<string, string>> = {
   'control-valve': 'A motor opens it for more heating water, and closes it for less.',
   'shut-off-valve': 'Lets all of the water through, or none. Only a hand can turn it.',
   'check-valve': 'Lets the water through in one direction only.',
+  'balancing-valve':
+    'Is set once by hand, so that the right share of the water takes this way and not another one.',
   'heat-source': 'Hot water comes from here, and returns when it has given off its heat.',
   'district-heating':
     'Hot water arrives from the network in the street. It is hottest when it is coldest outdoors.',

@@ -1,5 +1,5 @@
 // Records the cooling of the office, for tests that run without the core. Run it from app/, after
-// `cargo build`. It takes about two minutes:
+// `cargo build`. It takes about a minute:
 //
 //   node tests/fixtures/record-cooling.ts
 //
@@ -62,7 +62,7 @@ async function until(isWanted: (state: State) => boolean): Promise<State> {
 
 const COIL = 'evaporator-2/coil'
 const frostOn = (state: State) => state.frost?.[COIL]?.mass ?? 0
-const isOn = ({ points }: State, point: string) => points[point]?.true_value === true
+const isDefrosting = ({ points }: State) => points['evaporator-2/defrosting']?.measured === true
 const flowIn = ({ refrigerant_circuits: circuits = [] }: State, equipment: string, part: string) =>
   circuits
     .flatMap(({ flows }) => flows)
@@ -70,21 +70,24 @@ const flowIn = ({ refrigerant_circuits: circuits = [] }: State, equipment: strin
       return it.type === 'part' && it.equipment === equipment && it.part === part
     })?.flow ?? 0
 
+// Something may never happen after a change of the building. Then it must not wait for ever.
+const limit = setTimeout(() => {
+  throw new Error(`Still waiting at ${newest?.time ?? 'the start'}`)
+}, 170_000)
 await until(() => true)
 send({ type: 'set-mode', mode: { type: 'batch' } })
-// Until all three compressors run, and there is some frost in the freezer room.
+// Until the chiller and the freezer room are cooled, and there is some frost in there.
 const running = await until(
   (state) =>
     frostOn(state) > 0.02 &&
     flowIn(state, 'chiller-1', 'compressor') > 30 &&
-    flowIn(state, 'refrigeration-plant-1', 'chilled-compressor') > 1 &&
     flowIn(state, 'refrigeration-plant-1', 'frozen-compressor') > 1,
 )
 send({ type: 'set-mode', mode: { type: 'fast', speed: 30 } })
 send({ type: 'write', point: 'chiller-1/auto', value: false })
 send({ type: 'write', point: 'evaporator-2/start-defrost', value: true })
 const defrosting = await until(
-  (state) => isOn(state, 'evaporator-2/defrosting') && frostOn(state) < frostOn(running) / 2,
+  (state) => isDefrosting(state) && frostOn(state) < frostOn(running) / 2,
 )
 const stopped = await until(
   (state) =>
@@ -92,6 +95,7 @@ const stopped = await until(
     state.seconds > running.seconds + 1200,
 )
 if (!model) throw new Error('The core has sent no model')
+clearTimeout(limit)
 socket.close()
 await core.stop()
 

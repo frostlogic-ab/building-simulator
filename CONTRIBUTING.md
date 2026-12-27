@@ -649,4 +649,4 @@ Record it again after a change to the messages, the building or its equipment: r
 
 `tests/fixtures/office-water.jsonl` has the tap water of `templates/office` at four moments: at night, when someone uses a tap, with taps held open, and with the supply shut. `node tests/fixtures/record-water.ts` records it again, in about a minute.
 
-`tests/fixtures/office-cooling.jsonl` has the cooling of `templates/office` at three moments: while the compressors run, during a defrost, and after the chiller has stopped. `node tests/fixtures/record-cooling.ts` records it again, in some minutes.
+`tests/fixtures/office-cooling.jsonl` has the cooling of `templates/office` at three moments: while the compressors run, during a defrost, and after the chiller has stopped. `node tests/fixtures/record-cooling.ts` records it again, in about a minute.

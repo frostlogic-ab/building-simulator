@@ -382,12 +382,12 @@ export const coldShelf = (
     const [height, depth, step] = [2.2, 0.6, 0.6]
     for (const x of [-1, 1]) {
       for (const z of [-0.27, 0.27]) {
-        add('steel', box(0.035, height, 0.035), [x * (width / 2 - 0.02), height / 2, z])
+        add('frame', box(0.035, height, 0.035), [x * (width / 2 - 0.02), height / 2, z])
       }
     }
     for (let i = 0; i < 4; i++) {
       const y = 0.25 + i * step
-      add('steel', box(width, 0.03, depth), [0, y, 0])
+      add('frame', box(width, 0.03, depth), [0, y, 0])
       for (let x = -width / 2 + 0.1; x < width / 2 - 0.3;) {
         const [w, h] = [0.22 + random() * 0.2, 0.16 + random() * 0.22]
         const colour = goods[Math.floor(random() * goods.length)] ?? 'white'
