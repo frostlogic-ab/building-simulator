@@ -4,9 +4,9 @@ use crate::model::Id;
 use crate::model::moment::{keep, stored};
 use crate::physics::air_content::dew_point;
 
-/// The dew point is reported in steps of this, in °C, like what the sensors measure. Every protocol
-/// then tells others the same number.
-const STEP: f64 = 0.1;
+/// The dew point is reported in so many steps for each °C, like what the sensors measure. Every
+/// protocol then tells others the same number.
+const STEPS: f64 = 10.0;
 
 /// Works out the dew point of a room, and says when a cold surface in it comes too near to that.
 ///
@@ -70,7 +70,7 @@ impl Logic for CondensationGuard {
     fn run(&mut self, unit: &mut Unit) {
         let humidity = unit.number(&self.humidity) / 100.0;
         let dew_point = dew_point(unit.number(&self.temperature), humidity);
-        let dew_point = (dew_point / STEP).round() * STEP;
+        let dew_point = (dew_point * STEPS).round() / STEPS;
         let surface = unit.number(&self.surface);
         let water = self.water.as_ref();
         let water = water.map_or(f64::INFINITY, |it| unit.number(it) + self.above_water);
