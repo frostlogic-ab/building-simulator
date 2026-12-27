@@ -2800,7 +2800,7 @@
       "type": "server-rack",
       "room": "server-room",
       "position": {
-        "x_m": 27.8,
+        "x_m": 27,
         "y_m": 10.3,
         "z_m": 3.6
       },
@@ -2826,11 +2826,11 @@
       "type": "room-cooler",
       "room": "server-room",
       "position": {
-        "x_m": 29.7,
-        "y_m": 6.4,
+        "x_m": 29.45,
+        "y_m": 10.3,
         "z_m": 3.6
       },
-      "rotation_deg": 270,
+      "rotation_deg": 0,
       "sizes": {
         "air-flow": {
           "value": 1500,
