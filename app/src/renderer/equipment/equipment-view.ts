@@ -1,4 +1,4 @@
-import { type Object3D, Vector3 } from 'three/webgpu'
+import { Box3, type Object3D, Vector3 } from 'three/webgpu'
 import { AROUND_CABLES, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
@@ -9,6 +9,7 @@ import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import { holdsTime } from '../ui/programs'
 import { equipmentIn, type SystemId } from '../ui/systems'
+import { coolingOf } from './cooling'
 import { Installation } from './installation'
 import type { EquipmentModel, Readings } from './model'
 import { litresIn, tapWaterOf } from './tap-water'
@@ -18,6 +19,9 @@ import { typeOf } from './type'
 const VIEW = [-0.22, 0.27, 1] as const
 /** The same for what hangs from the ceiling, which would hide it from above. The camera goes no lower. */
 const VIEW_FROM_BELOW = [-0.15, -0.045, 1] as const
+/** Closer than this to a wall on its left, it is seen from the right, in metres. */
+const NEAR_WALL = 1.6
+const UP = new Vector3(0, 1, 0)
 /** Something as small as a room unit still has some of its surroundings in the picture. */
 const CLOSEST = 1.4
 /** The room for the values of the sensors on both sides, in CSS pixels. */
@@ -96,19 +100,50 @@ export class EquipmentView {
     return building !== undefined && isShown && !standsStill(building)
   }
 
-  /** Flies to a piece of equipment, and looks at its front. */
-  lookAt(id: string): void {
+  /**
+   * Flies to a piece of equipment, and looks at its front. What hangs from the ceiling is seen from the
+   * open side of the building, which is turned by so many degrees.
+   */
+  lookAt(id: string, openSide: number): void {
     const model = this.installation.get(id)
     if (!model) return
     const { object, bounds, sensors } = model
     const { building } = this.store
     const hangs = building && typeOf(building.model, id)?.look.below_ceiling_m !== undefined
     object.updateWorldMatrix(true, false)
-    const direction: Point = new Vector3(...(hangs ? VIEW_FROM_BELOW : VIEW))
-      .transformDirection(object.matrixWorld)
-      .toArray()
+    const [x, y, z] = VIEW
+    const aside = this.hasWallOnLeft(model) ? -x : x
+    const direction: Point = (
+      hangs
+        ? new Vector3(...VIEW_FROM_BELOW).applyAxisAngle(UP, (openSide * Math.PI) / 180)
+        : new Vector3(aside, y, z).transformDirection(object.matrixWorld)
+    ).toArray()
     const beside = sensors.length > 0 ? BESIDE : 0
     this.stage.rig.flyTo(bounds, direction, { beside, closest: CLOSEST })
+  }
+
+  /** Whether a wall is so close on its left that the camera would be behind it. */
+  private hasWallOnLeft({ id, object, bounds }: EquipmentModel): boolean {
+    const { model } = this.store.building ?? {}
+    const room = model?.rooms.find((it) => {
+      return it.id === model.equipment.find((equipment) => equipment.id === id)?.room
+    })
+    if (!room) return false
+    const { position: at, size } = room
+    const space = new Box3(
+      new Vector3(at.x_m, at.z_m, -at.y_m - size.depth_m),
+      new Vector3(at.x_m + size.width_m, at.z_m + size.height_m, -at.y_m),
+    )
+    const middle = bounds.getCenter(new Vector3())
+    const right = new Vector3(1, 0, 0).transformDirection(object.matrixWorld)
+    // How far it is along the axis of the equipment to where the room ends
+    const free = (side: 1 | -1) => {
+      const end = right.clone().multiplyScalar(side)
+      return Math.abs(end.x) > Math.abs(end.z)
+        ? Math.abs((end.x > 0 ? space.max.x : space.min.x) - middle.x)
+        : Math.abs((end.z > 0 ? space.max.z : space.min.z) - middle.z)
+    }
+    return free(-1) < NEAR_WALL && free(1) > free(-1)
   }
 
   private fade(): void {
@@ -133,14 +168,18 @@ export class EquipmentView {
     const { installation, system } = this
     const { building } = this.store
     if (system === 'temp') return []
-    if (!building || !['air', 'heat', 'el', 'water'].includes(system)) return [installation.object]
+    if (!building || !['air', 'heat', 'cool', 'el', 'water'].includes(system))
+      return [installation.object]
     const belongs = new Set(equipmentIn(building, system))
     const equipment = installation.all.filter(({ id }) => belongs.has(id))
     // Glass ducts show the air in them. The pipes are cut open for that, and the pulses of a cable
     // are around it.
     const { connections: ofTaps } = tapWaterOf(building.model)
+    const cooling = coolingOf(building.model)
     const lines = building.model.connections.filter(({ id, medium }) => {
       if (system === 'el') return medium === 'electricity'
+      const isCooling = cooling.connections.has(id) && medium !== 'air'
+      if (system === 'cool' || isCooling) return system === 'cool' && isCooling
       return medium === 'water' && system !== 'air' && ofTaps.has(id) === (system === 'water')
     })
     const drawn = installation.connections?.object.children ?? []
@@ -165,6 +204,7 @@ export class EquipmentView {
       hasTripped: (point) => building.tripped.has(point),
       light: (equipment) => lampsAt(building, equipment),
       flow: (way) => litresIn(building.flows, [way]),
+      frost: (part) => building.frost?.[part],
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)
     const text = this.installation.describe()

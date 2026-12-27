@@ -317,16 +317,11 @@
   "look": {
     "size": { "width_m": 1.2, "depth_m": 0.9, "height_m": 2.15 },
     "shapes": [
-      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 1.075 } },
-      { "shape": "coil", "part": "coil", "position": { "x_m": 0, "y_m": 0, "z_m": 0.95 } },
-      { "shape": "fan", "part": "fan", "position": { "x_m": -0.28, "y_m": 0, "z_m": 1.75 } },
-      { "shape": "fan", "part": "fan", "position": { "x_m": 0.28, "y_m": 0, "z_m": 1.75 } },
-      {
-        "shape": "valve",
-        "part": "valve",
-        "position": { "x_m": 0.45, "y_m": 0.25, "z_m": 0.35 }
-      },
-      { "shape": "controller-box", "position": { "x_m": -0.38, "y_m": -0.38, "z_m": 1.35 } }
+      { "shape": "coil", "part": "coil", "position": { "x_m": 0, "y_m": 0.05, "z_m": 0.95 } },
+      { "shape": "axial-fan", "part": "fan", "position": { "x_m": -0.27, "y_m": -0.42, "z_m": 1.72 } },
+      { "shape": "axial-fan", "part": "fan", "position": { "x_m": 0.27, "y_m": -0.42, "z_m": 1.72 } },
+      { "shape": "valve", "part": "valve", "position": { "x_m": 0.4, "y_m": 0.2, "z_m": 1.7 } },
+      { "shape": "controller-box", "position": { "x_m": 0, "y_m": -0.42, "z_m": 1.3 } }
     ]
   }
 }

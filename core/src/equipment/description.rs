@@ -1031,6 +1031,21 @@ pub enum ShapeName {
     Anemometer,
     /// A glass dome that measures the sun.
     SunSensor,
+    /// A closed steel shell with the compressor and its motor in it. It lies when it is wider
+    /// than high.
+    Compressor,
+    /// A small brass valve that drops the pressure of a refrigerant, with a motor on top.
+    ExpansionValve,
+    /// A steel tank that lies, where liquid refrigerant waits.
+    Receiver,
+    /// Tubes with fins that refrigerant boils in, with the frost that settles on them.
+    Evaporator,
+    /// A flat fan behind a guard, which blows to the front.
+    AxialFan,
+    /// Rods that glow while they melt the frost of an evaporator.
+    HeatingRods,
+    /// A white box under the ceiling with slots for the cold air, and its pipes on top.
+    ChilledBeam,
 }
 
 /// One 3D shape.

@@ -1,6 +1,7 @@
 import type { Group, Object3D } from 'three/webgpu'
 import type { Parts, Point } from '../../scene/geometry'
 import type { Materials } from '../../scene/materials'
+import { keepApart } from '../../scene/paint'
 
 /** What the lamp of a piece of equipment tells. */
 export type Status = 'running' | 'stopped' | 'frost' | 'dead'
@@ -32,6 +33,8 @@ export interface PartState {
   /** From 0 to 1: the share of its full speed, how far it is open, what a gauge shows, or l/s for a meter. */
   position: number
   status: Status
+  /** The share of the room between its fins that frost takes, from 0 to 1. */
+  frost?: number
 }
 
 /**
@@ -69,6 +72,7 @@ export function addMoving(
   const moving = parts.build(materials)
   moving.name = name
   moving.position.set(...at)
+  keepApart(moving)
   // Shadows are only drawn again when the sun has moved, so this one would stand still.
   for (const mesh of moving.children) mesh.castShadow = false
   group.add(moving)

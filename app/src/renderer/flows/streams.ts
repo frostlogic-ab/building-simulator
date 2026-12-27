@@ -1,15 +1,15 @@
 import type { Color } from 'three/webgpu'
 import type { Flow, Room } from '../../shared/api'
 import type { ConnectionWay, Opening } from '../equipment/connections'
-import type { Way } from '../equipment/model'
-import type { Point } from '../scene/geometry'
+import type { Branch, Way } from '../equipment/model'
+import { type Point, roundCorners, spacedEvenly } from '../scene/geometry'
 import { colourOf } from './scales'
 
 /** One line along which air, water or electricity moves on the stage. */
 export interface Stream {
   /** Whose flow it shows, by the id in the state of the core. */
   flow: string
-  medium: 'air' | 'water' | 'electricity'
+  medium: 'air' | 'water' | 'refrigerant' | 'electricity'
   /** From where the medium normally comes to where it goes. */
   route: readonly Point[]
   /** From the middle to the inside of a bend. */
@@ -28,6 +28,8 @@ export interface Stream {
   risesIn?: string
   /** The room that heat falls into here, from what the flow heats above it. */
   fallsIn?: string
+  /** The room that cold air sinks into here, from what the flow cools above it. */
+  sinksIn?: string
   /** The flow whose start is as warm as the end of this one: the air that leaves the room. */
   endsAs?: string
   /** Other flows that are in it too, such as the hot water that falls from a tap with the cold. */
@@ -56,7 +58,7 @@ const LEAST = 0.01
 
 /** How a stream moves when so many litres a second pass it. It never moves without a flow. */
 export function lookOf({ medium, area }: Pick<Stream, 'medium' | 'area'>, litres: number): Look {
-  if (medium === 'electricity') return STILL
+  if (medium !== 'air' && medium !== 'water') return STILL
   const { usual, shown } = MOTION[medium]
   const velocity = litres / 1000 / area
   const share = Math.abs(velocity) / usual
@@ -115,6 +117,26 @@ export function colourFalling(flow: Flow, room: number, start: Color, end: Color
   colourOf('air', room + (water - room) * ARRIVES, end)
 }
 
+/** The least flow of cold water in l/s that cools anything. */
+const LEAST_COLD_WATER = 0.002
+/** Cold water is only some degrees colder than the room, but it moves as much air as warm water does. */
+const COLD_COUNTS = 3
+
+/** How cold air sinks in a room at `room` °C from what a flow of water cools above it. */
+export function lookOfSinking(flow: Flow, room: number): Look {
+  // Water that stands still is soon as warm as the room, and cools nothing.
+  if (Math.abs(flow.flow) < LEAST_COLD_WATER) return STILL
+  const share = ((room - (flow.start + flow.end) / 2) / WARMER) * COLD_COUNTS
+  if (share < 1 / WARMER) return STILL
+  return { speed: RISING * Math.sqrt(Math.min(1, share)), strength: Math.min(1, 0.35 + share) }
+}
+
+/** The air under a beam is between the water and the room, and as warm as the room when it has mixed. */
+export function colourSinking(flow: Flow, room: number, start: Color, end: Color): void {
+  colourOf('air', ((flow.start + flow.end) / 2 + room) / 2, start)
+  colourOf('air', room, end)
+}
+
 /** The colours at the start and the end of a stream. They are written to `start` and `end`. */
 export function colourStream(
   { medium, endsAs, done: [from, to] = [0, 1] }: Pick<Stream, 'medium' | 'endsAs' | 'done'>,
@@ -123,7 +145,7 @@ export function colourStream(
   start: Color,
   end: Color,
 ): void {
-  if (medium === 'electricity') return
+  if (medium !== 'air' && medium !== 'water') return
   const after = (share: number) => flow.start + (flow.end - flow.start) * share
   colourOf(medium, after(from), start)
   const last = endsAs === undefined ? undefined : flows.get(endsAs)
@@ -150,6 +172,24 @@ export function flowOf(
 
 const circle = (radius: number) => Math.PI * radius ** 2
 
+/** Refrigerant changes its state on the way through an exchanger, so that has so many pieces. */
+const PIECES = 10
+
+/** The pieces of a branch, each with the change that is done along it. */
+function inPieces(whole: Stream, { route, radius, done: [from, to] }: Branch): Stream[] {
+  const count = from === to ? 1 : PIECES
+  const line = count === 1 ? route : spacedEvenly(roundCorners(route, whole.bend), 4 * count + 1)
+  return Array.from({ length: count }, (_, i): Stream => ({
+    ...whole,
+    radius,
+    route: count === 1 ? line : line.slice(4 * i, 4 * i + 5),
+    // The bends are made already.
+    bend: count === 1 ? whole.bend : 0,
+    done: [from + ((to - from) * i) / count, from + ((to - from) * (i + 1)) / count],
+    area: circle(radius),
+  }))
+}
+
 /** The streams of a way: one for each of its branches, or one for all of it. */
 function ofWay(flow: string, way: Way): Stream[] {
   const { medium, bend, route, radius, branches } = way
@@ -164,6 +204,7 @@ function ofWay(flow: string, way: Way): Stream[] {
     area: circle(radius),
   }
   if (!branches) return [whole]
+  if (medium === 'refrigerant') return branches.flatMap((branch) => inPieces(whole, branch))
   return branches.map(({ beside, falls, ...branch }) => ({
     ...whole,
     ...branch,
@@ -258,6 +299,88 @@ function falling(flow: string, { radiates }: Way, rooms: readonly RoomSize[]): S
   })
 }
 
+/** From one stream of cold air to the next below a beam, how wide each is, and how far they drift. */
+const [BEAM_APART, BEAM_WIDE, DRIFT] = [1.1, 0.28, 0.9]
+
+/** The cold air that sinks from what a way cools, on both sides of it. */
+function sinking(flow: string, { cools }: Way, rooms: readonly RoomSize[]): Stream[] {
+  if (!cools) return []
+  const { from, to } = cools
+  const room = roomAround(from, to, rooms)
+  if (!room) return []
+  const floor = room.position.z_m
+  const high = from[1] - floor
+  const [dx, dz] = [to[0] - from[0], to[2] - from[2]]
+  const length = Math.hypot(dx, dz) || 1
+  const count = Math.max(1, Math.round(length / BEAM_APART))
+  return Array.from({ length: count }, (_, i): Stream => {
+    const share = (i + 0.5) / count
+    const side = i % 2 === 0 ? 1 : -1
+    const at = (up: number, aside: number): Point => [
+      from[0] + dx * share - (dz / length) * aside * side,
+      floor + high * up,
+      from[2] + dz * share + (dx / length) * aside * side,
+    ]
+    return {
+      flow,
+      medium: 'air',
+      route: [at(0.99, 0), at(0.62, 0.12), at(0.3, DRIFT)],
+      bend: 0.4,
+      radius: BEAM_WIDE,
+      isFull: false,
+      spreads: 'outwards',
+      area: 1,
+      sinksIn: room.id,
+    }
+  })
+}
+
+/** How far the air of a fan flies at most, in metres, and how far it stays from the walls and the floor. */
+const [THROWS, FROM_WALL] = [4.2, 0.35]
+
+/** The air that fans blow into their room. It sinks on its way, and goes back to them near the floor. */
+function thrown(flow: string, { blows }: Way, rooms: readonly RoomSize[], back?: string): Stream[] {
+  if (!blows) return []
+  const [first] = blows.from
+  const room = first && roomAround(first.at, first.at, rooms)
+  if (!room) return []
+  const { position: at, size } = room
+  const inside = ([x, y, z]: Point): Point => [
+    Math.min(at.x_m + size.width_m - FROM_WALL, Math.max(at.x_m + FROM_WALL, x)),
+    Math.min(at.z_m + size.height_m - 0.2, Math.max(at.z_m + 0.25, y)),
+    Math.min(-at.y_m - FROM_WALL, Math.max(-at.y_m - size.depth_m + FROM_WALL, z)),
+  ]
+  const area = blows.from.reduce((sum, { radius }) => sum + circle(radius), 0)
+  return blows.from.map((mouth): Stream => {
+    const high = mouth.at[1] - at.z_m
+    const on = (metres: number, up: number): Point =>
+      inside([
+        mouth.at[0] + mouth.towards[0] * metres,
+        at.z_m + up,
+        mouth.at[2] + mouth.towards[2] * metres,
+      ])
+    const low = Math.min(0.5, high * 0.5)
+    const [x, y, z] = blows.back
+    return {
+      flow,
+      medium: 'air',
+      route: [
+        mouth.at,
+        on(THROWS * 0.55, high * 0.93),
+        on(THROWS, Math.max(low, high * 0.5)),
+        on(THROWS * 0.5, low),
+        inside([(x + mouth.at[0]) / 2, at.z_m + Math.max(low, (y - at.z_m) * 0.6), z]),
+      ],
+      bend: 0.9,
+      radius: mouth.radius * 1.5,
+      isFull: false,
+      spreads: 'outwards',
+      area,
+      ...(back !== undefined && { endsAs: back }),
+    }
+  })
+}
+
 type RoomSize = Pick<Room, 'id' | 'position' | 'size'>
 
 /**
@@ -270,7 +393,12 @@ export function streamsOf(
   rooms: readonly RoomSize[],
 ): Stream[] {
   const ducts = [...connections].flatMap(([flow, way]) =>
-    way.opening ? [{ flow, radius: way.radius, opening: way.opening }] : [],
+    (way.openings ?? (way.opening ? [way.opening] : [])).map((opening) => ({
+      flow,
+      radius: opening.radius ?? way.radius,
+      opening,
+      beside: way.openings?.length ?? 1,
+    })),
   )
   return [
     // Pipes that join the same port lie in each other there. The thickest one is seen.
@@ -279,6 +407,8 @@ export function streamsOf(
       .sort((a, b) => a.radius - b.radius),
     ...[...parts].flatMap(([flow, way]) => rising(flow, way, rooms)),
     ...[...parts].flatMap(([flow, way]) => falling(flow, way, rooms)),
+    ...[...parts].flatMap(([flow, way]) => sinking(flow, way, rooms)),
+    ...[...parts].flatMap(([flow, way]) => thrown(flow, way, rooms, takenBackBy(flow, parts))),
     ...rooms.flatMap((room) =>
       throughRoom(
         room,
@@ -289,9 +419,19 @@ export function streamsOf(
   ]
 }
 
+/** The way through which a machine takes the air of its room in again. It starts as warm as that is. */
+const takenBackBy = (flow: string, parts: ReadonlyMap<string, Way>): string | undefined => {
+  const [equipment = ''] = flow.split('/')
+  return [...parts.keys()].find(
+    (id) => id !== flow && id.startsWith(`${equipment}/`) && id.endsWith('/air'),
+  )
+}
+
 interface DuctEnd {
   flow: string
   radius: number
+  /** How many such openings share the flow. */
+  beside: number
   opening: Opening
 }
 
@@ -358,7 +498,7 @@ function throughRoom({ position, size }: RoomSize, ducts: readonly DuctEnd[]): S
 }
 
 /** Air that goes out rises and drifts away, and air that is taken in comes from nearby. */
-function outdoors({ flow, radius, opening: { at, towards, isOutlet } }: DuctEnd): Stream {
+function outdoors({ flow, radius, beside, opening: { at, towards, isOutlet } }: DuctEnd): Stream {
   const on = (metres: number, up: number, aside = 0): Point => [
     at[0] + towards[0] * metres + aside,
     at[1] + towards[1] * metres + up,
@@ -375,6 +515,6 @@ function outdoors({ flow, radius, opening: { at, towards, isOutlet } }: DuctEnd)
     radius: isOutlet ? 0.6 : 0.45,
     isFull: false,
     spreads: isOutlet ? 'outwards' : 'inwards',
-    area: circle(radius) * 1.5,
+    area: circle(radius) * 1.5 * beside,
   }
 }

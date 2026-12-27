@@ -1,5 +1,5 @@
 import { Box3, type Group, type Object3D, Vector3 } from 'three/webgpu'
-import type { ElectricFlow, Equipment, PointId } from '../../shared/api'
+import type { ElectricFlow, Equipment, FrostNow, PointId } from '../../shared/api'
 import type { Point } from '../scene/geometry'
 import { DOORS } from './parts/casing'
 import type { Part, PartState, Status } from './parts/part'
@@ -22,17 +22,31 @@ export interface Readings {
   light?(equipment: string): number
   /** The calculated flow in l/s through a way, such as `taps-1/basin/cold`. It is 0 without one. */
   flow?(way: string): number
+  /** The frost on an evaporator, such as `evaporator-1/coil`. It has none without one. */
+  frost?(part: string): FrostNow | undefined
 }
 
 /** Where a duct or a pipe joins, and which way it leaves. */
 export interface Port {
   at: Point
   towards: Point
+  /**
+   * The places where air goes straight in or out, without any duct. It then has none, whatever the
+   * building file says of its size.
+   */
+  openings?: readonly Mouth[]
+}
+
+/** An opening of a machine that moves air without a duct. */
+export interface Mouth {
+  at: Point
+  towards: Point
+  radius: number
 }
 
 /** The middle of the way that air, water or electricity takes, from where it normally comes to where it goes. */
 export interface Way {
-  medium: 'air' | 'water' | 'electricity'
+  medium: 'air' | 'water' | 'refrigerant' | 'electricity'
   route: readonly Point[]
   /** Of the duct or the pipe, or how far from the middle the air is. */
   radius: number
@@ -46,6 +60,10 @@ export interface Way {
   warms?: { from: Point; to: Point; towards: Point }
   /** The middle of the underside of what the water heats, where heat radiates down. */
   radiates?: { from: Point; to: Point }
+  /** The middle of the underside of what the water cools, where cold air sinks. */
+  cools?: { from: Point; to: Point }
+  /** Where fans blow the air into the room, and the middle of where they take it back. */
+  blows?: { from: readonly Mouth[]; back: Point }
 }
 
 /** One piece of a way that splits up, or that has more than one temperature. */
@@ -94,8 +112,8 @@ export interface PlacedPart extends Shape {
   made: Part
 }
 
-/** What a gauge shows at the end of its scale, in Pa. */
-const GAUGE_END = 300
+/** What a gauge shows at the end of its scale, in Pa, and one for refrigerant, in bar. */
+const [GAUGE_END, REFRIGERANT_GAUGE_END] = [300, 25]
 /** The wind in m/s that turns an anemometer at its full speed in the picture. */
 const STRONG_WIND = 10
 
@@ -113,6 +131,8 @@ function stateOf(
     return { position: (wind ?? 0) / STRONG_WIND, status }
   }
   if (part === undefined) return { position: 0, status }
+  const pressure = shape === 'gauge' ? refrigerantPressure(type, id, part, readings) : undefined
+  if (pressure !== undefined) return { position: pressure / REFRIGERANT_GAUGE_END, status }
   if (shape === 'gauge') {
     const sensor = type.sensors.find(
       ({ measures }) => typeof measures === 'object' && measures['pressure-drop']?.part === part,
@@ -124,6 +144,9 @@ function stateOf(
     const [path] = Object.keys(type.body.find((it) => it.id === part)?.paths ?? {})
     return { position: readings.flow?.(`${id}/${part}/${path ?? ''}`) ?? 0, status }
   }
+  if (shape === 'evaporator') {
+    return { position: 0, status, frost: readings.frost?.(`${id}/${part}`)?.filled ?? 0 }
+  }
   const actuator = moverOf(type, part)
   if (!actuator) return { position: 0, status }
   const point = `${id}/${actuator.id}`
@@ -131,14 +154,35 @@ function stateOf(
   return { position: percent / 100, status }
 }
 
+/** The pressure of the refrigerant at one end of a part, in bar. `undefined` where nothing measures it. */
+function refrigerantPressure(
+  { sensors, body }: EquipmentType,
+  id: string,
+  part: string,
+  readings: Readings,
+): number | undefined {
+  const path = body.find((it) => it.id === part)?.paths['refrigerant']
+  if (!path) return undefined
+  const at = (place: string) =>
+    sensors.find(
+      ({ measures }) =>
+        typeof measures === 'object' && measures['refrigerant-pressure']?.place === place,
+    )
+  const sensor = at(path.from) ?? at(path.to)
+  return sensor && (readings.number(`${id}/${sensor.id}`) ?? 0)
+}
+
 const moverOf = ({ actuators }: EquipmentType, part: string) =>
   actuators.find(({ moves }) => moves.includes(part))
 
-/** Equipment runs when it says so, or when the pump in it turns. */
+/** What moves something by itself. */
+const TURNS: ReadonlySet<string> = new Set(['pump', 'compressor'])
+
+/** Equipment runs when it says so, or when a pump or a compressor in it turns. */
 function statusOf(id: string, type: EquipmentType, readings: Readings): Status {
   if (readings.hasPower?.(id) === false) return 'dead'
   if (readings.isOn(`${id}/frost-alarm`)) return 'frost'
-  const pumps = type.body.filter((part) => part.type === 'pump')
+  const pumps = type.body.filter((part) => TURNS.has(part.type))
   const turns = pumps.some(({ id: part }) => {
     const mover = moverOf(type, part)
     return mover !== undefined && (readings.number(`${id}/${mover.id}`) ?? 0) > 0
@@ -170,29 +214,42 @@ export function standInPlace(
   const place = (at: Point) => tidy(new Vector3(...at).applyMatrix4(object.matrixWorld))
   const turn = (towards: Point) =>
     tidy(new Vector3(...towards).transformDirection(object.matrixWorld))
+  const mouth = ({ at, towards, radius }: Mouth): Mouth => ({
+    at: place(at),
+    towards: turn(towards),
+    radius,
+  })
   const ports = Object.fromEntries(
-    Object.entries(local).map(([port, { at, towards }]) => [
+    Object.entries(local).map(([port, { at, towards, openings }]): [string, Port] => [
       port,
-      { at: place(at), towards: turn(towards) },
+      {
+        at: place(at),
+        towards: turn(towards),
+        ...(openings && { openings: openings.map(mouth) }),
+      },
     ]),
   )
   const waysInPlace = Object.fromEntries(
-    Object.entries(ways).map(([id, { branches, warms, radiates, ...way }]): [string, Way] => [
-      id,
-      {
-        ...way,
-        route: way.route.map(place),
-        ...(branches && {
-          branches: branches.map((it) => ({ ...it, route: it.route.map(place) })),
-        }),
-        ...(warms && {
-          warms: { from: place(warms.from), to: place(warms.to), towards: turn(warms.towards) },
-        }),
-        ...(radiates && {
-          radiates: { from: place(radiates.from), to: place(radiates.to) },
-        }),
-      },
-    ]),
+    Object.entries(ways).map(
+      ([id, { branches, warms, radiates, cools, blows, ...way }]): [string, Way] => [
+        id,
+        {
+          ...way,
+          route: way.route.map(place),
+          ...(branches && {
+            branches: branches.map((it) => ({ ...it, route: it.route.map(place) })),
+          }),
+          ...(warms && {
+            warms: { from: place(warms.from), to: place(warms.to), towards: turn(warms.towards) },
+          }),
+          ...(radiates && {
+            radiates: { from: place(radiates.from), to: place(radiates.to) },
+          }),
+          ...(cools && { cools: { from: place(cools.from), to: place(cools.to) } }),
+          ...(blows && { blows: { from: blows.from.map(mouth), back: place(blows.back) } }),
+        },
+      ],
+    ),
   )
   const bounds = new Box3().setFromObject(object)
   return {
@@ -203,7 +260,7 @@ export function standInPlace(
     ports,
     ways: waysInPlace,
     sensors: type.sensors.map((sensor) => {
-      const at = sensorPlace(sensor, type, parts, local)
+      const at = sensorPlace(sensor, type, parts, local, ways)
       return {
         id: sensor.id,
         at: at
@@ -221,13 +278,15 @@ export function standInPlace(
     describe: () => {
       const seen = parts
         .filter(({ made }) => made.seen !== '')
-        .map(({ shape, part, made }) => `${labelOf(shape, part)} ${made.seen}`)
+        .map(({ shape, part, made }) => `${labelOf(shape, part, type)} ${made.seen}`)
       return [name, seen.join(', ')].filter(Boolean).join(': ')
     },
   }
 }
 
-const labelOf = (shape: string, part: string | undefined): string => {
+const labelOf = (shape: string, part: string | undefined, { body }: EquipmentType): string => {
+  const hasRefrigerant = body.some(({ id, paths }) => id === part && paths['refrigerant'])
+  if (shape === 'gauge' && hasRefrigerant) return `${(part ?? '').replaceAll('-', ' ')} gauge`
   if (shape === 'gauge') return 'filter gauge'
   if (shape === 'anemometer') return 'wind cups'
   return (part ?? '').replaceAll('-', ' ')

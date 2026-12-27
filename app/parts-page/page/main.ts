@@ -91,7 +91,8 @@ function createPart(materials: Materials): Shown {
   return {
     object: made.object,
     update: (seconds) => {
-      const state = { position: position.valueAsNumber / 100, status: status.value as Status }
+      const share = position.valueAsNumber / 100
+      const state = { position: share, status: status.value as Status, frost: share }
       made.show(state, seconds)
     },
     describe: () => made.seen,

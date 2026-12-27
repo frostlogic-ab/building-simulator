@@ -12,6 +12,7 @@ import {
   SRGBColorSpace,
   type Texture,
   TextureLoader,
+  Vector2,
 } from 'three/webgpu'
 import {
   attribute,
@@ -25,6 +26,7 @@ import {
   Fn,
   fract,
   fwidth,
+  int,
   luminance,
   max,
   min,
@@ -45,6 +47,7 @@ import {
   texture,
   transformNormalToView,
   uniform,
+  uniformArray,
   uv,
   varying,
   vec2,
@@ -90,6 +93,8 @@ const SURFACES = {
   brass: { color: 0xd8b25e, roughness: 0.3, metalness: 1 },
   /** The painted sheet metal around equipment. */
   casing: { color: 0xe9edee, roughness: 0.38, metalness: 0.15 },
+  /** The white sheet steel inside a cold room. */
+  coldPanel: { color: 0xf7fafb, roughness: 0.3, metalness: 0.05 },
   insulation: { color: 0xd3d7d8, roughness: 0.35, metalness: 0.6 },
   foam: { color: 0x1c1f22, roughness: 0.95 },
   red: { color: 0xb23a2b, roughness: 0.42 },
@@ -101,6 +106,8 @@ const SURFACES = {
   spruce: { color: 0x25402f, roughness: 0.95 },
   /** The fibres of an air filter. */
   filter: { color: 0xe8dcc6, roughness: 0.95 },
+  /** Ice crystals on something colder than the air. */
+  frost: { color: 0xf2f8ff, roughness: 0.92 },
   sage: { color: 0x8ba190, roughness: 0.95 },
   ochre: { color: 0xd09a45, roughness: 0.9 },
   navy: { color: 0x33475c, roughness: 0.92 },
@@ -305,6 +312,10 @@ export type MaterialName =
   | 'cutCopper'
   /** The insulation around such a pipe, cut open in the same way. */
   | 'cutInsulation'
+  /** Several plain surfaces in one mesh. Only for the shapes of `mergePaint`, which have what it needs. */
+  | 'painted'
+  /** The same for pipes that are cut open. */
+  | 'paintedCut'
   /** Clear plastic, for the doors of equipment. It veils what is behind it less than glass. */
   | 'acrylic'
   /** The face of a heat recovery wheel. It needs the texture coordinates of the end of a cylinder. */
@@ -317,6 +328,38 @@ export type MaterialName =
   | 'city'
 
 export type Materials = Record<MaterialName, NodeMaterial>
+
+/** These look different outside: snow lies on them, or the haze is around them. */
+const OUTSIDE = ['spruce', 'bark', 'twig', 'roofing', 'sheetMetal'] as const
+const NOT_PLAIN: ReadonlySet<string> = new Set([...OUTSIDE, 'topsoil'])
+
+const CUT: Readonly<Partial<Record<string, Surface>>> = {
+  cutCopper: { ...SURFACES.copper, roughness: 0.34 },
+  cutInsulation: SURFACES.insulation,
+}
+
+/** All that are nothing but a colour, with the material that they can share. */
+const PAINTS: readonly { name: string; surface: Surface; into: 'painted' | 'paintedCut' }[] = [
+  ...Object.entries(CUT).flatMap(([name, surface]) =>
+    surface ? [{ name, surface, into: 'paintedCut' } as const] : [],
+  ),
+  ...Object.entries(SURFACES)
+    .filter(([name]) => !NOT_PLAIN.has(name))
+    .map(([name, surface]) => ({ name, surface, into: 'painted' }) as const),
+]
+const PAINT_AT: ReadonlyMap<string, number> = new Map(PAINTS.map(({ name }, i) => [name, i]))
+
+/**
+ * Which material a plain one can share with others, and its number there. `undefined` for a material
+ * that is more than a colour.
+ */
+export function paintOf(
+  name: string,
+): { index: number; into: 'painted' | 'paintedCut' } | undefined {
+  const index = PAINT_AT.get(name)
+  const paint = index === undefined ? undefined : PAINTS[index]
+  return index === undefined || !paint ? undefined : { index, into: paint.into }
+}
 
 /** Metres per texture tile, for materials that need texture coordinates in metres. */
 export const tileSize = (name: MaterialName): number | undefined =>
@@ -458,11 +501,26 @@ function createHoneycomb(): NodeMaterial {
   return material
 }
 
+/** Looks up the paint of each corner of the shape. */
+function withPaint<T extends MeshStandardNodeMaterial>(material: T): T {
+  const colours = uniformArray(PAINTS.map(({ surface }) => new Color(surface.color)))
+  const finishes = uniformArray(
+    PAINTS.map(({ surface: { roughness, metalness = 0 } }) => new Vector2(roughness, metalness)),
+  )
+  const index = int(attribute<'float'>('paint', 'float').add(0.5))
+  const finish = varying(finishes.element(index)) as unknown as Node<'vec2'>
+  material.colorNode = varying(colours.element(index)) as unknown as Node<'vec3'>
+  material.roughnessNode = finish.x
+  material.metalnessNode = finish.y
+  return material
+}
+
 const DARK = new Color(0)
 
 /** From wherever it is seen, only the far half of the pipe is there, with a bit of its sides. */
-function createCut(surface: Surface): NodeMaterial {
-  const material = canFade(new MeshStandardNodeMaterial({ ...surface, side: DoubleSide }))
+function createCut(surface?: Surface): NodeMaterial {
+  const plain = new MeshStandardNodeMaterial({ ...surface, side: DoubleSide })
+  const material = canFade(surface ? plain : withPaint(plain))
   const facing = transformNormalToView(normalLocal).normalize().dot(positionViewDirection)
   material.maskNode = solidMask.and(facing.lessThan(0.45))
   return material
@@ -564,7 +622,7 @@ export async function loadMaterials(): Promise<Materials> {
     canFade(new MeshStandardNodeMaterial(surface)),
   ])
 
-  const outside = (['spruce', 'bark', 'twig', 'roofing', 'sheetMetal'] as const).map((name) => {
+  const outside = OUTSIDE.map((name) => {
     const material = canFade(new MeshStandardNodeMaterial(SURFACES[name]))
     const plain = color(SURFACES[name].color)
     const dry = name === 'sheetMetal' ? plain.mul(seams()) : plain
@@ -593,8 +651,9 @@ export async function loadMaterials(): Promise<Materials> {
     ...lights,
     ['glass', createGlass(0.13)],
     ['acrylic', createGlass(0.05)],
-    ['cutCopper', createCut({ ...SURFACES.copper, roughness: 0.34 })],
-    ['cutInsulation', createCut(SURFACES.insulation)],
+    ...Object.entries(CUT).map(([name, surface]) => [name, createCut(surface)]),
+    ['painted', canFade(withPaint(new MeshStandardNodeMaterial()))],
+    ['paintedCut', createCut()],
     ['honeycomb', createHoneycomb()],
     ['signal', createSignal()],
     ...outside,

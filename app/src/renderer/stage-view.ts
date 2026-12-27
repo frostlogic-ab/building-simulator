@@ -76,7 +76,7 @@ async function fill(
   const lookAt = (selection: Selection | null) => {
     if (!selection) rooms.lookAtAll()
     else if (selection.kind === 'room') rooms.lookInto(selection.id)
-    else equipment.lookAt(selection.id)
+    else equipment.lookAt(selection.id, rooms.front)
   }
   const list = createLookAt(view, (selection) => {
     // The user may have looked away since it was chosen.
@@ -172,7 +172,7 @@ async function fill(
     rooms.setFrontClosed(view.isFrontClosed)
     // One system, and what stands in no room, is always seen through the walls.
     const isOutside = equipment.targets.some((it) => it.id === unit && it.room === undefined)
-    cutOpen.setLocked(isOutside || ['air', 'heat', 'el', 'water', 'temp'].includes(system))
+    cutOpen.setLocked(isOutside || ['air', 'heat', 'cool', 'el', 'water', 'temp'].includes(system))
   }
   highlight()
   /**

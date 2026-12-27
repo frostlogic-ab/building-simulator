@@ -152,16 +152,8 @@
     "width_from": "length",
     "below_ceiling_m": 0,
     "shapes": [
-      {
-        "shape": "ceiling-panel",
-        "part": "beam",
-        "position": { "x_m": 0, "y_m": 0, "z_m": 0.125 }
-      },
-      {
-        "shape": "radiator-valve",
-        "part": "valve",
-        "position": { "x_m": -0.96, "y_m": 0, "z_m": 0.12 }
-      }
+      { "shape": "chilled-beam", "part": "beam", "position": { "x_m": 0, "y_m": 0, "z_m": 0.125 } },
+      { "shape": "radiator-valve", "part": "valve", "position": { "x_m": -0.96, "y_m": 0, "z_m": 0.12 } }
     ]
   }
 }
