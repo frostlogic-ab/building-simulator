@@ -1,11 +1,13 @@
 import type { Model } from '../../shared/api'
-import { type Described, ownTypesIn } from './type'
+import { type Described, ownTypesIn, type Version } from './type'
 
 /** What the panel to add equipment says of a type in the `equipment/` folder. */
 export interface LibraryItem {
   /** The name of its folder. */
   readonly id: string
   readonly name: string
+  /** Which one of its type it is, when that has several. */
+  readonly version?: Version
   /** How large it is, in a few words. */
   readonly summary: string
   /** What must be connected before it does anything, such as "heating supply". */
@@ -42,6 +44,7 @@ const GROUPS: readonly { name: string; parts?: readonly string[]; shape?: string
     name: 'Tap water',
     parts: ['tap', 'water-main'],
   },
+  { name: 'Refrigerated cabinets', parts: ['display-case'] },
   {
     name: 'Cooling and heat pumps',
     parts: [
@@ -67,14 +70,21 @@ const GROUPS: readonly { name: string; parts?: readonly string[]; shape?: string
 ]
 const [SENSORS, OTHER] = ['Sensors', 'Other']
 
-/** The types that a person can take from the library, in the order of their names. */
+/**
+ * What a person can take from the library, in the order of the names. A type with versions is there
+ * once for each of them, in the order of its file.
+ */
 export function placeableIn(types: Readonly<Partial<Record<string, Described>>>): LibraryItem[] {
   return Object.entries(types)
     .flatMap(([id, type]) => (type?.placeable ? [{ id, type }] : []))
-    .map(({ id, type }) => ({
+    .flatMap(({ id, type }) =>
+      (type.versions ?? [undefined]).map((version) => ({ id, type, version })),
+    )
+    .map(({ id, type, version }) => ({
       id,
       name: type.name,
-      summary: summaryOf(type),
+      ...(version && { version }),
+      summary: version?.name ?? summaryOf(type),
       needs: type.connections
         .filter(({ required = true }) => required)
         .map(({ id }) => id.replaceAll('-', ' ')),
@@ -132,4 +142,12 @@ export const ownLibrary = (model: Pick<Model, 'own_equipment_types'>): LibraryIt
 export const inLibrary = (
   model: Pick<Model, 'own_equipment_types'>,
   id: string,
-): LibraryItem | undefined => [...LIBRARY, ...ownLibrary(model)].find((item) => item.id === id)
+  version?: string,
+): LibraryItem | undefined =>
+  [...LIBRARY, ...ownLibrary(model)].find(
+    (item) => item.id === id && (version === undefined || item.version?.id === version),
+  )
+
+/** The first of each type, for who chooses a type and then its sizes. */
+export const oneOfEach = (items: readonly LibraryItem[]): LibraryItem[] =>
+  items.filter(({ id }, index) => items.findIndex((it) => it.id === id) === index)

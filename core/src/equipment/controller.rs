@@ -16,6 +16,7 @@
 //! begins anew with everything else.
 
 mod air_demand;
+mod cabinet;
 mod compressor_protection;
 mod compressor_rack;
 mod condensation_guard;
@@ -259,6 +260,38 @@ pub enum FunctionType {
     /// for a defrost now, and that it sets back when it has seen it. Values: `end-above` in
     /// °C, `longest` and `drip-time` in s.
     Defrost,
+    /// Runs a refrigerated cabinet or the cooler of a cold room by itself. It does what
+    /// `cooling-thermostat`, `superheat` and `defrost` do together, and more:
+    ///
+    /// - **Temperature.** It cools when the air is more than `band` too warm, and stops at the
+    ///   setpoint. While it cools, the valve holds the superheat.
+    /// - **Defrost.** With `defrost-by-need` off, every `defrost-interval` hours, where 0 is
+    ///   never. With it on, after the valve has been open for `full-cooling` hours, where half
+    ///   open counts half: frost grows only while it cools, and faster the more there is to
+    ///   cool. Also when someone asks for it with `start`, but not while there is one. The
+    ///   refrigerant rests until the coil is warmer than `end-above`, for `longest` at most.
+    ///   Then the water runs off for `drip-time`. With a `heater`, that melts the frost while
+    ///   the fan stands still. The fan then starts when the coil is `colder-by` colder than the
+    ///   air, after `longest-wait` at most. Without a `heater` the fan goes on, and the air
+    ///   melts the frost.
+    /// - **Alarms.** `high-alarm` comes when the air has been more than `alarm-above` too warm
+    ///   for `alarm-delay`, also when it is switched off. A defrost and the `recovery-time` after
+    ///   it do not count. `sensor-alarm` is on while a sensor shows an end of its range, as with
+    ///   a broken wire. Without the air sensor it cools as much of the time as before, without
+    ///   the coil sensor only the time ends a defrost, and without one of the other two the
+    ///   valve stays at `start-opening`.
+    ///
+    /// Reads: `air`, `setpoint`, `coil`, and `gas` and `evaporating` as for `superheat`, in °C;
+    /// `defrost-interval` in h; `defrost-by-need` and `on`, switches; `lights-on`, a switch, if
+    /// it has lights or a blind; and `compressor-speed` in %, if it has a compressor of its own.
+    /// Writes: `valve` and `fan`; `lights`; `blind`, a night blind that is down while the lights
+    /// are off; `heater`; `compressor`; `cooling`; `defrost`, a status without a unit that has
+    /// four states: none, melting, dripping, and cooling the coil; `start`, a switch that it
+    /// sets back when it has seen it; and `high-alarm` and `sensor-alarm`. Values: `band`,
+    /// `colder-by` and `alarm-above` in K; `end-above` in °C; `longest`, `drip-time`,
+    /// `longest-wait`, `alarm-delay` and `recovery-time` in s; `full-cooling` in h; those of
+    /// `superheat`; and `stopped-below` in % with `compressor-speed`.
+    Cabinet,
     /// Holds a pressure with a motor that lowers it: that before a compressor with the
     /// compressor, or that behind it with the fan of the condenser. The motor starts when the
     /// pressure is `start-above` over the setpoint, and stops when it is `stop-below` under
@@ -343,6 +376,8 @@ pub enum Writes {
     Report,
     /// Reports a status that is a number in this unit.
     ReportNumber(&'static str),
+    /// Reports a status that is a choice between so many states.
+    ReportState(usize),
     /// Sets back a setpoint that is a switch.
     TakeBack,
 }
@@ -380,6 +415,7 @@ impl FunctionType {
         match self {
             Self::Cooling => Some(("flow", "least-flow")),
             Self::Superheat => Some(("compressor", "stopped-below")),
+            Self::Cabinet => Some(("compressor-speed", "stopped-below")),
             Self::CondensationGuard => Some(("water", "above-water")),
             _ => None,
         }
@@ -493,6 +529,18 @@ impl FunctionType {
                 must("interval", Number("h")),
                 may("only-when", Switch),
             ],
+            Self::Cabinet => vec![
+                must("air", Number("°C")),
+                must("setpoint", Number("°C")),
+                must("coil", Number("°C")),
+                must("gas", Number("°C")),
+                must("evaporating", Number("°C")),
+                must("defrost-interval", Number("h")),
+                must("defrost-by-need", Switch),
+                must("on", Switch),
+                may("lights-on", Switch),
+                may("compressor-speed", Number("%")),
+            ],
             Self::Pressure => vec![
                 must("measured", Number("bar")),
                 must("setpoint", Number("bar")),
@@ -532,7 +580,7 @@ impl FunctionType {
     }
 
     pub fn writes(self) -> Vec<Role<Writes>> {
-        use Writes::{Command, Protection, Report, ReportNumber, TakeBack};
+        use Writes::{Command, Protection, Report, ReportNumber, ReportState, TakeBack};
         match self {
             Self::StartStop => vec![must("dampers", Command), must("running", Report)],
             Self::Follow => vec![must("first", Command), may("second", Command)],
@@ -581,6 +629,19 @@ impl FunctionType {
                 must("defrosting", Report),
                 must("start", TakeBack),
             ],
+            Self::Cabinet => vec![
+                must("valve", Command),
+                must("fan", Command),
+                may("lights", Command),
+                may("blind", Command),
+                may("heater", Command),
+                may("compressor", Command),
+                must("cooling", Report),
+                must("defrost", ReportState(cabinet::DEFROST_STATES as usize)),
+                must("start", TakeBack),
+                must("high-alarm", Report),
+                must("sensor-alarm", Report),
+            ],
             Self::Pressure | Self::OutdoorCooler => vec![must("motor", Command)],
             Self::CompressorRack => {
                 let mut writes = compressors(Command);
@@ -610,16 +671,19 @@ impl FunctionType {
             Self::RackProtection => each(OILS, OIL_ALARMS)
                 .chain(each(MOTORS, MOTOR_ALARMS))
                 .collect(),
+            Self::Cabinet => vec![("lights-on", "lights"), ("compressor-speed", "compressor")],
             _ => vec![],
         }
     }
 
-    /// Roles that need another one of what it writes: an alarm the compressor that it is for, and
-    /// a compressor the one before it.
+    /// Roles that need another one of what it writes, such as an alarm the compressor that it is
+    /// for, and a compressor the one before it.
     pub fn needed_for(self) -> Vec<(&'static str, &'static str)> {
         let before = || (COMPRESSORS.into_iter().skip(1)).zip(COMPRESSORS);
         match self {
             Self::CompressorRack => before().collect(),
+            // It follows the same switch.
+            Self::Cabinet => vec![("blind", "lights")],
             Self::RackProtection => before()
                 .chain(OIL_ALARMS.into_iter().zip(COMPRESSORS))
                 .chain(MOTOR_ALARMS.into_iter().zip(COMPRESSORS))
@@ -745,6 +809,23 @@ impl FunctionType {
                 may("least-opening", number("%", 0.0, 100.0)),
                 may("stopped-below", number("%", 1.0, 100.0)),
             ],
+            Self::Cabinet => {
+                let seconds = || number("s", 0.0, 86400.0);
+                let mut values = Self::Superheat.values();
+                values.extend([
+                    must("band", number("K", 0.1, 10.0)),
+                    must("end-above", number("°C", 0.0, 50.0)),
+                    must("longest", number("s", 1.0, 86400.0)),
+                    must("drip-time", seconds()),
+                    must("full-cooling", number("h", 0.1, 168.0)),
+                    must("colder-by", number("K", 0.0, 50.0)),
+                    must("longest-wait", seconds()),
+                    must("alarm-above", number("K", 0.1, 50.0)),
+                    must("alarm-delay", seconds()),
+                    must("recovery-time", seconds()),
+                ]);
+                values
+            }
             Self::CoolingThermostat => vec![
                 must("band", number("K", 0.1, 10.0)),
                 must("colder-by", number("K", 0.0, 50.0)),
@@ -853,6 +934,7 @@ fn logic(function: &Function, equipment: &Equipment, body: &[Part]) -> Box<dyn L
             Box::new(cooling_thermostat::CoolingThermostat::new(function))
         }
         FunctionType::Defrost => Box::new(defrost::Defrost::new(function)),
+        FunctionType::Cabinet => Box::new(cabinet::Cabinet::new(function)),
         FunctionType::Pressure => Box::new(pressure::Pressure::new(function)),
         FunctionType::CompressorRack => Box::new(compressor_rack::CompressorRack::new(function)),
         FunctionType::RackProtection => Box::new(rack_protection::RackProtection::new(function)),

@@ -34,7 +34,9 @@ pub(crate) use own::{Change, changes};
 pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub use parts::PartType;
 pub(crate) use plant::people_in;
-pub use plant::{BeamState, CoilState, CustomPartNow, DoorState, Plant, RoomState, air_parts};
+pub use plant::{
+    BeamState, CaseState, CoilState, CustomPartNow, DoorState, Plant, RoomState, air_parts,
+};
 pub use refrigeration::RefrigerantName;
 
 use crate::model::file::{check_version, parse_and_validate, to_text};
@@ -50,15 +52,23 @@ const FILE: &str = "equipment.json";
 pub type Library = BTreeMap<Id, Arc<EquipmentType>>;
 
 /// The folder and the `equipment.json` of each built-in type.
-const BUILT_IN: [(&str, &str); 33] = [
+const BUILT_IN: [(&str, &str); 39] = [
     ("ahu", include_str!("../../equipment/ahu/equipment.json")),
     (
         "buffer-tank",
         include_str!("../../equipment/buffer-tank/equipment.json"),
     ),
     (
+        "ceiling-cooler",
+        include_str!("../../equipment/ceiling-cooler/equipment.json"),
+    ),
+    (
         "ceiling-panel",
         include_str!("../../equipment/ceiling-panel/equipment.json"),
+    ),
+    (
+        "chilled-cabinet",
+        include_str!("../../equipment/chilled-cabinet/equipment.json"),
     ),
     (
         "chiller",
@@ -67,6 +77,10 @@ const BUILT_IN: [(&str, &str); 33] = [
     (
         "co2-plant",
         include_str!("../../equipment/co2-plant/equipment.json"),
+    ),
+    (
+        "deli-counter",
+        include_str!("../../equipment/deli-counter/equipment.json"),
     ),
     (
         "district-heating",
@@ -109,6 +123,10 @@ const BUILT_IN: [(&str, &str); 33] = [
         include_str!("../../equipment/floor-board/equipment.json"),
     ),
     (
+        "freezer-island",
+        include_str!("../../equipment/freezer-island/equipment.json"),
+    ),
+    (
         "gas-cooler",
         include_str!("../../equipment/gas-cooler/equipment.json"),
     ),
@@ -131,6 +149,10 @@ const BUILT_IN: [(&str, &str); 33] = [
     (
         "modbus-gateway",
         include_str!("../../equipment/modbus-gateway/equipment.json"),
+    ),
+    (
+        "plug-in-cabinet",
+        include_str!("../../equipment/plug-in-cabinet/equipment.json"),
     ),
     (
         "radiator",
@@ -161,6 +183,10 @@ const BUILT_IN: [(&str, &str); 33] = [
         include_str!("../../equipment/sockets/equipment.json"),
     ),
     ("tap", include_str!("../../equipment/tap/equipment.json")),
+    (
+        "tall-freezer",
+        include_str!("../../equipment/tall-freezer/equipment.json"),
+    ),
     (
         "vav-damper",
         include_str!("../../equipment/vav-damper/equipment.json"),

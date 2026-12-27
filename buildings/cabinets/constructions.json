@@ -1,0 +1,35 @@
+{
+  "constructions": [
+    {
+      "id": "store-wall",
+      "name": "Wall of insulated panels",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Polyurethane foam",
+          "thickness_m": 0.1,
+          "conductivity_w_mk": 0.023,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1400,
+          "source": "Assumption: usual for the panels of cold rooms. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        }
+      ]
+    }
+  ],
+  "window_types": []
+}

@@ -97,6 +97,14 @@ pub struct ExchangerAtWork {
     pub coil: Option<ColdCoil>,
 }
 
+/// Where an evaporator has its air from, by its place in the lists of the plant.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Space {
+    Room(usize),
+    /// A display case.
+    Case(usize),
+}
+
 /// An evaporator in air, with what settles on it.
 pub struct ColdCoil {
     pub id: PartId,
@@ -104,13 +112,13 @@ pub struct ColdCoil {
     pub air: BranchId,
     /// Between two fins, in m.
     pub fin_spacing: f64,
-    /// The room that it stands in, by its place in the list of the plant.
-    pub room: Option<usize>,
+    /// Whose air it cools.
+    pub space: Option<Space>,
     /// What melts the frost, if there is anything.
     pub heater: Option<(PartId, ElectricHeater)>,
     /// `None` until the circuits are put together.
     frost: Option<Frost>,
-    /// Of the air in its room, in °C.
+    /// Of the air in its space, in °C.
     around: f64,
     last: CoilHeat,
 }
@@ -121,7 +129,7 @@ struct CoilHeat {
     from_heater: f64,
     from_moisture: f64,
     to_metal: f64,
-    to_room: f64,
+    to_space: f64,
 }
 
 /// Air behind an evaporator or a condenser.
@@ -144,14 +152,14 @@ impl ColdCoil {
         id: PartId,
         air: BranchId,
         fin_spacing: f64,
-        room: Option<usize>,
+        space: Option<Space>,
         heater: Option<(PartId, ElectricHeater)>,
     ) -> Self {
         Self {
             id,
             air,
             fin_spacing,
-            room,
+            space,
             heater,
             frost: None,
             around: 0.0,
@@ -163,13 +171,13 @@ impl ColdCoil {
         self.frost.as_ref().expect("the circuits are together")
     }
 
-    /// The heat that it gave to its room while its fan stood still, in W. Below zero, it
-    /// cooled the room.
-    pub fn heat_to_room(&self) -> f64 {
-        self.last.to_room
+    /// The heat that it gave to its space while its fan stood still, in W. Below zero, it
+    /// cooled that.
+    pub fn heat_to_space(&self) -> f64 {
+        self.last.to_space
     }
 
-    /// Of the air in its room, in °C, for the next step.
+    /// Of the air in its space, in °C, for the next step.
     pub fn set_around(&mut self, temperature: f64) {
         self.around = temperature;
     }
@@ -217,20 +225,20 @@ impl ColdCoil {
         let from_heater = self.heater.as_ref().map_or(0.0, |(_, it)| it.power());
         let moves = (conductance / built / HARDLY_MOVES).min(1.0);
         let still = self
-            .room
+            .space
             .map_or(0.0, |_| WITHOUT_FAN * built * (1.0 - moves));
-        let mut to_room = 0.0;
+        let mut to_space = 0.0;
         for (heat, metal) in heat.iter_mut().zip(metal) {
             let rises = still * (metal - self.around);
             *heat += from_heater / SECTIONS as f64 - rises;
-            to_room += rises;
+            to_space += rises;
         }
         circuit.warm(refrigerant, &heat);
         self.last = CoilHeat {
             from_heater,
             from_moisture: frost.heat_from_moisture(),
             to_metal: heat.iter().sum(),
-            to_room,
+            to_space,
         };
         AirPassed { temperature, water }
     }
@@ -240,13 +248,13 @@ impl ColdCoil {
             from_heater,
             from_moisture,
             to_metal,
-            to_room,
+            to_space,
         } = self.last;
         let own = HeatReport::new(self.id.to_string(), self.frost().stored())
             .heat_in(Side::Part, from_heater)
             .heat_in(Side::Outside, from_moisture)
             .heat_out(Side::Part, to_metal)
-            .heat_out(Side::Part, to_room);
+            .heat_out(Side::Part, to_space);
         let heater = self.heater.iter();
         let heater = heater.map(|(id, heater)| heater.heat_report(id.to_string()));
         heater.chain([own])
@@ -523,9 +531,16 @@ fn circuit(branches: Vec<Branch<Sized>>, temperature: f64) -> Result<Circuit, Im
         let message = "its circuit has no receiver, and so no refrigerant";
         return Err(problem(&part.id, message.to_owned()));
     };
-    if let Some((id, _)) = receivers.find(|(_, other)| *other != name) {
-        let message = "another receiver in its circuit has another refrigerant";
-        return Err(problem(id, message.to_owned()));
+    if let Some((id, other)) = receivers.find(|(_, other)| *other != name) {
+        let [own, first] = [other, name].map(|it| {
+            let table = it.table();
+            format!("{} ({})", table.name().to_lowercase(), table.designation())
+        });
+        let message = format!(
+            "it is filled with {own}, but another receiver in its circuit has {first}. A circuit \
+             can have only one refrigerant"
+        );
+        return Err(problem(id, message));
     }
     let refrigerant = name.table();
     let mut filled = Vec::with_capacity(branches.len());

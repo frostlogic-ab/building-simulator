@@ -1,0 +1,982 @@
+{
+  "format_version": 1,
+  "name": "Chilled cabinet",
+  "description": "A tall wall cabinet with shelves for chilled goods, with glass doors, or open with an air curtain and a night blind. It gets its refrigerant from a plant. Its own controller keeps it cold and melts its frost with its own air.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    {
+      "id": "length",
+      "kind": {
+        "number": {
+          "unit": "m",
+          "min": 1,
+          "max": 5
+        }
+      }
+    },
+    {
+      "id": "front",
+      "kind": {
+        "number": {
+          "unit": "front",
+          "min": 1,
+          "max": 2,
+          "states": ["doors", "open"]
+        }
+      }
+    },
+    {
+      "id": "goods",
+      "kind": {
+        "number": {
+          "unit": "goods",
+          "min": 1,
+          "max": 4,
+          "states": [
+            "fresh fish",
+            "minced meat and poultry",
+            "dairy and cold cuts",
+            "frozen"
+          ]
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "air-setpoint",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": -5,
+          "max": 15
+        }
+      }
+    },
+    {
+      "id": "defrost-interval",
+      "kind": {
+        "number": {
+          "unit": "h",
+          "min": 0,
+          "max": 168
+        }
+      }
+    },
+    {
+      "id": "defrost-by-need",
+      "kind": "switch"
+    },
+    {
+      "id": "door-uses",
+      "kind": {
+        "number": {
+          "unit": "1/h",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "doors-held-open",
+      "kind": "switch"
+    },
+    {
+      "id": "air-sensor-broken",
+      "kind": "switch"
+    },
+    {
+      "id": "coil-sensor-broken",
+      "kind": "switch"
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "length": {
+        "value": 2.5,
+        "unit": "m",
+        "source": "A usual length"
+      },
+      "front": {
+        "value": 1,
+        "unit": "front",
+        "source": "Spec, section 14: cabinets have glass doors"
+      },
+      "goods": {
+        "value": 3,
+        "unit": "goods",
+        "source": "Spec, section 4: dairy and cold cuts, at most +8 °C"
+      }
+    },
+    "settings": {
+      "air-setpoint": {
+        "value": 1.5,
+        "unit": "°C",
+        "source": "Assumption: the air is then about 2.5 °C on average, and the goods in front stay below +8 °C also when doors open"
+      },
+      "defrost-interval": {
+        "value": 6,
+        "unit": "h",
+        "source": "Assumption: usual for a chilled cabinet: little frost each time"
+      },
+      "defrost-by-need": {
+        "value": false
+      },
+      "door-uses": {
+        "value": 1,
+        "unit": "1/h",
+        "source": "Assumption: each person in the room opens one door in an hour"
+      },
+      "doors-held-open": {
+        "value": false
+      },
+      "air-sensor-broken": {
+        "value": false
+      },
+      "coil-sensor-broken": {
+        "value": false
+      }
+    }
+  },
+  "versions": [
+    {
+      "id": "doors-125",
+      "name": "With doors, 1.25 m",
+      "sizes": {
+        "length": {
+          "value": 1.25,
+          "unit": "m",
+          "source": "A usual length"
+        }
+      }
+    },
+    {
+      "id": "doors-250",
+      "name": "With doors, 2.5 m",
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        }
+      }
+    },
+    {
+      "id": "doors-375",
+      "name": "With doors, 3.75 m",
+      "sizes": {
+        "length": {
+          "value": 3.75,
+          "unit": "m",
+          "source": "A usual length"
+        }
+      }
+    },
+    {
+      "id": "open-250",
+      "name": "Open, 2.5 m",
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        },
+        "front": {
+          "value": 2,
+          "unit": "front",
+          "source": "The drinks and fruit cabinet of the linked design (js/store-sim.js) has no doors"
+        }
+      }
+    },
+    {
+      "id": "open-375",
+      "name": "Open, 3.75 m",
+      "sizes": {
+        "length": {
+          "value": 3.75,
+          "unit": "m",
+          "source": "A usual length"
+        },
+        "front": {
+          "value": 2,
+          "unit": "front",
+          "source": "The drinks and fruit cabinet of the linked design (js/store-sim.js) has no doors"
+        }
+      }
+    },
+    {
+      "id": "meat-250",
+      "name": "For meat, with doors, 2.5 m",
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        },
+        "goods": {
+          "value": 2,
+          "unit": "goods",
+          "source": "Spec, section 4: minced meat and poultry, at most +4 °C"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 0,
+          "unit": "°C",
+          "source": "Assumption: the air is then about 1 °C on average"
+        }
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "liquid",
+      "medium": "refrigerant",
+      "direction": "in"
+    },
+    {
+      "id": "gas",
+      "medium": "refrigerant",
+      "direction": "out",
+      "line": "chilled-refrigerant"
+    },
+    {
+      "id": "drain",
+      "medium": "drain",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 5,
+    "power_factor": 0.95,
+    "start_time_s": 10,
+    "source": "Assumption: a controller with its sensors and the motor of the valve. Most of the rest are fans, lamps and heated door frames"
+  },
+  "body": [
+    {
+      "id": "expansion-valve",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "liquid",
+          "to": "behind-valve"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "size": "length",
+          "times": 0.015,
+          "unit": "m³/h",
+          "source": "Hand calculation: open to 80% at the full power of the coil, for propane and for CO₂"
+        }
+      }
+    },
+    {
+      "id": "coil",
+      "type": "air-evaporator",
+      "paths": {
+        "refrigerant": {
+          "from": "behind-valve",
+          "to": "gas"
+        },
+        "air": {
+          "from": "inside",
+          "to": "behind-coil"
+        }
+      },
+      "sizes": {
+        "power": {
+          "size": "length",
+          "times": 2,
+          "unit": "kW",
+          "source": "Hand calculation: the coil of core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "air-flow": {
+          "size": "length",
+          "times": 200,
+          "unit": "l/s",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "Assumption: usual for a chilled cabinet"
+        },
+        "air-pressure-drop": {
+          "value": 21,
+          "unit": "Pa",
+          "source": "Assumption: 40% of the pressure of the fans, as in core/src/physics/cabinet.rs"
+        },
+        "refrigerant-temperature": {
+          "value": -8,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "refrigerant-pressure-drop": {
+          "value": 10,
+          "unit": "kPa",
+          "source": "Assumption: about 1 K of the temperature at which it boils"
+        },
+        "refrigerant-volume": {
+          "size": "length",
+          "times": 1,
+          "unit": "l",
+          "source": "Assumption: usual for a coil of this size"
+        },
+        "metal-mass": {
+          "size": "length",
+          "times": 10.7,
+          "unit": "kg",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "fin-spacing": {
+          "value": 6,
+          "unit": "mm",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": {
+        "air": {
+          "from": "behind-coil",
+          "to": "behind-fan"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "size": "length",
+          "times": 200,
+          "unit": "l/s",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "pressure": {
+          "value": 54,
+          "unit": "Pa",
+          "source": "Hand calculation: 31 W for each metre, as in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "efficiency": {
+          "value": 35,
+          "unit": "%",
+          "source": "Assumption: small axial fans with electronic motors"
+        }
+      }
+    },
+    {
+      "id": "case",
+      "type": "display-case",
+      "paths": {
+        "air": {
+          "from": "behind-fan",
+          "to": "inside"
+        }
+      },
+      "sizes": {
+        "length": {
+          "size": "length"
+        },
+        "front-height": {
+          "value": 1.5,
+          "unit": "m",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "front": {
+          "size": "front"
+        },
+        "front-heat-loss": {
+          "value": 2,
+          "unit": "W/(m²·K)",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "air-exchange": {
+          "value": 100,
+          "unit": "%",
+          "source": "An upright front"
+        },
+        "heat-loss": {
+          "size": "length",
+          "times": 2.14,
+          "unit": "W/K",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "air-volume": {
+          "size": "length",
+          "times": 800,
+          "unit": "l",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "metal-mass": {
+          "size": "length",
+          "times": 53,
+          "unit": "kg",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "air-flow": {
+          "size": "length",
+          "times": 200,
+          "unit": "l/s",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "air-pressure-drop": {
+          "value": 33,
+          "unit": "Pa",
+          "source": "Assumption: the ducts and the grille of the air curtain take the rest"
+        },
+        "frame-heating": {
+          "size": "length",
+          "times": 0.04,
+          "unit": "kW",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "doors": {
+          "size": "length",
+          "times": 1.3334,
+          "unit": "pcs",
+          "source": "Assumption: a door for each 0.75 m"
+        },
+        "uses": {
+          "setting": "door-uses"
+        },
+        "time": {
+          "value": 12,
+          "unit": "s",
+          "source": "Fricke and Becker (2011): the mean in a store"
+        },
+        "goods": {
+          "size": "goods"
+        },
+        "goods-mass": {
+          "size": "length",
+          "times": 213,
+          "unit": "kg",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "goods-water": {
+          "value": 80,
+          "unit": "%",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "goods-conductance": {
+          "size": "length",
+          "times": 53.3,
+          "unit": "W/K",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        },
+        "goods-start": {
+          "value": 2,
+          "unit": "°C",
+          "source": "Assumption: they come from a cold store"
+        }
+      }
+    },
+    {
+      "id": "lighting",
+      "type": "case-lighting",
+      "paths": {},
+      "sizes": {
+        "power": {
+          "size": "length",
+          "times": 0.027,
+          "unit": "kW",
+          "source": "As in core/tests/cabinet.rs, where a cabinet of 3.75 m agrees with a data sheet and with a store"
+        }
+      }
+    },
+    {
+      "id": "night-blind",
+      "type": "night-blind",
+      "paths": {},
+      "sizes": {}
+    }
+  ],
+  "sensors": [
+    {
+      "id": "air",
+      "measures": {
+        "temperature": {
+          "place": "inside"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -50,
+        "max": 50
+      },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the air that goes back to the coil"
+      },
+      "broken_when": "air-sensor-broken"
+    },
+    {
+      "id": "goods",
+      "measures": {
+        "case-goods-temperature": {
+          "part": "case"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -50,
+        "max": 50
+      },
+      "accuracy": {
+        "delay_s": 60,
+        "noise": 0.02,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a probe between the goods that are the warmest"
+      }
+    },
+    {
+      "id": "coil",
+      "measures": {
+        "surface-temperature": {
+          "part": "coil"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor between the fins, where the frost melts last"
+      },
+      "broken_when": "coil-sensor-broken"
+    },
+    {
+      "id": "evaporating",
+      "measures": {
+        "temperature": {
+          "place": "behind-valve"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe behind the valve"
+      }
+    },
+    {
+      "id": "gas",
+      "measures": {
+        "temperature": {
+          "place": "gas"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.03,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe out of the coil"
+      }
+    },
+    {
+      "id": "door",
+      "measures": {
+        "case-doors": {
+          "part": "case"
+        }
+      },
+      "range": {
+        "unit": "doors",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a switch on each door, which are counted"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "expansion-valve",
+      "moves": ["expansion-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 8,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a step motor. It shuts with a battery when the power is gone"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: fans that run down in some seconds"
+        }
+      }
+    },
+    {
+      "id": "lights",
+      "moves": ["lighting"],
+      "by": {
+        "motor": {
+          "travel_time_s": 0,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a relay, which is off without power"
+        }
+      }
+    },
+    {
+      "id": "night-blind",
+      "moves": ["night-blind"],
+      "by": {
+        "motor": {
+          "travel_time_s": 20,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a small motor rolls it down, and a spring takes it up"
+        }
+      }
+    },
+    {
+      "id": "doors-held-open",
+      "moves": ["case"],
+      "by": {
+        "hand": {
+          "setting": "doors-held-open"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "cabinet",
+        "type": "cabinet",
+        "reads": {
+          "air": "air",
+          "setpoint": "air-setpoint",
+          "coil": "coil",
+          "gas": "gas",
+          "evaporating": "evaporating",
+          "defrost-interval": "defrost-interval",
+          "defrost-by-need": "defrost-by-need",
+          "on": "on",
+          "lights-on": "lights-on"
+        },
+        "writes": {
+          "valve": "expansion-valve",
+          "fan": "fan",
+          "lights": "lights",
+          "blind": "night-blind",
+          "cooling": "cooling",
+          "defrost": "defrost",
+          "start": "start-defrost",
+          "high-alarm": "high-temperature-alarm",
+          "sensor-alarm": "sensor-alarm"
+        },
+        "values": {
+          "band": {
+            "value": 1.5,
+            "unit": "K",
+            "source": "Assumption: common for a cabinet"
+          },
+          "superheat": {
+            "value": 5,
+            "unit": "K",
+            "source": "Assumption: usual for an electronic valve"
+          },
+          "gain": {
+            "value": 1,
+            "unit": "%/K",
+            "source": "As in equipment/evaporator, which was tuned in templates/office"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Tuned together with the gain"
+          },
+          "start-opening": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: about where the valve ends in normal use"
+          },
+          "end-above": {
+            "value": 2,
+            "unit": "°C",
+            "source": "As in core/tests/cabinet.rs: no frost is left then, and the air of the cabinet can get the coil so warm"
+          },
+          "longest": {
+            "value": 2700,
+            "unit": "s",
+            "source": "Assumption: so that a broken sensor does not warm the goods"
+          },
+          "drip-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: usual for a coil of this size"
+          },
+          "full-cooling": {
+            "value": 2,
+            "unit": "h",
+            "source": "Assumption: so that a cabinet that cools hard is defrosted several times a day, and one that rests most of the time hardly once"
+          },
+          "colder-by": {
+            "value": 3,
+            "unit": "K",
+            "source": "Assumption: the coil is then frozen again, and the air that it gives is cold"
+          },
+          "longest-wait": {
+            "value": 300,
+            "unit": "s",
+            "source": "Assumption: the fan must run in the end, also when the plant stands still"
+          },
+          "alarm-above": {
+            "value": 5.5,
+            "unit": "K",
+            "source": "Assumption: 1 K below what dairy may be, so that there is time to act"
+          },
+          "alarm-delay": {
+            "value": 900,
+            "unit": "s",
+            "source": "Assumption: a door that stands open for a moment is no alarm"
+          },
+          "recovery-time": {
+            "value": 3600,
+            "unit": "s",
+            "source": "Assumption: the air is cold again long before"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "points": [
+    {
+      "sensor": {
+        "id": "air"
+      }
+    },
+    {
+      "sensor": {
+        "id": "goods"
+      }
+    },
+    {
+      "sensor": {
+        "id": "coil"
+      }
+    },
+    {
+      "sensor": {
+        "id": "evaporating"
+      }
+    },
+    {
+      "sensor": {
+        "id": "gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "door"
+      }
+    },
+    {
+      "actuator": {
+        "id": "expansion-valve"
+      }
+    },
+    {
+      "actuator": {
+        "id": "fan"
+      }
+    },
+    {
+      "actuator": {
+        "id": "lights"
+      }
+    },
+    {
+      "status": {
+        "id": "cooling",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "defrost",
+        "kind": {
+          "number": {
+            "unit": "",
+            "min": 1,
+            "max": 4,
+            "states": ["None", "Melting", "Dripping", "Cooling the coil"]
+          }
+        }
+      }
+    },
+    {
+      "status": {
+        "id": "high-temperature-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "sensor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "setpoint": {
+        "id": "on",
+        "kind": "switch",
+        "start": {
+          "value": true
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "lights-on",
+        "kind": "switch",
+        "start": {
+          "value": true
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "air-setpoint",
+        "kind": {
+          "number": {
+            "unit": "°C",
+            "min": -5,
+            "max": 15
+          }
+        },
+        "start": {
+          "setting": "air-setpoint"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "defrost-interval",
+        "kind": {
+          "number": {
+            "unit": "h",
+            "min": 0,
+            "max": 168
+          }
+        },
+        "start": {
+          "setting": "defrost-interval"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "defrost-by-need",
+        "kind": "switch",
+        "start": {
+          "setting": "defrost-by-need"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "start-defrost",
+        "kind": "switch",
+        "start": {
+          "value": false
+        }
+      }
+    }
+  ],
+  "look": {
+    "size": {
+      "width_m": 2.5,
+      "depth_m": 0.96,
+      "height_m": 2.12
+    },
+    "width_from": "length",
+    "shapes": []
+  }
+}

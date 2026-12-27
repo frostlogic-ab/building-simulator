@@ -67,7 +67,10 @@ export class Placement {
   }
 
   /** The user has chosen where to put it. */
-  async place({ type, moving }: Placing, { room, position, rotation_deg }: Place): Promise<void> {
+  async place(
+    { type, version, moving }: Placing,
+    { room, position, rotation_deg }: Place,
+  ): Promise<void> {
     if (moving !== undefined) {
       await this.#changes.make({ type: 'move', equipment: moving, room, position, rotation_deg })
       // Also after a refusal, because the user was busy with it.
@@ -75,13 +78,18 @@ export class Placement {
       return
     }
     const { building } = this.#changes
-    const item = building && inLibrary(building.model, type)
+    const item = building && inLibrary(building.model, type, version)
     if (!item) return
     const { id, number } = nextId(type, building.model.equipment)
     const name = number === 1 ? item.name : `${item.name} ${String(number)}`
     const outcome = await this.#changes.make({
       type: 'add',
-      equipment: { id, name, type, room, position, rotation_deg },
+      equipment: {
+        ...{ id, name, type, room, position, rotation_deg },
+        // The core fills in the defaults of the type.
+        ...(item.version?.sizes && { sizes: item.version.sizes }),
+        ...(item.version?.settings && { settings: item.version.settings }),
+      },
       connections: [],
     })
     if (!outcome.accepted) return
