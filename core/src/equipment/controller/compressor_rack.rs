@@ -1,5 +1,5 @@
 use super::steering::{Steering, Tuned};
-use super::{COMPRESSORS, Logic, OTHERS, Unit};
+use super::{COMPRESSORS, Logic, MOST_COMPRESSORS, OTHERS, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
 use crate::model::moment::keep;
@@ -41,9 +41,9 @@ pub struct CompressorRack {
     /// The seconds since a compressor started or stopped, also one of the others.
     since_change: f64,
     /// Which of the others are asked to turn.
-    others_on: Vec<bool>,
+    others_on: [bool; MOST_COMPRESSORS],
     /// Which compressors it asks for.
-    is_on: Vec<bool>,
+    is_on: [bool; MOST_COMPRESSORS],
     /// `None` while the first one is off.
     steering: Option<Steering>,
 }
@@ -74,9 +74,9 @@ impl CompressorRack {
             },
             allowed_for: 0.0,
             since_change: 0.0,
-            others_on: vec![false; others.len()],
+            others_on: [false; MOST_COMPRESSORS],
             others,
-            is_on: vec![false; compressors.len()],
+            is_on: [false; MOST_COMPRESSORS],
             compressors,
             steering: None,
         }
@@ -150,7 +150,10 @@ impl Logic for CompressorRack {
 
     fn run(&mut self, unit: &mut Unit) {
         self.since_change += unit.interval;
-        let others_on: Vec<_> = self.others.iter().map(|it| unit.is_asked(it)).collect();
+        let mut others_on = [false; MOST_COMPRESSORS];
+        for (is_on, other) in others_on.iter_mut().zip(&self.others) {
+            *is_on = unit.is_asked(other);
+        }
         if others_on != self.others_on {
             self.others_on = others_on;
             self.since_change = 0.0;

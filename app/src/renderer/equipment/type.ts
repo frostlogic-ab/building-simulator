@@ -78,7 +78,7 @@ export interface EquipmentType {
   body: BodyPart[]
   sensors: {
     id: string
-    measures: string | Partial<Record<string, { part?: string; place?: string }>>
+    measures: string | Partial<Record<string, { part?: string; place?: string; id?: string }>>
     accuracy: { rounding: number }
   }[]
   actuators: {

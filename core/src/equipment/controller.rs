@@ -60,20 +60,24 @@ use crate::model::values::{Quantity, Value, ValueKind};
 use crate::model::{Building, Id};
 use crate::points::{DevicePoints, PointId, Points, Refused};
 
-/// The most compressors that one function moves, by their roles, and what it calls the oil and
-/// the motor of each.
-const COMPRESSORS: [&str; 4] = [
+/// The most compressors that one function moves. What it remembers of them has room for all, so
+/// that a saved moment cannot have fewer than there are.
+const MOST_COMPRESSORS: usize = 4;
+
+/// Their roles, and what the function calls the oil and the motor of each.
+const COMPRESSORS: [&str; MOST_COMPRESSORS] = [
     "compressor-1",
     "compressor-2",
     "compressor-3",
     "compressor-4",
 ];
 /// Those of another function, for which it waits.
-const OTHERS: [&str; 4] = ["other-1", "other-2", "other-3", "other-4"];
-const OILS: [&str; 4] = ["oil-1", "oil-2", "oil-3", "oil-4"];
-const OIL_ALARMS: [&str; 4] = ["oil-alarm-1", "oil-alarm-2", "oil-alarm-3", "oil-alarm-4"];
-const MOTORS: [&str; 4] = ["motor-1", "motor-2", "motor-3", "motor-4"];
-const MOTOR_ALARMS: [&str; 4] = [
+const OTHERS: [&str; MOST_COMPRESSORS] = ["other-1", "other-2", "other-3", "other-4"];
+const OILS: [&str; MOST_COMPRESSORS] = ["oil-1", "oil-2", "oil-3", "oil-4"];
+const OIL_ALARMS: [&str; MOST_COMPRESSORS] =
+    ["oil-alarm-1", "oil-alarm-2", "oil-alarm-3", "oil-alarm-4"];
+const MOTORS: [&str; MOST_COMPRESSORS] = ["motor-1", "motor-2", "motor-3", "motor-4"];
+const MOTOR_ALARMS: [&str; MOST_COMPRESSORS] = [
     "motor-alarm-1",
     "motor-alarm-2",
     "motor-alarm-3",

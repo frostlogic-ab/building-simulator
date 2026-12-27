@@ -1,4 +1,4 @@
-use super::{COMPRESSORS, Logic, MOTOR_ALARMS, MOTORS, OIL_ALARMS, OILS, Unit};
+use super::{COMPRESSORS, Logic, MOST_COMPRESSORS, MOTOR_ALARMS, MOTORS, OIL_ALARMS, OILS, Unit};
 use crate::equipment::description::Function;
 use crate::model::Id;
 use crate::model::moment::{keep, stored};
@@ -33,7 +33,8 @@ pub struct RackProtection {
     /// The seconds that the low pressure has been too low while a compressor ran.
     too_low: f64,
     has_low_trip: bool,
-    states: Vec<State>,
+    /// In the order of `compressors`. The rest is not used.
+    states: [State; MOST_COMPRESSORS],
 }
 
 struct Compressor {
@@ -89,7 +90,7 @@ impl RackProtection {
             })
         });
         let compressors: Vec<_> = compressors.collect();
-        let states = compressors.iter().map(|_| State {
+        let states = std::array::from_fn(|_| State {
             is_running: false,
             since: f64::INFINITY,
             dry: 0.0,
@@ -116,7 +117,7 @@ impl RackProtection {
             high_trip: None,
             too_low: 0.0,
             has_low_trip: false,
-            states: states.collect(),
+            states,
             compressors,
         }
     }

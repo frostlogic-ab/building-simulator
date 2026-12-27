@@ -19,6 +19,7 @@ use bsim_core::equipment::description::ProtocolName;
 use bsim_core::equipment::{EquipmentType, Library, library, load};
 use bsim_core::model::commands::Edit;
 use bsim_core::model::connection::End;
+use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::values::{Value, ValueKind};
 use bsim_core::model::{Building, Id, file};
 use bsim_core::physics::refrigerant::{BranchId, Circuit, Place, State};
@@ -1020,4 +1021,47 @@ fn mistakes_in_a_description_are_found() {
         found.contains("no setting with the id \"no-such-setting\""),
         "{found}"
     );
+}
+
+/// A saved moment can come from someone else. One that has forgotten a compressor must not
+/// leave it without its protection.
+#[test]
+fn a_moment_that_misses_a_compressor_is_not_believed() {
+    fn shorten(json: &mut Json, count: &mut u32) {
+        match json {
+            Json::Object(all) => {
+                for (name, it) in all {
+                    let is_rack = name.ends_with(" rack-protection");
+                    if is_rack || name.ends_with(" compressor-rack") {
+                        let list = it[if is_rack { "states" } else { "is_on" }].as_array_mut();
+                        list.expect("a list").truncate(1);
+                        *count += 1;
+                    } else {
+                        shorten(it, count);
+                    }
+                }
+            }
+            Json::Array(all) => all.iter_mut().for_each(|it| shorten(it, count)),
+            _ => {}
+        }
+    }
+
+    let mut run = Run::new(always_cooling());
+    run.run(MINUTE);
+    let now = run.clock.control().status().now;
+    let moment = run.clock.simulated().save_moment(now);
+    let mut json = serde_json::from_str(&moment.to_text()).expect("JSON");
+    let mut count = 0;
+    shorten(&mut json, &mut count);
+    assert_eq!(count, 4, "two racks and their protections");
+    let moment = SavedMoment::read("changed.json", &json.to_string()).expect("a moment");
+    let building = Building::clone(run.clock.simulated().building());
+    let clock = Simulation::start_from(building, &moment).expect("its own moment");
+    clock.control().set_mode(Mode::Batch);
+    // One for the plant, which has all four.
+    assert_eq!(clock.simulated().differences().map(|it| it.len()), Some(1));
+    let mut run = Run { clock };
+    run.set("chilled-4-motor-temperature", 150.0);
+    run.run(MINUTE);
+    assert_eq!(run.alarms(), ["chilled-4-motor-alarm"]);
 }
