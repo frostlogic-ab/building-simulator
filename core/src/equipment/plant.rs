@@ -161,6 +161,8 @@ pub struct CoilState<'a> {
     pub id: &'a PartId,
     /// The frost on it, in kg.
     pub frost: f64,
+    /// The share of the room between its fins that the frost takes, from 0 to 1.
+    pub filled: f64,
     /// All water that has run off it so far, in kg.
     pub drained: f64,
     /// The share of the way between its fins that is open, where it is narrowest.
@@ -1912,6 +1914,7 @@ impl Plant {
         self.refrigeration.coils().map(|it| CoilState {
             id: &it.id,
             frost: it.frost().mass(),
+            filled: it.frost().filled(),
             drained: it.frost().drained(),
             open: it.frost().open_share(),
         })

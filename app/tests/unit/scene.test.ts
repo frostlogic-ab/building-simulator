@@ -5,11 +5,12 @@ import {
   Mesh,
   MeshStandardNodeMaterial,
   type Object3D,
+  PerspectiveCamera,
   Vector3,
 } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { distanceToFit, type View, viewDuring } from '../../src/renderer/scene/camera'
-import { Fades, SHADOW_ONLY } from '../../src/renderer/scene/fade'
+import { Fades, SEEN_FROM, SHADOW_ONLY, TINY_BELOW } from '../../src/renderer/scene/fade'
 import {
   box,
   cylinder,
@@ -19,7 +20,8 @@ import {
   pipe,
   roundCorners,
 } from '../../src/renderer/scene/geometry'
-import { type Materials, tileSize } from '../../src/renderer/scene/materials'
+import { type Materials, paintOf, tileSize } from '../../src/renderer/scene/materials'
+import { keepApart, mergePaint } from '../../src/renderer/scene/paint'
 import { Resolution } from '../../src/renderer/scene/resolution'
 import { skyColours } from '../../src/renderer/scene/sky'
 import { sunOverStockholm } from '../../src/renderer/scene/sun'
@@ -416,5 +418,136 @@ describe('the resolution', () => {
     const resolution = new Resolution()
     expect(run(resolution, () => 50, 3)).toBeLessThan(1)
     expect(run(resolution, () => 8, 120)).toBe(1)
+  })
+})
+
+describe('glass that is too small to be seen', () => {
+  const HEIGHT = 1000
+  const camera = new PerspectiveCamera(40, 1.6)
+  const RADIUS = 0.1
+
+  /** The camera, from where a ball looks so many pixels large from its middle to its edge. */
+  const seenAs = (pixels: number) => {
+    const focal = HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    camera.position.set(3, 0, RADIUS + (RADIUS * focal) / pixels)
+    return camera
+  }
+  function ball() {
+    const group = new Group()
+    // Its place in the building counts, and not only that in its group.
+    group.position.set(3, 0, 0)
+    const solid = new Mesh(cylinder(RADIUS, 0.0001, 64), new MeshStandardNodeMaterial())
+    group.add(solid)
+    const fades = new Fades(() => true)
+    const isSeen = (pixels: number) => {
+      fades.leaveOutTiny(seenAs(pixels), HEIGHT)
+      return solid.children.some(({ visible }) => visible)
+    }
+    return { group, solid, fades, isSeen }
+  }
+
+  it('goes below 2.5 pixels, and comes back from 3.5', () => {
+    expect([TINY_BELOW, SEEN_FROM]).toEqual([2.5, 3.5])
+    const { group, fades, isSeen } = ball()
+    fades.set(group, 'glass')
+    expect([20, 3, 2.6].map(isSeen)).toEqual([true, true, true])
+    expect([2.4, 1].map(isSeen)).toEqual([false, false])
+    // Between the two it stays as it was, so that it does not blink.
+    expect([2.6, 3.4].map(isSeen)).toEqual([false, false])
+    expect([3.6, 2.6].map(isSeen)).toEqual([true, true])
+  })
+
+  it('is only the glass: what is solid stays, however small it is', () => {
+    const { group, solid, fades, isSeen } = ball()
+    fades.set(group, 'solid')
+    isSeen(0.5)
+    expect(solid.layers.isEnabled(0)).toBe(true)
+    // And it is there when it turns to glass and the camera is close.
+    fades.set(group, 'glass')
+    expect(isSeen(50)).toBe(true)
+  })
+})
+
+describe('merging the plain colours of a machine', () => {
+  const material = new MeshStandardNodeMaterial()
+  const library = new Proxy({} as Materials, { get: () => material })
+  const meshesIn = (object: Object3D) => {
+    const found: Mesh[] = []
+    object.traverse((it) => {
+      if (it instanceof Mesh) found.push(it as Mesh)
+    })
+    return found
+  }
+  /** Each corner in the building with the number of its paint, in any order. */
+  const corners = (object: Object3D) => {
+    object.updateWorldMatrix(true, true)
+    return meshesIn(object)
+      .flatMap((mesh) => {
+        const { position, paint } = mesh.geometry.attributes
+        return Array.from({ length: position?.count ?? 0 }, (_, i) => {
+          const at = new Vector3()
+            .fromBufferAttribute(position as NonNullable<typeof position>, i)
+            .applyMatrix4(mesh.matrixWorld)
+          const index = paint ? paint.getX(i) : paintOf(mesh.name)?.index
+          return [...at.toArray().map((it) => it.toFixed(4)), String(index)].join(' ')
+        })
+      })
+      .sort()
+  }
+
+  /** A machine that is turned in its room, with a part that is moved, turned and scaled in it. */
+  function machine() {
+    const thing = new Parts()
+      .add('steel', box(1, 1, 1))
+      .add('blue', box(0.2, 0.3, 0.4), [1, 0, 0])
+      .add('oak', box(1, 1, 1))
+      .build(library)
+    thing.position.set(5, 1, -3)
+    thing.rotation.y = 0.7
+    const part = new Group().add(
+      new Parts()
+        .add('steel', box(1, 2, 3))
+        .add('cutCopper', box(1, 1, 1))
+        .build(library),
+    )
+    part.position.set(0, 2, 0)
+    part.rotation.x = 0.4
+    part.scale.setScalar(0.5)
+    const wheel = new Parts()
+      .add('steel', box(0.1, 0.1, 0.1))
+      .add('red', box(0.1, 0.2, 0.1))
+      .build(library)
+    wheel.name = 'wheel'
+    wheel.position.set(0, 0, 1)
+    keepApart(wheel)
+    part.add(wheel)
+    thing.add(part)
+    return { thing, wheel }
+  }
+
+  it('leaves every corner where it was, with its own paint', () => {
+    const { thing } = machine()
+    const before = corners(thing)
+    mergePaint(thing, library)
+    expect(corners(thing)).toEqual(before)
+    // The two blocks of steel and the blue one are one mesh now, and wood is more than a colour.
+    const own = thing.children.filter((it) => it instanceof Mesh).map(({ name }) => name)
+    expect(own.sort()).toEqual(['oak', 'painted'])
+  })
+
+  it('keeps apart what moves by itself', () => {
+    const { thing, wheel } = machine()
+    mergePaint(thing, library)
+    expect(wheel.parent).not.toBeNull()
+    expect(meshesIn(wheel).map(({ name }) => name)).toEqual(['painted'])
+    const [still, before] = [thing.children.filter((it) => it instanceof Mesh), corners(wheel)]
+    const places = () => {
+      thing.updateWorldMatrix(true, true)
+      return still.map((it) => it.matrixWorld.toArray())
+    }
+    const stood = places()
+    wheel.rotation.z = 1
+    expect(corners(wheel)).not.toEqual(before)
+    expect(places()).toEqual(stood)
   })
 })

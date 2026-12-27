@@ -20,6 +20,7 @@ import {
   torus,
 } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
+import { coolingOf } from './cooling'
 import type { EquipmentModel, Port, Way } from './model'
 import { tapWaterOf } from './tap-water'
 import { ring } from './parts/shapes'
@@ -33,6 +34,11 @@ const PIPES_ABOVE = [0.28, 0.36] as const
 
 /** How thick a cable is drawn, and how it bends. From the 3D design: the real one is thinner. */
 export const CABLE = { radius: 0.017, bend: 0.08 }
+
+/** Thin pipes with refrigerant are drawn a little wider than they are, or nobody would see them, in metres. */
+const [THINNEST, DRAWN_WIDER] = [0.0115, 1.2]
+/** From this diameter in mm on, a pipe with refrigerant takes the cold gas back, and is insulated. */
+const COLD_FROM = 15
 
 type Vector = [number, number, number]
 
@@ -62,11 +68,15 @@ export interface Opening {
   towards: Point
   /** Whether the air normally comes out of it. */
   isOutlet: boolean
+  /** Its own radius, where the air passes several of them at once. */
+  radius?: number
 }
 
 /** A duct, a pipe or a cable as it is drawn. */
 export interface ConnectionWay extends Way {
   opening?: Opening
+  /** All of them, when it is a machine that has several and no duct. */
+  openings?: readonly Opening[]
 }
 
 export interface Connections {
@@ -86,6 +96,7 @@ export function createConnections(
 ): Connections {
   const { connections, rooms } = model
   const { cold } = tapWaterOf(model)
+  const cooled = coolingOf(model).connections
   const group = new Group()
   group.name = 'connections'
   const ways = new Map<string, ConnectionWay>()
@@ -100,7 +111,7 @@ export function createConnections(
       const radius = sizeOf(connection, 'diameter', 16) / 2000 + 0.001
       const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
       let route = given
-      const isCold = isReturn(connection) || cold.has(id)
+      const isCold = isReturn(connection) || cold.has(id) || cooled.has(id)
       if (given) addPipe(parts, given, radius, isCold ? 'blue' : 'red')
       else if (start && end && a && b) {
         route = addPipeBetween(
@@ -108,10 +119,21 @@ export function createConnections(
           { port: start, model: a },
           { port: end, model: b },
           radius,
-          cold.has(id),
+          cold.has(id) || cooled.has(id),
         )
       }
       if (route) ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
+    }
+    if (medium === 'refrigerant') {
+      const diameter = sizeOf(connection, 'diameter', 12)
+      const radius = Math.max(THINNEST, (diameter / 2000) * DRAWN_WIDER)
+      const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
+      const route = given ?? cableBetween(a, b)
+      if (route.length > 1) {
+        // The pipes with cold gas are the wide ones. Without insulation, water would drip from them.
+        addPipe(parts, route, radius, null, diameter >= COLD_FROM)
+        ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
+      }
     }
     // A duct from one piece of equipment to another, such as from a unit to a damper
     if (medium === 'air' && start && end) {
@@ -131,6 +153,24 @@ export function createConnections(
       }
     }
     const port = start ?? end
+    if (medium === 'air' && port?.openings && !(start && end)) {
+      const isOutlet = start !== undefined
+      const [first] = port.openings
+      if (!first) continue
+      const { at, towards, radius } = first
+      const openings = port.openings.map((it): Opening => ({ ...it, room: null, isOutlet }))
+      // There is no duct, so nothing is drawn but the air outside.
+      ways.set(id, {
+        medium,
+        route: [at, add(at, towards)],
+        radius,
+        bend: 0,
+        isOpen: true,
+        branches: [],
+        openings,
+      })
+      continue
+    }
     if (medium === 'air' && port && !(start && end)) {
       const radius = sizeOf(connection, 'diameter', 250) / 2000
       const [unit, other] = start ? [from, to] : [to, from]

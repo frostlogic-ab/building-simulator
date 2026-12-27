@@ -6,6 +6,8 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   type Object3D,
+  type PerspectiveCamera,
+  Sphere,
 } from 'three/webgpu'
 import {
   bool,
@@ -125,6 +127,10 @@ interface Part {
   veilTarget: number
   /** Whether it is left out of the picture, whatever its look. */
   isHidden: boolean
+  /** Whether its glass is too small in the picture to be seen. */
+  isTiny: boolean
+  /** The space around it in the building. It is found when it is first asked for. */
+  around: Sphere | null
 }
 
 /**
@@ -196,6 +202,24 @@ export class Fades {
     }
   }
 
+  /**
+   * Leaves out the glass that is smaller than some pixels in a picture of this height. A building has
+   * hundreds of small parts that are glass while one of its systems is looked at, and each costs time.
+   */
+  leaveOutTiny(camera: PerspectiveCamera, height: number): void {
+    const pixels = height / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    for (const part of this.parts.values()) {
+      if (part.amount === 0 || part.solid instanceof InstancedMesh) continue
+      part.around ??= sphereAround(part.solid)
+      const { center, radius } = part.around
+      const away = Math.max(0.01, center.distanceTo(camera.position) - radius)
+      const isTiny = (radius * pixels) / away < (part.isTiny ? SEEN_FROM : TINY_BELOW)
+      if (isTiny === part.isTiny) continue
+      part.isTiny = isTiny
+      show(part, part.amount)
+    }
+  }
+
   /** Leaves everything above this height out of the picture. `null` leaves out nothing. */
   cutAbove(height: number | null): void {
     cutAt = height ?? UNCUT
@@ -257,7 +281,15 @@ export class Fades {
   }
 }
 
-const SOLID = { amount: 0, target: 0, veil: 1, veilTarget: 1, isHidden: false } as const
+const SOLID = {
+  amount: 0,
+  target: 0,
+  veil: 1,
+  veilTarget: 1,
+  isHidden: false,
+  isTiny: false,
+  around: null,
+} as const
 
 function towards(value: number, target: number, step: number): number {
   const left = target - value
@@ -278,11 +310,20 @@ function edgesOf(solid: Mesh): EdgesGeometry | null {
   return sharp.getAttribute('position').count > 0 ? sharp : null
 }
 
-function show({ solid, twins, veil, isHidden }: Part, amount: number): void {
+/** In pixels from the middle to the edge. The two differ, so that nothing blinks between them. */
+export const [TINY_BELOW, SEEN_FROM] = [2.5, 3.5] as const
+
+function sphereAround(solid: Mesh): Sphere {
+  if (!solid.geometry.boundingSphere) solid.geometry.computeBoundingSphere()
+  solid.updateWorldMatrix(true, false)
+  return (solid.geometry.boundingSphere ?? new Sphere()).clone().applyMatrix4(solid.matrixWorld)
+}
+
+function show({ solid, twins, veil, isHidden, isTiny }: Part, amount: number): void {
   solid.userData['fade'] = amount
   for (const twin of twins) {
     twin.userData['fade'] = amount * veil
-    twin.visible = !isHidden && amount * veil > 0
+    twin.visible = !isHidden && !isTiny && amount * veil > 0
   }
   // Drawing a mesh of which no pixel is left would only cost time.
   solid.layers.set(isHidden || amount === 1 ? SHADOW_ONLY : 0)

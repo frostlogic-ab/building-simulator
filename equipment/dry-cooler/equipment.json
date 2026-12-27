@@ -267,16 +267,10 @@
   "look": {
     "size": { "width_m": 4.4, "depth_m": 2.2, "height_m": 1.5 },
     "shapes": [
-      {
-        "shape": "coil",
-        "part": "coil",
-        "position": { "x_m": -1, "y_m": 0, "z_m": 0.75 }
-      },
-      {
-        "shape": "fan",
-        "part": "fans",
-        "position": { "x_m": 1, "y_m": 0, "z_m": 0.75 }
-      }
+      { "shape": "coil", "part": "coil", "position": { "x_m": 0, "y_m": 0, "z_m": 0.86 } },
+      { "shape": "axial-fan", "part": "fans", "position": { "x_m": -1.4, "y_m": 0, "z_m": 1.36 } },
+      { "shape": "axial-fan", "part": "fans", "position": { "x_m": 0, "y_m": 0, "z_m": 1.36 } },
+      { "shape": "axial-fan", "part": "fans", "position": { "x_m": 1.4, "y_m": 0, "z_m": 1.36 } }
     ]
   }
 }

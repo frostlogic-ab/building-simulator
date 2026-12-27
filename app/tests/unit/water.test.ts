@@ -61,20 +61,22 @@ const readingsOf = ({ points, flows }: Building): Readings => ({
   flow: (way) => litresIn(flows, [way]),
 })
 
+/** One for all, because it takes a while to build. */
+const office = built()
+
 /** How far the wheel of the meter turns in so many seconds, in radians. */
 function turnedIn(moment: Moment, seconds: number): number {
-  const installation = built()
-  installation.update(readingsOf(at(moment)), seconds)
-  const wheel = installation.get(STATION)?.object.getObjectByName('meter-wheel')
+  office.turnBack()
+  office.update(readingsOf(at(moment)), seconds)
+  const wheel = office.get(STATION)?.object.getObjectByName('meter-wheel')
   if (!wheel) throw new Error('There is no wheel')
   return Math.abs(wheel.rotation.z)
 }
 
 const flowAt = (moment: Moment) => at(moment).flows.get(`${STATION}/water-meter/water`)?.flow ?? 0
 const told = (moment: Moment, id: string) => {
-  const installation = built()
-  installation.update(readingsOf(at(moment)), 0.1)
-  return installation.get(id)?.describe()
+  office.update(readingsOf(at(moment)), 0.1)
+  return office.get(id)?.describe()
 }
 
 describe('the water meter', () => {

@@ -9,6 +9,7 @@ The first version with an installer.
 - **Start your own office** from a template, with its weather and season. Your copy is saved in your documents, and the template never changes.
 - **See the building work in 3D:** the air and the heating water flow as they are calculated, and each piece of equipment opens to show what is inside.
 - **Follow the tap water** from the street, through the meter and the heat exchanger, to every tap. Shut the water supply and see it stop, or look at how much was used in each hour.
+- **See how cooling works from the inside:** open the chiller or the refrigeration plant, and follow the refrigerant as it turns from hot gas to liquid and to cold gas. Frost grows on the evaporators of the cold rooms, and melts in each defrost.
 - **Keep the rooms cool in summer** with chilled beams, and stop the cooler of the server room to see how fast the servers warm it.
 - **Put a refrigerated cabinet in the restaurant:** a plug-in cabinet that needs only a socket, or cabinets, freezers and coolers for a refrigeration plant. Each keeps its food cold by itself. Leave its doors open or break a sensor, and see what it does.
 - **Change it while it runs:** switch equipment off, resize it, or add more from the library and connect it to pipes and ducts. You can undo each change.

@@ -617,33 +617,15 @@
     "size": { "width_m": 2.3, "depth_m": 1.1, "height_m": 2.05 },
     "shapes": [
       { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 1.02 } },
-      {
-        "shape": "tank",
-        "part": "receiver",
-        "position": { "x_m": -0.75, "y_m": 0, "z_m": 0.5 }
-      },
-      {
-        "shape": "coil",
-        "part": "condenser",
-        "position": { "x_m": 0.1, "y_m": 0, "z_m": 1.45 }
-      },
-      {
-        "shape": "fan",
-        "part": "fan",
-        "position": { "x_m": 0.6, "y_m": 0, "z_m": 1.45 }
-      },
-      {
-        "shape": "controller-box",
-        "position": { "x_m": 0.82, "y_m": -0.4, "z_m": 0.7 }
-      },
-      {
-        "shape": "gauge",
-        "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.45 }
-      },
-      {
-        "shape": "gauge",
-        "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.7 }
-      }
+      { "shape": "compressor", "part": "chilled-compressor", "position": { "x_m": -0.6, "y_m": -0.16, "z_m": 1.33 } },
+      { "shape": "compressor", "part": "frozen-compressor", "position": { "x_m": 0.25, "y_m": -0.16, "z_m": 1.33 } },
+      { "shape": "receiver", "part": "receiver", "position": { "x_m": -0.3, "y_m": -0.34, "z_m": 0.5 } },
+      { "shape": "coil", "part": "condenser", "position": { "x_m": 0.6, "y_m": 0.2, "z_m": 0.5 } },
+      { "shape": "axial-fan", "part": "fan", "position": { "x_m": 0.98, "y_m": 0.2, "z_m": 0.5 } },
+      { "shape": "controller-box", "position": { "x_m": 0.82, "y_m": -0.4, "z_m": 1.5 } },
+      { "shape": "gauge", "part": "chilled-compressor", "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.45 } },
+      { "shape": "gauge", "part": "frozen-compressor", "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.7 } },
+      { "shape": "gauge", "part": "condenser", "position": { "x_m": -0.75, "y_m": -0.45, "z_m": 1.7 } }
     ]
   }
 }

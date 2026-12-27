@@ -22,12 +22,17 @@ const PORT = 0.17
 /** How far from the middle its ports are, as a part of its length. The core puts them there too. */
 const PORTS = 0.4
 
-/** Whether water warms a plate under the ceiling, and nothing else. */
+/** What hangs from the ceiling with pipes on top: a plate that warms, or a beam that cools. */
+const HANGS = ['ceiling-panel', 'chilled-beam'] as const
+
+/** Whether water warms a plate under the ceiling or cools a beam there, and nothing else. */
 export const isCeilingPanel = ({ look: { shapes }, body }: EquipmentType): boolean =>
-  shapes.some(({ shape, part }) => shape === 'ceiling-panel' && body.some(({ id }) => id === part))
+  shapes.some(
+    ({ shape, part }) => HANGS.some((it) => it === shape) && body.some(({ id }) => id === part),
+  )
 
 /**
- * A plate that hangs from the ceiling, with its valve on top at the left. The water comes down to the
+ * A plate or a beam that hangs from the ceiling, with its valve on top at the left. The water comes down to the
  * valve, spreads over the pipes on the plate, and leaves on the right.
  */
 export function createCeilingPanel(
@@ -45,7 +50,8 @@ export function createCeilingPanel(
     const request = { sizes: sizesOf(body, equipment), room, flow: 1, byHand: false, doors: [] }
     return { body, shape, made: partNamed(name)({ ...request, flow: 1 }, materials) }
   }
-  const panel = make('ceiling-panel')
+  const beam = make('chilled-beam')
+  const panel = make('ceiling-panel') ?? beam
   if (!panel) throw new Error('A ceiling panel needs its plate')
   panel.made.object.position.y = panel.made.extent.height / 2
   const placed: PlacedPart[] = [{ ...panel.shape, made: panel.made }]
@@ -53,11 +59,12 @@ export function createCeilingPanel(
   const still = new Parts()
   const ports: Record<string, Port> = {}
   const ways: Record<string, Way> = {}
-  const pathOf = (body: EquipmentType['body'][number]) => Object.entries(body.paths)[0]
-  const way = (id: string, branches: Branch[], radiates?: Way['radiates']) => {
+  const pathOf = ({ paths }: EquipmentType['body'][number]) =>
+    Object.entries(paths).find(([path]) => path === 'water')
+  const way = (id: string, branches: Branch[], under?: Pick<Way, 'radiates' | 'cools'>) => {
     const whole = { medium: 'water', radius: PIPE, bend: bendOf(PIPE), isOpen: false } as const
     const route = branches.flatMap((it) => it.route)
-    ways[id] = { ...whole, route, branches, ...(radiates && { radiates }) }
+    ways[id] = { ...whole, route, branches, ...under }
   }
   const line = (route: Point[], done: Branch['done'], radius = PIPE, beside = 1): Branch => ({
     route,
@@ -128,8 +135,11 @@ export function createCeilingPanel(
       ...header(end, [1, 1], true),
       line(back, [1, 1]),
     ],
-    { from: [-half, 0, 0], to: [half, 0, 0] },
+    { [beam ? 'cools' : 'radiates']: { from: [-half, 0, 0], to: [half, 0, 0] } },
   )
+  // The supply air of the room comes in at the end of a beam.
+  const air = type.connections.find(({ medium }) => medium === 'air')
+  if (air) ports[air.id] = { at: [-half, height / 2, 0], towards: [-1, 0, 0] }
 
   const up: Point = [0, 1, 0]
   const from = (passed ?? passes)?.from

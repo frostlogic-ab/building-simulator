@@ -311,10 +311,11 @@
     "size": { "width_m": 1.7, "depth_m": 0.7, "height_m": 0.7 },
     "below_ceiling_m": 0.15,
     "shapes": [
-      { "shape": "coil", "part": "coil", "position": { "x_m": 0.1, "y_m": 0.05, "z_m": 0.35 } },
-      { "shape": "fan", "part": "fan", "position": { "x_m": -0.35, "y_m": -0.1, "z_m": 0.35 } },
-      { "shape": "fan", "part": "fan", "position": { "x_m": 0.5, "y_m": -0.1, "z_m": 0.35 } },
-      { "shape": "valve", "part": "expansion-valve", "position": { "x_m": 0.75, "y_m": 0.2, "z_m": 0.5 } }
+      { "shape": "evaporator", "part": "coil", "position": { "x_m": 0, "y_m": 0.1, "z_m": 0.4 } },
+      { "shape": "axial-fan", "part": "fan", "position": { "x_m": -0.36, "y_m": -0.22, "z_m": 0.4 } },
+      { "shape": "axial-fan", "part": "fan", "position": { "x_m": 0.36, "y_m": -0.22, "z_m": 0.4 } },
+      { "shape": "heating-rods", "part": "defrost-heater", "position": { "x_m": 0, "y_m": 0.1, "z_m": 0.16 } },
+      { "shape": "expansion-valve", "part": "expansion-valve", "position": { "x_m": -0.79, "y_m": 0, "z_m": 0.5 } }
     ]
   }
 }

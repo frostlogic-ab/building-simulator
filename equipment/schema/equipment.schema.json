@@ -2336,6 +2336,41 @@
           "description": "A glass dome that measures the sun.",
           "type": "string",
           "const": "sun-sensor"
+        },
+        {
+          "description": "A closed steel shell with the compressor and its motor in it. It lies when it is wider\nthan high.",
+          "type": "string",
+          "const": "compressor"
+        },
+        {
+          "description": "A small brass valve that drops the pressure of a refrigerant, with a motor on top.",
+          "type": "string",
+          "const": "expansion-valve"
+        },
+        {
+          "description": "A steel tank that lies, where liquid refrigerant waits.",
+          "type": "string",
+          "const": "receiver"
+        },
+        {
+          "description": "Tubes with fins that refrigerant boils in, with the frost that settles on them.",
+          "type": "string",
+          "const": "evaporator"
+        },
+        {
+          "description": "A flat fan behind a guard, which blows to the front.",
+          "type": "string",
+          "const": "axial-fan"
+        },
+        {
+          "description": "Rods that glow while they melt the frost of an evaporator.",
+          "type": "string",
+          "const": "heating-rods"
+        },
+        {
+          "description": "A white box under the ceiling with slots for the cold air, and its pipes on top.",
+          "type": "string",
+          "const": "chilled-beam"
         }
       ]
     },

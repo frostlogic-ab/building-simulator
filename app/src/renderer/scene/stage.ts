@@ -288,6 +288,11 @@ export class Stage {
     this.renderer.updateFrame(seconds)
     this.rig.tick(seconds)
     this.fades.tick(seconds)
+    // While shaders are made, all of it must be in the picture.
+    if (seconds > 0) {
+      const { height } = this.filmTime === null ? { height: this.canvas.clientHeight } : FILM_LAYOUT
+      this.fades.leaveOutTiny(this.rig.camera, height)
+    }
     for (const listener of this.listeners) listener(seconds)
     this.daylight.update(this.sun, this.clouds, this.now)
     this.picture.draw(this.daylight.exposure, this.focus)

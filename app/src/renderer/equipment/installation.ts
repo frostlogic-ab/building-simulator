@@ -3,11 +3,16 @@ import type { Equipment, Model } from '../../shared/api'
 import { planOf } from '../building/plan'
 import { routeInGround } from '../building/routes'
 import { type Materials, setLight } from '../scene/materials'
+import { mergePaint } from '../scene/paint'
 import { airStreams, createAhu } from './ahu'
 import { canAssemble, createAssembled } from './assembled'
+import { createBufferTank, isBufferTank } from './buffer-tank'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
+import { createChiller, isChiller } from './chiller'
+import { createColdRoomEvaporator, isColdRoomEvaporator } from './cold-room-evaporator'
 import { type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
+import { createDryCooler } from './dry-cooler'
 import { createDuctDamper, isDuctDamper } from './duct-damper'
 import { createElectric, isElectric } from './electric'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
@@ -15,10 +20,12 @@ import type { EquipmentModel, Readings, Way } from './model'
 import { turnBack } from './parts/part'
 import { createPiped, isPiped } from './piped'
 import { createRadiator, isRadiator } from './radiator'
+import { createRefrigerationPlant, isRefrigerationPlant } from './refrigeration-plant'
+import { createRoomCooler, isRoomCooler } from './room-cooler'
 import { createPlainBox, createShutOffValve } from './small'
 import { createSwitchboard, isSwitchboard } from './switchboard'
 import { createTaps, isTaps } from './taps'
-import { asWideAs, type EquipmentType, isMovedByHand, typeIn } from './type'
+import { asWideAs, type EquipmentType, isDryCooler, isMovedByHand, typeIn } from './type'
 import { createWaterMain, isWaterMain } from './water-main'
 
 type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'> &
@@ -69,6 +76,8 @@ export class Installation {
     this.object.add(...[...this.models.values()].map(({ object }) => object))
     this.connected = createConnections(model, this.models, this.materials)
     this.object.add(this.connected.object)
+    const things = [...this.models.values()].map(({ object }) => object)
+    for (const it of [...things, ...this.connected.object.children]) mergePaint(it, this.materials)
     this.object.updateMatrixWorld(true)
   }
 
@@ -170,6 +179,12 @@ export function createEquipment(
   if (isTaps(type)) return createTaps(equipment, type, materials)
   if (isRadiator(type)) return createRadiator(equipment, type, materials)
   if (isCeilingPanel(type)) return createCeilingPanel(equipment, type, materials)
+  if (isChiller(type)) return createChiller(equipment, type, materials)
+  if (isRefrigerationPlant(type)) return createRefrigerationPlant(equipment, type, materials)
+  if (isColdRoomEvaporator(type)) return createColdRoomEvaporator(equipment, type, materials)
+  if (isDryCooler(type)) return createDryCooler(equipment, type, materials)
+  if (isRoomCooler(type)) return createRoomCooler(equipment, type, materials)
+  if (isBufferTank(type)) return createBufferTank(equipment, type, materials)
   if (isPiped(type)) return createPiped(equipment, type, materials)
   if (isDuctDamper(type)) return createDuctDamper(equipment, type, materials)
   if (isValve(type)) return createShutOffValve(equipment, type, materials, side)

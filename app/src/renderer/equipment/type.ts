@@ -93,7 +93,11 @@ export interface EquipmentType {
   controller?: { functions?: { reads: Partial<Record<string, string>> }[] }
   sensors: {
     id: string
-    measures: string | Partial<Record<string, { part?: string; place?: string; id?: string }>>
+    measures:
+      | string
+      | Partial<
+          Record<string, { part?: string; place?: string; id?: string; height_percent?: number }>
+        >
     accuracy: { rounding: number }
   }[]
   actuators: {
@@ -298,6 +302,21 @@ export function sizesOf(part: BodyPart, equipment: Equipment): Record<string, nu
   }
   return sizes
 }
+
+/** Whether it is full of servers, which turn all their electricity into heat. */
+export const isServerRack = ({ look }: Pick<EquipmentType, 'look'>): boolean =>
+  look.shapes.some(({ shape }) => shape === 'server-rack')
+
+/** Whether refrigerant boils or condenses in it, or waits there. */
+export const hasRefrigerant = (type: Pick<EquipmentType, 'body'> | undefined): boolean =>
+  type?.body.some(({ paths }) => paths['refrigerant']) === true
+
+/** Whether it stands in the open and gives the heat of water to the air, with fans of its own. */
+export const isDryCooler = ({ body, connections, look }: EquipmentType): boolean =>
+  body.some(({ type }) => type === 'heating-coil') &&
+  body.every(({ type }) => type === 'heating-coil' || type === 'fan') &&
+  look.shapes.some(({ shape }) => shape === 'axial-fan') &&
+  connections.filter(({ medium }) => medium === 'air').length === 2
 
 export const isMovedByHand = (type: EquipmentType, part: string | undefined): boolean =>
   type.actuators.some(({ moves, by }) => by.hand && moves.includes(part ?? ''))

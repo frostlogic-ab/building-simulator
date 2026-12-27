@@ -1,7 +1,14 @@
 import type { PointId } from '../../../shared/api'
 import { breakersIn } from '../../equipment/electricity'
 import { litresIn, tapWaterOf } from '../../equipment/tap-water'
-import { type BodyPart, type EquipmentType, typeOf } from '../../equipment/type'
+import {
+  type BodyPart,
+  type EquipmentType,
+  isDryCooler,
+  isServerRack,
+  typeOf,
+} from '../../equipment/type'
+import { placeAt, REFRIGERANT, refrigerantIn, stateOf } from '../../flows/refrigerant'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
 import { formatNumber, formatTemperature } from '../format'
@@ -37,6 +44,8 @@ const PARTS: Partial<Record<string, string>> = {
   'control-valve': 'A motor opens it for more heating water, and closes it for less.',
   'shut-off-valve': 'Lets all of the water through, or none. Only a hand can turn it.',
   'check-valve': 'Lets the water through in one direction only.',
+  'balancing-valve':
+    'Is set once by hand, so that the right share of the water takes this way and not another one.',
   'heat-source': 'Hot water comes from here, and returns when it has given off its heat.',
   'district-heating':
     'Hot water arrives from the network in the street. It is hottest when it is coldest outdoors.',
@@ -60,6 +69,25 @@ const PARTS: Partial<Record<string, string>> = {
     'Measures the voltage and the current in each phase. That gives the power and the energy.',
   lighting: 'The lamps of the room. They turn electricity into light, and all of it ends as heat.',
   sockets: 'What people plug in here uses electricity too. It ends as heat in the room.',
+  compressor:
+    'Squeezes the cold gas together. That makes it hot, and it takes nearly all of the electricity.',
+  'water-condenser':
+    'The hot gas turns to liquid here, and gives its heat to water that carries it out of the building.',
+  'air-condenser': 'The hot gas turns to liquid here, and gives its heat to outdoor air.',
+  receiver: 'Liquid refrigerant waits here until an evaporator asks for it.',
+  'expansion-valve':
+    'The pressure drops here. The liquid turns ice cold, and a part of it boils at once.',
+  'water-evaporator':
+    'The refrigerant boils, and pulls the heat that it needs for that from the water.',
+  'air-evaporator':
+    'Cold refrigerant boils in its tubes and takes heat from the air. The moisture of the air settles on its fins as frost.',
+  'defrost-heater':
+    'Melts the frost on the fins some times a day. Without that, no air would get through any more.',
+  'layered-tank':
+    'A store of cold water. It lets the compressor run long and calm, instead of starting all the time. Cold water stays at the bottom, because it is heavier.',
+  'refrigerant-pipe': 'Takes the refrigerant from one part to the next.',
+  'gas-outlet': 'Lets out the gas that collects above the liquid.',
+  'safety-valve': 'Lets refrigerant out before the pressure gets dangerous.',
   custom: 'Your own program calculates what this part does.',
 }
 
@@ -74,6 +102,13 @@ const ROOM_DAMPERS = {
 /** The parts that cool with water, and what the valve before them does. */
 const COOLS: ReadonlySet<string> = new Set(['chilled-beam', 'cooling-coil'])
 const COLD_VALVE = 'A motor opens it for more cold water, and closes it for less.'
+
+/** What is not a heater, but does the same with electricity. */
+const SERVERS =
+  'The servers use electricity day and night. All of it becomes heat, which the room cannot keep.'
+/** A coil that warms the outdoor air only to get rid of the heat. */
+const GETS_RID =
+  'The heat leaves the building here. The warm brine runs through its tubes, and outdoor air between them carries the heat away.'
 
 /** The same for the parts that tap water passes, where that is something else. */
 const TAP_WATER: Partial<Record<string, string>> = {
@@ -99,6 +134,9 @@ const MOVES: Partial<Record<string, string>> = {
   pump: 'Speed',
   tap: 'Held open',
   'electric-heater': 'Power',
+  compressor: 'Speed',
+  'expansion-valve': 'Open',
+  'defrost-heater': 'Power',
 }
 
 /** What each kind of point is, for equipment of which only the points are known. */
@@ -135,6 +173,9 @@ const HEATS: ReadonlySet<string> = new Set([
   'cooling-coil',
   'plate-heat-exchanger',
   'district-heating',
+  'water-condenser',
+  'water-evaporator',
+  'layered-tank',
 ])
 
 const FROST: Omit<Step, 'live'> = {
@@ -195,7 +236,8 @@ export function howItWorks(building: Building, equipment: string): Step[] {
         ),
         ...live(measuring.map((it) => it.id)),
         ...(ENDS.has(part.type) ? litresOf(building, equipment, part) : []),
-        ...(HEATS.has(part.type) ? waterOf(building, equipment, part) : []),
+        ...(HEATS.has(part.type) || getsRid(part, type) ? waterOf(building, equipment, part) : []),
+        ...refrigerantOf(building, equipment, part),
       ],
     }
   })
@@ -206,8 +248,13 @@ export function howItWorks(building: Building, equipment: string): Step[] {
   return steps
 }
 
+const getsRid = ({ type: kind }: Pick<BodyPart, 'type'>, type: EquipmentType): boolean =>
+  kind === 'heating-coil' && isDryCooler(type)
+
 function textOf({ id, type: kind }: BodyPart, type: EquipmentType): string {
   const { sensors, actuators, body } = type
+  if (kind === 'electric-heater' && isServerRack(type)) return SERVERS
+  if (getsRid({ type: kind }, type)) return GETS_RID
   if (kind === 'control-valve' && body.some((it) => COOLS.has(it.type))) return COLD_VALVE
   if (kind === 'damper') {
     const mover = actuators.find(({ moves }) => moves.includes(id))
@@ -233,13 +280,40 @@ function waterOf({ flows }: Building, equipment: string, { id, paths }: BodyPart
     const way = `${equipment}/${id}/${path}`
     const flow = flows.get(way)
     if (!flow) return []
-    const name = all.length > 1 ? `${words(path)} water` : 'Water'
+    const name =
+      path === 'air' ? 'Air' : all.length > 1 && path !== 'water' ? `${words(path)} water` : 'Water'
     return [
       { id: `${way}/start`, name: `${name} in`, value: formatTemperature(flow.start) },
       { id: `${way}/end`, name: `${name} out`, value: formatTemperature(flow.end) },
     ]
   })
 }
+
+/** What the refrigerant is where it enters a part and where it leaves, and the frost that it makes. */
+function refrigerantOf(building: Building, equipment: string, { id }: BodyPart): Live[] {
+  const way = `${equipment}/${id}/refrigerant`
+  const passing = refrigerantIn(building).get(way)
+  const frost = building.frost?.[`${equipment}/${id}`]
+  const live = (end: string, share: number): Live[] => {
+    if (!passing) return []
+    const place = placeAt(passing, share)
+    const state = REFRIGERANT[stateOf(place)].name
+    // The pressure as a gauge shows it: above that of the air outside.
+    const bar = formatNumber((place.pressure - ATMOSPHERE) / 100, 1)
+    const value = `${state}, ${formatTemperature(place.temperature)}, ${bar} bar`
+    return [{ id: `${way}/${end}`, name: words(end), value }]
+  }
+  return [
+    ...live('in', 0),
+    ...live('out', 1),
+    ...(frost
+      ? [{ id: `${way}/frost`, name: 'Frost', value: `${formatNumber(frost.mass, 2)} kg` } as const]
+      : []),
+  ]
+}
+
+/** The air outside, in kPa. */
+const ATMOSPHERE = 101.325
 
 const SWITCH = ['No', 'Yes'] as const
 

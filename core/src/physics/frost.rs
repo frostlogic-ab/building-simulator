@@ -121,6 +121,13 @@ impl Frost {
         self.layers.iter().sum()
     }
 
+    /// The share of the room between the fins that the frost takes, from 0 to 1. Twice the mass
+    /// takes twice the room.
+    pub fn filled(&self) -> f64 {
+        let room = self.surface.area * self.surface.fin_spacing / 2.0;
+        (self.mass() / DENSITY / room).min(1.0)
+    }
+
     /// All water that has run off the coil so far, as dew or melted, in kg.
     pub fn drained(&self) -> f64 {
         self.drained
@@ -285,6 +292,23 @@ mod tests {
         // What comes from the air and the frost is what the metal gets.
         let given = frost.heat_from_moisture() - frost.stored() / STEP.as_secs_f64();
         assert!((heat.iter().sum::<f64>() / given - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn frost_takes_room_between_the_fins_by_its_mass() {
+        // Between fins that are 6 mm apart, each side of 10 m² has 3 mm of room: 30 litres.
+        let surface = Surface {
+            area: 10.0,
+            fin_spacing: 0.006,
+        };
+        let with = |mass: f64| Frost {
+            layers: vec![mass / 2.0; 2],
+            ..Frost::new(surface, 2)
+        };
+        assert_eq!(with(0.0).filled(), 0.0);
+        assert!((with(1.5).filled() - 0.2).abs() < 1e-12);
+        assert!((with(3.0).filled() - 0.4).abs() < 1e-12);
+        assert_eq!(with(20.0).filled(), 1.0);
     }
 
     #[test]

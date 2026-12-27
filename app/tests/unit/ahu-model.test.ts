@@ -11,7 +11,7 @@ import connectionsFile from '../../../buildings/one-room/connections.json'
 import equipmentFile from '../../../buildings/one-room/equipment.json'
 import roomsFile from '../../../buildings/one-room/rooms.json'
 import { airStreams } from '../../src/renderer/equipment/ahu'
-import { Installation } from '../../src/renderer/equipment/installation'
+import { createEquipment, Installation } from '../../src/renderer/equipment/installation'
 import type { EquipmentModel, Readings } from '../../src/renderer/equipment/model'
 import { PARTS, type PartName, partNamed } from '../../src/renderer/equipment/parts'
 import { coilDepth } from '../../src/renderer/equipment/parts/coil'
@@ -47,6 +47,13 @@ function build(model: typeof building = building): { all: Installation; unit: Eq
   const unit = all.get('ahu-1')
   if (!unit) throw new Error('The unit is missing')
   return { all, unit }
+}
+
+/** The unit by itself, where each part still has its own shapes. In a building they are drawn as one. */
+function alone(model: typeof building = building): EquipmentModel {
+  const [equipment, type] = [model.equipment.find(({ id }) => id === 'ahu-1'), TYPES['ahu']]
+  if (!equipment || !type) throw new Error('The unit is missing')
+  return createEquipment(equipment, type, materials)
 }
 
 /** What the unit reports, in the points of the core. */
@@ -172,14 +179,14 @@ describe('moving parts', () => {
 
 describe('sizes', () => {
   it('has a larger coil and a longer unit for more power', () => {
-    const [usual, large] = [build().unit, build(withSizes({ 'coil-power': 7 })).unit]
+    const [usual, large] = [alone(), alone(withSizes({ 'coil-power': 7 }))]
     const coil = (unit: EquipmentModel) => sizeOf(find(unit.object, 'coil coil'))
     expect(coil(large).x).toBeGreaterThan(coil(usual).x + 0.03)
     expect(sizeOf(large.object).x).toBeGreaterThan(sizeOf(usual.object).x + 0.03)
   })
 
   it('has larger fans and a larger unit for more air', () => {
-    const [usual, large] = [build().unit, build(withSizes({ 'air-flow': 400 })).unit]
+    const [usual, large] = [alone(), alone(withSizes({ 'air-flow': 400 }))]
     const fan = (unit: EquipmentModel) => sizeOf(find(unit.object, 'fan supply-fan', 'fan-wheel'))
     expect(fan(large).y).toBeGreaterThan(fan(usual).y * 1.2)
     for (const axis of ['x', 'y', 'z'] as const) {
@@ -189,7 +196,7 @@ describe('sizes', () => {
 
   it('is as large as equipment.json says for the building it was drawn for', () => {
     const { size } = TYPES['ahu']?.look ?? {}
-    const { x, y } = sizeOf(find(build().unit.object, 'casing'))
+    const { x, y } = sizeOf(find(alone().object, 'casing'))
     expect(x).toBeCloseTo(size?.width_m ?? 0, 1)
     expect(y).toBeCloseTo(size?.height_m ?? 0, 1)
   })
@@ -200,7 +207,7 @@ describe('sizes', () => {
     { 'air-flow': 5000, 'coil-power': 150 },
     { 'air-flow': 150, 'coil-power': 500 },
   ])('keeps the parts apart and inside the casing with %o', (sizes) => {
-    const { unit } = build(withSizes(sizes))
+    const unit = alone(withSizes(sizes))
     unit.object.rotation.y = 0
     unit.object.updateMatrixWorld(true)
     const box = (name: string) => new Box3().setFromObject(find(unit.object, name))
