@@ -2800,7 +2800,7 @@
       "type": "server-rack",
       "room": "server-room",
       "position": {
-        "x_m": 27,
+        "x_m": 27.8,
         "y_m": 10.3,
         "z_m": 3.6
       },
@@ -2827,7 +2827,7 @@
       "room": "server-room",
       "position": {
         "x_m": 29.45,
-        "y_m": 10.3,
+        "y_m": 8.4,
         "z_m": 3.6
       },
       "rotation_deg": 0,

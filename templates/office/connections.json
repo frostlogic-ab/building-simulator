@@ -10389,7 +10389,7 @@
           "source": "Assumption: common for up to 16 A"
         },
         "length": {
-          "value": 13.78,
+          "value": 14.58,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -10421,12 +10421,12 @@
           "z_m": 5.9
         },
         {
-          "x_m": 27,
+          "x_m": 27.8,
           "y_m": 10.3,
           "z_m": 5.9
         },
         {
-          "x_m": 27,
+          "x_m": 27.8,
           "y_m": 10.3,
           "z_m": 5.75
         }
@@ -10450,7 +10450,7 @@
           "source": "Assumption: about 0.8 m/s at 0.64 l/s"
         },
         "length": {
-          "value": 22.88,
+          "value": 24.78,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -10458,22 +10458,22 @@
       "route": [
         {
           "x_m": 28.848,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 5.75
         },
         {
           "x_m": 28.848,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 5.9
         },
         {
           "x_m": 30.201,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 5.9
         },
         {
           "x_m": 30.201,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 3.699
         },
         {
@@ -10526,7 +10526,7 @@
           "source": "Assumption: about 0.8 m/s at 0.64 l/s"
         },
         "length": {
-          "value": 21.62,
+          "value": 24.25,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -10553,23 +10553,28 @@
           "z_m": 3.638
         },
         {
-          "x_m": 29.9,
+          "x_m": 30.262,
           "y_m": 11.962,
           "z_m": 3.638
         },
         {
-          "x_m": 29.9,
-          "y_m": 11.962,
+          "x_m": 30.262,
+          "y_m": 8.4,
+          "z_m": 3.638
+        },
+        {
+          "x_m": 30.262,
+          "y_m": 8.4,
           "z_m": 5.9
         },
         {
           "x_m": 29.9,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 5.9
         },
         {
           "x_m": 29.9,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 5.75
         }
       ]
@@ -10592,7 +10597,7 @@
           "source": "Assumption: common for up to 16 A"
         },
         "length": {
-          "value": 19.6,
+          "value": 20.13,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
@@ -10615,27 +10620,32 @@
         },
         {
           "x_m": 25.315,
-          "y_m": 11.985,
+          "y_m": 0.015,
           "z_m": 3.615
         },
         {
-          "x_m": 29.45,
-          "y_m": 11.985,
+          "x_m": 30.285,
+          "y_m": 0.015,
           "z_m": 3.615
         },
         {
-          "x_m": 29.45,
-          "y_m": 11.985,
+          "x_m": 30.285,
+          "y_m": 8.4,
+          "z_m": 3.615
+        },
+        {
+          "x_m": 30.285,
+          "y_m": 8.4,
           "z_m": 5.9
         },
         {
           "x_m": 29.45,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 5.9
         },
         {
           "x_m": 29.45,
-          "y_m": 10.3,
+          "y_m": 8.4,
           "z_m": 5.75
         }
       ]
