@@ -7,15 +7,7 @@
 //!        └────────────────────────────┘                        ──► cold air to the aisle
 //! ```
 //!
-//! - **The air** in the cabinet has one temperature, with the shelves and the inner walls.
-//!   It gets heat through the walls and the glass, from the fans, the lighting and the door
-//!   frames, and with the air of the aisle.
-//! - **The front** is doors or open. Through an open front, or a door while a customer has it
-//!   open, warm air comes in at the top and cold air falls out at the bottom, as through the
-//!   door of a cold room ([`super::room::Doorway`]). The air curtain holds most of it back.
-//!   What the cabinet gets, [`Exchange`] says, and the aisle loses the same.
-//! - **The goods** are several layers, from their outside to their middle. Only the outside
-//!   touches the air, and an open front lets the aisle warm it by radiation.
+//! - **The air, the front and the goods** are a [`Case`]: see [`super::display_case`].
 //! - **The coil** has a refrigerant that evaporates at a given temperature. Its valve decides
 //!   how much of the coil is full of liquid, from the end where the air leaves. The rest has
 //!   only gas, and hardly cools. Water from the air settles on the cold part as [`Frost`], which
@@ -30,74 +22,27 @@
 //! As everywhere in the building, the heat in the moisture of the air counts only where the
 //! water settles on the coil: see [`super::frost`].
 //!
-//! Not included: that the air is colder at the top of the front than at its bottom, that goods
-//! at the front are warmer than those behind them, dew on the glass, and warm goods that are
-//! put in.
+//! Equipment has a [`Case`] too, with an evaporator in the refrigerant circuit of a plant in the
+//! place of this coil. This one is for tests of the case by itself.
 
 use serde_json::{Value as Json, json};
 
-use super::air_content::{Content, GivenOff, RoomAir};
+use super::air_content::Content;
 use super::balance::{HeatReport, Side};
+use super::display_case::{Case, CaseSize, Cooled, LAYERS};
+pub use super::display_case::{Aisle, Exchange, Front};
 use super::frost::{Frost, Section, Surface};
-use super::goods::{Goods, GoodsKind, GoodsLimits, GoodsSize};
-use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY};
+use super::goods::{GoodsKind, GoodsLimits, GoodsSize};
+use super::media::AIR_HEAT_CAPACITY;
 use super::powered::PoweredBy;
-use super::room::flow_through_opening;
-use super::tap::{TapUse, Taps};
 use crate::clock::STEP;
 use crate::model::moment::{Keep, Stored, field};
-
-/// Of the goods, from their outside to their middle.
-const LAYERS: usize = 4;
 
 /// Of the coil, in the order in which the air passes them.
 const SECTIONS: usize = 8;
 
-/// How much of the air that would pass an open front the air curtain holds back, when the fans
-/// move all the air that they are built for. With it, an open cabinet needs the 1.0 kW/m that
-/// Fricke and Becker (2011) measured in a store: see `core/tests/cabinet.rs`.
-const CURTAIN_HOLDS: f64 = 0.9;
-
-/// What gets past the seals of doors that are shut, as a share of the same front when it is
-/// open and has no air curtain. Assumption: a gap of 0.3 mm around each door.
-const SHUT: f64 = 0.001;
-
-/// Between the aisle and the outside of the goods through an open front, by radiation, in
-/// W/(m²·K). Assumption: 5.3 between black surfaces of 10 °C, less what the shelves and
-/// their edges keep out.
-const RADIATION: f64 = 4.0;
-
-/// A night blind lets this share of the air through. Assumption: it then about halves what
-/// comes in, as in the drinks cabinet of the design.
-const BLIND_LETS_THROUGH: f64 = 0.5;
-/// The same for heat, in W/(m²·K). Assumption: a cloth with still air on both sides.
-const BLIND: f64 = 3.0;
-
-/// The share of the lighting that warms the cabinet. The rest goes out through the front, or
-/// comes from drivers that are outside. The maker of the cabinet in `core/tests/cabinet.rs`
-/// adds 35 W of cooling for 52 W more light.
-const LIGHT_INSIDE: f64 = 0.7;
-
-/// The share of the heat in the door frames that goes into the cabinet. Assumption: about what
-/// has been measured for the heated bar between the doors of household refrigerators.
-const DOOR_HEAT_INSIDE: f64 = 0.7;
-
-/// Of steel, in J/(kg·K).
-const STEEL: f64 = 460.0;
 /// Of a coil with copper tubes and aluminium fins, in J/(kg·K). Assumption: half of each.
 const COIL_METAL: f64 = 640.0;
-
-/// Between goods and the air that the fans move, in W/(m²·K). Assumption: air of about 0.3 m/s
-/// between the shelves. It says how large their surface is.
-const GOODS_COEFFICIENT: f64 = 8.0;
-/// Without the fans, this share of it is left.
-const GOODS_IN_STILL_AIR: f64 = 0.4;
-/// kg/m³. Assumption: food with its packing.
-const GOODS_DENSITY: f64 = 900.0;
-/// How well goods lead heat, in W/(m·K), fresh and frozen (ASHRAE Handbook, Refrigeration,
-/// "Thermal Properties of Foods": usual for meat and dairy).
-const FRESH_CONDUCTIVITY: f64 = 0.5;
-const FROZEN_CONDUCTIVITY: f64 = 1.5;
 
 /// Air passes the coil at this share of the usual flow without the fans, because cold air
 /// sinks and warm air rises. Assumption.
@@ -169,25 +114,6 @@ pub enum Defrost {
     Electric(f64),
 }
 
-/// What is between the goods and the aisle.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Front {
-    /// `time` is how long a customer has a door open, and `uses_per_hour` how often one
-    /// customer opens one, for each hour in the aisle.
-    Doors(TapUse),
-    /// Only the air curtain. A night blind comes down when the store closes.
-    Open { has_night_blind: bool },
-}
-
-impl Front {
-    fn doors(self) -> Option<Taps> {
-        match self {
-            Self::Doors(how) => Some(Taps::new(how)),
-            Self::Open { .. } => None,
-        }
-    }
-}
-
 /// The refrigerant in the coil.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cooling {
@@ -197,39 +123,15 @@ pub struct Cooling {
     pub filled: f64,
 }
 
-/// The air in front of the cabinet.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Aisle {
-    /// °C.
-    pub temperature: f64,
-    pub content: Content,
-}
-
-/// What the cabinet took from the aisle in the last step. Below zero, it gave.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Exchange {
-    /// The heat that it took through its walls and its front, less what its lighting and its
-    /// door frames gave off outside, in W.
-    pub heat: f64,
-    /// kg/s.
-    pub water: f64,
-    /// The air that passed the front in each direction, in kg/s.
-    pub air: f64,
-}
-
 /// What passed in the last step, in W.
 #[derive(Clone, Copy, Debug, Default)]
 struct Flows {
-    exchange: Exchange,
-    /// To the outside of the goods, straight from the aisle.
-    radiation: f64,
-    from_air_to_goods: f64,
     from_air_to_coil: f64,
     from_frost_to_coil: f64,
     from_moisture: f64,
     to_refrigerant: f64,
-    /// Without the heater in the coil.
-    electricity: f64,
+    /// The electricity of the fans.
+    fans: f64,
     defrost_heater: f64,
 }
 
@@ -237,24 +139,15 @@ struct Flows {
 #[derive(Clone, Debug)]
 pub struct Cabinet {
     size: CabinetSize,
-    front: Front,
-    /// Who has which door open. `None` without any.
-    doors: Option<Taps>,
+    case: Case,
 
     // What a controller, a switch or the store decides.
     cooling: Option<Cooling>,
     is_defrosting: bool,
     has_fans_on: bool,
-    has_lights_on: bool,
-    is_store_open: bool,
     powered_by: PoweredBy,
 
     // The state.
-    /// Of the air, in °C.
-    air: f64,
-    content: RoomAir,
-    /// From their outside to their middle.
-    goods: [Goods; LAYERS],
     /// Of each section of the coil, in °C.
     metal: [f64; SECTIONS],
     frost: Frost,
@@ -264,7 +157,6 @@ pub struct Cabinet {
     since_defrost: f64,
 
     // The last step.
-    doors_open: usize,
     air_flow: f64,
     last: Flows,
 }
@@ -272,38 +164,19 @@ pub struct Cabinet {
 impl Keep for Cabinet {
     fn save(&self) -> Json {
         json!({
-            "air": self.air.store(),
-            "content": self.content.save(),
-            "settled": self.content.settled().store(),
-            "goods": self.goods.iter().map(Keep::save).collect::<Vec<_>>(),
+            "case": self.case.save(),
             "metal": self.metal.store(),
             "frost": self.frost.save(),
-            "doors": self.doors.as_ref().map(Keep::save),
             "above_limit": self.above_limit.store(),
             "since_defrost": self.since_defrost.store(),
         })
     }
 
-    /// Doors that have been fitted since then are shut.
     fn restore(&mut self, saved: &Json) -> Option<()> {
         let mut new = self.clone();
-        new.air = field(saved, "air")?;
-        new.content.restore(saved.get("content")?)?;
-        new.content.set_settled(field(saved, "settled")?);
-        let goods = saved.get("goods")?.as_array()?;
-        if goods.len() != LAYERS {
-            return None;
-        }
-        for (layer, saved) in new.goods.iter_mut().zip(goods) {
-            layer.restore(saved)?;
-        }
+        new.case.restore(saved.get("case")?)?;
         new.metal = field(saved, "metal")?;
         new.frost.restore(saved.get("frost")?)?;
-        if let Some(doors) = &mut new.doors
-            && let Some(saved) = saved.get("doors").filter(|it| !it.is_null())
-        {
-            doors.restore(saved)?;
-        }
         new.above_limit = field(saved, "above_limit")?;
         new.since_defrost = field(saved, "since_defrost")?;
         *self = new;
@@ -315,31 +188,38 @@ impl Cabinet {
     /// A cabinet with a clean coil, and everything in it at `temperature` in °C. Its fans and
     /// its lights are on, the store is open, and nothing cools it.
     pub fn new(size: CabinetSize, front: Front, temperature: f64) -> Self {
-        let layer = GoodsSize {
-            mass: size.goods_size.mass / LAYERS as f64,
-            ..size.goods_size
+        let CabinetSize {
+            length,
+            height,
+            depth,
+            ..
+        } = size;
+        let area = length * height + 2.0 * length * depth + 2.0 * height * depth;
+        let case = CaseSize {
+            length,
+            front_height: size.front_height,
+            spills: 1.0,
+            walls: size.walls * area,
+            glass: size.glass,
+            air: size.air,
+            metal: size.metal,
+            lighting: size.lighting,
+            door_heating: size.door_heating,
+            goods: size.goods,
+            goods_size: size.goods_size,
         };
         let surface = Surface::of_coil(size.coil.air_conductance, size.coil.fin_spacing);
-        // Air that has been cooled to that temperature is nearly as damp as it can be.
-        let content = Content::outdoors(temperature, 0.8);
         Self {
             size,
-            front,
-            doors: front.doors(),
+            case: Case::new(case, front, temperature),
             cooling: None,
             is_defrosting: false,
             has_fans_on: true,
-            has_lights_on: true,
-            is_store_open: true,
             powered_by: PoweredBy::default(),
-            air: temperature,
-            content: RoomAir::new(size.air, content).with_surfaces(size.goods_size.conductance),
-            goods: std::array::from_fn(|_| Goods::new(layer, temperature)),
             metal: [temperature; SECTIONS],
             frost: Frost::new(surface, SECTIONS),
             above_limit: 0.0,
             since_defrost: f64::INFINITY,
-            doors_open: 0,
             air_flow: 0.0,
             last: Flows::default(),
         }
@@ -347,16 +227,12 @@ impl Cabinet {
 
     /// Fits doors, or removes them. Everything in the cabinet stays as it is.
     pub fn set_front(&mut self, front: Front) {
-        self.front = front;
-        self.doors = front.doors();
-        self.doors_open = 0;
+        self.case.set_front(front);
     }
 
     /// Lets all doors stand open, or leaves them to the customers again.
     pub fn hold_doors_open(&mut self, is_held_open: bool) {
-        if let Some(doors) = &mut self.doors {
-            doors.hold_open(is_held_open);
-        }
+        self.case.hold_doors_open(is_held_open);
     }
 
     /// What the refrigerant does, or `None` when the valve is shut. In a defrost it is shut,
@@ -374,42 +250,42 @@ impl Cabinet {
     }
 
     pub fn set_lights_on(&mut self, is_on: bool) {
-        self.has_lights_on = is_on;
+        self.case.set_lights_on(is_on);
     }
 
     /// At closing time the night blind comes down, if the cabinet has one.
     pub fn set_store_open(&mut self, is_open: bool) {
-        self.is_store_open = is_open;
+        self.case.set_blind(if is_open { 0.0 } else { 1.0 });
     }
 
     /// Without power, the fans, the lights and all heaters are off.
     pub fn set_powered_by(&mut self, powered_by: PoweredBy) {
         self.powered_by = powered_by;
+        self.case.set_powered_by(powered_by);
     }
 
     /// Of the air, in °C.
     pub fn air_temperature(&self) -> f64 {
-        self.air
+        self.case.air_temperature()
     }
 
     /// What the air carries.
     pub fn air_content(&self) -> Content {
-        self.content.content()
+        self.case.air_content()
     }
 
     /// Of each layer of the goods, from their outside to their middle, in °C.
     pub fn goods_temperatures(&self) -> [f64; LAYERS] {
-        std::array::from_fn(|it| self.goods[it].temperature())
+        self.case.goods_temperatures()
     }
 
     /// Of the warmest layer, in °C. The limits count for this one.
     pub fn warmest_goods(&self) -> f64 {
-        let layers = self.goods_temperatures();
-        layers.into_iter().fold(f64::NEG_INFINITY, f64::max)
+        self.case.warmest_goods()
     }
 
     pub fn limits(&self) -> GoodsLimits {
-        self.size.goods.limits()
+        self.case.limits()
     }
 
     /// What the goods may be now, in °C. It is higher in a defrost and right after it, if the
@@ -445,22 +321,16 @@ impl Cabinet {
 
     /// How many doors were open in the last step. Without doors there are none.
     pub fn doors_open(&self) -> usize {
-        self.doors_open
+        self.case.doors_open()
     }
 
     pub fn is_blind_down(&self) -> bool {
-        let has_blind = matches!(
-            self.front,
-            Front::Open {
-                has_night_blind: true
-            }
-        );
-        has_blind && !self.is_store_open
+        self.case.blind() > 0.0
     }
 
     /// What it took from the aisle in the last step.
     pub fn exchange(&self) -> Exchange {
-        self.last.exchange
+        self.case.exchange()
     }
 
     /// The heat that the refrigerant took in the last step, in W: the cooling need.
@@ -470,13 +340,13 @@ impl Cabinet {
 
     /// The electricity that it used in the last step, in W.
     pub fn power(&self) -> f64 {
-        self.last.electricity + self.last.defrost_heater
+        self.last.fans + self.case.power() + self.last.defrost_heater
     }
 
     /// All water in it, in kg: in the air, on the goods and the shelves, and as frost. What has
     /// run off is in [`Frost::drained`].
     pub fn water(&self) -> f64 {
-        self.content.water() + self.frost.mass()
+        self.case.water() + self.frost.mass()
     }
 
     /// Moves it one step, with this air in front of it and so many customers in the aisle.
@@ -491,49 +361,18 @@ impl Cabinet {
         let fans = if runs { self.flow_share() } else { 0.0 };
         self.air_flow = fans.max(STILL) * self.size.air_flow;
 
-        self.doors_open = self.doors.as_mut().map_or(0, |it| it.step(customers));
-        let front = self.front_now(fans, aisle.temperature);
-        let electricity = Electricity::of(self, runs, has_power);
-
+        let electricity = if runs { self.size.fans } else { 0.0 };
         let (from_air_to_coil, drying) = self.pass_coil(heater);
-
-        // The aisle, the outside of the goods and the air itself pull the air to where they are.
-        let outside = self.goods[0].temperature();
-        let goods = self.goods_conductance(fans);
-        let seconds = STEP.as_secs_f64();
-        let store =
-            (self.size.air * AIR_DENSITY * AIR_HEAT_CAPACITY + self.size.metal * STEEL) / seconds;
-        let from_aisle = self.walls() + front.conductance + front.air_flow * AIR_HEAT_CAPACITY;
-        self.air = (store * self.air
-            + from_aisle * aisle.temperature
-            + goods * outside
-            + electricity.inside
-            - from_air_to_coil)
-            / (store + from_aisle + goods);
-
-        let given_off = GivenOff {
-            co2: 0.0,
+        let cooled = Cooled {
+            curtain: fans,
+            heat: electricity - from_air_to_coil,
             water: -drying,
         };
-        self.content
-            .step(front.air_flow, aisle.content, given_off, self.air);
-        let water = front.air_flow * (aisle.content.water - self.content.content().water);
-
-        let from_air_to_goods = goods * (self.air - outside);
-        let radiation = front.radiation * (aisle.temperature - outside);
-        self.warm_goods(from_air_to_goods + radiation);
-        self.count_time(seconds);
-
+        self.case.step(aisle, customers, cooled);
+        self.count_time(STEP.as_secs_f64());
         self.last = Flows {
-            exchange: Exchange {
-                heat: from_aisle * (aisle.temperature - self.air) + radiation - electricity.outside,
-                water,
-                air: front.air_flow,
-            },
-            radiation,
-            from_air_to_goods,
             from_air_to_coil,
-            electricity: electricity.inside + electricity.outside,
+            fans: electricity,
             defrost_heater: heater,
             ..self.last
         };
@@ -546,48 +385,6 @@ impl Cabinet {
         (PRESSURE_WITHOUT_FLOW / (way + PRESSURE_WITHOUT_FLOW - 1.0)).sqrt()
     }
 
-    /// Through all of its outside but the front, in W/K.
-    fn walls(&self) -> f64 {
-        let CabinetSize {
-            length,
-            height,
-            depth,
-            ..
-        } = self.size;
-        let area = length * height + 2.0 * length * depth + 2.0 * height * depth;
-        self.size.walls * area
-    }
-
-    fn front_now(&self, fans: f64, aisle: f64) -> FrontNow {
-        let height = self.size.front_height;
-        let area = self.size.length * height;
-        let full = flow_through_opening(area, height, [self.air, aisle]);
-        // Assumption: a curtain that has lost a little of its air still holds nearly as well.
-        let lost = 1.0 - fans.min(1.0);
-        let past_curtain = 1.0 - CURTAIN_HOLDS * (1.0 - lost * lost);
-        match self.front {
-            Front::Doors(how) => {
-                let open = self.doors_open as f64 / how.number.max(1) as f64;
-                let shut = 1.0 - open;
-                FrontNow {
-                    conductance: self.size.glass * area * shut,
-                    radiation: RADIATION * area * open,
-                    air_flow: full * (open * past_curtain + shut * SHUT),
-                }
-            }
-            Front::Open { .. } if self.is_blind_down() => FrontNow {
-                conductance: BLIND * area,
-                radiation: 0.0,
-                air_flow: full * past_curtain * BLIND_LETS_THROUGH,
-            },
-            Front::Open { .. } => FrontNow {
-                conductance: 0.0,
-                radiation: RADIATION * area,
-                air_flow: full * past_curtain,
-            },
-        }
-    }
-
     /// Lets the air pass the coil, and moves the coil one step. Returns the heat that the air
     /// lost, in W, and the water, in kg/s.
     fn pass_coil(&mut self, heater: f64) -> (f64, f64) {
@@ -598,7 +395,7 @@ impl Cabinet {
         let conductance = coil.air_conductance * share.powf(FLOW_EXPONENT) * each;
         let capacity_flow = self.air_flow * AIR_HEAT_CAPACITY;
 
-        let mut air = self.air;
+        let mut air = self.case.air_temperature();
         let sections: [_; SECTIONS] = std::array::from_fn(|it| {
             let covered = 1.0 / (1.0 / conductance + self.frost.resistance(it));
             let evened_out = -(-covered / capacity_flow).exp_m1();
@@ -614,7 +411,7 @@ impl Cabinet {
         });
         let from_air: f64 = sections.iter().map(|(_, it)| it.heat).sum();
 
-        let entering = self.content.content().water;
+        let entering = self.case.air_content().water;
         let mut from_frost = [0.0; SECTIONS];
         let leaving = self
             .frost
@@ -641,39 +438,6 @@ impl Cabinet {
         (from_air, self.air_flow * (entering - leaving))
     }
 
-    /// Between two layers of the goods, in W/K, where they have this temperature.
-    fn between_layers(&self, temperature: f64) -> f64 {
-        let area = self.size.goods_size.conductance / GOODS_COEFFICIENT;
-        let thickness = self.size.goods_size.mass / GOODS_DENSITY / area;
-        let conductivity = if temperature < -1.0 {
-            FROZEN_CONDUCTIVITY
-        } else {
-            FRESH_CONDUCTIVITY
-        };
-        conductivity * area / (thickness / LAYERS as f64)
-    }
-
-    /// Between the air and the middle of the outer layer of the goods, in W/K.
-    fn goods_conductance(&self, fans: f64) -> f64 {
-        let moved = GOODS_IN_STILL_AIR + (1.0 - GOODS_IN_STILL_AIR) * fans.min(1.0);
-        let to_surface = self.size.goods_size.conductance * moved;
-        let half_a_layer = 2.0 * self.between_layers(self.goods[0].temperature());
-        1.0 / (1.0 / to_surface + 1.0 / half_a_layer)
-    }
-
-    /// Gives this heat to the outside of the goods, in W, and lets it go on to their middle.
-    fn warm_goods(&mut self, heat: f64) {
-        let temperatures = self.goods_temperatures();
-        let mut comes = heat;
-        for layer in 0..LAYERS {
-            let goes_on = temperatures.get(layer + 1).map_or(0.0, |next| {
-                self.between_layers(temperatures[layer]) * (temperatures[layer] - next)
-            });
-            self.goods[layer].take(comes - goes_on);
-            comes = goes_on;
-        }
-    }
-
     fn count_time(&mut self, seconds: f64) {
         self.since_defrost = if self.is_defrosting {
             0.0
@@ -685,19 +449,17 @@ impl Cabinet {
         }
     }
 
-    /// One for its air, one for each layer of the goods, and those of the coil and its frost.
-    /// `name` is that of the cabinet, for example `cabinet-1`.
+    /// Those of its case, and one for its fans, its coil and the frost on that. `name` is that
+    /// of the cabinet, for example `cabinet-1`.
     pub fn heat_reports(&self, name: &str) -> Vec<HeatReport> {
         let last = &self.last;
         let electricity = self.powered_by.side();
-        let air = self.size.air * AIR_DENSITY * AIR_HEAT_CAPACITY + self.size.metal * STEEL;
         let coil = self.size.coil.metal * COIL_METAL / SECTIONS as f64;
-        let mut reports = vec![
-            HeatReport::new(name, air * self.air)
-                .electricity_in(electricity, last.electricity)
-                .heat_in(Side::Part, last.exchange.heat - last.radiation)
-                .heat_out(Side::Part, last.from_air_to_goods)
-                .heat_out(Side::Part, last.from_air_to_coil),
+        let mut reports = self.case.heat_reports(name);
+        reports.extend([
+            HeatReport::new(format!("{name}/fans"), 0.0)
+                .electricity_in(electricity, last.fans)
+                .heat_out(Side::Part, last.fans),
             HeatReport::new(
                 format!("{name}/coil"),
                 coil * self.metal.iter().sum::<f64>(),
@@ -709,40 +471,8 @@ impl Cabinet {
             HeatReport::new(format!("{name}/frost"), self.frost.stored())
                 .heat_in(Side::Outside, last.from_moisture)
                 .heat_out(Side::Part, last.from_frost_to_coil),
-        ];
-        let goods = self.goods.iter().enumerate();
-        reports.extend(goods.map(|(it, goods)| goods.heat_report(format!("{name}/goods-{it}"))));
+        ]);
         reports
-    }
-}
-
-/// How easily heat and air pass the front in a step.
-struct FrontNow {
-    /// To the air of the cabinet, in W/K.
-    conductance: f64,
-    /// To the outside of the goods, in W/K.
-    radiation: f64,
-    /// In each direction, in kg/s.
-    air_flow: f64,
-}
-
-/// What fans, lighting and door frames use, by where it becomes heat, in W.
-struct Electricity {
-    inside: f64,
-    outside: f64,
-}
-
-impl Electricity {
-    fn of(cabinet: &Cabinet, has_fans: bool, has_power: bool) -> Self {
-        let on = |is_on: bool, power: f64| if is_on { power } else { 0.0 };
-        let size = &cabinet.size;
-        let fans = on(has_fans, size.fans);
-        let light = on(has_power && cabinet.has_lights_on, size.lighting);
-        let doors = on(has_power && cabinet.doors.is_some(), size.door_heating);
-        Self {
-            inside: fans + LIGHT_INSIDE * light + DOOR_HEAT_INSIDE * doors,
-            outside: (1.0 - LIGHT_INSIDE) * light + (1.0 - DOOR_HEAT_INSIDE) * doors,
-        }
     }
 }
 
