@@ -55,7 +55,7 @@ Six weeks were run with the BMS, each from Monday to Sunday after three days to 
 ### Why it needs so much less heat
 
 - **It has the walls and windows of a very good new building.** 0.19 W/(m²·K) through the walls, 0.10 through the roof, and glass with 0.6. The statistics are for offices of every age. What passes through them above the ground is about 25 kWh/m² in a year.
-- **The heat wheel takes back 80%.** The air alone would need about 29 kWh/m² without it. The heating coil was not needed even in the coldest week.
+- **The heat wheel takes back 80%.** The air alone would need about 28 kWh/m² without it. The heating coil was not needed even in the coldest week.
 - **Lamps, computers and people give more than the building loses at most times.** They leave about 45 kWh/m² in the rooms in a year.
 - **Some losses are not in the program.** No air leaks in through gaps and outside doors, windows have no frame, and corners and slabs do not lead heat outdoors. A real building of this kind needs more heat for that.
 
@@ -85,7 +85,7 @@ Six weeks were run with the BMS, each from Monday to Sunday after three days to 
 | Opening hours from 05:00 to 23:00 | 22 to 26 July | Yes: 25.9 °C at most in the rooms where people work |
 | Better insulation | 22 to 26 July | Yes: 25.8 °C at most in the same rooms |
 | Less insulation and 7 people | 21 to 27 January | Yes |
-| Less insulation and 60 people | 21 to 27 January | W60 |
-| 60 people | 22 to 26 July | S60 |
+| Less insulation and 60 people | 21 to 27 January | Yes |
+| 55 people | 22 to 26 July | S55 |
 
-**More than 60 people cannot be chosen,** because it gets too warm in a July like that of 2019. The meeting room and the project studio reach 26.0 °C with 64 people and 26.4 and 26.2 °C with 80. With 100 the meeting room gets to 35 °C: the air is then so damp that the room unit shuts the chilled beam, because water would settle on it.
+**More than 55 people cannot be chosen,** because it gets too warm in a July like that of 2019. The meeting room is a little above 26 °C for an hour with 60 people, and gets to 26.4 °C with 80. With 100 the meeting room gets to 35 °C: the air is then so damp that the room unit shuts the chilled beam, because water would settle on it.

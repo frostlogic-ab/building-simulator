@@ -143,12 +143,12 @@
     {
       "id": "people",
       "name": "Number of people",
-      "description": "How many work in the building. With more than 60, some rooms get warmer than 26 °C in a week as hot as in July 2019. The restaurant and the kitchen keep theirs",
+      "description": "How many work in the building. With more than 55, some rooms get warmer than 26 °C in a week as hot as in July 2019. The restaurant and the kitchen keep theirs",
       "kind": {
         "people": {
           "default": 48,
           "min": 7,
-          "max": 60,
+          "max": 55,
           "changes": [
             { "file": "rooms.json", "field": "rooms[open-office-2].settings.area-per-person.value" },
             { "file": "rooms.json", "field": "rooms[meeting-room].settings.area-per-person.value" },

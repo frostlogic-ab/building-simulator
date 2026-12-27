@@ -153,7 +153,7 @@ fn without_its_breaker_the_unit_stops_with_its_controller_and_the_bms_loses_cont
 }
 
 /// 2. One valve shuts off the heat of the whole building. It is at −13.3 °C outdoors, at night,
-/// so that neither people nor the sun help.
+///    so that neither people nor the sun help.
 #[test]
 fn without_district_heating_radiators_hot_water_and_ventilation_get_cold_each_at_its_own_pace() {
     let mut run = Run::new("2026-01-12T22:00:00");
@@ -246,7 +246,7 @@ fn without_its_cooling_the_server_room_is_warmed_by_what_its_servers_use() {
 }
 
 /// 4. Breath raises the CO₂, the damper of the room opens for it, and the fans must then work
-/// harder. Beside an office where these people stay away, so that nothing else counts.
+///    harder. Beside an office where these people stay away, so that nothing else counts.
 #[test]
 fn more_people_in_the_meeting_room_make_the_fans_use_more_electricity() {
     let office = || {

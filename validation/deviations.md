@@ -252,13 +252,13 @@ Some of them bring the engine closer. They are not kept, because the description
 
 ## Speed
 
-The spec asks for 60× with a whole building, which leaves 8.3 ms for each step of 500 ms. `templates/office` has one of its three floors so far.
+The spec asks for 60× with a whole building, which leaves 8.3 ms for each step of 500 ms. `templates/office` is one: three floors, a basement and a fan room on the roof.
 
 | `templates/office`, a Monday in January | One step | Speed |
 |---|---|---|
-| Mean of the day | 0.031 ms | 16196× |
-| Slowest minute of the day | 0.063 ms | 7945× |
+| Mean of the day | 0.458 ms | 1092× |
+| Slowest minute of the day | 0.611 ms | 818× |
 
-- **Measured on** an Intel Core i9-14900KS with Windows 11, on 2026-12-24.
+- **Measured on** an Intel Core i9-14900KS with Windows 11, on 2026-12-27.
 - **Only the core, as fast as it can,** in a release build. The BMS, the network protocols and the 3D view take their own time, and at each reading the clock waits for the BMS.
 - **These numbers differ between computers and from run to run,** so no check compares them. Measure again with `cargo run --release -p bsim-core --example deviations -- --speed "COMPUTER"`.

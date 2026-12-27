@@ -7156,24 +7156,24 @@
         "diameter": {
           "value": 1750,
           "unit": "mm",
-          "source": "Assumption: the open sides and the two fans of the cooler together, about 5 m/s at 10.8 m³/s"
+          "source": "Assumption: the open sides and the fans of the cooler together, about 5 m/s at 10.8 m³/s"
         },
         "length": {
-          "value": 0.8,
+          "value": 1,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
       },
       "route": [
         {
-          "x_m": 22.6,
-          "y_m": 5.6,
-          "z_m": 11.85
+          "x_m": 24.31,
+          "y_m": 6.65,
+          "z_m": 11.96
         },
         {
-          "x_m": 23.4,
-          "y_m": 5.6,
-          "z_m": 11.85
+          "x_m": 24.31,
+          "y_m": 7.65,
+          "z_m": 11.96
         }
       ]
     },
@@ -7192,24 +7192,24 @@
         "diameter": {
           "value": 1750,
           "unit": "mm",
-          "source": "Assumption: the open sides and the two fans of the cooler together, about 5 m/s at 10.8 m³/s"
+          "source": "Assumption: the open sides and the fans of the cooler together, about 5 m/s at 10.8 m³/s"
         },
         "length": {
-          "value": 0.8,
+          "value": 1,
           "unit": "m",
           "source": "Calculated: the length of the route"
         }
       },
       "route": [
         {
-          "x_m": 27.8,
+          "x_m": 24.2,
           "y_m": 5.6,
-          "z_m": 11.85
+          "z_m": 12.54
         },
         {
-          "x_m": 28.6,
+          "x_m": 24.2,
           "y_m": 5.6,
-          "z_m": 11.85
+          "z_m": 13.54
         }
       ]
     },
