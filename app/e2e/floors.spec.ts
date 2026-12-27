@@ -143,7 +143,10 @@ async function changed(before: Buffer, after: Buffer): Promise<number> {
 
 test('closes the front of the building with its glass, and opens it again', async () => {
   const front = page.getByRole('switch', { name: 'Front wall' })
+  const system = (name: string) => page.locator('.systems').getByRole('button', { name })
   const { x, y } = await placeOf(tag('Server room'))
+  // The air of the server room cooler would move through the picture.
+  await system('Building only').click()
   // The inside of the server room, where the lamps are always on.
   const clip = { x: x - 8, y: y - 50, width: 90, height: 45 }
   const look = () => page.screenshot({ clip })
@@ -158,6 +161,7 @@ test('closes the front of the building with its glass, and opens it again', asyn
   await expect.poll(async () => changed(open, await look())).toBeGreaterThan(0.18)
   await front.uncheck()
   await expect.poll(async () => changed(open, await look())).toBeLessThan(0.05)
+  await system('Everything').click()
 })
 
 test('draws 30 frames per second or more with the floor and the basement in view', async () => {
