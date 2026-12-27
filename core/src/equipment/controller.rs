@@ -17,6 +17,7 @@
 
 mod air_demand;
 mod compressor_protection;
+mod compressor_rack;
 mod cooling;
 mod cooling_compressor;
 mod cooling_thermostat;
@@ -26,9 +27,12 @@ mod flow_control;
 mod follow;
 mod frost_protection;
 mod heat_meter;
+mod high_pressure;
 mod hot_water_temperature;
 mod limit_alarm;
+mod outdoor_cooler;
 mod pressure;
+mod rack_protection;
 mod room_heating;
 mod sequence;
 mod start_stop;
@@ -46,7 +50,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::custom::PartValues;
-use super::description::{EquipmentType, Function, MovedBy, Point, Tuning};
+use super::description::{EquipmentType, Function, MovedBy, Part, Point, Tuning};
 use super::electronics::{Electronics, Turn};
 use crate::clock::{Moment, STEP};
 use crate::link;
@@ -55,6 +59,30 @@ use crate::model::moment::{Keep, Owner, Restoring, SavedMoment};
 use crate::model::values::{Quantity, Value, ValueKind};
 use crate::model::{Building, Id};
 use crate::points::{DevicePoints, PointId, Points, Refused};
+
+/// The most compressors that one function moves. What it remembers of them has room for all, so
+/// that a saved moment cannot have fewer than there are.
+const MOST_COMPRESSORS: usize = 4;
+
+/// Their roles, and what the function calls the oil and the motor of each.
+const COMPRESSORS: [&str; MOST_COMPRESSORS] = [
+    "compressor-1",
+    "compressor-2",
+    "compressor-3",
+    "compressor-4",
+];
+/// Those of another function, for which it waits.
+const OTHERS: [&str; MOST_COMPRESSORS] = ["other-1", "other-2", "other-3", "other-4"];
+const OILS: [&str; MOST_COMPRESSORS] = ["oil-1", "oil-2", "oil-3", "oil-4"];
+const OIL_ALARMS: [&str; MOST_COMPRESSORS] =
+    ["oil-alarm-1", "oil-alarm-2", "oil-alarm-3", "oil-alarm-4"];
+const MOTORS: [&str; MOST_COMPRESSORS] = ["motor-1", "motor-2", "motor-3", "motor-4"];
+const MOTOR_ALARMS: [&str; MOST_COMPRESSORS] = [
+    "motor-alarm-1",
+    "motor-alarm-2",
+    "motor-alarm-3",
+    "motor-alarm-4",
+];
 
 /// What kind of logic a function is.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -184,8 +212,9 @@ pub enum FunctionType {
     /// equipment has one, so that the valve is shut while that stands still; and
     /// `only-when`, a switch without which the valve is shut. Writes: `valve`, the expansion
     /// valve, where more makes the gas colder. Values: `superheat` in K, `gain` in %/K,
-    /// `integral-time` in s, `start-opening` in %, where the valve begins, and, with
-    /// `compressor`, `stopped-below` in %, where that counts as stopped.
+    /// `integral-time` in s, `start-opening` in %, where the valve begins; if it must not shut
+    /// while it works, `least-opening` in %; and, with `compressor`, `stopped-below` in %,
+    /// where that counts as stopped.
     Superheat,
     /// Holds the temperature of a cold room with an evaporator that is on or off, and runs its
     /// fan. It cools when it is more than `band` too warm, and stops at the setpoint. The fan
@@ -211,6 +240,54 @@ pub enum FunctionType {
     /// the motor stands still. Writes: `motor`. Values: `gain` in %/bar, `integral-time` in
     /// s, `lowest-speed` in %, and `start-above` and `stop-below` in bar.
     Pressure,
+    /// Holds the pressure before up to four compressors that work side by side. The first one
+    /// has a variable speed, and the others are on or off. They start and stop one at a time.
+    /// One that a protection or a person has taken over is left out. Reads: `measured` and
+    /// `setpoint` in bar; `only-when`, a switch without which all stand still; and `other-1`
+    /// to `other-4` in %, compressors of another function, if none may start or stop at the
+    /// same time as one of them. Writes:
+    /// `compressor-1`, and `compressor-2` to `compressor-4` if there are so many; and
+    /// `running`, which is on while one of them turns, and `ready` if there is one, which is on
+    /// while one of them turns or can start, for others that give it their gas. Values: `start-above` in bar, how far
+    /// the pressure is from the setpoint before another one starts or stops, and `stop-below`,
+    /// the same before the last one stops; `first-wait` in s, from when it may work, also
+    /// after a power cut, until the first one starts; `wait` in s, from one start or stop to
+    /// the next; `lowest-speed` of the first one in %, and `step` in %, how much of its speed
+    /// gives as much as one of the others; and `gain` in %/bar and `integral-time` in s. A
+    /// `rack-protection` belongs behind it.
+    CompressorRack,
+    /// Keeps up to four compressors that work side by side from breaking, and wins over Hand
+    /// and the network. What `compressor-protection` does for one, it does for all of them
+    /// together: `high-pressure` and `low-pressure` stop them all. Too little oil or a hot
+    /// motor stops the one that has it, until someone has acknowledged that and it is well
+    /// again. It must come after the function that commands them. Reads: `high-pressure` and
+    /// `low-pressure` in bar; and for each compressor, if it has the sensors, `oil-1` in %,
+    /// the level of its oil, and `motor-1` in °C, how warm its motor is, and so on. Writes:
+    /// `compressor-1` and so on; `high-alarm` and `low-alarm`; `oil-alarm-1` and
+    /// `motor-alarm-1` and so on, one for each of those sensors; and `acknowledge`, a switch
+    /// that it sets back when it has seen it. Values: those of `compressor-protection`, where
+    /// `lowest-speed` is that of the first one; `least-oil` in % and `oil-delay` in s; and
+    /// `hottest-motor` in °C.
+    RackProtection,
+    /// Holds the pressure in the outdoor cooler of a plant that can go above the critical point
+    /// of its refrigerant, with the valve behind the cooler. The pressure follows the outdoor
+    /// temperature: the refrigerant leaves the cooler `warmer-by` warmer than that. The
+    /// pressure at which it condenses there, or `slope` times that temperature and `at-zero`,
+    /// is the best one, whichever is higher. When the cooler cannot cool so far, the pressure
+    /// rises until what leaves it is `colder-by` colder than where it condenses, so that no gas
+    /// comes with it. The equipment must have the `receiver`, which says which refrigerant it
+    /// is. Reads: `measured` in bar; `outdoor` in °C, and `leaving`, that behind the cooler;
+    /// `least-setpoint` in bar, below which it never goes; and `only-when`, a switch without
+    /// which the valve is shut. Writes: `valve`, where more lowers the pressure; and `wanted`,
+    /// a status in bar with the pressure that it holds. Values: `warmer-by` and `colder-by` in K, `slope` in
+    /// bar/K, `at-zero` and `highest` in bar, `least-opening` in %, `gain` in %/bar, and
+    /// `integral-time` in s.
+    HighPressure,
+    /// Holds a temperature with outdoor air and the speed of fans, or as close to it as the air
+    /// allows. Reads: `measured`, `outdoor` and `setpoint` in °C. Writes: `motor`. Values:
+    /// `warmer-by` in K, how close to the outdoor temperature it tries to come, `gain` in %/K,
+    /// and `integral-time` in s.
+    OutdoorCooler,
 }
 
 /// What a function calls something that it reads, writes or is tuned with.
@@ -380,6 +457,36 @@ impl FunctionType {
                 must("setpoint", Number("bar")),
                 may("only-when", Switch),
             ],
+            Self::CompressorRack => {
+                let mut reads = vec![
+                    must("measured", Number("bar")),
+                    must("setpoint", Number("bar")),
+                    may("only-when", Switch),
+                ];
+                reads.extend(OTHERS.map(|it| may(it, Number("%"))));
+                reads
+            }
+            Self::RackProtection => {
+                let mut reads = vec![
+                    must("high-pressure", Number("bar")),
+                    must("low-pressure", Number("bar")),
+                ];
+                reads.extend(OILS.map(|it| may(it, Number("%"))));
+                reads.extend(MOTORS.map(|it| may(it, Number("°C"))));
+                reads
+            }
+            Self::HighPressure => vec![
+                must("measured", Number("bar")),
+                must("outdoor", Number("°C")),
+                must("leaving", Number("°C")),
+                must("least-setpoint", Number("bar")),
+                may("only-when", Switch),
+            ],
+            Self::OutdoorCooler => vec![
+                must("measured", Number("°C")),
+                must("outdoor", Number("°C")),
+                must("setpoint", Number("°C")),
+            ],
         }
     }
 
@@ -429,7 +536,50 @@ impl FunctionType {
                 must("defrosting", Report),
                 must("start", TakeBack),
             ],
-            Self::Pressure => vec![must("motor", Command)],
+            Self::Pressure | Self::OutdoorCooler => vec![must("motor", Command)],
+            Self::CompressorRack => {
+                let mut writes = compressors(Command);
+                writes.extend([must("running", Report), may("ready", Report)]);
+                writes
+            }
+            Self::RackProtection => {
+                let mut writes = compressors(Protection);
+                writes.extend([
+                    must("high-alarm", Report),
+                    must("low-alarm", Report),
+                    must("acknowledge", TakeBack),
+                ]);
+                writes.extend(OIL_ALARMS.map(|it| may(it, Report)));
+                writes.extend(MOTOR_ALARMS.map(|it| may(it, Report)));
+                writes
+            }
+            Self::HighPressure => vec![must("valve", Command), must("wanted", ReportNumber("bar"))],
+        }
+    }
+
+    /// Roles that it has only together: something that it reads or writes, and something that
+    /// it writes with that.
+    pub fn together(self) -> Vec<(&'static str, &'static str)> {
+        let each = |of: [&'static str; 4], with: [&'static str; 4]| of.into_iter().zip(with);
+        match self {
+            Self::RackProtection => each(OILS, OIL_ALARMS)
+                .chain(each(MOTORS, MOTOR_ALARMS))
+                .collect(),
+            _ => vec![],
+        }
+    }
+
+    /// Roles that need another one of what it writes: an alarm the compressor that it is for, and
+    /// a compressor the one before it.
+    pub fn needed_for(self) -> Vec<(&'static str, &'static str)> {
+        let before = || (COMPRESSORS.into_iter().skip(1)).zip(COMPRESSORS);
+        match self {
+            Self::CompressorRack => before().collect(),
+            Self::RackProtection => before()
+                .chain(OIL_ALARMS.into_iter().zip(COMPRESSORS))
+                .chain(MOTOR_ALARMS.into_iter().zip(COMPRESSORS))
+                .collect(),
+            _ => vec![],
         }
     }
 
@@ -469,10 +619,10 @@ impl FunctionType {
                 must("trip-below", number("°C", 0.0, 50.0)),
                 must("release-above", number("°C", 0.0, 50.0)),
             ],
-            Self::CompressorProtection => {
+            Self::CompressorProtection | Self::RackProtection => {
                 let bar = || number("bar", -1.0, 200.0);
                 let seconds = || number("s", 0.0, 86400.0);
-                vec![
+                let mut values = vec![
                     must("high-above", bar()),
                     must("high-release-below", bar()),
                     must("low-below", bar()),
@@ -481,7 +631,15 @@ impl FunctionType {
                     must("shortest-run", seconds()),
                     must("shortest-rest", seconds()),
                     must("lowest-speed", number("%", 1.0, 100.0)),
-                ]
+                ];
+                if self == Self::RackProtection {
+                    values.extend([
+                        must("least-oil", number("%", 0.0, 100.0)),
+                        must("oil-delay", seconds()),
+                        must("hottest-motor", number("°C", 0.0, 300.0)),
+                    ]);
+                }
+                values
             }
             Self::LimitAlarm => vec![
                 may("below", Tunes::AsMeasured),
@@ -525,6 +683,7 @@ impl FunctionType {
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
                 must("start-opening", number("%", 0.0, 100.0)),
+                may("least-opening", number("%", 0.0, 100.0)),
                 may("stopped-below", number("%", 1.0, 100.0)),
             ],
             Self::CoolingThermostat => vec![
@@ -544,8 +703,44 @@ impl FunctionType {
                 must("start-above", number("bar", 0.0, 50.0)),
                 must("stop-below", number("bar", 0.0, 50.0)),
             ],
+            Self::CompressorRack => vec![
+                must("start-above", number("bar", 0.0, 50.0)),
+                must("stop-below", number("bar", 0.0, 50.0)),
+                must("first-wait", number("s", 0.0, 86400.0)),
+                must("wait", number("s", 0.0, 86400.0)),
+                must("lowest-speed", number("%", 1.0, 100.0)),
+                must("step", number("%", 0.0, 100.0)),
+                must("gain", number("%/bar", 0.01, 1000.0)),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
+            Self::HighPressure => vec![
+                must("warmer-by", number("K", 0.0, 50.0)),
+                must("colder-by", number("K", 0.0, 50.0)),
+                must("slope", number("bar/K", 0.0, 20.0)),
+                must("at-zero", number("bar", -200.0, 200.0)),
+                must("highest", number("bar", 0.0, 140.0)),
+                must("least-opening", number("%", 0.0, 100.0)),
+                must("gain", number("%/bar", 0.01, 1000.0)),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
+            Self::OutdoorCooler => vec![
+                must("warmer-by", number("K", 0.0, 50.0)),
+                must("gain", gain()),
+                must("integral-time", number("s", 1.0, 86400.0)),
+            ],
         }
     }
+}
+
+/// The first one, and up to three more.
+fn compressors(needs: Writes) -> Vec<Role<Writes>> {
+    let roles = COMPRESSORS.into_iter().enumerate();
+    let roles = roles.map(|(index, name)| Role {
+        name,
+        is_required: index == 0,
+        needs,
+    });
+    roles.collect()
 }
 
 /// One function at work. What it remembers from round to round is in a saved moment, see
@@ -559,8 +754,9 @@ trait Logic: Keep + Send {
     fn run(&mut self, unit: &mut Unit);
 }
 
-/// Makes the logic of a function that has been checked, for this piece of equipment.
-fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
+/// Makes the logic of a function that has been checked, for this piece of equipment, which has
+/// these parts.
+fn logic(function: &Function, equipment: &Equipment, body: &[Part]) -> Box<dyn Logic> {
     let function = &function.tuned_for(equipment);
     match function.function_type {
         FunctionType::StartStop => Box::new(start_stop::StartStop::new(function)),
@@ -594,6 +790,14 @@ fn logic(function: &Function, equipment: &Equipment) -> Box<dyn Logic> {
         }
         FunctionType::Defrost => Box::new(defrost::Defrost::new(function)),
         FunctionType::Pressure => Box::new(pressure::Pressure::new(function)),
+        FunctionType::CompressorRack => Box::new(compressor_rack::CompressorRack::new(function)),
+        FunctionType::RackProtection => Box::new(rack_protection::RackProtection::new(function)),
+        FunctionType::HighPressure => {
+            let refrigerant = body.iter().find_map(|it| it.refrigerant);
+            let refrigerant = refrigerant.expect("the type is checked").table();
+            Box::new(high_pressure::HighPressure::new(function, refrigerant))
+        }
+        FunctionType::OutdoorCooler => Box::new(outdoor_cooler::OutdoorCooler::new(function)),
     }
 }
 
@@ -806,7 +1010,7 @@ impl Controllers {
             };
             let id = equipment.id.clone();
             let its_type = Arc::clone(&building.types()[&equipment.type_id]);
-            controllers.types.insert(id.clone(), its_type);
+            controllers.types.insert(id.clone(), Arc::clone(&its_type));
             if controller.program.is_some() {
                 let program = Program::new(&id, building.type_of(equipment));
                 controllers.programs.insert(id, program);
@@ -815,7 +1019,7 @@ impl Controllers {
                     equipment: id,
                     interval: controller.interval_steps(),
                     functions: (controller.functions.iter())
-                        .map(|it| (it.function_type, logic(it, equipment)))
+                        .map(|it| (it.function_type, logic(it, equipment, &its_type.body)))
                         .collect(),
                 });
             }
@@ -1074,6 +1278,19 @@ impl Unit<'_> {
             Some(Value::Number(percent)) => percent,
             _ => unreachable!("{id} is not a motor"),
         }
+    }
+
+    /// Whether a motor follows this controller now, and neither Hand nor a protection.
+    fn is_free(&self, id: &Id) -> bool {
+        let reading = self.points.get(id.as_str());
+        reading.is_some_and(|it| !it.is_overridden())
+    }
+
+    /// Whether a motor is asked to turn.
+    fn is_asked(&self, id: &Id) -> bool {
+        let reading = self.points.get(id.as_str());
+        let asked = reading.and_then(|it| it.commanded.or(it.measured));
+        matches!(asked, Some(Value::Number(percent)) if percent > 0.0)
     }
 
     /// Asks a motor for `percent`. It follows in Auto.

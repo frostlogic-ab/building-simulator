@@ -292,7 +292,8 @@ enum Feels {
     Energy(PartId, f64),
     /// By its place in the list of the radiators.
     SurfaceTemperature(usize),
-    EvaporatorTemperature(BranchId),
+    /// Of an evaporator or a condenser in air.
+    CoilTemperature(BranchId),
     HeatToRoom(usize),
     /// By its place in the list of the tanks with layers, and the share of the height.
     TankTemperature(usize, f64),
@@ -300,8 +301,8 @@ enum Feels {
     OutdoorHumidity,
     WindSpeed,
     Sun,
-    /// What there is in equipment that is not connected, which is always the same.
-    Nothing(f64),
+    /// The same all the time: a setting, or what there is in equipment that is not connected.
+    Always(f64),
 }
 
 /// What a sensor feels inside equipment that is not connected. `None` when it measures
@@ -327,6 +328,7 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         | Measures::OutdoorHumidity
         | Measures::WindSpeed
         | Measures::Sun
+        | Measures::Setting { .. }
         | Measures::Voltage { .. }
         | Measures::Current { .. }
         | Measures::Energy { .. } => None,
@@ -918,7 +920,7 @@ impl Plant {
             let is_at_work = joined.equipment().iter().any(|it| it.id == equipment.id);
             let point = |id: &Id| PointId::new(equipment.id.clone(), id.clone());
             let feels = |sensor: &Sensor| match nothing_of(sensor, equipment_type) {
-                Some(nothing) if !is_at_work => Feels::Nothing(nothing),
+                Some(nothing) if !is_at_work => Feels::Always(nothing),
                 _ => self.feels(building, equipment, sensor),
             };
             points::add(
@@ -1024,6 +1026,10 @@ impl Plant {
             Measures::OutdoorHumidity => Feels::OutdoorHumidity,
             Measures::WindSpeed => Feels::WindSpeed,
             Measures::Sun => Feels::Sun,
+            Measures::Setting { id } => match equipment.settings[id].value {
+                Value::Number(number) => Feels::Always(number),
+                Value::Switch(_) => unreachable!("the type is checked"),
+            },
             Measures::Voltage { place, phase } => Feels::Voltage(end(&equipment.id, place), *phase),
             Measures::Current { part, phase } => Feels::Current(id(part), *phase),
             Measures::Energy { part } => Feels::Energy(id(part), sensor.range.max),
@@ -1031,9 +1037,9 @@ impl Plant {
                 Feels::MeteredPower(id(part))
             }
             Measures::SurfaceTemperature { part } => {
-                let evaporator = path_branch(&id(part), "refrigerant");
-                if self.refrigeration.part(&evaporator).is_some() {
-                    return Feels::EvaporatorTemperature(evaporator);
+                let coil = path_branch(&id(part), "refrigerant");
+                if self.refrigeration.part(&coil).is_some() {
+                    return Feels::CoilTemperature(coil);
                 }
                 Feels::SurfaceTemperature(self.radiator(&id(part)))
             }
@@ -1092,9 +1098,7 @@ impl Plant {
                 let goods = goods.as_ref().map(Goods::temperature);
                 Some(goods.unwrap_or_else(|| room.air_temperature()))
             }
-            Feels::EvaporatorTemperature(evaporator) => {
-                self.refrigeration.coldest_metal(evaporator)
-            }
+            Feels::CoilTemperature(coil) => self.refrigeration.coldest_metal(coil),
             Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),
             Feels::RefrigerantTemperature(place) => {
                 self.refrigeration.state(place).map(|it| it.temperature)
@@ -1122,7 +1126,7 @@ impl Plant {
             Feels::OutdoorHumidity => Some(self.weather.humidity),
             Feels::WindSpeed => Some(self.weather.wind_speed),
             Feels::Sun => Some(self.weather.global_sun),
-            Feels::Nothing(value) => Some(*value),
+            Feels::Always(value) => Some(*value),
         }
     }
 

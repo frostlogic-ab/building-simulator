@@ -27,6 +27,8 @@
 //! air and the water [`pass`](Circuit::pass) the heat exchangers, and then call
 //! [`Circuit::step`].
 //!
+//! A [`Part::SafetyValve`] is the only way out. What leaves there is lost, with its heat.
+//!
 //! Not included: the height of the pipes, oil, and heat through the walls of pipes,
 //! receivers and compressors.
 
@@ -44,7 +46,7 @@ pub use compressor::{Compressor, CompressorSize};
 pub use heat_exchanger::{
     Around, HeatExchanger, HeatExchangerSize, ImpossibleHeatExchanger, SECTIONS, Stream,
 };
-pub use passage::{ExpansionValve, Pipe, Width};
+pub use passage::{ExpansionValve, Pipe, SafetyValve, Width};
 pub use receiver::{Overfilled, Receiver};
 pub use table::{Critical, KELVIN, Phase, Refrigerant, Saturation, State};
 
@@ -94,6 +96,8 @@ pub enum Part {
     /// An outlet for gas at the top of the receiver that begins where this branch begins. It
     /// is as wide as the other openings of the receiver.
     GasOutlet,
+    /// It ends outdoors, where the refrigerant is lost. No other part may end there.
+    SafetyValve(SafetyValve),
     Pipe(Pipe),
 }
 
@@ -254,7 +258,14 @@ impl Circuit {
                 _ => None,
             });
             let volume = FITTINGS + pipes.sum::<f64>();
-            volumes.push((Place::Between(end.clone()), volume, CellKind::Plain));
+            let is_outdoors =
+                |it: &Branch| matches!(it.part, Part::SafetyValve(_)) && it.to == *end;
+            let kind = if branches.iter().any(is_outdoors) {
+                CellKind::Held
+            } else {
+                CellKind::Plain
+            };
+            volumes.push((Place::Between(end.clone()), volume, kind));
         }
         for (index, branch) in branches.iter().enumerate() {
             let inside = |it| Place::Inside(branch.id.clone(), it);
@@ -266,8 +277,11 @@ impl Circuit {
                     let kind = CellKind::Section(index, section);
                     (inside(section), exchanger.section_volume(), kind)
                 })),
-                Part::Compressor(_) | Part::ExpansionValve(_) | Part::GasOutlet | Part::Pipe(_) => {
-                }
+                Part::Compressor(_)
+                | Part::ExpansionValve(_)
+                | Part::GasOutlet
+                | Part::SafetyValve(_)
+                | Part::Pipe(_) => {}
             }
         }
         // Already in the order of their places: the ends first, and then the branches.
@@ -287,9 +301,11 @@ impl Circuit {
             let inside = match branch.part {
                 Part::Receiver(_) => 1,
                 Part::HeatExchanger(_) => SECTIONS,
-                Part::Compressor(_) | Part::ExpansionValve(_) | Part::GasOutlet | Part::Pipe(_) => {
-                    0
-                }
+                Part::Compressor(_)
+                | Part::ExpansionValve(_)
+                | Part::GasOutlet
+                | Part::SafetyValve(_)
+                | Part::Pipe(_) => 0,
             };
             for inside in 0..inside {
                 let next = find(&Place::Inside(branch.id.clone(), inside));
@@ -318,7 +334,13 @@ impl Circuit {
             let highest = refrigerant.critical().pressure;
             if is_cold { lowest } else { highest }
         });
-        let gas = refrigerant.state(pressure, refrigerant.saturation(pressure).gas_enthalpy);
+        let gas_at = |pressure: f64| {
+            refrigerant.state(pressure, refrigerant.saturation(pressure).gas_enthalpy)
+        };
+        let gas = gas_at(pressure);
+        // The table does not reach down to the pressure outdoors. What leaves is lost all the
+        // same.
+        let outdoors = gas_at(refrigerant.pressures().0);
         let cells = volumes.into_iter().map(|(place, volume, kind)| {
             let mut cell = Cell {
                 place,
@@ -329,7 +351,11 @@ impl Circuit {
                 pressure,
                 state: gas,
             };
-            cell.fill(gas);
+            cell.fill(if kind == CellKind::Held {
+                outdoors
+            } else {
+                gas
+            });
             cell
         });
         let mut circuit = Self {
@@ -560,7 +586,8 @@ impl Circuit {
         Some(link.power)
     }
 
-    /// The refrigerant in it, in kg, without what is held.
+    /// The refrigerant in it, in kg, without what is held. Only what a safety valve lets out,
+    /// or what is held, makes it less or more.
     pub fn mass(&self) -> f64 {
         self.inside().map(|it| it.mass).sum()
     }
@@ -805,6 +832,7 @@ impl Circuit {
                         _ => unreachable!("the cell is a receiver"),
                     }
                 }
+                Part::SafetyValve(valve) => valve.width(from.pressure),
                 Part::Pipe(pipe) => pipe.width(),
             };
             let drop = from.pressure - to.pressure;
@@ -1044,7 +1072,7 @@ impl Cell {
 
     /// Whether it goes on as `old` did.
     fn kind_is_like(&self, old: &Self) -> bool {
-        self.kind != CellKind::Held && old.kind != CellKind::Held
+        (self.kind == CellKind::Held) == (old.kind == CellKind::Held)
     }
 }
 

@@ -783,7 +783,12 @@ fn a_modbus_gateway_has_no_port_and_the_devices_behind_it_have_their_own() {
 #[test]
 fn some_types_speak_it_and_nothing_else_until_a_person_chooses() {
     let library = library();
-    for id in ["main-switchboard", "floor-board", "refrigeration-plant"] {
+    for id in [
+        "main-switchboard",
+        "floor-board",
+        "refrigeration-plant",
+        "co2-plant",
+    ] {
         let kind = &library[id];
         assert_eq!(kind.protocol, ProtocolName::OpcUa, "{id}");
         assert_eq!(kind.usual_protocols(), [ProtocolName::OpcUa].into(), "{id}");

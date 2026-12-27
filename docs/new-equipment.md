@@ -42,7 +42,7 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 | Tank | `tank`, `layered-tank` for water that is colder at the bottom, and `expansion-vessel` |
 | Source of heat | `heat-source`, `district-heating` |
 | Tap water | `water-main`, where it comes in from the street, and `tap`, where it runs out |
-| Refrigeration | `compressor`, `expansion-valve`, `receiver`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
+| Refrigeration | `compressor`, `expansion-valve`, `receiver` and its `gas-outlet`, `refrigerant-pipe`, `safety-valve`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
 | Physics of your own | `custom`: see [below](#physics-of-your-own) |
 
 The schema says which paths and sizes each type has, and in which units.

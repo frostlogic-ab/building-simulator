@@ -51,7 +51,7 @@ mod tests {
         for equipment_type in library.values() {
             let sensors = equipment_type.sensors.iter();
             for sensor in sensors {
-                let unit = sensor.measures.unit();
+                let unit = &sensor.range.unit;
                 assert!(engineering_units(unit).is_some(), "{unit}");
             }
         }
