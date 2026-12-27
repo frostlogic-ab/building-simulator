@@ -29,9 +29,9 @@ const SIMPLEST = 'modbus-tcp'
 
 /**
  * How far apart the mean temperatures of a room in the same hour may be, in K, when only the protocols
- * of the BMS differ. Over Modbus TCP a value is a whole number of steps, and over BACnet/IP it is not,
- * and it comes with a notice when it has changed by a step. The BMS therefore works with numbers that
- * are up to one step of 0.1 °C apart.
+ * of the BMS differ. Over Modbus TCP a value is a whole number of steps. Over BACnet/IP and OPC UA it is
+ * not, and it can come with a notice when it has changed by a step. The BMS therefore works with numbers
+ * that are up to one step of 0.1 °C apart.
  */
 export const TOLERANCE_K = 0.1
 
@@ -185,7 +185,10 @@ async function runCopy({ folder, moment }, days, userFolder) {
   try {
     const port = await hear(core, 'where to follow its time', ([line]) => line)
     await writeAddresses(folder, core)
-    bms = start('bsim-bms', ['run', project, '--follow', port], [key], userFolder)
+    // As the app does, so that nobody has to say that the certificate of the core is right.
+    const certificate = join(userFolder, 'opcua/server/certificate.der')
+    const options = ['run', project, '--follow', port, '--trust', certificate]
+    bms = start('bsim-bms', options, [key], userFolder)
     // Without it, the core would wait for a long time before it gives up.
     void bms.ended.then(() => core.child.kill())
     const code = await core.ended

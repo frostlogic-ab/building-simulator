@@ -18,6 +18,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::config::{self, Access, Kind, Place, Project};
+use crate::opcua_client::Certificate;
 
 /// A value in the unit of its point.
 #[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
@@ -60,6 +61,7 @@ pub struct Device {
     config: config::Device,
     contact: Contact,
     problem: Option<String>,
+    certificate: Option<Certificate>,
     points: Vec<Point>,
 }
 
@@ -139,6 +141,7 @@ impl Points {
             config: device.clone(),
             contact,
             problem: None,
+            certificate: None,
             points: device
                 .points
                 .iter()
@@ -281,6 +284,15 @@ impl Device {
         self.problem = problem;
     }
 
+    /// The certificate that a person must say yes to, before the BMS speaks with the device.
+    pub fn certificate(&self) -> Option<&Certificate> {
+        self.certificate.as_ref()
+    }
+
+    pub(crate) fn shows(&mut self, certificate: Option<Certificate>) {
+        self.certificate = certificate;
+    }
+
     pub(crate) fn point_mut(&mut self, index: usize) -> &mut Point {
         &mut self.points[index]
     }
@@ -417,12 +429,16 @@ impl Point {
             (Kind::Switch, Value::Switch(_)) => Ok(value),
             (Kind::Number, Value::Number(number)) => {
                 let steps = (number / config.step).round();
-                let fits = match config.place {
+                let fits = match &config.place {
                     // It has 16 bits.
                     Place::Register { .. } => {
                         (f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&steps)
                     }
                     Place::Object { .. } => true,
+                    Place::Node { data_type, .. } => {
+                        let (min, max) = data_type.limits();
+                        (min..=max).contains(&number)
+                    }
                 };
                 if fits && (config.min..=config.max).contains(&number) {
                     Ok(Value::Number(in_steps(steps, config.step)))

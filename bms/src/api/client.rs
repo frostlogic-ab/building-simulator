@@ -15,7 +15,7 @@ use tokio::time::{MissedTickBehavior, interval};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::protocol::{ClientMessage, ServerMessage};
-use super::{Answer, Command, Handle};
+use super::{Answer, Handle};
 
 /// The shortest time between two states. At a high speed the BMS reads more often
 /// than anyone can see.
@@ -68,11 +68,9 @@ pub async fn serve(
                     return close(&mut socket, "send JSON with an id and a command").await;
                 };
                 let done = match serde_json::from_str::<ClientMessage>(&text) {
-                    Ok(ClientMessage { command: Command::FindDevices, .. }) => {
+                    Ok(ClientMessage { command, .. }) if command.is_search() => {
                         let handle = handle.clone();
-                        searches.push(async move {
-                            (id, handle.carry_out(Command::FindDevices).await)
-                        });
+                        searches.push(async move { (id, handle.carry_out(command).await) });
                         continue;
                     }
                     Ok(message) => handle.carry_out(message.command).await,
@@ -99,6 +97,7 @@ async fn answer_to(id: u32, done: Result<Answer, String>) -> ServerMessage {
             Err(reason) => ServerMessage::Refused { id, reason },
         },
         Ok(Answer::Found(devices)) => ServerMessage::Found { id, devices },
+        Ok(Answer::Untrusted(certificate)) => ServerMessage::Untrusted { id, certificate },
         Err(reason) => ServerMessage::Refused { id, reason },
     }
 }

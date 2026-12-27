@@ -47,6 +47,17 @@ export type AlarmState =
   /** A person has seen it. It leaves the list when the cause is gone. */
   | 'acknowledged'
 
+/** What a person can compare before trusting a device. */
+export type Certificate = {
+  /** The SHA-256 digest, in 64 hexadecimal digits. No other certificate has the same. */
+  fingerprint: string
+  /** Whom it is for, in its own words. */
+  name: string
+  /** In milliseconds since 1970. */
+  valid_from_ms: number
+  valid_until_ms: number
+}
+
 /** What a client sends: one command. */
 export type ClientMessage = {
   /** Chosen by the client. The answer has the same one. */
@@ -124,6 +135,24 @@ export type Command =
   | {
     type: 'find-devices'
   }
+  /**
+   * Asks an OPC UA server for its points. The answer is `found`, with one device, or
+   * `untrusted`. The BMS goes on in the meantime.
+   */
+  | {
+    type: 'browse-server'
+    /** For example `127.0.0.1:4840` or `opc.tcp://127.0.0.1:4840`. */
+    address: string
+  }
+  /**
+   * A person has compared the certificate of an OPC UA device, and it is right. The BMS trusts
+   * it from the next reading on, also after its next start.
+   */
+  | {
+    type: 'trust-certificate'
+    /** That of a certificate that the BMS has told of. */
+    fingerprint: string
+  }
 
 /** How the BMS holds the rooms at their temperature. */
 export type Control = {
@@ -150,8 +179,8 @@ export type CurvePoint = {
   supply_c: number
 }
 
-/** How the bits of a register are to be read. */
-export type DataType = 'int16'
+/** How a value is sent, as the protocol calls it. */
+export type DataType = RegisterType | VariableType
 
 export type Device = {
   id: string
@@ -170,6 +199,11 @@ export type DeviceState = {
   contact: Quality
   /** What went wrong at the last reading. */
   problem?: string
+  /**
+   * The certificate of an OPC UA device that nobody has said yes to. The BMS does not speak
+   * with the device until then.
+   */
+  certificate?: Certificate
 }
 
 /** How the BMS sets the heating water by the outdoor temperature. */
@@ -231,6 +265,21 @@ export type Message = {
   objects: ObjectValue[]
   /** Of a write. */
   priority?: number
+} | {
+  protocol: 'opc-ua'
+  service: OpcUaService
+  /**
+   * Those that it is about, with their values. There are none when it is about the
+   * connection.
+   */
+  nodes: NodeValue[]
+}
+
+/** A variable of an OPC UA device. */
+export type NodeValue = {
+  node_id: string
+  /** What was read or written. It is left out when nothing was read. */
+  value?: Value
 }
 
 /** The types of BACnet objects that can be points. An input can only be read. */
@@ -246,6 +295,12 @@ export type ObjectValue = {
    */
   value?: Value
 }
+
+/** The names that the standard has for the requests. */
+export type OpcUaService =
+  | 'get-endpoints' | 'create-session' | 'create-subscription' | 'create-monitored-items' | 'read' | 'write'
+  /** The device says which values have changed. */
+  | 'publish'
 
 /** What the building is used for at some time. */
 export type Period =
@@ -270,6 +325,14 @@ export type Place =
     object_type: ObjectType
     instance: number
   }
+  /** Over OPC UA. */
+  | {
+    type: 'node'
+    /** For example `ns=2;s=supply-air`. */
+    node_id: string
+    /** What is written there. */
+    data_type: VariableType
+  }
 
 export type Point = {
   id: PointId
@@ -283,15 +346,18 @@ export type Point = {
 export type PointAddress = {
   point: string
   access: Access
-  /** This and the next three are for Modbus. */
+  /** This and the next one are for Modbus, with the data type and the scale. */
   table?: Table
   address?: number
+  /** Of a register, or of a variable over OPC UA. */
   data_type?: DataType
   /** The value is what the register holds times this. */
   scale?: number
   /** This and the next one are for BACnet. */
   object_type?: ObjectType
   instance?: number
+  /** For OPC UA, with the data type. For example `ns=2;s=supply-air`. */
+  node_id?: string
   kind: Kind
   unit: string | null
   min: number
@@ -331,7 +397,7 @@ export type Project = {
   trends?: Trends
 }
 
-export type Protocol = 'modbus-tcp' | 'bacnet-ip'
+export type Protocol = 'modbus-tcp' | 'bacnet-ip' | 'opc-ua'
 
 /** How much a value can be trusted. */
 export type Quality =
@@ -353,6 +419,9 @@ export type Range = {
   /** The smallest difference that the BMS makes, for example 0.1. */
   step: number
 }
+
+/** How the bits of a register are to be read. */
+export type RegisterType = 'int16'
 
 /** A request to a device, and its answer. Or a notice from a device that a value has changed. */
 export type Request = {
@@ -460,6 +529,15 @@ export type ServerMessage =
     id: number
     devices: AddressList[]
   }
+  /**
+   * The server that the command with this id asks for has a certificate that nobody has said
+   * yes to. After that, the same command can find its points.
+   */
+  | {
+    type: 'untrusted'
+    id: number
+    certificate: Certificate
+  }
 
 /** The names that the standard has for the requests. */
 export type Service =
@@ -509,3 +587,6 @@ export type Trends = {
 
 /** A value in the unit of its point. */
 export type Value = number | boolean
+
+/** The types of OPC UA variables that can be points. */
+export type VariableType = 'Boolean' | 'SByte' | 'Byte' | 'Int16' | 'UInt16' | 'Int32' | 'UInt32' | 'Int64' | 'UInt64' | 'Float' | 'Double'

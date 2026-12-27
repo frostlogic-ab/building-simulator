@@ -50,6 +50,9 @@ function appPageUrl(): string {
 /** Where the user finds their buildings, unless they choose another place. */
 const ownFolder =
   process.env['BSIM_BUILDINGS_FOLDER'] ?? join(app.getPath('documents'), 'Building Simulator')
+/** Where the core keeps what belongs to the user and to no building. It finds the folder in the same way. */
+const userFolder =
+  process.env['BSIM_USER_FOLDER'] || join(app.getPath('appData'), 'Building Simulator')
 const recent = new Recent(app.getPath('userData'))
 
 const wantedFirst = process.env['BSIM_BUILDING']
@@ -280,6 +283,7 @@ const bms = new BmsProcess(
     if (core.isRunning) showProblem('The BMS has stopped unexpectedly', reason)
   },
   whenMissing,
+  join(userFolder, 'opcua/server/certificate.der'),
 )
 let bmsProject = bmsProjectIn(buildingFolder)
 /** Settles when the building that the user has opened can start. */

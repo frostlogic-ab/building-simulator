@@ -1,7 +1,9 @@
 import type {
   Message,
   ObjectType,
+  NodeValue,
   ObjectValue,
+  OpcUaService,
   Place,
   Project,
   Request,
@@ -23,6 +25,7 @@ export interface RequestInWords {
 
 type OfModbus = Extract<Message, { protocol: 'modbus-tcp' }>
 type OfBacnet = Extract<Message, { protocol: 'bacnet-ip' }>
+type OfOpcUa = Extract<Message, { protocol: 'opc-ua' }>
 type Device = Project['devices'][number]
 type InWords = Pick<RequestInWords, 'request' | 'answer'>
 
@@ -42,6 +45,15 @@ const SERVICES: Record<Service, string> = {
   'write-property': 'WriteProperty',
   'cov-notification': 'COVNotification',
 }
+const OPC_UA_SERVICES: Record<OpcUaService, string> = {
+  'get-endpoints': 'GetEndpoints',
+  'create-session': 'CreateSession',
+  'create-subscription': 'CreateSubscription',
+  'create-monitored-items': 'CreateMonitoredItems',
+  publish: 'Publish',
+  read: 'Read',
+  write: 'Write',
+}
 const OBJECTS: Record<ObjectType, string> = {
   'analog-input': 'AI',
   'analog-output': 'AO',
@@ -60,16 +72,24 @@ const SHOWN_VALUES = 3
 export function requestInWords(request: Request, project: Project): RequestInWords {
   const { message, answered, problem } = request
   const device = project.devices.find(({ id }) => id === request.device)
-  const inWords =
-    message.protocol === 'modbus-tcp'
-      ? modbusInWords(message, device)
-      : bacnetInWords(message, device)
+  const inWords = messageInWords(message, device)
   return {
     time: formatClock(request.time_ms, project.time_zone),
     device: nameOf(request.device),
     request: inWords.request,
     answer: problem === undefined ? `→ ${inWords.answer}` : failure(answered, problem),
     hasFailed: problem !== undefined,
+  }
+}
+
+function messageInWords(message: Message, device: Device | undefined): InWords {
+  switch (message.protocol) {
+    case 'modbus-tcp':
+      return modbusInWords(message, device)
+    case 'bacnet-ip':
+      return bacnetInWords(message, device)
+    case 'opc-ua':
+      return opcUaInWords(message, device)
   }
 }
 
@@ -108,6 +128,22 @@ function bacnetInWords(message: OfBacnet, device: Device | undefined): InWords {
       const answer = listed(objects.map((it) => presentValue(it, device)))
       return { request: `${name} ${what}`, answer }
     }
+  }
+}
+
+function opcUaInWords({ service, nodes }: OfOpcUa, device: Device | undefined): InWords {
+  const [node] = nodes
+  const what = node && nodes.length === 1 ? node.node_id : `${String(nodes.length)} nodes`
+  const name = [OPC_UA_SERVICES[service], nodes.length > 0 ? what : ''].filter(Boolean).join(' ')
+  const values = nodes.map((it) => nodeValue(it, device))
+  switch (service) {
+    case 'read':
+    case 'publish':
+      return { request: name, answer: listed(values) }
+    case 'write':
+      return { request: `${name} = ${values.join()}`, answer: 'accepted' }
+    default:
+      return { request: name, answer: 'accepted' }
   }
 }
 
@@ -151,5 +187,10 @@ function presentValue(
     device,
     (it) => it.type === 'object' && it.object_type === object_type && it.instance === instance,
   )
+  return formatValue(value, point?.range)
+}
+
+function nodeValue({ node_id, value }: NodeValue, device: Device | undefined): string {
+  const point = pointAt(device, (it) => it.type === 'node' && it.node_id === node_id)
   return formatValue(value, point?.range)
 }

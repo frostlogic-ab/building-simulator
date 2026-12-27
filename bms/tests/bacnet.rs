@@ -83,7 +83,7 @@ impl Station {
         let new = self.poller.exchanges().filter(|it| it.number > seen);
         let said = new.map(|it| match &it.request {
             Asked::Bacnet(asked) => asked.service,
-            Asked::Modbus(asked) => panic!("{asked:?}"),
+            other => panic!("{other:?}"),
         });
         said.collect()
     }

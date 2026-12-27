@@ -15,7 +15,6 @@ use std::thread;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, STEP, steps_in};
-use bsim_core::equipment::description::ProtocolName;
 use bsim_core::equipment::{EquipmentType, Library, library, load};
 use bsim_core::model::commands::Edit;
 use bsim_core::model::connection::End;
@@ -951,15 +950,6 @@ fn heat_recovery_and_extra_cooling_are_connected_but_shut() {
     assert_eq!(run.alarms(), [""; 0]);
     let pressure = run.number("chilled-pressure") - run.number("chilled-setpoint");
     assert!(pressure.abs() < NEAR, "{pressure} bar");
-}
-
-/// It speaks OPC UA by default. The BMS cannot yet, so it also speaks Modbus.
-#[test]
-fn the_plant_speaks_opc_ua_and_modbus() {
-    let library = library();
-    let usual = library[&id("co2-plant")].usual_protocols();
-    assert!(usual.contains(&ProtocolName::OpcUa));
-    assert!(usual.contains(&ProtocolName::ModbusTcp));
 }
 
 /// What is wrong in a description says where, and what can be there instead.

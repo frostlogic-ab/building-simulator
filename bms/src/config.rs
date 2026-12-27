@@ -152,7 +152,7 @@ pub struct Point {
 }
 
 /// Where a point is in its device.
-#[derive(Clone, Copy, Debug, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Debug, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Place {
     /// Over Modbus.
@@ -165,6 +165,13 @@ pub enum Place {
     Object {
         object_type: ObjectType,
         instance: u32,
+    },
+    /// Over OPC UA.
+    Node {
+        /// For example `ns=2;s=supply-air`.
+        node_id: String,
+        /// What is written there.
+        data_type: VariableType,
     },
 }
 
@@ -191,11 +198,12 @@ pub struct AddressList {
 pub struct PointAddress {
     pub point: String,
     pub access: Access,
-    /// This and the next three are for Modbus.
+    /// This and the next one are for Modbus, with the data type and the scale.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub table: Option<Table>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<u16>,
+    /// Of a register, or of a variable over OPC UA.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_type: Option<DataType>,
     /// The value is what the register holds times this.
@@ -206,6 +214,9 @@ pub struct PointAddress {
     pub object_type: Option<ObjectType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<u32>,
+    /// For OPC UA, with the data type. For example `ns=2;s=supply-air`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<String>,
     pub kind: Kind,
     pub unit: Option<String>,
     pub min: f64,
@@ -217,6 +228,7 @@ pub struct PointAddress {
 pub enum Protocol {
     ModbusTcp,
     BacnetIp,
+    OpcUa,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -253,11 +265,40 @@ pub enum ObjectType {
     MultiStateValue,
 }
 
+/// How a value is sent, as the protocol calls it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(
+    untagged,
+    expecting = "it must be the type of a register or of an OPC UA variable, such as \"int16\" or \"Double\""
+)]
+pub enum DataType {
+    Register(RegisterType),
+    Variable(VariableType),
+}
+
 /// How the bits of a register are to be read.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum DataType {
+pub enum RegisterType {
     Int16,
+}
+
+/// The types of OPC UA variables that can be points.
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize,
+)]
+pub enum VariableType {
+    Boolean,
+    SByte,
+    Byte,
+    Int16,
+    UInt16,
+    Int32,
+    UInt32,
+    Int64,
+    UInt64,
+    Float,
+    Double,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -662,7 +703,7 @@ impl TryFrom<AddressList> for Device {
             points,
         } = list;
         let number = match (protocol, device_number) {
-            (Protocol::ModbusTcp, _) => None,
+            (Protocol::ModbusTcp | Protocol::OpcUa, _) => None,
             (Protocol::BacnetIp, Some(number)) if number <= LAST_DEVICE => Some(number),
             (Protocol::BacnetIp, Some(number)) => {
                 return Err(format!(
@@ -681,7 +722,7 @@ impl TryFrom<AddressList> for Device {
                 "unit_number: must be from 1 to {LAST_UNIT}, not {unit}"
             ));
         }
-        if protocol == Protocol::BacnetIp && unit_number.is_some() {
+        if protocol != Protocol::ModbusTcp && unit_number.is_some() {
             return Err("unit_number: only a Modbus device has one".to_owned());
         }
         if protocol == Protocol::BacnetIp && !host.is_ipv4() {
@@ -694,7 +735,7 @@ impl TryFrom<AddressList> for Device {
             let id = point.point.clone();
             let point =
                 Point::new(point, protocol).map_err(|problem| format!("{id}: {problem}"))?;
-            if !places.insert(point.place) {
+            if !places.insert(point.place.clone()) {
                 return Err(format!("{id}: another point has {}", point.place));
             }
             if !ids.insert(id.clone()) {
@@ -728,7 +769,10 @@ impl Point {
             Protocol::ModbusTcp => {
                 let table = needed("table", it.table)?;
                 let address = needed("address", it.address)?;
-                let DataType::Int16 = needed("data_type", it.data_type)?;
+                let DataType::Register(RegisterType::Int16) = needed("data_type", it.data_type)?
+                else {
+                    return Err("the data_type is not one of a register".to_owned());
+                };
                 let scale = needed("scale", it.scale)?;
                 if is_written && table == Table::Input {
                     return Err("an input register cannot be written".to_owned());
@@ -759,6 +803,21 @@ impl Point {
                     },
                     step,
                 )
+            }
+            Protocol::OpcUa => {
+                let node_id = needed("node_id", it.node_id)?;
+                let DataType::Variable(data_type) = needed("data_type", it.data_type)? else {
+                    return Err("the data_type is not one of OPC UA".to_owned());
+                };
+                if data_type.kind() != it.kind {
+                    return Err("the variable is of another kind".to_owned());
+                }
+                let step = if data_type.is_whole() {
+                    1.0
+                } else {
+                    step(it.min, it.max)
+                };
+                (Place::Node { node_id, data_type }, step)
             }
         };
         Ok(Self {
@@ -811,6 +870,37 @@ impl ObjectType {
     }
 }
 
+impl VariableType {
+    pub fn kind(self) -> Kind {
+        match self {
+            Self::Boolean => Kind::Switch,
+            _ => Kind::Number,
+        }
+    }
+
+    /// The least and the most that it can hold.
+    pub fn limits(self) -> (f64, f64) {
+        match self {
+            Self::Boolean => (0.0, 1.0),
+            Self::SByte => (i8::MIN.into(), i8::MAX.into()),
+            Self::Byte => (u8::MIN.into(), u8::MAX.into()),
+            Self::Int16 => (i16::MIN.into(), i16::MAX.into()),
+            Self::UInt16 => (u16::MIN.into(), u16::MAX.into()),
+            Self::Int32 => (i32::MIN.into(), i32::MAX.into()),
+            Self::UInt32 => (u32::MIN.into(), u32::MAX.into()),
+            Self::Int64 => (i64::MIN as f64, i64::MAX as f64),
+            Self::UInt64 => (0.0, u64::MAX as f64),
+            Self::Float => (f32::MIN.into(), f32::MAX.into()),
+            Self::Double => (f64::MIN, f64::MAX),
+        }
+    }
+
+    /// Whether it has no decimals.
+    pub fn is_whole(self) -> bool {
+        !matches!(self, Self::Float | Self::Double)
+    }
+}
+
 /// As the standard writes it, for example `analog-input`.
 impl fmt::Display for ObjectType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -828,7 +918,7 @@ impl fmt::Display for ObjectType {
     }
 }
 
-/// For example `input register 4`, or `analog-input 1`.
+/// For example `input register 4`, `analog-input 1`, or `node ns=2;s=supply-air`.
 impl fmt::Display for Place {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -837,6 +927,7 @@ impl fmt::Display for Place {
                 object_type,
                 instance,
             } => write!(f, "{object_type} {instance}"),
+            Self::Node { node_id, .. } => write!(f, "node {node_id}"),
         }
     }
 }

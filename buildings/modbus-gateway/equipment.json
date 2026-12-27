@@ -82,7 +82,10 @@
         "breaker-12": {
           "value": true
         }
-      }
+      },
+      "protocols": [
+        "modbus-tcp"
+      ]
     },
     {
       "id": "gateway-1",

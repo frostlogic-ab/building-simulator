@@ -1,11 +1,28 @@
-import type { AddressList, Project } from '../../../shared/bms-api'
+import type { AddressList, Command, Project } from '../../../shared/bms-api'
 import { html, setText } from '../dom'
+import { createQuestion } from './certificate'
 import { foundInWords } from './found'
 import type { Context, Screen } from './screen'
 
-/** Searches the BACnet network for devices, and adds those that the user chooses to the BMS. */
+/**
+ * Searches the BACnet network for devices, or asks one OPC UA server what it has, and adds what the
+ * user chooses to the BMS.
+ */
 export function createSearch({ feed, addDevices }: Context): Screen {
   const button = html('button', { type: 'button' }, 'Search for devices')
+  const address = html('input', {
+    type: 'text',
+    'aria-label': 'Address of the OPC UA server',
+    placeholder: '127.0.0.1:4840',
+    spellcheck: 'false',
+    required: '',
+  })
+  const browse = html('button', { type: 'submit' }, 'Browse')
+  const server = html('form', { class: 'server', 'aria-label': 'OPC UA server' }, address, browse)
+  // The same server can say what it has when the user trusts it.
+  const question = createQuestion(feed, () => {
+    busyWith(browseServer())
+  })
   const outcome = html('p', { class: 'muted', role: 'status' })
   const rows = html('div')
   const add = html('button', { type: 'submit', class: 'main-action' }, 'Add to the BMS')
@@ -16,7 +33,7 @@ export function createSearch({ feed, addDevices }: Context): Screen {
 
   function enable(): void {
     const isRunning = feed.status === 'running'
-    button.disabled = isBusy || !isRunning
+    button.disabled = browse.disabled = isBusy || !isRunning
     add.disabled = isBusy || !isRunning || !choices.some(({ input }) => input.checked)
     for (const { input } of choices) input.disabled = isBusy
   }
@@ -49,13 +66,26 @@ export function createSearch({ feed, addDevices }: Context): Screen {
     add.hidden = choices.length === 0
   }
 
-  async function search(): Promise<void> {
+  async function ask(command: Command, meanwhile: string, failed: string): Promise<void> {
     form.hidden = true
-    setText(outcome, 'Asking everyone on the network…')
-    const answer = await feed.send({ type: 'find-devices' })
-    if (!answer.accepted) setText(outcome, `The search failed: ${answer.reason}.`)
-    else if (feed.known) show(answer.found ?? [], feed.known.project)
+    question.show(undefined)
+    setText(outcome, meanwhile)
+    const answer = await feed.send(command)
+    if (!answer.accepted) setText(outcome, `${failed}: ${answer.reason}.`)
+    else if (answer.untrusted) {
+      setText(outcome, 'The BMS does not know this server yet.')
+      question.show(answer.untrusted)
+    } else if (feed.known) show(answer.found ?? [], feed.known.project)
   }
+
+  const search = () =>
+    ask({ type: 'find-devices' }, 'Asking everyone on the network…', 'The search failed')
+  const browseServer = () =>
+    ask(
+      { type: 'browse-server', address: address.value },
+      'Asking the server what it has…',
+      'The server was not read',
+    )
 
   function busyWith(work: Promise<void>): void {
     isBusy = true
@@ -67,6 +97,10 @@ export function createSearch({ feed, addDevices }: Context): Screen {
   }
   button.addEventListener('click', () => {
     busyWith(search())
+  })
+  server.addEventListener('submit', (event) => {
+    event.preventDefault()
+    busyWith(browseServer())
   })
   form.addEventListener('change', enable)
   form.addEventListener('submit', (event) => {
@@ -90,7 +124,19 @@ export function createSearch({ feed, addDevices }: Context): Screen {
       ),
       button,
     ),
+    html(
+      'div',
+      { class: 'search-head' },
+      html(
+        'div',
+        {},
+        html('h3', {}, 'Browse an OPC UA server'),
+        html('p', { class: 'muted' }, 'Asks one address which points it has.'),
+      ),
+      server,
+    ),
     outcome,
+    question.element,
     form,
   )
   return {

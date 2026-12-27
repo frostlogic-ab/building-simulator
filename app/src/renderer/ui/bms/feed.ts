@@ -1,6 +1,7 @@
 import type {
   AddressList,
   Alarm,
+  Certificate,
   ClientMessage,
   Command,
   Control,
@@ -45,16 +46,22 @@ export interface Stored {
   readonly values: readonly number[]
 }
 
-/** What came of a command. A refused one has changed nothing, and `reason` is for the user. */
+/**
+ * What came of a command. A refused one has changed nothing, and `reason` is for the user. A server
+ * with an `untrusted` certificate was not asked for more.
+ */
 export type Outcome =
-  | { accepted: true; stored?: Stored; found?: readonly AddressList[] }
+  | { accepted: true; stored?: Stored; found?: readonly AddressList[]; untrusted?: Certificate }
   | { accepted: false; reason: string }
 
 /** How far back the trends go: 24 hours. */
 const TREND_SPAN = 24 * 3600 * 1000
 
-/** How many of the last requests are kept. */
-const KEPT_REQUESTS = 40
+/**
+ * How many of the last requests are kept, as many as the BMS keeps. One round through all devices of
+ * a large building must fit, or those that are read first are never seen.
+ */
+const KEPT_REQUESTS = 200
 
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the BMS is not running' }
 
@@ -188,6 +195,9 @@ export class BmsFeed {
         return
       case 'found':
         this.#answered(message.id, { accepted: true, found: message.devices })
+        return
+      case 'untrusted':
+        this.#answered(message.id, { accepted: true, untrusted: message.certificate })
     }
   }
 

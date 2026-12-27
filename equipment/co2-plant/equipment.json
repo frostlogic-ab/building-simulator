@@ -2142,8 +2142,7 @@
       }
     ]
   },
-  "protocol": "modbus-tcp",
-  "also_speaks": ["opc-ua"],
+  "protocol": "opc-ua",
   "points": [
     {
       "sensor": {
