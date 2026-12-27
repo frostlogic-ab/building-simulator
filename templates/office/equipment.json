@@ -145,7 +145,7 @@
         "heating-power": {
           "value": 60,
           "unit": "kW",
-          "source": "The radiators take 32 kW and the coil of ahu-1 29 kW at most"
+          "source": "The radiators give 33 kW and the coil of ahu-1 29 kW at most. The coil needs less than half of that at −13.3 °C, so 60 kW is enough"
         },
         "pump-flow": {
           "value": 1.45,

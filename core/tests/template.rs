@@ -119,8 +119,9 @@ fn differences(a: &Path, b: &Path) -> BTreeSet<String> {
         let mut files = files_in(folder);
         files.retain(|name, _| {
             let is_of_template = name == "template.json" || name.starts_with("picture.");
-            // Git ignores the tables beside the address lists.
-            !is_of_template && !name.starts_with("moments/") && !name.ends_with(".csv")
+            // Git ignores the tables beside the address lists, and README.md is for people.
+            let is_data = name.ends_with(".json") && !name.starts_with("moments/");
+            !is_of_template && is_data
         });
         files
     };

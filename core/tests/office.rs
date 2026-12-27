@@ -100,8 +100,8 @@ fn starting(start: &str, weather_from: &str) -> Building {
 fn files_in(folder: &Path) -> BTreeMap<String, String> {
     let files = fs::read_dir(folder).expect("the folder");
     let files = files.map(|it| it.expect("a file").path());
-    let is_of_template = |it: &Path| it.ends_with("template.json") || it.ends_with("picture.jpg");
-    let files = files.filter(|it| it.is_file() && !is_of_template(it));
+    let is_data = |it: &Path| it.extension().is_some_and(|it| it == "json");
+    let files = files.filter(|it| it.is_file() && is_data(it) && !it.ends_with("template.json"));
     let files = files.map(|it| {
         let name = it.file_name().expect("a name").to_string_lossy();
         let text = fs::read_to_string(&it).expect("a text");
