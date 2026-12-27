@@ -276,9 +276,10 @@ fn hold_for_a_week(season: &str) {
         // The week can begin right before or right after one.
         let expected = days * 24 / room.interval;
         assert!(seen.defrosts.abs_diff(expected) <= 1, "{seen:?}");
-        // Each of them melts all frost.
+        // Each of them melts the frost, but for a few grams that the next one takes. In winter
+        // the cold room gets only about 60 g of it between two defrosts.
         assert!(seen.most > 0.02, "{seen:?}");
-        assert!(seen.left < 0.05 * seen.most, "{seen:?}");
+        assert!(seen.left < 0.1 * seen.most, "{seen:?}");
     }
     for alarm in ["high", "low"] {
         for part in ["chilled", "frozen"] {

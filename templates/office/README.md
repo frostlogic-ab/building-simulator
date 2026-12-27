@@ -86,6 +86,6 @@ Six weeks were run with the BMS, each from Monday to Sunday after three days to 
 | Better insulation | 22 to 26 July | Yes: 25.8 °C at most in the same rooms |
 | Less insulation and 7 people | 21 to 27 January | Yes |
 | Less insulation and 60 people | 21 to 27 January | Yes |
-| 55 people | 22 to 26 July | S55 |
+| 55 people | 22 to 26 July | Yes: 25.9 °C at most |
 
 **More than 55 people cannot be chosen,** because it gets too warm in a July like that of 2019. The meeting room is a little above 26 °C for an hour with 60 people, and gets to 26.4 °C with 80. With 100 the meeting room gets to 35 °C: the air is then so damp that the room unit shuts the chilled beam, because water would settle on it.
