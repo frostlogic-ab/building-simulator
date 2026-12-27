@@ -414,6 +414,190 @@
       "compared_to": "supply-damper-6/air-flow",
       "below": -11,
       "delay_s": 900
+    },
+    {
+      "id": "reception-cold",
+      "text": "The reception is too cold",
+      "priority": "low",
+      "point": "room-unit-10/room-temperature",
+      "below": 18,
+      "delay_s": 600
+    },
+    {
+      "id": "reception-warm",
+      "text": "The reception is too warm",
+      "priority": "low",
+      "point": "room-unit-10/room-temperature",
+      "above": 26.5,
+      "delay_s": 600
+    },
+    {
+      "id": "reception-co2",
+      "text": "The reception needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-10/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "reception-air",
+      "text": "The reception gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-7/air-flow",
+      "compared_to": "supply-damper-7/flow-setpoint",
+      "below": -24,
+      "delay_s": 900
+    },
+    {
+      "id": "open-office-3-cold",
+      "text": "Open office 3 is too cold",
+      "priority": "low",
+      "point": "room-unit-11/room-temperature",
+      "below": 18,
+      "delay_s": 600
+    },
+    {
+      "id": "open-office-3-warm",
+      "text": "Open office 3 is too warm",
+      "priority": "low",
+      "point": "room-unit-11/room-temperature",
+      "above": 26.5,
+      "delay_s": 600
+    },
+    {
+      "id": "open-office-3-co2",
+      "text": "Open office 3 needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-11/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "open-office-3-air",
+      "text": "Open office 3 gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-8/air-flow",
+      "compared_to": "supply-damper-8/flow-setpoint",
+      "below": -46,
+      "delay_s": 900
+    },
+    {
+      "id": "boardroom-cold",
+      "text": "The boardroom is too cold",
+      "priority": "low",
+      "point": "room-unit-12/room-temperature",
+      "below": 18,
+      "delay_s": 600
+    },
+    {
+      "id": "boardroom-warm",
+      "text": "The boardroom is too warm",
+      "priority": "low",
+      "point": "room-unit-12/room-temperature",
+      "above": 26.5,
+      "delay_s": 600
+    },
+    {
+      "id": "boardroom-co2",
+      "text": "The boardroom needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-12/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "boardroom-air",
+      "text": "The boardroom gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-9/air-flow",
+      "compared_to": "supply-damper-9/flow-setpoint",
+      "below": -19,
+      "delay_s": 900
+    },
+    {
+      "id": "project-studio-cold",
+      "text": "The project studio is too cold",
+      "priority": "low",
+      "point": "room-unit-13/room-temperature",
+      "below": 18,
+      "delay_s": 600
+    },
+    {
+      "id": "project-studio-warm",
+      "text": "The project studio is too warm",
+      "priority": "low",
+      "point": "room-unit-13/room-temperature",
+      "above": 26.5,
+      "delay_s": 600
+    },
+    {
+      "id": "project-studio-co2",
+      "text": "The project studio needs more fresh air",
+      "priority": "low",
+      "point": "room-unit-13/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "project-studio-air",
+      "text": "The project studio gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-10/air-flow",
+      "compared_to": "supply-damper-10/flow-setpoint",
+      "below": -16,
+      "delay_s": 900
+    },
+    {
+      "id": "reception-extract-air",
+      "text": "The reception loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-7/air-flow",
+      "compared_to": "supply-damper-7/air-flow",
+      "below": -24,
+      "delay_s": 900
+    },
+    {
+      "id": "open-office-3-extract-air",
+      "text": "Open office 3 loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-8/air-flow",
+      "compared_to": "supply-damper-8/air-flow",
+      "below": -46,
+      "delay_s": 900
+    },
+    {
+      "id": "boardroom-extract-air",
+      "text": "The boardroom loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-9/air-flow",
+      "compared_to": "supply-damper-9/air-flow",
+      "below": -19,
+      "delay_s": 900
+    },
+    {
+      "id": "project-studio-extract-air",
+      "text": "The project studio loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-10/air-flow",
+      "compared_to": "supply-damper-10/air-flow",
+      "below": -16,
+      "delay_s": 900
+    },
+    {
+      "id": "fan-room-cold",
+      "text": "The fan room is too cold. The water in the heating coil can freeze",
+      "priority": "high",
+      "point": "room-unit-14/room-temperature",
+      "below": 8,
+      "delay_s": 600
+    },
+    {
+      "id": "floor-board-3-power",
+      "text": "Floor 3 uses nearly more than its breaker allows",
+      "priority": "low",
+      "point": "floor-board-3/power",
+      "above": 20,
+      "delay_s": 60
     }
   ],
   "devices": [

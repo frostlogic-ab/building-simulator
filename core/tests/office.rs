@@ -1,15 +1,18 @@
-//! The office template, `templates/office`: an office floor, the staff restaurant, and the
-//! rooms for machines under them. `cold_rooms.rs` has the tests of the cold rooms.
+//! The office template, `templates/office`: three floors, a fan room on the roof, and the
+//! rooms for machines in the basement. `cold_rooms.rs` has the tests of the cold rooms, and
+//! `office_dependencies.rs` those of what depends on what.
 //!
 //! ```text
-//!   floor 2    ┌───────────────┬──────────────┬────────────┬─────────────┐ N
-//!              │ open-office-2 │ meeting-room │ quiet-room │ server-room │ ↑
-//!              └───────────────┴──────────────┴────────────┴─────────────┘
-//!   floor 1              ┌────────────┬─────────┬───────────┬──────────────┐
-//!                        │ restaurant │ kitchen │ cold-room │ freezer-room │
-//!                        └────────────┴─────────┴───────────┴──────────────┘
-//!   basement   ┌───────────────────────┬────────────┬───────────────┬─────────────────┐
-//!              │ district-heating-room │ water-room │ cooling-plant │ electrical-room │
+//!   roof               ┌──────────┐                                              N
+//!                      │ fan-room │                                              ↑
+//!              ┌───────┴──────────┴──┬───────────┬────────────────┐
+//!   floor 3    │    open-office-3    │ boardroom │ project-studio │
+//!              ├───────────────┬─────┴────────┬──┴─────────┬──────┴──────┐
+//!   floor 2    │ open-office-2 │ meeting-room │ quiet-room │ server-room │
+//!              ├───────────┬───┴────────┬─────┴───┬────────┴──┬──────────┴───┐
+//!   floor 1    │ reception │ restaurant │ kitchen │ cold-room │ freezer-room │
+//!              ├───────────┴───────────┬┴─────────┴─┬─────────┴─────┬────────┴────────┐
+//!   basement   │ district-heating-room │ water-room │ cooling-plant │ electrical-room │
 //!              └───────────────────────┴────────────┴───────────────┴─────────────────┘
 //! ```
 
@@ -39,18 +42,34 @@ const HOUR: Duration = Duration::from_secs(3600);
 const COLD: f64 = -13.3;
 
 /// Each room with a room unit, and the setpoint that the unit has, in °C.
-const HEATED: [(&str, f64); 8] = [
+const HEATED: [(&str, f64); 14] = [
     ("open-office-2", 21.0),
     ("meeting-room", 21.0),
     ("quiet-room", 21.0),
     ("restaurant", 21.0),
     ("kitchen", 20.0),
+    ("reception", 21.0),
+    ("open-office-3", 21.0),
+    ("boardroom", 21.0),
+    ("project-studio", 21.0),
+    ("fan-room", 16.0),
     ("district-heating-room", 15.0),
     ("water-room", 15.0),
     ("cooling-plant", 15.0),
+    ("electrical-room", 16.0),
 ];
 /// How many of them are above the ground.
-const ABOVE_GROUND: usize = 5;
+const ABOVE_GROUND: usize = 10;
+/// The rooms where people work.
+const OFFICES: [&str; 7] = [
+    "reception",
+    "open-office-2",
+    "meeting-room",
+    "quiet-room",
+    "open-office-3",
+    "boardroom",
+    "project-studio",
+];
 const SERVER_ROOM: &str = "server-room";
 
 fn folder() -> PathBuf {
@@ -61,8 +80,9 @@ fn office() -> Building {
     file::load(&folder(), &library()).unwrap_or_else(|wrong| panic!("{wrong:#?}"))
 }
 
-/// The office with another start of the run.
-fn starting(start: &str) -> Building {
+/// The office with another start of the run, and with the weather that begins on the day
+/// `weather_from`.
+fn starting(start: &str, weather_from: &str) -> Building {
     let copy = TempDir::new().expect("a temporary folder");
     for (name, text) in files_in(&folder()) {
         fs::write(copy.path().join(name), text).expect("a file");
@@ -71,6 +91,7 @@ fn starting(start: &str) -> Building {
     let text = fs::read_to_string(&file).expect("a text");
     let mut building: Json = serde_json::from_str(&text).expect("JSON");
     building["start"] = start.into();
+    building["weather"]["from"] = weather_from.into();
     fs::write(file, building.to_string()).expect("a file");
     file::load(copy.path(), &library()).expect("only the start is another")
 }
@@ -113,7 +134,7 @@ impl Run {
     /// On a Saturday at midnight and at −13.3 °C outdoors. Nobody comes for two days, so
     /// only the heating warms the rooms, and what is never switched off.
     fn on_a_cold_weekend() -> Self {
-        let mut run = Self::new(starting("2026-01-17T00:00:00"));
+        let mut run = Self::new(starting("2026-01-17T00:00:00", "2019-01-14"));
         run.change(Command::ChangePhysically {
             point: point("outdoor/temperature"),
             value: Value::Number(COLD),
@@ -131,6 +152,39 @@ impl Run {
         let answer = Box::new(|outcome| assert_eq!(outcome, Ok(())));
         self.clock.control().send(Request::Change(command, answer));
         self.run(STEP);
+    }
+
+    #[track_caller]
+    fn write(&mut self, to: &str, value: f64) {
+        self.change(Command::Write {
+            who: Sender::You,
+            point: point(to),
+            value: Value::Number(value),
+        });
+    }
+
+    /// What a sensor reads, or what is true where nothing measures it.
+    #[track_caller]
+    fn number(&self, id: &str) -> f64 {
+        let values = self.clock.simulated().points().values(&point(id));
+        match values.and_then(|it| it.measured.or(it.true_value)) {
+            Some(Value::Number(number)) => number,
+            other => panic!("{id} is {other:?}"),
+        }
+    }
+
+    /// The rule of `cold_water` in `bms/control.json`: 1 °C above the highest dew point of
+    /// the rooms with people, so that no water settles on the beams, and 14.5 to 18 °C. It
+    /// tells the room units too. The kitchen, with unit 9, does not count.
+    fn set_the_cold_water_as_a_bms(&mut self) {
+        let units = [1, 2, 3, 8, 10, 11, 12, 13];
+        let dew_points = units.map(|it| self.number(&format!("room-unit-{it}/dew-point")));
+        let highest = dew_points.into_iter().fold(f64::MIN, f64::max);
+        let water = (highest + 1.0).clamp(14.5, 18.0);
+        self.write("chiller-1/cold-water-setpoint", water);
+        for unit in units.into_iter().chain([9]) {
+            self.write(&format!("room-unit-{unit}/cold-water-temperature"), water);
+        }
     }
 
     /// The heating with all that brings heat: the district heating, and the unit, which
@@ -254,18 +308,43 @@ fn the_heat_of_the_office_adds_up_over_a_day() {
     assert_balance(&mut Run::new(office()).clock, 24 * HOUR);
 }
 
+/// Friday 19 July 2019 in Stockholm: up to 27 °C, and sunny until a shower in the afternoon.
+/// The air gets damp in the shower, and the cold water follows it, as with a BMS.
+#[test]
+fn no_office_is_above_25_degrees_on_a_warm_july_day() {
+    let mut run = Run::new(starting("2026-07-16T18:00:00", "2019-07-18"));
+    for _ in 0..6 * 6 {
+        run.set_the_cold_water_as_a_bms();
+        run.run(HOUR / 6);
+    }
+    let mut warmest = [0.0_f64; OFFICES.len()];
+    let mut outdoors = 0.0_f64;
+    for minute in 0..24 * 60 {
+        if minute % 10 == 0 {
+            run.set_the_cold_water_as_a_bms();
+        }
+        run.run(HOUR / 60);
+        for (most, id) in warmest.iter_mut().zip(OFFICES) {
+            *most = most.max(run.room(id).temperature);
+        }
+        outdoors = outdoors.max(run.number("outdoor/temperature"));
+    }
+    println!("{outdoors:.1} °C outdoors at most");
+    assert!(outdoors > 25.0);
+    for (id, most) in OFFICES.iter().zip(warmest) {
+        println!("{id}: {most:.2} °C at most");
+        assert!(most <= 25.0, "{id}: {most} °C");
+    }
+}
+
 /// The dampers give less while less is enough: see `vav.rs`. Here all rooms are too warm at
 /// once, so that each asks for all the air it can get.
 #[test]
 fn each_room_can_get_the_outdoor_air_it_is_planned_for() {
     let building = office();
     let mut run = Run::new(building.clone());
-    for number in 1..=6 {
-        run.change(Command::Write {
-            who: Sender::You,
-            point: point(&format!("supply-damper-{number}/cooling-setpoint")),
-            value: Value::Number(15.0),
-        });
+    for number in 1..=10 {
+        run.write(&format!("supply-damper-{number}/cooling-setpoint"), 15.0);
     }
     run.run(HOUR / 2);
     for room in building.rooms() {

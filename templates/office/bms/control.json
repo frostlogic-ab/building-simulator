@@ -94,6 +94,22 @@
       {
         "position": "supply-damper-6/damper",
         "in_use": "supply-damper-6/in-use"
+      },
+      {
+        "position": "supply-damper-7/damper",
+        "in_use": "supply-damper-7/in-use"
+      },
+      {
+        "position": "supply-damper-8/damper",
+        "in_use": "supply-damper-8/in-use"
+      },
+      {
+        "position": "supply-damper-9/damper",
+        "in_use": "supply-damper-9/in-use"
+      },
+      {
+        "position": "supply-damper-10/damper",
+        "in_use": "supply-damper-10/in-use"
       }
     ],
     "min_pa": 20,
@@ -175,6 +191,45 @@
         "setpoint_c": 20,
         "cooling_setpoint": "room-unit-9/cooling-setpoint",
         "cooling_setpoint_c": 23
+      },
+      {
+        "name": "Reception",
+        "temperature": "room-unit-10/room-temperature",
+        "setpoint": "room-unit-10/setpoint",
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-10/cooling-setpoint",
+        "cooling_setpoint_c": 23
+      },
+      {
+        "name": "Open office 3",
+        "temperature": "room-unit-11/room-temperature",
+        "setpoint": "room-unit-11/setpoint",
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-11/cooling-setpoint",
+        "cooling_setpoint_c": 23
+      },
+      {
+        "name": "Boardroom",
+        "temperature": "room-unit-12/room-temperature",
+        "setpoint": "room-unit-12/setpoint",
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-12/cooling-setpoint",
+        "cooling_setpoint_c": 23
+      },
+      {
+        "name": "Project studio",
+        "temperature": "room-unit-13/room-temperature",
+        "setpoint": "room-unit-13/setpoint",
+        "setpoint_c": 21,
+        "cooling_setpoint": "room-unit-13/cooling-setpoint",
+        "cooling_setpoint_c": 23
+      },
+      {
+        "name": "Fan room",
+        "temperature": "room-unit-14/room-temperature",
+        "setpoint": "room-unit-14/setpoint",
+        "setpoint_c": 16,
+        "occupied": false
       }
     ]
   },
@@ -185,7 +240,11 @@
       "room-unit-1/dew-point",
       "room-unit-2/dew-point",
       "room-unit-3/dew-point",
-      "room-unit-8/dew-point"
+      "room-unit-8/dew-point",
+      "room-unit-10/dew-point",
+      "room-unit-11/dew-point",
+      "room-unit-12/dew-point",
+      "room-unit-13/dew-point"
     ],
     "above_dew_point_k": 1,
     "max_c": 18,
@@ -194,7 +253,11 @@
       "room-unit-2/cold-water-temperature",
       "room-unit-3/cold-water-temperature",
       "room-unit-8/cold-water-temperature",
-      "room-unit-9/cold-water-temperature"
+      "room-unit-9/cold-water-temperature",
+      "room-unit-10/cold-water-temperature",
+      "room-unit-11/cold-water-temperature",
+      "room-unit-12/cold-water-temperature",
+      "room-unit-13/cold-water-temperature"
     ]
   }
 }

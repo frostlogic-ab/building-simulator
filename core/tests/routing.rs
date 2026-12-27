@@ -201,7 +201,14 @@ fn are_apart(building: &Building, a: &End, b: &End) -> bool {
         all.find(|it| it.id == end.id)?.room.clone()
     };
     let [heating, water] = ["district-heating-room", "water-room"].map(|it| Some(id(it)));
-    let far = ["electrical-room", "cooling-plant", "restaurant"].map(|it| Some(id(it)));
+    let far = [
+        "electrical-room",
+        "cooling-plant",
+        "restaurant",
+        "open-office-3",
+        "fan-room",
+    ];
+    let far = far.map(|it| Some(id(it)));
     let (a, b) = (room(a), room(b));
     [(&a, &b), (&b, &a)].into_iter().any(|(one, other)| {
         // The district heating room is beside the water room.

@@ -2,8 +2,9 @@
 //! cooler of the server room.
 //!
 //! ```text
-//!   buffer-tank-1 ══ cold-water-pump-1 ══╦══ chilled-beam-1 to -5, room-cooler-1    floor 2
-//!                                        ╚══ chilled-beam-6 to -8                  floor 1
+//!                                        ╔══ chilled-beam-11 to -15                floor 3
+//!   buffer-tank-1 ══ cold-water-pump-1 ══╬══ chilled-beam-1 to -5, room-cooler-1    floor 2
+//!                                        ╚══ chilled-beam-6 to -10                 floor 1
 //! ```
 //!
 //! The runs are without a BMS, so the ventilation runs all day, and the cold water has 14.5 °C
@@ -35,7 +36,7 @@ const OPEN_OFFICE: &str = "open-office-2";
 const SERVER_ROOM: &str = "server-room";
 const COOLER: &str = "room-cooler-1";
 /// The chilled beams, by their ids.
-const BEAMS: [&str; 8] = [
+const BEAMS: [&str; 15] = [
     "chilled-beam-1",
     "chilled-beam-2",
     "chilled-beam-3",
@@ -44,6 +45,13 @@ const BEAMS: [&str; 8] = [
     "chilled-beam-6",
     "chilled-beam-7",
     "chilled-beam-8",
+    "chilled-beam-9",
+    "chilled-beam-10",
+    "chilled-beam-11",
+    "chilled-beam-12",
+    "chilled-beam-13",
+    "chilled-beam-14",
+    "chilled-beam-15",
 ];
 
 /// The office from `start`, with the weather that begins on the day `from`.
@@ -179,7 +187,7 @@ fn is_through(id: &BranchId, part: &str, path: &str, is_it: impl Fn(&str) -> boo
 fn on_a_warm_july_day_the_office_stays_cool_and_the_cold_water_takes_up_the_heat() {
     let mut run = Run::new("2026-07-16T18:00:00", "2019-07-18");
     run.write("chiller-1/cold-water-setpoint", Value::Number(16.5));
-    for unit in [1, 2, 3, 8, 9] {
+    for unit in [1, 2, 3, 8, 9, 10, 11, 12, 13] {
         let told = format!("room-unit-{unit}/cold-water-temperature");
         run.write(&told, Value::Number(16.5));
     }

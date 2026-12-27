@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "A Swedish office in Stockholm. So far a staff restaurant with a kitchen, a cold room and a freezer room on the ground floor, the second floor, with an open office, a meeting room, a quiet room and a server room, and four rooms with machines in the basement. An air handling unit and radiators warm it with heat from the district heating network, and a refrigeration plant cools the food. A chiller makes cold water, which no room uses yet.",
+  "description": "A Swedish office in Stockholm, about 1,500 m² on three floors and in a basement. The ground floor has a reception and a staff restaurant with a kitchen, a cold room and a freezer room. Floor 2 has an open office, a meeting room, a quiet room and a server room, and floor 3 an open office, a boardroom and a project studio. The machines are in the basement, and in a fan room on the roof. An air handling unit and radiators warm the building with heat from the district heating network, a chiller makes cold water for the chilled beams and the server room, and a refrigeration plant cools the food.",
   "start": "2026-01-12T00:00:00",
   "random_seed": 1,
   "location": {
