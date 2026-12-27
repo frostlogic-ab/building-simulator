@@ -54,7 +54,7 @@ export function sensorPlace(
   if (port && connections.some(({ id, medium }) => id === place && medium === 'water')) return port
   const onPipe = refrigerantPipe(place, body, ways)
   // A pressure and a temperature in the same place are beside each other on the pipe.
-  if (onPipe) return pointAlong(onPipe, quantity === 'refrigerant-pressure' ? 0.35 : 0.65)
+  if (onPipe) return pointAlong(onPipe, BESIDE[quantity] ?? BESIDE.temperature)
   const next = (end: 'from' | 'to') =>
     middleOf(
       body.find(({ paths }) => Object.values(paths).some((path) => path?.[end] === place))?.id,
@@ -68,7 +68,7 @@ export function sensorPlace(
 
 /**
  * The pipe with the refrigerant that is in a place between parts: what leaves the part before it, or
- * else what comes to the part after it. `undefined` when no such pipe is drawn.
+ * else what comes to the part after it. It begins at that part. `undefined` when no such pipe is drawn.
  */
 function refrigerantPipe(
   place: string | undefined,
@@ -85,13 +85,25 @@ function refrigerantPipe(
       .filter((branch) => branch.done.every((it) => it === done))
       .map(({ route }) => route)
       .sort((a, b) => lengthOf(b) - lengthOf(a))
-    if (pipes[0]) return pipes[0]
+    if (pipes[0]) return done === 1 ? pipes[0] : pipes[0].toReversed()
   }
   return undefined
 }
 
+/**
+ * How far from the part before it a sensor is on a pipe, in metres. Close to the part the pipe is in
+ * plain sight, and further on it can be behind something else.
+ */
+const BESIDE: Readonly<Record<string, number>> & { temperature: number } = {
+  'refrigerant-pressure': 0.25,
+  temperature: 0.47,
+}
+/** On a short pipe, no sensor is further along it than this share. */
+const FURTHEST = 0.65
 /** How finely a pipe is divided to find a place on it. */
-const STEPS = 100
+const STEPS = 200
 
-const pointAlong = (route: readonly Point[], share: number): Point =>
-  spacedEvenly(route, STEPS + 1)[Math.round(share * STEPS)] ?? [0, 0, 0]
+function pointAlong(route: readonly Point[], metres: number): Point {
+  const share = Math.min(FURTHEST, metres / lengthOf(route))
+  return spacedEvenly(route, STEPS + 1)[Math.round(share * STEPS)] ?? [0, 0, 0]
+}

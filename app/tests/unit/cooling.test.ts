@@ -4,6 +4,7 @@ import {
   Matrix4,
   MeshStandardNodeMaterial,
   type Object3D,
+  Raycaster,
   Vector3,
 } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
@@ -372,6 +373,22 @@ describe('the labels of the sensors', () => {
     const found = nearest(equipment, sensor)
     expect(found.away).toBeLessThan(0.01)
     expect(found.pipe).toMatch(pipe)
+  })
+
+  it('of the plant are on pipes that nothing hides from the front', () => {
+    const unit = installation.get('refrigeration-plant-1')
+    if (!unit) throw new Error('There is no plant')
+    unit.object.updateMatrixWorld(true)
+    // From where the camera looks at it, a little from the left and from above
+    const towards = new Vector3(-0.22, 0.27, 1).normalize()
+    for (const { id, at } of unit.sensors.filter(({ id }) => !id.endsWith('-power'))) {
+      const camera = at.clone().addScaledVector(towards, 4)
+      const ray = new Raycaster(camera, towards.clone().negate(), 0, 4 - 0.06)
+      const hits = ray
+        .intersectObject(unit.object, true)
+        .filter(({ object }) => object.parent?.name !== 'doors')
+      expect(hits.length, id).toBe(0)
+    }
   })
 
   it('do not lie on top of each other where two measure the same place', () => {
