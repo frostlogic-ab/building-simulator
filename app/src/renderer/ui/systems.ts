@@ -1,4 +1,5 @@
 import type { Medium, PointInfo } from '../../shared/api'
+import { coolingOf, coolingPower } from '../equipment/cooling'
 import { powerIntoBuilding } from '../equipment/electricity'
 import { litresIn, tapWaterOf } from '../equipment/tap-water'
 import type { Building } from '../state/building'
@@ -7,7 +8,7 @@ import { formatNumber, formatTemperature } from './format'
 /** The end of a duct that is outside, in the building file. */
 const OUTDOORS = 'outdoor'
 
-export type SystemId = 'all' | 'air' | 'heat' | 'el' | 'water' | 'net' | 'temp' | 'none'
+export type SystemId = 'all' | 'air' | 'heat' | 'cool' | 'el' | 'water' | 'net' | 'temp' | 'none'
 
 export interface System {
   readonly id: SystemId
@@ -37,6 +38,12 @@ export function systemsOf(building: Building): System[] {
     const open = formatNumber(sum(valves) / valves.length)
     systems.push({ id: 'heat', name: 'Heating', value: `valve ${open} %` })
   }
+  const cooling = coolingPower(building)
+  if (cooling !== undefined) {
+    // Less than nothing is what little heat leaks out of a machine that stands still.
+    const value = `${formatNumber(Math.max(0, cooling), 1)} kW`
+    systems.push({ id: 'cool', name: 'Cooling', value })
+  }
   if (power !== undefined) {
     systems.push({ id: 'el', name: 'Electricity', value: `${formatNumber(power, 1)} kW` })
   }
@@ -60,10 +67,12 @@ export function systemsOf(building: Building): System[] {
 export function equipmentIn({ model }: Pick<Building, 'model'>, system: SystemId): string[] {
   const { equipment, connections, points } = model
   const tapWater = tapWaterOf(model)
+  const cooling = coolingOf(model)
   const joinedBy = (medium: Medium) =>
     new Set(
       connections
-        .filter((it) => it.medium === medium && !tapWater.connections.has(it.id))
+        .filter((it) => it.medium === medium)
+        .filter(({ id }) => !tapWater.connections.has(id) && !cooling.connections.has(id))
         .flatMap(({ from, to }) => [from.id, to.id]),
     )
   const withPoint = (matches: (point: PointInfo) => boolean) =>
@@ -74,6 +83,7 @@ export function equipmentIn({ model }: Pick<Building, 'model'>, system: SystemId
     temp: () => new Set<string>(),
     air: () => joinedBy('air'),
     heat: () => joinedBy('water'),
+    cool: () => cooling.equipment,
     water: () => tapWater.equipment,
     el: () =>
       new Set([...joinedBy('electricity'), ...withPoint(({ id }) => id.endsWith('/power'))]),

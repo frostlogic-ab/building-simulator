@@ -1,4 +1,5 @@
 import type { Decider, PointId } from '../../../shared/api'
+import { coolingPower } from '../../equipment/cooling'
 import { isLighting, isSockets, powerInto } from '../../equipment/electricity'
 import { typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
@@ -53,6 +54,7 @@ export function equipmentInWords(
     rows: rowsOf(points),
     facts: [
       ...electricFacts(building, equipment),
+      ...coolingFacts(building, equipment),
       ...points.filter(isFact).map((point) => ({
         id: point.id,
         name: words(point.name),
@@ -86,6 +88,36 @@ function electricFacts(building: Building, equipment: string): Fact[] {
       : [{ id: 'current', name: 'Current L1 / L2 / L3', value: phases(flow.currents, 1, 'A') }]),
   ]
 }
+
+/** What evaporators do that no sensor tells: the heat that they take up, and the frost on them. */
+function coolingFacts(building: Building, equipment: string): Fact[] {
+  const cooling = coolingPower(building, equipment)
+  if (cooling === undefined) return []
+  const power = building.points.get(`${equipment}/power`)?.true_value
+  const frost = Object.entries(building.frost ?? {}).filter(([id]) =>
+    id.startsWith(`${equipment}/`),
+  )
+  const mass = frost.reduce((sum, [, it]) => sum + it.mass, 0)
+  return [
+    { id: 'cooling', name: 'Cooling', value: formatPower(Math.max(0, cooling)) },
+    // Right after a start or a stop, the two do not belong together.
+    ...(typeof power === 'number' && power > LEAST_POWER && cooling > 0
+      ? [
+          {
+            id: 'cooling-per-kw',
+            name: 'Cooling for each kW',
+            value: formatNumber(cooling / power, 1),
+          },
+        ]
+      : []),
+    ...(frost.length > 0
+      ? [{ id: 'frost', name: 'Frost', value: `${formatNumber(mass, 2)} kg` }]
+      : []),
+  ]
+}
+
+/** With less than so many kW, a compressor stands still. */
+const LEAST_POWER = 0.1
 
 const isFact = ({ kind, range }: Point): boolean =>
   !range || kind === 'status' || kind === 'physical'

@@ -367,6 +367,10 @@ abbr {
   background: #ff6f3a;
 }
 
+.system-cool i {
+  background: #3f9dff;
+}
+
 .system-el i {
   background: #ffd84a;
 }
@@ -403,6 +407,19 @@ abbr {
   margin-inline: -8px;
   padding: 10px 16px 8px;
   background: #131c27;
+}
+
+.legend .state {
+  flex: 1 0 45%;
+  margin-bottom: 5px;
+}
+
+.legend .state-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 4px;
 }
 
 .legend .scale {

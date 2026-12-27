@@ -148,17 +148,18 @@ function shortened(route: readonly Point[], by: number): Point[] {
 
 /**
  * A copper pipe along its route, cut open to show the water, with its insulation, its clips, and a
- * mark for which one it is.
+ * mark for which one it is. Without `isInsulated` it is bare, however thick it is.
  */
 export function addPipe(
   parts: Parts,
   route: readonly Point[],
   radius: number,
   mark: 'red' | 'blue' | null = null,
+  isInsulated = true,
 ): void {
   const bend = bendOf(radius)
   parts.add('cutCopper', pipe(roundCorners(route, bend), radius, 0, 16))
-  const insulation = insulationOf(radius)
+  const insulation = isInsulated ? insulationOf(radius) : 0
   const outside = radius + insulation
   const covered = shortened(route, BARE)
   if (insulation > 0 && lengthOf(route) > 4 * BARE) {

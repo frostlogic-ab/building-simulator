@@ -1,18 +1,25 @@
+import { makeAxialFan } from './axial-fan'
 import { makeCasing } from './casing'
 import { makeCeilingPanel } from './ceiling-panel'
+import { makeChilledBeam } from './chilled-beam'
 import { makeCoil } from './coil'
+import { makeCompressor } from './compressor'
 import { makeController } from './controller'
 import { makeDamper } from './damper'
 import { makeDuctDamper } from './duct-damper'
+import { makeEvaporator } from './evaporator'
+import { makeExpansionValve } from './expansion-valve'
 import { makeFan } from './fan'
 import { makeFilter } from './filter'
 import { makeFrame } from './frame'
 import { makeGauge } from './gauge'
 import { makeHeatMeter } from './heat-meter'
+import { makeHeatingRods } from './heating-rods'
 import type { MakePart } from './part'
 import { makePlates } from './plates'
 import { makePump } from './pump'
 import { makeRadiator, makeRadiatorValve } from './radiator'
+import { makeReceiver } from './receiver'
 import { makeServerRack } from './server-rack'
 import { makeTank } from './tank'
 import { makeCheckValve, makeValve } from './valve'
@@ -51,6 +58,13 @@ export const PARTS = {
   'weather-screen': makeWeatherScreen,
   anemometer: makeAnemometer,
   'sun-sensor': makeSunSensor,
+  compressor: makeCompressor,
+  'expansion-valve': makeExpansionValve,
+  receiver: makeReceiver,
+  evaporator: makeEvaporator,
+  'axial-fan': makeAxialFan,
+  'heating-rods': makeHeatingRods,
+  'chilled-beam': makeChilledBeam,
 } satisfies Record<string, MakePart>
 
 export type PartName = keyof typeof PARTS

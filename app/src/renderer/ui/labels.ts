@@ -77,6 +77,16 @@ export function sensorLabels({ model, points }: Building, equipment: string): Se
 const KEY_POINTS: Partial<Record<SystemId, readonly string[]>> = {
   air: ['air-flow'],
   heat: ['heating-valve', 'building-supply'],
+  cool: [
+    'cold-water-out',
+    'air-out',
+    'room-air',
+    'chilled-pressure',
+    'bottom',
+    'brine-out',
+    'heat-to-room',
+    'from-tank',
+  ],
   el: ['power'],
   water: ['hot-water'],
 }

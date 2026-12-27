@@ -21,7 +21,7 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::files::{Files, save_moment};
 use super::protocol::{
-    ClientMessage, ClockMode, Command, ElectricFlow, EquipmentProblem, FileFormat, Flow, Known,
+    ClientMessage, ClockMode, Command, ElectricFlow, EquipmentProblem, FileFormat, Flow, FrostNow, Known,
     Model, ModelChanges, PointInfo, PortPoints, Program, RefrigerantCircuit, ServerMessage, State,
     TemplateInfo, WeatherNow,
 };
@@ -478,6 +478,7 @@ struct Told {
     flows: Vec<(BranchId, Flow)>,
     electricity: Vec<(electric_network::PartId, ElectricFlow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
+    frost: BTreeMap<String, FrostNow>,
     /// How much of the activity list.
     activity: usize,
     /// How much each program has said.
@@ -505,6 +506,8 @@ pub(crate) struct Picture {
     pub tripped: Vec<PointId>,
     pub without_power: Vec<Id>,
     pub refrigerant_circuits: Vec<RefrigerantCircuit>,
+    /// By the evaporator.
+    pub frost: BTreeMap<String, FrostNow>,
     pub programs: Vec<(Id, link::Status)>,
     pub equipment_problems: Vec<EquipmentProblem>,
     pub can_undo: bool,
@@ -561,6 +564,7 @@ impl Follower {
                         flows: Vec::new(),
                         electricity: Vec::new(),
                         refrigerant_circuits: Vec::new(),
+                        frost: BTreeMap::new(),
                         activity: 0,
                         programs: BTreeMap::new(),
                         returns: picture.returns,
@@ -590,6 +594,7 @@ impl Follower {
             told.flows.clear();
             told.electricity.clear();
             told.refrigerant_circuits.clear();
+            told.frost.clear();
             told.activity = 0;
         }
         // A device gets its address a moment after it came to the building.
@@ -635,6 +640,10 @@ impl Follower {
             told.refrigerant_circuits.clone_from(&circuits);
             circuits
         });
+        let frost = (picture.frost != told.frost).then(|| {
+            told.frost.clone_from(&picture.frost);
+            picture.frost
+        });
         told.activity += picture.activity.len();
         let programs = picture.programs.into_iter().map(|(equipment, status)| {
             let known = told.programs.entry(equipment.clone()).or_default();
@@ -670,6 +679,7 @@ impl Follower {
             tripped: picture.tripped,
             without_power: picture.without_power,
             refrigerant_circuits: circuits,
+            frost,
             activity: picture.activity.into_iter().map(Into::into).collect(),
             recording: self.recordings.now(),
         })));
@@ -768,6 +778,10 @@ impl Picture {
                 .refrigerant_circuits()
                 .iter()
                 .map(RefrigerantCircuit::new)
+                .collect(),
+            frost: simulation
+                .coils()
+                .map(|it| (it.id.to_string(), FrostNow::new(&it)))
                 .collect(),
             programs: programs.collect(),
             equipment_problems: simulation

@@ -26,12 +26,21 @@ export function sensorPlace(
   }
   const [measured] = Object.entries(measures)
   if (!measured?.[1]) return null
-  const [quantity, { part, place }] = measured
+  const [quantity, { part, place, height_percent: percent }] = measured
   const middleOf = (id: string | undefined, isGauge = false): Point | undefined => {
     // The casing shows no part of the body, so it must not be found for no part.
     const shown = parts.filter((it) => id !== undefined && it.part === id)
     const placed = shown.find(({ shape }) => (shape === 'gauge') === isGauge)
     return placed?.made.object.position.toArray()
+  }
+
+  if (percent !== undefined) {
+    // In a tank, at the front of the layer that it measures
+    const tank = parts.find((it) => it.part === part)
+    if (!tank) return null
+    const [x, y, z] = tank.made.object.position.toArray()
+    const { height, width } = tank.made.extent
+    return [x, y + (percent / 100 - 0.5) * height, z + width / 2]
   }
 
   if (part !== undefined) {

@@ -607,6 +607,9 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **The lines** along which air and water move come from the connections in the model. What draws a duct, a pipe or a part also gives the middle of it as a `Way`.
 - **A route** in `connections.json` says where a duct or a pipe goes. `src/renderer/building/routes.ts` draws it, with its bends, insulation and clips, and brings it to the ports of the equipment, wherever that is now. The core lays the route of what is connected or moved in the app. Without a route, `connections.ts` finds a simple way itself.
 - **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, and heat falls from what it `radiates`, by how much warmer the water is than the room.
+- **Cooling is a system of its own.** `coolingOf` in `src/renderer/equipment/cooling.ts` finds it as `tapWaterOf` finds the tap water: from the parts that cool, along the pipes. What it finds is no part of the heating.
+- **Refrigerant** has the colour of its state, and not of its temperature: see `src/renderer/flows/refrigerant.ts`. The core sends the state in each place of a circuit, and in each section of an exchanger. How fast it moves follows the mass that passes, not the speed of the gas, which nobody could follow.
+- **Cold air** sinks from what a way `cools`, and fans throw the air of a room from where a way `blows`.
 - **In a room** the core mixes all air. The streams there show how much air passes and how warm it is, and not where exactly it goes.
 - **The colours** are in `scales.ts`, for the 3D view and the legend alike. The streams are drawn after the light and the exposure, so they look the same at night. `tests/unit/flows.test.ts` simulates three forms of colour blindness, and fails when two temperatures of a scale can no longer be told apart.
 
@@ -617,6 +620,9 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **All parts work the same way.** `parts/part.ts` has the interface: a part is made for its sizes and its space, and `show` gives it its state. To add a part, make it in a file of its own and add it to `PARTS` in `parts/index.ts`.
 - **Sizes come from the building file.** A part calculates how large it is from what it is made for, such as an air flow or a power. When it is longer than usual, it says so in `longerBy`, and the unit grows.
 - **Pipes inside equipment** follow from `body` in its equipment.json, for everything that stands on a `frame`: see `piped.ts`.
+- **Cooling equipment is put together by hand,** with `Assembly` in `assembly.ts`, because its pipes follow the 3D design. The parts of a refrigerant circuit are in `parts/`: `compressor.ts`, `evaporator.ts`, `expansion-valve.ts` and `receiver.ts`. Use them again for a plant of another kind.
+- **Frost is drawn thicker than it is.** On a usual day it is thinner than paper. `lookOfFrost` in `parts/evaporator.ts` takes the root of the share of the gap that the core has calculated, so more frost is always thicker.
+- **Each mesh costs time in every frame,** whatever its size. `mergePaint` in `src/renderer/scene/paint.ts` makes one mesh of all plain colours that lie beside each other in a group. Put what moves into a group of its own with `addMoving`, or it is merged with what stands still.
 - **Parts show true values,** never commanded or measured ones. Fans turn slower than real ones, because the eye could not follow those.
 - **`seen` says in words what a part shows.** Screen readers and the end-to-end tests read it, so take it from the shapes and not from the state that came in.
 - **Look at a part with `npm run parts`.** The page has sliders for its state and its size. The address can hold them too, for example `?part=damper&position=60` or `?part=controller-box&status=frost`. `from=0.5,0.2,1` is where to look from, `zoom=2` comes closer, and `at=-0.9,0,0` moves what is in the middle.
@@ -642,3 +648,5 @@ The workflow `.github/workflows/package.yml` makes both packages, installs them,
 Record it again after a change to the messages, the building or its equipment: run `cargo build` in the root, and then `node tests/fixtures/record.ts` in `app/`. It needs Node.js 22.18 or later. To have something else happen in it, add a command to `STEPS` in `record.ts`. Values differ a little between recordings, so a test should compare with what is in the recording, not with fixed numbers.
 
 `tests/fixtures/office-water.jsonl` has the tap water of `templates/office` at four moments: at night, when someone uses a tap, with taps held open, and with the supply shut. `node tests/fixtures/record-water.ts` records it again, in about a minute.
+
+`tests/fixtures/office-cooling.jsonl` has the cooling of `templates/office` at three moments: while the compressors run, during a defrost, and after the chiller has stopped. `node tests/fixtures/record-cooling.ts` records it again, in some minutes.

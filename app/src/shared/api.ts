@@ -829,6 +829,17 @@ export type Front =
   /** Glass from floor to ceiling, with wood panels between. */
   | 'glazed'
 
+/** The frost on an evaporator, for the 3D view. It is what is true: no sensor measures it. */
+export type FrostNow = {
+  /** kg. */
+  mass: number
+  /**
+   * The share of the room between the fins that it takes, from 0 to 1. Twice the mass takes
+   * twice the room.
+   */
+  filled: number
+}
+
 /** The gas between two panes. */
 export type Gap = {
   thickness_m: number
@@ -1446,6 +1457,11 @@ export type Sample = {
   /** All of them in every sample. It is left out when there are none. */
   refrigerant_circuits?: RefrigerantCircuit[]
   /**
+   * The frost on every evaporator, in every sample. It is left out when there are none, and
+   * in recordings from before the app showed it.
+   */
+  frost?: Record<string, FrostNow>
+  /**
    * The true temperature of the air in each room, in °C. All of them in every sample.
    * The first recordings do not have it.
    */
@@ -1799,6 +1815,12 @@ export type State = {
    * nothing did, and when there are none.
    */
   refrigerant_circuits?: RefrigerantCircuit[]
+  /**
+   * The frost on every evaporator that cools air, if any of it changed. Each is named by the
+   * equipment and the part, for example `evaporator-1/coil`. It is left out when nothing
+   * changed, and when there are none.
+   */
+  frost?: Record<string, FrostNow>
   /**
    * What was added to the activity list, the oldest first. The first state has
    * the whole list.

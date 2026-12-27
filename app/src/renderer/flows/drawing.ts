@@ -46,11 +46,11 @@ import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
 import type { Stream } from './streams'
 
 /** The most streams that can be drawn at once, and points of the line of each. */
-const MOST = 1024
+const MOST = 2048
 const POINTS = 96
 /**
  * Numbers of four parts that each stream has: its movement, the colour of its start and whether it
- * is water, the colour of its end and which way its pulses go, and its streaks. Only electricity has
+ * is water or refrigerant, the colour of its end and which way its pulses go, and its streaks. Only electricity has
  * pulses.
  */
 const VALUES = 4
@@ -161,6 +161,7 @@ export class StreamDrawing {
       const [size, sides] = {
         air: [radius * 1.04, 40] as const,
         water: [radius * 0.84, 14] as const,
+        refrigerant: [radius * 0.84, 14] as const,
         electricity: [radius * 1.35, 8] as const,
       }[medium]
       const skin = pipe(rounded[row] ?? [], size, 0, sides)
@@ -187,7 +188,7 @@ export class StreamDrawing {
     // A pattern that starts anew after so many metres does so once in ten minutes or more.
     values.set([travel % 1000, share - Math.floor(share), strength, level], at)
     const medium = this.streams[row]?.medium
-    const isWater = medium === 'water' ? 1 : 0
+    const isWater = medium === 'water' || medium === 'refrigerant' ? 1 : 0
     const pulses = medium === 'electricity' ? (speed < 0 ? -1 : 1) : 0
     values.set([start.r, start.g, start.b, isWater, end.r, end.g, end.b, pulses], at + 4)
   }
@@ -229,10 +230,10 @@ export class StreamDrawing {
 }
 
 function kindOf(stream: Stream): keyof typeof STREAKS {
-  const { medium, isFull, spreads, endsAs, risesIn, fallsIn } = stream
+  const { medium, isFull, spreads, endsAs, risesIn, fallsIn, sinksIn } = stream
   if (fallsIn !== undefined) return 'falling'
-  if (risesIn !== undefined) return 'rising'
-  if (medium === 'water') return 'pipe'
+  if (risesIn !== undefined || sinksIn !== undefined) return 'rising'
+  if (medium === 'water' || medium === 'refrigerant') return 'pipe'
   if (medium === 'electricity') return 'cable'
   if (isFull) return 'duct'
   if (spreads === 'evenly') return 'part'
@@ -243,7 +244,8 @@ function kindOf(stream: Stream): keyof typeof STREAKS {
 function streaksOf(stream: Stream): [number, number, number, number] {
   const { medium, radius, spreads } = stream
   const spread = { evenly: 0, outwards: 1, inwards: -1 }[spreads]
-  if (medium === 'water') return [radius * 0.35, 0.07, radius * 0.7, spread]
+  if (medium === 'water' || medium === 'refrigerant')
+    return [radius * 0.35, 0.07, radius * 0.7, spread]
   if (kindOf(stream) === 'falling') return [0.018, 0.5, radius * 0.86, spread]
   return [0.014, kindOf(stream) === 'part' ? 0.16 : 0.32, radius * 0.86, spread]
 }

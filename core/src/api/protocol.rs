@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::clock::{Mode, Speed};
+use crate::equipment::CoilState;
 use crate::equipment::description::{ProtocolName, Timing};
 use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::{Connection, Direction, End, Medium};
@@ -821,6 +822,11 @@ pub struct State {
     /// nothing did, and when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refrigerant_circuits: Option<Vec<RefrigerantCircuit>>,
+    /// The frost on every evaporator that cools air, if any of it changed. Each is named by the
+    /// equipment and the part, for example `evaporator-1/coil`. It is left out when nothing
+    /// changed, and when there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frost: Option<BTreeMap<String, FrostNow>>,
     /// What was added to the activity list, the oldest first. The first state has
     /// the whole list.
     pub activity: Vec<ActivityEntry>,
@@ -932,6 +938,10 @@ pub struct Sample {
     /// All of them in every sample. It is left out when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refrigerant_circuits: Option<Vec<RefrigerantCircuit>>,
+    /// The frost on every evaporator, in every sample. It is left out when there are none, and
+    /// in recordings from before the app showed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frost: Option<BTreeMap<String, FrostNow>>,
     /// The true temperature of the air in each room, in °C. All of them in every sample.
     /// The first recordings do not have it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1011,6 +1021,26 @@ pub struct ElectricFlow {
     pub voltages: [f64; 3],
     /// In each phase, in A.
     pub currents: [f64; 3],
+}
+
+/// The frost on an evaporator, for the 3D view. It is what is true: no sensor measures it.
+#[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct FrostNow {
+    /// kg.
+    pub mass: f64,
+    /// The share of the room between the fins that it takes, from 0 to 1. Twice the mass takes
+    /// twice the room.
+    pub filled: f64,
+}
+
+impl FrostNow {
+    /// Smaller changes cannot be seen.
+    pub fn new(coil: &CoilState<'_>) -> Self {
+        Self {
+            mass: (coil.frost * 1000.0).round() / 1000.0,
+            filled: (coil.filled * 10_000.0).round() / 10_000.0,
+        }
+    }
 }
 
 /// What is true in a refrigerant circuit, for the diagram and the 3D view. The network

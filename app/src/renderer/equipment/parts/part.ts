@@ -32,6 +32,8 @@ export interface PartState {
   /** From 0 to 1: the share of its full speed, how far it is open, what a gauge shows, or l/s for a meter. */
   position: number
   status: Status
+  /** The share of the room between its fins that frost takes, from 0 to 1. */
+  frost?: number
 }
 
 /**

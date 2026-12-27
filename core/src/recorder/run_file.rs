@@ -330,6 +330,7 @@ impl<W: Write> RunWriter<W> {
             tripped: picture.tripped,
             without_power: picture.without_power,
             refrigerant_circuits: (!circuits.is_empty()).then_some(circuits),
+            frost: (!picture.frost.is_empty()).then_some(picture.frost),
             room_temperatures: Some(picture.room_temperatures),
         };
         let packed = compress(&mut self.stream, &serde_json::to_vec(&sample)?)?;

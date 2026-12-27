@@ -205,6 +205,7 @@ const LOOKS: readonly [name: RegExp, look: MaterialName][] = [
   [/brick/i, 'brick'],
   [/concrete/i, 'concrete'],
   [/plywood|wood|timber/i, 'plank'],
+  [/sheet steel/i, 'coldPanel'],
 ]
 
 /** The ground is no part of a wall, even where the file has it as a layer. */
@@ -726,6 +727,8 @@ function planRoom(
   })
 
   const floor = slab('floor', 'screed')
+  // A cold room is lined with steel, and its floor looks like its walls whatever is under that.
+  const isLined = lookOf(layersOf(sides.north)[0]?.material, 'wall') === 'coldPanel'
   const perPerson = settings['area-per-person']?.value
   const area = size.width_m * size.depth_m
   return {
@@ -734,7 +737,11 @@ function planRoom(
     inside,
     walls: { front: wall('front'), right: wall('right'), back: wall('back'), left: wall('left') },
     // Wood is boards on a wall and parquet on a floor.
-    floor: floor.surface === 'plank' ? { ...floor, surface: 'oak' } : floor,
+    floor: isLined
+      ? { ...floor, surface: 'coldPanel' }
+      : floor.surface === 'plank'
+        ? { ...floor, surface: 'oak' }
+        : floor,
     ceiling: slab('ceiling', 'wall'),
     below: null,
     use: room.use ?? 'office',

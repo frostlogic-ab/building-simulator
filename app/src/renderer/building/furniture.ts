@@ -370,6 +370,35 @@ export const partsShelf: Furniture = {
   },
 }
 
+/** Steel shelves with plain packages in these colours. Another `seed` gives other packages. */
+export const coldShelf = (
+  width: number,
+  goods: readonly MaterialName[],
+  seed: number,
+): Furniture => ({
+  kind: `cold shelf ${width.toFixed(2)} ${goods.join(' ')} ${String(seed)}`,
+  make: (add) => {
+    const random = numbers(seed * 7919)
+    const [height, depth, step] = [2.2, 0.6, 0.6]
+    for (const x of [-1, 1]) {
+      for (const z of [-0.27, 0.27]) {
+        add('steel', box(0.035, height, 0.035), [x * (width / 2 - 0.02), height / 2, z])
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const y = 0.25 + i * step
+      add('steel', box(width, 0.03, depth), [0, y, 0])
+      for (let x = -width / 2 + 0.1; x < width / 2 - 0.3;) {
+        const [w, h] = [0.22 + random() * 0.2, 0.16 + random() * 0.22]
+        const colour = goods[Math.floor(random() * goods.length)] ?? 'white'
+        const at: Point = [x + w / 2, y + 0.016 + h / 2, 0]
+        if (random() > 0.2) add(colour, roundedBox(w, h, 0.42, 0.015), at)
+        x += w + 0.04
+      }
+    }
+  },
+})
+
 /** A bench to work at, with a vice and a board for tools behind it. */
 export const workbench: Furniture = {
   kind: 'workbench',

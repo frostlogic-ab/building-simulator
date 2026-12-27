@@ -16,6 +16,7 @@ import {
   weatherCredit,
 } from './controls'
 import { equipmentInWords, type Fact, type Row } from './equipment'
+import { hasRefrigerant, typeOf } from '../../equipment/type'
 import { howItWorks, type Step } from './how'
 import { type Line, Rows, type Tab } from './rows'
 import { useByHour, waterCounterOf } from './water-use'
@@ -330,11 +331,18 @@ function createLiveTab(
 function createHowTab(id: string): Tab {
   const list = html('ol', { class: 'how' })
   const nothing = html('p', { class: 'muted' }, 'There is nothing to tell about it yet.')
+  // From the 3D design: who learns from this must know how far to trust it.
+  const rough = html(
+    'p',
+    { class: 'muted' },
+    'Refrigeration is the least accurate part of the simulation.',
+  )
   const steps = new Rows(list, createStep)
   return {
-    elements: [list, nothing],
+    elements: [list, nothing, rough],
     update: (building) => {
       const shown = howItWorks(building, id)
+      rough.hidden = !hasRefrigerant(typeOf(building.model, id))
       nothing.hidden = shown.length > 0
       steps.update(shown, (step, it) => {
         step.update(it)

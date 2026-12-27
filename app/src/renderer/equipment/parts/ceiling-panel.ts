@@ -9,7 +9,7 @@ const IN_FROM_EDGE = 0.05
 /** The outside of a pipe on it, and how many there are across. */
 const [PIPE, PIPES] = [0.011, 4]
 /** No room is too low for the plate and its pipes. */
-const LOWEST = 0.13
+export const LOWEST = 0.13
 /** From each end to what it hangs from, and the furthest from one of those to the next. */
 const [FROM_END, BETWEEN] = [0.4, 2]
 

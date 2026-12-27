@@ -1,3 +1,4 @@
+import { coldRoom, freezerRoom } from './cold-room'
 import { meetingRoom } from './meeting-room'
 import { office } from './office'
 import { plantRoom } from './plant-room'
@@ -12,4 +13,6 @@ export const FURNITURE_SETS: Readonly<Partial<Record<string, FurnitureSet>>> = {
   'quiet-room': quietRoom,
   'server-room': serverRoom,
   'plant-room': plantRoom,
+  'cold-room': coldRoom,
+  'freezer-room': freezerRoom,
 }
