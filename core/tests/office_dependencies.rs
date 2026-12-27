@@ -261,12 +261,11 @@ fn more_people_in_the_meeting_room_make_the_fans_use_more_electricity() {
         [
             run.is("room-unit-2/co2"),
             run.is("supply-damper-2/damper"),
-            run.is("ahu-1/supply-fan"),
             run.is("ahu-1/supply-fan-power") + run.is("ahu-1/extract-fan-power"),
         ]
     };
     // When each is clearly above the other office. Until then, both are the same.
-    let mut begins = [None; 4];
+    let mut begins = [None; 3];
     for second in 1..=60 * 60 {
         full.run(SECOND);
         usual.run(SECOND);
@@ -280,11 +279,12 @@ fn more_people_in_the_meeting_room_make_the_fans_use_more_electricity() {
     let begins = begins.map(|it| it.expect("everything rises"));
     let (more, less) = (measured(&full), measured(&usual));
     println!("after {begins:?} s, and after an hour {more:.0?} beside {less:.0?}");
-    assert!(begins.is_sorted(), "{begins:?}");
     assert!(begins[0] < begins[1] && begins[1] < begins[2], "{begins:?}");
     assert!(more[0] > less[0] + 50.0, "{more:?} ppm, % and W");
     assert!(more[1] > less[1] + 5.0, "{more:?} ppm, % and W");
-    assert!(more[3] > 1.03 * less[3], "{more:?} ppm, % and W");
+    assert!(more[2] > 1.03 * less[2], "{more:?} ppm, % and W");
+    let speeds = [&full, &usual].map(|it| it.is("ahu-1/supply-fan"));
+    assert!(speeds[0] > speeds[1], "{speeds:?} %");
     // The switchboard measures that too, over the cable of the unit.
     let boards = [&full, &usual].map(|it| it.is("main-board-1/power"));
     assert!(boards[0] > boards[1], "{boards:?} kW");

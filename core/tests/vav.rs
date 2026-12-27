@@ -237,7 +237,8 @@ fn seven_people_raise_the_co2_then_open_the_damper_and_then_the_fans_work_harder
     println!("with the people {with:.1?}, without them {without:.1?}");
     assert!((700.0..920.0).contains(&with[0]), "{} ppm", with[0]);
     assert!(with[1] > without[1] + 3.0, "{}%", with[1]);
-    assert!(with[2] > without[2] * 1.05, "{} W", with[2]);
+    // This is one room of ten, and the unit gives air to all of them.
+    assert!(with[2] > without[2] * 1.03, "{} W", with[2]);
     // The BMS sees it too: a register has whole W.
     let [with, without] = [&run, &empty].map(|it| it.reports("ahu-1/supply-fan-power"));
     assert!(

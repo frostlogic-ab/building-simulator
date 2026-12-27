@@ -52,7 +52,7 @@ pub fn text(speed: &Speed, computer: &str) -> String {
     format!(
         "{HEADING}\n\
          The spec asks for {TARGET:.0}× with a whole building, which leaves {:.1} ms for each step of {step:.0} ms. \
-         `templates/office` has one of its three floors so far.\n\n\
+         `templates/office` is one: three floors, a basement and a fan room on the roof.\n\n\
          | `templates/office`, a Monday in January | One step | Speed |\n\
          |---|---|---|\n\
          {}{}\n\

@@ -88,6 +88,12 @@ const withoutGroundFloor: Model = {
   rooms: office.rooms.filter(({ position }) => position.z_m !== 0),
 }
 
+/** The office as if the file described nothing to the west of the restaurant. */
+const withoutReception: Model = {
+  ...office,
+  rooms: office.rooms.filter(({ id }) => id !== 'reception'),
+}
+
 const build = (it: Model) => {
   const plan = planOf(it)
   return createBuildingModel(plan, materials, footprintsOf(it, plan.turns))
@@ -230,7 +236,14 @@ describe('the office', () => {
   const built = build(office)
 
   it('has the floors that its rooms are on, by the name that people give them', () => {
-    expect(plan.floors.map(({ name }) => name)).toEqual(['Basement', 'Floor 1', 'Floor 2'])
+    expect(plan.floors.map(({ name }) => name)).toEqual([
+      'Basement',
+      'Floor 1',
+      'Floor 2',
+      'Floor 3',
+      // The fan room on the roof
+      'Floor 4',
+    ])
     expect(plan.rooms.map(({ name, level }) => [name, level])).toEqual([
       ['District heating room', 0],
       ['Open office 2', 2],
@@ -244,11 +257,17 @@ describe('the office', () => {
       ['Cold room', 1],
       ['Freezer room', 1],
       ['Cooling plant', 0],
+      ['Reception', 1],
+      ['Open office 3', 3],
+      ['Boardroom', 3],
+      ['Project studio', 3],
+      ['Fan room', 4],
     ])
     expect(levelAt(plan.floors, -3.6)).toBe(0)
     expect(levelAt(plan.floors, 1.5)).toBe(1)
     expect(levelAt(plan.floors, 5)).toBe(2)
-    expect(levelAt(plan.floors, 10.8)).toBe(3)
+    expect(levelAt(plan.floors, 8)).toBe(3)
+    expect(levelAt(plan.floors, 11.1)).toBe(4)
   })
 
   it('is cut open where all rooms of a floor can be seen beside each other', () => {
@@ -266,9 +285,11 @@ describe('the office', () => {
   })
 
   it('fills the ground floor beside the rooms that the file describes there', () => {
+    expect(plan.hollows).toEqual([])
     // The restaurant is under the rest of the open office.
-    expect(plan.hollows).toHaveLength(1)
-    const [hollow] = plan.hollows
+    const { hollows } = planOf(withoutReception)
+    expect(hollows).toHaveLength(1)
+    const [hollow] = hollows
     expect(hollow?.inside.from[0]).toBeCloseTo(0)
     expect(hollow?.inside.to[0]).toBeCloseTo(9.1)
     expect(hollow?.walls.left?.isFacade).toBe(true)
@@ -282,7 +303,7 @@ describe('the office', () => {
       roof: { shape: 'flat', cover: 'gravel', parapet_m: 0.3 },
       entrance: { side: 'west', offset_m: 1.4, width_m: 9.2 },
     }
-    expect(planOf({ ...office, shell }).exterior.entrance?.side).toBe('left')
+    expect(planOf({ ...withoutReception, shell }).exterior.entrance?.side).toBe('left')
   })
 
   it('has the door of a cold room where the file says it is', () => {
@@ -340,8 +361,14 @@ describe('the office', () => {
 
   it('has no house around a weather station or a dry cooler, but a mast under the first', () => {
     expect(plan.plant).toBeNull()
-    expect(plan.masts).toHaveLength(1)
-    expect(plan.masts[0]?.to[1]).toBeCloseTo(10.8)
+    // It stands on the roof, and gets a mast when it is higher.
+    expect(plan.masts).toEqual([])
+    const higher = office.equipment.map((it) =>
+      it.type === 'weather-station' ? { ...it, position: { ...it.position, z_m: 13 } } : it,
+    )
+    const { masts } = planOf({ ...office, equipment: higher })
+    expect(masts).toHaveLength(1)
+    expect(masts[0]?.to[1]).toBeCloseTo(13)
   })
 
   it('is cut right above the walls of a floor, and below what lies on them', () => {
@@ -441,7 +468,9 @@ describe('the light in the rooms', () => {
   const light = (id: string) => lit[plan.rooms.findIndex((room) => room.id === id)]
 
   it('comes from a photo in a room with daylight, not in the larger empty storey under it', () => {
-    const plan = planOf(withoutGroundFloor)
+    // Up to floor 2 only, because the open office above it is larger than what is empty.
+    const rooms = withoutGroundFloor.rooms.filter(({ position }) => position.z_m < 7)
+    const plan = planOf({ ...withoutGroundFloor, rooms })
     const lit = litRoomsOf(plan)
     const light = (id: string) => lit[plan.rooms.findIndex((room) => room.id === id)]
     const area = ({ from, to }: Block) => (to[0] - from[0]) * (to[2] - from[2])
