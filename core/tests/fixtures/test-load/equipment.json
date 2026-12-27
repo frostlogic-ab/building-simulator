@@ -1,0 +1,27 @@
+{
+  "format_version": 1,
+  "name": "Test load",
+  "description": "Invented for the tests. It heats its room with exactly as much as is asked for.",
+  "needs_room": true,
+  "sizes": [{ "id": "power", "kind": { "number": { "unit": "kW", "min": 1, "max": 500 } } }],
+  "settings": [],
+  "connections": [],
+  "body": [
+    {
+      "id": "element",
+      "type": "electric-heater",
+      "paths": {},
+      "sizes": { "power": { "size": "power" } }
+    }
+  ],
+  "sensors": [],
+  "actuators": [
+    {
+      "id": "level",
+      "moves": ["element"],
+      "by": { "motor": { "travel_time_s": 0, "safe_position": { "at": 0 } } }
+    }
+  ],
+  "points": [{ "actuator": { "id": "level", "writable": true } }],
+  "look": { "size": { "width_m": 1, "depth_m": 0.5, "height_m": 1 }, "shapes": [] }
+}

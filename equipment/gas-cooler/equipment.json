@@ -1,0 +1,454 @@
+{
+  "format_version": 1,
+  "name": "Gas cooler",
+  "description": "Stands outdoors and gives the heat of a CO₂ plant to the air. In cool weather the CO₂ becomes liquid in it. In warm weather it is above its critical point, and only gets colder. Its controller decides how fast the fans turn.",
+  "sizes": [
+    {
+      "id": "power",
+      "kind": {
+        "number": {
+          "unit": "kW",
+          "min": 1,
+          "max": 3000
+        }
+      }
+    },
+    {
+      "id": "air-flow",
+      "kind": {
+        "number": {
+          "unit": "l/s",
+          "min": 50,
+          "max": 100000
+        }
+      }
+    },
+    {
+      "id": "refrigerant-volume",
+      "kind": {
+        "number": {
+          "unit": "l",
+          "min": 0.1,
+          "max": 5000
+        }
+      }
+    },
+    {
+      "id": "metal-mass",
+      "kind": {
+        "number": {
+          "unit": "kg",
+          "min": 1,
+          "max": 20000
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "coil-setpoint",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 40
+        }
+      }
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "power": {
+        "value": 200,
+        "unit": "kW",
+        "source": "The trial, docs/trials/co2-trial.md: all heat of a plant for 130 and 25 kW"
+      },
+      "air-flow": {
+        "value": 27800,
+        "unit": "l/s",
+        "source": "The trial, docs/trials/co2-trial.md"
+      },
+      "refrigerant-volume": {
+        "value": 80,
+        "unit": "l",
+        "source": "The trial, docs/trials/co2-trial.md"
+      },
+      "metal-mass": {
+        "value": 400,
+        "unit": "kg",
+        "source": "The trial, docs/trials/co2-trial.md"
+      }
+    },
+    "settings": {
+      "coil-setpoint": {
+        "value": 10,
+        "unit": "°C",
+        "source": "[N6] in the spec: colder CO₂ would leave too little pressure to press it to the cabinets"
+      }
+    }
+  },
+  "connections": [
+    {
+      "id": "outdoor-air",
+      "medium": "air",
+      "direction": "in"
+    },
+    {
+      "id": "exhaust-air",
+      "medium": "air",
+      "direction": "out"
+    },
+    {
+      "id": "hot-gas",
+      "medium": "refrigerant",
+      "direction": "in"
+    },
+    {
+      "id": "cooled-gas",
+      "medium": "refrigerant",
+      "direction": "out"
+    },
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 15,
+    "power_factor": 0.95,
+    "start_time_s": 10,
+    "source": "Assumption: the controller and its sensors. The fans have motors with drives in them"
+  },
+  "body": [
+    {
+      "id": "coil",
+      "type": "air-condenser",
+      "paths": {
+        "refrigerant": {
+          "from": "hot-gas",
+          "to": "cooled-gas"
+        },
+        "air": {
+          "from": "outdoor-air",
+          "to": "before-fans"
+        }
+      },
+      "sizes": {
+        "power": {
+          "size": "power"
+        },
+        "air-flow": {
+          "size": "air-flow"
+        },
+        "air-in": {
+          "value": 3,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "air-pressure-drop": {
+          "value": 60,
+          "unit": "Pa",
+          "source": "Assumption: a flat coil with a slow flow"
+        },
+        "refrigerant-temperature": {
+          "value": 10,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md: it condenses 7 K warmer than the air"
+        },
+        "refrigerant-pressure-drop": {
+          "value": 50,
+          "unit": "kPa",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-volume": {
+          "size": "refrigerant-volume"
+        },
+        "metal-mass": {
+          "size": "metal-mass"
+        }
+      }
+    },
+    {
+      "id": "fans",
+      "type": "fan",
+      "paths": {
+        "air": {
+          "from": "before-fans",
+          "to": "exhaust-air"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "size": "air-flow"
+        },
+        "pressure": {
+          "value": 80,
+          "unit": "Pa",
+          "source": "Assumption: the coil, and the openings"
+        },
+        "efficiency": {
+          "value": 50,
+          "unit": "%",
+          "source": "Assumption: large axial fans with electronic motors"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "hot-gas",
+      "measures": {
+        "temperature": {
+          "place": "hot-gas"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "cooled-gas",
+      "measures": {
+        "temperature": {
+          "place": "cooled-gas"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "coil",
+      "measures": {
+        "surface-temperature": {
+          "part": "coil"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the last tube, where the air comes in"
+      }
+    },
+    {
+      "id": "outdoor",
+      "measures": "outdoor-temperature",
+      "range": {
+        "unit": "°C",
+        "min": -50,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 60,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the shade"
+      }
+    },
+    {
+      "id": "power",
+      "measures": {
+        "power": {
+          "part": "fans"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: the motors report it"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "fans",
+      "moves": ["fans"],
+      "by": {
+        "motor": {
+          "travel_time_s": 20,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: the fans take 20 s to full speed"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "fan-speed",
+        "type": "outdoor-cooler",
+        "reads": {
+          "measured": "coil",
+          "outdoor": "outdoor",
+          "setpoint": "coil-setpoint"
+        },
+        "writes": {
+          "motor": "fans"
+        },
+        "values": {
+          "warmer-by": {
+            "value": 1,
+            "unit": "K",
+            "source": "Assumption: closer, the fans would use more than the compressors save"
+          },
+          "gain": {
+            "value": 8,
+            "unit": "%/K",
+            "source": "Tuned in core/tests/co2_plant.rs: the temperature settles without swinging"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Tuned together with the gain"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "points": [
+    {
+      "sensor": {
+        "id": "hot-gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "cooled-gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "coil"
+      }
+    },
+    {
+      "sensor": {
+        "id": "outdoor"
+      }
+    },
+    {
+      "sensor": {
+        "id": "power"
+      }
+    },
+    {
+      "actuator": {
+        "id": "fans"
+      }
+    },
+    {
+      "setpoint": {
+        "id": "coil-setpoint",
+        "kind": {
+          "number": {
+            "unit": "°C",
+            "min": 0,
+            "max": 40
+          }
+        },
+        "start": {
+          "setting": "coil-setpoint"
+        }
+      }
+    }
+  ],
+  "look": {
+    "size": {
+      "width_m": 6.4,
+      "depth_m": 2.4,
+      "height_m": 1.6
+    },
+    "shapes": [
+      {
+        "shape": "coil",
+        "part": "coil",
+        "position": {
+          "x_m": -1.6,
+          "y_m": 0,
+          "z_m": 0.8
+        }
+      },
+      {
+        "shape": "fan",
+        "part": "fans",
+        "position": {
+          "x_m": 0,
+          "y_m": 0,
+          "z_m": 0.8
+        }
+      },
+      {
+        "shape": "fan",
+        "part": "fans",
+        "position": {
+          "x_m": 1.2,
+          "y_m": 0,
+          "z_m": 0.8
+        }
+      },
+      {
+        "shape": "fan",
+        "part": "fans",
+        "position": {
+          "x_m": 2.4,
+          "y_m": 0,
+          "z_m": 0.8
+        }
+      }
+    ]
+  }
+}

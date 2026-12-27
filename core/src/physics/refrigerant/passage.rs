@@ -54,6 +54,34 @@ impl ExpansionValve {
     }
 }
 
+/// Lets refrigerant out when the pressure before it is too high, by a spring alone. It needs
+/// no electricity and no controller, so nothing can switch it off.
+///
+/// It begins to open at its set pressure, and is open when that is exceeded by
+/// [`OPENS_WITHIN`]. It shuts in the same way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SafetyValve {
+    open: Width,
+    /// Pa.
+    opens_at: f64,
+}
+
+/// As a share of the set pressure. Usual for safety valves: they must be open at 10% more.
+const OPENS_WITHIN: f64 = 0.1;
+
+impl SafetyValve {
+    /// `open` is its width when it is open, and `opens_at` its set pressure in Pa.
+    pub fn new(open: Width, opens_at: f64) -> Self {
+        Self { open, opens_at }
+    }
+
+    /// How wide it is with `pressure` before it, in Pa.
+    pub(super) fn width(&self, pressure: f64) -> Width {
+        let above = (pressure / self.opens_at - 1.0) / OPENS_WITHIN;
+        Width(self.open.0 * above.clamp(0.0, 1.0))
+    }
+}
+
 /// A pipe, without any heat through its insulation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pipe {

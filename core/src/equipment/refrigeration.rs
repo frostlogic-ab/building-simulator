@@ -21,12 +21,23 @@ use crate::physics::media::Air;
 use crate::physics::network::Branch;
 use crate::physics::refrigerant::{
     BranchId, Circuit, Compressor, CompressorSize, ExpansionValve, HeatExchanger,
-    HeatExchangerSize, Part, Pipe, Place, Receiver, Refrigerant, SECTIONS, State, Stream, Width,
+    HeatExchangerSize, Part, Pipe, Place, Receiver, Refrigerant, SECTIONS, SafetyValve, State,
+    Stream, Width,
 };
 use crate::physics::water_network::WaterNetwork;
 
 /// The air outside a pipe, in Pa. Pressure sensors count from there.
 const ATMOSPHERE: f64 = 101_325.0;
+
+/// What a pressure sensor shows, in bar above the air outside, when the pressure is `pascal`.
+pub fn gauge(pascal: f64) -> f64 {
+    (pascal - ATMOSPHERE) / 100_000.0
+}
+
+/// The pressure in Pa when a sensor shows `gauge` bar.
+pub fn absolute(gauge: f64) -> f64 {
+    gauge * 100_000.0 + ATMOSPHERE
+}
 
 /// A refrigerant that this program has a table of. To add one, see CONTRIBUTING.md.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
@@ -34,14 +45,19 @@ const ATMOSPHERE: f64 = 101_325.0;
 pub enum RefrigerantName {
     /// R290.
     Propane,
+    /// R744.
+    CarbonDioxide,
 }
 
 impl RefrigerantName {
     pub fn table(self) -> Arc<Refrigerant> {
         static PROPANE: LazyLock<Arc<Refrigerant>> =
             LazyLock::new(|| built_in(include_str!("../../data/refrigerants/propane.json")));
+        static CARBON_DIOXIDE: LazyLock<Arc<Refrigerant>> =
+            LazyLock::new(|| built_in(include_str!("../../data/refrigerants/carbon-dioxide.json")));
         match self {
             Self::Propane => Arc::clone(&PROPANE),
+            Self::CarbonDioxide => Arc::clone(&CARBON_DIOXIDE),
         }
     }
 }
@@ -60,6 +76,8 @@ pub enum Sized {
     ExpansionValve(Width),
     HeatExchanger(HeatExchangerSize),
     Receiver(Receiver, RefrigerantName),
+    GasOutlet,
+    SafetyValve(SafetyValve),
     Pipe(Pipe),
 }
 
@@ -325,9 +343,9 @@ impl Refrigeration {
         heaters.find(|(it, _)| it == id).map(|(_, heater)| heater)
     }
 
-    /// The metal of an evaporator where it is coldest, in °C.
-    pub fn coldest_metal(&self, evaporator: &BranchId) -> Option<f64> {
-        match self.part(evaporator)? {
+    /// The metal of an evaporator or a condenser where it is coldest, in °C.
+    pub fn coldest_metal(&self, exchanger: &BranchId) -> Option<f64> {
+        match self.part(exchanger)? {
             Part::HeatExchanger(it) => it.metal().iter().copied().reduce(f64::min),
             _ => None,
         }
@@ -379,7 +397,7 @@ impl Refrigeration {
 
     /// What a pressure sensor shows there: bar above the air outside.
     pub fn pressure(&self, place: &End) -> Option<f64> {
-        Some((self.state(place)?.pressure - ATMOSPHERE) / 100_000.0)
+        Some(gauge(self.state(place)?.pressure))
     }
 
     /// The electricity that a compressor uses, in W.
@@ -525,6 +543,8 @@ fn circuit(branches: Vec<Branch<Sized>>, temperature: f64) -> Result<Circuit, Im
                 fits.map_err(|error| problem(&branch.id, error.to_string()))?;
                 Part::Receiver(receiver)
             }
+            Sized::GasOutlet => Part::GasOutlet,
+            Sized::SafetyValve(valve) => Part::SafetyValve(valve),
             Sized::Pipe(pipe) => Part::Pipe(pipe),
         };
         filled.push(Branch {

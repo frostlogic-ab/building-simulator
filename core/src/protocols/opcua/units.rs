@@ -82,7 +82,7 @@ mod tests {
     fn every_built_in_point_has_a_unit_that_opc_ua_knows() {
         for equipment_type in library().values() {
             for sensor in &equipment_type.sensors {
-                let unit = sensor.measures.unit();
+                let unit = &sensor.range.unit;
                 assert!(unece(unit).is_some(), "{unit}");
             }
         }

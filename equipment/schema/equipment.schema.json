@@ -560,7 +560,7 @@
           "const": "compressor"
         },
         {
-          "description": "Lets liquid refrigerant into an evaporator. Path: `refrigerant`. Size: `kvs`,\nthe flow of water in m³/h through the open valve at 1 bar.",
+          "description": "Lets liquid refrigerant into an evaporator. It is also any other valve for refrigerant:\none that holds the pressure in a cooler or a receiver, or one that a hand shuts. Path:\n`refrigerant`. Size: `kvs`, the flow of water in m³/h through the open valve at 1 bar.",
           "type": "string",
           "const": "expansion-valve"
         },
@@ -575,7 +575,7 @@
           "const": "defrost-heater"
         },
         {
-          "description": "Heats air with a refrigerant that condenses. Paths and sizes as for\n`air-evaporator`, without `fin-spacing`, and with the temperature at which the\nrefrigerant condenses.",
+          "description": "Heats air with a refrigerant that condenses, or that only gets colder when its pressure\nis above the critical one. Paths and sizes as for `air-evaporator`, without\n`fin-spacing`, and with the temperature at which the refrigerant condenses.",
           "type": "string",
           "const": "air-condenser"
         },
@@ -593,6 +593,21 @@
           "description": "Holds the refrigerant that the rest of its circuit does not need now, and gives\nit on as liquid. Every circuit has one, which also says its `refrigerant`. Path:\n`refrigerant`. Sizes: `volume` in l and `charge` in kg, what the circuit is\nfilled with.",
           "type": "string",
           "const": "receiver"
+        },
+        {
+          "description": "An outlet for gas at the top of the receiver in the same equipment that begins at the\nsame place. Path: `refrigerant`, from there. No sizes.",
+          "type": "string",
+          "const": "gas-outlet"
+        },
+        {
+          "description": "A wide pipe inside the equipment, such as what joins several compressors, with an oil\nseparator. Its volume keeps the pressure there from jumping. Path: `refrigerant`.\nSizes: `length` in m, and `diameter` in mm inside.",
+          "type": "string",
+          "const": "refrigerant-pipe"
+        },
+        {
+          "description": "Lets refrigerant out of the building when the pressure is too high, by a spring that\nnothing can switch off. What leaves is lost. Path: `refrigerant`, to a place outdoors,\nwhich no other part meets. Sizes: `opens-at` in bar, and `kvs` as for\n`expansion-valve`. It is open when the pressure is 10% above that.",
+          "type": "string",
+          "const": "safety-valve"
         },
         {
           "description": "Holds water that is mixed, so that all of it has one temperature. Paths: `water`,\nand `second` if another circuit passes the same water, for example to take out the\nheat that the first one brings. Sizes: `volume` in l; `heat-loss` in W/K through the\ninsulation, to the room that the equipment stands in or else to 20 °C; and\n`water-pressure-drop` in kPa at `water-flow` in l/s, the same for each path.",
@@ -716,6 +731,11 @@
           "description": "R290.",
           "type": "string",
           "const": "propane"
+        },
+        {
+          "description": "R744.",
+          "type": "string",
+          "const": "carbon-dioxide"
         }
       ]
     },
@@ -1025,7 +1045,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Of the metal of a radiator or a ceiling panel, on average, or of an evaporator in air\nwhere it is coldest, in °C.",
+          "description": "Of the metal of a radiator or a ceiling panel, on average, or of an evaporator or a\ncondenser in air where it is coldest, in °C.",
           "type": "object",
           "properties": {
             "surface-temperature": {
@@ -1114,6 +1134,28 @@
           "description": "All sun on level ground, straight and from the rest of the sky, in W/m².",
           "type": "string",
           "const": "sun"
+        },
+        {
+          "description": "What the setting with this id says, in its unit. It is for what the simulator does not\ncalculate, such as the oil in a compressor: a person sets how much there is, and the\nequipment finds out as a real one would.",
+          "type": "object",
+          "properties": {
+            "setting": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id"
+              ]
+            }
+          },
+          "required": [
+            "setting"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1509,7 +1551,7 @@
           "const": "cooling-compressor"
         },
         {
-          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator; `compressor` in %, if the\nequipment has one, so that the valve is shut while that stands still; and\n`only-when`, a switch without which the valve is shut. Writes: `valve`, the expansion\nvalve, where more makes the gas colder. Values: `superheat` in K, `gain` in %/K,\n`integral-time` in s, `start-opening` in %, where the valve begins, and, with\n`compressor`, `stopped-below` in %, where that counts as stopped.",
+          "description": "Holds how much warmer the gas leaves an evaporator than it boils there, so that no\nliquid reaches the compressor and the whole evaporator is used. Reads: `gas` and\n`evaporating` in °C, behind and before the evaporator; `compressor` in %, if the\nequipment has one, so that the valve is shut while that stands still; and\n`only-when`, a switch without which the valve is shut. Writes: `valve`, the expansion\nvalve, where more makes the gas colder. Values: `superheat` in K, `gain` in %/K,\n`integral-time` in s, `start-opening` in %, where the valve begins; if it must not shut\nwhile it works, `least-opening` in %; and, with `compressor`, `stopped-below` in %,\nwhere that counts as stopped.",
           "type": "string",
           "const": "superheat"
         },
@@ -1527,6 +1569,26 @@
           "description": "Holds a pressure with a motor that lowers it: that before a compressor with the\ncompressor, or that behind it with the fan of the condenser. The motor starts when the\npressure is `start-above` over the setpoint, and stops when it is `stop-below` under\nit. Reads: `measured` and `setpoint` in bar, and `only-when`, a switch without which\nthe motor stands still. Writes: `motor`. Values: `gain` in %/bar, `integral-time` in\ns, `lowest-speed` in %, and `start-above` and `stop-below` in bar.",
           "type": "string",
           "const": "pressure"
+        },
+        {
+          "description": "Holds the pressure before up to four compressors that work side by side. The first one\nhas a variable speed, and the others are on or off. They start and stop one at a time.\nOne that a protection or a person has taken over is left out. Reads: `measured` and\n`setpoint` in bar; `only-when`, a switch without which all stand still; and `other-1`\nto `other-4` in %, compressors of another function, if none may start or stop at the\nsame time as one of them. Writes:\n`compressor-1`, and `compressor-2` to `compressor-4` if there are so many; and\n`running`, which is on while one of them turns, and `ready` if there is one, which is on\nwhile one of them turns or can start, for others that give it their gas. Values: `start-above` in bar, how far\nthe pressure is from the setpoint before another one starts or stops, and `stop-below`,\nthe same before the last one stops; `first-wait` in s, from when it may work, also\nafter a power cut, until the first one starts; `wait` in s, from one start or stop to\nthe next; `lowest-speed` of the first one in %, and `step` in %, how much of its speed\ngives as much as one of the others; and `gain` in %/bar and `integral-time` in s. A\n`rack-protection` belongs behind it.",
+          "type": "string",
+          "const": "compressor-rack"
+        },
+        {
+          "description": "Keeps up to four compressors that work side by side from breaking, and wins over Hand\nand the network. What `compressor-protection` does for one, it does for all of them\ntogether: `high-pressure` and `low-pressure` stop them all. Too little oil or a hot\nmotor stops the one that has it, until someone has acknowledged that and it is well\nagain. It must come after the function that commands them. Reads: `high-pressure` and\n`low-pressure` in bar; and for each compressor, if it has the sensors, `oil-1` in %,\nthe level of its oil, and `motor-1` in °C, how warm its motor is, and so on. Writes:\n`compressor-1` and so on; `high-alarm` and `low-alarm`; `oil-alarm-1` and\n`motor-alarm-1` and so on, one for each of those sensors; and `acknowledge`, a switch\nthat it sets back when it has seen it. Values: those of `compressor-protection`, where\n`lowest-speed` is that of the first one; `least-oil` in % and `oil-delay` in s; and\n`hottest-motor` in °C.",
+          "type": "string",
+          "const": "rack-protection"
+        },
+        {
+          "description": "Holds the pressure in the outdoor cooler of a plant that can go above the critical point\nof its refrigerant, with the valve behind the cooler. The pressure follows the outdoor\ntemperature: the refrigerant leaves the cooler `warmer-by` warmer than that. The\npressure at which it condenses there, or `slope` times that temperature and `at-zero`,\nis the best one, whichever is higher. When the cooler cannot cool so far, the pressure\nrises until what leaves it is `colder-by` colder than where it condenses, so that no gas\ncomes with it. The equipment must have the `receiver`, which says which refrigerant it\nis. Reads: `measured` in bar; `outdoor` in °C, and `leaving`, that behind the cooler;\n`least-setpoint` in bar, below which it never goes; and `only-when`, a switch without\nwhich the valve is shut. Writes: `valve`, where more lowers the pressure; and `wanted`,\na status in bar with the pressure that it holds. Values: `warmer-by` and `colder-by` in K, `slope` in\nbar/K, `at-zero` and `highest` in bar, `least-opening` in %, `gain` in %/bar, and\n`integral-time` in s.",
+          "type": "string",
+          "const": "high-pressure"
+        },
+        {
+          "description": "Holds a temperature with outdoor air and the speed of fans, or as close to it as the air\nallows. Reads: `measured`, `outdoor` and `setpoint` in °C. Writes: `motor`. Values:\n`warmer-by` in K, how close to the outdoor temperature it tries to come, `gain` in %/K,\nand `integral-time` in s.",
+          "type": "string",
+          "const": "outdoor-cooler"
         }
       ]
     },
