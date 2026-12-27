@@ -22,7 +22,7 @@ pub fn engineering_unit(unit: &str) -> EUInformation {
 /// none, or we do not know it.
 fn unece(unit: &str) -> Option<(&'static str, &'static str)> {
     Some(match unit {
-        "" => ("C62", "one"),
+        "" | "doors" => ("C62", "one"),
         "°C" => ("CEL", "degree Celsius"),
         "K" => ("KEL", "kelvin"),
         "%" => ("P1", "percent"),

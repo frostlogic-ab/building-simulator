@@ -139,6 +139,18 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
     /^Electric heater 2 kW, thermostat$/,
     /^Radiator 1.5 kW Connect to heating supply and heating return$/,
     /^Taps 1 pcs Connect to cold water and hot water$/,
+    ...['With doors, 1.25 m', 'With doors, 2.5 m', 'With doors, 3.75 m', 'Open, 2.5 m']
+      .concat('Open, 3.75 m', 'For meat, with doors, 2.5 m')
+      .map((it) => `Chilled cabinet ${it} Connect to liquid and gas`),
+    ...['1.25 m', '2.5 m', '3.75 m'].map((it) => `Deli counter ${it} Connect to liquid and gas`),
+    ...['2.5 m', '3.75 m', '5 m'].map((it) => `Freezer island ${it} Connect to liquid and gas`),
+    ...['1 door, 0.6 m', '2 doors, 1.2 m', '3 doors, 1.8 m'].map((it) => `Plug-in cabinet ${it}`),
+    ...['2 doors, 1.56 m', '3 doors, 2.34 m', '5 doors, 3.9 m'].map(
+      (it) => `Tall freezer ${it} Connect to liquid and gas`,
+    ),
+    ...['Cold room, 3 kW', 'Cold room, 6 kW', 'Meat storage, 3 kW']
+      .concat('Freezer room, 3 kW', 'Freezer room, 5 kW')
+      .map((it) => `Ceiling cooler ${it} Connect to liquid and gas`),
     /^Chilled beam 2.4 m Connect to cold water supply and cold water return$/,
     /^Room cooler 8 kW Connect to cold water supply and cold water return$/,
     /^Server rack 12 kW$/,

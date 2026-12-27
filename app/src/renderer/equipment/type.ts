@@ -1,10 +1,16 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
 import bufferTank from '../../../../equipment/buffer-tank/equipment.json'
 import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
+import ceilingCooler from '../../../../equipment/ceiling-cooler/equipment.json'
+import chilledCabinet from '../../../../equipment/chilled-cabinet/equipment.json'
 import chilledBeam from '../../../../equipment/chilled-beam/equipment.json'
 import chiller from '../../../../equipment/chiller/equipment.json'
 import coldWaterPump from '../../../../equipment/cold-water-pump/equipment.json'
 import co2Plant from '../../../../equipment/co2-plant/equipment.json'
+import deliCounter from '../../../../equipment/deli-counter/equipment.json'
+import freezerIsland from '../../../../equipment/freezer-island/equipment.json'
+import plugInCabinet from '../../../../equipment/plug-in-cabinet/equipment.json'
+import tallFreezer from '../../../../equipment/tall-freezer/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
 import dryCooler from '../../../../equipment/dry-cooler/equipment.json'
@@ -74,7 +80,10 @@ export interface EquipmentType {
   placeable?: boolean
   /** Whether it stands in a room. A weather station, for example, does not. */
   needs_room?: boolean
-  sizes: { id: string; kind: { number?: { unit: string; min: number; max: number } } }[]
+  sizes: {
+    id: string
+    kind: { number?: { unit: string; min: number; max: number; states?: string[] } }
+  }[]
   settings: { id: string; kind: string | { number?: { unit: string; min: number; max: number } } }[]
   connections: Port[]
   /** Where it takes the electricity that it needs. It needs none without this. */
@@ -108,11 +117,14 @@ export interface EquipmentType {
 export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
   'buffer-tank': bufferTank,
+  'ceiling-cooler': ceilingCooler,
   'ceiling-panel': ceilingPanel,
   'chilled-beam': chilledBeam,
+  'chilled-cabinet': chilledCabinet,
   chiller,
   'cold-water-pump': coldWaterPump,
   'co2-plant': co2Plant,
+  'deli-counter': deliCounter,
   'district-heating': districtHeating,
   'district-heating-substation': substation,
   'dry-cooler': dryCooler,
@@ -121,12 +133,14 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'energy-meter': energyMeter,
   'floor-board': floorBoard,
   evaporator,
+  'freezer-island': freezerIsland,
   'gas-cooler': gasCooler,
   'heat-source': heatSource,
   'hot-water-station': hotWaterStation,
   'modbus-gateway': modbusGateway,
   lighting,
   'main-switchboard': mainSwitchboard,
+  'plug-in-cabinet': plugInCabinet,
   radiator,
   'refrigeration-plant': refrigerationPlant,
   'room-cooler': roomCooler,
@@ -138,11 +152,23 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'vav-extract-damper': vavExtractDamper,
   'water-main': waterMain,
   sockets,
+  'tall-freezer': tallFreezer,
   'weather-station': weatherStation,
+}
+
+/** Equipment of a type as the user can take it from the library. */
+export interface Version {
+  id: string
+  name: string
+  /** Those that are not here are the defaults of the type. */
+  sizes?: Equipment['sizes']
+  settings?: Equipment['settings']
 }
 
 /** The part of an equipment.json that only the library and the types of the user need. */
 export interface Described extends EquipmentType {
+  /** Ready-made ones, such as one for each length. */
+  versions?: Version[]
   defaults?: { sizes?: Partial<Record<string, { value: number | boolean; unit?: string }>> }
 }
 

@@ -322,5 +322,7 @@ pub fn air_space_ports() -> Vec<Port> {
     vec![
         Port::new("air", Medium::Air, Direction::Both).optional(),
         Port::new("heat", Medium::Heat, Direction::Both).optional(),
+        // In the floor, or the sewer in the street.
+        Port::new("drain", Medium::Drain, Direction::In).optional(),
     ]
 }

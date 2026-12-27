@@ -1,0 +1,830 @@
+{
+  "equipment": [
+    {
+      "id": "co2-plant-1",
+      "name": "CO₂ plant",
+      "type": "co2-plant",
+      "position": {
+        "x_m": 5,
+        "y_m": 14,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "chilled-lead-displacement": {
+          "value": 4,
+          "unit": "m³/h",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "chilled-displacement": {
+          "value": 2.6,
+          "unit": "m³/h",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "frozen-lead-displacement": {
+          "value": 1.8,
+          "unit": "m³/h",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "frozen-displacement": {
+          "value": 1.2,
+          "unit": "m³/h",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "receiver-volume": {
+          "value": 60,
+          "unit": "l",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "charge": {
+          "value": 35,
+          "unit": "kg",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "high-pressure-valve-kvs": {
+          "value": 0.35,
+          "unit": "m³/h",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "flash-gas-valve-kvs": {
+          "value": 0.3,
+          "unit": "m³/h",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        }
+      },
+      "settings": {
+        "chilled-setpoint": {
+          "value": 25.5,
+          "unit": "bar",
+          "source": "[N6] in the spec, table 1: it boils at -10 °C"
+        },
+        "frozen-setpoint": {
+          "value": 11.7,
+          "unit": "bar",
+          "source": "[N6] in the spec, table 1: it boils at -33 °C"
+        },
+        "receiver-setpoint": {
+          "value": 37,
+          "unit": "bar",
+          "source": "[N6] in the spec, figure 4: 38 bar, which counts from vacuum"
+        },
+        "least-high-pressure": {
+          "value": 44,
+          "unit": "bar",
+          "source": "[N6] in the spec: the liquid is never colder than 10 °C, and it condenses there at this pressure"
+        },
+        "heat-recovery-open": {
+          "value": false
+        },
+        "heat-recovery-bypass-open": {
+          "value": true
+        },
+        "extra-cooling-open": {
+          "value": false
+        },
+        "extra-cooling-bypass-open": {
+          "value": true
+        },
+        "chilled-1-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-1-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "chilled-2-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-2-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "chilled-3-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-3-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "chilled-4-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-4-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "frozen-1-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "frozen-1-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "frozen-2-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "frozen-2-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "frozen-3-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "frozen-3-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        }
+      }
+    },
+    {
+      "id": "gas-cooler-1",
+      "name": "Gas cooler",
+      "type": "gas-cooler",
+      "position": {
+        "x_m": 12,
+        "y_m": 15,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 35,
+          "unit": "kW",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "air-flow": {
+          "value": 4900,
+          "unit": "l/s",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "refrigerant-volume": {
+          "value": 14,
+          "unit": "l",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        },
+        "metal-mass": {
+          "value": 70,
+          "unit": "kg",
+          "source": "Scaled down from the plant in buildings/co2-plant, for about 20 kW of chilled and 6 kW of frozen goods"
+        }
+      },
+      "settings": {
+        "coil-setpoint": {
+          "value": 10,
+          "unit": "°C",
+          "source": "[N6] in the spec: colder CO₂ would leave too little pressure to press it to the cabinets"
+        }
+      }
+    },
+    {
+      "id": "dairy-cabinet",
+      "name": "Dairy cabinet",
+      "type": "chilled-cabinet",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 2.5,
+        "y_m": 11.4,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        },
+        "front": {
+          "value": 1,
+          "unit": "front",
+          "source": "Spec, section 14: cabinets have glass doors"
+        },
+        "goods": {
+          "value": 3,
+          "unit": "goods",
+          "source": "Spec, section 4: dairy and cold cuts, at most +8 °C"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 1.5,
+          "unit": "°C",
+          "source": "Assumption: the air is then about 2.5 °C on average, and the goods in front stay below +8 °C also when doors open"
+        },
+        "defrost-interval": {
+          "value": 6,
+          "unit": "h",
+          "source": "Assumption: usual for a chilled cabinet: little frost each time"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "door-uses": {
+          "value": 1,
+          "unit": "1/h",
+          "source": "Assumption: each person in the room opens one door in an hour"
+        },
+        "doors-held-open": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "meat-cabinet",
+      "name": "Meat cabinet",
+      "type": "chilled-cabinet",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 6,
+        "y_m": 11.4,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        },
+        "front": {
+          "value": 1,
+          "unit": "front",
+          "source": "Spec, section 14: cabinets have glass doors"
+        },
+        "goods": {
+          "value": 2,
+          "unit": "goods",
+          "source": "Spec, section 4: minced meat and poultry, at most +4 °C"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 0,
+          "unit": "°C",
+          "source": "Assumption: the air is then about 1 °C on average"
+        },
+        "defrost-interval": {
+          "value": 6,
+          "unit": "h",
+          "source": "Assumption: usual for a chilled cabinet: little frost each time"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "door-uses": {
+          "value": 1,
+          "unit": "1/h",
+          "source": "Assumption: each person in the room opens one door in an hour"
+        },
+        "doors-held-open": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "drinks-cabinet",
+      "name": "Drinks and fruit cabinet",
+      "type": "chilled-cabinet",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 9.5,
+        "y_m": 11.4,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        },
+        "front": {
+          "value": 2,
+          "unit": "front",
+          "source": "The drinks and fruit cabinet of the linked design (js/store-sim.js) has no doors"
+        },
+        "goods": {
+          "value": 3,
+          "unit": "goods",
+          "source": "Spec, section 4: dairy and cold cuts, at most +8 °C"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 1.5,
+          "unit": "°C",
+          "source": "Assumption: the air is then about 2.5 °C on average, and the goods in front stay below +8 °C also when doors open"
+        },
+        "defrost-interval": {
+          "value": 6,
+          "unit": "h",
+          "source": "Assumption: usual for a chilled cabinet: little frost each time"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "door-uses": {
+          "value": 1,
+          "unit": "1/h",
+          "source": "Assumption: each person in the room opens one door in an hour"
+        },
+        "doors-held-open": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "deli-counter-1",
+      "name": "Deli counter",
+      "type": "deli-counter",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 13,
+        "y_m": 10,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        },
+        "goods": {
+          "value": 2,
+          "unit": "goods",
+          "source": "Spec, section 4: minced meat and poultry, at most +4 °C"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 0,
+          "unit": "°C",
+          "source": "Assumption: the air is then about 1 °C on average, and minced meat may be at most +4 °C"
+        },
+        "defrost-interval": {
+          "value": 8,
+          "unit": "h",
+          "source": "Assumption: usual for a counter: it has less frost than a wall cabinet"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "door-uses": {
+          "value": 2,
+          "unit": "1/h",
+          "source": "Assumption: each person in the room is served once in half an hour"
+        },
+        "doors-held-open": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "tall-freezer-1",
+      "name": "Tall freezer",
+      "type": "tall-freezer",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 17.5,
+        "y_m": 11.4,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "length": {
+          "value": 2.34,
+          "unit": "m",
+          "source": "3 doors"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": -23,
+          "unit": "°C",
+          "source": "As in core/tests/cabinet.rs: the goods in front then stay below −18 °C also when doors open"
+        },
+        "defrost-interval": {
+          "value": 12,
+          "unit": "h",
+          "source": "As in core/tests/cabinet.rs"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "door-uses": {
+          "value": 0.3,
+          "unit": "1/h",
+          "source": "Assumption: frozen goods are bought less often than chilled ones"
+        },
+        "doors-held-open": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "freezer-island-1",
+      "name": "Freezer island",
+      "type": "freezer-island",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 8,
+        "y_m": 5,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": -22.5,
+          "unit": "°C",
+          "source": "Assumption: the goods at the top then stay below −18 °C"
+        },
+        "defrost-interval": {
+          "value": 24,
+          "unit": "h",
+          "source": "Assumption: usual for a chest with lids, which gets little frost"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "door-uses": {
+          "value": 0.3,
+          "unit": "1/h",
+          "source": "Assumption: frozen goods are bought less often than chilled ones"
+        },
+        "doors-held-open": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "plug-in-cabinet-1",
+      "name": "Plug-in cabinet",
+      "type": "plug-in-cabinet",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 16,
+        "y_m": 1,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "length": {
+          "value": 1.2,
+          "unit": "m",
+          "source": "Assumption: 2 doors of 0.6 m"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 3,
+          "unit": "°C",
+          "source": "Assumption: usual for drinks: cold, and never near freezing"
+        },
+        "defrost-interval": {
+          "value": 8,
+          "unit": "h",
+          "source": "Assumption: usual for a small cabinet"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "door-uses": {
+          "value": 1,
+          "unit": "1/h",
+          "source": "Assumption: each person in the room opens it once in an hour"
+        },
+        "doors-held-open": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "chilled-cooler",
+      "name": "Cooler, chilled storage",
+      "type": "ceiling-cooler",
+      "room": "chilled-storage",
+      "position": {
+        "x_m": 26,
+        "y_m": 4.5,
+        "z_m": 2.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 3,
+          "unit": "kW",
+          "source": "As the evaporator of the cold room in templates/office"
+        },
+        "air-flow": {
+          "value": 950,
+          "unit": "l/s",
+          "source": "Assumption: about 320 l/s for each kW"
+        },
+        "air-in": {
+          "value": 3,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "refrigerant-temperature": {
+          "value": -8,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "fin-spacing": {
+          "value": 6,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature: wide enough for the frost of a day"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 2,
+          "unit": "°C",
+          "source": "Assumption: the air is then 3 °C on average, as in the linked design (js/store-sim.js)"
+        },
+        "defrost-interval": {
+          "value": 12,
+          "unit": "h",
+          "source": "Assumption: often enough for little frost"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "meat-cooler",
+      "name": "Cooler, meat storage",
+      "type": "ceiling-cooler",
+      "room": "meat-storage",
+      "position": {
+        "x_m": 30,
+        "y_m": 4.5,
+        "z_m": 2.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 3,
+          "unit": "kW",
+          "source": "As the evaporator of the cold room in templates/office"
+        },
+        "air-flow": {
+          "value": 700,
+          "unit": "l/s",
+          "source": "Assumption: slower air, so that the meat does not dry"
+        },
+        "air-in": {
+          "value": 1,
+          "unit": "°C",
+          "source": "Assumption: meat is kept close to 0 °C"
+        },
+        "refrigerant-temperature": {
+          "value": -10,
+          "unit": "°C",
+          "source": "Spec, section 4: the chilled side of the measured store"
+        },
+        "fin-spacing": {
+          "value": 7,
+          "unit": "mm",
+          "source": "Assumption: more frost, because the coil is colder"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": -0.5,
+          "unit": "°C",
+          "source": "Assumption: the air is then 0 to 1 °C, and minced meat may be at most +4 °C"
+        },
+        "defrost-interval": {
+          "value": 8,
+          "unit": "h",
+          "source": "Assumption: more frost, because the coil is colder"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "frozen-cooler",
+      "name": "Cooler, frozen storage",
+      "type": "ceiling-cooler",
+      "room": "frozen-storage",
+      "position": {
+        "x_m": 34,
+        "y_m": 4.5,
+        "z_m": 2.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 3,
+          "unit": "kW",
+          "source": "Assumption: about twice what the room needs on a normal day"
+        },
+        "air-flow": {
+          "value": 950,
+          "unit": "l/s",
+          "source": "Assumption: about 320 l/s for each kW"
+        },
+        "air-in": {
+          "value": -20,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "refrigerant-temperature": {
+          "value": -32,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "fin-spacing": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": -21.5,
+          "unit": "°C",
+          "source": "Assumption: the goods are then −20 °C, and may be −18 °C"
+        },
+        "defrost-interval": {
+          "value": 12,
+          "unit": "h",
+          "source": "Assumption: usual for a freezer room"
+        },
+        "defrost-by-need": {
+          "value": false
+        },
+        "air-sensor-broken": {
+          "value": false
+        },
+        "coil-sensor-broken": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "electric-heater-1",
+      "name": "Electric heater 1",
+      "type": "electric-heater",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 2,
+        "y_m": 1,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 4,
+          "unit": "kW",
+          "source": "Assumption: what the cabinets take from the store"
+        }
+      },
+      "settings": {
+        "setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Spec, section 4"
+        }
+      }
+    },
+    {
+      "id": "electric-heater-2",
+      "name": "Electric heater 2",
+      "type": "electric-heater",
+      "room": "sales-floor",
+      "position": {
+        "x_m": 12,
+        "y_m": 1,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 4,
+          "unit": "kW",
+          "source": "Assumption: what the cabinets take from the store"
+        }
+      },
+      "settings": {
+        "setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Spec, section 4"
+        }
+      }
+    },
+    {
+      "id": "electric-heater-3",
+      "name": "Electric heater 3",
+      "type": "electric-heater",
+      "room": "store-room",
+      "position": {
+        "x_m": 22,
+        "y_m": 1,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 2,
+          "unit": "kW",
+          "source": "Assumption: what the cold rooms take from the store room"
+        }
+      },
+      "settings": {
+        "setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Assumption: as warm as the store"
+        }
+      }
+    }
+  ]
+}

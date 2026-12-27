@@ -132,11 +132,13 @@ export class PlacingView {
 
   private itemOf(placing: Placing | null): LibraryItem | undefined {
     const model = this.choices.building()?.model
-    return placing && model ? inLibrary(model, placing.type) : undefined
+    return placing && model ? inLibrary(model, placing.type, placing.version) : undefined
   }
 
   /** What it looks like: as the one that is moved, or as a new one. */
-  private exampleOf({ type, moving }: Placing): Equipment {
+  private exampleOf(placing: Placing): Equipment {
+    const { type, moving } = placing
+    const sizes = this.itemOf(placing)?.version?.sizes
     const moved = this.choices.building()?.model.equipment.find(({ id }) => id === moving)
     return (
       moved ?? {
@@ -145,6 +147,7 @@ export class PlacingView {
         type,
         position: { x_m: 0, y_m: 0, z_m: 0 },
         rotation_deg: 0,
+        ...(sizes && { sizes }),
       }
     )
   }

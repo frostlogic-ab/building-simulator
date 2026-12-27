@@ -13,8 +13,12 @@ const DECIMALS: Partial<Record<string, number>> = {
   MWh: 2,
   'm³': 2,
   people: 0,
+  doors: 0,
   ppm: 0,
 }
+
+/** Units that are another word for one of them. */
+const ONE: Partial<Record<string, string>> = { people: 'person', doors: 'door' }
 
 /** `room-co2` is room CO₂, and `voltage-l1` is voltage L1. */
 export const spaced = (id: string): string =>
@@ -85,7 +89,10 @@ export function formatValue(
 ): string {
   if (value === undefined) return NOTHING
   if (typeof value === 'boolean') return switchWords[value ? 1 : 0]
+  const state = range?.states?.[value - 1]
+  if (state !== undefined) return state
   const number = formatNumber(value, decimalsOf(range))
-  const unit = range?.unit === 'people' && number === '1' ? 'person' : (range?.unit ?? '')
+  const one = number === '1' ? ONE[range?.unit ?? ''] : undefined
+  const unit = one ?? range?.unit ?? ''
   return `${number} ${unit}`.trimEnd()
 }

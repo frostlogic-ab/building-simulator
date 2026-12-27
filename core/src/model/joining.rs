@@ -315,6 +315,7 @@ impl Building {
             Medium::Air => (160.0, "mm", "about 2.5 m/s at 50 l/s"),
             Medium::Electricity => (2.5, "mm²", "common for one group of 16 A"),
             Medium::Refrigerant => (10.0, "mm", "common for a few kW"),
+            Medium::Drain => (32.0, "mm", "common for the melted frost of one unit"),
             _ => (16.0, "mm", "about 0.2 m/s at 1.5 kW and 55/45 °C"),
         };
         Quantity {

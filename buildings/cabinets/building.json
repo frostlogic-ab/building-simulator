@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "name": "Cabinets",
+  "description": "A small store with one refrigerated cabinet of each kind, three cold rooms and a small CO₂ plant. A building for tests of the cabinets. It has no BMS.",
+  "start": "2026-07-13T00:00:00",
+  "random_seed": 1,
+  "settings": {
+    "outdoor-temperature": {
+      "value": 20,
+      "unit": "°C",
+      "source": "Assumption: a summer day"
+    },
+    "winter-design-temperature": {
+      "value": -13.3,
+      "unit": "°C",
+      "source": "Boverket and SMHI, winter design temperatures 1991–2020, Stockholm, 1 day"
+    }
+  }
+}

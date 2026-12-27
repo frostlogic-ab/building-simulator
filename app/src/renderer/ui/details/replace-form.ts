@@ -1,5 +1,5 @@
 import type { Equipment } from '../../../shared/api'
-import { LIBRARY, type LibraryItem, ownLibrary } from '../../equipment/library'
+import { LIBRARY, type LibraryItem, oneOfEach, ownLibrary } from '../../equipment/library'
 import type { Building } from '../../state/building'
 import { html } from '../dom'
 import type { Placement } from '../placement'
@@ -24,8 +24,11 @@ export function sizeFields(
   return type.sizes.flatMap(({ id, kind: { number } }) => {
     const value = now?.[id]?.value ?? type.defaults?.sizes?.[id]?.value
     if (!number || typeof value !== 'number') return []
-    const { unit, min, max } = number
-    return [{ id, name: words(id), unit, min, max, value }]
+    const { unit, min, max, states = [] } = number
+    // A choice is a number too: "Front: 1 is doors, 2 is open".
+    const choices = states.map((it, index) => `${String(index + 1)} is ${it}`).join(', ')
+    const name = choices ? `${words(id)}: ${choices}` : words(id)
+    return [{ id, name, unit: choices ? '' : unit, min, max, value }]
   })
 }
 
@@ -66,7 +69,7 @@ export function createReplaceForm(
     })
     sizes.replaceChildren(
       ...fields.map(({ name, unit }, index) =>
-        html('label', {}, `${name}, ${unit}`, inputs[index]?.input ?? ''),
+        html('label', {}, unit ? `${name}, ${unit}` : name, inputs[index]?.input ?? ''),
       ),
     )
   }
@@ -77,7 +80,9 @@ export function createReplaceForm(
     const equipment = present()
     if (!isOpen || !newest || !equipment) return
     // Only the floors of rooms can be chosen, so nothing else is in a room.
-    items = [...LIBRARY, ...ownLibrary(newest.model)].filter(({ obstacle }) => obstacle === '')
+    items = oneOfEach([...LIBRARY, ...ownLibrary(newest.model)]).filter(
+      ({ obstacle }) => obstacle === '',
+    )
     type.replaceChildren(...items.map((it) => html('option', { value: it.id }, it.name)))
     type.value = equipment.type
     showSizes()

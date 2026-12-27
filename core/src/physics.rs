@@ -8,6 +8,7 @@ pub mod chilled_beam;
 pub mod coil;
 mod counterflow;
 pub mod custom;
+pub mod display_case;
 pub mod electric_network;
 pub mod frost;
 pub mod goods;

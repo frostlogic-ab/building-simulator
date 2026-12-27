@@ -43,7 +43,7 @@ It runs every check below in order and stops at the first one that fails, with a
 | `boptest` | A whole building against one of BOPTEST for six weeks, in a release build. It does not need BOPTEST itself |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
 | `protocols` | The BMS against the office over all three protocols, which must give the same values. Then clients from other authors: `bacpypes3` over BACnet and `asyncua` over OPC UA against the office, and `pymodbus` against 40 devices behind a Modbus gateway. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the clients by itself |
-| `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. Then the cold rooms of the office for some weeks: goods, frost and defrost. It takes about twenty minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
+| `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. Then the cold rooms of the office for some weeks, and the cabinets of the library for one: goods, frost and defrost. It takes about 25 minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
 | `app` | `npm ci`, linter and format, types, unit tests, build, build of the core and the BMS, end-to-end tests |
 
 GitHub runs the same script on Windows and on macOS (Apple Silicon), and the licence checks on Linux, for every pull request. A push to a branch without a pull request, or to `main`, starts nothing. The workflow is `.github/workflows/ci.yml`. Each night, `.github/workflows/nightly.yml` runs the part `templates` on what is on `main`. All its jobs must pass before a change is merged. To add or change a check, edit `scripts/check.mjs`; the workflow follows.
@@ -121,6 +121,7 @@ Run these from the root of the repository.
 | Test the room model through a year against ASHRAE 140 | `cargo test -p bsim-core --release --test ashrae140 -- --include-ignored` |
 | Test a whole building for six weeks against BOPTEST. Takes about two minutes | `cargo test -p bsim-core --release --test boptest -- --include-ignored` |
 | Test the cold room and the freezer room of the office for a week in winter and in summer, and for weeks without defrost. Takes about ten minutes | `cargo test -p bsim-core --release --test cold_rooms -- --include-ignored` |
+| Test that every cabinet and cooler of the library holds its goods for a week. Takes about four minutes | `cargo test -p bsim-core --release --test cabinet_control -- --include-ignored` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
 | Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run --release -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
@@ -203,7 +204,7 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 - **To add a 3D part,** add it to `app/src/renderer/equipment/parts/` and to `ShapeName` in `core/src/equipment/description.rs`, so that a wrong name is found.
 - **A `custom` part is calculated by a program.** `core/src/physics/custom.rs` keeps count of the heat that it holds, so that it cannot make energy without a report in the balance.
 - **To add a kind of controller function,** add it to `core/src/equipment/controller.rs` and give it a file in `controller/`. A function sees only what is measured and asked for, never a true value.
-- **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions.
+- **To let the library offer a type,** set `placeable` to true. The type then needs a default for every size and setting, so that one can be placed without any questions. For several lengths or kinds, add `versions`, and let the other sizes be so many `times` the length.
 - **Give a water port its `line`,** such as `heating-supply`. The app then offers only ports on the same line. A valve needs none: it is on the line of what it is connected to.
 - **To let the room unit move a motor,** give the motor `follows_room` with the name of a status. It follows the first equipment in the same room that has that status, and is asked for 0% if there is none. The radiator, the ceiling panel and the chilled beam work this way.
 - **To let it need electricity,** give it a port for a cable, and `power` with what its electronics use. What its parts use is added by itself. Without `power` it runs as if it always had some. Its controller then stops with a breaker: say in `restart` of each [function](core/src/equipment/controller.rs) what a real one still knows when the power comes back.
@@ -229,6 +230,8 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its lowest temperature must be above the melting point at the highest pressure. Then add it to `RefrigerantName` in `core/src/equipment/refrigeration.rs`, let the test compare its table too, and write the JSON Schemas again. The pressure at which the table begins must be below every pressure that the circuit can get.
 
 - **To test a CO₂ plant,** use `buildings/co2-plant`: the `co2-plant` with its `gas-cooler`, and evaporators in a chilled store and a freezer store. `core/tests/co2_plant.rs` says how far the pressures may be from their setpoints, and compares the plant with the [trial](docs/trials/co2-trial.md). Its numbers come from `cargo run --release --manifest-path trials/co2/Cargo.toml -- loads`.
+- **To test cabinets and coolers,** use `buildings/cabinets`: one refrigerated cabinet of each kind and three cold rooms with a small CO₂ plant, without a BMS. `core/tests/cabinet_control.rs` checks that each holds its goods for a week.
+- **All cabinets have the same controller,** `core/src/equipment/controller/cabinet.rs`, and so has the `ceiling-cooler`. How warm the goods get in a cabinet is in `core/src/physics/display_case.rs`. It has no coil: `core/src/physics/cabinet.rs` gives it a simple one, to compare it with measurements, and equipment has an `air-evaporator`.
 - **A `safety-valve` is the only way out of a circuit.** What it lets out is lost. A change of the pipes or of the charge fills the circuit again.
 - **Oil and the heat in the motors are not calculated.** A person sets them, and a sensor that measures a `setting` tells the controller. The protection then does what a real one would.
 

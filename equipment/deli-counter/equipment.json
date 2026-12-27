@@ -1,0 +1,886 @@
+{
+  "format_version": 1,
+  "name": "Deli counter",
+  "description": "A counter for meat and deli with curved glass towards the customers. The staff opens its sliding doors at the back. It gets its refrigerant from a plant, and has its own controller.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    {
+      "id": "length",
+      "kind": {
+        "number": {
+          "unit": "m",
+          "min": 1,
+          "max": 5
+        }
+      }
+    },
+    {
+      "id": "goods",
+      "kind": {
+        "number": {
+          "unit": "goods",
+          "min": 1,
+          "max": 4,
+          "states": [
+            "fresh fish",
+            "minced meat and poultry",
+            "dairy and cold cuts",
+            "frozen"
+          ]
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "air-setpoint",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": -5,
+          "max": 15
+        }
+      }
+    },
+    {
+      "id": "defrost-interval",
+      "kind": {
+        "number": {
+          "unit": "h",
+          "min": 0,
+          "max": 168
+        }
+      }
+    },
+    {
+      "id": "defrost-by-need",
+      "kind": "switch"
+    },
+    {
+      "id": "door-uses",
+      "kind": {
+        "number": {
+          "unit": "1/h",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "doors-held-open",
+      "kind": "switch"
+    },
+    {
+      "id": "air-sensor-broken",
+      "kind": "switch"
+    },
+    {
+      "id": "coil-sensor-broken",
+      "kind": "switch"
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "length": {
+        "value": 2.5,
+        "unit": "m",
+        "source": "A usual length"
+      },
+      "goods": {
+        "value": 2,
+        "unit": "goods",
+        "source": "Spec, section 4: minced meat and poultry, at most +4 °C"
+      }
+    },
+    "settings": {
+      "air-setpoint": {
+        "value": 0,
+        "unit": "°C",
+        "source": "Assumption: the air is then about 1 °C on average, and minced meat may be at most +4 °C"
+      },
+      "defrost-interval": {
+        "value": 8,
+        "unit": "h",
+        "source": "Assumption: usual for a counter: it has less frost than a wall cabinet"
+      },
+      "defrost-by-need": {
+        "value": false
+      },
+      "door-uses": {
+        "value": 2,
+        "unit": "1/h",
+        "source": "Assumption: each person in the room is served once in half an hour"
+      },
+      "doors-held-open": {
+        "value": false
+      },
+      "air-sensor-broken": {
+        "value": false
+      },
+      "coil-sensor-broken": {
+        "value": false
+      }
+    }
+  },
+  "versions": [
+    {
+      "id": "length-125",
+      "name": "1.25 m",
+      "sizes": {
+        "length": {
+          "value": 1.25,
+          "unit": "m",
+          "source": "A usual length"
+        }
+      }
+    },
+    {
+      "id": "length-250",
+      "name": "2.5 m",
+      "sizes": {
+        "length": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "A usual length"
+        }
+      }
+    },
+    {
+      "id": "length-375",
+      "name": "3.75 m",
+      "sizes": {
+        "length": {
+          "value": 3.75,
+          "unit": "m",
+          "source": "A usual length"
+        }
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "liquid",
+      "medium": "refrigerant",
+      "direction": "in"
+    },
+    {
+      "id": "gas",
+      "medium": "refrigerant",
+      "direction": "out",
+      "line": "chilled-refrigerant"
+    },
+    {
+      "id": "drain",
+      "medium": "drain",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 5,
+    "power_factor": 0.95,
+    "start_time_s": 10,
+    "source": "Assumption: a controller with its sensors and the motor of the valve. Most of the rest are fans and lamps"
+  },
+  "body": [
+    {
+      "id": "expansion-valve",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "liquid",
+          "to": "behind-valve"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "size": "length",
+          "times": 0.006,
+          "unit": "m³/h",
+          "source": "Hand calculation: open to 80% at the full power of the coil, for propane and for CO₂"
+        }
+      }
+    },
+    {
+      "id": "coil",
+      "type": "air-evaporator",
+      "paths": {
+        "refrigerant": {
+          "from": "behind-valve",
+          "to": "gas"
+        },
+        "air": {
+          "from": "inside",
+          "to": "behind-coil"
+        }
+      },
+      "sizes": {
+        "power": {
+          "size": "length",
+          "times": 0.8,
+          "unit": "kW",
+          "source": "Assumption: about three times what it needs on a normal day. The linked design (js/store-sim.js) has 0.6 kW"
+        },
+        "air-flow": {
+          "size": "length",
+          "times": 80,
+          "unit": "l/s",
+          "source": "Assumption: slow air, so that the meat does not dry"
+        },
+        "air-in": {
+          "value": 4,
+          "unit": "°C",
+          "source": "Assumption: usual for a counter for meat"
+        },
+        "air-pressure-drop": {
+          "value": 12,
+          "unit": "Pa",
+          "source": "Assumption: 40% of the pressure of the fans"
+        },
+        "refrigerant-temperature": {
+          "value": -8,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "refrigerant-pressure-drop": {
+          "value": 10,
+          "unit": "kPa",
+          "source": "Assumption: about 1 K of the temperature at which it boils"
+        },
+        "refrigerant-volume": {
+          "size": "length",
+          "times": 0.5,
+          "unit": "l",
+          "source": "Assumption: usual for a coil of this size"
+        },
+        "metal-mass": {
+          "size": "length",
+          "times": 5,
+          "unit": "kg",
+          "source": "Assumption: about 1 kg for each m² of surface"
+        },
+        "fin-spacing": {
+          "value": 7,
+          "unit": "mm",
+          "source": "Assumption: usual for a counter"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": {
+        "air": {
+          "from": "behind-coil",
+          "to": "behind-fan"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "size": "length",
+          "times": 80,
+          "unit": "l/s",
+          "source": "Assumption: slow air, so that the meat does not dry"
+        },
+        "pressure": {
+          "value": 30,
+          "unit": "Pa",
+          "source": "Assumption: small fans for little air"
+        },
+        "efficiency": {
+          "value": 35,
+          "unit": "%",
+          "source": "Assumption: small axial fans with electronic motors"
+        }
+      }
+    },
+    {
+      "id": "case",
+      "type": "display-case",
+      "paths": {
+        "air": {
+          "from": "behind-fan",
+          "to": "inside"
+        }
+      },
+      "sizes": {
+        "length": {
+          "size": "length"
+        },
+        "front-height": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: the curved glass and the doors at the back together"
+        },
+        "front": {
+          "value": 1,
+          "unit": "front",
+          "source": "It has doors at the back"
+        },
+        "front-heat-loss": {
+          "value": 3.5,
+          "unit": "W/(m²·K)",
+          "source": "Assumption: curved glass with one pane, which cold air lies behind"
+        },
+        "air-exchange": {
+          "value": 35,
+          "unit": "%",
+          "source": "Assumption: a door at the back opens only the upper part, above where cold air lies"
+        },
+        "heat-loss": {
+          "size": "length",
+          "times": 1.1,
+          "unit": "W/K",
+          "source": "Hand calculation: 0.45 W/(m²·K) and 2.4 m² for each metre"
+        },
+        "air-volume": {
+          "size": "length",
+          "times": 350,
+          "unit": "l",
+          "source": "Assumption: 0.35 m² under the glass"
+        },
+        "metal-mass": {
+          "size": "length",
+          "times": 35,
+          "unit": "kg",
+          "source": "Assumption: trays and an inner floor of steel"
+        },
+        "air-flow": {
+          "size": "length",
+          "times": 80,
+          "unit": "l/s",
+          "source": "Assumption: slow air, so that the meat does not dry"
+        },
+        "air-pressure-drop": {
+          "value": 18,
+          "unit": "Pa",
+          "source": "Assumption: the ducts and the grille take the rest"
+        },
+        "frame-heating": {
+          "size": "length",
+          "times": 0.01,
+          "unit": "kW",
+          "source": "Assumption: a little heat under the glass, against dew"
+        },
+        "doors": {
+          "size": "length",
+          "times": 1.2,
+          "unit": "pcs",
+          "source": "Assumption: sliding doors of about 0.8 m at the back"
+        },
+        "uses": {
+          "setting": "door-uses"
+        },
+        "time": {
+          "value": 30,
+          "unit": "s",
+          "source": "Assumption: the time to take out what a customer has asked for"
+        },
+        "goods": {
+          "size": "goods"
+        },
+        "goods-mass": {
+          "size": "length",
+          "times": 60,
+          "unit": "kg",
+          "source": "Assumption: one layer of trays, 0.7 m deep"
+        },
+        "goods-water": {
+          "value": 70,
+          "unit": "%",
+          "source": "Assumption: meat and cold cuts"
+        },
+        "goods-conductance": {
+          "size": "length",
+          "times": 16,
+          "unit": "W/K",
+          "source": "Hand calculation: 8 W/(m²·K) on both sides of the trays"
+        },
+        "goods-start": {
+          "value": 2,
+          "unit": "°C",
+          "source": "Assumption: they come from the meat storage"
+        }
+      }
+    },
+    {
+      "id": "lighting",
+      "type": "case-lighting",
+      "paths": {},
+      "sizes": {
+        "power": {
+          "size": "length",
+          "times": 0.022,
+          "unit": "kW",
+          "source": "The linked design (js/store-sim.js)"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "air",
+      "measures": {
+        "temperature": {
+          "place": "inside"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -50,
+        "max": 50
+      },
+      "accuracy": {
+        "delay_s": 30,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the air that goes back to the coil"
+      },
+      "broken_when": "air-sensor-broken"
+    },
+    {
+      "id": "goods",
+      "measures": {
+        "case-goods-temperature": {
+          "part": "case"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -50,
+        "max": 50
+      },
+      "accuracy": {
+        "delay_s": 60,
+        "noise": 0.02,
+        "offset": -0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a probe between the goods that are the warmest"
+      }
+    },
+    {
+      "id": "coil",
+      "measures": {
+        "surface-temperature": {
+          "part": "coil"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor between the fins, where the frost melts last"
+      },
+      "broken_when": "coil-sensor-broken"
+    },
+    {
+      "id": "evaporating",
+      "measures": {
+        "temperature": {
+          "place": "behind-valve"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe behind the valve"
+      }
+    },
+    {
+      "id": "gas",
+      "measures": {
+        "temperature": {
+          "place": "gas"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 8,
+        "noise": 0.03,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe out of the coil"
+      }
+    },
+    {
+      "id": "door",
+      "measures": {
+        "case-doors": {
+          "part": "case"
+        }
+      },
+      "range": {
+        "unit": "doors",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a switch on each door, which are counted"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "expansion-valve",
+      "moves": ["expansion-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 8,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a step motor. It shuts with a battery when the power is gone"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 5,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: fans that run down in some seconds"
+        }
+      }
+    },
+    {
+      "id": "lights",
+      "moves": ["lighting"],
+      "by": {
+        "motor": {
+          "travel_time_s": 0,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a relay, which is off without power"
+        }
+      }
+    },
+    {
+      "id": "doors-held-open",
+      "moves": ["case"],
+      "by": {
+        "hand": {
+          "setting": "doors-held-open"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "cabinet",
+        "type": "cabinet",
+        "reads": {
+          "air": "air",
+          "setpoint": "air-setpoint",
+          "coil": "coil",
+          "gas": "gas",
+          "evaporating": "evaporating",
+          "defrost-interval": "defrost-interval",
+          "defrost-by-need": "defrost-by-need",
+          "on": "on",
+          "lights-on": "lights-on"
+        },
+        "writes": {
+          "valve": "expansion-valve",
+          "fan": "fan",
+          "lights": "lights",
+          "cooling": "cooling",
+          "defrost": "defrost",
+          "start": "start-defrost",
+          "high-alarm": "high-temperature-alarm",
+          "sensor-alarm": "sensor-alarm"
+        },
+        "values": {
+          "band": {
+            "value": 1.5,
+            "unit": "K",
+            "source": "Assumption: common for a cabinet"
+          },
+          "superheat": {
+            "value": 5,
+            "unit": "K",
+            "source": "Assumption: usual for an electronic valve"
+          },
+          "gain": {
+            "value": 1,
+            "unit": "%/K",
+            "source": "As in equipment/evaporator, which was tuned in templates/office"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Tuned together with the gain"
+          },
+          "start-opening": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: about where the valve ends in normal use"
+          },
+          "end-above": {
+            "value": 1.5,
+            "unit": "°C",
+            "source": "Assumption: no frost is left then, and the air of the counter can get the coil so warm"
+          },
+          "longest": {
+            "value": 2400,
+            "unit": "s",
+            "source": "Assumption: so that a broken sensor does not warm the goods"
+          },
+          "drip-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: usual for a coil of this size"
+          },
+          "full-cooling": {
+            "value": 2,
+            "unit": "h",
+            "source": "Assumption: so that a cabinet that cools hard is defrosted several times a day, and one that rests most of the time hardly once"
+          },
+          "colder-by": {
+            "value": 3,
+            "unit": "K",
+            "source": "Assumption: the coil is then frozen again, and the air that it gives is cold"
+          },
+          "longest-wait": {
+            "value": 300,
+            "unit": "s",
+            "source": "Assumption: the fan must run in the end, also when the plant stands still"
+          },
+          "alarm-above": {
+            "value": 4,
+            "unit": "K",
+            "source": "Assumption: the limit for minced meat"
+          },
+          "alarm-delay": {
+            "value": 900,
+            "unit": "s",
+            "source": "Assumption: a door that stands open for a moment is no alarm"
+          },
+          "recovery-time": {
+            "value": 3600,
+            "unit": "s",
+            "source": "Assumption: the air is cold again long before"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "points": [
+    {
+      "sensor": {
+        "id": "air"
+      }
+    },
+    {
+      "sensor": {
+        "id": "goods"
+      }
+    },
+    {
+      "sensor": {
+        "id": "coil"
+      }
+    },
+    {
+      "sensor": {
+        "id": "evaporating"
+      }
+    },
+    {
+      "sensor": {
+        "id": "gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "door"
+      }
+    },
+    {
+      "actuator": {
+        "id": "expansion-valve"
+      }
+    },
+    {
+      "actuator": {
+        "id": "fan"
+      }
+    },
+    {
+      "actuator": {
+        "id": "lights"
+      }
+    },
+    {
+      "status": {
+        "id": "cooling",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "defrost",
+        "kind": {
+          "number": {
+            "unit": "",
+            "min": 1,
+            "max": 4,
+            "states": ["None", "Melting", "Dripping", "Cooling the coil"]
+          }
+        }
+      }
+    },
+    {
+      "status": {
+        "id": "high-temperature-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "sensor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "setpoint": {
+        "id": "on",
+        "kind": "switch",
+        "start": {
+          "value": true
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "lights-on",
+        "kind": "switch",
+        "start": {
+          "value": true
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "air-setpoint",
+        "kind": {
+          "number": {
+            "unit": "°C",
+            "min": -5,
+            "max": 15
+          }
+        },
+        "start": {
+          "setting": "air-setpoint"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "defrost-interval",
+        "kind": {
+          "number": {
+            "unit": "h",
+            "min": 0,
+            "max": 168
+          }
+        },
+        "start": {
+          "setting": "defrost-interval"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "defrost-by-need",
+        "kind": "switch",
+        "start": {
+          "setting": "defrost-by-need"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "start-defrost",
+        "kind": "switch",
+        "start": {
+          "value": false
+        }
+      }
+    }
+  ],
+  "look": {
+    "size": {
+      "width_m": 2.5,
+      "depth_m": 1.1,
+      "height_m": 1.4
+    },
+    "width_from": "length",
+    "shapes": []
+  }
+}

@@ -17,6 +17,9 @@ pub enum Medium {
     Water,
     Refrigerant,
     Electricity,
+    /// Water that runs away by itself, such as melted frost. It has no pressure and no heat that
+    /// anything here counts.
+    Drain,
     Heat,
     Network,
 }
@@ -27,7 +30,7 @@ impl Medium {
         let length = ValueSpec::number("length", "m", 0.01, 10000.0);
         match self {
             Self::Air => vec![length, ValueSpec::number("diameter", "mm", 50.0, 3000.0)],
-            Self::Water | Self::Refrigerant => {
+            Self::Water | Self::Refrigerant | Self::Drain => {
                 vec![length, ValueSpec::number("diameter", "mm", 2.0, 1000.0)]
             }
             Self::Electricity => {
@@ -48,6 +51,7 @@ impl fmt::Display for Medium {
             Self::Water => "water",
             Self::Refrigerant => "refrigerant",
             Self::Electricity => "electricity",
+            Self::Drain => "a drain",
             Self::Heat => "heat",
             Self::Network => "network",
         })
@@ -135,6 +139,6 @@ pub struct Connection {
 pub struct End {
     /// The id of a piece of equipment or a room, or `outdoor`.
     pub id: Id,
-    /// The port there. A room and the outdoors have `air` and `heat`.
+    /// The port there. A room and the outdoors have `air`, `heat` and `drain`.
     pub port: Id,
 }

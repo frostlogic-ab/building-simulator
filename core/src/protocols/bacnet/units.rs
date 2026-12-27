@@ -3,7 +3,7 @@ use bacnet_types::enums::EngineeringUnits;
 /// The number that BACnet has for a unit. `None` when it has none, or we do not know it.
 pub fn engineering_units(unit: &str) -> Option<EngineeringUnits> {
     Some(match unit {
-        "" => EngineeringUnits::NO_UNITS,
+        "" | "doors" => EngineeringUnits::NO_UNITS,
         "°C" => EngineeringUnits::DEGREES_CELSIUS,
         "K" => EngineeringUnits::DEGREES_KELVIN,
         "%" => EngineeringUnits::PERCENT,
