@@ -224,16 +224,20 @@ test('places the heater, and no other value jumps', async () => {
   let compared = 0
   for (const [id, old] of Object.entries(before.points)) {
     const now = after.points[id] ?? {}
-    const limit = /room-temperature|extract-air/.test(id)
+    // Without a chilled beam, the sensor for its surface hangs in the air.
+    const limit = /room-temperature|cold-surface|extract-air/.test(id)
       ? ROOM
-      : id === 'ahu-1/coil-return-water'
-        ? WATER
-        : kinds.get(id) === 'actuator'
-          ? MOTOR
-          : // The air in the unit follows the wheel and the coil, which hold heat as well.
-            /supply-air$|after-wheel/.test(id)
-            ? ROOM
-            : 0
+      : // At 21 °C, air that gets 1 K warmer has about 3% less relative humidity.
+        id === 'room-unit-1/humidity'
+        ? 5 * ROOM
+        : id === 'ahu-1/coil-return-water'
+          ? WATER
+          : kinds.get(id) === 'actuator'
+            ? MOTOR
+            : // The air in the unit follows the wheel and the coil, which hold heat as well.
+              /supply-air$|after-wheel/.test(id)
+              ? ROOM
+              : 0
     for (const [version, most] of [
       ['true_value', limit],
       ['commanded', COMMAND],

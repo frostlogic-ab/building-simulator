@@ -714,7 +714,7 @@ impl FunctionType {
             Self::RoomCooling => vec![
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
-                must("least-gap", number("K", 0.0, 20.0)),
+                must("least-gap", number("K", 0.1, 20.0)),
                 must("changeover-time", number("s", 0.0, 86400.0)),
                 must("opening-time", number("s", 1.0, 86400.0)),
             ],

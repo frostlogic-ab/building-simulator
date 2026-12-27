@@ -11,8 +11,8 @@ const OPEN: f64 = 100.0;
 ///
 /// It is a PI controller like that of the heating, the other way round. The setpoint stays some
 /// way above that of the heating, whatever anyone writes. The cooling begins only when the
-/// heating has been off for so long that its valves are shut, and stops at once when the heating
-/// begins or when the room is halfway to the setpoint of that.
+/// heating has been off for so long that its valves are shut. It stops at once when the heating
+/// begins, and bit by bit until the room is halfway to the setpoint of that.
 ///
 /// The valves open slowly, so that the beams get cold slowly. A `condensation-guard` then has the
 /// time to shut them before water settles, also when the air is much damper than when they shut.
@@ -78,12 +78,14 @@ impl Logic for RoomCooling {
         let setpoint = unit.number(&self.setpoint).max(least);
         let too_warm = unit.number(&self.measured) - setpoint;
         let is_blocked = self.blocked_by.as_ref().is_some_and(|it| unit.is_on(it));
-        let may_cool = self.unheated >= self.changeover_time && too_warm > -0.5 * self.least_gap;
-        let wanted = if may_cool && !is_blocked {
+        // All of it at the setpoint, and none halfway to that of the heating. A sudden stop would
+        // let the smallest difference decide how the room goes on.
+        let allowed = OPEN * (1.0 + 2.0 * too_warm / self.least_gap).clamp(0.0, 1.0);
+        let wanted = if self.unheated >= self.changeover_time && !is_blocked {
             let proportional = self.gain * too_warm;
             let more = proportional * unit.interval / self.integral_time;
-            self.integral = (self.integral + more).clamp(0.0, OPEN);
-            (proportional + self.integral).clamp(0.0, OPEN)
+            self.integral = (self.integral + more).clamp(0.0, allowed);
+            (proportional + self.integral).clamp(0.0, allowed)
         } else {
             self.integral = 0.0;
             0.0

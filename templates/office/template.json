@@ -304,8 +304,8 @@
         },
         "kitchen": {
           "min_c": 20,
-          "max_c": 32,
-          "reason": "Cooled to 23 °C with a chilled beam, but not while people cook: the air is then so damp that water would settle on the beam. The heat of the stoves then warms the room until the kitchen closes at 15:00"
+          "max_c": 34,
+          "reason": "Cooled to 23 °C with a chilled beam, but not while people cook: the air is then so damp that water would settle on the beam. The heat of the stoves and air of 29 °C from outdoors then warm the room, until the kitchen closes at 15:00"
         },
         "cold-room": {
           "min_c": 1,
