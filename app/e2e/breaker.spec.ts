@@ -1,3 +1,5 @@
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { goToTime } from './core-clock'
@@ -16,13 +18,20 @@ const BREAKER = 'main-board-1/breaker-6'
 const DARK = ['lighting-1', 'lighting-2', 'lighting-3'] as const
 const LIT = 'lighting-4'
 
+let folder: string
 let app: ElectronApplication
 let page: Page
 const problems: string[] = []
 
 test.beforeAll(async () => {
   test.setTimeout(200_000)
-  app = await launchApp({ BSIM_BUILDING: OFFICE })
+  // The office from shortly before eight, so that the core does not have to work out the night.
+  folder = await mkdtemp(join(tmpdir(), 'bsim-breaker-'))
+  await cp(OFFICE, folder, { recursive: true })
+  const file = join(folder, 'building.json')
+  const building = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+  await writeFile(file, JSON.stringify({ ...building, start: '2026-01-12T07:50:00' }))
+  app = await launchApp({ BSIM_BUILDING: folder })
   page = await app.firstWindow()
   page.on('pageerror', (error) => problems.push(error.message))
   await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
@@ -32,6 +41,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await app.close()
+  await rm(folder, { recursive: true, force: true })
 })
 
 const panel = () => page.getByRole('complementary', { name: 'Details' })

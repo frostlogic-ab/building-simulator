@@ -143,8 +143,8 @@ test('finds the rooms cooling, each at its own pace', async () => {
   expect(open).toBeGreaterThan(meeting + 0.5)
   // These two lose nearly as much, and the switchboard of the floor warms the meeting room a little.
   expect(meeting).toBeGreaterThan(quiet + 0.05)
-  // The server room has no radiator, and its servers warm it.
-  expect(lost[3]).toBeLessThan(0)
+  // The server room has no radiator. Its servers warm it, and its cooler holds it at 22 °C.
+  expect(Math.abs(lost[3] ?? NaN)).toBeLessThan(1)
 })
 
 test('has no errors', () => {

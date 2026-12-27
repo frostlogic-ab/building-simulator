@@ -83,7 +83,7 @@ test('is cut open at each floor, and gets its roof back', async () => {
     // Only the rooms of this floor and those below it are left.
     const left = Object.values(FLOORS).slice(i).flat()
     await expect(page.locator('#room-labels button')).toHaveCount(left.length)
-    for (const room of left) await placeOf(tag(room))
+    for (const room of left) await expect(tag(room)).toBeVisible()
   }
   await floor('Roof').click()
   await expect(page.locator('#room-labels button')).toHaveCount(ROOMS.length)
