@@ -21,7 +21,10 @@ co2-trial sweep
 co2-trial speed
     the time for each step, on one thread
 co2-trial at CELSIUS
-    six hours at one outdoor temperature";
+    six hours at one outdoor temperature
+co2-trial loads
+    the plant alone, without heat recovery and boreholes, at fixed loads: the numbers that
+    core/tests/co2_plant.rs compares the equipment with";
 
 /// Each day starts with a plant at rest, which runs this many hours before anything counts.
 const SETTLING: f64 = 4.0;
@@ -43,6 +46,7 @@ fn main() -> ExitCode {
         },
         ["sweep"] => sweep(&co2),
         ["speed"] => speed(&co2),
+        ["loads"] => loads(&co2),
         ["at", outdoor] => match outdoor.parse() {
             Ok(outdoor) => at(&co2, outdoor),
             Err(_) => false,
@@ -305,6 +309,45 @@ fn speed(co2: &Arc<Refrigerant>) -> bool {
         let outcome = run(co2, HEATING_RETURN, |_| demand, 1.0, (0.0, 1.0), |_, _| {});
         print!("{outdoor:5.0} °C: ");
         print_work(&outcome);
+        is_possible(&outcome)
+    })
+}
+
+/// The outdoor temperature in °C, and the share of the largest cooling, 130 and 25 kW.
+const LOADS: [(f64, f64); 6] = [
+    (5.0, 0.6),
+    (15.0, 0.2),
+    (15.0, 1.0),
+    (24.0, 0.6),
+    (30.0, 0.6),
+    (30.0, 1.0),
+];
+
+fn loads(co2: &Arc<Refrigerant>) -> bool {
+    println!("outdoor  load  high pressure, bar  electricity chilled, kW  frozen, kW");
+    LOADS.into_iter().all(|(outdoor, share)| {
+        let demand = Demand {
+            outdoor,
+            chilled: 130_000.0 * share,
+            frozen: 25_000.0 * share,
+            heat: 0.0,
+            boreholes: 0.0,
+        };
+        let outcome = run(
+            co2,
+            HEATING_RETURN,
+            |_| demand,
+            SETTLING,
+            (0.0, 0.5),
+            |_, _| {},
+        );
+        print!(
+            "{outdoor:4.0} °C {:4.0}% {:19.1} {:24.2} {:11.2}  ",
+            share * 100.0,
+            outcome.highest_pressure / 1e5,
+            outcome.flows.chilled_power / 1e3,
+            outcome.flows.frozen_power / 1e3,
+        );
         is_possible(&outcome)
     })
 }

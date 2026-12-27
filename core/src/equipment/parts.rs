@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use super::custom::KILOWATT_HOUR;
 use super::description::{Part, Path};
-use super::refrigeration::Sized;
+use super::refrigeration::{Sized, absolute};
 use crate::model::Id;
 use crate::model::connection::Medium;
 use crate::model::equipment::Equipment;
@@ -27,7 +27,9 @@ use crate::physics::heater::ElectricHeater;
 use crate::physics::media::{AIR_HEAT_CAPACITY, WATER_DENSITY, WATER_HEAT_CAPACITY};
 use crate::physics::plate_exchanger::{PlateExchanger, PlateExchangerSize};
 use crate::physics::radiator::{Radiator, RadiatorSize};
-use crate::physics::refrigerant::{Around, CompressorSize, HeatExchangerSize, Receiver, Width};
+use crate::physics::refrigerant::{
+    Around, CompressorSize, HeatExchangerSize, Pipe, Receiver, SafetyValve, Width,
+};
 use crate::physics::tank::{LayeredTank, LayeredTankSize, Tank, TankSize};
 use crate::physics::tap::{TapUse, Taps};
 use crate::physics::valve::{
@@ -173,8 +175,9 @@ pub enum PartType {
     /// `clearance` in % of that, which stays behind in the cylinders; and
     /// `efficiency` in % from electricity to an ideal compression.
     Compressor,
-    /// Lets liquid refrigerant into an evaporator. Path: `refrigerant`. Size: `kvs`,
-    /// the flow of water in m³/h through the open valve at 1 bar.
+    /// Lets liquid refrigerant into an evaporator. It is also any other valve for refrigerant:
+    /// one that holds the pressure in a cooler or a receiver, or one that a hand shuts. Path:
+    /// `refrigerant`. Size: `kvs`, the flow of water in m³/h through the open valve at 1 bar.
     ExpansionValve,
     /// Cools air with a refrigerant that boils. Water from the air settles on it when it is
     /// cold enough, as dew or as frost. Paths: `refrigerant` and `air`. Sizes: `power` in kW
@@ -186,9 +189,9 @@ pub enum PartType {
     /// Melts the frost on the `air-evaporator` in the same equipment, which must have exactly
     /// one. It warms the metal of that. No paths. Size: `power` in kW when it is fully on.
     DefrostHeater,
-    /// Heats air with a refrigerant that condenses. Paths and sizes as for
-    /// `air-evaporator`, without `fin-spacing`, and with the temperature at which the
-    /// refrigerant condenses.
+    /// Heats air with a refrigerant that condenses, or that only gets colder when its pressure
+    /// is above the critical one. Paths and sizes as for `air-evaporator`, without
+    /// `fin-spacing`, and with the temperature at which the refrigerant condenses.
     AirCondenser,
     /// Cools water with a refrigerant that boils. Paths: `refrigerant` and `water`.
     /// Sizes: `power` in kW at `water-flow` in l/s, `water-in` in °C and
@@ -204,6 +207,18 @@ pub enum PartType {
     /// `refrigerant`. Sizes: `volume` in l and `charge` in kg, what the circuit is
     /// filled with.
     Receiver,
+    /// An outlet for gas at the top of the receiver in the same equipment that begins at the
+    /// same place. Path: `refrigerant`, from there. No sizes.
+    GasOutlet,
+    /// A wide pipe inside the equipment, such as what joins several compressors, with an oil
+    /// separator. Its volume keeps the pressure there from jumping. Path: `refrigerant`.
+    /// Sizes: `length` in m, and `diameter` in mm inside.
+    RefrigerantPipe,
+    /// Lets refrigerant out of the building when the pressure is too high, by a spring that
+    /// nothing can switch off. What leaves is lost. Path: `refrigerant`, to a place outdoors,
+    /// which no other part meets. Sizes: `opens-at` in bar, and `kvs` as for
+    /// `expansion-valve`. It is open when the pressure is 10% above that.
+    SafetyValve,
     /// Holds water that is mixed, so that all of it has one temperature. Paths: `water`,
     /// and `second` if another circuit passes the same water, for example to take out the
     /// heat that the first one brings. Sizes: `volume` in l; `heat-loss` in W/K through the
@@ -316,9 +331,12 @@ impl PartType {
             Self::ElectricitySupply | Self::Breaker | Self::ElectricityMeter | Self::Sockets => {
                 &[("electricity", Medium::Electricity)]
             }
-            Self::Compressor | Self::ExpansionValve | Self::Receiver => {
-                &[("refrigerant", Medium::Refrigerant)]
-            }
+            Self::Compressor
+            | Self::ExpansionValve
+            | Self::Receiver
+            | Self::GasOutlet
+            | Self::RefrigerantPipe
+            | Self::SafetyValve => &[("refrigerant", Medium::Refrigerant)],
             Self::AirEvaporator | Self::AirCondenser => {
                 &[("refrigerant", Medium::Refrigerant), ("air", Medium::Air)]
             }
@@ -489,7 +507,12 @@ impl PartType {
                     },
                 },
             ],
-            Self::ElectricityMeter | Self::Lighting | Self::Sockets => vec![],
+            Self::ElectricityMeter | Self::Lighting | Self::Sockets | Self::GasOutlet => vec![],
+            Self::RefrigerantPipe => Medium::Refrigerant.size_specs(),
+            Self::SafetyValve => vec![
+                ValueSpec::number("opens-at", "bar", 1.0, 140.0),
+                ValueSpec::number("kvs", "m³/h", 0.0001, 100.0),
+            ],
             Self::Compressor => vec![
                 ValueSpec::number("displacement", "m³/h", 0.01, 10_000.0),
                 ValueSpec::number("clearance", "%", 0.0, 20.0),
@@ -607,6 +630,9 @@ impl PartType {
             | Self::WaterEvaporator
             | Self::WaterCondenser
             | Self::Receiver
+            | Self::GasOutlet
+            | Self::RefrigerantPipe
+            | Self::SafetyValve
             | Self::Tank
             | Self::LayeredTank
             | Self::Custom
@@ -621,7 +647,7 @@ impl PartType {
     /// needs to go on: `from` or `to`.
     pub fn dead_end(self) -> Option<&'static str> {
         match self {
-            Self::ExpansionVessel | Self::Tap => Some("to"),
+            Self::ExpansionVessel | Self::Tap | Self::SafetyValve => Some("to"),
             Self::ElectricitySupply | Self::WaterMain => Some("from"),
             _ => None,
         }
@@ -1008,6 +1034,16 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             };
             let name = part.refrigerant.expect("the type is checked");
             only_refrigerant(Sized::Receiver(receiver, name))
+        }
+        PartType::GasOutlet => only_refrigerant(Sized::GasOutlet),
+        PartType::RefrigerantPipe => {
+            let pipe = Pipe::new(size("length"), size("diameter") / 1000.0);
+            only_refrigerant(Sized::Pipe(pipe))
+        }
+        PartType::SafetyValve => {
+            let open = Width::from_kvs(size("kvs"));
+            let valve = SafetyValve::new(open, absolute(size("opens-at")));
+            only_refrigerant(Sized::SafetyValve(valve))
         }
         PartType::AirEvaporator | PartType::AirCondenser => {
             let fins = Resistance::new(air_flow(), size("air-pressure-drop"));

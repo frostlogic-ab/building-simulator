@@ -203,6 +203,16 @@ impl<'a> Check<'a> {
                     self.report(format!("body[{index}].type"), message);
                 }
             }
+            if part.part_type == PartType::GasOutlet {
+                let start = |it: &Part| it.paths.values().next().map(|it| it.from.clone());
+                let receivers = self.it.body.iter();
+                let receivers = receivers.filter(|it| it.part_type == PartType::Receiver);
+                if receivers.filter(|it| start(it) == start(part)).count() != 1 {
+                    let message = "must be the place where the \"receiver\" that it belongs to \
+                                   begins, and exactly one must begin there";
+                    self.report(format!("body[{index}].paths.refrigerant.from"), message);
+                }
+            }
             let paths = part.part_type.paths().iter().map(|(name, _)| *name);
             let (optional, required): (Vec<_>, Vec<_>) =
                 paths.partition(|it| part.part_type.is_optional(it));
@@ -350,10 +360,12 @@ impl<'a> Check<'a> {
         let places: BTreeSet<_> = others.into_iter().map(|it| it.place).collect();
         for (index, sensor) in it.sensors.iter().enumerate() {
             let field = format!("sensors[{index}]");
-            let unit = sensor.measures.unit();
             let is_in_watts =
                 matches!(sensor.measures, Measures::Power { .. }) && sensor.range.unit == WATT;
-            if sensor.range.unit != unit && !is_in_watts {
+            if let Some(unit) = sensor.measures.unit()
+                && sensor.range.unit != unit
+                && !is_in_watts
+            {
                 self.report(
                     format!("{field}.range.unit"),
                     format!("the unit must be \"{unit}\""),
@@ -425,6 +437,11 @@ impl<'a> Check<'a> {
                 | Measures::OutdoorHumidity
                 | Measures::WindSpeed
                 | Measures::Sun => {}
+                Measures::Setting { id } => {
+                    let setting = Given::Setting(id.clone());
+                    let field = format!("{field}.measures");
+                    self.given(&field, &setting, &sensor.range.kind());
+                }
                 Measures::SurfaceTemperature { part } | Measures::HeatToRoom { part } => {
                     let (quantity, expected) = match &sensor.measures {
                         Measures::HeatToRoom { .. } => (
@@ -433,7 +450,7 @@ impl<'a> Check<'a> {
                         ),
                         _ => (
                             "surface-temperature",
-                            "a radiator, a ceiling panel, a chilled beam or an evaporator in air",
+                            "a radiator, a ceiling panel, a chilled beam, or an evaporator or a condenser in air",
                         ),
                     };
                     let is_surface = quantity == "surface-temperature";
@@ -441,7 +458,9 @@ impl<'a> Check<'a> {
                         None => self.no_part(part),
                         Some(it) if it.is_warmed_by_water() => continue,
                         Some(PartType::ChilledBeam) => continue,
-                        Some(PartType::AirEvaporator) if is_surface => continue,
+                        Some(PartType::AirEvaporator | PartType::AirCondenser) if is_surface => {
+                            continue;
+                        }
                         Some(_) => format!("\"{part}\" is not {expected}"),
                     };
                     self.report(format!("{field}.measures.{quantity}.part"), message);
@@ -789,6 +808,7 @@ impl<'a> Check<'a> {
             let field = format!("controller.functions[{index}]");
             self.reads(&format!("{field}.reads"), function);
             self.writes(&format!("{field}.writes"), function, &mut written);
+            self.go_together(&field, function);
             self.tuning(&format!("{field}.values"), function);
         }
     }
@@ -866,6 +886,28 @@ impl<'a> Check<'a> {
                     format!("\"{id}\" {message}"),
                 );
             }
+        }
+    }
+
+    /// Some roles do nothing without another one.
+    fn go_together(&mut self, field: &str, function: &'a Function) {
+        for (read, write) in function.function_type.together() {
+            if function.reads.contains_key(read) != function.writes.contains_key(write) {
+                let message = format!("\"{read}\" and \"{write}\" only work together");
+                self.report(format!("{field}.writes.{write}"), message);
+            }
+        }
+        for (write, needed) in function.function_type.needed_for() {
+            if function.writes.contains_key(write) && !function.writes.contains_key(needed) {
+                let message = format!("only works together with \"{needed}\"");
+                self.report(format!("{field}.writes.{write}"), message);
+            }
+        }
+        if function.function_type == FunctionType::HighPressure
+            && !(self.it.body.iter()).any(|it| it.part_type == PartType::Receiver)
+        {
+            let message = "must know the refrigerant, so the body must have the \"receiver\"";
+            self.report(format!("{field}.type"), message);
         }
     }
 
@@ -951,7 +993,7 @@ impl<'a> Check<'a> {
         // The second must be more than the first, or there is nothing between them.
         let pairs: &[_] = match function.function_type {
             FunctionType::FrostProtection => &[("trip-below", "release-above")],
-            FunctionType::CompressorProtection => &[
+            FunctionType::CompressorProtection | FunctionType::RackProtection => &[
                 ("high-release-below", "high-above"),
                 ("low-below", "low-release-above"),
             ],
@@ -976,7 +1018,10 @@ impl<'a> Check<'a> {
             | FunctionType::Superheat
             | FunctionType::CoolingThermostat
             | FunctionType::Defrost
-            | FunctionType::Pressure => &[],
+            | FunctionType::Pressure
+            | FunctionType::CompressorRack
+            | FunctionType::HighPressure
+            | FunctionType::OutdoorCooler => &[],
         };
         for (low, high) in pairs {
             match (function.values.get(*low), function.values.get(*high)) {

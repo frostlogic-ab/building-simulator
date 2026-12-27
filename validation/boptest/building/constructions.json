@@ -1,0 +1,119 @@
+{
+  "constructions": [
+    {
+      "id": "outside-wall",
+      "name": "Outside wall",
+      "layers": [
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        },
+        {
+          "material": "Insulation",
+          "thickness_m": 0.27,
+          "conductivity_w_mk": 0.04,
+          "density_kg_m3": 50,
+          "heat_capacity_j_kgk": 1000,
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        }
+      ]
+    },
+    {
+      "id": "roof",
+      "name": "Roof",
+      "layers": [
+        {
+          "material": "Concrete",
+          "thickness_m": 0.27,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        },
+        {
+          "material": "Insulation",
+          "thickness_m": 0.52,
+          "conductivity_w_mk": 0.04,
+          "density_kg_m3": 50,
+          "heat_capacity_j_kgk": 1000,
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        }
+      ]
+    },
+    {
+      "id": "ground-floor",
+      "name": "Floor and basement walls together",
+      "layers": [
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.91,
+          "density_kg_m3": 3058,
+          "heat_capacity_j_kgk": 840,
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo. It holds as much heat as the concrete of both, and lets as much through"
+        },
+        {
+          "material": "Insulation",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.0481,
+          "density_kg_m3": 68,
+          "heat_capacity_j_kgk": 1000,
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo. It lets through as much heat as the 0.15 m under the 2,523 m² of floor and the 0.27 m outside the 921 m² of basement wall together"
+        }
+      ]
+    }
+  ],
+  "window_types": [
+    {
+      "id": "triple-clear",
+      "name": "Three clear panes with air",
+      "panes": [
+        {
+          "thickness_m": 0.003,
+          "conductivity_w_mk": 1.0,
+          "emissivity_outside": 0.84,
+          "emissivity_inside": 0.84,
+          "source": "Modelica Buildings Library 8.1.0, HeatTransfer.Data.GlazingSystems.TripleClearAir13ClearAir13Clear"
+        },
+        {
+          "thickness_m": 0.003,
+          "conductivity_w_mk": 1.0,
+          "emissivity_outside": 0.84,
+          "emissivity_inside": 0.84,
+          "source": "Modelica Buildings Library 8.1.0, HeatTransfer.Data.GlazingSystems.TripleClearAir13ClearAir13Clear"
+        },
+        {
+          "thickness_m": 0.003,
+          "conductivity_w_mk": 1.0,
+          "emissivity_outside": 0.84,
+          "emissivity_inside": 0.84,
+          "source": "Modelica Buildings Library 8.1.0, HeatTransfer.Data.GlazingSystems.TripleClearAir13ClearAir13Clear"
+        }
+      ],
+      "gaps": [
+        {
+          "thickness_m": 0.0127,
+          "gas": "air",
+          "gas_share": 1,
+          "source": "As the panes"
+        },
+        {
+          "thickness_m": 0.0127,
+          "gas": "air",
+          "gas_share": 1,
+          "source": "As the panes"
+        }
+      ],
+      "frame": {
+        "area_share": 0.1,
+        "u_value_w_m2k": 1.13,
+        "source": "Modelica Buildings Library 8.1.0: 10% of the window (Detailed.BaseClasses.ParameterConstructionWithWindow), and 1.4 W/(m²·K) from surface to surface (as the panes). That is 1.13 W/(m²·K) with 0.17 m²·K/W for the air on both sides"
+      },
+      "g_value": 0.68
+    }
+  ]
+}

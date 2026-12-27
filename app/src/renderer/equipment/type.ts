@@ -4,6 +4,7 @@ import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
 import chilledBeam from '../../../../equipment/chilled-beam/equipment.json'
 import chiller from '../../../../equipment/chiller/equipment.json'
 import coldWaterPump from '../../../../equipment/cold-water-pump/equipment.json'
+import co2Plant from '../../../../equipment/co2-plant/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
 import dryCooler from '../../../../equipment/dry-cooler/equipment.json'
@@ -12,6 +13,7 @@ import electricitySupply from '../../../../equipment/electricity-supply/equipmen
 import energyMeter from '../../../../equipment/energy-meter/equipment.json'
 import floorBoard from '../../../../equipment/floor-board/equipment.json'
 import evaporator from '../../../../equipment/evaporator/equipment.json'
+import gasCooler from '../../../../equipment/gas-cooler/equipment.json'
 import heatSource from '../../../../equipment/heat-source/equipment.json'
 import hotWaterStation from '../../../../equipment/hot-water-station/equipment.json'
 import modbusGateway from '../../../../equipment/modbus-gateway/equipment.json'
@@ -80,7 +82,7 @@ export interface EquipmentType {
   body: BodyPart[]
   sensors: {
     id: string
-    measures: string | Partial<Record<string, { part?: string; place?: string }>>
+    measures: string | Partial<Record<string, { part?: string; place?: string; id?: string }>>
     accuracy: { rounding: number }
   }[]
   actuators: {
@@ -108,6 +110,7 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'chilled-beam': chilledBeam,
   chiller,
   'cold-water-pump': coldWaterPump,
+  'co2-plant': co2Plant,
   'district-heating': districtHeating,
   'district-heating-substation': substation,
   'dry-cooler': dryCooler,
@@ -116,6 +119,7 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'energy-meter': energyMeter,
   'floor-board': floorBoard,
   evaporator,
+  'gas-cooler': gasCooler,
   'heat-source': heatSource,
   'hot-water-station': hotWaterStation,
   'modbus-gateway': modbusGateway,

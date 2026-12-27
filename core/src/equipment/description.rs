@@ -395,8 +395,8 @@ pub enum Measures {
     /// What an electricity meter has counted, in kWh. It starts again from zero at the
     /// largest value of the range.
     Energy { part: Id },
-    /// Of the metal of a radiator or a ceiling panel, on average, or of a chilled beam or an
-    /// evaporator in air where it is coldest, in °C.
+    /// Of the metal of a radiator or a ceiling panel, on average, or of a chilled beam, or an
+    /// evaporator or a condenser in air, where it is coldest, in °C.
     SurfaceTemperature { part: Id },
     /// What a radiator, a ceiling panel or a chilled beam gives to its room, by radiation and to
     /// the air, in kW. Below zero, the room warms it.
@@ -412,14 +412,19 @@ pub enum Measures {
     WindSpeed,
     /// All sun on level ground, straight and from the rest of the sky, in W/m².
     Sun,
+    /// What the setting with this id says, in its unit. It is for what the simulator does not
+    /// calculate, such as the oil in a compressor: a person sets how much there is, and the
+    /// equipment finds out as a real one would.
+    Setting { id: Id },
 }
 
 /// The other unit that a power can have.
 pub const WATT: &str = "W";
 
 impl Measures {
-    pub fn unit(&self) -> &'static str {
-        match self {
+    /// `None` when it is that of a setting.
+    pub fn unit(&self) -> Option<&'static str> {
+        Some(match self {
             Self::Temperature { .. }
             | Self::SurfaceTemperature { .. }
             | Self::TankTemperature { .. }
@@ -439,7 +444,8 @@ impl Measures {
             Self::RoomHumidity | Self::OutdoorHumidity => "%",
             Self::WindSpeed => "m/s",
             Self::Sun => "W/m²",
-        }
+            Self::Setting { .. } => return None,
+        })
     }
 }
 

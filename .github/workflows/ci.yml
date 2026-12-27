@@ -54,6 +54,10 @@ jobs:
       - name: ASHRAE 140
         run: node scripts/check.mjs ashrae140
         timeout-minutes: 5
+      # A whole building for six weeks, in a release build.
+      - name: BOPTEST
+        run: node scripts/check.mjs boptest
+        timeout-minutes: 15
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'

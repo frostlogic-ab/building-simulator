@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Id;
-use crate::physics::weather::{Weather, WeatherYear, years};
+use crate::physics::weather::{Weather, WeatherYear, find, years};
 
 /// Real weather from a year that comes with the program. The time of day is always that
 /// of the building.
@@ -26,7 +26,7 @@ pub struct RealWeather {
 impl RealWeather {
     /// Why there is no such weather. `None` when there is.
     pub(super) fn problem(&self) -> Option<(&'static str, String)> {
-        let Some(year) = years().get(&self.year) else {
+        let Some(year) = find(&self.year) else {
             let known: Vec<_> = years().keys().map(Id::as_str).collect();
             let known = known.join(", ");
             let message = format!("there is no weather \"{}\". Known: {known}", self.year);
@@ -46,7 +46,7 @@ impl RealWeather {
     }
 
     fn year(&self) -> &'static WeatherYear {
-        &years()[&self.year]
+        find(&self.year).expect("the building is checked")
     }
 
     /// The weather at the simulated `time`, in a run that starts on the day `start`.

@@ -153,7 +153,7 @@ pub fn problems(results: &Results, published: &str) -> Vec<String> {
         let line = line.unwrap_or(expected.lines().count().min(published.lines().count()));
         let of = |text: &str| text.lines().nth(line).unwrap_or("nothing").to_owned();
         problems.push(format!(
-            "validation/deviations.md is out of date from line {}. Run: cargo run -p bsim-core \
+            "validation/deviations.md is out of date from line {}. Run: cargo run --release -p bsim-core \
              --example deviations\n  it has:         {}\n  it should have: {}",
             line + 1,
             of(published),
@@ -163,8 +163,8 @@ pub fn problems(results: &Results, published: &str) -> Vec<String> {
     problems
 }
 
-/// Where the last part of `validation/deviations.md` begins. It takes simulated years, so
-/// `ashrae140.rs` writes and checks it apart from the rest.
+/// Where the next part of `validation/deviations.md` begins. It takes simulated years, so
+/// `ashrae140.rs` writes and checks it apart from the rest, and so do those after it.
 const ASHRAE_140: &str = "\n## Rooms with sun: ASHRAE 140\n";
 
 /// The content of `validation/deviations.md`, without the part on ASHRAE 140.
@@ -252,7 +252,7 @@ const INTRODUCTION: &str = "\
 
 How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead.
 
-Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
+Written by `cargo run --release -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
 
 ## Each part
 
