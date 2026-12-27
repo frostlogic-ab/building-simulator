@@ -26,6 +26,7 @@ pub(crate) use protocol::Look;
 pub use protocol::{Command, State};
 
 use crate::config::AddressList;
+use crate::opcua_client::Certificate;
 use crate::trends::Reading;
 use protocol::{ClientMessage, ServerMessage};
 
@@ -54,6 +55,8 @@ pub enum Answer {
     /// It comes when the disk has given it. The BMS does not wait for that.
     Trend(Reading),
     Found(Vec<AddressList>),
+    /// A person must say yes to this certificate first.
+    Untrusted(Certificate),
 }
 
 /// The side of the BMS: what clients ask for.

@@ -46,8 +46,8 @@ opt-level = 3
 opt-level = 1
 
 [workspace.dependencies]
-# OPC UA. The client is only for tests. Its version is exact, because our server looks in the
-# messages of the library for the connection that a command came over.
+# OPC UA. The core has the server, and the BMS the client. Its version is exact, because our server
+# looks in the messages of the library for the connection that a command came over.
 async-opcua = { version = "=0.20.1", default-features = false }
 async-trait = "0.1"
 # rusty-bacnet, at exactly the version of docs/trials/bacnet-trial.md. Run that trial again before
@@ -92,3 +92,5 @@ tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-modbus = { version = "0.17", default-features = false, features = ["tcp"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# To give the OPC UA client a connection of our own.
+tokio-util = { version = "0.7", default-features = false, features = ["codec"] }

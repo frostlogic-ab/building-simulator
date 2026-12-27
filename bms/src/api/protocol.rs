@@ -23,6 +23,7 @@ use crate::config::{
 use crate::control::heating_curve::CurvePoint;
 use crate::control::rooms::Mode;
 use crate::modbus_client;
+use crate::opcua_client::{self, Certificate};
 use crate::points::{Quality, Value};
 use crate::poller::{Answer, Asked, Exchange, Poller};
 use crate::schedule::{Period, Schedule};
@@ -73,6 +74,25 @@ pub enum Command {
     /// Searches the BACnet network for devices, and asks each what points it has. The answer is
     /// `found`. It takes a few seconds, and the BMS goes on in the meantime.
     FindDevices,
+    /// Asks an OPC UA server for its points. The answer is `found`, with one device, or
+    /// `untrusted`. The BMS goes on in the meantime.
+    BrowseServer {
+        /// For example `127.0.0.1:4840` or `opc.tcp://127.0.0.1:4840`.
+        address: String,
+    },
+    /// A person has compared the certificate of an OPC UA device, and it is right. The BMS trusts
+    /// it from the next reading on, also after its next start.
+    TrustCertificate {
+        /// That of a certificate that the BMS has told of.
+        fingerprint: String,
+    },
+}
+
+impl Command {
+    /// Whether others have to answer first, which takes some time.
+    pub(super) fn is_search(&self) -> bool {
+        matches!(self, Self::FindDevices | Self::BrowseServer { .. })
+    }
 }
 
 /// What the BMS sends.
@@ -101,6 +121,9 @@ pub enum ServerMessage {
     /// that the BMS has already are here too. Each is as its file in the project would be, but
     /// the BMS changes no project itself.
     Found { id: u32, devices: Vec<AddressList> },
+    /// The server that the command with this id asks for has a certificate that nobody has said
+    /// yes to. After that, the same command can find its points.
+    Untrusted { id: u32, certificate: Certificate },
 }
 
 /// The devices of the building, and what is stored.
@@ -199,6 +222,10 @@ pub struct DeviceState {
     /// What went wrong at the last reading.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// The certificate of an OPC UA device that nobody has said yes to. The BMS does not speak
+    /// with the device until then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<Certificate>,
 }
 
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
@@ -346,6 +373,21 @@ pub enum Message {
         #[serde(skip_serializing_if = "Option::is_none")]
         priority: Option<u8>,
     },
+    OpcUa {
+        service: opcua_client::Service,
+        /// Those that it is about, with their values. There are none when it is about the
+        /// connection.
+        nodes: Vec<NodeValue>,
+    },
+}
+
+/// A variable of an OPC UA device.
+#[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct NodeValue {
+    pub node_id: String,
+    /// What was read or written. It is left out when nothing was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
 }
 
 /// An object of a BACnet device.
@@ -398,7 +440,7 @@ impl Device {
         let points = device.points.iter().map(|point| Point {
             id: id(device, point),
             writable: point.access == Access::ReadWrite,
-            place: point.place,
+            place: point.place.clone(),
             range: (point.kind == Kind::Number).then(|| Range {
                 unit: point.unit.clone(),
                 min: point.min,
@@ -433,6 +475,7 @@ impl State {
             let state = DeviceState {
                 contact: it.quality(),
                 problem: it.problem().map(str::to_owned),
+                certificate: it.certificate().cloned(),
             };
             (it.config().id.clone(), state)
         });
@@ -573,6 +616,7 @@ impl Request {
             message: match request {
                 Asked::Modbus(asked) => Message::over_modbus(asked, answer),
                 Asked::Bacnet(asked) => Message::over_bacnet(asked, answer),
+                Asked::OpcUa(asked) => Message::over_opcua(asked, answer),
             },
             answered,
             problem,
@@ -614,10 +658,7 @@ impl Message {
             value: written,
             priority,
         } = asked;
-        let values = match answer {
-            Some(Answer::Values(values)) => values,
-            _ => Vec::new(),
-        };
+        let values = values_in(answer);
         let objects = objects.into_iter().enumerate().map(|(at, it)| ObjectValue {
             object_type: it.object_type,
             instance: it.instance,
@@ -628,5 +669,29 @@ impl Message {
             objects: objects.collect(),
             priority,
         }
+    }
+
+    fn over_opcua(asked: opcua_client::Asked, answer: Option<Answer>) -> Self {
+        let opcua_client::Asked {
+            service,
+            nodes,
+            value: written,
+        } = asked;
+        let values = values_in(answer);
+        let nodes = nodes.into_iter().enumerate().map(|(at, it)| NodeValue {
+            node_id: it,
+            value: written.or_else(|| values.get(at).copied().flatten()),
+        });
+        Self::OpcUa {
+            service,
+            nodes: nodes.collect(),
+        }
+    }
+}
+
+fn values_in(answer: Option<Answer>) -> Vec<Option<Value>> {
+    match answer {
+        Some(Answer::Values(values)) => values,
+        _ => Vec::new(),
     }
 }
