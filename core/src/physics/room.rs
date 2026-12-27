@@ -545,17 +545,9 @@ impl Doorway {
         // Without any openings, the time between two of them has no end.
         self.is_open = is_in_use && self.every.is_finite() && seconds % self.every < self.open;
         let share = if self.is_open { 1.0 } else { SHUT };
-        self.flow = share * self.passes * SHORT_OPENING * self.full_flow(temperatures);
+        let full = flow_through_opening(self.area, self.height, temperatures);
+        self.flow = share * self.passes * SHORT_OPENING * full;
         self.flow
-    }
-
-    /// Through the open door without a curtain, when it has been open for some time.
-    fn full_flow(&self, [one, other]: [f64; 2]) -> f64 {
-        // How much heavier the cold air is than the warm.
-        let heavier = (one.max(other) + ZERO_CELSIUS) / (one.min(other) + ZERO_CELSIUS);
-        let speed = 0.221 * (GRAVITY * self.height * (1.0 - 1.0 / heavier)).sqrt();
-        let shape = (2.0 / (1.0 + heavier.cbrt())).powf(1.5);
-        AIR_DENSITY * self.area * speed * shape
     }
 
     /// The heat that `flow` kg/s in each direction brings to the first room, in W. The second
@@ -563,6 +555,17 @@ impl Doorway {
     pub fn heat(flow: f64, [one, other]: [f64; 2]) -> f64 {
         flow * AIR_HEAT_CAPACITY * (other - one)
     }
+}
+
+/// The air that passes in each direction through an opening of `area` m² and `height` m
+/// between air of two temperatures in °C, when it has been open for some time and has no air
+/// curtain. In kg/s, by Gosney and Olama.
+pub(super) fn flow_through_opening(area: f64, height: f64, [one, other]: [f64; 2]) -> f64 {
+    // How much heavier the cold air is than the warm.
+    let heavier = (one.max(other) + ZERO_CELSIUS) / (one.min(other) + ZERO_CELSIUS);
+    let speed = 0.221 * (GRAVITY * height * (1.0 - 1.0 / heavier)).sqrt();
+    let shape = (2.0 / (1.0 + heavier.cbrt())).powf(1.5);
+    AIR_DENSITY * area * speed * shape
 }
 
 #[cfg(test)]

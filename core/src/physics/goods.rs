@@ -12,8 +12,13 @@
 //! Handbook, Refrigeration, "Thermal Properties of Foods"). Frozen goods that get a little
 //! warmer therefore melt a little too, and that slows them down.
 //!
-//! Not included: that the outside of the goods warms before their middle, heat radiation,
-//! the water that goods lose to the air, and the heat that fresh fruit and vegetables make.
+//! Goods whose outside warms before their middle are several layers of [`Goods`], one inside
+//! the other. [`super::cabinet`] does that, and has the heat radiation too.
+//!
+//! Not included: the water that goods lose to the air, and the heat that fresh fruit and
+//! vegetables make.
+//!
+//! How warm food may be is in [`GoodsKind::limits`].
 
 use super::balance::{HeatReport, Side};
 use crate::clock::STEP;
@@ -42,12 +47,45 @@ pub struct GoodsSize {
     pub conductance: f64,
 }
 
+/// Food by the temperature that it needs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GoodsKind {
+    FreshFish,
+    MincedMeatAndPoultry,
+    DairyAndColdCuts,
+    Frozen,
+}
+
+/// The warmest that goods may be, in °C.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GoodsLimits {
+    pub at_most: f64,
+    /// For a short time, during a defrost and right after it.
+    pub at_most_in_defrost: f64,
+}
+
+impl GoodsKind {
+    /// As in the Swedish industry guide for food stores: see section 4 of the spec.
+    pub fn limits(self) -> GoodsLimits {
+        let (at_most, at_most_in_defrost) = match self {
+            Self::FreshFish => (2.0, 2.0),
+            Self::MincedMeatAndPoultry => (4.0, 4.0),
+            Self::DairyAndColdCuts => (8.0, 8.0),
+            Self::Frozen => (-18.0, -15.0),
+        };
+        GoodsLimits {
+            at_most,
+            at_most_in_defrost,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Goods {
     size: GoodsSize,
     /// °C.
     temperature: f64,
-    /// The heat from the air in the last step, in W.
+    /// The heat from the air in the last step, or from whatever else is around them, in W.
     from_air: f64,
     /// The heat that came with other goods since the last step, in J.
     brought: f64,
@@ -93,14 +131,19 @@ impl Goods {
     /// Moves one step in air of this temperature, in °C, and returns the heat that the goods
     /// take from it, in W.
     pub fn step(&mut self, air: f64) -> f64 {
-        let seconds = STEP.as_secs_f64();
         // They change so little in a step that their temperature before it is good enough.
-        self.from_air = self.size.conductance * (air - self.temperature);
-        let heat = self.heat_at(self.temperature) + self.from_air * seconds / self.size.mass;
+        self.take(self.size.conductance * (air - self.temperature));
+        self.from_air
+    }
+
+    /// Moves one step in which they get this heat, in W, from whatever is around them.
+    pub fn take(&mut self, heat: f64) {
+        let seconds = STEP.as_secs_f64();
+        self.from_air = heat;
+        let heat = self.heat_at(self.temperature) + heat * seconds / self.size.mass;
         self.temperature = self.temperature_with(heat);
         self.was_brought = self.brought / seconds;
         self.brought = 0.0;
-        self.from_air
     }
 
     pub fn heat_report(&self, part: impl Into<String>) -> HeatReport {
