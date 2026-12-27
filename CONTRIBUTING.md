@@ -32,7 +32,7 @@ Set up [Rust](#core-and-bms-rust), [Node.js](#app-electron) and [cargo-deny](#li
 node scripts/check.mjs
 ```
 
-It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `release`, `rust`, `ashrae140`, `examples`, `protocols`, `templates` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
+It runs every check below in order and stops at the first one that fails, with a non-zero exit code. To run only one part, add `licences`, `release`, `rust`, `ashrae140`, `boptest`, `examples`, `protocols`, `templates` or `app`. Close the app first: the script reinstalls the packages in `app/node_modules`, and Windows cannot replace files that are in use.
 
 | Part | Checks |
 |---|---|
@@ -40,6 +40,7 @@ It runs every check below in order and stops at the first one that fails, with a
 | `release` | The version is the same everywhere and has its changes, and the scripts of the [release](docs/release.md) |
 | `rust` | Format, linter, tests, deviations from the reference curves |
 | `ashrae140` | The rooms of ASHRAE 140 through a year, in a release build |
+| `boptest` | A whole building against one of BOPTEST for six weeks, in a release build. It does not need BOPTEST itself |
 | `examples` | The [examples](examples/README.md) in Python and C, run by the core. It needs Python 3 and a C compiler |
 | `protocols` | The BMS against the office over all three protocols, which must give the same values. Then clients from other authors: `bacpypes3` over BACnet and `asyncua` over OPC UA against the office, and `pymodbus` against 40 devices behind a Modbus gateway. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which gets Python and the clients by itself |
 | `templates` | Every template through a week from each of its saved moments, with its BMS, in a release build: energy balance and normal temperatures. Then the cold rooms of the office for some weeks: goods, frost and defrost. It takes about twenty minutes on a fast computer. See [templates/README.md](templates/README.md#the-test-of-every-template) |
@@ -117,9 +118,10 @@ Run these from the root of the repository.
 | Check a building folder | `cargo run -p bsim-core -- check buildings/one-room` |
 | Check that a building can go on from a saved moment, and list what does not match | `cargo run -p bsim-core -- check BUILDING --moment FILE` |
 | Test the room model through a year against ASHRAE 140 | `cargo test -p bsim-core --release --test ashrae140 -- --include-ignored` |
+| Test a whole building for six weeks against BOPTEST. Takes about two minutes | `cargo test -p bsim-core --release --test boptest -- --include-ignored` |
 | Test the cold room and the freezer room of the office for a week in winter and in summer, and for weeks without defrost. Takes about ten minutes | `cargo test -p bsim-core --release --test cold_rooms -- --include-ignored` |
 | Write the JSON Schemas again after a change to the building model or the equipment format | `cargo run -p bsim-core --example write_schemas` |
-| Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run -p bsim-core --example deviations` |
+| Write `validation/deviations.md` again after a change to the physics, a controller, the equipment or `buildings/one-room` | `cargo run --release -p bsim-core --example deviations` |
 | Run a building for an app that connects to it. `--help` says how | `cargo run -p bsim-core -- serve buildings/one-room` |
 | List the templates and what can be chosen, or copy one. `--help` says how | `cargo run -p bsim-core -- templates --templates templates` |
 | Make the saved moments of a template again after a change to it: see [templates/README.md](templates/README.md) | `cargo run --release -p bsim-core -- make-moments templates/office` |
@@ -174,6 +176,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 - **Choose the limit before you compare,** and write down why in `validation/README.md`. If it has to be widened, say so there.
 - **The speed in `deviations.md`** is not checked. After a change that can make the engine slower, measure it again as that part of the file says.
 - **Rooms with sun have no curves either.** `core/tests/ashrae140.rs` runs the cases in [validation/ashrae140/](validation/ashrae140/README.md) through a year, and compares them with published ranges. A value outside its range needs a cause in `core/tests/common/ashrae140.rs`, and one that is inside again must lose it.
+- **The whole building of BOPTEST** is in [validation/boptest/](validation/boptest/README.md), with its curves and limits. `core/tests/boptest.rs` runs it. A debug build of the example `deviations` leaves that part of the file as it is.
 - **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Rooms, sun and people

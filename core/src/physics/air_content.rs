@@ -18,7 +18,7 @@
 //! on the floor and the goods. It goes back when the air is drier. All water is thus
 //! somewhere.
 
-use super::media::AIR_DENSITY;
+use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY};
 use crate::clock::STEP;
 use crate::model::moment::{keep, stored};
 
@@ -133,6 +133,8 @@ pub struct RoomAir {
     content: Content,
     /// The water on the surfaces of the room, in kg.
     settled: f64,
+    /// It goes back to the air as if this much dry air came in, in m³/s.
+    drying: f64,
 }
 
 keep!(RoomAir: content);
@@ -143,6 +145,16 @@ impl RoomAir {
             volume,
             content,
             settled: 0.0,
+            drying: DRYING * volume,
+        }
+    }
+
+    /// The same where air is blown over the surfaces. `conductance` is that between them and
+    /// the air, in W/K: water follows heat (Lewis).
+    pub fn with_surfaces(self, conductance: f64) -> Self {
+        Self {
+            drying: conductance / AIR_HEAT_CAPACITY / AIR_DENSITY,
+            ..self
         }
     }
 
@@ -188,7 +200,7 @@ impl RoomAir {
             water = most;
         } else if self.settled > 0.0 && dry > 0.0 {
             // As if so much air came in that is damp enough.
-            let drying = DRYING * self.volume;
+            let drying = self.drying;
             let goes = drying * dry * (store + flow) / (store + flow + drying);
             let goes = goes.min(self.settled / (AIR_DENSITY * seconds));
             self.settled -= goes * AIR_DENSITY * seconds;

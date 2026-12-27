@@ -3,6 +3,7 @@
 pub mod air_content;
 pub mod air_network;
 pub mod balance;
+pub mod cabinet;
 pub mod coil;
 mod counterflow;
 pub mod custom;

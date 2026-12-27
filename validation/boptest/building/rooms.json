@@ -1,0 +1,102 @@
+{
+  "rooms": [
+    {
+      "id": "building",
+      "name": "The whole building",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 29,
+        "depth_m": 87,
+        "height_m": 13
+      },
+      "sides": {
+        "floor": {
+          "construction": "ground-floor",
+          "faces": {
+            "space-at": 10
+          }
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-clear",
+              "offset_m": 6.1,
+              "sill_m": 0.5,
+              "width_m": 16.8,
+              "height_m": 11.9
+            }
+          ]
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-clear",
+              "offset_m": 8.5,
+              "sill_m": 3,
+              "width_m": 70,
+              "height_m": 7.2
+            }
+          ]
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-clear",
+              "offset_m": 6.1,
+              "sill_m": 0.5,
+              "width_m": 16.8,
+              "height_m": 11.9
+            }
+          ]
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-clear",
+              "offset_m": 8.5,
+              "sill_m": 3,
+              "width_m": 70,
+              "height_m": 7.2
+            }
+          ]
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Everything in the case starts at 20 °C"
+        },
+        "heat-per-person": {
+          "value": 34.3,
+          "unit": "W",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo: 120 W, of which 80% warms the room. core/tests/common/boptest.rs lets in 2.8 people for each one of the case, so that they give off as much CO₂"
+        }
+      },
+      "goods": {
+        "name": "Inner walls and furniture",
+        "mass_kg": 941000,
+        "water_percent": 0,
+        "conductance_w_k": 196000,
+        "at_most_c": 50,
+        "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo: 17,680 m² of inner walls of 0.15 m that hold 663 MJ/K, and four times the heat of the air for furniture (mSenFac 5). 5.55 W/(m²·K) on both sides of the walls: 0.13 m²·K/W to the room (ISO 6946) and 0.05 to the middle of what is stored"
+      }
+    }
+  ]
+}

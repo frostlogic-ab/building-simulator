@@ -6,8 +6,9 @@ Reference curves for `buildings/one-room` and `buildings/two-rooms`, made with t
 |---|---|
 | `modelica/` | The models. `Building.mo` and `TwoRooms.mo` hold the values of the two buildings, and are written by the script |
 | `reference/` | The curves, as CSV files |
-| `deviations.md` | How far the engine is from the curves, and the electrical network from hand calculations. Written by `cargo run -p bsim-core --example deviations` |
+| `deviations.md` | How far the engine is from the curves, and the electrical network from hand calculations. Written by `cargo run --release -p bsim-core --example deviations` |
 | `ashrae140/` | Rooms with sun through a year, compared with published ranges and not with curves. [Its own README](ashrae140/README.md) has the inputs and their sources |
+| `boptest/` | A whole building with district heating, radiators and an air handling unit, compared with a test case of BOPTEST. [Its own README](boptest/README.md) has the choice, the limits and the licences |
 | `run-reference.mjs` | Runs the models and writes the curves |
 | `parameters.mjs` | Takes the values from the building files |
 | `Dockerfile` | OpenModelica with the library |
