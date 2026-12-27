@@ -1,5 +1,5 @@
 import type { Medium, PointInfo } from '../../shared/api'
-import { coolingOf, coolingPower } from '../equipment/cooling'
+import { coolingNow, coolingOf } from '../equipment/cooling'
 import { powerIntoBuilding } from '../equipment/electricity'
 import { litresIn, tapWaterOf } from '../equipment/tap-water'
 import type { Building } from '../state/building'
@@ -38,7 +38,7 @@ export function systemsOf(building: Building): System[] {
     const open = formatNumber(sum(valves) / valves.length)
     systems.push({ id: 'heat', name: 'Heating', value: `valve ${open} %` })
   }
-  const cooling = coolingPower(building)
+  const cooling = coolingNow(building)
   if (cooling !== undefined) {
     // Less than nothing is what little heat leaks out of a machine that stands still.
     const value = `${formatNumber(Math.max(0, cooling), 1)} kW`

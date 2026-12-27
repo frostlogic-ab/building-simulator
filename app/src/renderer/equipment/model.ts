@@ -260,7 +260,7 @@ export function standInPlace(
     ports,
     ways: waysInPlace,
     sensors: type.sensors.map((sensor) => {
-      const at = sensorPlace(sensor, type, parts, local)
+      const at = sensorPlace(sensor, type, parts, local, ways)
       return {
         id: sensor.id,
         at: at

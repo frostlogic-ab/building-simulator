@@ -17,8 +17,19 @@ export interface Cooling {
 
 /** The parts that cool water, or that take the heat of refrigerant away with it. */
 const MACHINES: ReadonlySet<string> = new Set(['water-evaporator', 'water-condenser'])
-/** The parts that use cold water. One of them can be in a building without a chiller of its own. */
+/**
+ * The parts that use cold water. One of them can be in a building without a chiller of its own. Its
+ * water is then a part of the cooling too, unless it also passes one of `WARMS`.
+ */
 const USERS: ReadonlySet<string> = new Set(['chilled-beam', 'cooling-coil'])
+/** The parts that only heating water passes. */
+const WARMS: ReadonlySet<string> = new Set([
+  'radiator',
+  'ceiling-panel',
+  'heating-coil',
+  'plate-heat-exchanger',
+  'district-heating',
+])
 /** The parts where one way of the water mixes with another. */
 const MIXES: ReadonlySet<string> = new Set(['layered-tank', 'tank'])
 /** The parts where air gives its heat to refrigerant or takes it up. */
@@ -54,11 +65,24 @@ function findCooling(model: Joined): Cooling {
     .map(({ id, from, to }) => ({ id, ends: [at(from.id, from.port), at(to.id, to.port)] }))
   const all = [...joined, ...pipes.map(({ ends }) => ends)]
 
-  const cools = parts.filter(({ part }) => MACHINES.has(part.type) || USERS.has(part.type))
-  const places = new Set(cools.flatMap((it) => waterPlaces(it).flat()))
-  // What is added to a set while it is read is read too.
-  for (const place of places) {
-    for (const ends of all) if (ends.includes(place)) for (const it of ends) places.add(it)
+  const placesIn = (kinds: ReadonlySet<string>) =>
+    parts.filter(({ part }) => kinds.has(part.type)).map((it) => waterPlaces(it).flat())
+  /** Everywhere that the water of these places gets to. */
+  const reached = (from: readonly string[]): ReadonlySet<string> => {
+    const found = new Set(from)
+    // What is added to a set while it is read is read too.
+    for (const place of found) {
+      for (const ends of all) if (ends.includes(place)) for (const it of ends) found.add(it)
+    }
+    return found
+  }
+  const places = new Set(reached(placesIn(MACHINES).flat()))
+  const warm = new Set(placesIn(WARMS).flat())
+  for (const user of placesIn(USERS)) {
+    if (user.some((it) => places.has(it))) continue
+    const around = reached(user)
+    if ([...around].some((it) => warm.has(it))) continue
+    for (const it of around) places.add(it)
   }
 
   const refrigerant = model.connections.filter(({ medium }) => medium === 'refrigerant')
@@ -103,19 +127,42 @@ const EVAPORATORS: Partial<Record<string, { path: string; heat: number }>> = {
   'air-evaporator': { path: 'air', heat: AIR_HEAT },
 }
 
+/** What the parts that use cold water take from the rooms, by the same measure. */
+const TAKERS: typeof EVAPORATORS = {
+  'chilled-beam': { path: 'water', heat: -WATER_HEAT },
+  'cooling-coil': { path: 'water', heat: -WATER_HEAT },
+}
+
+/**
+ * How much the cooling of a building does now, in kW: what its evaporators take up, or what its rooms
+ * give to cold water that comes from elsewhere. `undefined` without any cooling.
+ */
+export function coolingNow(building: Pick<Building, 'model' | 'flows'>): number | undefined {
+  const { equipment } = coolingOf(building.model)
+  if (equipment.size === 0) return undefined
+  return coolingPower(building) ?? powerOf(TAKERS, building, (id) => equipment.has(id)) ?? 0
+}
+
 /**
  * How much heat the evaporators take up now, in kW: those of one piece of equipment, or of the whole
  * building. `undefined` when there are none.
  */
-export function coolingPower(
-  { model, flows }: Pick<Building, 'model' | 'flows'>,
+export const coolingPower = (
+  building: Pick<Building, 'model' | 'flows'>,
   equipment?: string,
+): number | undefined =>
+  powerOf(EVAPORATORS, building, (id) => equipment === undefined || id === equipment)
+
+function powerOf(
+  kinds: typeof EVAPORATORS,
+  { model, flows }: Pick<Building, 'model' | 'flows'>,
+  counts: (equipment: string) => boolean,
 ): number | undefined {
   const all = model.equipment
-    .filter(({ id }) => equipment === undefined || id === equipment)
+    .filter(({ id }) => counts(id))
     .flatMap(({ id, type }) =>
       (typeIn(model, type)?.body ?? []).flatMap((part) => {
-        const cooled = EVAPORATORS[part.type]
+        const cooled = kinds[part.type]
         if (!cooled) return []
         const flow = flows.get(`${id}/${part.id}/${cooled.path}`)
         return [flow ? flow.flow * cooled.heat * (flow.start - flow.end) : 0]

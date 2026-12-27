@@ -311,7 +311,7 @@ function edgesOf(solid: Mesh): EdgesGeometry | null {
 }
 
 /** In pixels from the middle to the edge. The two differ, so that nothing blinks between them. */
-const [TINY_BELOW, SEEN_FROM] = [2.5, 3.5]
+export const [TINY_BELOW, SEEN_FROM] = [2.5, 3.5] as const
 
 function sphereAround(solid: Mesh): Sphere {
   if (!solid.geometry.boundingSphere) solid.geometry.computeBoundingSphere()

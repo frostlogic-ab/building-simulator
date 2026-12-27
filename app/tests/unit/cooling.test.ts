@@ -1,10 +1,17 @@
-import { Color, type InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu'
+import {
+  Color,
+  type InstancedMesh,
+  Matrix4,
+  MeshStandardNodeMaterial,
+  type Object3D,
+  Vector3,
+} from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { isBufferTank } from '../../src/renderer/equipment/buffer-tank'
 import { isChiller } from '../../src/renderer/equipment/chiller'
 import { isColdRoomEvaporator } from '../../src/renderer/equipment/cold-room-evaporator'
 import { coolingOf, coolingPower } from '../../src/renderer/equipment/cooling'
-import { Installation } from '../../src/renderer/equipment/installation'
+import { createEquipment, Installation } from '../../src/renderer/equipment/installation'
 import type { Readings } from '../../src/renderer/equipment/model'
 import { lookOfFrost } from '../../src/renderer/equipment/parts/evaporator'
 import {
@@ -20,6 +27,7 @@ import { lookOfSinking, streamsOf } from '../../src/renderer/flows/streams'
 import { isRefrigerationPlant } from '../../src/renderer/equipment/refrigeration-plant'
 import { isRoomCooler } from '../../src/renderer/equipment/room-cooler'
 import { isDryCooler, TYPES } from '../../src/renderer/equipment/type'
+import { spacedEvenly } from '../../src/renderer/scene/geometry'
 import type { Materials } from '../../src/renderer/scene/materials'
 import {
   type Building,
@@ -30,7 +38,7 @@ import {
 import { equipmentInWords } from '../../src/renderer/ui/details/equipment'
 import { howItWorks } from '../../src/renderer/ui/details/how'
 import { equipmentIn, systemsOf } from '../../src/renderer/ui/systems'
-import type { Model, RefrigerantPlace } from '../../src/shared/api'
+import type { Equipment, Model, RefrigerantPlace } from '../../src/shared/api'
 // What the core calculated for the office. record-cooling.ts says how to record it again.
 import recording from '../fixtures/office-cooling.jsonl?raw'
 
@@ -324,6 +332,113 @@ describe('the details of cooling equipment', () => {
   })
 })
 
+describe('the labels of the sensors', () => {
+  /** The pipe with refrigerant that is nearest to a sensor, and how far away that is, in metres. */
+  function nearest(equipment: string, sensor: string): { pipe: string; away: number } {
+    const unit = installation.get(equipment)
+    const at = unit?.sensors.find(({ id }) => id === sensor)?.at
+    if (!unit || !at) throw new Error(`There is no ${equipment}/${sensor}`)
+    const pipes = Object.entries(unit.ways)
+      .filter(([, { medium }]) => medium === 'refrigerant')
+      .flatMap(([way, { branches = [] }]) =>
+        branches.map(({ route, done }) => ({
+          pipe: `${way.replace('/refrigerant', '')} ${done.join('-')}`,
+          away: Math.min(
+            ...spacedEvenly(route, 401).map((it) => at.distanceTo(new Vector3(...it))),
+          ),
+        })),
+      )
+    return pipes.reduce((a, b) => (b.away < a.away ? b : a))
+  }
+
+  it.each([
+    // The low pressure, between the evaporator and the compressor
+    ['chiller-1', 'suction-gas', 'evaporator 1-1'],
+    ['chiller-1', 'evaporating-pressure', 'evaporator 1-1'],
+    ['chiller-1', 'evaporating', 'expansion-valve 1-1'],
+    // The high pressure
+    ['chiller-1', 'hot-gas', 'compressor 1-1'],
+    ['chiller-1', 'condensing-pressure', 'compressor 1-1'],
+    ['chiller-1', 'liquid', 'receiver 1-1'],
+    ['refrigeration-plant-1', 'chilled-pressure', 'chilled-compressor 0-0'],
+    ['refrigeration-plant-1', 'frozen-pressure', 'frozen-compressor 0-0'],
+    // The hot gas of both compressors comes together in one pipe.
+    ['refrigeration-plant-1', 'high-pressure', /^(chilled|frozen)-compressor 1-1$/],
+    ['refrigeration-plant-1', 'hot-gas', /^(chilled|frozen)-compressor 1-1$/],
+    ['refrigeration-plant-1', 'liquid', 'receiver 1-1'],
+    ['evaporator-2', 'evaporating', 'expansion-valve 1-1'],
+    ['evaporator-2', 'gas', 'coil 1-1'],
+  ])('of %s point at the pipe with what they measure: %s', (equipment, sensor, pipe) => {
+    const found = nearest(equipment, sensor)
+    expect(found.away).toBeLessThan(0.01)
+    expect(found.pipe).toMatch(pipe)
+  })
+
+  it('do not lie on top of each other where two measure the same place', () => {
+    const at = (sensor: string) =>
+      installation.get('chiller-1')?.sensors.find(({ id }) => id === sensor)?.at ?? new Vector3()
+    expect(at('suction-gas').distanceTo(at('evaporating-pressure'))).toBeGreaterThan(0.2)
+    expect(at('hot-gas').distanceTo(at('condensing-pressure'))).toBeGreaterThan(0.2)
+  })
+})
+
+describe('a chilled beam without a chiller', () => {
+  const place = { position: { x_m: 1, y_m: 1, z_m: 3 }, rotation_deg: 0 }
+  const [room] = model.rooms
+  const piece = (id: string, type: string) => ({ id, name: id, type, ...place })
+  const pipe = (id: string, from: [string, string], to: [string, string]) => ({
+    id,
+    medium: 'water' as const,
+    from: { id: from[0], port: from[1] },
+    to: { id: to[0], port: to[1] },
+  })
+  const portsOf = (type: string) =>
+    (TYPES[type]?.connections ?? []).filter(({ medium }) => medium === 'water')
+  const SOURCE = 'heat-source'
+  /** A source of water with this equipment on it, all side by side. */
+  function fedBySource(...types: string[]): Building {
+    const [out, back] = ['out', 'in'].map(
+      (way) => portsOf(SOURCE).find(({ direction }) => direction === way)?.id ?? '',
+    ) as [string, string]
+    const connections = types.flatMap((type) => {
+      const [comes, leaves] = portsOf(type).map(({ id }) => id) as [string, string]
+      return [
+        pipe(`${type}-supply`, ['source', out], [type, comes]),
+        pipe(`${type}-return`, [type, leaves], ['source', back]),
+      ]
+    })
+    const equipment = [piece('source', SOURCE), ...types.map((type) => piece(type, type))]
+    const flows = { 'chilled-beam/beam/water': { flow: 0.1, start: 14, end: 17 } }
+    const { refrigerant_circuits: _circuits, frost: _frost, ...state } = recorded.running
+    const alone = { ...model, rooms: room ? [room] : [], equipment, connections, points: [] }
+    return firstMoment(alone, { ...state, points: {}, flows })
+  }
+
+  it('still has a Cooling view, with all that belongs to it', () => {
+    const building = fedBySource('chilled-beam')
+    const { connections } = coolingOf(building.model)
+    expect([...connections].sort()).toEqual(['chilled-beam-return', 'chilled-beam-supply'])
+    expect(equipmentIn(building, 'cool')).toContain('chilled-beam')
+    // 0.1 l/s that gets 3 K warmer
+    const cooling = systemsOf(building).find(({ id }) => id === 'cool')
+    expect(cooling?.value).toBe('1.3 kW')
+  })
+
+  it('leaves water that also warms radiators to the heating', () => {
+    const building = fedBySource('chilled-beam', 'radiator')
+    expect(coolingOf(building.model).connections.size).toBe(0)
+    expect(systemsOf(building).map(({ id }) => id)).not.toContain('cool')
+    expect(equipmentIn(building, 'heat')).toEqual(['source', 'chilled-beam', 'radiator'])
+  })
+
+  it('takes no pipe out of the heating without showing it in the cooling', () => {
+    for (const building of [fedBySource('chilled-beam'), fedBySource('radiator')]) {
+      const hasView = systemsOf(building).some(({ id }) => id === 'cool')
+      expect(hasView).toBe(coolingOf(building.model).connections.size > 0)
+    }
+  })
+})
+
 describe('the types that cool', () => {
   it.each([
     ['chiller', isChiller],
@@ -339,6 +454,37 @@ describe('the types that cool', () => {
 })
 
 describe('the meshes of the equipment', () => {
+  /** All in it that is not marked to keep apart, with where it is and whether it is seen. */
+  function still(object: Object3D): string[] {
+    if (object.userData['apart'] === true) return []
+    const own = 'isMesh' in object || object.children.length > 0
+    object.updateMatrix()
+    const now = `${object.name} ${String(object.visible)} ${object.matrix.toArray().join()}`
+    return [...(own ? [now] : []), ...object.children.flatMap(still)]
+  }
+
+  // Whatever moves without that would stand still in the building, where it is merged with the rest.
+  it.each(Object.keys(TYPES))('of a %s are marked where they move', (id) => {
+    const type = TYPES[id]
+    if (!type) throw new Error(`There is no type ${id}`)
+    const place = { position: { x_m: 0, y_m: 0, z_m: 0 }, rotation_deg: 0 }
+    const equipment: Equipment = { id: 'it', name: 'It', type: id, ...place }
+    const unit = createEquipment(equipment, type, materials)
+    const states = [0, 37, 100].map((value) => {
+      const readings: Readings = {
+        number: () => value,
+        isOn: () => value > 0,
+        hasTripped: () => value > 50,
+        flow: () => value / 100,
+        frost: () => ({ mass: value / 100, filled: value / 100 }),
+      }
+      for (let i = 0; i < 5; i++) unit.update(readings, 0.05)
+      return still(unit.object).filter((it) => !/^(frost|lamp) /.test(it))
+    })
+    expect(states[1]).toEqual(states[0])
+    expect(states[2]).toEqual(states[0])
+  })
+
   it('are few, and what moves keeps its own', () => {
     const unit = installation.get('evaporator-2')
     const meshes: string[] = []
