@@ -107,6 +107,7 @@ Run these from the root of the repository.
 | Check the format | `cargo fmt --all -- --check` |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
+| Test one file of the core. A file that runs the whole office for hours belongs in `core/tests/whole_office.rs` too, so that it does not hold up the others | `cargo test -p bsim-core --test office` |
 | Measure how long the air network takes in each step | `cargo bench -p bsim-core --bench air_network` |
 | Measure how long a water network of 200 branches takes in each step | `cargo bench -p bsim-core --bench water_network` |
 | Measure the same for an electrical network with 200 loads | `cargo bench -p bsim-core --bench electric_network` |

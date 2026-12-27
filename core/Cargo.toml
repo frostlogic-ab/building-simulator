@@ -58,6 +58,27 @@ harness = false
 name = "electric_network"
 harness = false
 
+# These run in tests/whole_office.rs, side by side. `--test` with the name still runs one alone.
+[[test]]
+name = "chilled_water"
+test = false
+
+[[test]]
+name = "cold_rooms"
+test = false
+
+[[test]]
+name = "office"
+test = false
+
+[[test]]
+name = "run_file"
+test = false
+
+[[test]]
+name = "vav"
+test = false
+
 # The program that tests/link.rs runs.
 [[example]]
 name = "own-heater"
