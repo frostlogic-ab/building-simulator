@@ -1,0 +1,748 @@
+{
+  "connections": [
+    {
+      "id": "hot-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "hot-gas"
+      },
+      "to": {
+        "id": "gas-cooler-1",
+        "port": "hot-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "cooled-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "gas-cooler-1",
+        "port": "cooled-gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "cooled-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "gas-cooler-air-in",
+      "medium": "air",
+      "from": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "to": {
+        "id": "gas-cooler-1",
+        "port": "outdoor-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 2000,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 0.5,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "gas-cooler-air-out",
+      "medium": "air",
+      "from": {
+        "id": "gas-cooler-1",
+        "port": "exhaust-air"
+      },
+      "to": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 2000,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 0.5,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "dairy-cabinet-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "dairy-cabinet",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "dairy-cabinet-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "dairy-cabinet",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "chilled-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "dairy-cabinet-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "dairy-cabinet",
+        "port": "drain"
+      },
+      "to": {
+        "id": "sales-floor",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "meat-cabinet-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "meat-cabinet",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "meat-cabinet-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "meat-cabinet",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "chilled-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "meat-cabinet-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "meat-cabinet",
+        "port": "drain"
+      },
+      "to": {
+        "id": "sales-floor",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "drinks-cabinet-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "drinks-cabinet",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "drinks-cabinet-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "drinks-cabinet",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "chilled-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "drinks-cabinet-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "drinks-cabinet",
+        "port": "drain"
+      },
+      "to": {
+        "id": "sales-floor",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "deli-counter-1-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "deli-counter-1",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "deli-counter-1-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "deli-counter-1",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "chilled-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "deli-counter-1-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "deli-counter-1",
+        "port": "drain"
+      },
+      "to": {
+        "id": "sales-floor",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "tall-freezer-1-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "tall-freezer-1",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "tall-freezer-1-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "tall-freezer-1",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "frozen-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 15,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "tall-freezer-1-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "tall-freezer-1",
+        "port": "drain"
+      },
+      "to": {
+        "id": "sales-floor",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "freezer-island-1-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "freezer-island-1",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "freezer-island-1-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "freezer-island-1",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "frozen-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 15,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "freezer-island-1-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "freezer-island-1",
+        "port": "drain"
+      },
+      "to": {
+        "id": "sales-floor",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "chilled-cooler-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "chilled-cooler",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "chilled-cooler-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "chilled-cooler",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "chilled-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "chilled-cooler-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "chilled-cooler",
+        "port": "drain"
+      },
+      "to": {
+        "id": "chilled-storage",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "meat-cooler-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "meat-cooler",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "meat-cooler-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "meat-cooler",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "chilled-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 18,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "meat-cooler-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "meat-cooler",
+        "port": "drain"
+      },
+      "to": {
+        "id": "meat-storage",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "frozen-cooler-liquid-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "co2-plant-1",
+        "port": "liquid"
+      },
+      "to": {
+        "id": "frozen-cooler",
+        "port": "liquid"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "frozen-cooler-gas-pipe",
+      "medium": "refrigerant",
+      "from": {
+        "id": "frozen-cooler",
+        "port": "gas"
+      },
+      "to": {
+        "id": "co2-plant-1",
+        "port": "frozen-gas"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 15,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 25,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    },
+    {
+      "id": "frozen-cooler-drain-pipe",
+      "medium": "drain",
+      "from": {
+        "id": "frozen-cooler",
+        "port": "drain"
+      },
+      "to": {
+        "id": "frozen-storage",
+        "port": "drain"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 32,
+          "unit": "mm",
+          "source": "Assumption: usual for this flow"
+        },
+        "length": {
+          "value": 2,
+          "unit": "m",
+          "source": "Assumption: follows from the positions"
+        }
+      }
+    }
+  ]
+}

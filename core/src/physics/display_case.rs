@@ -299,6 +299,11 @@ impl Case {
         self.blind = down.clamp(0.0, 1.0);
     }
 
+    /// Fits lamps that use this much, in W, in place of those that it had.
+    pub fn set_lighting(&mut self, power: f64) {
+        self.size.lighting = power;
+    }
+
     /// Without power, the lights and the door frames are off.
     pub fn set_powered_by(&mut self, powered_by: PoweredBy) {
         self.powered_by = powered_by;

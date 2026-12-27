@@ -28,6 +28,7 @@ pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
     check.ids();
     check.ranges();
     check.defaults();
+    check.versions();
     check.power();
     check.parts();
     check.places();
@@ -65,6 +66,7 @@ impl<'a> Check<'a> {
         let it = self.it;
         self.unique("sizes", "id", it.sizes.iter().map(|it| &it.id));
         self.unique("settings", "id", it.settings.iter().map(|it| &it.id));
+        self.unique("versions", "id", it.versions.iter().map(|it| &it.id));
         self.unique("connections", "id", it.connections.iter().map(|it| &it.id));
         self.unique("body", "id", it.body.iter().map(|it| &it.id));
         let functions = it.controller.iter().flat_map(|it| &it.functions);
@@ -159,6 +161,32 @@ impl<'a> Check<'a> {
         }
     }
 
+    /// What a version says must fit in the same way as the defaults.
+    fn versions(&mut self) {
+        let it = self.it;
+        if !it.versions.is_empty() && !it.placeable {
+            let message = "nobody can take them from the library unless \"placeable\" is true";
+            self.report("versions", message);
+        }
+        for (index, version) in it.versions.iter().enumerate() {
+            for (list, values, specs) in [
+                ("sizes", &version.sizes, &it.sizes),
+                ("settings", &version.settings, &it.settings),
+            ] {
+                let field = format!("versions[{index}].{list}");
+                let known: Vec<_> = specs.iter().map(|it| it.id.as_str()).collect();
+                self.keys(&field, values.keys(), &[], &known);
+                for spec in specs {
+                    if let Some(quantity) = values.get(&spec.id)
+                        && let Some((part, text)) = check_quantity(quantity, &spec.kind)
+                    {
+                        self.report(format!("{field}.{}{part}", spec.id), text);
+                    }
+                }
+            }
+        }
+    }
+
     /// The electricity must come from somewhere.
     fn power(&mut self) {
         let it = self.it;
@@ -200,6 +228,21 @@ impl<'a> Check<'a> {
                 if (count(PartType::AirEvaporator), count(part.part_type)) != (1, 1) {
                     let message = "melts the frost on the \"air-evaporator\" in the same \
                                    equipment, so there must be exactly one of each";
+                    self.report(format!("body[{index}].type"), message);
+                }
+            }
+            let of_case = matches!(
+                part.part_type,
+                PartType::DisplayCase | PartType::CaseLighting | PartType::NightBlind
+            );
+            if of_case {
+                let count = |wanted: PartType| {
+                    let parts = self.it.body.iter();
+                    parts.filter(|it| it.part_type == wanted).count()
+                };
+                if (count(PartType::DisplayCase), count(part.part_type)) != (1, 1) {
+                    let message = "belongs to the \"display-case\" in the same equipment, so \
+                                   there must be exactly one of each";
                     self.report(format!("body[{index}].type"), message);
                 }
             }
@@ -273,6 +316,10 @@ impl<'a> Check<'a> {
                 return;
             }
             Given::Size(id) => ("size", id, &self.it.sizes),
+            Given::Times { size, times, unit } => {
+                self.times(field, size, *times, unit, expected);
+                return;
+            }
             Given::Setting(id) => ("setting", id, &self.it.settings),
         };
         let message = match find(specs, id) {
@@ -281,6 +328,28 @@ impl<'a> Check<'a> {
         };
         if let Some(message) = message {
             self.report(format!("{field}.{what}"), message);
+        }
+    }
+
+    /// The smallest and the largest that so many times a size can be must fit.
+    fn times(&mut self, field: &str, size: &Id, times: f64, unit: &str, expected: &ValueKind) {
+        if times <= 0.0 {
+            self.report(format!("{field}.times"), "must be more than 0");
+            return;
+        }
+        let sizes = &self.it.sizes;
+        let message = match find(sizes, size).map(|it| &it.kind) {
+            None => Some(not_there("size", size, sizes)),
+            Some(ValueKind::Switch) => {
+                Some(format!("\"{size}\" is a switch, but this must be a number"))
+            }
+            Some(ValueKind::Number { min, max, .. }) => {
+                let result = ValueKind::number(unit, min * times, max * times);
+                misfit(&result, expected).map(|text| format!("{times} times \"{size}\" {text}"))
+            }
+        };
+        if let Some(message) = message {
+            self.report(format!("{field}.size"), message);
         }
     }
 
@@ -371,6 +440,10 @@ impl<'a> Check<'a> {
                     format!("the unit must be \"{unit}\""),
                 );
             }
+            if let Some(setting) = &sensor.broken_when {
+                let field = format!("{field}.broken_when");
+                self.given(&field, &Given::Setting(setting.clone()), &ValueKind::Switch);
+            }
             match &sensor.measures {
                 Measures::Temperature { place } if !places.contains(place) => self.report(
                     format!("{field}.measures.temperature.place"),
@@ -424,6 +497,7 @@ impl<'a> Check<'a> {
                 | Measures::RoomHumidity
                 | Measures::ChilledSurfaceTemperature
                 | Measures::GoodsTemperature
+                | Measures::RoomDoors
                     if !it.needs_room =>
                 {
                     self.report(format!("{field}.measures"), NEEDS_ROOM);
@@ -433,6 +507,7 @@ impl<'a> Check<'a> {
                 | Measures::RoomHumidity
                 | Measures::ChilledSurfaceTemperature
                 | Measures::GoodsTemperature
+                | Measures::RoomDoors
                 | Measures::OutdoorTemperature
                 | Measures::OutdoorHumidity
                 | Measures::WindSpeed
@@ -476,6 +551,14 @@ impl<'a> Check<'a> {
                         let message = "must be from 0, the bottom, to 100, the top";
                         self.report(format!("{field}.height_percent"), message);
                     }
+                }
+                Measures::CaseGoodsTemperature { part } | Measures::CaseDoors { part } => {
+                    let quantity = match &sensor.measures {
+                        Measures::CaseDoors { .. } => "case-doors",
+                        _ => "case-goods-temperature",
+                    };
+                    let field = format!("{field}.measures.{quantity}");
+                    self.measured_part(&field, part, &[PartType::DisplayCase], "a display case");
                 }
                 Measures::Power { part } => {
                     const FIT: [PartType; 5] = [
@@ -942,6 +1025,11 @@ impl<'a> Check<'a> {
                         && matches!(self.kind_of(id), Some(ValueKind::Number { unit, max, .. }) if unit == expected && max > 0.0),
                     format!("a status in {expected} that can be above zero"),
                 ),
+                Writes::ReportState(count) => (
+                    is_status(id)
+                        && self.kind_of(id).is_some_and(|it| it.states().len() == count),
+                    format!("a status with {count} states"),
+                ),
                 Writes::TakeBack => (
                     is_switch(id)
                         && points
@@ -1018,6 +1106,7 @@ impl<'a> Check<'a> {
             | FunctionType::Superheat
             | FunctionType::CoolingThermostat
             | FunctionType::Defrost
+            | FunctionType::Cabinet
             | FunctionType::Pressure
             | FunctionType::CompressorRack
             | FunctionType::HighPressure

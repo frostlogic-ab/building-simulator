@@ -53,6 +53,10 @@ pub struct EquipmentType {
     /// the setting.
     #[serde(default)]
     pub defaults: Defaults,
+    /// Ready-made ones to take from the library, such as one for each length. Without any, the
+    /// library has only the one with the `defaults`.
+    #[serde(default)]
+    pub versions: Vec<Version>,
     /// Where air, water, electricity and so on enter and leave.
     pub connections: Vec<Port>,
     /// The electricity that it needs to work. Without this, it runs as if it always had
@@ -110,6 +114,7 @@ impl EquipmentType {
             description: None,
             placeable: false,
             defaults: Defaults::default(),
+            versions: Vec::new(),
             protocol: ProtocolName::default(),
             also_speaks: BTreeSet::new(),
             network: Network::Simulator,
@@ -234,6 +239,20 @@ pub struct Defaults {
     pub settings: Values,
 }
 
+/// Equipment of a type as a person can take it from the library.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Version {
+    pub id: Id,
+    /// What the library calls it, for example `Chilled cabinet, 2.5 m, open`.
+    pub name: String,
+    /// Those that are not here are as in the `defaults` of the type.
+    #[serde(default)]
+    pub sizes: Values,
+    #[serde(default)]
+    pub settings: Values,
+}
+
 /// A physical part, with the equations of its type.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Validate)]
 #[garde(allow_unvalidated)]
@@ -274,6 +293,13 @@ pub enum Given {
     Fixed(Quantity),
     /// The size of the equipment with this id.
     Size(Id),
+    /// So many times that size. It follows when the size is changed.
+    Times {
+        size: Id,
+        times: f64,
+        /// Of the result.
+        unit: String,
+    },
     /// The setting of the equipment with this id.
     Setting(Id),
 }
@@ -287,11 +313,13 @@ struct GivenFields {
     size: Option<Id>,
     /// The id of a setting of the equipment. Each building gives the value.
     setting: Option<Id>,
+    /// The value is so many times `size`, for example 240 l/s for each metre of a length.
+    times: Option<f64>,
     /// The same value in every building.
     value: Option<Value>,
-    /// The unit of `value`, if it is a number.
+    /// The unit of `value`, if it is a number, or of the result with `times`.
     unit: Option<String>,
-    /// Where `value` comes from.
+    /// Where `value` or `times` comes from.
     source: Option<String>,
 }
 
@@ -303,6 +331,7 @@ impl TryFrom<GivenFields> for Given {
             GivenFields {
                 size: None,
                 setting: None,
+                times: None,
                 value: Some(value),
                 unit,
                 source,
@@ -314,18 +343,31 @@ impl TryFrom<GivenFields> for Given {
             GivenFields {
                 size: Some(size),
                 setting: None,
+                times: None,
                 value: None,
                 unit: None,
                 source: None,
             } => Ok(Self::Size(size)),
             GivenFields {
+                size: Some(size),
+                setting: None,
+                times: Some(times),
+                value: None,
+                unit: Some(unit),
+                source: _,
+            } => Ok(Self::Times { size, times, unit }),
+            GivenFields {
                 size: None,
                 setting: Some(setting),
+                times: None,
                 value: None,
                 unit: None,
                 source: None,
             } => Ok(Self::Setting(setting)),
-            _ => Err("must have a value with its unit, or only a size, or only a setting"),
+            _ => Err(
+                "must have a value with its unit, or only a size, or a size with times and a \
+                 unit, or only a setting",
+            ),
         }
     }
 }
@@ -336,6 +378,10 @@ impl Given {
         match self {
             Self::Fixed(quantity) => quantity.value,
             Self::Size(id) => equipment.sizes[id].value,
+            Self::Times { size, times, .. } => match equipment.sizes[size].value {
+                Value::Number(number) => Value::Number(number * times),
+                Value::Switch(_) => unreachable!("the type is checked"),
+            },
             Self::Setting(id) => equipment.settings[id].value,
         }
     }
@@ -351,6 +397,10 @@ pub struct Sensor {
     pub range: Range,
     #[garde(dive)]
     pub accuracy: Accuracy,
+    /// The id of a setting that is a switch. While it is on, the wire of the sensor is broken,
+    /// and it shows the smallest value of its range.
+    #[serde(default)]
+    pub broken_when: Option<Id>,
 }
 
 /// What a sensor feels.
@@ -382,6 +432,12 @@ pub enum Measures {
     /// Of the goods in the room that the equipment stands in, in °C. In a room without any,
     /// the sensor hangs in the air.
     GoodsTemperature,
+    /// Of the goods in a display case where they are warmest, in °C.
+    CaseGoodsTemperature { part: Id },
+    /// How many doors of a display case are open. There are none in an open one.
+    CaseDoors { part: Id },
+    /// How many doors of the room that the equipment stands in are open.
+    RoomDoors,
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
     /// The electricity that a fan, an electric heater, a compressor or a custom part uses, or that
@@ -431,7 +487,9 @@ impl Measures {
             | Self::RoomTemperature
             | Self::ChilledSurfaceTemperature
             | Self::GoodsTemperature
+            | Self::CaseGoodsTemperature { .. }
             | Self::OutdoorTemperature => "°C",
+            Self::CaseDoors { .. } | Self::RoomDoors => "",
             Self::RoomCo2 => "ppm",
             Self::AirFlow { .. } | Self::WaterFlow { .. } => "l/s",
             Self::WaterPressure { .. } => "kPa",

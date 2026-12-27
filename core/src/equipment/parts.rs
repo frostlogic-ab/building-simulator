@@ -21,7 +21,9 @@ use crate::physics::air_network::{
 use crate::physics::chilled_beam::{ChilledBeam, ChilledBeamSize};
 use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::custom::{CustomPart, CustomSize};
+use crate::physics::display_case::{Case, CaseSize, Front};
 use crate::physics::electric_network::{Breaker, Curve, Meter, Part as ElectricPart};
+use crate::physics::goods::{GoodsKind, GoodsSize};
 use crate::physics::heat_source::{HeatSource, SupplyCurve};
 use crate::physics::heater::ElectricHeater;
 use crate::physics::media::{AIR_HEAT_CAPACITY, WATER_DENSITY, WATER_HEAT_CAPACITY};
@@ -189,6 +191,30 @@ pub enum PartType {
     /// Melts the frost on the `air-evaporator` in the same equipment, which must have exactly
     /// one. It warms the metal of that. No paths. Size: `power` in kW when it is fully on.
     DefrostHeater,
+    /// The inside of a refrigerated cabinet, with its goods and the front between them and the
+    /// room. An `air-evaporator` and a `fan` in the same equipment cool it. Path: `air`, from
+    /// behind the fan through the air curtain to a place inside, from where the evaporator takes
+    /// it again. Equipment has at most one. An actuator can hold the doors open.
+    ///
+    /// Sizes: `length` and `front-height` in m, those of all doors together or of the opening
+    /// without them; `front`, 1 for doors and 2 for only an air curtain; `front-heat-loss` in
+    /// W/(m²·K) through doors that are shut; `air-exchange` in %, how much of the air that
+    /// passes an upright front passes this one, for cold air lies still in a chest that opens at
+    /// the top; `heat-loss` in W/K through all else; `air-volume` in l between the goods, and
+    /// `metal-mass` in kg of the shelves; `air-flow` in l/s that the curtain is built for, and
+    /// `air-pressure-drop` in Pa at that; and `frame-heating` in kW against dew on the frames of
+    /// doors. For doors, `doors` in pcs, how many there are, `uses` in 1/h, how often each person
+    /// in the room opens one, and `time` in s that it is then open. For the goods, `goods`, which
+    /// says how warm they may be: 1 for fresh fish, 2 for minced meat and poultry, 3 for dairy
+    /// and cold cuts and 4 for frozen; `goods-mass` in kg, `goods-water` in %, `goods-conductance`
+    /// in W/K between them and the air, and `goods-start` in °C, how warm they are when they are
+    /// put in, with all else inside.
+    DisplayCase,
+    /// The lighting of the `display-case` in the same equipment. No paths. Size: `power` in kW.
+    CaseLighting,
+    /// A blind before the `display-case` in the same equipment, which is down at 100%. It does
+    /// nothing before doors. No paths and no sizes.
+    NightBlind,
     /// Heats air with a refrigerant that condenses, or that only gets colder when its pressure
     /// is above the critical one. Paths and sizes as for `air-evaporator`, without
     /// `fin-spacing`, and with the temperature at which the refrigerant condenses.
@@ -296,6 +322,14 @@ pub enum Works {
         /// Between two fins, in m. Only an evaporator in air has this.
         fin_spacing: Option<f64>,
     },
+    Case {
+        case: Box<Case>,
+        /// What its air curtain is built for, in kg/s.
+        air_flow: f64,
+    },
+    /// The lighting of a case, with its power in W.
+    CaseLighting(f64),
+    NightBlind,
     /// It warms an evaporator, and not the room.
     DefrostHeater(ElectricHeater),
     /// Electricity from the street, with its voltage in V.
@@ -309,7 +343,9 @@ impl PartType {
     /// [optional](Self::is_optional).
     pub fn paths(self) -> &'static [(&'static str, Medium)] {
         match self {
-            Self::Fan | Self::Damper | Self::Filter => &[("air", Medium::Air)],
+            Self::Fan | Self::Damper | Self::Filter | Self::DisplayCase => {
+                &[("air", Medium::Air)]
+            }
             Self::HeatRecoveryWheel => &[("supply", Medium::Air), ("extract", Medium::Air)],
             Self::HeatingCoil | Self::CoolingCoil | Self::ChilledBeam => {
                 &[("air", Medium::Air), ("water", Medium::Water)]
@@ -327,7 +363,11 @@ impl PartType {
             | Self::Radiator
             | Self::CeilingPanel => &[("water", Medium::Water)],
             Self::PlateHeatExchanger => &[("primary", Medium::Water), ("secondary", Medium::Water)],
-            Self::ElectricHeater | Self::DefrostHeater | Self::Lighting => &[],
+            Self::ElectricHeater
+            | Self::DefrostHeater
+            | Self::Lighting
+            | Self::CaseLighting
+            | Self::NightBlind => &[],
             Self::ElectricitySupply | Self::Breaker | Self::ElectricityMeter | Self::Sockets => {
                 &[("electricity", Medium::Electricity)]
             }
@@ -491,23 +531,40 @@ impl PartType {
                 ValueSpec::number("water-content", "l/m", 0.01, 100.0),
                 ValueSpec::number("metal-content", "kg/m", 0.01, 1000.0),
             ],
-            Self::ElectricHeater | Self::DefrostHeater => {
+            Self::ElectricHeater | Self::DefrostHeater | Self::CaseLighting => {
                 vec![ValueSpec::number("power", "kW", 0.01, 1000.0)]
             }
             Self::ElectricitySupply => vec![ValueSpec::number("voltage", "V", 0.0, 300.0)],
             Self::Breaker => vec![
                 ValueSpec::number("rating", "A", 0.5, 6300.0),
-                ValueSpec {
-                    id: Id::try_from("curve".to_owned()).expect("a valid id"),
-                    kind: ValueKind::Number {
-                        unit: "curve".to_owned(),
-                        min: 1.0,
-                        max: 3.0,
-                        states: ["B", "C", "D"].map(str::to_owned).into(),
-                    },
-                },
+                choice("curve", &["B", "C", "D"]),
             ],
-            Self::ElectricityMeter | Self::Lighting | Self::Sockets | Self::GasOutlet => vec![],
+            Self::ElectricityMeter
+            | Self::Lighting
+            | Self::Sockets
+            | Self::GasOutlet
+            | Self::NightBlind => vec![],
+            Self::DisplayCase => vec![
+                ValueSpec::number("length", "m", 0.1, 100.0),
+                ValueSpec::number("front-height", "m", 0.1, 5.0),
+                choice("front", &["doors", "open"]),
+                ValueSpec::number("front-heat-loss", "W/(m²·K)", 0.0, 20.0),
+                ValueSpec::number("air-exchange", "%", 0.0, 100.0),
+                ValueSpec::number("heat-loss", "W/K", 0.0, 1000.0),
+                ValueSpec::number("air-volume", "l", 1.0, 1_000_000.0),
+                ValueSpec::number("metal-mass", "kg", 0.0, 100_000.0),
+                air_flow(),
+                pressure_drop("air-pressure-drop"),
+                ValueSpec::number("frame-heating", "kW", 0.0, 100.0),
+                ValueSpec::number("doors", "pcs", 0.0, 1000.0),
+                ValueSpec::number("uses", "1/h", 0.0, 1000.0),
+                ValueSpec::number("time", "s", 0.5, 86400.0),
+                choice("goods", &GOODS.map(|(name, _)| name)),
+                ValueSpec::number("goods-mass", "kg", 0.1, 100_000.0),
+                ValueSpec::number("goods-water", "%", 0.0, 100.0),
+                ValueSpec::number("goods-conductance", "W/K", 0.1, 100_000.0),
+                celsius("goods-start"),
+            ],
             Self::RefrigerantPipe => Medium::Refrigerant.size_specs(),
             Self::SafetyValve => vec![
                 ValueSpec::number("opens-at", "bar", 1.0, 140.0),
@@ -592,7 +649,11 @@ impl PartType {
         self.is_warmed_by_water()
             || matches!(
                 self,
-                Self::ChilledBeam | Self::ElectricHeater | Self::Lighting | Self::Sockets
+                Self::ChilledBeam
+                    | Self::ElectricHeater
+                    | Self::Lighting
+                    | Self::Sockets
+                    | Self::DisplayCase
             )
     }
 
@@ -611,6 +672,9 @@ impl PartType {
             | Self::Compressor
             | Self::ExpansionValve
             | Self::Tap
+            | Self::DisplayCase
+            | Self::CaseLighting
+            | Self::NightBlind
             | Self::Breaker => true,
             Self::Filter
             | Self::HeatingCoil
@@ -651,6 +715,27 @@ impl PartType {
             Self::ElectricitySupply | Self::WaterMain => Some("from"),
             _ => None,
         }
+    }
+}
+
+/// What a display case can hold, in the order of its size `goods`.
+const GOODS: [(&str, GoodsKind); 4] = [
+    ("fresh fish", GoodsKind::FreshFish),
+    ("minced meat and poultry", GoodsKind::MincedMeatAndPoultry),
+    ("dairy and cold cuts", GoodsKind::DairyAndColdCuts),
+    ("frozen", GoodsKind::Frozen),
+];
+
+/// A size that is one of these. Its id is also its unit.
+fn choice(id: &str, states: &[&str]) -> ValueSpec {
+    ValueSpec {
+        id: Id::try_from(id.to_owned()).expect("a valid id"),
+        kind: ValueKind::Number {
+            unit: id.to_owned(),
+            min: 1.0,
+            max: states.len() as f64,
+            states: states.iter().map(|&it| it.to_owned()).collect(),
+        },
     }
 }
 
@@ -1064,6 +1149,47 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
                 })
             }
         }
+        PartType::DisplayCase => {
+            let case = CaseSize {
+                length: size("length"),
+                front_height: size("front-height"),
+                spills: size("air-exchange") / 100.0,
+                walls: size("heat-loss"),
+                glass: size("front-heat-loss"),
+                air: size("air-volume") / 1000.0,
+                metal: size("metal-mass"),
+                lighting: 0.0,
+                door_heating: size("frame-heating") * 1000.0,
+                goods: GOODS[size("goods") as usize - 1].1,
+                goods_size: GoodsSize {
+                    mass: size("goods-mass"),
+                    water: size("goods-water") / 100.0,
+                    conductance: size("goods-conductance"),
+                },
+            };
+            let front = if size("front") == 1.0 {
+                Front::Doors(TapUse {
+                    // It can follow from the length, and then it is not always whole.
+                    number: size("doors").round().max(1.0) as usize,
+                    uses_per_hour: size("uses"),
+                    time: size("time"),
+                })
+            } else {
+                Front::Open {
+                    has_night_blind: true,
+                }
+            };
+            let curtain = Resistance::new(air_flow(), size("air-pressure-drop"));
+            Built {
+                air: vec![("air", AirPart::Resistance(curtain))],
+                ..only(Works::Case {
+                    case: Box::new(Case::new(case, front, size("goods-start"))),
+                    air_flow: air_flow(),
+                })
+            }
+        }
+        PartType::CaseLighting => only(Works::CaseLighting(size("power") * 1000.0)),
+        PartType::NightBlind => only(Works::NightBlind),
         PartType::DefrostHeater => {
             let heater = ElectricHeater::new(size("power") * 1000.0);
             only(Works::DefrostHeater(heater))
