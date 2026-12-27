@@ -57,12 +57,20 @@ const UNIT_HOLDING: [(&str, f64); 6] = [
     ("pressure-control", 1.0),
     ("duct-pressure-setpoint", 10.0),
 ];
-const ROOM_INPUT: [(&str, f64); 3] = [
+const ROOM_INPUT: [(&str, f64); 7] = [
     ("room-temperature", 10.0),
     ("radiator-valve", 10.0),
     ("co2", 1.0),
+    ("humidity", 10.0),
+    ("dew-point", 10.0),
+    ("cooling-valve", 10.0),
+    ("condensation-risk", 1.0),
 ];
-const ROOM_HOLDING: [(&str, f64); 1] = [("setpoint", 10.0)];
+const ROOM_HOLDING: [(&str, f64); 3] = [
+    ("setpoint", 10.0),
+    ("cooling-setpoint", 10.0),
+    ("cold-water-temperature", 10.0),
+];
 
 /// The address of the setpoint for the supply air.
 const SUPPLY_AIR_SETPOINT: u16 = 1;
@@ -380,7 +388,7 @@ fn a_client_gets_what_is_measured_and_never_what_is_true() {
             }
         }
         // All but the four that the unit reports itself.
-        let expected = if device == "ahu-1" { 15 } else { 2 };
+        let expected = if device == "ahu-1" { 15 } else { 3 };
         assert_eq!(with_a_true_value, expected);
     }
 }
@@ -695,10 +703,10 @@ fn addresses_lists_every_point_as_csv_and_json() {
     let first = "ahu-1,Air handling unit,modbus-tcp,127.0.0.1,5021,outdoor-air,read,\
                  input,30001,0,int16,number,0.1,°C,-50,100,,,,,,,";
     assert_eq!(lines.next(), Some(first));
-    let last = "room-unit-1,Room unit,modbus-tcp,127.0.0.1,5022,setpoint,read-write,\
-                holding,40001,0,int16,number,0.1,°C,5,35,,,,,,,";
+    let last = "room-unit-1,Room unit,modbus-tcp,127.0.0.1,5022,cold-water-temperature,read-write,\
+                holding,40003,2,int16,number,0.1,°C,5,30,,,,,,,";
     assert_eq!(lines.next_back(), Some(last));
-    assert_eq!(csv.lines().count(), 1 + 29);
+    assert_eq!(csv.lines().count(), 1 + 35);
 
     let lists: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
@@ -739,7 +747,7 @@ fn addresses_writes_a_csv_and_a_json_file_for_each_device() {
 
     let all: Json = serde_json::from_slice(&addresses(&["--format", "json"]).stdout)
         .expect("the output should be JSON");
-    for (i, device, rows) in [(0, "ahu-1", 25), (1, "room-unit-1", 4)] {
+    for (i, device, rows) in [(0, "ahu-1", 25), (1, "room-unit-1", 10)] {
         let read = |ending| fs::read_to_string(out.join(format!("{device}.{ending}")));
         let csv = read("csv").expect("a CSV file");
         assert_eq!(csv.lines().count(), 1 + rows);

@@ -27,6 +27,8 @@ export interface Space {
     width: number,
     depth: number,
   ) => void
+  /** Whether no equipment stands in this part of the floor. `x` and `z` are its middle, as in `put`. */
+  readonly isFree: (x: number, z: number, width: number, depth: number) => boolean
   /** A place to sit or stand, in the coordinates of the plan. */
   readonly seat: (x: number, z: number, turn: number, pose: Seat['pose']) => Seat
   readonly furnishing: Furnishing

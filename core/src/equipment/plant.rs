@@ -11,6 +11,7 @@ use super::electricity::{Consumer, Electricity};
 use super::parts::{Built, PartId, PartType, UP, Works, build};
 use super::points;
 use super::refrigeration::{ColdCoil, ExchangerAtWork, Impossible, Refrigeration};
+use crate::clock::STEP;
 use crate::model::connection::{End, Medium};
 use crate::model::equipment::Equipment;
 use crate::model::file::EQUIPMENT;
@@ -22,6 +23,7 @@ use crate::model::{Building, Id, Location, OUTDOOR, Problem};
 use crate::physics::air_content::{Content, GivenOff, RoomAir};
 use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
+use crate::physics::chilled_beam::{Around, ChilledBeam};
 use crate::physics::custom::Stream;
 use crate::physics::electric_network;
 use crate::physics::goods::{Goods, GoodsSize};
@@ -31,7 +33,7 @@ use crate::physics::media::Water;
 use crate::physics::network::{Branch, BranchId, Passing};
 use crate::physics::plate_exchanger::PlateExchanger;
 use crate::physics::powered::PoweredBy;
-use crate::physics::radiator::Radiator;
+use crate::physics::radiator::{HeatToRoom, Radiator};
 use crate::physics::refrigerant;
 use crate::physics::room::{Doorway, Gains, Inputs, Outdoor, Passage, Room};
 use crate::physics::sun::Sunshine;
@@ -79,6 +81,7 @@ pub struct Plant {
     /// Heat sources that follow the weather.
     district_heating: Vec<(BranchId, SupplyCurve)>,
     radiators: Vec<RadiatorAtWork>,
+    beams: Vec<BeamAtWork>,
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
     layered_tanks: Vec<LayeredTankAtWork>,
@@ -161,6 +164,18 @@ pub struct CoilState<'a> {
     pub open: f64,
 }
 
+/// A chilled beam, as it is now.
+#[derive(Clone, Copy, Debug)]
+pub struct BeamState<'a> {
+    pub id: &'a PartId,
+    /// Of its surface where that is coldest, in °C.
+    pub surface: f64,
+    /// The heat that it takes from its room, in W.
+    pub heat_from_room: f64,
+    /// All water from the air that has settled on it so far, in kg.
+    pub condensed: f64,
+}
+
 /// A door between two rooms, as it was in the last step.
 #[derive(Clone, Copy, Debug)]
 pub struct DoorState<'a> {
@@ -186,6 +201,16 @@ struct RadiatorAtWork {
     /// Its water in the water network.
     water: BranchId,
     /// The room that it stands in, by its place in the list of the plant.
+    room: usize,
+}
+
+struct BeamAtWork {
+    id: PartId,
+    beam: ChilledBeam,
+    /// Its water in the water network, and its supply air in the air network.
+    water: BranchId,
+    air: BranchId,
+    /// The room that it hangs in, by its place in the list of the plant.
     room: usize,
 }
 
@@ -276,6 +301,9 @@ enum Feels {
     AirPressure(End),
     RoomTemperature(usize),
     RoomCo2(usize),
+    RoomHumidity(usize),
+    /// Of the chilled beams in a room.
+    ChilledSurface(usize),
     FanPower(BranchId),
     /// A power in W, where the others are in kW.
     InWatts(Box<Feels>),
@@ -292,6 +320,9 @@ enum Feels {
     Energy(PartId, f64),
     /// By its place in the list of the radiators.
     SurfaceTemperature(usize),
+    /// By its place in the list of the chilled beams, as the next one.
+    BeamTemperature(usize),
+    HeatFromRoom(usize),
     /// Of an evaporator or a condenser in air.
     CoilTemperature(BranchId),
     HeatToRoom(usize),
@@ -323,6 +354,8 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
         | Measures::RoomCo2
+        | Measures::RoomHumidity
+        | Measures::ChilledSurfaceTemperature
         | Measures::GoodsTemperature
         | Measures::OutdoorTemperature
         | Measures::OutdoorHumidity
@@ -612,6 +645,9 @@ impl Plant {
         for it in &self.radiators {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.radiator);
         }
+        for it in &self.beams {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.beam);
+        }
         for it in &self.tanks {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.tank);
         }
@@ -659,6 +695,9 @@ impl Plant {
         }
         for it in &mut self.radiators {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.radiator);
+        }
+        for it in &mut self.beams {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.beam);
         }
         for it in &mut self.tanks {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.tank);
@@ -730,6 +769,7 @@ impl Plant {
             plate_exchangers,
             district_heating,
             radiators,
+            beams,
             heaters,
             tanks,
             layered_tanks,
@@ -769,6 +809,7 @@ impl Plant {
                 | InBody::InRefrigerant
                 | InBody::PlateExchanger
                 | InBody::Radiator
+                | InBody::Beam
                 | InBody::Tank
                 | InBody::Taps(_)
                 | InBody::Heater(_)
@@ -802,6 +843,7 @@ impl Plant {
             | InBody::Coil(_)
             | InBody::PlateExchanger
             | InBody::Radiator
+            | InBody::Beam
             | InBody::Tank
             | InBody::Taps(_)
             | InBody::Exchanger(_)
@@ -889,6 +931,7 @@ impl Plant {
             plate_exchangers,
             district_heating,
             radiators,
+            beams,
             heaters,
             tanks,
             layered_tanks,
@@ -959,6 +1002,7 @@ impl Plant {
                         | InBody::Exchanger(_)
                         | InBody::Tank
                         | InBody::Custom(_)
+                        | InBody::Beam
                         | InBody::Radiator => {
                             unreachable!("the type is checked")
                         }
@@ -1019,6 +1063,12 @@ impl Plant {
                 Feels::RoomTemperature(room_of(building, equipment).expect("checked"))
             }
             Measures::RoomCo2 => Feels::RoomCo2(room_of(building, equipment).expect("checked")),
+            Measures::RoomHumidity => {
+                Feels::RoomHumidity(room_of(building, equipment).expect("checked"))
+            }
+            Measures::ChilledSurfaceTemperature => {
+                Feels::ChilledSurface(room_of(building, equipment).expect("checked"))
+            }
             Measures::GoodsTemperature => {
                 Feels::GoodsTemperature(room_of(building, equipment).expect("checked"))
             }
@@ -1041,9 +1091,15 @@ impl Plant {
                 if self.refrigeration.part(&coil).is_some() {
                     return Feels::CoilTemperature(coil);
                 }
-                Feels::SurfaceTemperature(self.radiator(&id(part)))
+                self.beam(&id(part)).map_or_else(
+                    || Feels::SurfaceTemperature(self.radiator(&id(part))),
+                    Feels::BeamTemperature,
+                )
             }
-            Measures::HeatToRoom { part } => Feels::HeatToRoom(self.radiator(&id(part))),
+            Measures::HeatToRoom { part } => self.beam(&id(part)).map_or_else(
+                || Feels::HeatToRoom(self.radiator(&id(part))),
+                Feels::HeatFromRoom,
+            ),
             Measures::TankTemperature {
                 part,
                 height_percent,
@@ -1076,6 +1132,11 @@ impl Plant {
         all.position(|it| it.id == *id).expect("checked")
     }
 
+    /// The place of a chilled beam in the list. `None` when the part is something else.
+    fn beam(&self, id: &PartId) -> Option<usize> {
+        self.beams.iter().position(|it| it.id == *id)
+    }
+
     /// The true value now, in the unit of the sensor.
     fn felt(&self, feels: &Feels) -> Option<f64> {
         match feels {
@@ -1093,6 +1154,19 @@ impl Plant {
             Feels::FanPower(fan) => Some(self.electricity_of(&Uses::Fan(fan.clone())) / 1000.0),
             Feels::RoomTemperature(room) => Some(self.rooms[*room].room.air_temperature()),
             Feels::RoomCo2(room) => Some(self.rooms[*room].content.content().co2),
+            Feels::RoomHumidity(room) => {
+                let RoomAtWork { content, room, .. } = &self.rooms[*room];
+                let humidity = content.content().relative_humidity(room.air_temperature());
+                Some(humidity * 100.0)
+            }
+            Feels::ChilledSurface(room) => {
+                let beams = self.beams.iter().filter(|it| it.room == *room);
+                let coldest = beams.map(|it| it.beam.coldest_surface());
+                let coldest = coldest.min_by(f64::total_cmp);
+                Some(coldest.unwrap_or_else(|| self.rooms[*room].room.air_temperature()))
+            }
+            Feels::BeamTemperature(beam) => Some(self.beams[*beam].beam.coldest_surface()),
+            Feels::HeatFromRoom(beam) => Some(-self.beams[*beam].beam.heat_from_room() / 1000.0),
             Feels::GoodsTemperature(room) => {
                 let RoomAtWork { goods, room, .. } = &self.rooms[*room];
                 let goods = goods.as_ref().map(Goods::temperature);
@@ -1391,6 +1465,18 @@ impl Plant {
             let leaving = it.radiator.step(water, air, surfaces);
             self.water.set_leaving(&it.water, leaving.temperature);
         }
+        for it in &mut self.beams {
+            let water = self.water.entering(&it.water);
+            let water = water.expect("the water knows every beam");
+            let RoomAtWork { room, content, .. } = &self.rooms[it.room];
+            let around = Around {
+                temperature: room.air_temperature(),
+                water: content.content().water,
+                supply_air: self.air.flow(&it.air).unwrap_or_default().abs(),
+            };
+            let leaving = it.beam.step(water, around);
+            self.water.set_leaving(&it.water, leaving.temperature);
+        }
         for it in &mut self.tanks {
             let entering = it.water.iter().map(|id| {
                 let water = self.water.entering(id);
@@ -1483,6 +1569,9 @@ impl Plant {
             let from_coils: f64 = coils.map(ColdCoil::heat_to_room).sum();
             let heaters = self.heaters.iter().filter(|it| it.room == index);
             let radiators = self.radiators.iter().filter(|it| it.room == index);
+            let beams = self.beams.iter().filter(|it| it.room == index);
+            let to_beams: f64 = beams.clone().map(|it| it.beam.heat_from_room()).sum();
+            let settles: f64 = beams.map(|it| it.beam.condensing()).sum();
             let warm_water = self.warm_water.iter().filter(|(_, room)| *room == index);
             let from_water: f64 = warm_water.map(|(id, _)| self.water.heat_lost(id)).sum();
             let tanks = self.tanks.iter().filter(|it| it.room == Some(index));
@@ -1522,13 +1611,20 @@ impl Plant {
                         + from_custom
                         + from_coils
                         + from_electronics,
-                    radiators: radiators.map(|it| it.radiator.heat_to_room()).sum(),
+                    radiators: radiators
+                        .map(|it| it.radiator.heat_to_room())
+                        .sum::<HeatToRoom>()
+                        + HeatToRoom {
+                            convective: -to_beams,
+                            radiant: 0.0,
+                        },
                 },
             });
             let given_off = GivenOff {
                 co2: in_room.co2 + through_doors.co2,
-                water: in_room.moisture + through_doors.water,
+                water: in_room.moisture + through_doors.water - settles,
             };
+            it.content.drip(settles * STEP.as_secs_f64());
             let content = air.map(|it| self.air_heat.content_arrived(it));
             let content = content.unwrap_or_default();
             let temperature = room.air_temperature();
@@ -1653,6 +1749,16 @@ impl Plant {
         })
     }
 
+    /// Every chilled beam.
+    pub fn beams(&self) -> impl Iterator<Item = BeamState<'_>> {
+        self.beams.iter().map(|it| BeamState {
+            id: &it.id,
+            surface: it.beam.coldest_surface(),
+            heat_from_room: it.beam.heat_from_room(),
+            condensed: it.beam.condensed(),
+        })
+    }
+
     /// Every door that lets air through, in the order of the building.
     pub fn doors(&self) -> impl Iterator<Item = DoorState<'_>> {
         self.doorways.iter().map(|it| DoorState {
@@ -1704,6 +1810,8 @@ impl Plant {
         reports.extend(exchangers.map(|it| it.exchanger.heat_report(it.id.to_string())));
         let radiators = self.radiators.iter();
         reports.extend(radiators.map(|it| it.radiator.heat_report(it.id.to_string())));
+        let beams = self.beams.iter();
+        reports.extend(beams.map(|it| it.beam.heat_report(it.id.to_string())));
         reports.extend(self.water.heat_reports());
         reports.extend(self.refrigeration.heat_reports());
         let heaters = self.heaters.iter();
@@ -1783,6 +1891,7 @@ enum InBody {
     Coil(usize),
     PlateExchanger,
     Radiator,
+    Beam,
     Tank,
     Taps(usize),
     /// By its place in the list of the plant.
@@ -1802,6 +1911,7 @@ struct Lists {
     plate_exchangers: Vec<PlateExchangerAtWork>,
     district_heating: Vec<(BranchId, SupplyCurve)>,
     radiators: Vec<RadiatorAtWork>,
+    beams: Vec<BeamAtWork>,
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
     layered_tanks: Vec<LayeredTankAtWork>,
@@ -1871,6 +1981,16 @@ impl Lists {
                     room: room.expect("the building is checked"),
                 });
                 InBody::Radiator
+            }
+            Works::ChilledBeam(beam) => {
+                self.beams.push(BeamAtWork {
+                    water: path_branch(&id, "water"),
+                    air: path_branch(&id, "air"),
+                    id,
+                    beam,
+                    room: room.expect("the building is checked"),
+                });
+                InBody::Beam
             }
             Works::Tank(tank) => {
                 let ways = built.water.iter();
@@ -1957,6 +2077,11 @@ impl Lists {
         for it in &mut self.radiators {
             if let Some(old) = before.radiators.iter().find(|old| old.id == it.id) {
                 it.radiator.replace(&old.radiator);
+            }
+        }
+        for it in &mut self.beams {
+            if let Some(old) = before.beams.iter().find(|old| old.id == it.id) {
+                it.beam.replace(&old.beam);
             }
         }
         for it in &mut self.tanks {

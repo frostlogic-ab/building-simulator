@@ -480,6 +480,11 @@
           "const": "heating-coil"
         },
         {
+          "description": "Cools air with water. Paths and sizes as for `heating-coil`, with water that enters\ncolder than it leaves. Water from the air that settles on it is not included, so it is\nfor dry rooms.",
+          "type": "string",
+          "const": "cooling-coil"
+        },
+        {
           "description": "Moves water. Path: `water`. Sizes: `water-flow` in l/s, and at that flow and\nfull speed `pressure` in kPa and `efficiency` in % from electricity to\npressure.",
           "type": "string",
           "const": "pump"
@@ -548,6 +553,11 @@
           "description": "A plate under the ceiling that heating water warms, and that gives its heat to the\nroom mostly by radiation. Path: `water`. Sizes: `length` in m; for each metre of it\n`power` in W/m at `water-in` and `water-out` in a room at `room`, all in °C,\n`water-content` in l/m and `metal-content` in kg/m; `water-pressure-drop` in kPa at the\nflow that follows from those, and `exponent` and `radiation` as for `radiator`.",
           "type": "string",
           "const": "ceiling-panel"
+        },
+        {
+          "description": "Takes heat from the air under the ceiling with cold water, and more of it when supply air\ncomes out of its nozzles. Water from the air settles on it when it is colder than the\ndew point of the room, and drips from there. Paths: `water`, and `air` for the supply\nair, to the place `room`. Sizes: `length` in m; for each metre of it `power` in W/m at\n`water-in` and `water-out` in a room at `room`, all in °C, with `air-flow` in l/s per m,\n`water-content` in l/m and `metal-content` in kg/m; `still-share` in %, how much of the\npower is left without any supply air; and at those flows `water-pressure-drop` in kPa\nand `air-pressure-drop` in Pa.",
+          "type": "string",
+          "const": "chilled-beam"
         },
         {
           "description": "Gives heat to the room that the equipment stands in. No paths. Size: `power`\nin kW when it is fully on.",
@@ -922,6 +932,16 @@
           "const": "room-co2"
         },
         {
+          "description": "The relative humidity of the air in the room that the equipment stands in, in %.",
+          "type": "string",
+          "const": "room-humidity"
+        },
+        {
+          "description": "Of the surface of the chilled beams in the room that the equipment stands in, where it is\ncoldest, in °C. In a room without any, the sensor hangs in the air.",
+          "type": "string",
+          "const": "chilled-surface-temperature"
+        },
+        {
           "description": "Of the goods in the room that the equipment stands in, in °C. In a room without any,\nthe sensor hangs in the air.",
           "type": "string",
           "const": "goods-temperature"
@@ -1045,7 +1065,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Of the metal of a radiator or a ceiling panel, on average, or of an evaporator or a\ncondenser in air where it is coldest, in °C.",
+          "description": "Of the metal of a radiator or a ceiling panel, on average, or of a chilled beam, or an\nevaporator or a condenser in air, where it is coldest, in °C.",
           "type": "object",
           "properties": {
             "surface-temperature": {
@@ -1067,7 +1087,7 @@
           "additionalProperties": false
         },
         {
-          "description": "What a radiator or a ceiling panel gives to its room, by radiation and to the air, in\nkW. Below zero, the room warms it.",
+          "description": "What a radiator, a ceiling panel or a chilled beam gives to its room, by radiation and to\nthe air, in kW. Below zero, the room warms it.",
           "type": "object",
           "properties": {
             "heat-to-room": {
@@ -1539,6 +1559,21 @@
           "description": "Holds the temperature of a room with the valves of its radiators. They belong\nto other equipment in the room, whose motors follow the status that it writes.\nReads: `measured` and `setpoint` in °C. Writes: `valve`, a status in %, where\nmore gives more heat. Values: `gain` in %/K, and `integral-time` in s.",
           "type": "string",
           "const": "room-heating"
+        },
+        {
+          "description": "Holds the temperature of a room with the water valves of its chilled beams, which follow\nthe status that it writes, and never while the room is heated. It cools only when the\nheating has been off for `changeover-time`, and stops when the room is halfway to the\nsetpoint of that. Reads: `measured` and `setpoint` in °C; `heating-setpoint` in °C,\nabove which the setpoint stays by `least-gap`; `heating` in %, what the heating asks\nfor; and `blocked-by`, a switch that keeps the valves shut. Writes: `valve`, a status in\n%, where more takes more heat. Values: `gain` in %/K; `integral-time`, `changeover-time`\nand `opening-time` in s, the last from shut to open; and `least-gap` in K. It must come after the `room-heating`.",
+          "type": "string",
+          "const": "room-cooling"
+        },
+        {
+          "description": "Works out the dew point of the air, and warns before water from it settles on a cold\nsurface: when that is less than `stop-within` warmer than the dew point, or would be with\nthis water, for the surface is `above-water` warmer than that. The warning ends when both\nare `start-beyond` warmer than the dew point, with the coldest that the surface has been\nsince then. After `retry-after` it is enough that the surface is that warm now. Reads:\n`temperature` and `surface` in °C; `humidity` in %; and `water` in °C, if anyone knows how\ncold that is. Writes: `dew-point`, a status in °C, and `blocked`, a status that a\n`room-cooling` can follow. Values: `stop-within` and `start-beyond` in K; `retry-after` in\ns; and, with `water`, `above-water` in K.",
+          "type": "string",
+          "const": "condensation-guard"
+        },
+        {
+          "description": "Asks a heater, or whatever else uses electricity in the same way, for a power. Reads:\n`setpoint` in kW, and `only-when`, a switch without which it asks for nothing. Writes:\n`motor`. Values: `full-power` in kW, what that uses at 100%.",
+          "type": "string",
+          "const": "power-demand"
         },
         {
           "description": "Holds a temperature with one motor that cools, such as a fan. Reads: `measured` and\n`setpoint` in °C; `flow` in l/s, if what is cooled can stand still, which stops the\nmotor; and `only-when`, a switch without which it asks for 0%. Writes: `motor`, where\nmore gives more cold. Values: `gain` in %/K, `integral-time` in s and, with `flow`,\n`least-flow` in l/s, below which it counts as still.",
@@ -2127,6 +2162,11 @@
           "description": "A white plate that hangs from the ceiling, with pipes on top.",
           "type": "string",
           "const": "ceiling-panel"
+        },
+        {
+          "description": "Racks side by side, full of servers.",
+          "type": "string",
+          "const": "server-rack"
         },
         {
           "description": "A flat box on a wall, with a screen.",

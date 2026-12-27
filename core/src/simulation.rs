@@ -11,8 +11,8 @@ use tokio::sync::watch;
 
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{
-    Change as TypeChange, CoilState, Controllers, CustomPartNow, Decision, DoorState, Electronics,
-    OwnTypes, Plant, Program, RoomState, changes, file_in, people_in,
+    BeamState, Change as TypeChange, CoilState, Controllers, CustomPartNow, Decision, DoorState,
+    Electronics, OwnTypes, Plant, Program, RoomState, changes, file_in, people_in,
 };
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
@@ -409,6 +409,11 @@ impl Simulation {
     /// Every evaporator that cools air, with the frost on it.
     pub fn coils(&self) -> impl Iterator<Item = CoilState<'_>> {
         self.plant.iter().flat_map(Plant::coils)
+    }
+
+    /// Every chilled beam, with the water that has settled on it.
+    pub fn beams(&self) -> impl Iterator<Item = BeamState<'_>> {
+        self.plant.iter().flat_map(Plant::beams)
     }
 
     /// Every door that lets air through between two rooms, in the order of the building.

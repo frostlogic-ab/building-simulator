@@ -700,20 +700,20 @@
         }
       },
       "settings": {
-        "heat-to": {
+        "cool-to": {
           "value": 22,
           "unit": "°C",
-          "source": "The linked design (js/sim.js). Nothing holds it yet: the cooling comes in slice 6"
+          "source": "The linked design (js/sim.js)"
         },
         "lighting-and-equipment-in-use": {
-          "value": 8,
+          "value": 4,
           "unit": "W/m²",
-          "source": "Assumption: 480 W of servers, day and night. The room can lose that through its walls in winter. The 6.2 kW of the linked design (js/sim.js) needs the cooling of slice 6, and would make the room far hotter than any server stands"
+          "source": "The linked design (js/sim.js): the lamps are always on. The servers are equipment of their own"
         },
         "lighting-and-equipment-not-in-use": {
-          "value": 8,
+          "value": 4,
           "unit": "W/m²",
-          "source": "As in use: servers are never switched off"
+          "source": "As in use"
         }
       },
       "in_use": {

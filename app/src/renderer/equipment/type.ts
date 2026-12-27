@@ -1,7 +1,9 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
 import bufferTank from '../../../../equipment/buffer-tank/equipment.json'
 import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
+import chilledBeam from '../../../../equipment/chilled-beam/equipment.json'
 import chiller from '../../../../equipment/chiller/equipment.json'
+import coldWaterPump from '../../../../equipment/cold-water-pump/equipment.json'
 import co2Plant from '../../../../equipment/co2-plant/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
@@ -19,7 +21,9 @@ import lighting from '../../../../equipment/lighting/equipment.json'
 import mainSwitchboard from '../../../../equipment/main-switchboard/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
 import refrigerationPlant from '../../../../equipment/refrigeration-plant/equipment.json'
+import roomCooler from '../../../../equipment/room-cooler/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
+import serverRack from '../../../../equipment/server-rack/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import tap from '../../../../equipment/tap/equipment.json'
 import vavDamper from '../../../../equipment/vav-damper/equipment.json'
@@ -76,6 +80,8 @@ export interface EquipmentType {
   /** Where it takes the electricity that it needs. It needs none without this. */
   power?: { from: string; phases: string }
   body: BodyPart[]
+  /** Its logic, with what each function calls the points that it reads. A program of the user has none. */
+  controller?: { functions?: { reads: Partial<Record<string, string>> }[] }
   sensors: {
     id: string
     measures: string | Partial<Record<string, { part?: string; place?: string; id?: string }>>
@@ -103,7 +109,9 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
   'buffer-tank': bufferTank,
   'ceiling-panel': ceilingPanel,
+  'chilled-beam': chilledBeam,
   chiller,
+  'cold-water-pump': coldWaterPump,
   'co2-plant': co2Plant,
   'district-heating': districtHeating,
   'district-heating-substation': substation,
@@ -121,7 +129,9 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'main-switchboard': mainSwitchboard,
   radiator,
   'refrigeration-plant': refrigerationPlant,
+  'room-cooler': roomCooler,
   'room-unit': roomUnit,
+  'server-rack': serverRack,
   'shut-off-valve': shutOffValve,
   tap,
   'vav-damper': vavDamper,

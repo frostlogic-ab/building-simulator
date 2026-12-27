@@ -151,6 +151,20 @@ async fn every_value_is_read_once_and_then_the_device_tells_what_changes() {
     assert_eq!(count(&bms.poll().await, CovNotification), 0);
 }
 
+/// In numbers of 32 bits, some steps are a little less than 0.1.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_of_exactly_one_step_is_always_seen() {
+    let device = BacnetDevice::start().await;
+    let mut bms = Station::new(&device);
+    bms.poll().await;
+    for tenths in 151_u8..=180 {
+        let temperature = f64::from(tenths) / 10.0;
+        device.measure(TEMPERATURE, real(temperature as f32)).await;
+        bms.poll().await;
+        assert_eq!(bms.value("temperature"), Some(Value::Number(temperature)));
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_without_notices_is_asked_for_everything_each_time() {
     let device = BacnetDevice::start().await;

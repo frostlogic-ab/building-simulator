@@ -194,6 +194,44 @@ describe('the controls of a unit', () => {
     expect(names(equipmentControls(withPanel('room-2'), 'panel-1'))).toEqual(['Heat by radiation'])
   })
 
+  it('have the temperature that a chilled beam cools the room to', () => {
+    const place = { position: { x_m: 1, y_m: 1, z_m: 3 }, rotation_deg: 0 }
+    const beam = { id: 'beam-1', name: 'Beam', type: 'chilled-beam', room: 'room-1', ...place }
+    const range = { unit: '°C', min: 15, max: 40 }
+    const now = building({ 'room-unit-1/cooling-setpoint': { commanded: 23 } }, [], {
+      equipment: [...model.equipment, beam],
+      points: [
+        ...model.points,
+        { id: 'room-unit-1/cooling-setpoint', kind: 'setpoint', writable: true, range },
+        { id: 'room-unit-1/cooling-valve', kind: 'status', writable: false },
+      ],
+    })
+    const controls = equipmentControls(now, 'beam-1')
+    expect(names(controls)).toEqual(['Room cooled to'])
+    const cooled = control(controls, 'slider', 'Room cooled to')
+    expect([cooled.value, cooled.min, cooled.max]).toEqual([23, 15, 40])
+    const point = 'room-unit-1/cooling-setpoint'
+    expect(cooled.command(24)).toEqual({ type: 'write', point, value: 24 })
+  })
+
+  it('have the load of the servers, up to what they are made for', () => {
+    const place = { position: { x_m: 1, y_m: 1, z_m: 0 }, rotation_deg: 0 }
+    const sizes = { power: { value: 12, unit: 'kW' } }
+    const rack = { id: 'rack-1', name: 'Servers', type: 'server-rack', ...place, sizes }
+    const range = { unit: 'kW', min: 0, max: 40 }
+    const now = building({ 'rack-1/load': { commanded: 6 } }, [], {
+      equipment: [...model.equipment, { ...rack, room: 'room-1' }],
+      points: [...model.points, { id: 'rack-1/load', kind: 'setpoint', writable: true, range }],
+    })
+    const controls = equipmentControls(now, 'rack-1')
+    // Not the size, which is that of a heater with a thermostat.
+    expect(names(controls)).toEqual(['Load'])
+    const load = control(controls, 'slider', 'Load')
+    expect([load.value, load.min, load.max]).toEqual([6, 0, 12])
+    expect(load.command(8)).toEqual({ type: 'write', point: 'rack-1/load', value: 8 })
+    expect(load.hint?.(8).text).toContain('warms its room more')
+  })
+
   it('put both fans in Hand at the speed that they have', () => {
     const auto = { commanded: 64.4, true_value: 64, measured: 64 }
     const now = building({ 'ahu-1/supply-fan': auto, 'ahu-1/extract-fan': auto })

@@ -212,7 +212,7 @@ fn every_heated_room_reaches_its_setpoint_on_the_coldest_day() {
 ///    one of its walls. That is warmer, and gives it heat.
 /// 4. The plant room has no windows, and soil outside its walls. What it loses at once is
 ///    the warm supply air.
-/// 5. The server room has the servers, which go on and give 480 W.
+/// 5. The server room has the servers, which go on. Its cooler holds it at 22 °C.
 #[test]
 fn each_room_cools_at_its_own_pace_without_heating() {
     const ORDER: [&str; 5] = [

@@ -49,6 +49,7 @@ const ALONE = [
   'frame',
   'mast',
   'radiator',
+  'server-rack',
   'wall-unit',
 ]
 

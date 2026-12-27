@@ -224,8 +224,11 @@ describe('The library', () => {
   it('has the types that are marked as placeable', () => {
     expect(LIBRARY.map(({ id, name, summary }) => [id, name, summary])).toEqual([
       ['ceiling-panel', 'Ceiling heating panel', '4 m'],
+      ['chilled-beam', 'Chilled beam', '2.4 m'],
       ['electric-heater', 'Electric heater', '2 kW, thermostat'],
       ['radiator', 'Radiator', '1.5 kW'],
+      ['room-cooler', 'Room cooler', '8 kW'],
+      ['server-rack', 'Server rack', '12 kW'],
       ['tap', 'Taps', '1 pcs'],
       ['weather-station', 'Weather station', ''],
     ])
@@ -237,6 +240,9 @@ describe('The library', () => {
       '',
       '',
       '',
+      '',
+      '',
+      '',
       'Stands outside the rooms, where nothing can be placed yet',
     ])
   })
@@ -244,8 +250,11 @@ describe('The library', () => {
   it('says what each type must be connected to', () => {
     expect(LIBRARY.map(({ needs }) => needs)).toEqual([
       ['heating supply', 'heating return'],
+      ['cold water supply', 'cold water return'],
       [],
       ['heating supply', 'heating return'],
+      ['cold water supply', 'cold water return'],
+      [],
       ['cold water', 'hot water'],
       [],
     ])
@@ -256,6 +265,8 @@ describe('The library', () => {
     expect(groups).toEqual([
       ['Heating', ['ceiling-panel', 'electric-heater', 'radiator']],
       ['Tap water', ['tap']],
+      ['Cooling and heat pumps', ['chilled-beam', 'room-cooler']],
+      ['Servers', ['server-rack']],
       ['Sensors', ['weather-station']],
     ])
   })

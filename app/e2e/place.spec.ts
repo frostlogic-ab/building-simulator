@@ -139,6 +139,9 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
     /^Electric heater 2 kW, thermostat$/,
     /^Radiator 1.5 kW Connect to heating supply and heating return$/,
     /^Taps 1 pcs Connect to cold water and hot water$/,
+    /^Chilled beam 2.4 m Connect to cold water supply and cold water return$/,
+    /^Room cooler 8 kW Connect to cold water supply and cold water return$/,
+    /^Server rack 12 kW$/,
     /^Weather station\s+Stands outside the rooms/,
     /^Smart heater \(C\) Example, 2 kW$/,
     /^Smart heater \(Modbus\) Example, 2 kW$/,
@@ -221,16 +224,20 @@ test('places the heater, and no other value jumps', async () => {
   let compared = 0
   for (const [id, old] of Object.entries(before.points)) {
     const now = after.points[id] ?? {}
-    const limit = /room-temperature|extract-air/.test(id)
+    // Without a chilled beam, the sensor for its surface hangs in the air.
+    const limit = /room-temperature|cold-surface|extract-air/.test(id)
       ? ROOM
-      : id === 'ahu-1/coil-return-water'
-        ? WATER
-        : kinds.get(id) === 'actuator'
-          ? MOTOR
-          : // The air in the unit follows the wheel and the coil, which hold heat as well.
-            /supply-air$|after-wheel/.test(id)
-            ? ROOM
-            : 0
+      : // At 21 °C, air that gets 1 K warmer has about 3% less relative humidity.
+        id === 'room-unit-1/humidity'
+        ? 5 * ROOM
+        : id === 'ahu-1/coil-return-water'
+          ? WATER
+          : kinds.get(id) === 'actuator'
+            ? MOTOR
+            : // The air in the unit follows the wheel and the coil, which hold heat as well.
+              /supply-air$|after-wheel/.test(id)
+              ? ROOM
+              : 0
     for (const [version, most] of [
       ['true_value', limit],
       ['commanded', COMMAND],

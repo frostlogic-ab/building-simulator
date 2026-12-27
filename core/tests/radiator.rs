@@ -558,9 +558,18 @@ fn the_heat_adds_up() {
 #[test]
 fn the_position_is_a_point_of_the_room_unit_after_the_first_ones() {
     let run = Run::new();
-    let read = ["co2", "radiator-valve", "room-temperature"].map(str::to_owned);
+    let read = [
+        "co2",
+        "condensation-risk",
+        "cooling-valve",
+        "dew-point",
+        "humidity",
+        "radiator-valve",
+        "room-temperature",
+    ]
+    .map(str::to_owned);
     assert_eq!(run.offered("room-unit-1", Access::Read), read.into());
-    let write = ["setpoint"].map(str::to_owned);
+    let write = ["cold-water-temperature", "cooling-setpoint", "setpoint"].map(str::to_owned);
     assert_eq!(run.offered("room-unit-1", Access::ReadWrite), write.into());
     // A new point must not move the addresses of the points before it.
     let unit = read_json(&repository().join("equipment/room-unit/equipment.json"));
@@ -571,7 +580,7 @@ fn the_position_is_a_point_of_the_room_unit_after_the_first_ones() {
         .map(|it| it["id"].as_str().expect("an id"))
         .collect();
     let expected = ["room-temperature", "setpoint", "radiator-valve", "co2"];
-    assert_eq!(points, expected);
+    assert_eq!(points[..4], expected);
 }
 
 #[test]

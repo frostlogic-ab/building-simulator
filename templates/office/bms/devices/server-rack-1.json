@@ -1,0 +1,35 @@
+{
+  "device": "server-rack-1",
+  "name": "Servers",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5057,
+  "points": [
+    {
+      "point": "power",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 40.0
+    },
+    {
+      "point": "load",
+      "access": "read-write",
+      "table": "holding",
+      "register": 40001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 40.0
+    }
+  ]
+}

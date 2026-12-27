@@ -1,0 +1,249 @@
+{
+  "format_version": 1,
+  "name": "Cold water pump",
+  "description": "Sends the water of a cold water tank round to everything in the building that cools with it, and measures the cooling. A little water always passes from the supply to the return, so that the pump never works against shut valves.",
+  "sizes": [
+    { "id": "water-flow", "kind": { "number": { "unit": "l/s", "min": 0.05, "max": 1000 } } },
+    { "id": "pressure", "kind": { "number": { "unit": "kPa", "min": 1, "max": 1000 } } },
+    { "id": "meter-kvs", "kind": { "number": { "unit": "m³/h", "min": 0.1, "max": 10000 } } },
+    { "id": "bypass-kvs", "kind": { "number": { "unit": "m³/h", "min": 0.01, "max": 1000 } } },
+    { "id": "vessel-volume", "kind": { "number": { "unit": "l", "min": 1, "max": 10000 } } }
+  ],
+  "settings": [{"id": "bypass-open", "kind": {"number": {"unit": "%", "min": 0, "max": 100}}}],
+  "defaults": {
+    "sizes": {
+      "water-flow": { "value": 2.6, "unit": "l/s", "source": "33 kW between 17.5 and 14.5 °C" },
+      "pressure": {
+        "value": 50,
+        "unit": "kPa",
+        "source": "Assumption: a valve and a beam take 15 kPa, and the pipes, the meter and the tank the rest"
+      },
+      "meter-kvs": {
+        "value": 40,
+        "unit": "m³/h",
+        "source": "Assumption: takes about 5 kPa at 2.6 l/s"
+      },
+      "bypass-kvs": {
+        "value": 1,
+        "unit": "m³/h",
+        "source": "Hand calculation: lets about 0.2 l/s past the building"
+      },
+      "vessel-volume": {
+        "value": 12,
+        "unit": "l",
+        "source": "Assumption: about 300 l in the pipes and the beams take 1 l more room at 25 °C than at 12 °C"
+      }
+    },
+    "settings": {
+      "bypass-open": {
+        "value": 100,
+        "unit": "%",
+        "source": "Its size is already that of a small flow"
+      }
+    }
+  },
+  "connections": [
+    { "id": "from-tank", "medium": "water", "direction": "in", "line": "cooling-supply" },
+    { "id": "to-tank", "medium": "water", "direction": "out", "line": "cooling-return" },
+    {
+      "id": "cold-water-supply",
+      "medium": "water",
+      "direction": "out",
+      "line": "cooling-supply"
+    },
+    {
+      "id": "cold-water-return",
+      "medium": "water",
+      "direction": "in",
+      "line": "cooling-return"
+    },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 5,
+    "power_factor": 0.9,
+    "start_time_s": 5,
+    "source": "Assumption: the electronics of the pump, and the heat meter"
+  },
+  "body": [
+    {
+      "id": "pump",
+      "type": "pump",
+      "paths": { "water": { "from": "from-tank", "to": "cold-water-supply" } },
+      "sizes": {
+        "water-flow": { "size": "water-flow" },
+        "pressure": { "size": "pressure" },
+        "efficiency": {
+          "value": 50,
+          "unit": "%",
+          "source": "Assumption: a small pump with its motor"
+        }
+      }
+    },
+    {
+      "id": "bypass",
+      "type": "balancing-valve",
+      "paths": { "water": { "from": "cold-water-supply", "to": "cold-water-return" } },
+      "sizes": { "kvs": { "size": "bypass-kvs" } }
+    },
+    {
+      "id": "meter",
+      "type": "flow-meter",
+      "paths": { "water": { "from": "cold-water-return", "to": "to-tank" } },
+      "sizes": { "kvs": { "size": "meter-kvs" } }
+    },
+    {
+      "id": "vessel",
+      "type": "expansion-vessel",
+      "paths": { "water": { "from": "to-tank", "to": "inside-vessel" } },
+      "sizes": {
+        "volume": { "size": "vessel-volume" },
+        "pre-charge": {
+          "value": 100,
+          "unit": "kPa",
+          "source": "Assumption: the weight of 10 m of water, from the basement to the top floor"
+        },
+        "pressure": {
+          "value": 150,
+          "unit": "kPa",
+          "source": "Assumption: 50 kPa above the pre-charge"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "supply",
+      "measures": { "temperature": { "place": "cold-water-supply" } },
+      "range": { "unit": "°C", "min": 0, "max": 100 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0,
+        "offset": 0.02,
+        "rounding": 0.01,
+        "source": "Assumption: a sensor in a pocket in the pipe. The two of a heat meter are matched"
+      }
+    },
+    {
+      "id": "return",
+      "measures": { "temperature": { "place": "to-tank" } },
+      "range": { "unit": "°C", "min": 0, "max": 100 },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0,
+        "offset": -0.02,
+        "rounding": 0.01,
+        "source": "Assumption: a sensor in a pocket in the pipe. The two of a heat meter are matched"
+      }
+    },
+    {
+      "id": "flow",
+      "measures": { "water-flow": { "part": "meter", "path": "water" } },
+      "range": { "unit": "l/s", "min": 0, "max": 1000 },
+      "accuracy": {
+        "delay_s": 2,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a sensor of a heat meter"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "pump",
+      "moves": ["pump"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a pump with its own speed control"
+        }
+      }
+    },
+    { "id": "bypass", "moves": ["bypass"], "by": { "hand": { "setting": "bypass-open" } } }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "pump",
+        "type": "follow",
+        "reads": { "setpoint": "pump-speed-setpoint", "only-when": "on" },
+        "writes": { "first": "pump" }
+      },
+      {
+        "id": "heat-meter",
+        "type": "heat-meter",
+        "reads": { "flow": "flow", "supply": "return", "return": "supply" },
+        "writes": { "heat": "cooling", "energy": "energy" },
+        "values": {
+          "least-flow": {
+            "value": 0.01,
+            "unit": "l/s",
+            "source": "Assumption: a flow sensor of this size does not notice less"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "points": [
+    { "sensor": { "id": "supply" } },
+    { "sensor": { "id": "return" } },
+    { "sensor": { "id": "flow" } },
+    { "actuator": { "id": "pump" } },
+    {
+      "status": {
+        "id": "cooling",
+        "kind": { "number": { "unit": "kW", "min": 0, "max": 3000 } }
+      }
+    },
+    {
+      "status": {
+        "id": "energy",
+        "kind": { "number": { "unit": "MWh", "min": 0, "max": 10000 } }
+      }
+    },
+    { "setpoint": { "id": "on", "kind": "switch", "start": { "value": true } } },
+    {
+      "setpoint": {
+        "id": "pump-speed-setpoint",
+        "kind": { "number": { "unit": "%", "min": 0, "max": 100 } },
+        "start": {
+          "value": 100,
+          "unit": "%",
+          "source": "The pump gives the flow that it is built for at full speed"
+        }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 1.2, "depth_m": 0.6, "height_m": 1.6 },
+    "shapes": [
+      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 0.8 } },
+      { "shape": "pump", "part": "pump", "position": { "x_m": -0.35, "y_m": 0, "z_m": 0.7 } },
+      {
+        "shape": "heat-meter",
+        "part": "meter",
+        "position": { "x_m": 0.05, "y_m": 0, "z_m": 1.1 }
+      },
+      {
+        "shape": "expansion-vessel",
+        "part": "vessel",
+        "position": { "x_m": 0.4, "y_m": 0.05, "z_m": 0.45 }
+      },
+      { "shape": "controller-box", "position": { "x_m": -0.35, "y_m": -0.2, "z_m": 1.35 } }
+    ]
+  }
+}

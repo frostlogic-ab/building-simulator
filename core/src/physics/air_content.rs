@@ -86,6 +86,25 @@ impl Content {
         let pressure = PRESSURE * self.water / (WATER_TO_AIR + self.water);
         pressure / saturated(temperature)
     }
+
+    /// The temperature at which water from it begins to settle, in °C. Below 0 °C too, it is
+    /// counted over water.
+    pub fn dew_point(self) -> f64 {
+        let pressure = PRESSURE * self.water / (WATER_TO_AIR + self.water);
+        dew_point_at(pressure)
+    }
+}
+
+/// The dew point of air at `temperature` in °C with this relative humidity as a share, in °C.
+pub fn dew_point(temperature: f64, humidity: f64) -> f64 {
+    dew_point_at(humidity * saturated(temperature))
+}
+
+/// The other way round than [`saturated`].
+fn dew_point_at(pressure: f64) -> f64 {
+    // Air without any water has none. This is far below what anything here gets to.
+    let exponent = (pressure.max(1e-3) / 611.2).ln();
+    243.12 * exponent / (17.62 - exponent)
 }
 
 /// The pressure of water vapour in air at `temperature` that can carry no more, in Pa.
@@ -172,6 +191,12 @@ impl RoomAir {
         self.settled = kilograms.max(0.0);
     }
 
+    /// Water that has settled on a cold part and drips into the room, in kg. The caller takes it
+    /// out of the air.
+    pub fn drip(&mut self, kilograms: f64) {
+        self.settled += kilograms;
+    }
+
     /// All water in the room: in its air and on its surfaces, in kg.
     pub fn water(&self) -> f64 {
         self.volume * AIR_DENSITY * self.content.water + self.settled
@@ -240,6 +265,19 @@ mod tests {
             room.step(0.0, Content::default(), wet, 5.0);
         }
         assert!((room.content().relative_humidity(5.0) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn at_its_dew_point_air_is_full() {
+        for (temperature, humidity) in [(23.0, 0.5), (18.0, 0.95), (-5.0, 0.7)] {
+            let air = Content::outdoors(temperature, humidity);
+            let dew_point = air.dew_point();
+            assert!(dew_point < temperature);
+            assert!((air.relative_humidity(dew_point) - 1.0).abs() < 1e-9);
+            assert!((super::dew_point(temperature, humidity) - dew_point).abs() < 1e-9);
+        }
+        // From a table: 23 °C and 50% is 12.0 °C.
+        assert!((super::dew_point(23.0, 0.5) - 12.0).abs() < 0.1);
     }
 
     #[test]

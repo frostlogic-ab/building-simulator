@@ -2399,6 +2399,472 @@
           "source": "As the supply air damper of the room"
         }
       }
+    },
+    {
+      "id": "cold-water-pump-1",
+      "name": "Cold water pump",
+      "type": "cold-water-pump",
+      "room": "cooling-plant",
+      "position": {
+        "x_m": 15.2,
+        "y_m": 8.8,
+        "z_m": -3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "bypass-kvs": {
+          "value": 1,
+          "unit": "m³/h",
+          "source": "Hand calculation: lets about 0.2 l/s past the building"
+        },
+        "meter-kvs": {
+          "value": 40,
+          "unit": "m³/h",
+          "source": "Assumption: takes about 5 kPa at 2.6 l/s"
+        },
+        "pressure": {
+          "value": 60,
+          "unit": "kPa",
+          "source": "Hand calculation: a valve and a beam take 15 kPa, the pipes to the farthest beam and back 30 kPa, and the meter and the tank 10 kPa"
+        },
+        "vessel-volume": {
+          "value": 18,
+          "unit": "l",
+          "source": "Assumption: about 450 l in the pipes and the beams take 1.5 l more room at 25 °C than at 12 °C"
+        },
+        "water-flow": {
+          "value": 2.6,
+          "unit": "l/s",
+          "source": "The five beams of floor 2, the three of floor 1 and the server room at once: 33 kW between 17.5 and 14.5 °C"
+        }
+      },
+      "settings": {
+        "bypass-open": {
+          "value": 100,
+          "unit": "%",
+          "source": "Its size is already that of a small flow"
+        }
+      }
+    },
+    {
+      "id": "floor-2-cooling-supply-valve",
+      "name": "Cooling supply valve, floor 2",
+      "type": "shut-off-valve",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 13.2,
+        "y_m": 11.85,
+        "z_m": 3.9
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 54,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 60,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-2-cooling-return-valve",
+      "name": "Cooling return valve, floor 2",
+      "type": "shut-off-valve",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 13.2,
+        "y_m": 11.85,
+        "z_m": 3.75
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 54,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 60,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-1-cooling-supply-valve",
+      "name": "Cooling supply valve, floor 1",
+      "type": "shut-off-valve",
+      "room": "restaurant",
+      "position": {
+        "x_m": 10,
+        "y_m": 11.85,
+        "z_m": 0.45
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 42,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 40,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-1-cooling-return-valve",
+      "name": "Cooling return valve, floor 1",
+      "type": "shut-off-valve",
+      "room": "restaurant",
+      "position": {
+        "x_m": 10,
+        "y_m": 11.85,
+        "z_m": 0.25
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 42,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 40,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-1",
+      "name": "Chilled beam 1, open office 2",
+      "type": "chilled-beam",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 3,
+        "y_m": 6,
+        "z_m": 6.25
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 8.4,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-2",
+      "name": "Chilled beam 2, open office 2",
+      "type": "chilled-beam",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 7,
+        "y_m": 6,
+        "z_m": 6.25
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 8.4,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-3",
+      "name": "Chilled beam 3, open office 2",
+      "type": "chilled-beam",
+      "room": "open-office-2",
+      "position": {
+        "x_m": 11,
+        "y_m": 6,
+        "z_m": 6.25
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 8.4,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-4",
+      "name": "Chilled beam 4, meeting room",
+      "type": "chilled-beam",
+      "room": "meeting-room",
+      "position": {
+        "x_m": 18.2,
+        "y_m": 6,
+        "z_m": 6.25
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 10.8,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-5",
+      "name": "Chilled beam 5, quiet room",
+      "type": "chilled-beam",
+      "room": "quiet-room",
+      "position": {
+        "x_m": 23.6,
+        "y_m": 6,
+        "z_m": 6.25
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 9,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-6",
+      "name": "Chilled beam 6, restaurant",
+      "type": "chilled-beam",
+      "room": "restaurant",
+      "position": {
+        "x_m": 13.4,
+        "y_m": 6,
+        "z_m": 2.5
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 9,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019. The linked design has none on this floor"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-7",
+      "name": "Chilled beam 7, restaurant",
+      "type": "chilled-beam",
+      "room": "restaurant",
+      "position": {
+        "x_m": 17,
+        "y_m": 6,
+        "z_m": 2.5
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 9,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019. The linked design has none on this floor"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-8",
+      "name": "Chilled beam 8, kitchen",
+      "type": "chilled-beam",
+      "room": "kitchen",
+      "position": {
+        "x_m": 22.2,
+        "y_m": 6,
+        "z_m": 2.5
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 7.2,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019. The linked design has none on this floor"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "server-rack-1",
+      "name": "Servers",
+      "type": "server-rack",
+      "room": "server-room",
+      "position": {
+        "x_m": 27.8,
+        "y_m": 10.3,
+        "z_m": 3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 12,
+          "unit": "kW",
+          "source": "The linked design (js/ui.js): the most that the load can be set to"
+        }
+      },
+      "settings": {
+        "load": {
+          "value": 6.2,
+          "unit": "kW",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "room-cooler-1",
+      "name": "Server room cooler",
+      "type": "room-cooler",
+      "room": "server-room",
+      "position": {
+        "x_m": 29.45,
+        "y_m": 8.4,
+        "z_m": 3.6
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 1500,
+          "unit": "l/s",
+          "source": "Hand calculation: the air gets about 4.4 K colder at 8 kW. Room air at 24 °C and water at 14.5 °C leave no more"
+        },
+        "coil-metal-mass": {
+          "value": 25,
+          "unit": "kg",
+          "source": "Assumption: tubes of copper and fins of aluminium, about 3 kg for each kW"
+        },
+        "coil-water-volume": {
+          "value": 6,
+          "unit": "l",
+          "source": "Assumption: about 0.75 l for each kW"
+        },
+        "power": {
+          "value": 8,
+          "unit": "kW",
+          "source": "The 6.2 kW of the servers, and a quarter more for the fans, the lamps and the sun"
+        },
+        "valve-kvs": {
+          "value": 6.3,
+          "unit": "m³/h",
+          "source": "The common size that takes about 13 kPa at the 0.64 l/s of 8 kW and 3 K"
+        }
+      },
+      "settings": {
+        "air-setpoint": {
+          "value": 22,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
     }
   ]
 }

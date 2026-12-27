@@ -230,14 +230,27 @@ impl AirHeat {
         })
     }
 
-    /// The air that arrived through ducts in the last step, in kg/s. The rest came from
-    /// equipment that takes it from the same room.
+    /// The air that arrived in the last step and did not come from the same room, in kg/s. It
+    /// comes through ducts, or out of equipment at the end of one, such as a chilled beam.
+    /// Equipment that takes air from the room gives as much back.
     pub fn through_ducts(&self, junction: usize) -> f64 {
-        let ducts = self
-            .routes
-            .iter()
-            .filter(|it| matches!(it.id, BranchId::Connection(_)) && it.outlet() == junction);
-        ducts.map(|it| it.flow.abs()).sum()
+        let flows = self.routes.iter().map(|it| {
+            let is_duct = matches!(it.id, BranchId::Connection(_));
+            let (enters, leaves) = (it.outlet() == junction, it.inlet() == junction);
+            let taken = if leaves && !is_duct {
+                it.flow.abs()
+            } else {
+                0.0
+            };
+            if enters {
+                it.flow.abs() - taken
+            } else {
+                -taken
+            }
+        });
+        // What goes round in the room leaves a rounding error.
+        let flow: f64 = flows.sum();
+        if flow < STILL { 0.0 } else { flow }
     }
 
     /// What the air carried that arrived in the last step, mixed.

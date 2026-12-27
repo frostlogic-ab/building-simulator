@@ -23,6 +23,8 @@ type Wall = 'left' | 'right'
 /** From furniture to a door or to equipment. */
 const GAP = 0.15
 const STEP = 0.25
+/** What hangs higher than this above the floor leaves room for furniture, in metres. */
+const STANDS_BELOW = 1
 
 /**
  * Furnishes the rooms by their use. All of them are drawn together, so that many desks cost little.
@@ -86,6 +88,13 @@ function spaceIn(
       const isLeft = wall === 'left'
       const x = isLeft ? depth / 2 + 0.02 : to[0] - from[0] - depth / 2 - 0.02
       put(piece, x, start + width / 2 - from[2], isLeft ? Math.PI / 2 : -Math.PI / 2)
+    },
+    isFree: (x, z, width, depth) => {
+      const [left, back] = [from[0] + x - width / 2, from[2] + z - depth / 2]
+      return equipment
+        .filter((it) => it.from[1] < floor + STANDS_BELOW && it.to[1] > floor)
+        .filter((it) => it.from[0] < left + width && it.to[0] > left)
+        .every((it) => it.from[2] >= back + depth || it.to[2] <= back)
     },
     seat: (x, z, turn, pose): Seat => ({ at: [from[0] + x, floor, from[2] + z], turn, pose }),
   }

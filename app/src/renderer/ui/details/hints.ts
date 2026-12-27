@@ -68,6 +68,10 @@ export const heaterSizeHint = (isLarger: boolean): Hint => ({
   text: `A ${isLarger ? 'larger' : 'smaller'} heater warms the room ${isLarger ? 'faster' : 'more slowly'} while its thermostat is on.`,
 })
 
+export const loadHint = (isMore: boolean): Hint => ({
+  text: `All of the electricity becomes heat, so it warms its room ${isMore ? 'more' : 'less'} from now on.`,
+})
+
 export const radiationHint = (isMore: boolean): Hint => ({
   text: isMore
     ? 'More of the heat goes straight to the floor, people and goods, and less to the air.'

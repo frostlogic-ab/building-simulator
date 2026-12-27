@@ -419,13 +419,19 @@ impl<'a> Check<'a> {
                     let field = format!("{field}.measures.pressure-drop");
                     self.path(&field, part, path, Medium::Air);
                 }
-                Measures::RoomTemperature | Measures::RoomCo2 | Measures::GoodsTemperature
+                Measures::RoomTemperature
+                | Measures::RoomCo2
+                | Measures::RoomHumidity
+                | Measures::ChilledSurfaceTemperature
+                | Measures::GoodsTemperature
                     if !it.needs_room =>
                 {
                     self.report(format!("{field}.measures"), NEEDS_ROOM);
                 }
                 Measures::RoomTemperature
                 | Measures::RoomCo2
+                | Measures::RoomHumidity
+                | Measures::ChilledSurfaceTemperature
                 | Measures::GoodsTemperature
                 | Measures::OutdoorTemperature
                 | Measures::OutdoorHumidity
@@ -438,18 +444,20 @@ impl<'a> Check<'a> {
                 }
                 Measures::SurfaceTemperature { part } | Measures::HeatToRoom { part } => {
                     let (quantity, expected) = match &sensor.measures {
-                        Measures::HeatToRoom { .. } => {
-                            ("heat-to-room", "a radiator or a ceiling panel")
-                        }
+                        Measures::HeatToRoom { .. } => (
+                            "heat-to-room",
+                            "a radiator, a ceiling panel or a chilled beam",
+                        ),
                         _ => (
                             "surface-temperature",
-                            "a radiator, a ceiling panel, or an evaporator or a condenser in air",
+                            "a radiator, a ceiling panel, a chilled beam, or an evaporator or a condenser in air",
                         ),
                     };
                     let is_surface = quantity == "surface-temperature";
                     let message = match self.part(part).map(|it| it.part_type) {
                         None => self.no_part(part),
                         Some(it) if it.is_warmed_by_water() => continue,
+                        Some(PartType::ChilledBeam) => continue,
                         Some(PartType::AirEvaporator | PartType::AirCondenser) if is_surface => {
                             continue;
                         }
@@ -990,6 +998,7 @@ impl<'a> Check<'a> {
                 ("low-below", "low-release-above"),
             ],
             FunctionType::LimitAlarm => &[("below", "above")],
+            FunctionType::CondensationGuard => &[("stop-within", "start-beyond")],
             FunctionType::StartStop
             | FunctionType::Follow
             | FunctionType::FanControl
@@ -1002,6 +1011,8 @@ impl<'a> Check<'a> {
             | FunctionType::HeatMeter
             | FunctionType::WaterMeter
             | FunctionType::RoomHeating
+            | FunctionType::RoomCooling
+            | FunctionType::PowerDemand
             | FunctionType::Cooling
             | FunctionType::CoolingCompressor
             | FunctionType::Superheat

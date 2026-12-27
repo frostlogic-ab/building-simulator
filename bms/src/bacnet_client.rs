@@ -52,6 +52,10 @@ const SUBSCRIBED: NonZeroU32 = NonZeroU32::new(300).unwrap();
 /// When it is asked again.
 const RENEWED: Duration = Duration::from_secs(120);
 
+/// The share of a step that counts as one. BACnet has numbers of 32 bits, and in those, 15.9 is only
+/// 0.0999994 more than 15.8.
+const ALMOST: f64 = 0.9;
+
 /// The number that the BMS has chosen for itself in its subscriptions.
 const PROCESS: u32 = 1;
 
@@ -110,8 +114,8 @@ struct Target {
     object: Object,
     /// `None` when there can be no such object.
     identifier: Option<ObjectIdentifier>,
-    /// The smallest change that matters.
-    step: f32,
+    /// How much a number must change before the device says so.
+    increment: f32,
 }
 
 /// What the BMS has with a device that answers.
@@ -144,7 +148,7 @@ impl Client {
                     instance,
                 },
                 identifier: values::identifier(object_type, instance),
-                step: point.step as f32,
+                increment: (ALMOST * point.step) as f32,
             }),
             Place::Register { .. } | Place::Node { .. } => None,
         });
@@ -370,7 +374,7 @@ impl Client {
                     monitored_property_array_index: None,
                     confirmed: false,
                     lifetime: SUBSCRIBED,
-                    cov_increment: Some(target.step),
+                    cov_increment: Some(target.increment),
                 };
                 let asked = client.subscribe_cov_property(&link.station, subscription);
                 (Service::SubscribeCovProperty, asked.await)
