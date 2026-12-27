@@ -293,7 +293,7 @@ A recording is one `.bsimrun` file with a run of the building. `core/src/recorde
 - **It can be read from any time.** The samples are in parts of 60. The first sample of a part has every value, and so has the first one after a change of the model. The others have only what changed. To jump, read the part that has the time.
 - **A file that was cut off opens up to its last full sample.** Each sample is written out at once with a checksum.
 - **When you change the format, raise `FORMAT_VERSION`.** An app that is too old then says so.
-- **A day of the office takes about 8 MB** with a sample every 10 seconds. A test in `core/tests/run_file.rs` measures it, and allows 200 MB.
+- **A day of the office takes about 82 MB** with a sample every 10 seconds. A test in `core/tests/run_file.rs` measures it, and allows 200 MB.
 - **A page never gets a path.** It asks the core for the name of a file in the list, and the core reads only those.
 
 ### The network protocols

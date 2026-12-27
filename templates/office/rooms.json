@@ -949,7 +949,9 @@
         },
         "west": {
           "construction": "inner-wall",
-          "faces": "same-temperature"
+          "faces": {
+            "room": "reception"
+          }
         }
       },
       "settings": {
@@ -1388,6 +1390,877 @@
           "source": "The linked design (js/sim.js)"
         }
       }
+    },
+    {
+      "id": "reception",
+      "name": "Reception",
+      "use": "reception",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 9,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            }
+          ]
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "restaurant"
+          }
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.4,
+              "sill_m": 0,
+              "width_m": 9.2,
+              "height_m": 2.6,
+              "shading": {
+                "overhang_m": 1.2,
+                "lets_through": 0.5,
+                "source": "Assumption: the roof over the entrance, and glass that lets half of the sun through. The doors are as well insulated as the windows, and the air that comes in with people is not included"
+              }
+            }
+          ]
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 27,
+          "unit": "m²",
+          "source": "The linked design (js/sim.js): 4 people in 108 m²"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Assumption: as in an office"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "The linked design (js/sim.js), and as in the offices of Sveby, on workdays 07–19"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    },
+    {
+      "id": "open-office-3",
+      "name": "Open office 3",
+      "use": "office",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 7.2
+      },
+      "size": {
+        "width_m": 17,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.25,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.05,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 8.85,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 11.65,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 14.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            }
+          ]
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "boardroom"
+          },
+          "windows": [
+            {
+              "window_type": "glass-partition",
+              "offset_m": 0.05,
+              "sill_m": 0,
+              "width_m": 11.9,
+              "height_m": 3.2
+            }
+          ]
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.25,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.05,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 8.85,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 11.65,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 14.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 9.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 13.6,
+          "unit": "m²",
+          "source": "The linked design (js/sim.js): 15 people in 204 m²"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    },
+    {
+      "id": "boardroom",
+      "name": "Boardroom",
+      "use": "meeting-room",
+      "position": {
+        "x_m": 17.1,
+        "y_m": 0,
+        "z_m": 7.2
+      },
+      "size": {
+        "width_m": 7,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.7,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 4.2,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            }
+          ]
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "project-studio"
+          },
+          "windows": [
+            {
+              "window_type": "glass-partition",
+              "offset_m": 0.05,
+              "sill_m": 0,
+              "width_m": 11.9,
+              "height_m": 3.2
+            }
+          ]
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.7,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 4.2,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "open-office-3"
+          },
+          "windows": [
+            {
+              "window_type": "glass-partition",
+              "offset_m": 0.05,
+              "sill_m": 0,
+              "width_m": 11.9,
+              "height_m": 3.2
+            }
+          ]
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 14,
+          "unit": "m²",
+          "source": "The linked design (js/sim.js): 6 people in 84 m²"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19. Above the 7 l/s for each of 6 people and 0.35 l/s per m² that the Swedish Work Environment Authority asks for"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    },
+    {
+      "id": "project-studio",
+      "name": "Project studio",
+      "use": "office",
+      "position": {
+        "x_m": 24.2,
+        "y_m": 0,
+        "z_m": 7.2
+      },
+      "size": {
+        "width_m": 6.1,
+        "depth_m": 12,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.55,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9
+            }
+          ]
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 9.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 0.45,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 3.55,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.9,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.5,
+                "source": "Assumption: blinds inside the window that are partly down"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "boardroom"
+          },
+          "windows": [
+            {
+              "window_type": "glass-partition",
+              "offset_m": 0.05,
+              "sill_m": 0,
+              "width_m": 11.9,
+              "height_m": 3.2
+            }
+          ]
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 14.6,
+          "unit": "m²",
+          "source": "The linked design (js/sim.js): 5 people in 73 m²"
+        },
+        "cool-to": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 12.5,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers at the normal 70% occupancy"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 3.2,
+          "unit": "W/m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Lighting, equipment and servers"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010. Weekdays 07–19"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "tuesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "wednesday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "thursday": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "friday": {
+          "start": "07:00",
+          "end": "19:00"
+        }
+      }
+    },
+    {
+      "id": "fan-room",
+      "name": "Fan room",
+      "use": "plant-room",
+      "position": {
+        "x_m": 10.1,
+        "y_m": 3,
+        "z_m": 11.1
+      },
+      "size": {
+        "width_m": 10,
+        "depth_m": 8.5,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "fan-room-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "fan-room-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "fan-room-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "fan-room-wall",
+          "faces": "outdoor"
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 16,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
     }
   ],
   "stairs": [
@@ -1400,7 +2273,7 @@
       "size": {
         "width_m": 3.4,
         "depth_m": 1.7,
-        "height_m": 6.9
+        "height_m": 10.5
       }
     }
   ]

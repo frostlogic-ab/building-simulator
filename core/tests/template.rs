@@ -119,8 +119,9 @@ fn differences(a: &Path, b: &Path) -> BTreeSet<String> {
         let mut files = files_in(folder);
         files.retain(|name, _| {
             let is_of_template = name == "template.json" || name.starts_with("picture.");
-            // Git ignores the tables beside the address lists.
-            !is_of_template && !name.starts_with("moments/") && !name.ends_with(".csv")
+            // Git ignores the tables beside the address lists, and README.md is for people.
+            let is_data = name.ends_with(".json") && !name.starts_with("moments/");
+            !is_of_template && is_data
         });
         files
     };
@@ -235,6 +236,8 @@ fn a_copy_differs_only_in_the_fields_of_what_was_chosen() {
         (0, "outside-wall"),
         (4, "basement-wall"),
         (5, "basement-floor"),
+        (14, "roof"),
+        (15, "fan-room-wall"),
     ] {
         assert_eq!(constructions["constructions"][index]["id"], wanted);
         expected.insert(construction(index) + "/layers/1/thickness_m");
@@ -242,7 +245,7 @@ fn a_copy_differs_only_in_the_fields_of_what_was_chosen() {
     // The rooms where people work. The servers run all the time.
     for day in ["monday", "tuesday", "wednesday", "thursday", "friday"] {
         for part in ["start", "end"] {
-            for room in 1..=3 {
+            for room in [1, 2, 3, 12, 13, 14, 15] {
                 expected.insert(format!("rooms.json/rooms/{room}/in_use/{day}/{part}"));
             }
         }
@@ -342,7 +345,7 @@ const IN_THE_RESTAURANT: f64 = 12.0 + 2.0;
 #[test]
 fn as_many_people_work_there_as_were_chosen() {
     let folder = TempDir::new().expect("a temporary folder");
-    for people in [3, 22, 60] {
+    for people in [7, 30, 55] {
         let to = folder.path().join(people.to_string());
         let copied = copy(&office(), &to, json!({ "people": people }));
         let building = building_in(&to);
@@ -372,7 +375,7 @@ fn as_many_people_work_there_as_were_chosen() {
             assert!((people - planned).abs() < 0.5, "{}: {people}", damper.id);
             dampers += 1;
         }
-        assert_eq!(dampers, 6);
+        assert_eq!(dampers, 10);
     }
 }
 
@@ -426,8 +429,8 @@ fn what_cannot_be_chosen_is_refused_and_leaves_nothing() {
         (json!({ "name": 5 }), "Name: must be a text"),
         (json!({ "season": "spring" }), "Known: winter, summer"),
         (json!({ "weather": "lund-1850" }), "Known: stockholm-2019"),
-        (json!({ "people": 2 }), "a whole number from 3 to 60"),
-        (json!({ "people": 20.5 }), "a whole number from 3 to 60"),
+        (json!({ "people": 6 }), "a whole number from 7 to 55"),
+        (json!({ "people": 20.5 }), "a whole number from 7 to 55"),
         (hours("04:30", "12:00"), "must be from 05:00 to 23:00"),
     ] {
         let problem = refused(&to, options);
@@ -470,11 +473,11 @@ fn mistakes_in_a_template_are_found() {
             "but building.json has",
         ),
         (
-            Box::new(|it| kind(it, 5, "people", "default", json!(17))),
-            "the rooms have 18",
+            Box::new(|it| kind(it, 5, "people", "default", json!(47))),
+            "the rooms have 48",
         ),
         (
-            Box::new(|it| kind(it, 5, "people", "max", json!(900))),
+            Box::new(|it| kind(it, 5, "people", "max", json!(9000))),
             "too many for the rooms",
         ),
         (

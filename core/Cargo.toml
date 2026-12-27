@@ -72,6 +72,14 @@ name = "office"
 test = false
 
 [[test]]
+name = "office_dependencies"
+test = false
+
+[[test]]
+name = "office_options"
+test = false
+
+[[test]]
 name = "run_file"
 test = false
 

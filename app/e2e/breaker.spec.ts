@@ -1,5 +1,7 @@
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect as usual, test, type ElectronApplication, type Page } from '@playwright/test'
 import { goToTime } from './core-clock'
 import { readFromCore } from './core-commands'
 import { launchApp } from './launch'
@@ -7,6 +9,9 @@ import { launchApp } from './launch'
 // One building for all. Each test goes on where the one before it has stopped. Drawing takes a while
 // on a computer without a graphics card.
 test.describe.configure({ mode: 'serial', timeout: 180_000 })
+
+/** The core and the app work out the whole office again after a change, which takes seconds. */
+const expect = usual.configure({ timeout: 30_000 })
 
 const OFFICE = join(import.meta.dirname, '../../templates/office')
 /** The board in the technical room, and its breaker for all of floor 2. */
@@ -16,13 +21,20 @@ const BREAKER = 'main-board-1/breaker-6'
 const DARK = ['lighting-1', 'lighting-2', 'lighting-3'] as const
 const LIT = 'lighting-4'
 
+let folder: string
 let app: ElectronApplication
 let page: Page
 const problems: string[] = []
 
 test.beforeAll(async () => {
   test.setTimeout(200_000)
-  app = await launchApp({ BSIM_BUILDING: OFFICE })
+  // The office from shortly before eight, so that the core does not have to work out the night.
+  folder = await mkdtemp(join(tmpdir(), 'bsim-breaker-'))
+  await cp(OFFICE, folder, { recursive: true })
+  const file = join(folder, 'building.json')
+  const building = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+  await writeFile(file, JSON.stringify({ ...building, start: '2026-01-12T07:50:00' }))
+  app = await launchApp({ BSIM_BUILDING: folder })
   page = await app.firstWindow()
   page.on('pageerror', (error) => problems.push(error.message))
   await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
@@ -32,6 +44,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await app.close()
+  await rm(folder, { recursive: true, force: true })
 })
 
 const panel = () => page.getByRole('complementary', { name: 'Details' })
@@ -73,11 +86,11 @@ test('opens the breaker of the floor', async () => {
   await page.getByRole('button', { name: '1×', exact: true }).click()
   await floorBreaker().click()
   await expect(floorBreaker()).not.toBeChecked()
-  await expect.poll(async () => (await readFromCore(page, BREAKER))?.true_value).toBe(false)
-  // What stops is said at once.
+  // What stops is said at once, for a few seconds.
   await expect(page.getByRole('status').filter({ hasText: 'The breaker is open.' })).toContainText(
     'go dark',
   )
+  await expect.poll(async () => (await readFromCore(page, BREAKER))?.true_value).toBe(false)
   await expect(equipment()).toContainText('breaker 6 opened by hand')
   await picture('breaker-open')
 })
@@ -110,8 +123,7 @@ test('finds the room units of the floor silent', async () => {
 })
 
 test('has it in the list of activities', async () => {
-  const activity = panel().locator('.activity li').first()
-  await expect(activity).toContainText('breaker 6')
+  const activity = panel().locator('.activity li', { hasText: 'breaker 6' })
   await expect(activity).toContainText('On → Off')
   await expect(activity).toContainText('You')
 })

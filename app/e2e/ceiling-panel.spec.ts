@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect as usual, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { Command } from '../src/shared/api'
 import { goToTime } from './core-clock'
 import { readFromCore, sendToCore } from './core-commands'
@@ -10,6 +10,9 @@ import { launchApp } from './launch'
 // One building for all. Each test goes on where the one before it has stopped. Drawing takes a while
 // on a computer without a graphics card.
 test.describe.configure({ mode: 'serial', timeout: 180_000 })
+
+/** The core and the app work out the whole office again after a change, which takes seconds. */
+const expect = usual.configure({ timeout: 30_000 })
 
 const OFFICE = join(import.meta.dirname, '../../templates/office')
 const NAME = 'Ceiling heating panel'

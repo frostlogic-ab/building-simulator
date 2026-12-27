@@ -491,6 +491,58 @@
           "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
         }
       ]
+    },
+    {
+      "id": "roof",
+      "name": "Roof",
+      "layers": [
+        {
+          "material": "Concrete",
+          "thickness_m": 0.2,
+          "conductivity_w_mk": 1.4,
+          "density_kg_m3": 2240,
+          "heat_capacity_j_kgk": 840,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.Concrete. Thickness: assumption"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.3,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption, about 0.10 W/(m²·K)"
+        }
+      ]
+    },
+    {
+      "id": "fan-room-wall",
+      "name": "Wall of the fan room",
+      "layers": [
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        },
+        {
+          "material": "Insulation board",
+          "thickness_m": 0.15,
+          "conductivity_w_mk": 0.03,
+          "density_kg_m3": 40,
+          "heat_capacity_j_kgk": 1200,
+          "source": "Modelica Buildings Library 14.0.0, HeatTransfer.Data.Solids.InsulationBoard. Thickness: assumption"
+        },
+        {
+          "material": "Sheet steel",
+          "thickness_m": 0.0006,
+          "conductivity_w_mk": 50,
+          "density_kg_m3": 7800,
+          "heat_capacity_j_kgk": 460,
+          "source": "EN ISO 10456, table 3: steel. Thickness: assumption, usual for panels"
+        }
+      ]
     }
   ],
   "window_types": [

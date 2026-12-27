@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "An office floor, and a staff restaurant with a kitchen, a cold room and a freezer room. Warmed by district heating and cooled with chilled beams, with a server room that has a cooler of its own",
-  "version": 7,
+  "description": "An office of three floors and a basement, about 1,500 m², with a reception, a staff restaurant with a kitchen, a cold room and a freezer room, open offices, meeting rooms and a server room. Warmed by district heating, cooled with chilled beams, and ventilated from a fan room on the roof",
+  "version": 8,
   "picture": "picture.jpg",
   "options": [
     {
@@ -68,7 +68,7 @@
     {
       "id": "insulation",
       "name": "Insulation",
-      "description": "How thick the insulation is in the outside walls, and around the basement",
+      "description": "How thick the insulation is in the outside walls, on the roof, and around the basement",
       "kind": {
         "choice": {
           "default": "normal",
@@ -78,6 +78,8 @@
               "name": "Less: 100 mm in the walls",
               "changes": [
                 { "file": "constructions.json", "field": "constructions[outside-wall].layers[1].thickness_m", "value": 0.1 },
+                { "file": "constructions.json", "field": "constructions[roof].layers[1].thickness_m", "value": 0.2 },
+                { "file": "constructions.json", "field": "constructions[fan-room-wall].layers[1].thickness_m", "value": 0.1 },
                 { "file": "constructions.json", "field": "constructions[basement-wall].layers[1].thickness_m", "value": 0.05 },
                 { "file": "constructions.json", "field": "constructions[basement-floor].layers[1].thickness_m", "value": 0.05 }
               ]
@@ -87,6 +89,8 @@
               "name": "Normal: 150 mm in the walls",
               "changes": [
                 { "file": "constructions.json", "field": "constructions[outside-wall].layers[1].thickness_m", "value": 0.15 },
+                { "file": "constructions.json", "field": "constructions[roof].layers[1].thickness_m", "value": 0.3 },
+                { "file": "constructions.json", "field": "constructions[fan-room-wall].layers[1].thickness_m", "value": 0.15 },
                 { "file": "constructions.json", "field": "constructions[basement-wall].layers[1].thickness_m", "value": 0.1 },
                 { "file": "constructions.json", "field": "constructions[basement-floor].layers[1].thickness_m", "value": 0.1 }
               ]
@@ -96,6 +100,8 @@
               "name": "Better: 300 mm in the walls",
               "changes": [
                 { "file": "constructions.json", "field": "constructions[outside-wall].layers[1].thickness_m", "value": 0.3 },
+                { "file": "constructions.json", "field": "constructions[roof].layers[1].thickness_m", "value": 0.4 },
+                { "file": "constructions.json", "field": "constructions[fan-room-wall].layers[1].thickness_m", "value": 0.3 },
                 { "file": "constructions.json", "field": "constructions[basement-wall].layers[1].thickness_m", "value": 0.2 },
                 { "file": "constructions.json", "field": "constructions[basement-floor].layers[1].thickness_m", "value": 0.2 }
               ]
@@ -119,6 +125,14 @@
             { "file": "rooms.json", "field": "rooms[meeting-room].in_use.*.end", "part": "end" },
             { "file": "rooms.json", "field": "rooms[quiet-room].in_use.*.start", "part": "start" },
             { "file": "rooms.json", "field": "rooms[quiet-room].in_use.*.end", "part": "end" },
+            { "file": "rooms.json", "field": "rooms[reception].in_use.*.start", "part": "start" },
+            { "file": "rooms.json", "field": "rooms[reception].in_use.*.end", "part": "end" },
+            { "file": "rooms.json", "field": "rooms[open-office-3].in_use.*.start", "part": "start" },
+            { "file": "rooms.json", "field": "rooms[open-office-3].in_use.*.end", "part": "end" },
+            { "file": "rooms.json", "field": "rooms[boardroom].in_use.*.start", "part": "start" },
+            { "file": "rooms.json", "field": "rooms[boardroom].in_use.*.end", "part": "end" },
+            { "file": "rooms.json", "field": "rooms[project-studio].in_use.*.start", "part": "start" },
+            { "file": "rooms.json", "field": "rooms[project-studio].in_use.*.end", "part": "end" },
             { "file": "bms/control.json", "field": "schedule.*.unit_start", "part": "start" },
             { "file": "bms/control.json", "field": "schedule.*.start", "part": "start" },
             { "file": "bms/control.json", "field": "schedule.*.end", "part": "end" }
@@ -129,16 +143,20 @@
     {
       "id": "people",
       "name": "Number of people",
-      "description": "How many work in the offices. The ventilation is made for about 30. The restaurant and the kitchen keep theirs",
+      "description": "How many work in the building. With more than 55, some rooms get warmer than 26 °C in a week as hot as in July 2019. The restaurant and the kitchen keep theirs",
       "kind": {
         "people": {
-          "default": 18,
-          "min": 3,
-          "max": 60,
+          "default": 48,
+          "min": 7,
+          "max": 55,
           "changes": [
             { "file": "rooms.json", "field": "rooms[open-office-2].settings.area-per-person.value" },
             { "file": "rooms.json", "field": "rooms[meeting-room].settings.area-per-person.value" },
-            { "file": "rooms.json", "field": "rooms[quiet-room].settings.area-per-person.value" }
+            { "file": "rooms.json", "field": "rooms[quiet-room].settings.area-per-person.value" },
+            { "file": "rooms.json", "field": "rooms[reception].settings.area-per-person.value" },
+            { "file": "rooms.json", "field": "rooms[open-office-3].settings.area-per-person.value" },
+            { "file": "rooms.json", "field": "rooms[boardroom].settings.area-per-person.value" },
+            { "file": "rooms.json", "field": "rooms[project-studio].settings.area-per-person.value" }
           ],
           "made_for": [
             {
@@ -155,6 +173,26 @@
               "file": "equipment.json",
               "field": "equipment[supply-damper-3].sizes.people.value",
               "room": "quiet-room"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-7].sizes.people.value",
+              "room": "reception"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-8].sizes.people.value",
+              "room": "open-office-3"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-9].sizes.people.value",
+              "room": "boardroom"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-10].sizes.people.value",
+              "room": "project-studio"
             }
           ]
         }
@@ -176,6 +214,26 @@
           "value": "Chosen when the building was copied from its template"
         },
         {
+          "file": "rooms.json",
+          "field": "rooms[reception].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "rooms.json",
+          "field": "rooms[open-office-3].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "rooms.json",
+          "field": "rooms[boardroom].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "rooms.json",
+          "field": "rooms[project-studio].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
           "file": "equipment.json",
           "field": "equipment[supply-damper-1].sizes.people.source",
           "value": "Chosen when the building was copied from its template"
@@ -188,6 +246,26 @@
         {
           "file": "equipment.json",
           "field": "equipment[supply-damper-3].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-7].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-8].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-9].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-10].sizes.people.source",
           "value": "Chosen when the building was copied from its template"
         }
       ]
@@ -256,6 +334,31 @@
           "min_c": 14,
           "max_c": 20,
           "reason": "Heated to 15 °C. The ground around it keeps it even"
+        },
+        "reception": {
+          "min_c": 18.5,
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
+        },
+        "open-office-3": {
+          "min_c": 18.5,
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
+        },
+        "boardroom": {
+          "min_c": 18.5,
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
+        },
+        "project-studio": {
+          "min_c": 18.5,
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
+        },
+        "fan-room": {
+          "min_c": 14,
+          "max_c": 20,
+          "reason": "Heated to 16 °C, and warmed by the air handling unit"
         }
       }
     },
@@ -321,6 +424,31 @@
           "min_c": 14,
           "max_c": 22,
           "reason": "Heated to 15 °C. The ground around it keeps it even"
+        },
+        "reception": {
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
+        },
+        "open-office-3": {
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
+        },
+        "boardroom": {
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
+        },
+        "project-studio": {
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
+        },
+        "fan-room": {
+          "min_c": 14,
+          "max_c": 32,
+          "reason": "Heated to 16 °C and not cooled. The sun on the roof and the walls warms it with the air outdoors"
         }
       }
     }

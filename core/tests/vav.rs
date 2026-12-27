@@ -23,26 +23,36 @@ use tempfile::TempDir;
 const MINUTE: Duration = Duration::from_secs(60);
 
 /// Each room with dampers. Its number is that of its dampers.
-const ROOMS: [&str; 6] = [
+const ROOMS: [&str; 10] = [
     "open-office-2",
     "meeting-room",
     "quiet-room",
     "district-heating-room",
     "restaurant",
     "kitchen",
+    "reception",
+    "open-office-3",
+    "boardroom",
+    "project-studio",
 ];
 
 /// The rooms where people work or eat.
-const OCCUPIED: [&str; 5] = [ROOMS[0], ROOMS[1], ROOMS[2], ROOMS[4], ROOMS[5]];
+const OCCUPIED: [&str; 9] = [
+    ROOMS[0], ROOMS[1], ROOMS[2], ROOMS[4], ROOMS[5], ROOMS[6], ROOMS[7], ROOMS[8], ROOMS[9],
+];
 
 /// The people that each room is made for, and its floor, in m².
-const PEOPLE_AND_FLOOR: [(f64, f64); 6] = [
+const PEOPLE_AND_FLOOR: [(f64, f64); 10] = [
     (8.4, 168.0),
     (7.2, 72.0),
     (3.0, 60.0),
     (0.0, 108.0),
     (12.0, 120.0),
     (2.0, 48.0),
+    (4.0, 108.0),
+    (15.0, 204.0),
+    (6.0, 84.0),
+    (5.0, 73.2),
 ];
 
 /// The least outdoor air for each person and for each m², in l/s.
@@ -168,7 +178,7 @@ impl Run {
     }
 
     /// The air to each room, in l/s.
-    fn flows(&self) -> [f64; 6] {
+    fn flows(&self) -> [f64; 10] {
         ROOMS.map(|it| self.room(it).air_flow)
     }
 
@@ -227,7 +237,8 @@ fn seven_people_raise_the_co2_then_open_the_damper_and_then_the_fans_work_harder
     println!("with the people {with:.1?}, without them {without:.1?}");
     assert!((700.0..920.0).contains(&with[0]), "{} ppm", with[0]);
     assert!(with[1] > without[1] + 3.0, "{}%", with[1]);
-    assert!(with[2] > without[2] * 1.05, "{} W", with[2]);
+    // This is one room of ten, and the unit gives air to all of them.
+    assert!(with[2] > without[2] * 1.03, "{} W", with[2]);
     // The BMS sees it too: a register has whole W.
     let [with, without] = [&run, &empty].map(|it| it.reports("ahu-1/supply-fan-power"));
     assert!(
@@ -242,7 +253,7 @@ fn seven_people_raise_the_co2_then_open_the_damper_and_then_the_fans_work_harder
 fn co2_stays_below_1000_ppm_in_every_occupied_room_on_a_normal_day() {
     let mut run = Run::new(office("07:00"));
     run.write("ahu-1/duct-pressure-setpoint", Value::Number(PRESSURES[0]));
-    let mut most = [0.0_f64; 5];
+    let mut most = [0.0_f64; 9];
     for _ in 0..8 * 60 {
         run.run(MINUTE);
         for (most, id) in most.iter_mut().zip(OCCUPIED) {

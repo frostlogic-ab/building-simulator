@@ -14,6 +14,10 @@ mod chilled_water;
 mod cold_rooms;
 #[path = "office.rs"]
 mod office;
+#[path = "office_dependencies.rs"]
+mod office_dependencies;
+#[path = "office_options.rs"]
+mod office_options;
 #[path = "run_file.rs"]
 mod run_file;
 #[path = "vav.rs"]

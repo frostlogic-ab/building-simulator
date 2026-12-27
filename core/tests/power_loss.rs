@@ -370,6 +370,20 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "cold-water-pump-1",
         "server-rack-1",
         "room-cooler-1",
+        "room-unit-10",
+        "supply-damper-7",
+        "extract-damper-7",
+        "room-unit-11",
+        "room-unit-12",
+        "room-unit-13",
+        "room-unit-14",
+        "floor-board-3",
+        "supply-damper-8",
+        "supply-damper-9",
+        "supply-damper-10",
+        "extract-damper-8",
+        "extract-damper-9",
+        "extract-damper-10",
     ];
     assert_eq!(run.silent(), devices);
     run.run(5 * MINUTE);

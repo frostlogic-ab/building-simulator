@@ -4,18 +4,18 @@
       "id": "ahu-1",
       "name": "Air handling unit",
       "type": "ahu",
-      "room": "district-heating-room",
+      "room": "fan-room",
       "position": {
-        "x_m": 4.5,
-        "y_m": 6,
-        "z_m": -3.6
+        "x_m": 15.1,
+        "y_m": 6.1,
+        "z_m": 11.1
       },
       "rotation_deg": 0,
       "sizes": {
         "air-flow": {
-          "value": 742,
+          "value": 1444,
           "unit": "l/s",
-          "source": "The outdoor air of all rooms together: 1.5 l/s per m² for the 468 m² where people work, cook and eat, and 0.35 l/s per m² for the district heating room"
+          "source": "The outdoor air of all rooms together: 1.5 l/s per m² for the 938 m² where people work, cook and eat, and 0.35 l/s per m² for the district heating room"
         },
         "coil-air-in": {
           "value": 5,
@@ -23,14 +23,14 @@
           "source": "Assumption: air after a wheel that recovers less than normal"
         },
         "coil-metal-mass": {
-          "value": 20,
+          "value": 39,
           "unit": "kg",
           "source": "Assumption: as much for each l/s of air as in buildings/one-room"
         },
         "coil-power": {
-          "value": 15,
+          "value": 29,
           "unit": "kW",
-          "source": "Lifts 742 l/s from 5 to 22 °C. At −13.3 °C the wheel alone reaches 14 °C, so there is a margin for a wheel that recovers less"
+          "source": "Lifts 1444 l/s from 5 to 22 °C. At −13.3 °C the wheel alone reaches 14 °C, so there is a margin for a wheel that recovers less"
         },
         "coil-water-in": {
           "value": 55,
@@ -43,14 +43,14 @@
           "source": "Assumption: colder than from the radiators, so that the district heating water is cooled more"
         },
         "coil-water-volume": {
-          "value": 5,
+          "value": 10,
           "unit": "l",
           "source": "Assumption: as much for each l/s of air as in buildings/one-room"
         },
         "extract-fan-pressure": {
-          "value": 286,
+          "value": 300,
           "unit": "Pa",
-          "source": "What the unit and the ducts take at 742 l/s"
+          "source": "What the unit and the ducts take at 1444 l/s"
         },
         "heat-recovery": {
           "value": 80,
@@ -58,14 +58,14 @@
           "source": "Hand calculation in the first-slice spec (section 12)"
         },
         "heating-valve-kvs": {
-          "value": 2.5,
+          "value": 4,
           "unit": "m³/h",
-          "source": "Assumption: the common size nearest to 10 kPa at 15 kW and 55/35 °C"
+          "source": "Assumption: the common size nearest to 10 kPa at 29 kW and 55/35 °C"
         },
         "supply-fan-pressure": {
-          "value": 326,
+          "value": 340,
           "unit": "Pa",
-          "source": "What the unit and the ducts take at 742 l/s"
+          "source": "What the unit and the ducts take at 1444 l/s"
         }
       },
       "settings": {
@@ -77,7 +77,7 @@
         "fan-speed-setpoint": {
           "value": 100,
           "unit": "%",
-          "source": "The fans give 742 l/s at full speed"
+          "source": "The fans give 1444 l/s at full speed"
         },
         "pressure-control": {
           "value": true,
@@ -113,9 +113,9 @@
           "source": "Assumption from the spec (section 4): radiators at 55/45 °C. F:101 (2021), table 5, has 40 to 60 °C for new buildings"
         },
         "control-valve-kvs": {
-          "value": 0.75,
+          "value": 1.5,
           "unit": "m³/h",
-          "source": "Three quarters of the default of the library, which is for 40 kW: takes as large a part of the pressure"
+          "source": "One and a half times the default of the library, which is for 40 kW: takes as large a part of the pressure"
         },
         "district-water-in": {
           "value": 100,
@@ -128,54 +128,54 @@
           "source": "F:101 (2021), section 5.4.1: at most 3 °C above the water that comes back from the building"
         },
         "exchanger-metal-mass": {
-          "value": 5.3,
+          "value": 10.6,
           "unit": "kg",
-          "source": "Assumption: three quarters of the default of the library, which is for 40 kW"
+          "source": "Assumption: one and a half times the default of the library, which is for 40 kW"
         },
         "exchanger-water-volume": {
-          "value": 0.75,
+          "value": 1.5,
           "unit": "l",
-          "source": "Assumption: three quarters of the default of the library, which is for 40 kW"
+          "source": "Assumption: one and a half times the default of the library, which is for 40 kW"
         },
         "heat-meter-kvs": {
-          "value": 3,
+          "value": 5,
           "unit": "m³/h",
-          "source": "Energiföretagen Sverige, F:104 Energimätare för termisk energi, version 2.1, September 2021, section 5.2: at most 0.25 bar at the permanent flow, here 1.5 m³/h. The hot water station takes most of it"
+          "source": "Energiföretagen Sverige, F:104 Energimätare för termisk energi, version 2.1, September 2021, section 5.2: at most 0.25 bar at the permanent flow, here 2.5 m³/h. The heating and the hot water take about 2.1 m³/h together"
         },
         "heating-power": {
-          "value": 30,
+          "value": 60,
           "unit": "kW",
-          "source": "The radiators take 13.5 kW and the coil of ahu-1 15 kW at most"
+          "source": "The radiators give 33 kW and the coil of ahu-1 29 kW at most. The coil needs less than half of that at −13.3 °C, so 60 kW is enough"
         },
         "pump-flow": {
-          "value": 0.72,
+          "value": 1.45,
           "unit": "l/s",
-          "source": "30 kW at 55/45 °C"
+          "source": "60 kW at 55/45 °C"
         },
         "pump-pressure": {
-          "value": 30,
+          "value": 35,
           "unit": "kPa",
-          "source": "Assumption: the heat exchanger takes 10 kPa, and the pipes, valves and radiators 20 kPa"
+          "source": "Assumption: the heat exchanger takes 10 kPa, and the pipes up to floor 3 and the fan room, the valves and the radiators the rest"
         },
         "shut-off-valve-kvs": {
-          "value": 5,
+          "value": 10,
           "unit": "m³/h",
           "source": "Assumption: a ball valve that takes almost no pressure"
         },
         "vessel-pre-charge": {
-          "value": 100,
+          "value": 180,
           "unit": "kPa",
-          "source": "Assumption: the weight of 10 m of water, from the basement to the top floor"
+          "source": "Assumption: the weight of 16 m of water, from the basement to the coil in the fan room, and 20 kPa more"
         },
         "vessel-pressure": {
-          "value": 150,
+          "value": 230,
           "unit": "kPa",
           "source": "Assumption: 50 kPa above the pre-charge, so that no air comes in at the top"
         },
         "vessel-volume": {
-          "value": 15,
+          "value": 35,
           "unit": "l",
-          "source": "Assumption: for about 130 l of heating water, with room for the floors that are still to come"
+          "source": "Assumption: about 300 l of heating water take 4 l more room at 55 °C than at 10 °C, between 180 and 230 kPa"
         }
       },
       "settings": {
@@ -201,7 +201,7 @@
       "position": {
         "x_m": 5.5,
         "y_m": 8.5,
-        "z_m": 10.8
+        "z_m": 11.1
       },
       "rotation_deg": 0
     },
@@ -391,12 +391,12 @@
       "rotation_deg": 0,
       "sizes": {
         "diameter": {
-          "value": 16,
+          "value": 22,
           "unit": "mm",
           "source": "Assumption: the same as its pipes"
         },
         "kvs": {
-          "value": 0.4,
+          "value": 0.8,
           "unit": "m³/h",
           "source": "Assumption: lets about an eighth of the water past the building, so that the pump never works against shut valves"
         }
@@ -694,14 +694,14 @@
           "source": "Assumption: for the air handling unit"
         },
         "group-3-rating": {
-          "value": 20,
+          "value": 32,
           "unit": "A",
-          "source": "Assumption: for the chiller, which takes up to 14 A on the hottest day, and the cold water tank"
+          "source": "Assumption: for the chiller, which takes up to 22 A on the hottest day, the cold water tank and the cold water pump"
         },
         "group-4-rating": {
           "value": 16,
           "unit": "A",
-          "source": "Assumption: spare, for the floors and systems that are still to come"
+          "source": "Assumption: for the refrigeration plant and the coolers of the cold rooms"
         },
         "group-5-rating": {
           "value": 32,
@@ -714,9 +714,9 @@
           "source": "Assumption: for floor 2"
         },
         "group-7-rating": {
-          "value": 16,
+          "value": 32,
           "unit": "A",
-          "source": "Assumption: spare, for the floors and systems that are still to come"
+          "source": "Assumption: for floor 3, the same as for floor 2"
         },
         "group-8-rating": {
           "value": 16,
@@ -729,9 +729,9 @@
           "source": "Assumption: for the weather station and the controls in the basement"
         },
         "main-rating": {
-          "value": 63,
+          "value": 100,
           "unit": "A",
-          "source": "Assumption: common for a building that uses up to 40 kW"
+          "source": "Assumption: common for a building that uses up to 65 kW"
         }
       },
       "settings": {
@@ -1068,9 +1068,9 @@
           "source": "F:101 (2021), table 3, for premises: 55 °C from the exchanger for 50 °C at the taps"
         },
         "pump-flow": {
-          "value": 0.08,
+          "value": 0.12,
           "unit": "l/s",
-          "source": "Assumption: hot pipes with circulation that lose about 1 kW, and water that comes back 3 °C colder"
+          "source": "Assumption: hot pipes with circulation on two floors that lose about 1.5 kW, and water that comes back 3 °C colder"
         },
         "pump-pressure": {
           "value": 15,
@@ -1216,7 +1216,7 @@
         "toilets": {
           "value": 2,
           "unit": "pcs",
-          "source": "Assumption: two for most of the 18 people"
+          "source": "Assumption: two for the open office"
         }
       },
       "settings": {
@@ -1878,9 +1878,9 @@
       "rotation_deg": 0,
       "sizes": {
         "brine-flow": {
-          "value": 1.7,
+          "value": 2.62,
           "unit": "l/s",
-          "source": "35 kW between 40 and 35 °C"
+          "source": "54 kW between 40 and 35 °C"
         },
         "brine-pressure": {
           "value": 60,
@@ -1893,9 +1893,9 @@
           "source": "Assumption: about 150 l take 2.5 l more room at 60 °C than at 10 °C"
         },
         "cold-water-flow": {
-          "value": 2.08,
+          "value": 3.18,
           "unit": "l/s",
-          "source": "26 kW between 17.5 and 14.5 °C"
+          "source": "40 kW between 17.5 and 14.5 °C"
         },
         "cold-water-pressure": {
           "value": 40,
@@ -1903,52 +1903,52 @@
           "source": "Assumption: the evaporator takes 20 kPa, and the pipes and the tank the rest"
         },
         "cold-water-vessel-volume": {
-          "value": 25,
+          "value": 35,
           "unit": "l",
-          "source": "Assumption: about 900 l of water take 2 l more room at 25 °C than at 12 °C, at a pressure of 100 to 150 kPa"
+          "source": "Assumption: about 1200 l of water take 2.7 l more room at 25 °C than at 12 °C, at a pressure of 150 to 200 kPa"
         },
         "compressor-displacement": {
-          "value": 36,
+          "value": 55,
           "unit": "m³/h",
-          "source": "Hand calculation: propane that boils at 8 °C and condenses at 45 °C takes up about 275 kJ/kg, and 1 m³ of its gas weighs about 12.5 kg. That is 27 m³/h for 26 kW. The rest is a margin"
+          "source": "Hand calculation: propane that boils at 8 °C and condenses at 45 °C takes up about 275 kJ/kg, and 1 m³ of its gas weighs about 12.5 kg. That is 42 m³/h for 40 kW. The rest is a margin"
         },
         "cooling-power": {
-          "value": 26,
+          "value": 40,
           "unit": "kW",
-          "source": "The linked design (js/sim.js): 26 kW at full speed"
+          "source": "The building needs at most 38 kW at the same time in the heat of July 2019: see README.md. The linked design has 26 kW, for beams of which each is shorter"
         },
         "exchanger-metal-mass": {
-          "value": 15,
+          "value": 23,
           "unit": "kg",
-          "source": "Assumption: about 3 m² of plates of 0.4 mm steel, with the end plates"
+          "source": "Assumption: about 4.6 m² of plates of 0.4 mm steel, with the end plates"
         },
         "exchanger-refrigerant-volume": {
-          "value": 3,
+          "value": 4.6,
           "unit": "l",
           "source": "Assumption: as much as the water"
         },
         "exchanger-water-volume": {
-          "value": 3,
+          "value": 4.6,
           "unit": "l",
-          "source": "Assumption: on each side of each heat exchanger, about 3 m² of plates with 2 mm of water between them"
+          "source": "Assumption: on each side of each heat exchanger, about 4.6 m² of plates with 2 mm of water between them"
         },
         "expansion-valve-kvs": {
-          "value": 0.3,
+          "value": 0.46,
           "unit": "m³/h",
-          "source": "Hand calculation: about 0.1 kg/s of liquid at the 6 bar that are left on a mild day needs 0.2 m³/h. The rest is a margin"
+          "source": "Hand calculation: about 0.15 kg/s of liquid at the 6 bar that are left on a mild day needs 0.31 m³/h. The rest is a margin"
         },
         "heat-to-brine": {
-          "value": 35,
+          "value": 54,
           "unit": "kW",
-          "source": "26 kW of cooling and about 9 kW of electricity on the hottest day"
+          "source": "40 kW of cooling and about 14 kW of electricity on the hottest day"
         },
         "receiver-volume": {
-          "value": 12,
+          "value": 18,
           "unit": "l",
           "source": "Assumption: holds the whole charge when it is 80% full"
         },
         "refrigerant-charge": {
-          "value": 3.5,
+          "value": 5.4,
           "unit": "kg",
           "source": "Assumption: about 0.13 kg for each kW"
         }
@@ -1989,9 +1989,9 @@
           "source": "The linked design (js/equipment.js)"
         },
         "water-flow": {
-          "value": 2.08,
+          "value": 3.18,
           "unit": "l/s",
-          "source": "26 kW between 17.5 and 14.5 °C"
+          "source": "40 kW between 17.5 and 14.5 °C"
         }
       }
     },
@@ -2002,34 +2002,34 @@
       "position": {
         "x_m": 25.6,
         "y_m": 5.6,
-        "z_m": 7.2
+        "z_m": 11.1
       },
       "rotation_deg": 0,
       "sizes": {
         "air-flow": {
-          "value": 7000,
+          "value": 10800,
           "unit": "l/s",
           "source": "Assumption: the air gets 5 K warmer"
         },
         "brine-flow": {
-          "value": 2,
+          "value": 3.1,
           "unit": "l/s",
-          "source": "42 kW between 40 and 35 °C"
+          "source": "65 kW between 40 and 35 °C"
         },
         "coil-metal-mass": {
-          "value": 120,
+          "value": 185,
           "unit": "kg",
           "source": "Assumption: tubes of copper and fins of aluminium, about 4 kg for each kW"
         },
         "coil-water-volume": {
-          "value": 25,
+          "value": 39,
           "unit": "l",
           "source": "Assumption: about 0.75 l for each kW"
         },
         "power": {
-          "value": 42,
+          "value": 65,
           "unit": "kW",
-          "source": "26 kW of cooling and about 9 kW of electricity on the hottest day, and 20% more so that the propane condenses below 50 °C"
+          "source": "40 kW of cooling and about 14 kW of electricity on the hottest day, and 20% more so that the propane condenses below 50 °C"
         }
       },
       "settings": {
@@ -2418,9 +2418,9 @@
           "source": "Hand calculation: lets about 0.2 l/s past the building"
         },
         "meter-kvs": {
-          "value": 40,
+          "value": 63,
           "unit": "m³/h",
-          "source": "Assumption: takes about 5 kPa at 2.6 l/s"
+          "source": "Assumption: takes about 5 kPa at 4.2 l/s"
         },
         "pressure": {
           "value": 60,
@@ -2428,14 +2428,14 @@
           "source": "Hand calculation: a valve and a beam take 15 kPa, the pipes to the farthest beam and back 30 kPa, and the meter and the tank 10 kPa"
         },
         "vessel-volume": {
-          "value": 18,
+          "value": 25,
           "unit": "l",
-          "source": "Assumption: about 450 l in the pipes and the beams take 1.5 l more room at 25 °C than at 12 °C"
+          "source": "Assumption: about 750 l in the pipes and the beams take 2 l more room at 25 °C than at 12 °C"
         },
         "water-flow": {
-          "value": 2.6,
+          "value": 4.2,
           "unit": "l/s",
-          "source": "The five beams of floor 2, the three of floor 1 and the server room at once: 33 kW between 17.5 and 14.5 °C"
+          "source": "The five beams on each floor and the server room at once: 53 kW between 17.5 and 14.5 °C"
         }
       },
       "settings": {
@@ -2863,6 +2863,1441 @@
           "value": 22,
           "unit": "°C",
           "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "radiator-18",
+      "name": "Radiator 18, reception",
+      "type": "radiator",
+      "room": "reception",
+      "position": {
+        "x_m": 1.5,
+        "y_m": 11.9,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-19",
+      "name": "Radiator 19, reception",
+      "type": "radiator",
+      "room": "reception",
+      "position": {
+        "x_m": 4.5,
+        "y_m": 11.9,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-20",
+      "name": "Radiator 20, reception",
+      "type": "radiator",
+      "room": "reception",
+      "position": {
+        "x_m": 7.5,
+        "y_m": 11.9,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "room-unit-10",
+      "name": "Room unit, reception",
+      "type": "room-unit",
+      "room": "reception",
+      "position": {
+        "x_m": 8.95,
+        "y_m": 3,
+        "z_m": 1.5
+      },
+      "rotation_deg": 270,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "lighting-7",
+      "name": "Lighting, reception",
+      "type": "lighting",
+      "room": "reception",
+      "position": {
+        "x_m": 4.4,
+        "y_m": 6,
+        "z_m": 2.9
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "sockets-7",
+      "name": "Sockets, reception",
+      "type": "sockets",
+      "room": "reception",
+      "position": {
+        "x_m": 3,
+        "y_m": 0.05,
+        "z_m": 0.3
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "supply-damper-7",
+      "name": "Supply air damper, reception",
+      "type": "vav-damper",
+      "room": "reception",
+      "position": {
+        "x_m": 7.9,
+        "y_m": 4.9,
+        "z_m": 2.74
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 162,
+          "unit": "l/s",
+          "source": "1.5 l/s per m², as the room is planned for: from the linked design (js/sim.js)"
+        },
+        "floor-area": {
+          "value": 108,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 4,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 4 people in 108 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-7",
+      "name": "Extract air damper, reception",
+      "type": "vav-extract-damper",
+      "room": "reception",
+      "position": {
+        "x_m": 7.9,
+        "y_m": 7.9,
+        "z_m": 2.74
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 162,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-9",
+      "name": "Chilled beam 9, reception",
+      "type": "chilled-beam",
+      "room": "reception",
+      "position": {
+        "x_m": 2.6,
+        "y_m": 6,
+        "z_m": 2.5
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 8.1,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019. The linked design has none on this floor"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-10",
+      "name": "Chilled beam 10, reception",
+      "type": "chilled-beam",
+      "room": "reception",
+      "position": {
+        "x_m": 6.2,
+        "y_m": 6,
+        "z_m": 2.5
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 8.1,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019. The linked design has none on this floor"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "floor-1-cold-water-valve",
+      "name": "Cold water valve, floor 1",
+      "type": "shut-off-valve",
+      "room": "restaurant",
+      "position": {
+        "x_m": 10.4,
+        "y_m": 11.85,
+        "z_m": 0.45
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 28,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-1-hot-water-valve",
+      "name": "Hot water valve, floor 1",
+      "type": "shut-off-valve",
+      "room": "restaurant",
+      "position": {
+        "x_m": 10.4,
+        "y_m": 11.85,
+        "z_m": 0.25
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "taps-3",
+      "name": "Kitchen taps",
+      "type": "tap",
+      "room": "kitchen",
+      "position": {
+        "x_m": 19.5,
+        "y_m": 8.5,
+        "z_m": 0
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "basins": {
+          "value": 1,
+          "unit": "pcs",
+          "source": "Assumption: one for clean hands"
+        },
+        "kitchen-taps": {
+          "value": 2,
+          "unit": "pcs",
+          "source": "Assumption: one to cook and one to wash up"
+        },
+        "toilets": {
+          "value": 0,
+          "unit": "pcs",
+          "source": "There is none in the kitchen"
+        }
+      },
+      "settings": {
+        "basins-open": {
+          "value": false
+        },
+        "kitchen-open": {
+          "value": false
+        },
+        "toilets-open": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "taps-4",
+      "name": "Toilets, reception",
+      "type": "tap",
+      "room": "reception",
+      "position": {
+        "x_m": 8.7,
+        "y_m": 9.7,
+        "z_m": 0
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "basins": {
+          "value": 2,
+          "unit": "pcs",
+          "source": "Assumption: one at each toilet"
+        },
+        "kitchen-taps": {
+          "value": 0,
+          "unit": "pcs",
+          "source": "There is no kitchen here"
+        },
+        "toilets": {
+          "value": 2,
+          "unit": "pcs",
+          "source": "Assumption: two for the reception and the guests of the restaurant"
+        }
+      },
+      "settings": {
+        "basins-open": {
+          "value": false
+        },
+        "kitchen-open": {
+          "value": false
+        },
+        "toilets-open": {
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "floor-3-supply-valve",
+      "name": "Heating supply valve, floor 3",
+      "type": "shut-off-valve",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.8,
+        "y_m": 11.85,
+        "z_m": 7.5
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 28,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-3-return-valve",
+      "name": "Heating return valve, floor 3",
+      "type": "shut-off-valve",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.8,
+        "y_m": 11.85,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 28,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "radiator-21",
+      "name": "Radiator 21, open office 3",
+      "type": "radiator",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 1.5,
+        "y_m": 11.9,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-22",
+      "name": "Radiator 22, open office 3",
+      "type": "radiator",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 4.3,
+        "y_m": 11.9,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-23",
+      "name": "Radiator 23, open office 3",
+      "type": "radiator",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 7.1,
+        "y_m": 11.9,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-24",
+      "name": "Radiator 24, open office 3",
+      "type": "radiator",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 9.9,
+        "y_m": 11.9,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-25",
+      "name": "Radiator 25, open office 3",
+      "type": "radiator",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 0.1,
+        "y_m": 4.5,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-26",
+      "name": "Radiator 26, open office 3",
+      "type": "radiator",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 0.1,
+        "y_m": 7.5,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "power": {
+          "value": 1.25,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 19 kPa at 1.25 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-27",
+      "name": "Radiator 27, boardroom",
+      "type": "radiator",
+      "room": "boardroom",
+      "position": {
+        "x_m": 22.35,
+        "y_m": 11.9,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-28",
+      "name": "Radiator 28, boardroom",
+      "type": "radiator",
+      "room": "boardroom",
+      "position": {
+        "x_m": 22.35,
+        "y_m": 0.1,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "power": {
+          "value": 1,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "Assumption: about 12 kPa at 1 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-29",
+      "name": "Radiator 29, project studio",
+      "type": "radiator",
+      "room": "project-studio",
+      "position": {
+        "x_m": 25.7,
+        "y_m": 11.9,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-30",
+      "name": "Radiator 30, project studio",
+      "type": "radiator",
+      "room": "project-studio",
+      "position": {
+        "x_m": 28.8,
+        "y_m": 11.9,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-31",
+      "name": "Radiator 31, project studio",
+      "type": "radiator",
+      "room": "project-studio",
+      "position": {
+        "x_m": 30.2,
+        "y_m": 7.5,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-32",
+      "name": "Radiator 32, project studio",
+      "type": "radiator",
+      "room": "project-studio",
+      "position": {
+        "x_m": 30.2,
+        "y_m": 4.5,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "power": {
+          "value": 0.75,
+          "unit": "kW",
+          "source": "The coldest day, −13.3 °C, with some margin: see core/tests/office.rs"
+        },
+        "valve-kvs": {
+          "value": 0.16,
+          "unit": "m³/h",
+          "source": "Assumption: about 16 kPa at 0.75 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "radiator-33",
+      "name": "Radiator 33, fan room",
+      "type": "radiator",
+      "room": "fan-room",
+      "position": {
+        "x_m": 10.2,
+        "y_m": 9,
+        "z_m": 11.25
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "power": {
+          "value": 1.5,
+          "unit": "kW",
+          "source": "The linked design (js/sim.js): 14 W/m², and some margin"
+        },
+        "valve-kvs": {
+          "value": 0.4,
+          "unit": "m³/h",
+          "source": "Assumption: about 11 kPa at 1.5 kW and 55/45 °C"
+        }
+      }
+    },
+    {
+      "id": "room-unit-11",
+      "name": "Room unit, open office 3",
+      "type": "room-unit",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 2.9,
+        "y_m": 11.95,
+        "z_m": 8.7
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-12",
+      "name": "Room unit, boardroom",
+      "type": "room-unit",
+      "room": "boardroom",
+      "position": {
+        "x_m": 20.6,
+        "y_m": 11.95,
+        "z_m": 8.7
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-13",
+      "name": "Room unit, project studio",
+      "type": "room-unit",
+      "room": "project-studio",
+      "position": {
+        "x_m": 27.25,
+        "y_m": 11.95,
+        "z_m": 8.7
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 21,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "room-unit-14",
+      "name": "Room unit, fan room",
+      "type": "room-unit",
+      "room": "fan-room",
+      "position": {
+        "x_m": 10.15,
+        "y_m": 5,
+        "z_m": 12.6
+      },
+      "rotation_deg": 90,
+      "settings": {
+        "setpoint": {
+          "value": 16,
+          "unit": "°C",
+          "source": "The linked design (js/sim.js)"
+        }
+      }
+    },
+    {
+      "id": "floor-board-3",
+      "name": "Floor board 3",
+      "type": "floor-board",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 16.91,
+        "y_m": 6,
+        "z_m": 8.2
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "group-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: common for lighting and sockets"
+        },
+        "main-rating": {
+          "value": 32,
+          "unit": "A",
+          "source": "Assumption: the same as in the main switchboard"
+        }
+      },
+      "settings": {
+        "breaker-1": {
+          "value": true
+        },
+        "breaker-10": {
+          "value": true
+        },
+        "breaker-11": {
+          "value": true
+        },
+        "breaker-12": {
+          "value": true
+        },
+        "breaker-2": {
+          "value": true
+        },
+        "breaker-3": {
+          "value": true
+        },
+        "breaker-4": {
+          "value": true
+        },
+        "breaker-5": {
+          "value": true
+        },
+        "breaker-6": {
+          "value": true
+        },
+        "breaker-7": {
+          "value": true
+        },
+        "breaker-8": {
+          "value": true
+        },
+        "breaker-9": {
+          "value": true
+        },
+        "main-breaker": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "lighting-8",
+      "name": "Lighting, open office 3",
+      "type": "lighting",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 6,
+        "y_m": 6,
+        "z_m": 10.1
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "lighting-9",
+      "name": "Lighting, boardroom",
+      "type": "lighting",
+      "room": "boardroom",
+      "position": {
+        "x_m": 19.2,
+        "y_m": 6,
+        "z_m": 10.1
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "lighting-10",
+      "name": "Lighting, project studio",
+      "type": "lighting",
+      "room": "project-studio",
+      "position": {
+        "x_m": 25.6,
+        "y_m": 6,
+        "z_m": 10.1
+      },
+      "rotation_deg": 0
+    },
+    {
+      "id": "sockets-8",
+      "name": "Sockets, open office 3",
+      "type": "sockets",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 0.05,
+        "y_m": 8.9,
+        "z_m": 7.5
+      },
+      "rotation_deg": 90
+    },
+    {
+      "id": "sockets-9",
+      "name": "Sockets, boardroom",
+      "type": "sockets",
+      "room": "boardroom",
+      "position": {
+        "x_m": 20.5,
+        "y_m": 0.05,
+        "z_m": 7.5
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "sockets-10",
+      "name": "Sockets, project studio",
+      "type": "sockets",
+      "room": "project-studio",
+      "position": {
+        "x_m": 27.2,
+        "y_m": 0.05,
+        "z_m": 7.5
+      },
+      "rotation_deg": 180
+    },
+    {
+      "id": "supply-damper-8",
+      "name": "Supply air damper, open office 3",
+      "type": "vav-damper",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.3,
+        "y_m": 4.2,
+        "z_m": 10.07
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 306,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for this room"
+        },
+        "floor-area": {
+          "value": 204,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 15,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 15 people in 204 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-9",
+      "name": "Supply air damper, boardroom",
+      "type": "vav-damper",
+      "room": "boardroom",
+      "position": {
+        "x_m": 18.6,
+        "y_m": 3.7,
+        "z_m": 10.07
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 126,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for this room"
+        },
+        "floor-area": {
+          "value": 84,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 6,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 6 people in 84 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "supply-damper-10",
+      "name": "Supply air damper, project studio",
+      "type": "vav-damper",
+      "room": "project-studio",
+      "position": {
+        "x_m": 25.4,
+        "y_m": 3.3,
+        "z_m": 10.07
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 110,
+          "unit": "l/s",
+          "source": "1.5 l/s per m² (Sveby and SBUF, user data for energy calculations in offices, 2010) for this room"
+        },
+        "floor-area": {
+          "value": 73,
+          "unit": "m²",
+          "source": "The size of the room"
+        },
+        "people": {
+          "value": 5,
+          "unit": "people",
+          "source": "The linked design (js/sim.js): 5 people in 73 m²"
+        }
+      },
+      "settings": {
+        "co2-setpoint": {
+          "value": 800,
+          "unit": "ppm",
+          "source": "The usual setpoint of this type of damper"
+        },
+        "cooling-setpoint": {
+          "value": 23,
+          "unit": "°C",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-8",
+      "name": "Extract air damper, open office 3",
+      "type": "vav-extract-damper",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.1,
+        "y_m": 8.2,
+        "z_m": 10.07
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 306,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-9",
+      "name": "Extract air damper, boardroom",
+      "type": "vav-extract-damper",
+      "room": "boardroom",
+      "position": {
+        "x_m": 18.6,
+        "y_m": 8.7,
+        "z_m": 10.07
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 126,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "extract-damper-10",
+      "name": "Extract air damper, project studio",
+      "type": "vav-extract-damper",
+      "room": "project-studio",
+      "position": {
+        "x_m": 25.4,
+        "y_m": 9.1,
+        "z_m": 10.07
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 110,
+          "unit": "l/s",
+          "source": "As the supply air damper of the room"
+        }
+      }
+    },
+    {
+      "id": "floor-3-cooling-supply-valve",
+      "name": "Cooling supply valve, floor 3",
+      "type": "shut-off-valve",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.2,
+        "y_m": 11.85,
+        "z_m": 7.5
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 42,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 40,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-3-cooling-return-valve",
+      "name": "Cooling return valve, floor 3",
+      "type": "shut-off-valve",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.2,
+        "y_m": 11.85,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 42,
+          "unit": "mm",
+          "source": "Assumption: the same as the riser"
+        },
+        "kvs": {
+          "value": 40,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-11",
+      "name": "Chilled beam 11, open office 3",
+      "type": "chilled-beam",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 4,
+        "y_m": 6,
+        "z_m": 9.85
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 10.2,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-12",
+      "name": "Chilled beam 12, open office 3",
+      "type": "chilled-beam",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 8,
+        "y_m": 6,
+        "z_m": 9.85
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 10.2,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-13",
+      "name": "Chilled beam 13, open office 3",
+      "type": "chilled-beam",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 12,
+        "y_m": 6,
+        "z_m": 9.85
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 10.2,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-14",
+      "name": "Chilled beam 14, boardroom",
+      "type": "chilled-beam",
+      "room": "boardroom",
+      "position": {
+        "x_m": 20.6,
+        "y_m": 6,
+        "z_m": 9.85
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 12.6,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "chilled-beam-15",
+      "name": "Chilled beam 15, project studio",
+      "type": "chilled-beam",
+      "room": "project-studio",
+      "position": {
+        "x_m": 27,
+        "y_m": 6,
+        "z_m": 9.85
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 11,
+          "unit": "l/s per m",
+          "source": "The largest flow of the supply air damper of the room, shared by its beams"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "10 m, as long as the room allows, for the heat of July 2019 with the ventilation off at the weekend. The place is from the linked design (js/equipment.js)"
+        },
+        "valve-kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "Hand calculation: takes about 10 kPa at the flow of the beam"
+        }
+      }
+    },
+    {
+      "id": "floor-3-cold-water-valve",
+      "name": "Cold water valve, floor 3",
+      "type": "shut-off-valve",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.5,
+        "y_m": 11.85,
+        "z_m": 7.5
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 28,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "floor-3-hot-water-valve",
+      "name": "Hot water valve, floor 3",
+      "type": "shut-off-valve",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 13.5,
+        "y_m": 11.85,
+        "z_m": 7.3500000000000005
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "diameter": {
+          "value": 22,
+          "unit": "mm",
+          "source": "Assumption: the same as its pipes"
+        },
+        "kvs": {
+          "value": 10,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve that takes almost no pressure"
+        }
+      },
+      "settings": {
+        "open": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "taps-5",
+      "name": "Kitchen and toilets, open office 3",
+      "type": "tap",
+      "room": "open-office-3",
+      "position": {
+        "x_m": 16.7,
+        "y_m": 8.9,
+        "z_m": 7.2
+      },
+      "rotation_deg": 270,
+      "sizes": {
+        "basins": {
+          "value": 3,
+          "unit": "pcs",
+          "source": "Assumption: one at each toilet"
+        },
+        "kitchen-taps": {
+          "value": 1,
+          "unit": "pcs",
+          "source": "Assumption: one in the kitchen of the floor"
+        },
+        "toilets": {
+          "value": 3,
+          "unit": "pcs",
+          "source": "Assumption: three for the 26 people of the floor"
+        }
+      },
+      "settings": {
+        "basins-open": {
+          "value": false
+        },
+        "kitchen-open": {
+          "value": false
+        },
+        "toilets-open": {
+          "value": false
         }
       }
     }

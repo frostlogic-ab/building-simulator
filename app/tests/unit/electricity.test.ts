@@ -232,8 +232,10 @@ describe('a breaker', () => {
     // The other two are the dampers for the supply air and those for the extract air.
     expect(opens).toContain('3 room units, Floor board 2 and 2 more stop')
     expect(it6(floorOff)?.hint?.(true).text).toContain('have power again')
-    // One with nothing behind it
-    const free = breakerSwitches(atWork, BOARD).find(({ note }) => note === 'Nothing connected')
+    // One with nothing behind it, as before the dry cooler came
+    const connections = model.connections.filter(({ id }) => id !== 'dry-cooler-1-cable')
+    const before = { ...atWork, model: { ...model, connections } }
+    const free = breakerSwitches(before, BOARD).find(({ note }) => note === 'Nothing connected')
     expect(free?.hint?.(false).text).toContain('Nothing is connected behind it.')
     // One in the floor board, which has no power itself
     const [main] = breakerSwitches(floorOff, FLOOR)

@@ -14,53 +14,53 @@
       "camera": [
         {
           "position": {
-            "x_m": -13,
-            "y_m": -40.5,
-            "z_m": 6
+            "x_m": -18,
+            "y_m": -46,
+            "z_m": 8
           },
           "target": {
-            "x_m": 11.6,
+            "x_m": 12,
             "y_m": 6,
-            "z_m": 4.2
+            "z_m": 5.6
           },
           "duration_s": 4
         },
         {
           "position": {
-            "x_m": -10,
-            "y_m": -41,
-            "z_m": 7
+            "x_m": -14,
+            "y_m": -48,
+            "z_m": 9.5
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3.8
+            "z_m": 5.6
           },
           "duration_s": 4.5
         },
         {
           "position": {
-            "x_m": 6,
-            "y_m": -41,
-            "z_m": 8.5
+            "x_m": 5,
+            "y_m": -49,
+            "z_m": 12
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3.4
+            "z_m": 5.4
           },
           "duration_s": 4.5
         },
         {
           "position": {
             "x_m": 12,
-            "y_m": -38,
-            "z_m": 8
+            "y_m": -46,
+            "z_m": 11
           },
           "target": {
             "x_m": 15.2,
             "y_m": 6,
-            "z_m": 3.2
+            "z_m": 5.2
           },
           "duration_s": 0
         }
@@ -88,53 +88,53 @@
       "camera": [
         {
           "position": {
-            "x_m": 6.6,
-            "y_m": -5.2,
-            "z_m": -0.7
+            "x_m": 17,
+            "y_m": -6.5,
+            "z_m": 14.6
           },
           "target": {
-            "x_m": 5.4,
+            "x_m": 15.4,
             "y_m": 6,
-            "z_m": -2.6
+            "z_m": 12.7
           },
           "duration_s": 4
         },
         {
           "position": {
-            "x_m": 4.5,
-            "y_m": -5,
-            "z_m": -1.2
+            "x_m": 14.2,
+            "y_m": -6,
+            "z_m": 14
           },
           "target": {
-            "x_m": 4.8,
+            "x_m": 15,
             "y_m": 6,
-            "z_m": -2.6
+            "z_m": 12.6
           },
           "duration_s": 4
         },
         {
           "position": {
-            "x_m": -2,
-            "y_m": -7,
-            "z_m": 0.5
+            "x_m": 7,
+            "y_m": -9,
+            "z_m": 15.5
           },
           "target": {
-            "x_m": 3.5,
+            "x_m": 14,
             "y_m": 6,
-            "z_m": -2
+            "z_m": 11.5
           },
           "duration_s": 3.5
         },
         {
           "position": {
-            "x_m": 2,
-            "y_m": -26,
-            "z_m": 8
+            "x_m": 4,
+            "y_m": -34,
+            "z_m": 13
           },
           "target": {
-            "x_m": 12,
+            "x_m": 14,
             "y_m": 6,
-            "z_m": 3
+            "z_m": 6
           },
           "duration_s": 0
         }
@@ -193,26 +193,26 @@
         {
           "position": {
             "x_m": 7,
-            "y_m": -17,
-            "z_m": 7
+            "y_m": -22,
+            "z_m": 9
           },
           "target": {
-            "x_m": 9,
+            "x_m": 10,
             "y_m": 8,
-            "z_m": 3
+            "z_m": 4.5
           },
           "duration_s": 3
         },
         {
           "position": {
             "x_m": 16,
-            "y_m": -32,
-            "z_m": 11
+            "y_m": -42,
+            "z_m": 14
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3.4
+            "z_m": 5.4
           },
           "duration_s": 0
         }
@@ -231,53 +231,53 @@
       "camera": [
         {
           "position": {
-            "x_m": -3,
-            "y_m": -40,
-            "z_m": 8
+            "x_m": -6,
+            "y_m": -47,
+            "z_m": 11
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3
+            "z_m": 5.2
           },
           "duration_s": 9
         },
         {
           "position": {
-            "x_m": 9,
-            "y_m": -42,
-            "z_m": 10.5
+            "x_m": 8,
+            "y_m": -50,
+            "z_m": 14
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3
+            "z_m": 5.2
           },
           "duration_s": 9
         },
         {
           "position": {
-            "x_m": 26,
-            "y_m": -41,
-            "z_m": 9.5
+            "x_m": 27,
+            "y_m": -49,
+            "z_m": 13
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3
+            "z_m": 5.2
           },
           "duration_s": 8
         },
         {
           "position": {
-            "x_m": 32,
-            "y_m": -39,
-            "z_m": 7.5
+            "x_m": 35,
+            "y_m": -46,
+            "z_m": 10.5
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3
+            "z_m": 5.2
           },
           "duration_s": 0
         }
@@ -307,53 +307,53 @@
       "camera": [
         {
           "position": {
-            "x_m": -10,
-            "y_m": -34,
-            "z_m": 9
-          },
-          "target": {
-            "x_m": 15,
-            "y_m": 6,
-            "z_m": 3.6
-          },
-          "duration_s": 10
-        },
-        {
-          "position": {
-            "x_m": 8,
-            "y_m": -41,
-            "z_m": 13
-          },
-          "target": {
-            "x_m": 15,
-            "y_m": 6,
-            "z_m": 3.6
-          },
-          "duration_s": 10
-        },
-        {
-          "position": {
-            "x_m": 26,
-            "y_m": -40,
+            "x_m": -15,
+            "y_m": -42,
             "z_m": 12
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3.6
+            "z_m": 5.6
           },
           "duration_s": 10
         },
         {
           "position": {
-            "x_m": 42,
-            "y_m": -32,
-            "z_m": 8
+            "x_m": 6,
+            "y_m": -50,
+            "z_m": 17
           },
           "target": {
             "x_m": 15,
             "y_m": 6,
-            "z_m": 3.6
+            "z_m": 5.6
+          },
+          "duration_s": 10
+        },
+        {
+          "position": {
+            "x_m": 28,
+            "y_m": -48,
+            "z_m": 16
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 5.6
+          },
+          "duration_s": 10
+        },
+        {
+          "position": {
+            "x_m": 47,
+            "y_m": -39,
+            "z_m": 11
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 5.6
           },
           "duration_s": 0
         }

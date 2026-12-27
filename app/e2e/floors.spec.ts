@@ -14,8 +14,10 @@ const OFFICE = join(import.meta.dirname, '../../templates/office')
 
 /** The rooms of the office by floor, from the top. Each has a tag in the picture. */
 const FLOORS = {
+  'Floor 4': ['Fan room'],
+  'Floor 3': ['Open office 3', 'Boardroom', 'Project studio'],
   'Floor 2': ['Open office 2', 'Meeting room', 'Quiet room', 'Server room'],
-  'Floor 1': ['Restaurant', 'Kitchen', 'Cold room', 'Freezer room'],
+  'Floor 1': ['Reception', 'Restaurant', 'Kitchen', 'Cold room', 'Freezer room'],
   Basement: ['District heating room', 'Electrical room', 'Water room', 'Cooling plant'],
 }
 const ROOMS = Object.values(FLOORS).flat()
@@ -81,7 +83,7 @@ test('is cut open at each floor, and gets its roof back', async () => {
     // Only the rooms of this floor and those below it are left.
     const left = Object.values(FLOORS).slice(i).flat()
     await expect(page.locator('#room-labels button')).toHaveCount(left.length)
-    for (const room of left) await placeOf(tag(room))
+    for (const room of left) await expect(tag(room)).toBeVisible()
   }
   await floor('Roof').click()
   await expect(page.locator('#room-labels button')).toHaveCount(ROOMS.length)
