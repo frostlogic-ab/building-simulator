@@ -13,6 +13,7 @@ import type { MakePart } from './part'
 import { makePlates } from './plates'
 import { makePump } from './pump'
 import { makeRadiator, makeRadiatorValve } from './radiator'
+import { makeServerRack } from './server-rack'
 import { makeTank } from './tank'
 import { makeCheckValve, makeValve } from './valve'
 import { makeVessel } from './vessel'
@@ -44,6 +45,7 @@ export const PARTS = {
   radiator: makeRadiator,
   'radiator-valve': makeRadiatorValve,
   'ceiling-panel': makeCeilingPanel,
+  'server-rack': makeServerRack,
   'wall-unit': makeWallUnit,
   mast: makeMast,
   'weather-screen': makeWeatherScreen,

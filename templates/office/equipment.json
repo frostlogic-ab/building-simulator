@@ -217,11 +217,6 @@
       },
       "rotation_deg": 0,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 21,
           "unit": "°C",
@@ -241,11 +236,6 @@
       },
       "rotation_deg": 0,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 21,
           "unit": "°C",
@@ -265,11 +255,6 @@
       },
       "rotation_deg": 0,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 21,
           "unit": "°C",
@@ -289,11 +274,6 @@
       },
       "rotation_deg": 270,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 15,
           "unit": "°C",
@@ -999,11 +979,6 @@
       },
       "rotation_deg": 90,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 16,
           "unit": "°C",
@@ -1332,11 +1307,6 @@
       },
       "rotation_deg": 90,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 15,
           "unit": "°C",
@@ -1534,11 +1504,6 @@
       },
       "rotation_deg": 90,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 21,
           "unit": "°C",
@@ -1558,11 +1523,6 @@
       },
       "rotation_deg": 90,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 20,
           "unit": "°C",
@@ -1582,11 +1542,6 @@
       },
       "rotation_deg": 270,
       "settings": {
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010: cool to 23 °C"
-        },
         "setpoint": {
           "value": 15,
           "unit": "°C",
@@ -2846,7 +2801,7 @@
       "room": "server-room",
       "position": {
         "x_m": 27.8,
-        "y_m": 10.2,
+        "y_m": 10.3,
         "z_m": 3.6
       },
       "rotation_deg": 0,

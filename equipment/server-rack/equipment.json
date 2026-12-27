@@ -101,5 +101,14 @@
       }
     }
   ],
-  "look": { "size": { "width_m": 2.8, "depth_m": 1.1, "height_m": 2.15 }, "shapes": [] }
+  "look": {
+    "size": { "width_m": 2.8, "depth_m": 1.1, "height_m": 2.15 },
+    "shapes": [
+      {
+        "shape": "server-rack",
+        "part": "servers",
+        "position": { "x_m": 0, "y_m": 0, "z_m": 1.075 }
+      }
+    ]
+  }
 }

@@ -17,6 +17,8 @@ const SETPOINT: u16 = 0;
 /// Of the dew point, in the device with the room.
 const DEW_POINT: u16 = 2;
 const COOLING_SETPOINT: u16 = 3;
+/// Where the room unit takes how cold the water is.
+const TOLD: u16 = 4;
 
 fn control_json(setpoint_c: f64) -> Json {
     json!({
@@ -39,7 +41,7 @@ fn plant() -> (TestDevice, TestDevice, TempDir) {
     let chiller = TestDevice::start(&[], &[(SETPOINT, 100)]);
     let unit = TestDevice::start(
         &[(0, 210), (1, 0), (2, 100)],
-        &[(0, 0), (1, 190), (2, 210), (3, 250)],
+        &[(0, 0), (1, 190), (2, 210), (3, 250), (4, 100)],
     );
     let mut setpoint = number("cold-water-setpoint", "holding", SETPOINT, 0.1, "°C");
     setpoint["min"] = json!(5);
@@ -59,6 +61,7 @@ fn plant() -> (TestDevice, TestDevice, TempDir) {
                     number("supply-air-setpoint", "holding", 1, 0.1, "°C"),
                     number("room-setpoint", "holding", 2, 0.1, "°C"),
                     number("cooling-setpoint", "holding", COOLING_SETPOINT, 0.1, "°C"),
+                    number("cold-water", "holding", TOLD, 0.1, "°C"),
                 ],
             ),
         ],
@@ -102,6 +105,7 @@ async fn the_water_is_warmer_than_the_dew_point_of_the_rooms() {
     control["cold_water"]["dew_points"] = json!(["unit/dew-point"]);
     control["cold_water"]["above_dew_point_k"] = json!(1);
     control["cold_water"]["max_c"] = json!(18);
+    control["cold_water"]["tell"] = json!(["unit/cold-water"]);
     write(folder.path(), "control.json", &control);
     let project = Project::load(folder.path()).expect("a project");
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_768_176_000);
@@ -113,6 +117,7 @@ async fn the_water_is_warmer_than_the_dew_point_of_the_rooms() {
         unit.set_input(DEW_POINT, dew_point);
         run(&mut bms, MINUTE).await;
         assert_eq!(chiller.holding(SETPOINT), expected, "at {dew_point}");
+        assert_eq!(unit.holding(TOLD), expected, "at {dew_point}");
     }
 }
 
@@ -171,6 +176,7 @@ fn a_setpoint_that_the_chiller_does_not_take_is_refused() {
             json!(["unit/humidity"]),
             "cold_water.dew_points: ",
         ),
+        ("tell", json!(["unit/room"]), "cold_water.tell: "),
         ("max_c", json!(18), "only work together"),
         ("max_c", json!(14), "cold_water.max_c: "),
         (

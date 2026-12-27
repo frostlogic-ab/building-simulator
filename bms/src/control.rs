@@ -49,7 +49,9 @@ impl Control {
             Some(it) => {
                 let dew_points = it.dew_points.iter().filter_map(|it| number(points, it));
                 let cold = self.cold_water.adjust(dew_points, it);
-                decide(points, &it.setpoint, Value::Number(cold));
+                for id in [&it.setpoint].into_iter().chain(&it.tell) {
+                    decide(points, id, Value::Number(cold));
+                }
             }
             None => self.cold_water = ColdWater::default(),
         }

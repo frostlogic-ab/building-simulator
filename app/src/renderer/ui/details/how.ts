@@ -31,6 +31,9 @@ const PARTS: Partial<Record<string, string>> = {
   fan: 'Moves the air. At a higher speed it moves more, and uses much more electricity.',
   'heating-coil':
     'Hot water runs through its tubes and warms the air between them. It adds the heat that is still missing.',
+  'cooling-coil': 'Cold water runs through its tubes and takes heat from the air between them.',
+  'chilled-beam':
+    'Cold water runs through a coil under the ceiling. The supply air blows out beside it and draws the warm air of the room through.',
   'control-valve': 'A motor opens it for more heating water, and closes it for less.',
   'shut-off-valve': 'Lets all of the water through, or none. Only a hand can turn it.',
   'check-valve': 'Lets the water through in one direction only.',
@@ -67,6 +70,10 @@ const ROOM_DAMPERS = {
   follows:
     'Stands as the supply air damper of the room does, so that as much air leaves the room as comes in.',
 } as const
+
+/** The parts that cool with water, and what the valve before them does. */
+const COOLS: ReadonlySet<string> = new Set(['chilled-beam', 'cooling-coil'])
+const COLD_VALVE = 'A motor opens it for more cold water, and closes it for less.'
 
 /** The same for the parts that tap water passes, where that is something else. */
 const TAP_WATER: Partial<Record<string, string>> = {
@@ -109,6 +116,10 @@ const SENSORS: Partial<Record<string, string>> = {
     'Feels the air at the wall. Its plastic box warms up slowly, so it is some minutes late.',
   'room-co2':
     'People breathe out CO₂. The more of it there is, the more fresh air the room needs. The sensor sees it with infrared light.',
+  'room-humidity':
+    'Tells how much moisture the air carries. With the temperature, that gives the dew point: a surface colder than that gets wet.',
+  'chilled-surface-temperature':
+    'Feels the chilled beams where they are coldest. When that comes near the dew point, the room unit shuts their water.',
   'outdoor-temperature':
     'Hangs in a white screen that lets the wind through, so that the sun does not warm it.',
   'outdoor-humidity': 'Hangs in the same screen. Snow and rain must not touch it.',
@@ -120,6 +131,8 @@ const SENSORS: Partial<Record<string, string>> = {
 const HEATS: ReadonlySet<string> = new Set([
   'radiator',
   'ceiling-panel',
+  'chilled-beam',
+  'cooling-coil',
   'plate-heat-exchanger',
   'district-heating',
 ])
@@ -193,7 +206,9 @@ export function howItWorks(building: Building, equipment: string): Step[] {
   return steps
 }
 
-function textOf({ id, type: kind }: BodyPart, { sensors, actuators }: EquipmentType): string {
+function textOf({ id, type: kind }: BodyPart, type: EquipmentType): string {
+  const { sensors, actuators, body } = type
+  if (kind === 'control-valve' && body.some((it) => COOLS.has(it.type))) return COLD_VALVE
   if (kind === 'damper') {
     const mover = actuators.find(({ moves }) => moves.includes(id))
     if (mover?.by.motor?.follows_room !== undefined) return ROOM_DAMPERS.follows

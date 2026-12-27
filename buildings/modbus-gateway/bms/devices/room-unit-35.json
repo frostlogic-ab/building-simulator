@@ -123,6 +123,19 @@
       "unit": "°C",
       "min": 15.0,
       "max": 40.0
+    },
+    {
+      "point": "cold-water-temperature",
+      "access": "read-write",
+      "table": "holding",
+      "register": 40003,
+      "address": 2,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": 5.0,
+      "max": 30.0
     }
   ]
 }

@@ -124,7 +124,7 @@ fn a_client_gets_what_is_measured_and_never_what_is_true() {
     client.search();
 
     // All but the four that the unit reports itself, and what is only commanded.
-    for (device, with_a_true_value) in [(UNIT, 15), (ROOM_UNIT, 2)] {
+    for (device, with_a_true_value) in [(UNIT, 15), (ROOM_UNIT, 3)] {
         let list = served.list(device, "bacnet-ip");
         let objects: Vec<_> = list.points.iter().map(object).collect();
         let read = client.read_all(number(list), &objects, &[P::PRESENT_VALUE]);
@@ -602,7 +602,7 @@ fn addresses_lists_the_numbers_of_devices_and_objects() {
     let first = "room-unit-1,Room unit,bacnet-ip,127.0.0.1,47808,room-temperature,read,\
                  ,,,,number,,°C,0,50,1002,analog-input,1,,,,";
     assert_eq!(lines.next(), Some(first));
-    assert_eq!(lines.count(), 3);
+    assert_eq!(lines.count(), 9);
 
     let json = addresses(&["--format", "json", "--bacnet-port", "50000"]);
     let lists: Json = serde_json::from_str(&json).expect("JSON");
@@ -630,6 +630,9 @@ fn a_choice_needs_a_number_for_each_state() {
     let types = Path::new(env!("CARGO_MANIFEST_DIR")).join("../equipment");
     let text = std::fs::read_to_string(types.join("room-unit/equipment.json"));
     let mut equipment: Json = serde_json::from_str(&text.expect("a file")).expect("JSON");
+    // Only the heating, which needs no more than the first points.
+    let functions = equipment["controller"]["functions"].as_array_mut();
+    functions.expect("a list").truncate(1);
     let folder = tempfile::tempdir().expect("a folder");
     let own = folder.path().join("own-unit");
     std::fs::create_dir(&own).expect("a folder");

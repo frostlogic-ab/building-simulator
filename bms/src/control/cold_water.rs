@@ -57,6 +57,7 @@ mod tests {
             dew_points: vec![],
             above_dew_point: 1.0,
             warmest: 18.0,
+            tell: vec![],
         }
     }
 

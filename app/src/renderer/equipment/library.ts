@@ -22,8 +22,9 @@ const files = import.meta.glob<Described>('../../../../equipment/*/equipment.jso
   import: 'default',
 })
 
-/** The headings of the library, each with the parts that a type under it has. The first that fits counts. */
-const GROUPS: readonly { name: string; parts: readonly string[] }[] = [
+/** The headings of the library, each with the parts, or the shape, that a type under it has. The first that fits counts. */
+const GROUPS: readonly { name: string; parts?: readonly string[]; shape?: string }[] = [
+  { name: 'Servers', shape: 'server-rack' },
   {
     name: 'Heating',
     parts: [
@@ -40,12 +41,10 @@ const GROUPS: readonly { name: string; parts: readonly string[] }[] = [
     parts: ['tap', 'water-main'],
   },
   {
-    name: 'Ventilation',
-    parts: ['fan', 'damper', 'filter', 'heat-recovery-wheel', 'heating-coil'],
-  },
-  {
     name: 'Cooling and heat pumps',
     parts: [
+      'chilled-beam',
+      'cooling-coil',
       'compressor',
       'expansion-valve',
       'air-evaporator',
@@ -53,6 +52,10 @@ const GROUPS: readonly { name: string; parts: readonly string[] }[] = [
       'water-evaporator',
       'water-condenser',
     ],
+  },
+  {
+    name: 'Ventilation',
+    parts: ['fan', 'damper', 'filter', 'heat-recovery-wheel', 'heating-coil'],
   },
   {
     name: 'Pipes and valves',
@@ -91,9 +94,12 @@ function summaryOf({ sizes, settings, defaults }: Described): string {
 const obstacleOf = ({ needs_room: needsRoom }: Described): string =>
   needsRoom ? '' : 'Stands outside the rooms, where nothing can be placed yet'
 
-function groupOf({ body, sensors }: Described): string {
-  const has = (parts: readonly string[]) => body.some(({ type }) => parts.includes(type))
-  const group = GROUPS.find(({ parts }) => has(parts))
+function groupOf({ body, look, sensors }: Described): string {
+  const group = GROUPS.find(
+    ({ parts, shape }) =>
+      body.some(({ type }) => parts?.includes(type)) ||
+      look.shapes.some((it) => it.shape === shape),
+  )
   return group?.name ?? (body.length === 0 && sensors.length > 0 ? SENSORS : OTHER)
 }
 

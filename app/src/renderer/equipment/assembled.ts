@@ -26,6 +26,7 @@ const STANDS_ALONE: ReadonlySet<string> = new Set([
   'frame',
   'mast',
   'radiator',
+  'server-rack',
   'wall-unit',
 ])
 /** This one hangs on a wall too when there is nothing else. */

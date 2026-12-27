@@ -335,6 +335,9 @@ pub struct ColdWaterSettings {
     pub above_dew_point: f64,
     /// It never gets warmer than this for that, in °C.
     pub warmest: f64,
+    /// Where the room units take how cold the water is, for they cannot feel it while their
+    /// valves are shut. Can be empty.
+    pub tell: Vec<PointId>,
 }
 
 /// How the supply air may be adjusted.
@@ -527,6 +530,8 @@ struct ColdWaterInFile {
     above_dew_point_k: f64,
     /// Without it, the water stays at `setpoint_c`.
     max_c: Option<f64>,
+    #[serde(default)]
+    tell: Vec<PointId>,
 }
 
 #[derive(Deserialize)]
@@ -1432,6 +1437,16 @@ fn check_cold_water(it: ColdWaterInFile, devices: &[Device]) -> Result<ColdWater
         find(devices, dew_point, Kind::Number, Access::Read)
             .map_err(|problem| format!("cold_water.dew_points: {problem}"))?;
     }
+    for told in &it.tell {
+        let wrong = |problem: String| format!("cold_water.tell: {problem}");
+        let Point { min, max, .. } =
+            find(devices, told, Kind::Number, Access::ReadWrite).map_err(wrong)?;
+        for cold in [it.setpoint_c, it.max_c.unwrap_or(it.setpoint_c)] {
+            if !(*min..=*max).contains(&cold) {
+                return Err(wrong(format!("{told} takes {min} to {max}, not {cold}")));
+            }
+        }
+    }
     if it.above_dew_point_k < 0.0 {
         return Err("cold_water.above_dew_point_k: must not be less than 0".to_owned());
     }
@@ -1451,6 +1466,7 @@ fn check_cold_water(it: ColdWaterInFile, devices: &[Device]) -> Result<ColdWater
         dew_points: it.dew_points,
         above_dew_point: it.above_dew_point_k,
         warmest,
+        tell: it.tell,
     })
 }
 

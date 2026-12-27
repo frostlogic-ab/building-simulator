@@ -188,6 +188,13 @@
       "room-unit-8/dew-point"
     ],
     "above_dew_point_k": 1,
-    "max_c": 18
+    "max_c": 18,
+    "tell": [
+      "room-unit-1/cold-water-temperature",
+      "room-unit-2/cold-water-temperature",
+      "room-unit-3/cold-water-temperature",
+      "room-unit-8/cold-water-temperature",
+      "room-unit-9/cold-water-temperature"
+    ]
   }
 }

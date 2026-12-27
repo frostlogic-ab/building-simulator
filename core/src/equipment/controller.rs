@@ -176,12 +176,14 @@ pub enum FunctionType {
     /// and `opening-time` in s, the last from shut to open; and `least-gap` in K. It must come after the `room-heating`.
     RoomCooling,
     /// Works out the dew point of the air, and warns before water from it settles on a cold
-    /// surface: when that is less than `stop-within` warmer than the dew point. The warning ends
-    /// when the coldest that the surface has been since then is `start-beyond` warmer than the
-    /// dew point. The water can be warmer by then, so it also ends after `retry-after`, if the
-    /// surface is that warm now. Reads: `temperature` and `surface` in °C, and `humidity` in %.
-    /// Writes: `dew-point`, a status in °C, and `blocked`, a status that a `room-cooling` can
-    /// follow. Values: `stop-within` and `start-beyond` in K, and `retry-after` in s.
+    /// surface: when that is less than `stop-within` warmer than the dew point, or would be with
+    /// this water, for the surface is `above-water` warmer than that. The warning ends when both
+    /// are `start-beyond` warmer than the dew point, with the coldest that the surface has been
+    /// since then. After `retry-after` it is enough that the surface is that warm now. Reads:
+    /// `temperature` and `surface` in °C; `humidity` in %; and `water` in °C, if anyone knows how
+    /// cold that is. Writes: `dew-point`, a status in °C, and `blocked`, a status that a
+    /// `room-cooling` can follow. Values: `stop-within` and `start-beyond` in K; `retry-after` in
+    /// s; and, with `water`, `above-water` in K.
     CondensationGuard,
     /// Asks a heater, or whatever else uses electricity in the same way, for a power. Reads:
     /// `setpoint` in kW, and `only-when`, a switch without which it asks for nothing. Writes:
@@ -301,6 +303,7 @@ impl FunctionType {
         match self {
             Self::Cooling => Some(("flow", "least-flow")),
             Self::Superheat => Some(("compressor", "stopped-below")),
+            Self::CondensationGuard => Some(("water", "above-water")),
             _ => None,
         }
     }
@@ -380,6 +383,7 @@ impl FunctionType {
                 must("temperature", Number("°C")),
                 must("humidity", Number("%")),
                 must("surface", Number("°C")),
+                may("water", Number("°C")),
             ],
             Self::PowerDemand => vec![must("setpoint", Number("kW")), may("only-when", Switch)],
             Self::Cooling => vec![
@@ -560,6 +564,7 @@ impl FunctionType {
                 must("stop-within", number("K", 0.0, 20.0)),
                 must("start-beyond", number("K", 0.0, 20.0)),
                 must("retry-after", number("s", 0.0, 86400.0)),
+                may("above-water", number("K", 0.0, 20.0)),
             ],
             Self::PowerDemand => vec![must("full-power", number("kW", 0.001, 100_000.0))],
             Self::Cooling => vec![

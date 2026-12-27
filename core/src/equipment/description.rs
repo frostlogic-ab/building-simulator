@@ -955,6 +955,8 @@ pub enum ShapeName {
     RadiatorValve,
     /// A white plate that hangs from the ceiling, with pipes on top.
     CeilingPanel,
+    /// Racks side by side, full of servers.
+    ServerRack,
     /// A flat box on a wall, with a screen.
     WallUnit,
     /// A pole with a foot, for what measures the weather.

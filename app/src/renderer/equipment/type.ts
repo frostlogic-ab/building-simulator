@@ -1,7 +1,9 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
 import bufferTank from '../../../../equipment/buffer-tank/equipment.json'
 import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
+import chilledBeam from '../../../../equipment/chilled-beam/equipment.json'
 import chiller from '../../../../equipment/chiller/equipment.json'
+import coldWaterPump from '../../../../equipment/cold-water-pump/equipment.json'
 import districtHeating from '../../../../equipment/district-heating/equipment.json'
 import substation from '../../../../equipment/district-heating-substation/equipment.json'
 import dryCooler from '../../../../equipment/dry-cooler/equipment.json'
@@ -17,7 +19,9 @@ import lighting from '../../../../equipment/lighting/equipment.json'
 import mainSwitchboard from '../../../../equipment/main-switchboard/equipment.json'
 import radiator from '../../../../equipment/radiator/equipment.json'
 import refrigerationPlant from '../../../../equipment/refrigeration-plant/equipment.json'
+import roomCooler from '../../../../equipment/room-cooler/equipment.json'
 import roomUnit from '../../../../equipment/room-unit/equipment.json'
+import serverRack from '../../../../equipment/server-rack/equipment.json'
 import shutOffValve from '../../../../equipment/shut-off-valve/equipment.json'
 import tap from '../../../../equipment/tap/equipment.json'
 import vavDamper from '../../../../equipment/vav-damper/equipment.json'
@@ -101,7 +105,9 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
   'buffer-tank': bufferTank,
   'ceiling-panel': ceilingPanel,
+  'chilled-beam': chilledBeam,
   chiller,
+  'cold-water-pump': coldWaterPump,
   'district-heating': districtHeating,
   'district-heating-substation': substation,
   'dry-cooler': dryCooler,
@@ -117,7 +123,9 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'main-switchboard': mainSwitchboard,
   radiator,
   'refrigeration-plant': refrigerationPlant,
+  'room-cooler': roomCooler,
   'room-unit': roomUnit,
+  'server-rack': serverRack,
   'shut-off-valve': shutOffValve,
   tap,
   'vav-damper': vavDamper,

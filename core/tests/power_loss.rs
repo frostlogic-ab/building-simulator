@@ -367,6 +367,9 @@ fn with_the_main_breaker_open_nothing_works_and_the_building_cools() {
         "supply-damper-6",
         "extract-damper-5",
         "extract-damper-6",
+        "cold-water-pump-1",
+        "server-rack-1",
+        "room-cooler-1",
     ];
     assert_eq!(run.silent(), devices);
     run.run(5 * MINUTE);
@@ -425,9 +428,11 @@ fn lamps_and_sockets_follow_the_hours_at_which_people_work() {
     day.run(MINUTE);
     let power = day.is("floor-board-2/power");
     assert!(is_near(power, floor * 12.5 / 1000.0), "{power} kW by day");
-    // The servers never rest: 60 m² with 8 W/m².
+    // The servers never rest. Their meter also has the lamps of their room, 60 m² with 4 W/m², and
+    // the fans of their cooler, which use about 0.35 kW.
+    assert!(is_near(day.is("server-rack-1/power") + 0.01, 6.2));
     let servers = day.is("energy-meter-1/power");
-    assert!(is_near(servers, 0.48), "{servers} kW");
+    assert!((6.6..6.9).contains(&servers), "{servers} kW");
 
     let half = 168.0 * 12.5 / 2000.0;
     day.switch(LIGHTS, OFF);

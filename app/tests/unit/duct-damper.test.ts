@@ -64,11 +64,11 @@ describe('a damper in the duct of a room', () => {
     )
   })
 
-  it('has a duct from the unit and one to the room, that end at its ports', () => {
+  it('has a duct from the unit and one to the beam in the room, that end at its ports', () => {
     const { ports } = damper('supply-damper-2')
     for (const [duct, end, port] of [
       ['supply-air-meeting-room', -1, 'air-in'],
-      ['supply-air-meeting-room-terminal', 0, 'air-out'],
+      ['chilled-beam-4-supply-air-duct', 0, 'air-out'],
     ] as const) {
       const at = ways.get(duct)?.route.at(end)
       const wanted = ports[port]?.at
