@@ -1,5 +1,8 @@
 import { Color, type InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
+import { isBufferTank } from '../../src/renderer/equipment/buffer-tank'
+import { isChiller } from '../../src/renderer/equipment/chiller'
+import { isColdRoomEvaporator } from '../../src/renderer/equipment/cold-room-evaporator'
 import { coolingOf, coolingPower } from '../../src/renderer/equipment/cooling'
 import { Installation } from '../../src/renderer/equipment/installation'
 import type { Readings } from '../../src/renderer/equipment/model'
@@ -14,6 +17,9 @@ import {
   stateOf,
 } from '../../src/renderer/flows/refrigerant'
 import { lookOfSinking, streamsOf } from '../../src/renderer/flows/streams'
+import { isRefrigerationPlant } from '../../src/renderer/equipment/refrigeration-plant'
+import { isRoomCooler } from '../../src/renderer/equipment/room-cooler'
+import { isDryCooler, TYPES } from '../../src/renderer/equipment/type'
 import type { Materials } from '../../src/renderer/scene/materials'
 import {
   type Building,
@@ -315,6 +321,20 @@ describe('the details of cooling equipment', () => {
     for (const { id } of model.equipment) {
       for (const step of howItWorks(at('running'), id)) expect(step.text, step.id).not.toBe('')
     }
+  })
+})
+
+describe('the types that cool', () => {
+  it.each([
+    ['chiller', isChiller],
+    ['refrigeration-plant', isRefrigerationPlant],
+    ['evaporator', isColdRoomEvaporator],
+    ['dry-cooler', isDryCooler],
+    ['room-cooler', isRoomCooler],
+    ['buffer-tank', isBufferTank],
+  ] as const)('look like a %s only when they are one', (id, isIt) => {
+    const alike = Object.entries(TYPES).filter(([, type]) => type && isIt(type))
+    expect(alike.map(([name]) => name)).toEqual([id])
   })
 })
 

@@ -12,9 +12,12 @@ const SHEET = 0.012
 /** From its side to the pipes there. */
 const BESIDE = 0.06
 
-/** Whether it cools the air of a room with refrigerant that comes from elsewhere. */
-export const isColdRoomEvaporator = ({ body, connections }: EquipmentType): boolean =>
-  body.some(({ type }) => type === 'air-evaporator') &&
+/**
+ * Whether it cools the air of a room with refrigerant that comes from elsewhere. A cabinet for food does
+ * that too, but does not look like it.
+ */
+export const isColdRoomEvaporator = ({ body, connections, look }: EquipmentType): boolean =>
+  look.shapes.some(({ shape }) => shape === 'evaporator') &&
   body.every(({ type }) => type !== 'compressor') &&
   connections.some(({ medium }) => medium === 'refrigerant')
 
