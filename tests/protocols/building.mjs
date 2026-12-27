@@ -9,11 +9,9 @@ import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 
 const root = join(import.meta.dirname, '../..')
-const core = join(
-  root,
-  'target/debug',
-  process.platform === 'win32' ? 'bsim-core.exe' : 'bsim-core',
-)
+const program = (name) =>
+  join(root, 'target/debug', process.platform === 'win32' ? `${name}.exe` : name)
+const core = program('bsim-core')
 const KEY = 'a-key-for-tests-with-40-characters-in-it'
 const PORTS = ['modbus', 'bacnet', 'opcua', 'link'].flatMap((it) => [`--${it}-port`, '0'])
 
@@ -61,9 +59,9 @@ export async function runFor(seconds, api) {
   app.close()
 }
 
-/** A connection to the local API, as the app has one. */
-export async function connect(api) {
-  const socket = new WebSocket(`ws://127.0.0.1:${api}`, ['building-simulator', KEY])
+/** A connection to the local API of the core, as the app has one. Or to that of the BMS. */
+export async function connect(api, protocol = 'building-simulator') {
+  const socket = new WebSocket(`ws://127.0.0.1:${api}`, [protocol, KEY])
   let id = 0
   let failed
   const waiting = new Set()
@@ -75,6 +73,7 @@ export async function connect(api) {
   socket.onclose = fail('The local API has closed the connection.')
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data)
+    if (message.type === 'refused') fail(message.reason)()
     if (message.type !== 'state') return
     for (const it of waiting) if (it.isEnough(message)) it.resolve(message)
   }
@@ -83,9 +82,10 @@ export async function connect(api) {
     socket.onopen = resolve
   })
   waiting.clear()
+  const send = (command) => socket.send(JSON.stringify({ id: ++id, command }))
   return {
-    setMode: (mode) =>
-      socket.send(JSON.stringify({ id: ++id, command: { type: 'set-mode', mode } })),
+    send,
+    setMode: (mode) => send({ type: 'set-mode', mode }),
     /** Waits for a state of the building that is enough, and gives it. */
     until: (isEnough) =>
       new Promise((resolve, reject) => {
@@ -95,6 +95,27 @@ export async function connect(api) {
     close() {
       socket.onclose = null
       socket.close()
+    },
+  }
+}
+
+/** Starts the BMS with the project in `folder`, in the building that `serve` gave. */
+export async function startBms(folder, { user }) {
+  assert.ok(existsSync(program('bsim-bms')), 'Run `cargo build -p bsim-bms` first.')
+  const certificate = join(user, 'opcua/server/certificate.der')
+  const bms = spawn(program('bsim-bms'), ['run', folder, '--api', '--trust', certificate], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+    env: { ...process.env, BSIM_USER_FOLDER: user },
+  })
+  const ended = new Promise((resolve) => bms.once('exit', resolve))
+  bms.stdin.write(`${KEY}\n`)
+  const lines = createInterface(bms.stdout)
+  const api = await new Promise((resolve) => lines.once('line', resolve))
+  return {
+    api,
+    async end() {
+      bms.stdin.end()
+      await ended
     },
   }
 }

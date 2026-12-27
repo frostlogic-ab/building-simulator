@@ -781,13 +781,11 @@ fn a_modbus_gateway_has_no_port_and_the_devices_behind_it_have_their_own() {
 }
 
 #[test]
-fn some_types_speak_it_at_first_and_the_bms_still_reads_them_over_modbus() {
+fn some_types_speak_it_and_nothing_else_until_a_person_chooses() {
     let library = library();
     for id in ["main-switchboard", "floor-board", "refrigeration-plant"] {
         let kind = &library[id];
-        assert_eq!(kind.protocol, ProtocolName::ModbusTcp, "{id}");
-        let usual = kind.usual_protocols();
-        let both = [ProtocolName::ModbusTcp, ProtocolName::OpcUa];
-        assert_eq!(usual, both.into(), "{id}");
+        assert_eq!(kind.protocol, ProtocolName::OpcUa, "{id}");
+        assert_eq!(kind.usual_protocols(), [ProtocolName::OpcUa].into(), "{id}");
     }
 }
