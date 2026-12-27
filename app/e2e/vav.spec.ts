@@ -15,7 +15,7 @@ const OFFICE = join(import.meta.dirname, '../../templates/office')
 const NAME = 'Supply air damper, meeting room'
 const DAMPER = 'supply-damper-2'
 /** What the 3D view calls the air in the damper, and in the duct after it. */
-const STREAMS = ['supply damper 2 damper', 'supply air meeting room terminal'] as const
+const STREAMS = ['supply damper 2 damper', 'chilled beam 4 supply air duct'] as const
 
 let app: ElectronApplication
 let page: Page

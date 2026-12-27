@@ -32,6 +32,7 @@ import {
   fanSpeedHint,
   heaterSizeHint,
   heatingHint,
+  loadHint,
   type Hint,
   outdoorHint,
   peopleHint,
@@ -130,6 +131,7 @@ export function equipmentControls(building: Building, id: string): Control[] {
       .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
     ...fanControls(building, id),
     ...setpointsOf(points),
+    ...loadsOf(points, equipment),
     ...setpointOfRoom(building, equipment),
     ...radiationControls(building, equipment),
     ...powerControls(equipment, typeOf(building.model, equipment.id)),
@@ -175,6 +177,15 @@ function setpointOfRoom(building: Building, { id, room }: Equipment): Slider[] {
       ),
   )
   if (!device) return []
+  // A room unit holds a room with a chilled beam between two temperatures.
+  if (followed.includes('cooling-valve')) {
+    const points = pointsOf(building, device.id)
+    const [setpoint, sensor] = ['cooling-setpoint', 'room-temperature'].map((name) =>
+      points.find((it) => it.name === name),
+    )
+    if (!setpoint || !sensor) return []
+    return setpointOf(setpoint, sensor).map((it) => ({ ...it, name: 'Room cooled to' }))
+  }
   return roomSetpointsOf(building, device.id).map((it) => ({ ...it, name: 'Room setpoint' }))
 }
 
@@ -418,23 +429,52 @@ function isInHand({ points, activity }: Building, actuators: readonly PointId[])
 
 /** Each number that is asked for and also measured. */
 function setpointsOf(points: readonly Point[]): Slider[] {
-  return [...setpointsBySensor(points)].flatMap(([sensorId, { id, name, range, values }]) => {
-    const value = values.commanded
+  return [...setpointsBySensor(points)].flatMap(([sensorId, setpoint]) => {
     const sensor = points.find((it) => it.id === sensorId)
-    if (typeof value !== 'number' || !range || !sensor) return []
-    const { min, max } = range
-    return {
-      kind: 'slider' as const,
+    return sensor ? setpointOf(setpoint, sensor) : []
+  })
+}
+
+function setpointOf({ id, name, range, values }: Point, sensor: Point): Slider[] {
+  const value = values.commanded
+  if (typeof value !== 'number' || !range) return []
+  const { min, max } = range
+  return [
+    {
+      kind: 'slider',
       id,
       name: words(name),
       value,
       min,
       max,
       step: stepOf(range),
-      format: (it: number) => formatValue(it, range),
-      command: (it: number): Command => ({ type: 'write', point: id, value: it }),
+      format: (it) => formatValue(it, range),
+      command: (it) => ({ type: 'write', point: id, value: it }),
       hint: () => setpointHint(sensor.name.replaceAll('-', ' ')),
-    }
+    },
+  ]
+}
+
+/** How much power equipment is asked for, such as servers. It cannot use more than it is made for. */
+function loadsOf(points: readonly Point[], { sizes }: Equipment): Slider[] {
+  const most = sizes?.['power']?.value
+  return points.flatMap(({ id, kind, name, range, values }): Slider[] => {
+    const value = values.commanded
+    if (kind !== 'setpoint' || range?.unit !== 'kW' || typeof value !== 'number') return []
+    return [
+      {
+        kind: 'slider',
+        id,
+        name: words(name),
+        value,
+        min: range.min,
+        max: typeof most === 'number' ? Math.min(most, range.max) : range.max,
+        step: 0.1,
+        format: (it) => formatValue(it, range),
+        command: (it) => ({ type: 'write', point: id, value: it }),
+        hint: (it) => loadHint(it > value),
+      },
+    ]
   })
 }
 

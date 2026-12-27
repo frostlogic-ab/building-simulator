@@ -22,9 +22,11 @@ const files = import.meta.glob<Described>('../../../../equipment/*/equipment.jso
   import: 'default',
 })
 
-/** The headings of the library, each with the parts, or the shape, that a type under it has. The first that fits counts. */
+/**
+ * The headings of the library, each with the parts, or the shape, that a type under it has. The first
+ * that fits counts, by its shape before its parts.
+ */
 const GROUPS: readonly { name: string; parts?: readonly string[]; shape?: string }[] = [
-  { name: 'Servers', shape: 'server-rack' },
   {
     name: 'Heating',
     parts: [
@@ -61,6 +63,7 @@ const GROUPS: readonly { name: string; parts?: readonly string[]; shape?: string
     name: 'Pipes and valves',
     parts: ['pump', 'control-valve', 'shut-off-valve', 'balancing-valve'],
   },
+  { name: 'Servers', shape: 'server-rack' },
 ]
 const [SENSORS, OTHER] = ['Sensors', 'Other']
 
@@ -95,11 +98,9 @@ const obstacleOf = ({ needs_room: needsRoom }: Described): string =>
   needsRoom ? '' : 'Stands outside the rooms, where nothing can be placed yet'
 
 function groupOf({ body, look, sensors }: Described): string {
-  const group = GROUPS.find(
-    ({ parts, shape }) =>
-      body.some(({ type }) => parts?.includes(type)) ||
-      look.shapes.some((it) => it.shape === shape),
-  )
+  const group =
+    GROUPS.find(({ shape }) => look.shapes.some((it) => it.shape === shape)) ??
+    GROUPS.find(({ parts }) => body.some(({ type }) => parts?.includes(type)))
   return group?.name ?? (body.length === 0 && sensors.length > 0 ? SENSORS : OTHER)
 }
 

@@ -263,10 +263,10 @@ describe('The library', () => {
   it('has its types in groups, by what they are made of', () => {
     const groups = inGroups(LIBRARY).map(({ name, items }) => [name, items.map(({ id }) => id)])
     expect(groups).toEqual([
-      ['Servers', ['server-rack']],
       ['Heating', ['ceiling-panel', 'electric-heater', 'radiator']],
       ['Tap water', ['tap']],
       ['Cooling and heat pumps', ['chilled-beam', 'room-cooler']],
+      ['Servers', ['server-rack']],
       ['Sensors', ['weather-station']],
     ])
   })
