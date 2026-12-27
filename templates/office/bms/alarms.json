@@ -148,10 +148,18 @@
     },
     {
       "id": "energy-meter-1-power",
-      "text": "The servers have stopped",
+      "text": "The server room uses nearly more than its breaker allows",
       "priority": "high",
       "point": "energy-meter-1/power",
-      "below": 1,
+      "above": 10,
+      "delay_s": 60
+    },
+    {
+      "id": "server-rack-1-power",
+      "text": "The servers have stopped",
+      "priority": "high",
+      "point": "server-rack-1/power",
+      "below": 0.1,
       "delay_s": 60
     },
     {

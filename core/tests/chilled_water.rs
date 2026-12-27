@@ -6,7 +6,10 @@
 //!                                        ╚══ chilled-beam-6 to -8                  floor 1
 //! ```
 //!
-//! The runs are without a BMS, so the ventilation runs all day and the cold water has 14.5 °C.
+//! The runs are without a BMS, so the ventilation runs all day, and the cold water has 14.5 °C
+//! where the test does not change that.
+
+mod common;
 
 use std::fs;
 use std::path::Path;
@@ -16,10 +19,11 @@ use bsim_core::clock::{Clock, Mode, STEP, steps_in};
 use bsim_core::equipment::{BeamState, RoomState, library};
 use bsim_core::model::values::Value;
 use bsim_core::model::{Building, file};
-use bsim_core::physics::balance::{Balance, TOLERANCE};
 use bsim_core::physics::media::{AIR_HEAT_CAPACITY, WATER_HEAT_CAPACITY};
+use bsim_core::physics::network::BranchId;
 use bsim_core::points::{PointId, Sender};
 use bsim_core::simulation::{Command, Request, Simulation};
+use common::assert_balance;
 use serde_json::Value as Json;
 use tempfile::TempDir;
 
@@ -29,6 +33,7 @@ const HOUR: Duration = Duration::from_secs(3600);
 
 const OPEN_OFFICE: &str = "open-office-2";
 const SERVER_ROOM: &str = "server-room";
+const COOLER: &str = "room-cooler-1";
 /// The chilled beams, by their ids.
 const BEAMS: [&str; 8] = [
     "chilled-beam-1",
@@ -142,38 +147,49 @@ impl Run {
     fn cooling(&self) -> [f64; 2] {
         let building = self.clock.simulated();
         let to_beams: f64 = building.beams().map(|it| it.heat_from_room).sum();
-        let air = building
-            .air_passing()
-            .find(|(id, _)| id.to_string() == "room-cooler-1/coil/air");
+        let mut air = building.air_passing();
+        let air = air.find(|(id, _)| is_through(id, "coil", "air", |it| it == COOLER));
         let (_, air) = air.expect("the coil");
         let to_cooler = air.flow * AIR_HEAT_CAPACITY * (air.start - air.end);
-        let is_cold = |id: &str| {
-            let beams = BEAMS.iter().any(|it| id == format!("{it}/beam/water"));
-            beams || id == "room-cooler-1/coil/water"
-        };
-        let water = building
-            .water_passing()
-            .filter(|(id, _)| is_cold(&id.to_string()));
+        let water = building.water_passing().filter(|(id, _)| {
+            is_through(id, "beam", "water", |it| BEAMS.contains(&it))
+                || is_through(id, "coil", "water", |it| it == COOLER)
+        });
         let taken_up = water.map(|(_, it)| it.flow * WATER_HEAT_CAPACITY * (it.end - it.start));
         [to_beams + to_cooler, taken_up.sum()]
     }
 }
 
-/// 19 July 2019 in Stockholm: up to 27 °C, and sunny until the afternoon. It is a Friday, as in
-/// the building.
+/// Whether `id` is this way through this part of such equipment.
+fn is_through(id: &BranchId, part: &str, path: &str, is_it: impl Fn(&str) -> bool) -> bool {
+    match id {
+        BranchId::Inside {
+            equipment,
+            part: its_part,
+            path: its_path,
+        } => its_part.as_str() == part && its_path.as_str() == path && is_it(equipment.as_str()),
+        BranchId::Connection(_) => false,
+    }
+}
+
+/// 19 July 2019 in Stockholm: up to 27 °C, and sunny until a shower in the afternoon, which makes
+/// the air damp. It is a Friday, as in the building. The water has 16.5 °C, as the BMS would ask
+/// for so that no water settles on the beams.
 #[test]
 fn on_a_warm_july_day_the_office_stays_cool_and_the_cold_water_takes_up_the_heat() {
     let mut run = Run::new("2026-07-16T18:00:00", "2019-07-18");
+    run.write("chiller-1/cold-water-setpoint", Value::Number(16.5));
+    for unit in [1, 2, 3, 8, 9] {
+        let told = format!("room-unit-{unit}/cold-water-temperature");
+        run.write(&told, Value::Number(16.5));
+    }
     run.run(6 * HOUR);
 
-    let mut balance = Balance::default();
-    balance.record(run.clock.simulated());
     let condensed: f64 = run.clock.simulated().beams().map(|it| it.condensed).sum();
     let (mut warmest, mut most_people, mut warmest_outdoors) = (0.0_f64, 0.0_f64, 0.0_f64);
     let (mut from_rooms, mut to_water) = (0.0, 0.0);
     for _ in 0..steps_in(24 * HOUR) {
         run.run(STEP);
-        balance.record(run.clock.simulated());
         let room = run.room(OPEN_OFFICE);
         warmest = warmest.max(room.temperature);
         most_people = most_people.max(room.people);
@@ -191,9 +207,6 @@ fn on_a_warm_july_day_the_office_stays_cool_and_the_cold_water_takes_up_the_heat
     println!("{from_rooms:.2} kWh from the rooms, and {to_water:.2} kWh to the water");
     assert!(from_rooms > 200.0);
     assert!((to_water / from_rooms - 1.0).abs() < 0.005);
-    if let Err(wrong) = balance.check(TOLERANCE) {
-        panic!("the heat does not add up: {wrong:#?}");
-    }
     let now: f64 = run.clock.simulated().beams().map(|it| it.condensed).sum();
     assert_eq!(now, condensed, "water has settled on the beams");
 }
@@ -343,7 +356,8 @@ fn a_room_is_never_heated_and_cooled_at_the_same_time() {
     assert!(has_heated && has_cooled);
 }
 
-/// The supply air comes out of the beams and draws the air of the room along.
+/// The supply air comes out of the beams and draws the air of the room along. All heat that this
+/// moves is somewhere.
 #[test]
 fn supply_air_makes_the_beams_cool_more() {
     let cooled = |ventilated: bool| {
@@ -351,6 +365,7 @@ fn supply_air_makes_the_beams_cool_more() {
         run.write("ahu-1/auto", Value::Switch(ventilated));
         run.set_hand("chilled-beam-1/cooling-valve", 100.0);
         run.run(HOUR / 2);
+        assert_balance(&mut run.clock, 5 * MINUTE);
         let taken = run.beam("chilled-beam-1").heat_from_room;
         taken / (run.room(OPEN_OFFICE).temperature - 16.0)
     };

@@ -369,6 +369,8 @@ fn a_larger_fan_and_a_new_heater_make_nothing_else_jump() {
         .contains(&id.as_str());
         let limit = match id.as_str() {
             "room-unit-1/room-temperature" | "ahu-1/extract-air" => ROOM_LIMIT,
+            // Without a chilled beam, it hangs in the air.
+            "room-unit-1/cold-surface" => ROOM_LIMIT,
             // At 21 °C, air that gets 1 K warmer has about 3% less relative humidity.
             "room-unit-1/humidity" => 5.0 * ROOM_LIMIT,
             "ahu-1/coil-return-water" => WATER_LIMIT,

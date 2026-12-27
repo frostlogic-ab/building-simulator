@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "Office",
-  "description": "An office floor, and a staff restaurant with a kitchen, a cold room and a freezer room. Warmed by district heating, with a chiller for cold water",
-  "version": 6,
+  "description": "An office floor, and a staff restaurant with a kitchen, a cold room and a freezer room. Warmed by district heating and cooled with chilled beams, with a server room that has a cooler of its own",
+  "version": 7,
   "picture": "picture.jpg",
   "options": [
     {
@@ -204,23 +204,23 @@
         },
         "open-office-2": {
           "min_c": 18.5,
-          "max_c": 25,
-          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest, and there is no cooling against the sun until slice 6"
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
         },
         "meeting-room": {
           "min_c": 18.5,
-          "max_c": 25,
-          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest, and there is no cooling against the sun until slice 6"
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
         },
         "quiet-room": {
           "min_c": 18.5,
-          "max_c": 25,
-          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest, and there is no cooling against the sun until slice 6"
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
         },
         "server-room": {
-          "min_c": 18,
-          "max_c": 28,
-          "reason": "Only the heat of its servers, without heating or cooling, until slice 6 brings its cooling"
+          "min_c": 20,
+          "max_c": 24,
+          "reason": "Cooled to 22 °C day and night"
         },
         "electrical-room": {
           "min_c": 14,
@@ -234,13 +234,13 @@
         },
         "restaurant": {
           "min_c": 18.5,
-          "max_c": 25,
-          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest, and there is no cooling against the sun until slice 6"
+          "max_c": 24,
+          "reason": "Heated to 21 °C, and to 19 °C at night and at weekends. The room is a little below that when it is coldest. The sun and the people can warm it, but the chilled beams hold it at 23 °C"
         },
         "kitchen": {
           "min_c": 17.5,
-          "max_c": 26,
-          "reason": "Heated to 20 °C, and to 18 °C at night and at weekends. The stoves warm it, and the cold room behind its wall cools it"
+          "max_c": 25,
+          "reason": "Heated to 20 °C, and to 18 °C at night and at weekends. The stoves warm it, and the cold room behind its wall cools it. Its chilled beam holds it at 23 °C while the air is dry enough"
         },
         "cold-room": {
           "min_c": 1,
@@ -268,24 +268,24 @@
           "reason": "Heated to 15 °C, and warmed by the pump, the pipes and the supply air. The ground around it keeps it even"
         },
         "open-office-2": {
-          "min_c": 20,
-          "max_c": 46,
-          "reason": "Wider until slice 6 brings the cooling: the sun shines through large windows, the ventilation stands still at night and at weekends, and this week is the heat of July 2019, up to 31 °C. Then make it 26 °C"
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
         },
         "meeting-room": {
-          "min_c": 20,
-          "max_c": 46,
-          "reason": "Wider until slice 6 brings the cooling: the sun shines through large windows, the ventilation stands still at night and at weekends, and this week is the heat of July 2019, up to 31 °C. Then make it 26 °C"
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
         },
         "quiet-room": {
-          "min_c": 20,
-          "max_c": 46,
-          "reason": "Wider until slice 6 brings the cooling: the sun shines through large windows, the ventilation stands still at night and at weekends, and this week is the heat of July 2019, up to 31 °C. Then make it 26 °C"
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
         },
         "server-room": {
           "min_c": 20,
-          "max_c": 46,
-          "reason": "Wider until slice 6 brings its cooling: it has the heat of its servers day and night, and no ventilation. Then make it 26 °C"
+          "max_c": 26,
+          "reason": "Cooled to 22 °C day and night. On damp days the cold water is warmer than usual, and so is the room"
         },
         "electrical-room": {
           "min_c": 14,
@@ -298,14 +298,14 @@
           "reason": "Heated to 15 °C, and warmed by the hot water in the pipes. The ground around it keeps it even"
         },
         "restaurant": {
-          "min_c": 20,
-          "max_c": 46,
-          "reason": "Wider until slice 6 brings the cooling: the sun shines through large windows, the ventilation stands still at night and at weekends, and this week is the heat of July 2019, up to 31 °C. Then make it 26 °C"
+          "min_c": 21,
+          "max_c": 26,
+          "reason": "Cooled to 23 °C with chilled beams. This week is the heat of July 2019, up to 31 °C and damp, so that the cold water must be warmer than usual and the beams give less"
         },
         "kitchen": {
           "min_c": 20,
-          "max_c": 46,
-          "reason": "Wider until slice 6 brings the cooling, as in the restaurant, and with the heat of the stoves. Then make it 28 °C"
+          "max_c": 32,
+          "reason": "Cooled to 23 °C with a chilled beam, but not while people cook: the air is then so damp that water would settle on the beam. The heat of the stoves then warms the room until the kitchen closes at 15:00"
         },
         "cold-room": {
           "min_c": 1,
