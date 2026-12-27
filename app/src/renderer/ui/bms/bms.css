@@ -563,7 +563,7 @@
 }
 
 .search .server input {
-  width: 150px;
+  width: 230px;
   padding: 5px 8px;
   border: 1px solid var(--strong-line);
   border-radius: 6px;

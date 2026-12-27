@@ -560,13 +560,13 @@ describe('the traffic', () => {
     )
   })
 
-  it('keeps the last 40 requests, also when the BMS stops', () => {
-    const requests = Array.from({ length: 50 }, (_, index) => request({ number: index + 1 }))
-    const { feed } = runningFeed(state({ requests: requests.slice(0, 45) }))
-    feed.receive(state({ requests: requests.slice(45) }))
+  it('keeps the last 200 requests, also when the BMS stops', () => {
+    const requests = Array.from({ length: 210 }, (_, index) => request({ number: index + 1 }))
+    const { feed } = runningFeed(state({ requests: requests.slice(0, 195) }))
+    feed.receive(state({ requests: requests.slice(195) }))
     feed.ended('stopped')
     const numbers = knownBy(feed).requests.map((it) => it.number)
-    expect([numbers.length, numbers[0], numbers.at(-1)]).toEqual([40, 11, 50])
+    expect([numbers.length, numbers[0], numbers.at(-1)]).toEqual([200, 11, 210])
   })
 })
 

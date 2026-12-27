@@ -57,8 +57,11 @@ export type Outcome =
 /** How far back the trends go: 24 hours. */
 const TREND_SPAN = 24 * 3600 * 1000
 
-/** How many of the last requests are kept. */
-const KEPT_REQUESTS = 40
+/**
+ * How many of the last requests are kept, as many as the BMS keeps. One round through all devices of
+ * a large building must fit, or those that are read first are never seen.
+ */
+const KEPT_REQUESTS = 200
 
 const NOT_RUNNING: Outcome = { accepted: false, reason: 'the BMS is not running' }
 
