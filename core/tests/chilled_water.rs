@@ -356,6 +356,37 @@ fn a_room_is_never_heated_and_cooled_at_the_same_time() {
     assert!(has_heated && has_cooled);
 }
 
+/// A run goes on from a saved moment as if it had never stopped, with the cold water on its way
+/// through the beams, what has settled on them, and what the room units were doing.
+#[test]
+fn the_cooling_goes_on_from_a_saved_moment() {
+    let mut whole = Run::new("2026-07-16T09:00:00", "2019-07-18");
+    whole.write("room-unit-1/setpoint", Value::Number(18.0));
+    whole.write("room-unit-1/cooling-setpoint", Value::Number(20.0));
+    whole.write("chiller-1/cold-water-setpoint", Value::Number(8.0));
+    whole.set_hand("chilled-beam-2/cooling-valve", 100.0);
+    whole.run(HOUR);
+    let now = whole.clock.control().status().now;
+    let moment = whole.clock.simulated().save_moment(now);
+    let mut again = Run {
+        clock: Simulation::start_from(office("2026-07-16T09:00:00", "2019-07-18"), &moment)
+            .expect("its own moment"),
+    };
+    again.clock.control().set_mode(Mode::Batch);
+    let differences = again.clock.simulated().differences();
+    assert_eq!(differences.map(|it| it.len()), Some(0));
+    for run in [&mut whole, &mut again] {
+        run.run(20 * MINUTE);
+    }
+    assert!(whole.beam("chilled-beam-2").condensed > 0.0);
+    for id in BEAMS {
+        let (one, other) = (whole.beam(id), again.beam(id));
+        let of = |it: BeamState| (it.surface, it.heat_from_room, it.condensed);
+        assert_eq!(of(one), of(other), "{id}");
+    }
+    assert_eq!(whole.cooling(), again.cooling());
+}
+
 /// The supply air comes out of the beams and draws the air of the room along. All heat that this
 /// moves is somewhere.
 #[test]
