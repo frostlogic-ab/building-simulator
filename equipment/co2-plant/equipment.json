@@ -1,0 +1,2651 @@
+{
+  "format_version": 1,
+  "name": "CO₂ refrigeration plant",
+  "description": "Four compressors for chilled goods and three for frozen goods, with a receiver and the valves that hold its pressures. Any number of cabinets and cold rooms can get liquid from it, on two suction lines. It gives its heat to a gas cooler outdoors. Heat recovery and extra cooling can be connected, and are shut. The oil and the motor temperature of each compressor are not calculated: set them to see what the protection does.",
+  "needs_room": false,
+  "sizes": [
+    {
+      "id": "chilled-lead-displacement",
+      "kind": {
+        "number": {
+          "unit": "m³/h",
+          "min": 0.1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "chilled-displacement",
+      "kind": {
+        "number": {
+          "unit": "m³/h",
+          "min": 0.1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "frozen-lead-displacement",
+      "kind": {
+        "number": {
+          "unit": "m³/h",
+          "min": 0.1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "frozen-displacement",
+      "kind": {
+        "number": {
+          "unit": "m³/h",
+          "min": 0.1,
+          "max": 1000
+        }
+      }
+    },
+    {
+      "id": "receiver-volume",
+      "kind": {
+        "number": {
+          "unit": "l",
+          "min": 1,
+          "max": 5000
+        }
+      }
+    },
+    {
+      "id": "charge",
+      "kind": {
+        "number": {
+          "unit": "kg",
+          "min": 0.1,
+          "max": 3000
+        }
+      }
+    },
+    {
+      "id": "high-pressure-valve-kvs",
+      "kind": {
+        "number": {
+          "unit": "m³/h",
+          "min": 0.001,
+          "max": 50
+        }
+      }
+    },
+    {
+      "id": "flash-gas-valve-kvs",
+      "kind": {
+        "number": {
+          "unit": "m³/h",
+          "min": 0.001,
+          "max": 50
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "chilled-setpoint",
+      "kind": {
+        "number": {
+          "unit": "bar",
+          "min": 20,
+          "max": 35
+        }
+      }
+    },
+    {
+      "id": "frozen-setpoint",
+      "kind": {
+        "number": {
+          "unit": "bar",
+          "min": 9,
+          "max": 18
+        }
+      }
+    },
+    {
+      "id": "receiver-setpoint",
+      "kind": {
+        "number": {
+          "unit": "bar",
+          "min": 32,
+          "max": 45
+        }
+      }
+    },
+    {
+      "id": "least-high-pressure",
+      "kind": {
+        "number": {
+          "unit": "bar",
+          "min": 40,
+          "max": 95
+        }
+      }
+    },
+    {
+      "id": "heat-recovery-open",
+      "kind": "switch"
+    },
+    {
+      "id": "heat-recovery-bypass-open",
+      "kind": "switch"
+    },
+    {
+      "id": "extra-cooling-open",
+      "kind": "switch"
+    },
+    {
+      "id": "extra-cooling-bypass-open",
+      "kind": "switch"
+    },
+    {
+      "id": "chilled-1-oil-level",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "chilled-1-motor-temperature",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 250
+        }
+      }
+    },
+    {
+      "id": "chilled-2-oil-level",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "chilled-2-motor-temperature",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 250
+        }
+      }
+    },
+    {
+      "id": "chilled-3-oil-level",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "chilled-3-motor-temperature",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 250
+        }
+      }
+    },
+    {
+      "id": "chilled-4-oil-level",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "chilled-4-motor-temperature",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 250
+        }
+      }
+    },
+    {
+      "id": "frozen-1-oil-level",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "frozen-1-motor-temperature",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 250
+        }
+      }
+    },
+    {
+      "id": "frozen-2-oil-level",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "frozen-2-motor-temperature",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 250
+        }
+      }
+    },
+    {
+      "id": "frozen-3-oil-level",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "frozen-3-motor-temperature",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 0,
+          "max": 250
+        }
+      }
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "chilled-lead-displacement": {
+        "value": 23,
+        "unit": "m³/h",
+        "source": "1.5 times the others: 70 Hz, where they have 50. It then goes on where the next one starts or stops"
+      },
+      "chilled-displacement": {
+        "value": 15.4,
+        "unit": "m³/h",
+        "source": "The trial, docs/trials/co2-trial.md: the four give 130 kW at -10 °C together, with a margin for hot days"
+      },
+      "frozen-lead-displacement": {
+        "value": 6.5,
+        "unit": "m³/h",
+        "source": "1.5 times the others, as for chilled goods"
+      },
+      "frozen-displacement": {
+        "value": 4.3,
+        "unit": "m³/h",
+        "source": "The trial, docs/trials/co2-trial.md: the three give 25 kW at -33 °C together, with a margin"
+      },
+      "receiver-volume": {
+        "value": 250,
+        "unit": "l",
+        "source": "The trial, docs/trials/co2-trial.md"
+      },
+      "charge": {
+        "value": 120,
+        "unit": "kg",
+        "source": "The trial, docs/trials/co2-trial.md"
+      },
+      "high-pressure-valve-kvs": {
+        "value": 2,
+        "unit": "m³/h",
+        "source": "The trial, docs/trials/co2-trial.md"
+      },
+      "flash-gas-valve-kvs": {
+        "value": 1.5,
+        "unit": "m³/h",
+        "source": "The trial, docs/trials/co2-trial.md"
+      }
+    },
+    "settings": {
+      "chilled-setpoint": {
+        "value": 25.5,
+        "unit": "bar",
+        "source": "[N6] in the spec, table 1: it boils at -10 °C"
+      },
+      "frozen-setpoint": {
+        "value": 11.7,
+        "unit": "bar",
+        "source": "[N6] in the spec, table 1: it boils at -33 °C"
+      },
+      "receiver-setpoint": {
+        "value": 37,
+        "unit": "bar",
+        "source": "[N6] in the spec, figure 4: 38 bar, which counts from vacuum"
+      },
+      "least-high-pressure": {
+        "value": 44,
+        "unit": "bar",
+        "source": "[N6] in the spec: the liquid is never colder than 10 °C, and it condenses there at this pressure"
+      },
+      "heat-recovery-open": {
+        "value": false
+      },
+      "heat-recovery-bypass-open": {
+        "value": true
+      },
+      "extra-cooling-open": {
+        "value": false
+      },
+      "extra-cooling-bypass-open": {
+        "value": true
+      },
+      "chilled-1-oil-level": {
+        "value": 60,
+        "unit": "%",
+        "source": "Assumption: a little above the middle of the glass"
+      },
+      "chilled-1-motor-temperature": {
+        "value": 70,
+        "unit": "°C",
+        "source": "Assumption: usual at work"
+      },
+      "chilled-2-oil-level": {
+        "value": 60,
+        "unit": "%",
+        "source": "Assumption: a little above the middle of the glass"
+      },
+      "chilled-2-motor-temperature": {
+        "value": 70,
+        "unit": "°C",
+        "source": "Assumption: usual at work"
+      },
+      "chilled-3-oil-level": {
+        "value": 60,
+        "unit": "%",
+        "source": "Assumption: a little above the middle of the glass"
+      },
+      "chilled-3-motor-temperature": {
+        "value": 70,
+        "unit": "°C",
+        "source": "Assumption: usual at work"
+      },
+      "chilled-4-oil-level": {
+        "value": 60,
+        "unit": "%",
+        "source": "Assumption: a little above the middle of the glass"
+      },
+      "chilled-4-motor-temperature": {
+        "value": 70,
+        "unit": "°C",
+        "source": "Assumption: usual at work"
+      },
+      "frozen-1-oil-level": {
+        "value": 60,
+        "unit": "%",
+        "source": "Assumption: a little above the middle of the glass"
+      },
+      "frozen-1-motor-temperature": {
+        "value": 70,
+        "unit": "°C",
+        "source": "Assumption: usual at work"
+      },
+      "frozen-2-oil-level": {
+        "value": 60,
+        "unit": "%",
+        "source": "Assumption: a little above the middle of the glass"
+      },
+      "frozen-2-motor-temperature": {
+        "value": 70,
+        "unit": "°C",
+        "source": "Assumption: usual at work"
+      },
+      "frozen-3-oil-level": {
+        "value": 60,
+        "unit": "%",
+        "source": "Assumption: a little above the middle of the glass"
+      },
+      "frozen-3-motor-temperature": {
+        "value": 70,
+        "unit": "°C",
+        "source": "Assumption: usual at work"
+      }
+    }
+  },
+  "connections": [
+    {
+      "id": "chilled-gas",
+      "medium": "refrigerant",
+      "direction": "in"
+    },
+    {
+      "id": "frozen-gas",
+      "medium": "refrigerant",
+      "direction": "in"
+    },
+    {
+      "id": "liquid",
+      "medium": "refrigerant",
+      "direction": "out"
+    },
+    {
+      "id": "hot-gas",
+      "medium": "refrigerant",
+      "direction": "out"
+    },
+    {
+      "id": "cooled-gas",
+      "medium": "refrigerant",
+      "direction": "in"
+    },
+    {
+      "id": "heat-recovery-out",
+      "medium": "refrigerant",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "heat-recovery-in",
+      "medium": "refrigerant",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "extra-cooling-out",
+      "medium": "refrigerant",
+      "direction": "out",
+      "required": false
+    },
+    {
+      "id": "extra-cooling-in",
+      "medium": "refrigerant",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 80,
+    "power_factor": 0.88,
+    "start_time_s": 20,
+    "source": "Assumption: the controller, its sensors and the valves. Most of the rest is motors without a drive"
+  },
+  "body": [
+    {
+      "id": "chilled-1",
+      "type": "compressor",
+      "paths": {
+        "refrigerant": {
+          "from": "chilled-gas",
+          "to": "discharge"
+        }
+      },
+      "sizes": {
+        "displacement": {
+          "size": "chilled-lead-displacement"
+        },
+        "clearance": {
+          "value": 4,
+          "unit": "%",
+          "source": "The trial, docs/trials/co2-trial.md: usual for a piston compressor"
+        },
+        "efficiency": {
+          "value": 70,
+          "unit": "%",
+          "source": "[N6] in the spec, table 1"
+        }
+      }
+    },
+    {
+      "id": "chilled-2",
+      "type": "compressor",
+      "paths": {
+        "refrigerant": {
+          "from": "chilled-gas",
+          "to": "discharge"
+        }
+      },
+      "sizes": {
+        "displacement": {
+          "size": "chilled-displacement"
+        },
+        "clearance": {
+          "value": 4,
+          "unit": "%",
+          "source": "The trial, docs/trials/co2-trial.md: usual for a piston compressor"
+        },
+        "efficiency": {
+          "value": 70,
+          "unit": "%",
+          "source": "[N6] in the spec, table 1"
+        }
+      }
+    },
+    {
+      "id": "chilled-3",
+      "type": "compressor",
+      "paths": {
+        "refrigerant": {
+          "from": "chilled-gas",
+          "to": "discharge"
+        }
+      },
+      "sizes": {
+        "displacement": {
+          "size": "chilled-displacement"
+        },
+        "clearance": {
+          "value": 4,
+          "unit": "%",
+          "source": "The trial, docs/trials/co2-trial.md: usual for a piston compressor"
+        },
+        "efficiency": {
+          "value": 70,
+          "unit": "%",
+          "source": "[N6] in the spec, table 1"
+        }
+      }
+    },
+    {
+      "id": "chilled-4",
+      "type": "compressor",
+      "paths": {
+        "refrigerant": {
+          "from": "chilled-gas",
+          "to": "discharge"
+        }
+      },
+      "sizes": {
+        "displacement": {
+          "size": "chilled-displacement"
+        },
+        "clearance": {
+          "value": 4,
+          "unit": "%",
+          "source": "The trial, docs/trials/co2-trial.md: usual for a piston compressor"
+        },
+        "efficiency": {
+          "value": 70,
+          "unit": "%",
+          "source": "[N6] in the spec, table 1"
+        }
+      }
+    },
+    {
+      "id": "frozen-1",
+      "type": "compressor",
+      "paths": {
+        "refrigerant": {
+          "from": "frozen-gas",
+          "to": "chilled-gas"
+        }
+      },
+      "sizes": {
+        "displacement": {
+          "size": "frozen-lead-displacement"
+        },
+        "clearance": {
+          "value": 4,
+          "unit": "%",
+          "source": "The trial, docs/trials/co2-trial.md: usual for a piston compressor"
+        },
+        "efficiency": {
+          "value": 63,
+          "unit": "%",
+          "source": "[N6] in the spec, table 1"
+        }
+      }
+    },
+    {
+      "id": "frozen-2",
+      "type": "compressor",
+      "paths": {
+        "refrigerant": {
+          "from": "frozen-gas",
+          "to": "chilled-gas"
+        }
+      },
+      "sizes": {
+        "displacement": {
+          "size": "frozen-displacement"
+        },
+        "clearance": {
+          "value": 4,
+          "unit": "%",
+          "source": "The trial, docs/trials/co2-trial.md: usual for a piston compressor"
+        },
+        "efficiency": {
+          "value": 63,
+          "unit": "%",
+          "source": "[N6] in the spec, table 1"
+        }
+      }
+    },
+    {
+      "id": "frozen-3",
+      "type": "compressor",
+      "paths": {
+        "refrigerant": {
+          "from": "frozen-gas",
+          "to": "chilled-gas"
+        }
+      },
+      "sizes": {
+        "displacement": {
+          "size": "frozen-displacement"
+        },
+        "clearance": {
+          "value": 4,
+          "unit": "%",
+          "source": "The trial, docs/trials/co2-trial.md: usual for a piston compressor"
+        },
+        "efficiency": {
+          "value": 63,
+          "unit": "%",
+          "source": "[N6] in the spec, table 1"
+        }
+      }
+    },
+    {
+      "id": "discharge-pipe",
+      "type": "refrigerant-pipe",
+      "paths": {
+        "refrigerant": {
+          "from": "discharge",
+          "to": "behind-separator"
+        }
+      },
+      "sizes": {
+        "length": {
+          "value": 6,
+          "unit": "m",
+          "source": "Assumption: the pipe that joins the compressors, and the oil separator, about 14 l together"
+        },
+        "diameter": {
+          "value": 54,
+          "unit": "mm",
+          "source": "Assumption"
+        }
+      }
+    },
+    {
+      "id": "heat-recovery-bypass",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "behind-separator",
+          "to": "hot-gas"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "value": 30,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve as wide as the pipe, which takes less than 0.1 bar"
+        }
+      }
+    },
+    {
+      "id": "heat-recovery-valve-out",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "behind-separator",
+          "to": "heat-recovery-out"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "value": 30,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve as wide as the pipe, which takes less than 0.1 bar"
+        }
+      }
+    },
+    {
+      "id": "heat-recovery-valve-in",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "heat-recovery-in",
+          "to": "hot-gas"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "value": 30,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve as wide as the pipe, which takes less than 0.1 bar"
+        }
+      }
+    },
+    {
+      "id": "extra-cooling-bypass",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "cooled-gas",
+          "to": "before-high-pressure-valve"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "value": 30,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve as wide as the pipe, which takes less than 0.1 bar"
+        }
+      }
+    },
+    {
+      "id": "extra-cooling-valve-out",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "cooled-gas",
+          "to": "extra-cooling-out"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "value": 30,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve as wide as the pipe, which takes less than 0.1 bar"
+        }
+      }
+    },
+    {
+      "id": "extra-cooling-valve-in",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "extra-cooling-in",
+          "to": "before-high-pressure-valve"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "value": 30,
+          "unit": "m³/h",
+          "source": "Assumption: a ball valve as wide as the pipe, which takes less than 0.1 bar"
+        }
+      }
+    },
+    {
+      "id": "high-pressure-valve",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "before-high-pressure-valve",
+          "to": "in-receiver"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "size": "high-pressure-valve-kvs"
+        }
+      }
+    },
+    {
+      "id": "receiver",
+      "type": "receiver",
+      "paths": {
+        "refrigerant": {
+          "from": "in-receiver",
+          "to": "liquid"
+        }
+      },
+      "sizes": {
+        "volume": {
+          "size": "receiver-volume"
+        },
+        "charge": {
+          "size": "charge"
+        }
+      },
+      "refrigerant": "carbon-dioxide"
+    },
+    {
+      "id": "gas-outlet",
+      "type": "gas-outlet",
+      "paths": {
+        "refrigerant": {
+          "from": "in-receiver",
+          "to": "flash-gas"
+        }
+      },
+      "sizes": {}
+    },
+    {
+      "id": "flash-gas-valve",
+      "type": "expansion-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "flash-gas",
+          "to": "chilled-gas"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "size": "flash-gas-valve-kvs"
+        }
+      }
+    },
+    {
+      "id": "high-safety-valve",
+      "type": "safety-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "discharge",
+          "to": "roof-high"
+        }
+      },
+      "sizes": {
+        "opens-at": {
+          "value": 120,
+          "unit": "bar",
+          "source": "Assumption: what pipes and coolers of such plants are usually built for"
+        },
+        "kvs": {
+          "value": 3,
+          "unit": "m³/h",
+          "source": "Assumption: lets out more than all compressors can give"
+        }
+      }
+    },
+    {
+      "id": "receiver-safety-valve",
+      "type": "safety-valve",
+      "paths": {
+        "refrigerant": {
+          "from": "in-receiver",
+          "to": "roof-receiver"
+        }
+      },
+      "sizes": {
+        "opens-at": {
+          "value": 80,
+          "unit": "bar",
+          "source": "Assumption: a receiver that is built for a plant that stands still on a hot day"
+        },
+        "kvs": {
+          "value": 3,
+          "unit": "m³/h",
+          "source": "Assumption: as wide as the other one"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "chilled-pressure",
+      "measures": {
+        "refrigerant-pressure": {
+          "place": "chilled-gas"
+        }
+      },
+      "range": {
+        "unit": "bar",
+        "min": -1,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 0.5,
+        "noise": 0.005,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure transmitter"
+      }
+    },
+    {
+      "id": "frozen-pressure",
+      "measures": {
+        "refrigerant-pressure": {
+          "place": "frozen-gas"
+        }
+      },
+      "range": {
+        "unit": "bar",
+        "min": -1,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 0.5,
+        "noise": 0.005,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure transmitter"
+      }
+    },
+    {
+      "id": "high-pressure",
+      "measures": {
+        "refrigerant-pressure": {
+          "place": "discharge"
+        }
+      },
+      "range": {
+        "unit": "bar",
+        "min": -1,
+        "max": 160
+      },
+      "accuracy": {
+        "delay_s": 0.5,
+        "noise": 0.005,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure transmitter"
+      }
+    },
+    {
+      "id": "receiver-pressure",
+      "measures": {
+        "refrigerant-pressure": {
+          "place": "in-receiver"
+        }
+      },
+      "range": {
+        "unit": "bar",
+        "min": -1,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 0.5,
+        "noise": 0.005,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a pressure transmitter"
+      }
+    },
+    {
+      "id": "hot-gas",
+      "measures": {
+        "temperature": {
+          "place": "discharge"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "cooled-gas",
+      "measures": {
+        "temperature": {
+          "place": "cooled-gas"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "liquid",
+      "measures": {
+        "temperature": {
+          "place": "liquid"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "chilled-gas",
+      "measures": {
+        "temperature": {
+          "place": "chilled-gas"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "frozen-gas",
+      "measures": {
+        "temperature": {
+          "place": "frozen-gas"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -60,
+        "max": 200
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0.05,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor on the pipe"
+      }
+    },
+    {
+      "id": "outdoor",
+      "measures": "outdoor-temperature",
+      "range": {
+        "unit": "°C",
+        "min": -50,
+        "max": 60
+      },
+      "accuracy": {
+        "delay_s": 60,
+        "noise": 0.03,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the shade"
+      }
+    },
+    {
+      "id": "chilled-1-power",
+      "measures": {
+        "power": {
+          "part": "chilled-1"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in its motor protection"
+      }
+    },
+    {
+      "id": "chilled-2-power",
+      "measures": {
+        "power": {
+          "part": "chilled-2"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in its motor protection"
+      }
+    },
+    {
+      "id": "chilled-3-power",
+      "measures": {
+        "power": {
+          "part": "chilled-3"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in its motor protection"
+      }
+    },
+    {
+      "id": "chilled-4-power",
+      "measures": {
+        "power": {
+          "part": "chilled-4"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in its motor protection"
+      }
+    },
+    {
+      "id": "frozen-1-power",
+      "measures": {
+        "power": {
+          "part": "frozen-1"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in its motor protection"
+      }
+    },
+    {
+      "id": "frozen-2-power",
+      "measures": {
+        "power": {
+          "part": "frozen-2"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in its motor protection"
+      }
+    },
+    {
+      "id": "frozen-3-power",
+      "measures": {
+        "power": {
+          "part": "frozen-3"
+        }
+      },
+      "range": {
+        "unit": "kW",
+        "min": 0,
+        "max": 300
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 0.01,
+        "source": "Assumption: a meter in its motor protection"
+      }
+    },
+    {
+      "id": "chilled-1-oil",
+      "measures": {
+        "setting": {
+          "id": "chilled-1-oil-level"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level sensor in its housing"
+      }
+    },
+    {
+      "id": "chilled-1-motor",
+      "measures": {
+        "setting": {
+          "id": "chilled-1-motor-temperature"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 250
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a sensor in the windings"
+      }
+    },
+    {
+      "id": "chilled-2-oil",
+      "measures": {
+        "setting": {
+          "id": "chilled-2-oil-level"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level sensor in its housing"
+      }
+    },
+    {
+      "id": "chilled-2-motor",
+      "measures": {
+        "setting": {
+          "id": "chilled-2-motor-temperature"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 250
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a sensor in the windings"
+      }
+    },
+    {
+      "id": "chilled-3-oil",
+      "measures": {
+        "setting": {
+          "id": "chilled-3-oil-level"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level sensor in its housing"
+      }
+    },
+    {
+      "id": "chilled-3-motor",
+      "measures": {
+        "setting": {
+          "id": "chilled-3-motor-temperature"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 250
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a sensor in the windings"
+      }
+    },
+    {
+      "id": "chilled-4-oil",
+      "measures": {
+        "setting": {
+          "id": "chilled-4-oil-level"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level sensor in its housing"
+      }
+    },
+    {
+      "id": "chilled-4-motor",
+      "measures": {
+        "setting": {
+          "id": "chilled-4-motor-temperature"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 250
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a sensor in the windings"
+      }
+    },
+    {
+      "id": "frozen-1-oil",
+      "measures": {
+        "setting": {
+          "id": "frozen-1-oil-level"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level sensor in its housing"
+      }
+    },
+    {
+      "id": "frozen-1-motor",
+      "measures": {
+        "setting": {
+          "id": "frozen-1-motor-temperature"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 250
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a sensor in the windings"
+      }
+    },
+    {
+      "id": "frozen-2-oil",
+      "measures": {
+        "setting": {
+          "id": "frozen-2-oil-level"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level sensor in its housing"
+      }
+    },
+    {
+      "id": "frozen-2-motor",
+      "measures": {
+        "setting": {
+          "id": "frozen-2-motor-temperature"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 250
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a sensor in the windings"
+      }
+    },
+    {
+      "id": "frozen-3-oil",
+      "measures": {
+        "setting": {
+          "id": "frozen-3-oil-level"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a level sensor in its housing"
+      }
+    },
+    {
+      "id": "frozen-3-motor",
+      "measures": {
+        "setting": {
+          "id": "frozen-3-motor-temperature"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": 0,
+        "max": 250
+      },
+      "accuracy": {
+        "delay_s": 5,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a sensor in the windings"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "chilled-1",
+      "moves": ["chilled-1"],
+      "by": {
+        "motor": {
+          "travel_time_s": 15,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a frequency drive that starts softly"
+        }
+      }
+    },
+    {
+      "id": "chilled-2",
+      "moves": ["chilled-2"],
+      "by": {
+        "motor": {
+          "travel_time_s": 3,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a soft starter"
+        }
+      }
+    },
+    {
+      "id": "chilled-3",
+      "moves": ["chilled-3"],
+      "by": {
+        "motor": {
+          "travel_time_s": 3,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a soft starter"
+        }
+      }
+    },
+    {
+      "id": "chilled-4",
+      "moves": ["chilled-4"],
+      "by": {
+        "motor": {
+          "travel_time_s": 3,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a soft starter"
+        }
+      }
+    },
+    {
+      "id": "frozen-1",
+      "moves": ["frozen-1"],
+      "by": {
+        "motor": {
+          "travel_time_s": 15,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a frequency drive that starts softly"
+        }
+      }
+    },
+    {
+      "id": "frozen-2",
+      "moves": ["frozen-2"],
+      "by": {
+        "motor": {
+          "travel_time_s": 3,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a soft starter"
+        }
+      }
+    },
+    {
+      "id": "frozen-3",
+      "moves": ["frozen-3"],
+      "by": {
+        "motor": {
+          "travel_time_s": 3,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a soft starter"
+        }
+      }
+    },
+    {
+      "id": "high-pressure-valve",
+      "moves": ["high-pressure-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 15,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a step motor. It shuts with a battery when the power is gone"
+        }
+      }
+    },
+    {
+      "id": "flash-gas-valve",
+      "moves": ["flash-gas-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 15,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a step motor. It shuts with a battery when the power is gone"
+        }
+      }
+    },
+    {
+      "id": "heat-recovery-valves",
+      "moves": ["heat-recovery-valve-out", "heat-recovery-valve-in"],
+      "by": {
+        "hand": {
+          "setting": "heat-recovery-open"
+        }
+      }
+    },
+    {
+      "id": "heat-recovery-bypass",
+      "moves": ["heat-recovery-bypass"],
+      "by": {
+        "hand": {
+          "setting": "heat-recovery-bypass-open"
+        }
+      }
+    },
+    {
+      "id": "extra-cooling-valves",
+      "moves": ["extra-cooling-valve-out", "extra-cooling-valve-in"],
+      "by": {
+        "hand": {
+          "setting": "extra-cooling-open"
+        }
+      }
+    },
+    {
+      "id": "extra-cooling-bypass",
+      "moves": ["extra-cooling-bypass"],
+      "by": {
+        "hand": {
+          "setting": "extra-cooling-bypass-open"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 0.5,
+    "functions": [
+      {
+        "id": "chilled",
+        "type": "compressor-rack",
+        "reads": {
+          "measured": "chilled-pressure",
+          "setpoint": "chilled-setpoint",
+          "only-when": "on",
+          "other-1": "frozen-1",
+          "other-2": "frozen-2",
+          "other-3": "frozen-3"
+        },
+        "writes": {
+          "compressor-1": "chilled-1",
+          "compressor-2": "chilled-2",
+          "compressor-3": "chilled-3",
+          "compressor-4": "chilled-4",
+          "running": "chilled-running",
+          "ready": "chilled-ready"
+        },
+        "values": {
+          "start-above": {
+            "value": 0.3,
+            "unit": "bar",
+            "source": "Tuned in core/tests/co2_plant.rs: the pressure settles without swinging"
+          },
+          "stop-below": {
+            "value": 2,
+            "unit": "bar",
+            "source": "Assumption: the cabinets have shut their valves, and are nearly empty"
+          },
+          "first-wait": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: after a power cut, everything else in the building starts first"
+          },
+          "wait": {
+            "value": 15,
+            "unit": "s",
+            "source": "Assumption: the pressure has answered to the last one, and the starting currents do not add up"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: 20 Hz of 70, usual for a compressor with a frequency drive"
+          },
+          "step": {
+            "value": 67,
+            "unit": "%",
+            "source": "The size of the other compressors, as a share of the first one"
+          },
+          "gain": {
+            "value": 50,
+            "unit": "%/bar",
+            "source": "Tuned in core/tests/co2_plant.rs: the pressure settles without swinging"
+          },
+          "integral-time": {
+            "value": 30,
+            "unit": "s",
+            "source": "Tuned together with the gain"
+          }
+        }
+      },
+      {
+        "id": "frozen",
+        "type": "compressor-rack",
+        "reads": {
+          "measured": "frozen-pressure",
+          "setpoint": "frozen-setpoint",
+          "only-when": "chilled-ready",
+          "other-1": "chilled-1",
+          "other-2": "chilled-2",
+          "other-3": "chilled-3",
+          "other-4": "chilled-4"
+        },
+        "writes": {
+          "compressor-1": "frozen-1",
+          "compressor-2": "frozen-2",
+          "compressor-3": "frozen-3",
+          "running": "frozen-running"
+        },
+        "values": {
+          "start-above": {
+            "value": 0.3,
+            "unit": "bar",
+            "source": "Tuned in core/tests/co2_plant.rs: the pressure settles without swinging"
+          },
+          "stop-below": {
+            "value": 1.5,
+            "unit": "bar",
+            "source": "Assumption: the cabinets have shut their valves, and are nearly empty"
+          },
+          "first-wait": {
+            "value": 40,
+            "unit": "s",
+            "source": "Assumption: the chilled side, which takes their gas, starts first"
+          },
+          "wait": {
+            "value": 15,
+            "unit": "s",
+            "source": "Assumption: the pressure has answered to the last one, and the starting currents do not add up"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "Assumption: 20 Hz of 70, usual for a compressor with a frequency drive"
+          },
+          "step": {
+            "value": 67,
+            "unit": "%",
+            "source": "The size of the other compressors, as a share of the first one"
+          },
+          "gain": {
+            "value": 45,
+            "unit": "%/bar",
+            "source": "Tuned in core/tests/co2_plant.rs: the pressure settles without swinging"
+          },
+          "integral-time": {
+            "value": 40,
+            "unit": "s",
+            "source": "Tuned together with the gain"
+          }
+        }
+      },
+      {
+        "id": "high-pressure",
+        "type": "high-pressure",
+        "reads": {
+          "measured": "high-pressure",
+          "outdoor": "outdoor",
+          "leaving": "cooled-gas",
+          "least-setpoint": "least-high-pressure",
+          "only-when": "chilled-running"
+        },
+        "writes": {
+          "valve": "high-pressure-valve",
+          "wanted": "wanted-high-pressure"
+        },
+        "values": {
+          "warmer-by": {
+            "value": 7,
+            "unit": "K",
+            "source": "[N6] in the spec, table 1"
+          },
+          "colder-by": {
+            "value": 1,
+            "unit": "K",
+            "source": "Assumption: no gas comes with the liquid, also when the sensors are a little wrong"
+          },
+          "slope": {
+            "value": 2.7,
+            "unit": "bar/K",
+            "source": "[N6] in the spec, equation 5"
+          },
+          "at-zero": {
+            "value": -7.1,
+            "unit": "bar",
+            "source": "[N6] in the spec, equation 5: -6.1 bar, which counts from vacuum"
+          },
+          "highest": {
+            "value": 100,
+            "unit": "bar",
+            "source": "Assumption: 10 bar below where the protection stops the compressors"
+          },
+          "least-opening": {
+            "value": 0.5,
+            "unit": "%",
+            "source": "The trial, docs/trials/co2-trial.md"
+          },
+          "gain": {
+            "value": 3,
+            "unit": "%/bar",
+            "source": "Tuned in core/tests/co2_plant.rs: faster than in the trial, so that a start on a hot day stays below the protection"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "The trial, docs/trials/co2-trial.md"
+          }
+        }
+      },
+      {
+        "id": "receiver-pressure",
+        "type": "pressure",
+        "reads": {
+          "measured": "receiver-pressure",
+          "setpoint": "receiver-setpoint",
+          "only-when": "chilled-running"
+        },
+        "writes": {
+          "motor": "flash-gas-valve"
+        },
+        "values": {
+          "gain": {
+            "value": 5,
+            "unit": "%/bar",
+            "source": "The trial, docs/trials/co2-trial.md"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "The trial, docs/trials/co2-trial.md"
+          },
+          "lowest-speed": {
+            "value": 1,
+            "unit": "%",
+            "source": "Assumption: the least that the valve can open"
+          },
+          "start-above": {
+            "value": 0.1,
+            "unit": "bar",
+            "source": "Assumption"
+          },
+          "stop-below": {
+            "value": 1,
+            "unit": "bar",
+            "source": "Assumption: the pressure is needed to press the liquid to the cabinets"
+          }
+        }
+      },
+      {
+        "id": "chilled-protection",
+        "type": "rack-protection",
+        "reads": {
+          "high-pressure": "high-pressure",
+          "low-pressure": "chilled-pressure",
+          "oil-1": "chilled-1-oil",
+          "motor-1": "chilled-1-motor",
+          "oil-2": "chilled-2-oil",
+          "motor-2": "chilled-2-motor",
+          "oil-3": "chilled-3-oil",
+          "motor-3": "chilled-3-motor",
+          "oil-4": "chilled-4-oil",
+          "motor-4": "chilled-4-motor"
+        },
+        "writes": {
+          "compressor-1": "chilled-1",
+          "oil-alarm-1": "chilled-1-oil-alarm",
+          "motor-alarm-1": "chilled-1-motor-alarm",
+          "compressor-2": "chilled-2",
+          "oil-alarm-2": "chilled-2-oil-alarm",
+          "motor-alarm-2": "chilled-2-motor-alarm",
+          "compressor-3": "chilled-3",
+          "oil-alarm-3": "chilled-3-oil-alarm",
+          "motor-alarm-3": "chilled-3-motor-alarm",
+          "compressor-4": "chilled-4",
+          "oil-alarm-4": "chilled-4-oil-alarm",
+          "motor-alarm-4": "chilled-4-motor-alarm",
+          "high-alarm": "chilled-high-pressure-alarm",
+          "low-alarm": "chilled-low-pressure-alarm",
+          "acknowledge": "chilled-alarm-acknowledge"
+        },
+        "values": {
+          "high-above": {
+            "value": 110,
+            "unit": "bar",
+            "source": "Assumption: 10 bar below the safety valve"
+          },
+          "high-release-below": {
+            "value": 95,
+            "unit": "bar",
+            "source": "Assumption: the cause is gone"
+          },
+          "low-below": {
+            "value": 18,
+            "unit": "bar",
+            "source": "Assumption: it boils at -21 °C there. Far below normal, as when the refrigerant has leaked out"
+          },
+          "low-release-above": {
+            "value": 23,
+            "unit": "bar",
+            "source": "Assumption: a cabinet boils again"
+          },
+          "low-delay": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: the pressure falls for a while after a valve shuts"
+          },
+          "shortest-run": {
+            "value": 20,
+            "unit": "s",
+            "source": "Assumption: so that oil comes back"
+          },
+          "shortest-rest": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: so that the motor cools between two starts"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "As for the control of the pressure"
+          },
+          "least-oil": {
+            "value": 20,
+            "unit": "%",
+            "source": "Assumption: the pump in the compressor would soon draw gas"
+          },
+          "oil-delay": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: the oil foams at a start"
+          },
+          "hottest-motor": {
+            "value": 130,
+            "unit": "°C",
+            "source": "Assumption: usual for windings of class F with some margin"
+          }
+        }
+      },
+      {
+        "id": "frozen-protection",
+        "type": "rack-protection",
+        "reads": {
+          "high-pressure": "chilled-pressure",
+          "low-pressure": "frozen-pressure",
+          "oil-1": "frozen-1-oil",
+          "motor-1": "frozen-1-motor",
+          "oil-2": "frozen-2-oil",
+          "motor-2": "frozen-2-motor",
+          "oil-3": "frozen-3-oil",
+          "motor-3": "frozen-3-motor"
+        },
+        "writes": {
+          "compressor-1": "frozen-1",
+          "oil-alarm-1": "frozen-1-oil-alarm",
+          "motor-alarm-1": "frozen-1-motor-alarm",
+          "compressor-2": "frozen-2",
+          "oil-alarm-2": "frozen-2-oil-alarm",
+          "motor-alarm-2": "frozen-2-motor-alarm",
+          "compressor-3": "frozen-3",
+          "oil-alarm-3": "frozen-3-oil-alarm",
+          "motor-alarm-3": "frozen-3-motor-alarm",
+          "high-alarm": "frozen-high-pressure-alarm",
+          "low-alarm": "frozen-low-pressure-alarm",
+          "acknowledge": "frozen-alarm-acknowledge"
+        },
+        "values": {
+          "high-above": {
+            "value": 75,
+            "unit": "bar",
+            "source": "Assumption: 5 bar below what that side is built for"
+          },
+          "high-release-below": {
+            "value": 60,
+            "unit": "bar",
+            "source": "Assumption: the cause is gone"
+          },
+          "low-below": {
+            "value": 7.5,
+            "unit": "bar",
+            "source": "Assumption: it boils at -46 °C there. Colder, and it could freeze to dry ice"
+          },
+          "low-release-above": {
+            "value": 10,
+            "unit": "bar",
+            "source": "Assumption: a cabinet boils again"
+          },
+          "low-delay": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: the pressure falls for a while after a valve shuts"
+          },
+          "shortest-run": {
+            "value": 20,
+            "unit": "s",
+            "source": "Assumption: so that oil comes back"
+          },
+          "shortest-rest": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: so that the motor cools between two starts"
+          },
+          "lowest-speed": {
+            "value": 30,
+            "unit": "%",
+            "source": "As for the control of the pressure"
+          },
+          "least-oil": {
+            "value": 20,
+            "unit": "%",
+            "source": "Assumption: the pump in the compressor would soon draw gas"
+          },
+          "oil-delay": {
+            "value": 60,
+            "unit": "s",
+            "source": "Assumption: the oil foams at a start"
+          },
+          "hottest-motor": {
+            "value": 130,
+            "unit": "°C",
+            "source": "Assumption: usual for windings of class F with some margin"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "also_speaks": ["opc-ua"],
+  "points": [
+    {
+      "sensor": {
+        "id": "chilled-pressure"
+      }
+    },
+    {
+      "sensor": {
+        "id": "frozen-pressure"
+      }
+    },
+    {
+      "sensor": {
+        "id": "high-pressure"
+      }
+    },
+    {
+      "sensor": {
+        "id": "receiver-pressure"
+      }
+    },
+    {
+      "sensor": {
+        "id": "hot-gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "cooled-gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "liquid"
+      }
+    },
+    {
+      "sensor": {
+        "id": "chilled-gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "frozen-gas"
+      }
+    },
+    {
+      "sensor": {
+        "id": "outdoor"
+      }
+    },
+    {
+      "sensor": {
+        "id": "chilled-1-power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "chilled-2-power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "chilled-3-power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "chilled-4-power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "frozen-1-power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "frozen-2-power"
+      }
+    },
+    {
+      "sensor": {
+        "id": "frozen-3-power"
+      }
+    },
+    {
+      "actuator": {
+        "id": "chilled-1"
+      }
+    },
+    {
+      "actuator": {
+        "id": "chilled-2"
+      }
+    },
+    {
+      "actuator": {
+        "id": "chilled-3"
+      }
+    },
+    {
+      "actuator": {
+        "id": "chilled-4"
+      }
+    },
+    {
+      "actuator": {
+        "id": "frozen-1"
+      }
+    },
+    {
+      "actuator": {
+        "id": "frozen-2"
+      }
+    },
+    {
+      "actuator": {
+        "id": "frozen-3"
+      }
+    },
+    {
+      "actuator": {
+        "id": "high-pressure-valve"
+      }
+    },
+    {
+      "actuator": {
+        "id": "flash-gas-valve"
+      }
+    },
+    {
+      "setpoint": {
+        "id": "on",
+        "kind": "switch",
+        "start": {
+          "value": true
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "chilled-setpoint",
+        "kind": {
+          "number": {
+            "unit": "bar",
+            "min": 20,
+            "max": 35
+          }
+        },
+        "start": {
+          "setting": "chilled-setpoint"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "frozen-setpoint",
+        "kind": {
+          "number": {
+            "unit": "bar",
+            "min": 9,
+            "max": 18
+          }
+        },
+        "start": {
+          "setting": "frozen-setpoint"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "receiver-setpoint",
+        "kind": {
+          "number": {
+            "unit": "bar",
+            "min": 32,
+            "max": 45
+          }
+        },
+        "start": {
+          "setting": "receiver-setpoint"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "least-high-pressure",
+        "kind": {
+          "number": {
+            "unit": "bar",
+            "min": 40,
+            "max": 95
+          }
+        },
+        "start": {
+          "setting": "least-high-pressure"
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "chilled-alarm-acknowledge",
+        "kind": "switch",
+        "start": {
+          "value": false
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "frozen-alarm-acknowledge",
+        "kind": "switch",
+        "start": {
+          "value": false
+        }
+      }
+    },
+    {
+      "status": {
+        "id": "wanted-high-pressure",
+        "kind": {
+          "number": {
+            "unit": "bar",
+            "min": 0,
+            "max": 140
+          }
+        }
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-running",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-running",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-ready",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-high-pressure-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-low-pressure-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-high-pressure-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-low-pressure-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-1-oil-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-1-motor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-2-oil-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-2-motor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-3-oil-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-3-motor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-4-oil-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "chilled-4-motor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-1-oil-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-1-motor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-2-oil-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-2-motor-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-3-oil-alarm",
+        "kind": "switch"
+      }
+    },
+    {
+      "status": {
+        "id": "frozen-3-motor-alarm",
+        "kind": "switch"
+      }
+    }
+  ],
+  "look": {
+    "size": {
+      "width_m": 4.2,
+      "depth_m": 1.4,
+      "height_m": 2.05
+    },
+    "shapes": [
+      {
+        "shape": "frame",
+        "position": {
+          "x_m": 0,
+          "y_m": 0,
+          "z_m": 1.02
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "receiver",
+        "position": {
+          "x_m": -1.75,
+          "y_m": 0,
+          "z_m": 0.95
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "chilled-1",
+        "position": {
+          "x_m": -0.75,
+          "y_m": -0.3,
+          "z_m": 0.42
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "chilled-2",
+        "position": {
+          "x_m": -0.2,
+          "y_m": -0.3,
+          "z_m": 0.42
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "chilled-3",
+        "position": {
+          "x_m": 0.35,
+          "y_m": -0.3,
+          "z_m": 0.42
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "chilled-4",
+        "position": {
+          "x_m": 0.9,
+          "y_m": -0.3,
+          "z_m": 0.42
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "frozen-1",
+        "position": {
+          "x_m": -0.75,
+          "y_m": 0.35,
+          "z_m": 0.42
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "frozen-2",
+        "position": {
+          "x_m": -0.2,
+          "y_m": 0.35,
+          "z_m": 0.42
+        }
+      },
+      {
+        "shape": "tank",
+        "part": "frozen-3",
+        "position": {
+          "x_m": 0.35,
+          "y_m": 0.35,
+          "z_m": 0.42
+        }
+      },
+      {
+        "shape": "valve",
+        "part": "high-pressure-valve",
+        "position": {
+          "x_m": -1.1,
+          "y_m": 0.35,
+          "z_m": 1.5
+        }
+      },
+      {
+        "shape": "valve",
+        "part": "flash-gas-valve",
+        "position": {
+          "x_m": -0.6,
+          "y_m": 0.35,
+          "z_m": 1.5
+        }
+      },
+      {
+        "shape": "controller-box",
+        "position": {
+          "x_m": 1.75,
+          "y_m": -0.4,
+          "z_m": 1.3
+        }
+      },
+      {
+        "shape": "gauge",
+        "position": {
+          "x_m": -0.6,
+          "y_m": -0.5,
+          "z_m": 1.6
+        }
+      },
+      {
+        "shape": "gauge",
+        "position": {
+          "x_m": -0.2,
+          "y_m": -0.5,
+          "z_m": 1.6
+        }
+      },
+      {
+        "shape": "gauge",
+        "position": {
+          "x_m": 0.2,
+          "y_m": -0.5,
+          "z_m": 1.6
+        }
+      },
+      {
+        "shape": "gauge",
+        "position": {
+          "x_m": 0.6,
+          "y_m": -0.5,
+          "z_m": 1.6
+        }
+      }
+    ]
+  }
+}

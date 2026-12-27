@@ -1,0 +1,178 @@
+{
+  "rooms": [
+    {
+      "id": "chilled-store",
+      "name": "Chilled store",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 20,
+        "depth_m": 10,
+        "height_m": 4
+      },
+      "sides": {
+        "floor": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "east": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "south": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "west": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": 5,
+          "unit": "°C",
+          "source": "Assumption: as in the trial"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 97.5,
+          "unit": "W/m²",
+          "source": "15% of 130 kW, for the walls, the doors and the lamps. Tests add the rest"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 97.5,
+          "unit": "W/m²",
+          "source": "15% of 130 kW, for the walls, the doors and the lamps. Tests add the rest"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "tuesday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "wednesday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "thursday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "friday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "saturday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "sunday": {
+          "start": "00:00",
+          "end": "24:00"
+        }
+      }
+    },
+    {
+      "id": "freezer-store",
+      "name": "Freezer store",
+      "position": {
+        "x_m": 20,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 10,
+        "depth_m": 5,
+        "height_m": 4
+      },
+      "sides": {
+        "floor": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "east": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "south": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "west": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": -18,
+          "unit": "°C",
+          "source": "[N7] in the spec: frozen goods"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 75,
+          "unit": "W/m²",
+          "source": "15% of 25 kW, as in the chilled store"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 75,
+          "unit": "W/m²",
+          "source": "15% of 25 kW, as in the chilled store"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "tuesday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "wednesday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "thursday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "friday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "saturday": {
+          "start": "00:00",
+          "end": "24:00"
+        },
+        "sunday": {
+          "start": "00:00",
+          "end": "24:00"
+        }
+      }
+    }
+  ]
+}

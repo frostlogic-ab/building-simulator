@@ -15,6 +15,7 @@ pub struct Superheat {
     gain: f64,
     integral_time: f64,
     start_opening: f64,
+    least_opening: f64,
     stopped_below: f64,
     /// `None` while the valve is shut.
     state: Option<State>,
@@ -39,6 +40,7 @@ impl Superheat {
             gain: function.value("gain"),
             integral_time: function.value("integral-time"),
             start_opening: function.value("start-opening"),
+            least_opening: function.value_if_any("least-opening").unwrap_or(0.0),
             stopped_below: function.value_if_any("stopped-below").unwrap_or(0.0),
             state: None,
         }
@@ -51,7 +53,8 @@ impl Superheat {
             error,
         });
         let change = error - state.error + error * unit.interval / self.integral_time;
-        state.opening = (state.opening + self.gain * change).clamp(0.0, 100.0);
+        let opening = state.opening + self.gain * change;
+        state.opening = opening.clamp(self.least_opening, 100.0);
         state.error = error;
         state.opening
     }

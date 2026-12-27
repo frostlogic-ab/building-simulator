@@ -1,0 +1,748 @@
+{
+  "equipment": [
+    {
+      "id": "co2-plant-1",
+      "name": "CO₂ plant",
+      "type": "co2-plant",
+      "position": {
+        "x_m": 5,
+        "y_m": 14,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "chilled-lead-displacement": {
+          "value": 23,
+          "unit": "m³/h",
+          "source": "1.5 times the others: 70 Hz, where they have 50. It then goes on where the next one starts or stops"
+        },
+        "chilled-displacement": {
+          "value": 15.4,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md: the four give 130 kW at -10 °C together, with a margin for hot days"
+        },
+        "frozen-lead-displacement": {
+          "value": 6.5,
+          "unit": "m³/h",
+          "source": "1.5 times the others, as for chilled goods"
+        },
+        "frozen-displacement": {
+          "value": 4.3,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md: the three give 25 kW at -33 °C together, with a margin"
+        },
+        "receiver-volume": {
+          "value": 250,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "charge": {
+          "value": 120,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "high-pressure-valve-kvs": {
+          "value": 2,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "flash-gas-valve-kvs": {
+          "value": 1.5,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "chilled-setpoint": {
+          "value": 25.5,
+          "unit": "bar",
+          "source": "[N6] in the spec, table 1: it boils at -10 °C"
+        },
+        "frozen-setpoint": {
+          "value": 11.7,
+          "unit": "bar",
+          "source": "[N6] in the spec, table 1: it boils at -33 °C"
+        },
+        "receiver-setpoint": {
+          "value": 37,
+          "unit": "bar",
+          "source": "[N6] in the spec, figure 4: 38 bar, which counts from vacuum"
+        },
+        "least-high-pressure": {
+          "value": 44,
+          "unit": "bar",
+          "source": "[N6] in the spec: the liquid is never colder than 10 °C, and it condenses there at this pressure"
+        },
+        "heat-recovery-open": {
+          "value": false
+        },
+        "heat-recovery-bypass-open": {
+          "value": true
+        },
+        "extra-cooling-open": {
+          "value": false
+        },
+        "extra-cooling-bypass-open": {
+          "value": true
+        },
+        "chilled-1-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-1-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "chilled-2-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-2-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "chilled-3-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-3-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "chilled-4-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "chilled-4-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "frozen-1-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "frozen-1-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "frozen-2-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "frozen-2-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        },
+        "frozen-3-oil-level": {
+          "value": 60,
+          "unit": "%",
+          "source": "Assumption: a little above the middle of the glass"
+        },
+        "frozen-3-motor-temperature": {
+          "value": 70,
+          "unit": "°C",
+          "source": "Assumption: usual at work"
+        }
+      }
+    },
+    {
+      "id": "gas-cooler-1",
+      "name": "Gas cooler",
+      "type": "gas-cooler",
+      "position": {
+        "x_m": 12,
+        "y_m": 15,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 200,
+          "unit": "kW",
+          "source": "The trial, docs/trials/co2-trial.md: all heat of a plant for 130 and 25 kW"
+        },
+        "air-flow": {
+          "value": 27800,
+          "unit": "l/s",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-volume": {
+          "value": 80,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "metal-mass": {
+          "value": 400,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "coil-setpoint": {
+          "value": 10,
+          "unit": "°C",
+          "source": "[N6] in the spec: colder CO₂ would leave too little pressure to press it to the cabinets"
+        }
+      }
+    },
+    {
+      "id": "evaporator-1",
+      "name": "Evaporator 1",
+      "type": "evaporator",
+      "room": "chilled-store",
+      "position": {
+        "x_m": 2.5,
+        "y_m": 5,
+        "z_m": 3
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 32.5,
+          "unit": "kW",
+          "source": "Assumption: an equal share of the largest load of the measured store, [N6] in the spec"
+        },
+        "air-flow": {
+          "value": 2570,
+          "unit": "l/s",
+          "source": "An equal share of the air in the trial, docs/trials/co2-trial.md"
+        },
+        "air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-temperature": {
+          "value": -10,
+          "unit": "°C",
+          "source": "[N6] in the spec, table 1"
+        },
+        "fin-spacing": {
+          "value": 6,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature"
+        },
+        "refrigerant-volume": {
+          "value": 15,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "metal-mass": {
+          "value": 150,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "defrost-power": {
+          "value": 8.1,
+          "unit": "kW",
+          "source": "Assumption"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "room-air-setpoint": {
+          "value": 2,
+          "unit": "°C",
+          "source": "Assumption: one after the other, so that they do not all start at once"
+        },
+        "defrost-interval": {
+          "value": 0,
+          "unit": "h",
+          "source": "No air comes in, so there is hardly any frost"
+        }
+      }
+    },
+    {
+      "id": "evaporator-2",
+      "name": "Evaporator 2",
+      "type": "evaporator",
+      "room": "chilled-store",
+      "position": {
+        "x_m": 7.5,
+        "y_m": 5,
+        "z_m": 3
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 32.5,
+          "unit": "kW",
+          "source": "Assumption: an equal share of the largest load of the measured store, [N6] in the spec"
+        },
+        "air-flow": {
+          "value": 2570,
+          "unit": "l/s",
+          "source": "An equal share of the air in the trial, docs/trials/co2-trial.md"
+        },
+        "air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-temperature": {
+          "value": -10,
+          "unit": "°C",
+          "source": "[N6] in the spec, table 1"
+        },
+        "fin-spacing": {
+          "value": 6,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature"
+        },
+        "refrigerant-volume": {
+          "value": 15,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "metal-mass": {
+          "value": 150,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "defrost-power": {
+          "value": 8.1,
+          "unit": "kW",
+          "source": "Assumption"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "room-air-setpoint": {
+          "value": 3,
+          "unit": "°C",
+          "source": "Assumption: one after the other, so that they do not all start at once"
+        },
+        "defrost-interval": {
+          "value": 0,
+          "unit": "h",
+          "source": "No air comes in, so there is hardly any frost"
+        }
+      }
+    },
+    {
+      "id": "evaporator-3",
+      "name": "Evaporator 3",
+      "type": "evaporator",
+      "room": "chilled-store",
+      "position": {
+        "x_m": 12.5,
+        "y_m": 5,
+        "z_m": 3
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 32.5,
+          "unit": "kW",
+          "source": "Assumption: an equal share of the largest load of the measured store, [N6] in the spec"
+        },
+        "air-flow": {
+          "value": 2570,
+          "unit": "l/s",
+          "source": "An equal share of the air in the trial, docs/trials/co2-trial.md"
+        },
+        "air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-temperature": {
+          "value": -10,
+          "unit": "°C",
+          "source": "[N6] in the spec, table 1"
+        },
+        "fin-spacing": {
+          "value": 6,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature"
+        },
+        "refrigerant-volume": {
+          "value": 15,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "metal-mass": {
+          "value": 150,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "defrost-power": {
+          "value": 8.1,
+          "unit": "kW",
+          "source": "Assumption"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "room-air-setpoint": {
+          "value": 4,
+          "unit": "°C",
+          "source": "Assumption: one after the other, so that they do not all start at once"
+        },
+        "defrost-interval": {
+          "value": 0,
+          "unit": "h",
+          "source": "No air comes in, so there is hardly any frost"
+        }
+      }
+    },
+    {
+      "id": "evaporator-4",
+      "name": "Evaporator 4",
+      "type": "evaporator",
+      "room": "chilled-store",
+      "position": {
+        "x_m": 17.5,
+        "y_m": 5,
+        "z_m": 3
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 32.5,
+          "unit": "kW",
+          "source": "Assumption: an equal share of the largest load of the measured store, [N6] in the spec"
+        },
+        "air-flow": {
+          "value": 2570,
+          "unit": "l/s",
+          "source": "An equal share of the air in the trial, docs/trials/co2-trial.md"
+        },
+        "air-in": {
+          "value": 5,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-temperature": {
+          "value": -10,
+          "unit": "°C",
+          "source": "[N6] in the spec, table 1"
+        },
+        "fin-spacing": {
+          "value": 6,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature"
+        },
+        "refrigerant-volume": {
+          "value": 15,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "metal-mass": {
+          "value": 150,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "defrost-power": {
+          "value": 8.1,
+          "unit": "kW",
+          "source": "Assumption"
+        },
+        "valve-kvs": {
+          "value": 0.25,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "room-air-setpoint": {
+          "value": 5,
+          "unit": "°C",
+          "source": "Assumption: one after the other, so that they do not all start at once"
+        },
+        "defrost-interval": {
+          "value": 0,
+          "unit": "h",
+          "source": "No air comes in, so there is hardly any frost"
+        }
+      }
+    },
+    {
+      "id": "evaporator-5",
+      "name": "Evaporator 5",
+      "type": "evaporator",
+      "room": "freezer-store",
+      "position": {
+        "x_m": 22.5,
+        "y_m": 2.5,
+        "z_m": 3
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 12.5,
+          "unit": "kW",
+          "source": "Assumption: an equal share of the largest load of the measured store, [N6] in the spec"
+        },
+        "air-flow": {
+          "value": 1140,
+          "unit": "l/s",
+          "source": "An equal share of the air in the trial, docs/trials/co2-trial.md"
+        },
+        "air-in": {
+          "value": -20,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-temperature": {
+          "value": -33,
+          "unit": "°C",
+          "source": "[N6] in the spec, table 1"
+        },
+        "fin-spacing": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature"
+        },
+        "refrigerant-volume": {
+          "value": 10,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "metal-mass": {
+          "value": 75,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "defrost-power": {
+          "value": 3.1,
+          "unit": "kW",
+          "source": "Assumption"
+        },
+        "valve-kvs": {
+          "value": 0.075,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "room-air-setpoint": {
+          "value": -22,
+          "unit": "°C",
+          "source": "Assumption: one after the other, so that they do not all start at once"
+        },
+        "defrost-interval": {
+          "value": 0,
+          "unit": "h",
+          "source": "No air comes in, so there is hardly any frost"
+        }
+      }
+    },
+    {
+      "id": "evaporator-6",
+      "name": "Evaporator 6",
+      "type": "evaporator",
+      "room": "freezer-store",
+      "position": {
+        "x_m": 27.5,
+        "y_m": 2.5,
+        "z_m": 3
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 12.5,
+          "unit": "kW",
+          "source": "Assumption: an equal share of the largest load of the measured store, [N6] in the spec"
+        },
+        "air-flow": {
+          "value": 1140,
+          "unit": "l/s",
+          "source": "An equal share of the air in the trial, docs/trials/co2-trial.md"
+        },
+        "air-in": {
+          "value": -20,
+          "unit": "°C",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "refrigerant-temperature": {
+          "value": -33,
+          "unit": "°C",
+          "source": "[N6] in the spec, table 1"
+        },
+        "fin-spacing": {
+          "value": 8,
+          "unit": "mm",
+          "source": "Assumption: usual at this temperature"
+        },
+        "refrigerant-volume": {
+          "value": 10,
+          "unit": "l",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "metal-mass": {
+          "value": 75,
+          "unit": "kg",
+          "source": "The trial, docs/trials/co2-trial.md"
+        },
+        "defrost-power": {
+          "value": 3.1,
+          "unit": "kW",
+          "source": "Assumption"
+        },
+        "valve-kvs": {
+          "value": 0.075,
+          "unit": "m³/h",
+          "source": "The trial, docs/trials/co2-trial.md"
+        }
+      },
+      "settings": {
+        "room-air-setpoint": {
+          "value": -21,
+          "unit": "°C",
+          "source": "Assumption: one after the other, so that they do not all start at once"
+        },
+        "defrost-interval": {
+          "value": 0,
+          "unit": "h",
+          "source": "No air comes in, so there is hardly any frost"
+        }
+      }
+    },
+    {
+      "id": "main-board-1",
+      "name": "Main switchboard",
+      "type": "main-switchboard",
+      "position": {
+        "x_m": 1,
+        "y_m": 14,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "main-rating": {
+          "value": 400,
+          "unit": "A",
+          "source": "Assumption: for the plant and the evaporators, with a margin"
+        },
+        "group-1-rating": {
+          "value": 200,
+          "unit": "A",
+          "source": "Assumption: for the CO₂ plant, which takes up to 150 A on a hot day"
+        },
+        "group-2-rating": {
+          "value": 25,
+          "unit": "A",
+          "source": "Assumption: for the gas cooler"
+        },
+        "group-3-rating": {
+          "value": 63,
+          "unit": "A",
+          "source": "Assumption: for the evaporators in the chilled store, with the heaters of their defrost"
+        },
+        "group-4-rating": {
+          "value": 32,
+          "unit": "A",
+          "source": "Assumption: for those in the freezer store"
+        },
+        "group-5-rating": {
+          "value": 200,
+          "unit": "A",
+          "source": "Assumption: spare"
+        },
+        "group-6-rating": {
+          "value": 200,
+          "unit": "A",
+          "source": "Assumption: spare"
+        },
+        "group-7-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare"
+        },
+        "group-8-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare"
+        },
+        "group-9-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare"
+        },
+        "group-10-rating": {
+          "value": 16,
+          "unit": "A",
+          "source": "Assumption: spare"
+        }
+      },
+      "settings": {
+        "breaker-1": {
+          "value": true
+        },
+        "breaker-2": {
+          "value": true
+        },
+        "breaker-3": {
+          "value": true
+        },
+        "breaker-4": {
+          "value": true
+        },
+        "breaker-5": {
+          "value": true
+        },
+        "breaker-6": {
+          "value": true
+        },
+        "breaker-7": {
+          "value": true
+        },
+        "breaker-8": {
+          "value": true
+        },
+        "breaker-9": {
+          "value": true
+        },
+        "breaker-10": {
+          "value": true
+        },
+        "main-breaker": {
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "electricity-supply-1",
+      "name": "Electricity supply",
+      "type": "electricity-supply",
+      "position": {
+        "x_m": -2,
+        "y_m": 14,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "voltage": {
+          "value": 230,
+          "unit": "V",
+          "source": "The normal voltage in Sweden, 400/230 V"
+        }
+      }
+    }
+  ]
+}

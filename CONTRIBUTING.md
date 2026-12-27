@@ -224,6 +224,10 @@ A type of equipment is a folder with an `equipment.json`: body, connections, sen
 
 To add a refrigerant, add it to `REFRIGERANTS` in the script and run that. Its lowest temperature must be above the melting point at the highest pressure. Then add it to `RefrigerantName` in `core/src/equipment/refrigeration.rs`, let the test compare its table too, and write the JSON Schemas again. The pressure at which the table begins must be below every pressure that the circuit can get.
 
+- **To test a CO₂ plant,** use `buildings/co2-plant`: the `co2-plant` with its `gas-cooler`, and evaporators in a chilled store and a freezer store. `core/tests/co2_plant.rs` says how far the pressures may be from their setpoints, and compares the plant with the [trial](docs/trials/co2-trial.md). Its numbers come from `cargo run --release --manifest-path trials/co2/Cargo.toml -- loads`.
+- **A `safety-valve` is the only way out of a circuit.** What it lets out is lost. A change of the pipes or of the charge fills the circuit again.
+- **Oil and the heat in the motors are not calculated.** A person sets them, and a sensor that measures a `setting` tells the controller. The protection then does what a real one would.
+
 ### Changing the building while it runs
 
 - **To add a command** that changes the building, add it to `Edit` in `core/src/model/commands.rs`. It makes a new building, which is checked as a loaded one is. Undo then works by itself.
