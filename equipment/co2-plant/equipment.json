@@ -435,12 +435,14 @@
     {
       "id": "chilled-gas",
       "medium": "refrigerant",
-      "direction": "in"
+      "direction": "in",
+      "line": "chilled-refrigerant"
     },
     {
       "id": "frozen-gas",
       "medium": "refrigerant",
-      "direction": "in"
+      "direction": "in",
+      "line": "frozen-refrigerant"
     },
     {
       "id": "liquid",

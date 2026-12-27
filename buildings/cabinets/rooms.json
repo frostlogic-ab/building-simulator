@@ -1,0 +1,529 @@
+{
+  "rooms": [
+    {
+      "id": "sales-floor",
+      "name": "Sales floor",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 20,
+        "depth_m": 12,
+        "height_m": 4
+      },
+      "sides": {
+        "floor": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "ceiling": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "north": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "east": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "south": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "west": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Spec, section 4"
+        },
+        "area-per-person": {
+          "value": 20,
+          "unit": "m²",
+          "source": "Assumption: one customer or worker for each 20 m². The spec, section 4, has 6 m² at most"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 15,
+          "unit": "W/m²",
+          "source": "Spec, section 4"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting"
+        },
+        "moisture-in-use": {
+          "value": 500,
+          "unit": "g/h",
+          "source": "Assumption: what comes in with the outdoor air and the customers of an ordinary store"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "store-room",
+      "name": "Store room",
+      "position": {
+        "x_m": 20,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 4,
+        "depth_m": 6,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "ceiling": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "north": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "south": {
+          "construction": "store-wall",
+          "faces": "same-temperature"
+        },
+        "west": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "east": {
+          "construction": "store-wall",
+          "faces": {
+            "room": "chilled-storage"
+          }
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Assumption: as warm as the store"
+        },
+        "moisture-in-use": {
+          "value": 100,
+          "unit": "g/h",
+          "source": "Assumption: what comes in from the store"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "chilled-storage",
+      "name": "Chilled storage",
+      "position": {
+        "x_m": 24,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 4,
+        "depth_m": 6,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 12
+          }
+        },
+        "ceiling": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 22
+          }
+        },
+        "north": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "south": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "east": {
+          "construction": "store-wall",
+          "faces": {
+            "room": "meat-storage"
+          }
+        },
+        "west": {
+          "construction": "store-wall",
+          "faces": {
+            "room": "store-room"
+          },
+          "doors": [
+            {
+              "offset_m": 2.5,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 6,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: opened while the store is open. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": 3,
+          "unit": "°C",
+          "source": "Assumption: the room is cold when the test begins"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      },
+      "goods": {
+        "name": "Dairy and vegetables",
+        "mass_kg": 1200,
+        "water_percent": 80,
+        "conductance_w_k": 90,
+        "at_most_c": 8,
+        "source": "Limits: Swedish industry guide \"Säker mat i din butik\" (2018). Mass, water and surface: assumption"
+      }
+    },
+    {
+      "id": "meat-storage",
+      "name": "Meat storage",
+      "position": {
+        "x_m": 28,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 4,
+        "depth_m": 6,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 12
+          }
+        },
+        "ceiling": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 22
+          }
+        },
+        "north": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "south": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "east": {
+          "construction": "store-wall",
+          "faces": {
+            "room": "frozen-storage"
+          }
+        },
+        "west": {
+          "construction": "store-wall",
+          "faces": {
+            "room": "chilled-storage"
+          },
+          "doors": [
+            {
+              "offset_m": 2.5,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 3,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: opened while the store is open. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": 0.5,
+          "unit": "°C",
+          "source": "Assumption: the room is cold when the test begins"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      },
+      "goods": {
+        "name": "Minced meat and poultry",
+        "mass_kg": 600,
+        "water_percent": 70,
+        "conductance_w_k": 50,
+        "at_most_c": 4,
+        "source": "Limits: Swedish industry guide \"Säker mat i din butik\" (2018). Mass, water and surface: assumption"
+      }
+    },
+    {
+      "id": "frozen-storage",
+      "name": "Frozen storage",
+      "position": {
+        "x_m": 32,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 4,
+        "depth_m": 6,
+        "height_m": 3
+      },
+      "sides": {
+        "floor": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 12
+          }
+        },
+        "ceiling": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 22
+          }
+        },
+        "north": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "south": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "east": {
+          "construction": "store-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "west": {
+          "construction": "store-wall",
+          "faces": {
+            "room": "meat-storage"
+          },
+          "doors": [
+            {
+              "offset_m": 2.5,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 2,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: opened while the store is open. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": -20.5,
+          "unit": "°C",
+          "source": "Assumption: the room is cold when the test begins"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      },
+      "goods": {
+        "name": "Frozen food",
+        "mass_kg": 1000,
+        "water_percent": 70,
+        "conductance_w_k": 70,
+        "at_most_c": -18,
+        "at_most_in_defrost_c": -15,
+        "source": "Limits: Swedish industry guide \"Säker mat i din butik\" (2018). Mass, water and surface: assumption"
+      }
+    }
+  ]
+}

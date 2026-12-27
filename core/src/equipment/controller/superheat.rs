@@ -11,21 +11,58 @@ pub struct Superheat {
     compressor: Option<Id>,
     only_when: Option<Id>,
     valve: Id,
-    superheat: f64,
-    gain: f64,
-    integral_time: f64,
-    start_opening: f64,
-    least_opening: f64,
+    opening: Opening,
     stopped_below: f64,
     /// `None` while the valve is shut.
     state: Option<State>,
 }
 
-struct State {
+/// How far an expansion valve opens.
+pub struct Opening {
+    superheat: f64,
+    gain: f64,
+    integral_time: f64,
+    /// In %, as the next one.
+    start: f64,
+    least: f64,
+}
+
+pub struct State {
     /// In %.
     opening: f64,
     /// How much too warm the gas was in the last round, in K.
     error: f64,
+}
+
+impl Opening {
+    pub fn new(function: &Function) -> Self {
+        Self {
+            superheat: function.value("superheat"),
+            gain: function.value("gain"),
+            integral_time: function.value("integral-time"),
+            start: function.value("start-opening"),
+            least: function.value_if_any("least-opening").unwrap_or(0.0),
+        }
+    }
+
+    /// Where the valve begins, in %.
+    pub fn at_start(&self) -> f64 {
+        self.start
+    }
+
+    /// In %, `interval` seconds after `state`. `superheat` is what there is now, in K.
+    pub fn next(&self, state: &mut Option<State>, superheat: f64, interval: f64) -> f64 {
+        let error = superheat - self.superheat;
+        let state = state.get_or_insert(State {
+            opening: self.start,
+            error,
+        });
+        let change = error - state.error + error * interval / self.integral_time;
+        let opening = state.opening + self.gain * change;
+        state.opening = opening.clamp(self.least, 100.0);
+        state.error = error;
+        state.opening
+    }
 }
 
 impl Superheat {
@@ -36,27 +73,10 @@ impl Superheat {
             compressor: function.read_if_any("compressor"),
             only_when: function.read_if_any("only-when"),
             valve: function.write("valve"),
-            superheat: function.value("superheat"),
-            gain: function.value("gain"),
-            integral_time: function.value("integral-time"),
-            start_opening: function.value("start-opening"),
-            least_opening: function.value_if_any("least-opening").unwrap_or(0.0),
+            opening: Opening::new(function),
             stopped_below: function.value_if_any("stopped-below").unwrap_or(0.0),
             state: None,
         }
-    }
-
-    fn opening(&mut self, unit: &Unit) -> f64 {
-        let error = unit.number(&self.gas) - unit.number(&self.evaporating) - self.superheat;
-        let state = self.state.get_or_insert(State {
-            opening: self.start_opening,
-            error,
-        });
-        let change = error - state.error + error * unit.interval / self.integral_time;
-        let opening = state.opening + self.gain * change;
-        state.opening = opening.clamp(self.least_opening, 100.0);
-        state.error = error;
-        state.opening
     }
 }
 
@@ -73,7 +93,9 @@ impl Logic for Superheat {
         let compressor = self.compressor.as_ref();
         let turns = compressor.is_none_or(|it| unit.number(it) >= self.stopped_below);
         let opening = if is_active && turns {
-            self.opening(unit)
+            let superheat = unit.number(&self.gas) - unit.number(&self.evaporating);
+            let interval = unit.interval;
+            self.opening.next(&mut self.state, superheat, interval)
         } else {
             self.state = None;
             0.0

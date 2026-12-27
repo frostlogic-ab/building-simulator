@@ -711,7 +711,7 @@ export type ElectricFlow = {
 export type End = {
   /** The id of a piece of equipment or a room, or `outdoor`. */
   id: Id
-  /** The port there. A room and the outdoors have `air` and `heat`. */
+  /** The port there. A room and the outdoors have `air`, `heat` and `drain`. */
   port: Id
 }
 
@@ -923,7 +923,13 @@ export type LinkMessage = {
 }
 
 /** What flows through a connection. */
-export type Medium = 'air' | 'water' | 'refrigerant' | 'electricity' | 'heat' | 'network'
+export type Medium =
+  | 'air' | 'water' | 'refrigerant' | 'electricity' | 'heat' | 'network'
+  /**
+   * Water that runs away by itself, such as melted frost. It has no pressure and no heat that
+   * anything here counts.
+   */
+  | 'drain'
 
 /** The building, and the points of its devices. */
 export type Model = {
@@ -1225,6 +1231,8 @@ export type Range = {
   unit: string
   min: number
   max: number
+  /** What 1, 2 and so on mean, for a choice between states. It is left out for others. */
+  states?: string[]
 }
 
 /**

@@ -10,7 +10,7 @@ use super::description::{EquipmentType, IN_ROOM, Measures, PhaseName, Sensor, WA
 use super::electricity::{Consumer, Electricity};
 use super::parts::{Built, PartId, PartType, UP, Works, build};
 use super::points;
-use super::refrigeration::{ColdCoil, ExchangerAtWork, Impossible, Refrigeration};
+use super::refrigeration::{ColdCoil, ExchangerAtWork, Impossible, Refrigeration, Space};
 use crate::clock::STEP;
 use crate::model::connection::{End, Medium};
 use crate::model::equipment::Equipment;
@@ -25,11 +25,12 @@ use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
 use crate::physics::chilled_beam::{Around, ChilledBeam};
 use crate::physics::custom::Stream;
+use crate::physics::display_case::{Aisle, Case, Cooled, Exchange};
 use crate::physics::electric_network;
-use crate::physics::goods::{Goods, GoodsSize};
+use crate::physics::goods::{Goods, GoodsLimits, GoodsSize};
 use crate::physics::heat_source::SupplyCurve;
 use crate::physics::heater::ElectricHeater;
-use crate::physics::media::Water;
+use crate::physics::media::{AIR_HEAT_CAPACITY, Water};
 use crate::physics::network::{Branch, BranchId, Passing};
 use crate::physics::plate_exchanger::PlateExchanger;
 use crate::physics::powered::PoweredBy;
@@ -86,6 +87,8 @@ pub struct Plant {
     tanks: Vec<TankAtWork>,
     layered_tanks: Vec<LayeredTankAtWork>,
     taps: Vec<TapsAtWork>,
+    /// Display cases, with the goods in them.
+    cases: Vec<CaseAtWork>,
     /// Parts whose physics a program calculates.
     custom: Vec<CustomAtWork>,
     lamps: Vec<LampsAtWork>,
@@ -178,6 +181,25 @@ pub struct BeamState<'a> {
     pub condensed: f64,
 }
 
+/// A display case, as it is now.
+#[derive(Clone, Copy, Debug)]
+pub struct CaseState<'a> {
+    pub id: &'a PartId,
+    /// Of its air, in °C.
+    pub air: f64,
+    /// Of its goods where they are warmest, in °C.
+    pub goods: f64,
+    pub limits: GoodsLimits,
+    /// How many of its doors are open.
+    pub doors_open: usize,
+    /// How far down its night blind is, from 0 to 1.
+    pub blind: f64,
+    /// The water in its air and on its surfaces, in kg.
+    pub water: f64,
+    /// What it took from its room in the last step.
+    pub taken: Exchange,
+}
+
 /// A door between two rooms, as it was in the last step.
 #[derive(Clone, Copy, Debug)]
 pub struct DoorState<'a> {
@@ -248,6 +270,24 @@ struct TapsAtWork {
     water: Vec<BranchId>,
 }
 
+struct CaseAtWork {
+    id: PartId,
+    case: Case,
+    /// Its air curtain in the air network, and the flow that it is built for, in kg/s.
+    air: BranchId,
+    air_flow: f64,
+    /// The room in front of it, by its place in the list of the plant.
+    room: usize,
+}
+
+impl CaseAtWork {
+    /// The place inside it, where the air comes from the curtain.
+    fn inside(&self, air: &AirNetwork) -> End {
+        let ends = air.ends(&self.air);
+        ends.expect("the air knows every case").1
+    }
+}
+
 /// The lighting or the sockets of a room, or the share of them that one piece of equipment
 /// has.
 struct LampsAtWork {
@@ -274,6 +314,8 @@ enum Uses {
     DefrostHeater(PartId),
     Custom(usize),
     Lamps(usize),
+    /// The lighting and the door frames of a display case.
+    Case(usize),
 }
 
 struct ActuatorAtWork {
@@ -290,6 +332,9 @@ enum Moves {
     Heater(usize),
     DefrostHeater(PartId),
     Taps(usize),
+    CaseDoors(usize),
+    CaseLighting(usize),
+    NightBlind(usize),
 }
 
 /// What a sensor feels, by its place in the lists of the plant.
@@ -310,6 +355,10 @@ enum Feels {
     /// A power in W, where the others are in kW.
     InWatts(Box<Feels>),
     GoodsTemperature(usize),
+    /// By its place in the list of the display cases, as the next one.
+    CaseGoodsTemperature(usize),
+    CaseDoors(usize),
+    RoomDoors(usize),
     HeaterPower(usize),
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
@@ -345,6 +394,7 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         Measures::Power { part } if is_meter(equipment_type, part) => None,
         Measures::Temperature { .. }
         | Measures::SurfaceTemperature { .. }
+        | Measures::CaseGoodsTemperature { .. }
         | Measures::TankTemperature { .. } => Some(START_TEMPERATURE),
         Measures::RefrigerantPressure { .. }
         | Measures::AirFlow { .. }
@@ -353,12 +403,14 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         | Measures::PressureDrop { .. }
         | Measures::AirPressure { .. }
         | Measures::HeatToRoom { .. }
+        | Measures::CaseDoors { .. }
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
         | Measures::RoomCo2
         | Measures::RoomHumidity
         | Measures::ChilledSurfaceTemperature
         | Measures::GoodsTemperature
+        | Measures::RoomDoors
         | Measures::OutdoorTemperature
         | Measures::OutdoorHumidity
         | Measures::WindSpeed
@@ -491,6 +543,18 @@ fn refrigeration_of(
             _ => None,
         })
     };
+    // In the same order as in the lists of the plant.
+    let cases = parts
+        .iter()
+        .filter(|it| matches!(it.built.works, Works::Case { .. }));
+    let space_of = |it: &PartInPlace| {
+        let from = &it.part.paths["air"].from;
+        let own = |case: &PartInPlace| {
+            case.id.equipment == it.id.equipment && case.part.paths["air"].to == *from
+        };
+        let case = cases.clone().position(own).map(Space::Case);
+        case.or(it.room.map(Space::Room))
+    };
     let exchangers = parts.iter().filter_map(|it| {
         let Works::Exchanger { fin_spacing } = it.built.works else {
             return None;
@@ -498,7 +562,7 @@ fn refrigeration_of(
         let coil = fin_spacing.map(|spacing| {
             let heater = heater_of(&it.id.equipment);
             let air = path_branch(&it.id, "air");
-            ColdCoil::new(it.id.clone(), air, spacing, it.room, heater)
+            ColdCoil::new(it.id.clone(), air, spacing, space_of(it), heater)
         });
         Some(ExchangerAtWork {
             refrigerant: path_branch(&it.id, "refrigerant"),
@@ -659,6 +723,9 @@ impl Plant {
         for it in &self.taps {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.taps);
         }
+        for it in &self.cases {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.case);
+        }
         for it in &self.custom {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.part);
         }
@@ -709,6 +776,9 @@ impl Plant {
         }
         for it in &mut self.taps {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.taps);
+        }
+        for it in &mut self.cases {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.case);
         }
         for it in &mut self.custom {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.part);
@@ -762,6 +832,7 @@ impl Plant {
             let moves = lists.add(&id, built, room);
             moved.push((id, moves));
         }
+        lists.light_cases();
         if let Some(before) = before {
             lists.continue_from(before);
         }
@@ -776,13 +847,17 @@ impl Plant {
             tanks,
             layered_tanks,
             taps,
+            cases,
             custom,
             lamps,
             ..
         } = lists;
 
+        let in_cases: Vec<_> = cases.iter().map(|it| it.inside(&air)).collect();
         let is_space = |place: &End| {
-            place.id.as_str() == OUTDOOR || building.rooms().iter().any(|it| it.id == place.id)
+            place.id.as_str() == OUTDOOR
+                || building.rooms().iter().any(|it| it.id == place.id)
+                || in_cases.contains(place)
         };
         let passes = |id: &BranchId| match moved.iter().find_map(|(part, moves)| {
             let BranchId::Inside {
@@ -817,6 +892,9 @@ impl Plant {
                 | InBody::Heater(_)
                 | InBody::DefrostHeater
                 | InBody::Lamps(_)
+                | InBody::Case(_)
+                | InBody::CaseLighting
+                | InBody::NightBlind
                 | InBody::InElectricity,
             )
             | None => Passes::Nothing,
@@ -841,6 +919,8 @@ impl Plant {
             InBody::DefrostHeater => Some(Uses::DefrostHeater(id.clone())),
             InBody::Custom(custom) => Some(Uses::Custom(*custom)),
             InBody::Lamps(lamps) => Some(Uses::Lamps(*lamps)),
+            // With its lighting.
+            InBody::Case(case) => Some(Uses::Case(*case)),
             InBody::Wheel(_)
             | InBody::Coil(_)
             | InBody::PlateExchanger
@@ -849,6 +929,8 @@ impl Plant {
             | InBody::Tank
             | InBody::Taps(_)
             | InBody::Exchanger(_)
+            | InBody::CaseLighting
+            | InBody::NightBlind
             | InBody::InElectricity => None,
         };
         let consumers = electricity.iter().flat_map(Electricity::consumers);
@@ -914,6 +996,11 @@ impl Plant {
             air_heat.set_temperature(outdoors, weather.temperature);
         }
         air_heat.settle_ducts();
+        for (it, inside) in cases.iter().zip(&in_cases) {
+            let inside = air_heat.find(inside).expect("the air knows every case");
+            air_heat.set_temperature(inside, it.case.air_temperature());
+            air_heat.set_content(inside, it.case.air_content());
+        }
         if let Some(before) = before {
             air_heat.continue_from(&before.air_heat);
         }
@@ -938,6 +1025,7 @@ impl Plant {
             tanks,
             layered_tanks,
             taps,
+            cases,
             custom,
             lamps,
             electricity,
@@ -986,11 +1074,19 @@ impl Plant {
                         part: part.clone(),
                     };
                     let (_, moves) = moved.iter().find(|(it, _)| *it == id).expect("checked");
+                    let case = || {
+                        let mut cases = self.cases.iter();
+                        let case = cases.position(|it| it.id.equipment == id.equipment);
+                        case.expect("checked")
+                    };
                     Some(match moves {
                         InBody::Wheel(wheel) => Moves::Wheel(*wheel),
                         InBody::Heater(heater) => Moves::Heater(*heater),
                         InBody::DefrostHeater => Moves::DefrostHeater(id),
                         InBody::Taps(taps) => Moves::Taps(*taps),
+                        InBody::Case(case) => Moves::CaseDoors(*case),
+                        InBody::CaseLighting => Moves::CaseLighting(case()),
+                        InBody::NightBlind => Moves::NightBlind(case()),
                         InBody::InAir => Moves::InAir(path_branch(&id, "air")),
                         InBody::InWater => Moves::InWater(path_branch(&id, "water")),
                         InBody::InRefrigerant => {
@@ -1019,6 +1115,10 @@ impl Plant {
     }
 
     fn feels(&self, building: &Building, equipment: &Equipment, sensor: &Sensor) -> Feels {
+        let is_broken = |it: &Id| equipment.settings[it].value == Value::Switch(true);
+        if sensor.broken_when.as_ref().is_some_and(is_broken) {
+            return Feels::Always(sensor.range.min);
+        }
         let feels = self.feels_in_usual_unit(building, equipment, sensor);
         let is_power = matches!(sensor.measures, Measures::Power { .. });
         if is_power && sensor.range.unit == WATT {
@@ -1074,6 +1174,11 @@ impl Plant {
             Measures::GoodsTemperature => {
                 Feels::GoodsTemperature(room_of(building, equipment).expect("checked"))
             }
+            Measures::CaseGoodsTemperature { part } => {
+                Feels::CaseGoodsTemperature(self.case(&id(part)))
+            }
+            Measures::CaseDoors { part } => Feels::CaseDoors(self.case(&id(part))),
+            Measures::RoomDoors => Feels::RoomDoors(room_of(building, equipment).expect("checked")),
             Measures::OutdoorTemperature => Feels::OutdoorTemperature,
             Measures::OutdoorHumidity => Feels::OutdoorHumidity,
             Measures::WindSpeed => Feels::WindSpeed,
@@ -1134,6 +1239,12 @@ impl Plant {
         all.position(|it| it.id == *id).expect("checked")
     }
 
+    /// The place of a display case in the list.
+    fn case(&self, id: &PartId) -> usize {
+        let mut all = self.cases.iter();
+        all.position(|it| it.id == *id).expect("checked")
+    }
+
     /// The place of a chilled beam in the list. `None` when the part is something else.
     fn beam(&self, id: &PartId) -> Option<usize> {
         self.beams.iter().position(|it| it.id == *id)
@@ -1173,6 +1284,12 @@ impl Plant {
                 let RoomAtWork { goods, room, .. } = &self.rooms[*room];
                 let goods = goods.as_ref().map(Goods::temperature);
                 Some(goods.unwrap_or_else(|| room.air_temperature()))
+            }
+            Feels::CaseGoodsTemperature(case) => Some(self.cases[*case].case.warmest_goods()),
+            Feels::CaseDoors(case) => Some(self.cases[*case].case.doors_open() as f64),
+            Feels::RoomDoors(room) => {
+                let doors = self.doorways.iter().filter(|it| it.rooms.contains(room));
+                Some(doors.filter(|it| it.is_open()).count() as f64)
             }
             Feels::CoilTemperature(coil) => self.refrigeration.coldest_metal(coil),
             Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),
@@ -1275,6 +1392,7 @@ impl Plant {
                     },
                     Uses::Custom(index) => self.custom[*index].part.set_powered_by(powered_by),
                     Uses::Lamps(index) => self.lamps[*index].powered_by = powered_by,
+                    Uses::Case(index) => self.cases[*index].case.set_powered_by(powered_by),
                 }
             }
         }
@@ -1302,6 +1420,7 @@ impl Plant {
             }
             Uses::Custom(index) => self.custom[*index].part.power(),
             Uses::Lamps(index) => self.lamps[*index].power,
+            Uses::Case(index) => self.cases[*index].case.power(),
         }
     }
 
@@ -1333,11 +1452,18 @@ impl Plant {
         }
     }
 
-    /// Gives the pipes, pumps and evaporators in each room its temperature.
+    /// Gives the pipes and pumps in each room its temperature, and each evaporator that of its
+    /// room or its display case.
     fn feel_the_rooms(&mut self) {
         for coil in self.refrigeration.coils_mut() {
-            if let Some(room) = coil.room {
-                coil.set_around(self.rooms[room].room.air_temperature());
+            match coil.space {
+                Some(Space::Room(room)) => {
+                    coil.set_around(self.rooms[room].room.air_temperature());
+                }
+                Some(Space::Case(case)) => {
+                    coil.set_around(self.cases[case].case.air_temperature());
+                }
+                None => {}
             }
         }
         for (id, room) in &self.warm_water {
@@ -1558,6 +1684,7 @@ impl Plant {
                 given_off.water += sign * brought.water;
             }
         }
+        let to_cases = self.step_cases(&in_rooms);
         let location = self.location.as_ref();
         let sunshine = location.map_or(Sunshine::NONE, |it| Sunshine::of(it, weather));
         for (index, it) in self.rooms.iter_mut().enumerate() {
@@ -1567,8 +1694,9 @@ impl Plant {
             let to_goods = goods.as_mut().map(|it| it.step(room.air_temperature()));
             let (from_doors, through_doors) = through_doors[index];
             let coils = self.refrigeration.coils();
-            let coils = coils.filter(|it| it.room == Some(index));
-            let from_coils: f64 = coils.map(ColdCoil::heat_to_room).sum();
+            let coils = coils.filter(|it| it.space == Some(Space::Room(index)));
+            let from_coils: f64 = coils.map(ColdCoil::heat_to_space).sum();
+            let to_cases = to_cases[index];
             let heaters = self.heaters.iter().filter(|it| it.room == index);
             let radiators = self.radiators.iter().filter(|it| it.room == index);
             let beams = self.beams.iter().filter(|it| it.room == index);
@@ -1604,7 +1732,7 @@ impl Plant {
                     cables: electricity
                         .map_or(0.0, |electricity| electricity.heat_from_cables(&it.id)),
                     sun: it.heat_from_sun,
-                    goods: -to_goods.unwrap_or_default(),
+                    goods: -to_goods.unwrap_or_default() - to_cases.heat,
                     doors: from_doors,
                     heaters: heaters.map(|it| it.heater.power()).sum::<f64>()
                         + from_water
@@ -1624,7 +1752,7 @@ impl Plant {
             });
             let given_off = GivenOff {
                 co2: in_room.co2 + through_doors.co2,
-                water: in_room.moisture + through_doors.water - settles,
+                water: in_room.moisture + through_doors.water - settles - to_cases.water,
             };
             it.content.drip(settles * STEP.as_secs_f64());
             let content = air.map(|it| self.air_heat.content_arrived(it));
@@ -1643,6 +1771,43 @@ impl Plant {
                 points.set_true(point, Value::Number(value));
             }
         }
+    }
+
+    /// Moves every display case, with the people in front of it who open its doors. Returns what
+    /// they took from each room.
+    fn step_cases(&mut self, in_rooms: &[InRoom]) -> Vec<Exchange> {
+        let mut taken = vec![Exchange::default(); self.rooms.len()];
+        for (index, it) in self.cases.iter_mut().enumerate() {
+            let inside = self.air_heat.find(&it.inside(&self.air));
+            let inside = inside.expect("the air knows every case");
+            let supply = self.air_heat.arrived(inside);
+            let brings = self.air_heat.content_arrived(inside);
+            let has = it.case.air_content();
+            let coils = self.refrigeration.coils();
+            let coils = coils.filter(|it| it.space == Some(Space::Case(index)));
+            let from_coils: f64 = coils.map(ColdCoil::heat_to_space).sum();
+            let warmer = supply.temperature - it.case.air_temperature();
+            let cooled = Cooled {
+                curtain: supply.flow / it.air_flow,
+                heat: supply.flow * AIR_HEAT_CAPACITY * warmer + from_coils,
+                water: supply.flow * (brings.water - has.water),
+            };
+            let RoomAtWork { room, content, .. } = &self.rooms[it.room];
+            let aisle = Aisle {
+                temperature: room.air_temperature(),
+                content: content.content(),
+            };
+            it.case.step(aisle, in_rooms[it.room].people, cooled);
+            self.air_heat
+                .set_temperature(inside, it.case.air_temperature());
+            self.air_heat.set_content(inside, it.case.air_content());
+            let Exchange { heat, water, air } = it.case.exchange();
+            let all = &mut taken[it.room];
+            all.heat += heat;
+            all.water += water;
+            all.air += air;
+        }
+        taken
     }
 
     /// Lets everyone in the building use its taps. Those of one kind share the people, by how
@@ -1700,6 +1865,9 @@ impl Plant {
                         None => unreachable!("{id} melts no frost"),
                     },
                     Moves::Taps(taps) => self.taps[*taps].taps.hold_open(share > 0.0),
+                    Moves::CaseDoors(case) => self.cases[*case].case.hold_doors_open(share > 0.0),
+                    Moves::CaseLighting(case) => self.cases[*case].case.set_lights_on(share > 0.5),
+                    Moves::NightBlind(case) => self.cases[*case].case.set_blind(share),
                     Moves::InAir(branch) => match self.air.part_mut(branch) {
                         Some(Part::Fan(fan)) => fan.set_speed(share),
                         Some(Part::Damper(damper)) => damper.set_position(share),
@@ -1762,6 +1930,20 @@ impl Plant {
         })
     }
 
+    /// Every display case.
+    pub fn cases(&self) -> impl Iterator<Item = CaseState<'_>> {
+        self.cases.iter().map(|it| CaseState {
+            id: &it.id,
+            air: it.case.air_temperature(),
+            goods: it.case.warmest_goods(),
+            limits: it.case.limits(),
+            doors_open: it.case.doors_open(),
+            blind: it.case.blind(),
+            water: it.case.water(),
+            taken: it.case.exchange(),
+        })
+    }
+
     /// Every door that lets air through, in the order of the building.
     pub fn doors(&self) -> impl Iterator<Item = DoorState<'_>> {
         self.doorways.iter().map(|it| DoorState {
@@ -1815,6 +1997,8 @@ impl Plant {
         reports.extend(radiators.map(|it| it.radiator.heat_report(it.id.to_string())));
         let beams = self.beams.iter();
         reports.extend(beams.map(|it| it.beam.heat_report(it.id.to_string())));
+        let cases = self.cases.iter();
+        reports.extend(cases.flat_map(|it| it.case.heat_reports(&it.id.to_string())));
         reports.extend(self.water.heat_reports());
         reports.extend(self.refrigeration.heat_reports());
         let heaters = self.heaters.iter();
@@ -1903,6 +2087,10 @@ enum InBody {
     /// The refrigeration has it, with the evaporator that it warms.
     DefrostHeater,
     Lamps(usize),
+    Case(usize),
+    /// Of the display case in the same equipment, as the next one.
+    CaseLighting,
+    NightBlind,
     /// By its place in the list of the refrigeration.
     Exchanger(usize),
 }
@@ -1919,6 +2107,9 @@ struct Lists {
     tanks: Vec<TankAtWork>,
     layered_tanks: Vec<LayeredTankAtWork>,
     taps: Vec<TapsAtWork>,
+    cases: Vec<CaseAtWork>,
+    /// The power of the lighting of display cases, in W, by the id of their equipment.
+    case_lighting: Vec<(Id, f64)>,
     custom: Vec<CustomAtWork>,
     lamps: Vec<LampsAtWork>,
     /// How many evaporators and condensers there are. The refrigeration has the list, in
@@ -1936,6 +2127,21 @@ impl Lists {
             Works::ElectricitySupply(_) => InBody::InElectricity,
             Works::Nothing => InBody::InRefrigerant,
             Works::DefrostHeater(_) => InBody::DefrostHeater,
+            Works::NightBlind => InBody::NightBlind,
+            Works::CaseLighting(power) => {
+                self.case_lighting.push((id.equipment, power));
+                InBody::CaseLighting
+            }
+            Works::Case { case, air_flow } => {
+                self.cases.push(CaseAtWork {
+                    air: path_branch(&id, "air"),
+                    id,
+                    case: *case,
+                    air_flow,
+                    room: room.expect("the building is checked"),
+                });
+                InBody::Case(self.cases.len() - 1)
+            }
             Works::Exchanger { .. } => {
                 self.exchangers += 1;
                 InBody::Exchanger(self.exchangers - 1)
@@ -2057,6 +2263,15 @@ impl Lists {
         InBody::Lamps(self.lamps.len() - 1)
     }
 
+    /// Fits every display case with the lighting of its equipment.
+    fn light_cases(&mut self) {
+        for (equipment, power) in &self.case_lighting {
+            let mut cases = self.cases.iter_mut();
+            let case = cases.find(|it| it.id.equipment == *equipment);
+            case.expect("the type is checked").case.set_lighting(*power);
+        }
+    }
+
     /// Gives each part the temperatures that it had in `before`.
     fn continue_from(&mut self, before: &Plant) {
         for it in &mut self.wheels {
@@ -2101,6 +2316,11 @@ impl Lists {
         for it in &mut self.taps {
             if let Some(old) = before.taps.iter().find(|old| old.id == it.id) {
                 it.taps.replace(&old.taps);
+            }
+        }
+        for it in &mut self.cases {
+            if let Some(old) = before.cases.iter().find(|old| old.id == it.id) {
+                it.case.replace(&old.case);
             }
         }
         for it in &mut self.custom {

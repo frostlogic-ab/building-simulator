@@ -13,10 +13,17 @@ const DRAWINGS: Partial<Record<string, string>> = {
   'ceiling-panel': 'M3 4h26M8 4v6M24 4v6M3 10h26v4H3zM9 18v5M16 18v8M23 18v5',
   'chilled-beam':
     'M3 5h26v5H3zM7 10v3M12 10v3M17 10v3M22 10v3M10 17c-3 2-5 4-5 8M22 17c3 2 5 4 5 8',
+  'ceiling-cooler':
+    'M4 5h24v12H4zM10 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M22 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M10 21v5M16 21v5M22 21v5',
+  'chilled-cabinet': 'M5 3h22v26H5zM5 7h22M12.3 7v19M19.6 7v19M5 26h22M7 13h18M7 19h18',
+  'deli-counter': 'M4 17h24v11H4zM6 17c0-6 4-9 10-9h10v9M10 21h12',
   'electric-heater': 'M4 9h24v13H4zM8 12v7M12 12v7M16 12v7M20 12v7M24 12v7M8 22v3M24 22v3',
+  'freezer-island': 'M3 14h26v13H3zM3 14l4-4h18l4 4M11 14l1-4M21 14l-1-4',
+  'plug-in-cabinet': 'M9 3h14v26H9zM9 23h14M9 7h14M12 11h8M12 15h8M12 19h8M12 26h8',
   radiator: 'M4 8h24v14H4zM9 8v14M14 8v14M19 8v14M24 8v14M4 12H1M28 18h3',
   'room-cooler': 'M9 3h14v26H9zM12 7h8M12 10h8M12 13h8M12 21h8v5h-8z',
   'server-rack': 'M8 3h16v26H8zM11 7h10M11 11h10M11 15h10M11 19h10M11 23h10',
+  'tall-freezer': 'M5 3h22v26H5zM5 7h22M16 7v19M5 26h22M13 13v6M19 13v6',
   'weather-station': 'M16 29V9M10 29h12M7 9h18M7 9V5M25 9V5M4 5h6M22 5h6M12 14h8v6h-8z',
 }
 const BOX = 'M5 7h22v18H5zM5 12h22'
@@ -48,12 +55,12 @@ export function createAddEquipment(
     { type: 'button', class: 'close', 'aria-label': 'Close' },
     icon(CLOSE),
   )
-  const place = (type: string): void => {
+  const place = (type: string, version?: string): void => {
     show(false)
-    view.placing = { type }
+    view.placing = { type, ...(version !== undefined && { version }) }
   }
   const itemFor = (
-    { id, name, summary, needs, obstacle }: LibraryItem,
+    { id, name, version, summary, needs, obstacle }: LibraryItem,
     drawing = DRAWINGS[id] ?? BOX,
     choose = place,
   ): HTMLButtonElement => {
@@ -73,7 +80,7 @@ export function createAddEquipment(
     )
     item.disabled = obstacle !== ''
     item.addEventListener('click', () => {
-      choose(id)
+      choose(id, version?.id)
     })
     return item
   }
