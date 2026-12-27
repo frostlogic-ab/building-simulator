@@ -46,6 +46,7 @@ It runs all 365 days on half of the processors, prints the comparison, and ends 
 | `sweep` | The outdoor temperature from 10 to 35 °C and back |
 | `speed` | The time for each step, on one thread |
 | `at 0` | Six hours at one outdoor temperature, with the state at every point |
+| `loads` | The plant alone at fixed loads, without heat recovery and boreholes. `core/tests/co2_plant.rs` compares the equipment with these numbers |
 
 The tests of the trial run with `cargo test --release` in `trials/co2/`. The table is checked by `cargo test -p bsim-core --test refrigerant`.
 
