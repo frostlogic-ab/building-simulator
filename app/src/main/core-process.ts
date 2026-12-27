@@ -220,7 +220,8 @@ export class DevicesOnNetwork {
 
   /** Reads lines such as `ahu-1 modbus-tcp 127.0.0.1:5021`, and leaves out all others. */
   constructor(lines: readonly string[]) {
-    const pattern = /^(\S+) (modbus-tcp|bacnet-ip) ([\d.]+):(\d+)(?: device (\d+)| unit (\d+))?$/
+    const pattern =
+      /^(\S+) (modbus-tcp|bacnet-ip|opc-ua) ([\d.]+):(\d+)(?: device (\d+)| unit (\d+))?$/
     for (const line of lines) {
       const [, id, protocol, host = '', port, number, unit] = pattern.exec(line) ?? []
       if (!id || !protocol) continue

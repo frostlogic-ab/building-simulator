@@ -47,7 +47,7 @@ describe('The project of the BMS', () => {
       heater({ device: '' }),
       heater({ host: '10.0.0.1' }),
       heater({ port: undefined }),
-      heater({ protocol: 'opc-ua' }),
+      heater({ protocol: 'knx' }),
       heater({ protocol: 'bacnet-ip' }),
     ]) {
       expect(() => {
@@ -89,6 +89,15 @@ describe('The project of the BMS', () => {
     expect(read('devices/room-unit-1.json')).toMatchObject({ port: 6100, device_number: 1007 })
     // The BMS must search there too.
     expect(read('project.json')).toMatchObject({ bacnet: { router: '127.0.0.1:6100' } })
+  })
+
+  it('reads a device over OPC UA where it is in this run', async () => {
+    project.add(heater({ protocol: 'opc-ua', port: 4842 }))
+    expect(project.devices()).toContainEqual({ id: 'heater-1', protocol: 'opc-ua' })
+    const network = ['heater-1 modbus-tcp 127.0.0.1:5023', 'heater-1 opc-ua 127.0.0.1:61000']
+    const copy = await project.at(new DevicesOnNetwork(network))
+    const list = readFileSync(join(copy, 'devices/heater-1.json'), 'utf8')
+    expect(JSON.parse(list)).toMatchObject({ protocol: 'opc-ua', port: 61000 })
   })
 
   it('has the unit number of a device behind a gateway, and none of one that is not', async () => {

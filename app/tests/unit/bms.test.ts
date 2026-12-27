@@ -20,6 +20,7 @@ import {
   withStart,
 } from '../../src/renderer/ui/bms/week'
 import {
+  certificateInWords,
   contactMark,
   formatMoment,
   formatValue,
@@ -37,8 +38,10 @@ import type {
   Device,
   HeatingCurve,
   Message,
+  NodeValue,
   ObjectType,
   ObjectValue,
+  OpcUaService,
   Point,
   Project,
   Request,
@@ -493,6 +496,37 @@ describe('the traffic', () => {
     )
   })
 
+  it('says what goes over OPC UA as people who know it do', () => {
+    const [, room] = project.devices
+    if (!room) throw new Error('There is no room unit')
+    const node = (id: string): Point => ({
+      ...number(`room-unit-1/${id}`, 0),
+      place: { type: 'node', node_id: `ns=2;s=${id}`, data_type: 'Double' },
+    })
+    const points = [node('room-temperature'), node('setpoint')]
+    const device: Device = { ...room, protocol: 'opc-ua', points }
+    const say = (service: OpcUaService, nodes: NodeValue[]) => {
+      const message: Message = { protocol: 'opc-ua', service, nodes }
+      const said = request({ device: 'room-unit-1', message })
+      const words = requestInWords(said, { ...project, devices: [device] })
+      return `${words.request} ${words.answer}`
+    }
+    const temperature: NodeValue = { node_id: 'ns=2;s=room-temperature', value: 21.3 }
+    const setpoint: NodeValue = { node_id: 'ns=2;s=setpoint' }
+
+    expect(say('create-session', [])).toBe('CreateSession → accepted')
+    expect(say('create-monitored-items', [temperature, setpoint])).toBe(
+      'CreateMonitoredItems 2 nodes → accepted',
+    )
+    expect(say('publish', [temperature])).toBe('Publish ns=2;s=room-temperature → 21.3 °C')
+    expect(say('read', [temperature, { ...setpoint, value: 22 }])).toBe(
+      'Read 2 nodes → 21.3 °C, 22.0 °C',
+    )
+    expect(say('write', [{ ...setpoint, value: 22.5 }])).toBe(
+      'Write ns=2;s=setpoint = 22.5 °C → accepted',
+    )
+  })
+
   it('says what was asked, and what the registers mean', () => {
     expect(requestInWords(request(), project)).toEqual({
       time: '08:41:05',
@@ -580,6 +614,37 @@ describe('the search for devices', () => {
       ],
       ['room-unit-1', 'device 1002, 4 points', 'In the BMS already', false],
       ['no-points', 'device 1004, 0 points', '', false],
+    ])
+  })
+
+  it('knows an OPC UA server by its address', () => {
+    const [ahu] = project.devices
+    if (!ahu) throw new Error('A device is gone')
+    const { device_number, ...list } = found('chiller', 0, 2)
+    const server = (port: number): AddressList => ({ ...list, protocol: 'opc-ua', port })
+    const known: Device = { ...ahu, id: 'other', protocol: 'opc-ua', address: '127.0.0.1:4841' }
+    const devices = foundInWords([server(4841), server(4842)], { ...project, devices: [known] })
+    expect(devices.map(({ about, note, canAdd }) => [about, note, canAdd])).toEqual([
+      ['127.0.0.1:4842, 2 points', '', true],
+      ['127.0.0.1:4841, 2 points', 'In the BMS already', false],
+    ])
+  })
+
+  it('gets the certificate of a server that nobody trusts yet', async () => {
+    const { feed, sent } = runningFeed()
+    const answer = feed.send({ type: 'browse-server', address: '127.0.0.1:4840' })
+    const certificate = {
+      fingerprint: '0123456789ab',
+      name: 'A chiller',
+      valid_from_ms: Date.UTC(2026, 0, 2),
+      valid_until_ms: Date.UTC(2046, 11, 22),
+    }
+    feed.receive({ type: 'untrusted', id: sent[0]?.id ?? 0, certificate })
+    expect(await answer).toEqual({ accepted: true, untrusted: certificate })
+    expect(certificateInWords(certificate).map(({ value }) => value)).toEqual([
+      'A chiller',
+      '02 Jan 2026 to 22 Dec 2046',
+      '0123 4567 89ab',
     ])
   })
 
@@ -775,7 +840,7 @@ function trendsIn(folder: string): unknown[] {
 it('says why the BMS did not start', async () => {
   vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   // `node run <options>` stands in for the BMS: it looks for a program named "run".
-  const bms = new BmsProcess(process.execPath)
+  const bms = new BmsProcess(process.execPath, undefined, undefined, 'certificate.der')
   await expect(bms.startWith('folder', { port: 1, key: 'key' })).rejects.toThrow(
     /Cannot find module .*run/,
   )

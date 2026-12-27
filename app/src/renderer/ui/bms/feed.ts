@@ -1,6 +1,7 @@
 import type {
   AddressList,
   Alarm,
+  Certificate,
   ClientMessage,
   Command,
   Control,
@@ -45,9 +46,12 @@ export interface Stored {
   readonly values: readonly number[]
 }
 
-/** What came of a command. A refused one has changed nothing, and `reason` is for the user. */
+/**
+ * What came of a command. A refused one has changed nothing, and `reason` is for the user. A server
+ * with an `untrusted` certificate was not asked for more.
+ */
 export type Outcome =
-  | { accepted: true; stored?: Stored; found?: readonly AddressList[] }
+  | { accepted: true; stored?: Stored; found?: readonly AddressList[]; untrusted?: Certificate }
   | { accepted: false; reason: string }
 
 /** How far back the trends go: 24 hours. */
@@ -188,6 +192,9 @@ export class BmsFeed {
         return
       case 'found':
         this.#answered(message.id, { accepted: true, found: message.devices })
+        return
+      case 'untrusted':
+        this.#answered(message.id, { accepted: true, untrusted: message.certificate })
     }
   }
 
