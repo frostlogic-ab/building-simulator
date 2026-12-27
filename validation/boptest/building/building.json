@@ -1,0 +1,29 @@
+{
+  "format_version": 1,
+  "name": "University building of BOPTEST",
+  "description": "The building of the BOPTEST case singlezone_commercial_hydronic in one room, with district heating, radiators and an air handling unit. core/tests/common/boptest.rs runs it with the weather and the people of the case. validation/boptest/README.md says how the two differ.",
+  "start": "2018-01-29T00:00:00",
+  "random_seed": 1,
+  "location": {
+    "latitude_deg": 55.4,
+    "longitude_deg": 12.67,
+    "utc_offset_h": 1,
+    "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, the latitude in BuildingBase.mo and the longitude in its weather file"
+  },
+  "settings": {
+    "outdoor-temperature": {
+      "value": 0,
+      "unit": "°C",
+      "source": "Used only when the weather is taken away"
+    },
+    "winter-design-temperature": {
+      "value": -12,
+      "unit": "°C",
+      "source": "Denmark, DS 418. It has no effect here"
+    }
+  },
+  "weather": {
+    "year": "copenhagen-boptest",
+    "from": "2018-01-29"
+  }
+}

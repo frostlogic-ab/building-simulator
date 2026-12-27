@@ -6,6 +6,7 @@
 //   node scripts/check.mjs release     only the version, and the scripts of the release
 //   node scripts/check.mjs rust        only the core and the BMS
 //   node scripts/check.mjs ashrae140   only the rooms of ASHRAE 140 through a year
+//   node scripts/check.mjs boptest     only the whole building of BOPTEST for six weeks
 //   node scripts/check.mjs examples    only the example equipment in Python and C
 //   node scripts/check.mjs protocols   only the devices, seen by clients from others
 //   node scripts/check.mjs templates   only every template through a week in each season
@@ -58,6 +59,13 @@ const groups = {
     {
       name: 'Rooms of ASHRAE 140',
       command: 'cargo test -p bsim-core --release --test ashrae140 -- --include-ignored',
+      cwd: root,
+    },
+  ],
+  boptest: [
+    {
+      name: 'Whole building of BOPTEST',
+      command: 'cargo test -p bsim-core --release --test boptest -- --include-ignored',
       cwd: root,
     },
   ],

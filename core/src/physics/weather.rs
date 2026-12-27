@@ -13,7 +13,7 @@
 //! what is: see [`clouds`] and [`lying_snow`].
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, PoisonError, RwLock};
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
 
@@ -467,4 +467,24 @@ pub fn years() -> &'static BTreeMap<Id, WeatherYear> {
         years.collect()
     });
     &ALL
+}
+
+/// The years that [`add_year`] added.
+static ADDED: RwLock<BTreeMap<Id, &'static WeatherYear>> = RwLock::new(BTreeMap::new());
+
+/// Lets buildings have `year` too, until the program ends. It is only for comparing the engine
+/// with other programs, which bring their own weather. A year of the program with the same id
+/// comes first.
+pub fn add_year(id: Id, year: WeatherYear) {
+    let mut added = ADDED.write().unwrap_or_else(PoisonError::into_inner);
+    // Whoever has found the old one may keep it, so it is never freed.
+    added.insert(id, Box::leak(Box::new(year)));
+}
+
+/// The year with this id: one that comes with the program, or one that was added.
+pub fn find(id: &Id) -> Option<&'static WeatherYear> {
+    years().get(id).or_else(|| {
+        let added = ADDED.read().unwrap_or_else(PoisonError::into_inner);
+        added.get(id).copied()
+    })
 }

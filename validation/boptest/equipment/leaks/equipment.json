@@ -1,0 +1,164 @@
+{
+  "format_version": 1,
+  "name": "Leaks",
+  "description": "Lets outdoor air into a room and as much room air out, all the time. Only for the comparison with BOPTEST, because the program has no leaks in walls.",
+  "sizes": [],
+  "settings": [
+    {
+      "id": "open",
+      "kind": {
+        "number": {
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "outdoor-in",
+      "medium": "air",
+      "direction": "in"
+    },
+    {
+      "id": "room-in",
+      "medium": "air",
+      "direction": "out"
+    },
+    {
+      "id": "room-out",
+      "medium": "air",
+      "direction": "in"
+    },
+    {
+      "id": "outdoor-out",
+      "medium": "air",
+      "direction": "out"
+    }
+  ],
+  "body": [
+    {
+      "id": "in",
+      "type": "fan",
+      "paths": {
+        "air": {
+          "from": "outdoor-in",
+          "to": "through-in"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "value": 1049,
+          "unit": "l/s",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/Infiltration.mo: 1.26 kg/s. It is meant to be 0.2 of the 27,200 m³ of air each hour, but the case divides by 1.2 kg/m³ where it should multiply"
+        },
+        "pressure": {
+          "value": 20,
+          "unit": "Pa",
+          "source": "Assumption: enough for the pressure in the building to change little"
+        },
+        "efficiency": {
+          "value": 100,
+          "unit": "%",
+          "source": "So that it gives almost no heat"
+        }
+      }
+    },
+    {
+      "id": "gaps-in",
+      "type": "filter",
+      "paths": {
+        "air": {
+          "from": "through-in",
+          "to": "room-in"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "value": 1049,
+          "unit": "l/s",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/Infiltration.mo: 1.26 kg/s. It is meant to be 0.2 of the 27,200 m³ of air each hour, but the case divides by 1.2 kg/m³ where it should multiply"
+        },
+        "pressure-drop": {
+          "value": 20,
+          "unit": "Pa",
+          "source": "What the fan gives"
+        }
+      }
+    },
+    {
+      "id": "out",
+      "type": "fan",
+      "paths": {
+        "air": {
+          "from": "room-out",
+          "to": "through-out"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "value": 1049,
+          "unit": "l/s",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/Infiltration.mo: 1.26 kg/s. It is meant to be 0.2 of the 27,200 m³ of air each hour, but the case divides by 1.2 kg/m³ where it should multiply"
+        },
+        "pressure": {
+          "value": 20,
+          "unit": "Pa",
+          "source": "Assumption: enough for the pressure in the building to change little"
+        },
+        "efficiency": {
+          "value": 100,
+          "unit": "%",
+          "source": "So that it gives almost no heat"
+        }
+      }
+    },
+    {
+      "id": "gaps-out",
+      "type": "filter",
+      "paths": {
+        "air": {
+          "from": "through-out",
+          "to": "outdoor-out"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "value": 1049,
+          "unit": "l/s",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/Infiltration.mo: 1.26 kg/s. It is meant to be 0.2 of the 27,200 m³ of air each hour, but the case divides by 1.2 kg/m³ where it should multiply"
+        },
+        "pressure-drop": {
+          "value": 20,
+          "unit": "Pa",
+          "source": "What the fan gives"
+        }
+      }
+    }
+  ],
+  "sensors": [],
+  "actuators": [
+    {
+      "id": "open",
+      "moves": [
+        "in",
+        "out"
+      ],
+      "by": {
+        "hand": {
+          "setting": "open"
+        }
+      }
+    }
+  ],
+  "points": [],
+  "look": {
+    "size": {
+      "width_m": 1,
+      "depth_m": 1,
+      "height_m": 1
+    },
+    "shapes": []
+  }
+}

@@ -2,7 +2,7 @@
 
 How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead.
 
-Written by `cargo run -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
+Written by `cargo run --release -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
 
 ## Each part
 
@@ -186,6 +186,69 @@ This was tried on 2026-12-24 with temporary changes in the engine, which are not
 | 900FF | Mean of the year, °C | 24.9 | 24.1 | 24.3 | 25.2 | 24.5 to 25.7 |
 
 With all four, every value in this table is in the range or at its edge. The 0.07 m²·K/W was chosen to see how much the wind matters, and is not worked out from the wind in the weather file. It takes the most cooling in an hour of case 600 to 6.54 kW, just above the range.
+
+## Whole systems: BOPTEST
+
+The whole building of a BOPTEST test case, with district heating, radiators, an air handling unit and its controllers, runs in the engine with the weather and the people of the case. [boptest/README.md](boptest/README.md) says which case it is, how the two buildings differ, and where the limits come from. They were written before the first comparison.
+
+- **Each period is two weeks,** after a week of warm-up that is not compared. The typical days are 28 October to 11 November, with 6.5 °C outdoors on average. The peak days are 4 to 18 February, with −1.8 °C, and −9.6 °C at the coldest.
+- **Heating** is what the building takes from the district heating network. **Fans** are the two fans of the unit.
+- **Only a release build runs this,** because it is six weeks of a whole building: `node scripts/check.mjs boptest`.
+
+| Period | Value | Engine | BOPTEST | Difference | Limit | Result |
+|---|---|---|---|---|---|---|
+| Typical heating days | Room air, average difference | – | – | 0.39 °C | 0.5 °C | Pass |
+| Typical heating days | Room air, largest difference | – | – | 1.07 °C | 2 °C | Pass |
+| Typical heating days | Heating, energy | 17.02 MWh | 18.14 MWh | -6.2% | 10% | Pass |
+| Typical heating days | Heating, power, average difference of the hours | – | – | 19.2% of the mean | 20% | Pass |
+| Typical heating days | Heating, power, highest hour | 220.89 kW | 237.91 kW | -7.2% | 15% | Pass |
+| Typical heating days | Fans, energy | 1.36 MWh | 1.22 MWh | +11.0% | 15% | Pass |
+| Typical heating days | Fans, power, average difference of the hours | – | – | 13.7% of the mean | 20% | Pass |
+| Typical heating days | Fans, power, highest hour | 34.17 kW | 37.03 kW | -7.7% | 15% | Pass |
+| Peak heating days | Room air, average difference | – | – | 0.42 °C | 0.5 °C | Pass |
+| Peak heating days | Room air, largest difference | – | – | 1.17 °C | 2 °C | Pass |
+| Peak heating days | Heating, energy | 26.57 MWh | 27.37 MWh | -2.9% | 10% | Pass |
+| Peak heating days | Heating, power, average difference of the hours | – | – | 16.6% of the mean | 20% | Pass |
+| Peak heating days | Heating, power, highest hour | 310.31 kW | 286.40 kW | +8.4% | 15% | Pass |
+| Peak heating days | Fans, energy | 0.90 MWh | 0.80 MWh | +13.0% | 15% | Pass |
+| Peak heating days | Fans, power, average difference of the hours | – | – | 15.0% of the mean | 20% | Pass |
+| Peak heating days | Fans, power, highest hour | 26.03 kW | 23.64 kW | +10.1% | 15% | Pass |
+
+### Where the heat goes
+
+| Period | Part | Engine | BOPTEST |
+|---|---|---|---|
+| Typical heating days | Radiators | 15.95 MWh | 16.42 MWh |
+| Typical heating days | Heating coil of the unit | 0.96 MWh | 1.29 MWh |
+| Typical heating days | Lost from pipes, and stored in water and metal | 0.11 MWh | 0.43 MWh |
+| Peak heating days | Radiators | 24.00 MWh | 24.24 MWh |
+| Peak heating days | Heating coil of the unit | 2.41 MWh | 2.56 MWh |
+| Peak heating days | Lost from pipes, and stored in water and metal | 0.16 MWh | 0.57 MWh |
+
+### Why they differ
+
+The engine needs less heat, and its fans use more electricity:
+
+- **BOPTEST loses more through walls, roof, floor and glass.** Less what the sun gives, it is 2.4 kW more on the typical days and 1.9 kW on the peak days, or 0.80 and 0.62 MWh. This is the largest cause. Part of it is likely the heat that they radiate to a cold sky, which the engine leaves out, as the trial for ASHRAE 140 above shows.
+- **The fans warm the air in the engine,** as real ones do, and not in the case. The heating coil then gives less.
+- **The pipes are better insulated in the engine.** It has insulation as thick as the pipe is wide, and the case has 30 mm.
+- **The CO₂ sensor of a room unit shows 20 ppm too much,** so the fans bring more air. Most of the difference of the fans is from this.
+- **The fans differ at the lowest speed,** where they are four fifths of the time. The engine moves 5.35 m³/s with 856 W, and the case 5.22 m³/s with 785 W. The power of a fan in the engine has a fixed shape, which cannot follow that of the case at every speed.
+- **The room cools more slowly in the evening,** which gives the largest differences of the room. The inner walls of the case take heat from the air and from the radiation of sun, people and radiators. In the engine they can only be `goods`, which exchange heat with the air alone and have one temperature.
+- **The room unit has its own controller,** with other settings than the case. The heating therefore comes at other times, which decides most over the hours.
+
+This was tried on 2026-12-27 with one temporary change at a time. None of them is in the repository:
+
+| Change | Heating, typical and peak days | Hours of the heating | Fans | Room air, average |
+|---|---|---|---|---|
+| None | −6.2% and −2.9% | 19.2% and 16.6% | +11.0% and +13.0% | 0.39 and 0.42 °C |
+| The sensors of the room unit show the truth | −5.4% and −3.0% | 19.7% and 17.0% | +1.3% and +3.7% | 0.41 and 0.42 °C |
+| The fans give 41% less heat | −5.4% and −2.3% | 18.6% and 16.5% | Not comparable | 0.39 and 0.42 °C |
+| The room unit is tuned as in the case: 4 %/K and 300 s | −8.4% and −4.4% | 20.4% and 19.7% | +11.0% and +13.0% | 0.34 and 0.39 °C |
+| Half as much heat between the inner walls and the air | −7.1% and −3.0% | 20.8% and 16.4% | +11.0% and +13.0% | 0.31 and 0.31 °C |
+| No furniture | −6.6% and −3.5% | 18.0% and 16.3% | +11.0% and +13.0% | 0.31 and 0.34 °C |
+
+Some of them bring the engine closer. They are not kept, because the description of the building follows from the case and not from the result.
 
 ## Speed
 

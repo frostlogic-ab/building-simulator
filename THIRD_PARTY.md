@@ -11,7 +11,10 @@ No part of these is in the program or linked to it, so their licences do not hav
 | OpenModelica | Runs the reference models in `validation/`. Only the curves it calculates are in the repository, and only tests read them | AGPL-3.0 |
 | Modelica Buildings Library, Modelica Standard Library | The parts that the reference models are built from | BSD |
 | Weather year TMY3 for Denver, from NREL by way of the Modelica Buildings Library | The ASHRAE 140 cases in `validation/ashrae140/`. Only tests read it | BSD, as the library: see [validation/ashrae140/README.md](validation/ashrae140/README.md) |
-| Docker | Runs OpenModelica | Apache-2.0 for the engine. Docker Desktop has its own terms |
+| [BOPTEST](https://github.com/ibpsa/project1-boptest) 0.9.0 | Runs its test case `singlezone_commercial_hydronic` for `validation/boptest/`. The curves that it calculates and values from its model are in the repository, and only tests read them | BSD, 3 clauses: see [validation/boptest/README.md](validation/boptest/README.md) |
+| PyFMI, with Python, NumPy, pandas and others from conda-forge | BOPTEST runs on them, in the container of `validation/boptest/Dockerfile`. Nothing of them is in the repository | LGPL-3.0 for PyFMI, and open licences for the rest |
+| Weather year IWEC for Copenhagen, from ASHRAE by way of BOPTEST | Six weeks of it are in the curves of `validation/boptest/`. Only tests read them | (c) 2001 ASHRAE, all rights reserved: see [validation/boptest/README.md](validation/boptest/README.md) |
+| Docker | Runs OpenModelica and BOPTEST | Apache-2.0 for the engine. Docker Desktop has its own terms |
 | [CoolProp](https://github.com/CoolProp/CoolProp) 8.1.0 | `scripts/make-refrigerant-tables.py` calculates the tables in `core/data/refrigerants/` and the values that their test compares them with. Only these numbers are in the repository, and only the tables are in the program | MIT |
 | cargo-deny | Checks the licences of the Rust crates | MIT or Apache-2.0 |
 | bacpypes3 | A client in the BACnet trial, `trials/bacnet/`, and in the test `tests/protocols/bacnet.mjs` | MIT |

@@ -51,4 +51,4 @@ Each result is the mean of an hour on the clocks of the case, or the sum or mean
 
 ## Other cases
 
-To add a case, make its folder here, add it to `CASES` in `core/tests/common/ashrae140.rs` and its ranges to `ranges.json`. Then write [deviations.md](../deviations.md) again with `cargo run -p bsim-core --example deviations`.
+To add a case, make its folder here, add it to `CASES` in `core/tests/common/ashrae140.rs` and its ranges to `ranges.json`. Then write [deviations.md](../deviations.md) again with `cargo run --release -p bsim-core --example deviations`.
