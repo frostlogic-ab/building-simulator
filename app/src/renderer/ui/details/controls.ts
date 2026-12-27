@@ -124,6 +124,7 @@ export function equipmentControls(building: Building, id: string): Control[] {
   const points = pointsOf(building, id)
   const equipment = building.model.equipment.find((it) => it.id === id)
   if (!equipment) return []
+  const loads = loadsOf(points, equipment)
   return [
     ...acknowledge(points),
     ...points
@@ -131,10 +132,11 @@ export function equipmentControls(building: Building, id: string): Control[] {
       .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
     ...fanControls(building, id),
     ...setpointsOf(points),
-    ...loadsOf(points, equipment),
+    ...loads,
     ...setpointOfRoom(building, equipment),
     ...radiationControls(building, equipment),
-    ...powerControls(equipment, typeOf(building.model, equipment.id)),
+    // What is asked for a power has no thermostat, and its size changes no heat.
+    ...(loads.length > 0 ? [] : powerControls(equipment, typeOf(building.model, equipment.id))),
     ...sizeControls(building, equipment),
     ...wheels(building, id),
     ...handValves(building, equipment),

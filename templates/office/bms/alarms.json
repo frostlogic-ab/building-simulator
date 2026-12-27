@@ -215,7 +215,7 @@
       "text": "The kitchen is too warm",
       "priority": "low",
       "point": "room-unit-9/room-temperature",
-      "above": 28,
+      "above": 35,
       "delay_s": 600
     },
     {

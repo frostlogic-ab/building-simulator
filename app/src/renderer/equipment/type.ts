@@ -80,6 +80,8 @@ export interface EquipmentType {
   /** Where it takes the electricity that it needs. It needs none without this. */
   power?: { from: string; phases: string }
   body: BodyPart[]
+  /** Its logic, with what each function calls the points that it reads. A program of the user has none. */
+  controller?: { functions?: { reads: Partial<Record<string, string>> }[] }
   sensors: {
     id: string
     measures: string | Partial<Record<string, { part?: string; place?: string; id?: string }>>

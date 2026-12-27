@@ -223,7 +223,10 @@ describe('the controls of a unit', () => {
       equipment: [...model.equipment, { ...rack, room: 'room-1' }],
       points: [...model.points, { id: 'rack-1/load', kind: 'setpoint', writable: true, range }],
     })
-    const load = control(equipmentControls(now, 'rack-1'), 'slider', 'Load')
+    const controls = equipmentControls(now, 'rack-1')
+    // Not the size, which is that of a heater with a thermostat.
+    expect(names(controls)).toEqual(['Load'])
+    const load = control(controls, 'slider', 'Load')
     expect([load.value, load.min, load.max]).toEqual([6, 0, 12])
     expect(load.command(8)).toEqual({ type: 'write', point: 'rack-1/load', value: 8 })
     expect(load.hint?.(8).text).toContain('warms its room more')
