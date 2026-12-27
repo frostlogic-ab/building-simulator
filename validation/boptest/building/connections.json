@@ -1,0 +1,340 @@
+{
+  "connections": [
+    {
+      "id": "outdoor-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "outdoor-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "supply-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "supply-air"
+      },
+      "to": {
+        "id": "building",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "extract-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "building",
+        "port": "air"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "extract-air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "exhaust-air-duct",
+      "medium": "air",
+      "from": {
+        "id": "ahu-1",
+        "port": "exhaust-air"
+      },
+      "to": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "leak-in",
+      "medium": "air",
+      "from": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "to": {
+        "id": "leaks-1",
+        "port": "outdoor-in"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "leak-into-room",
+      "medium": "air",
+      "from": {
+        "id": "leaks-1",
+        "port": "room-in"
+      },
+      "to": {
+        "id": "building",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "leak-out-of-room",
+      "medium": "air",
+      "from": {
+        "id": "building",
+        "port": "air"
+      },
+      "to": {
+        "id": "leaks-1",
+        "port": "room-out"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "leak-out",
+      "medium": "air",
+      "from": {
+        "id": "leaks-1",
+        "port": "outdoor-out"
+      },
+      "to": {
+        "id": "outdoor",
+        "port": "air"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 3000,
+          "unit": "mm",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: so wide and short that it takes almost no pressure. The unit has that of the ducts too"
+        }
+      }
+    },
+    {
+      "id": "district-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "district-heating-1",
+        "port": "supply"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "district-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 100,
+          "unit": "mm",
+          "source": "Assumption: short, because the case has no pipe here"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: short, because the case has no pipe here"
+        }
+      }
+    },
+    {
+      "id": "district-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "district-return"
+      },
+      "to": {
+        "id": "district-heating-1",
+        "port": "return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 100,
+          "unit": "mm",
+          "source": "Assumption: short, because the case has no pipe here"
+        },
+        "length": {
+          "value": 1,
+          "unit": "m",
+          "source": "Assumption: short, because the case has no pipe here"
+        }
+      }
+    },
+    {
+      "id": "radiator-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "radiator-1",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 85.5,
+          "unit": "mm",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        },
+        "length": {
+          "value": 100,
+          "unit": "m",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        }
+      }
+    },
+    {
+      "id": "radiator-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "radiator-1",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 85.5,
+          "unit": "mm",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        },
+        "length": {
+          "value": 100,
+          "unit": "m",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        }
+      }
+    },
+    {
+      "id": "coil-supply-pipe",
+      "medium": "water",
+      "from": {
+        "id": "substation-1",
+        "port": "building-supply"
+      },
+      "to": {
+        "id": "ahu-1",
+        "port": "heating-supply"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 74,
+          "unit": "mm",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        },
+        "length": {
+          "value": 50,
+          "unit": "m",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        }
+      }
+    },
+    {
+      "id": "coil-return-pipe",
+      "medium": "water",
+      "from": {
+        "id": "ahu-1",
+        "port": "heating-return"
+      },
+      "to": {
+        "id": "substation-1",
+        "port": "building-return"
+      },
+      "sizes": {
+        "diameter": {
+          "value": 74,
+          "unit": "mm",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        },
+        "length": {
+          "value": 50,
+          "unit": "m",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "description": "What differs from the types in equipment/ when core/tests/common/boptest.rs reads them for this building.",
+  "types": {
+    "ahu": {
+      "sizes/air-flow/kind/number/max": 100000,
+      "body/supply-filter/sizes/pressure-drop/value": 175,
+      "body/extract-filter/sizes/pressure-drop/value": 175,
+      "body/wheel/sizes/pressure-drop/value": 92,
+      "body/coil/sizes/air-pressure-drop/value": 0.1,
+      "body/coil/sizes/water-pressure-drop/value": 15,
+      "body/supply-fan/sizes/air-flow": { "value": 38750, "unit": "l/s" },
+      "body/extract-fan/sizes/air-flow": { "value": 38750, "unit": "l/s" },
+      "body/supply-fan/sizes/efficiency/value": 58.6,
+      "body/extract-fan/sizes/efficiency/value": 58.6,
+      "sensors/air-flow/range/max": 100000
+    },
+    "radiator": {
+      "sizes/power/kind/number/max": 1000,
+      "sizes/valve-kvs/kind/number/max": 200,
+      "body/radiator/sizes/water-out/value": 35,
+      "body/radiator/sizes/water-pressure-drop/value": 20,
+      "body/radiator/sizes/exponent/value": 1.24,
+      "body/radiator/sizes/radiation/value": 35,
+      "body/radiator/sizes/water-content/value": 5.8,
+      "body/radiator/sizes/metal-content/value": 26.3
+    }
+  }
+}

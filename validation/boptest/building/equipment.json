@@ -1,0 +1,295 @@
+{
+  "equipment": [
+    {
+      "id": "room-unit-1",
+      "name": "Room unit",
+      "type": "room-unit",
+      "room": "building",
+      "position": {
+        "x_m": 1,
+        "y_m": 43,
+        "z_m": 1.5
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Used only until core/tests/common/boptest.rs writes the setpoint of the case"
+        }
+      }
+    },
+    {
+      "id": "radiator-1",
+      "name": "All radiators",
+      "type": "radiator",
+      "room": "building",
+      "position": {
+        "x_m": 14.5,
+        "y_m": 1,
+        "z_m": 0.15
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "power": {
+          "value": 340,
+          "unit": "kW",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo: 40 W/m² for 8,500 m²"
+        },
+        "valve-kvs": {
+          "value": 65,
+          "unit": "m³/h",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo: 4 kg/s at 5 kPa"
+        }
+      }
+    },
+    {
+      "id": "ahu-1",
+      "name": "Air handling unit",
+      "type": "ahu",
+      "position": {
+        "x_m": 35,
+        "y_m": 43,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 25833,
+          "unit": "l/s",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/AirHandlingUnit.mo: 31 kg/s"
+        },
+        "supply-fan-pressure": {
+          "value": 280,
+          "unit": "Pa",
+          "source": "Fitted to the fans and the losses of the case: see validation/boptest/README.md"
+        },
+        "extract-fan-pressure": {
+          "value": 280,
+          "unit": "Pa",
+          "source": "As the supply fan"
+        },
+        "heat-recovery": {
+          "value": 80,
+          "unit": "%",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/AirHandlingUnit.mo"
+        },
+        "coil-power": {
+          "value": 250,
+          "unit": "kW",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/AirHandlingUnit.mo"
+        },
+        "coil-air-in": {
+          "value": 14,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/AirHandlingUnit.mo"
+        },
+        "coil-water-in": {
+          "value": 55,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/AirHandlingUnit.mo"
+        },
+        "coil-water-out": {
+          "value": 35.1,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/AirHandlingUnit.mo: 3 kg/s"
+        },
+        "coil-water-volume": {
+          "value": 60,
+          "unit": "l",
+          "source": "Assumption: 1 l for each 4 kW, as in buildings/one-room. The coil of the case holds no heat"
+        },
+        "coil-metal-mass": {
+          "value": 250,
+          "unit": "kg",
+          "source": "Assumption: 1 kg for each kW, as in buildings/one-room. The coil of the case holds no heat"
+        },
+        "heating-valve-kvs": {
+          "value": 48.6,
+          "unit": "m³/h",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/AirHandlingUnit.mo: 3 kg/s at 5 kPa"
+        }
+      },
+      "settings": {
+        "supply-air-setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingControl.mo"
+        },
+        "fan-speed-setpoint": {
+          "value": 30,
+          "unit": "%",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingControl.mo: the lowest speed. core/tests/common/boptest.rs writes more when the CO₂ rises"
+        },
+        "pressure-control": {
+          "value": false,
+          "source": "CO₂ decides over the speed"
+        },
+        "duct-pressure-setpoint": {
+          "value": 100,
+          "unit": "Pa",
+          "source": "Not used"
+        }
+      }
+    },
+    {
+      "id": "leaks-1",
+      "name": "Leaks",
+      "type": "leaks",
+      "position": {
+        "x_m": 35,
+        "y_m": 60,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "open": {
+          "value": 100,
+          "unit": "%",
+          "source": "All the time, as in the case"
+        }
+      }
+    },
+    {
+      "id": "district-heating-1",
+      "name": "District heating",
+      "type": "district-heating",
+      "position": {
+        "x_m": 40,
+        "y_m": 43,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "settings": {
+        "highest-temperature": {
+          "value": 65,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo"
+        },
+        "coldest-outdoor": {
+          "value": -20,
+          "unit": "°C",
+          "source": "Not used: the temperature is always the same"
+        },
+        "lowest-temperature": {
+          "value": 65,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo"
+        },
+        "mildest-outdoor": {
+          "value": 10,
+          "unit": "°C",
+          "source": "Not used, as above"
+        },
+        "pressure": {
+          "value": 100,
+          "unit": "kPa",
+          "source": "Assumption: the case has no pressure here, only a flow of up to 7 kg/s"
+        }
+      }
+    },
+    {
+      "id": "substation-1",
+      "name": "District heating substation",
+      "type": "district-heating-substation",
+      "position": {
+        "x_m": 38,
+        "y_m": 43,
+        "z_m": 0
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "heating-power": {
+          "value": 588,
+          "unit": "kW",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo: 7 kg/s from 35 to 55 °C"
+        },
+        "district-water-in": {
+          "value": 65,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo"
+        },
+        "district-water-out": {
+          "value": 45,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo: 588 kW from 7 kg/s"
+        },
+        "building-water-in": {
+          "value": 35,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo"
+        },
+        "building-water-out": {
+          "value": 55,
+          "unit": "°C",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo"
+        },
+        "exchanger-water-volume": {
+          "value": 15,
+          "unit": "l",
+          "source": "Assumption: 1 l for each 40 kW, as in the type"
+        },
+        "exchanger-metal-mass": {
+          "value": 103,
+          "unit": "kg",
+          "source": "Assumption: 7 kg for each 40 kW, as in the type"
+        },
+        "control-valve-kvs": {
+          "value": 35,
+          "unit": "m³/h",
+          "source": "Assumption: 7 kg/s at 100 kPa, with 50% of that over the valve"
+        },
+        "shut-off-valve-kvs": {
+          "value": 250,
+          "unit": "m³/h",
+          "source": "Assumption: takes almost no pressure"
+        },
+        "heat-meter-kvs": {
+          "value": 100,
+          "unit": "m³/h",
+          "source": "Assumption: takes little pressure"
+        },
+        "pump-flow": {
+          "value": 7,
+          "unit": "l/s",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, SubModels/DistrictHeating2.mo"
+        },
+        "pump-pressure": {
+          "value": 34,
+          "unit": "kPa",
+          "source": "BOPTEST 0.9.0, singlezone_commercial_hydronic, BuildingBase.mo: the pump holds 50 kPa. At a fixed speed it gives 50 kPa at the flow of a common hour"
+        },
+        "vessel-volume": {
+          "value": 1000,
+          "unit": "l",
+          "source": "Assumption: for the 5 m³ of water in the radiators and pipes"
+        },
+        "vessel-pre-charge": {
+          "value": 100,
+          "unit": "kPa",
+          "source": "Assumption, as in the type"
+        },
+        "vessel-pressure": {
+          "value": 150,
+          "unit": "kPa",
+          "source": "Assumption, as in the type"
+        }
+      },
+      "settings": {
+        "district-valve-open": {
+          "value": true
+        },
+        "supply-setpoint": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Used only until core/tests/common/boptest.rs writes that of the case"
+        },
+        "pump-speed-setpoint": {
+          "value": 100,
+          "unit": "%",
+          "source": "The pump never stops"
+        }
+      }
+    }
+  ]
+}
