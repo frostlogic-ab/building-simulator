@@ -26,18 +26,16 @@ const [HOT_FROM, AROUND] = [30, 5]
 /**
  * A mixture with less gas than the first is liquid with a few bubbles, as in a receiver that is half
  * full, and one with more than the second is gas with a few drops. Behind an expansion valve a tenth
- * or more is gas. The colour changes from the one to the other between each two numbers.
+ * or more is gas. The colour changes at once there: half way between yellow and blue is grey, which
+ * would look like a state of its own.
  */
-const [BUBBLES, DROPS] = [
-  [0.05, 0.08],
-  [0.96, 0.99],
-] as const
+const [BUBBLES, DROPS] = [0.065, 0.98]
 
 /** What the calculated phase is to the eye. */
 function phaseOf({ phase, gas_share: gas }: Seen): RefrigerantPhase {
   if (phase !== 'mixture') return phase
-  if (gas < BUBBLES[1]) return 'liquid'
-  return gas > DROPS[1] ? 'gas' : 'mixture'
+  if (gas < BUBBLES) return 'liquid'
+  return gas > DROPS ? 'gas' : 'mixture'
 }
 
 export function stateOf(seen: Seen): RefrigerantState {
@@ -55,20 +53,10 @@ export function stateOf(seen: Seen): RefrigerantState {
 
 /** The colour of the refrigerant in a place. It is written to `out`. */
 export function colourOfRefrigerant(seen: Seen, out = new Color()): Color {
-  const { phase, temperature, gas_share: gas } = seen
-  if (phase === 'liquid') return out.copy(REFRIGERANT.liquid.colour)
-  if (phase === 'mixture') {
-    const between = ([from, to]: readonly [number, number]) =>
-      Math.min(1, Math.max(0, (gas - from) / (to - from)))
-    if (gas > DROPS[0]) {
-      colourOfRefrigerant({ ...seen, phase: 'gas' }, out)
-      return out.lerp(REFRIGERANT.mixture.colour, 1 - between(DROPS))
-    }
-    const { liquid, mixture } = REFRIGERANT
-    return out.lerpColors(liquid.colour, mixture.colour, between(BUBBLES))
-  }
+  const phase = phaseOf(seen)
+  if (phase === 'liquid' || phase === 'mixture') return out.copy(REFRIGERANT[phase].colour)
   const cold = REFRIGERANT[phase === 'gas' ? 'cold-gas' : 'liquid'].colour
-  const share = (temperature - HOT_FROM + AROUND) / (2 * AROUND)
+  const share = (seen.temperature - HOT_FROM + AROUND) / (2 * AROUND)
   return out.lerpColors(cold, REFRIGERANT['hot-gas'].colour, Math.min(1, Math.max(0, share)))
 }
 

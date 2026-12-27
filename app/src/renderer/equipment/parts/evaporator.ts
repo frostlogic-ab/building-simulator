@@ -82,7 +82,7 @@ export const makeEvaporator: MakePart = ({ room }, materials) => {
     const out = 1 + (OVER_EDGE * filled) / Math.min(height, width)
     places.forEach((x, i) => {
       // Not every fin has the same: the frost is a little rough.
-      const rough = 1 + 0.12 * Math.sin(i * 12.9) * (1 - filled)
+      const rough = 1 + 0.12 * Math.sin(i * 2.4) * (1 - filled)
       size.set(FIN + thickness * rough, Math.min(1, reach * rough) * out, out)
       frost.setMatrixAt(i, place.compose(at.set(x, foot, 0), turn, size))
     })
