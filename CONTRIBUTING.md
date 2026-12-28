@@ -401,6 +401,8 @@ With `bsim-core serve --followers` and `bsim-bms run --follow`, the BMS gets the
 
 ## App (Electron)
 
+To only open the app, run `npm start` in the root of the repository, after installing Rust and Node.js. It installs the packages, builds the core and the BMS, and starts the app with hot reload. If another program has a port that the Modbus devices of the office need, it gives them others and says which. `cargo run` alone cannot open the app, because the core and the BMS are two programs without a window.
+
 ### Before you start
 
 1. Install [Node.js](https://nodejs.org) 22.12 or later.
