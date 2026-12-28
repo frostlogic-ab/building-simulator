@@ -1,0 +1,9 @@
+{
+  "name": "building-simulator",
+  "description": "Only starts the app from the root of the repository. The packages of the app are in app/package.json",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "start": "node scripts/start.mjs"
+  }
+}
