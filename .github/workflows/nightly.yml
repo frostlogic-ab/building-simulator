@@ -15,7 +15,7 @@ jobs:
   templates:
     name: Templates (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
@@ -27,5 +27,6 @@ jobs:
           node-version: 24
       - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # Every template through a full week from each of its saved moments.
+      # Every template through a full week from each of its saved moments. The supermarket takes hours
+      # here, and GitHub stops a job after six.
       - run: node scripts/check.mjs templates
