@@ -32,7 +32,15 @@ The cooling is what the coils are built for. What they give follows from the cal
 | **District heating substation**, `substation-1` | 150 kW | The radiators, and the coil of the air handling unit, which needs less than half of its 73 kW |
 | **Main switchboard**, `main-board-1` | 400 A | The compressor rack with the rest of the store |
 
-PEAKS
+In the week of each saved moment, without the BMS, the largest values were:
+
+| | Winter, down to −9 °C | Summer, up to 31 °C |
+|---|---|---|
+| Electricity of the store | 69 kW, 108 A | 95 kW, 151 A |
+| Pressure after the compressors | 53 bar | 97 bar |
+| Pressure of the chilled side | 29.7 bar | 27.5 bar |
+| Pressure of the frozen side | 15.0 bar | 14.8 bar |
+| Heat from the substation | 27 kW | 7 kW |
 
 ## What is still simple
 
@@ -41,3 +49,4 @@ PEAKS
 - **The ovens, the grill and the extract hood** are not there, and the signs and the car park use no electricity: group 8 of the main switchboard is spare.
 - **The heat of the refrigeration** goes out on the roof. The ports for heat recovery on `cr-1` are shut.
 - **The BMS does not plan the defrosts.** Each cabinet has a slightly different interval, so that few of them defrost at the same time.
+- **The Modbus gateway answers at once.** A real one needs about 30 ms for each request on its serial line. The building stands still while the BMS reads, so with 43 devices it would run slower than real time.
