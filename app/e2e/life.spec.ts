@@ -209,15 +209,18 @@ test.describe('72 people', () => {
     const hasCard = !NO_CARD.test(card)
     const tell = (description: string) => {
       test.info().annotations.push({ type: 'frame rate', description })
+      // Whoever runs this on another computer wants to read it, whatever comes of the test.
+      console.log(description)
     }
-    // While the app starts, frames are slow. It makes the picture sharp again when they are not.
-    if (hasCard) {
-      const isFull = async () => {
-        const { drawn, full } = await sizes()
-        return drawn >= full - 1
-      }
-      await expect.poll(isFull, { timeout: 100_000, intervals: [1000] }).toBe(true)
+    // While the app starts, frames are slow. It makes the picture sharp again when they are not. On a
+    // computer that cannot draw all of it, the picture stays smaller, and is measured as it is.
+    const patience = Date.now() + (hasCard ? 80_000 : 0)
+    while (Date.now() < patience) {
+      const { drawn, full } = await sizes()
+      if (drawn >= full - 1) break
+      await page.waitForTimeout(1000)
     }
+    const measured: { what: string; rate: number; drawn: number; full: number }[] = []
 
     const session = await page.context().newCDPSession(page)
     const usual = await calculation()
@@ -237,10 +240,7 @@ test.describe('72 people', () => {
       const rate = await framesPerSecond()
       const { drawn, full, text } = await sizes()
       tell(`${rate.toFixed(0)} frames per second with ${what} in view, ${text}, ${computer}`)
-      if (hasCard) {
-        expect(rate).toBeGreaterThanOrEqual(30)
-        expect(drawn, 'The app has lowered the resolution').toBeGreaterThanOrEqual(full - 1)
-      }
+      measured.push({ what, rate, drawn, full })
       // As on a slower processor. How much slower it truly is differs, so it is measured.
       await session.send('Emulation.setCPUThrottlingRate', { rate: 1.5 })
       await page.waitForTimeout(500)
@@ -253,6 +253,12 @@ test.describe('72 people', () => {
           `with the page slowed down ${slower.toFixed(1)} times`,
       )
       await page.waitForTimeout(500)
+    }
+    if (!hasCard) return
+    for (const { what, rate, drawn, full } of measured) {
+      expect.soft(rate, `Frames per second with ${what} in view`).toBeGreaterThanOrEqual(30)
+      const message = `Pixels across with ${what} in view: less than all when the app is too slow`
+      expect.soft(drawn, message).toBeGreaterThanOrEqual(full - 1)
     }
   })
 })

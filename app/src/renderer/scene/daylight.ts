@@ -382,6 +382,10 @@ export class Daylight {
     const reach = radius * 3
     this.light.position.copy(center).addScaledVector(this.towardsLight, reach)
     target.position.copy(center)
+    // The stage has worked out all places before this. The shadow is drawn from where these two are in
+    // the world, and then not again until the sun has moved on.
+    this.light.updateMatrixWorld()
+    target.updateMatrixWorld()
     const { camera } = shadow
     camera.left = camera.bottom = -radius
     camera.right = camera.top = radius
