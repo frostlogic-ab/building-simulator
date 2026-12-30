@@ -77,12 +77,13 @@ pub struct Simulation {
     passed: Option<Passed>,
 }
 
-/// The air, the water and the electricity in a step, by where they passed.
+/// The air, the water, the electricity and the refrigerant in a step, by where they passed.
 #[derive(Clone)]
 struct Passed {
     air: Vec<(BranchId, Passing)>,
     water: Vec<(BranchId, Passing)>,
     electricity: Vec<(electric_network::PartId, electric_network::Flow)>,
+    refrigerant: Vec<Circuit>,
 }
 
 /// A moment that the run can go back to, with what a saved moment does not have.
@@ -428,7 +429,10 @@ impl Simulation {
 
     /// The refrigerant circuits, with the true state in every place.
     pub fn refrigerant_circuits(&self) -> &[Circuit] {
-        self.plant.as_ref().map_or(&[], Plant::refrigerant_circuits)
+        match &self.passed {
+            Some(passed) => &passed.refrigerant,
+            None => self.plant.as_ref().map_or(&[], Plant::refrigerant_circuits),
+        }
     }
 
     /// The air that truly passed through every duct, and every way through a part.
@@ -943,6 +947,7 @@ impl Simulation {
                 air: owned(self.air_passing()),
                 water: owned(self.water_passing()),
                 electricity: owned(self.electricity_passing()),
+                refrigerant: self.refrigerant_circuits().to_vec(),
             },
         });
     }

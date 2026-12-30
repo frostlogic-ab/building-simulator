@@ -158,18 +158,76 @@ fn a_building_has_its_shots_in_a_file_of_their_own() {
     }
 }
 
+/// Its tours, and what is wrong with others.
+#[test]
+fn a_building_has_its_tours_in_a_file_of_their_own() {
+    let tours = json!({
+        "building": {
+            "name": "The building",
+            "stops": [{
+                "title": "Heat",
+                "text": "It is {outdoor/temperature} outside.",
+                "duration_s": 8,
+                "speed": 600,
+                "view": { "system": "heat", "inside": "radiator-1" },
+                "events": [{
+                    "at_s": 1,
+                    "action": {
+                        "type": "change-physically",
+                        "point": "shut-off-valve-1/open",
+                        "value": false
+                    }
+                }]
+            }]
+        }
+    });
+    let folder = TempDir::new().expect("a temporary folder");
+    save(&one_room(), folder.path()).expect("the building should be saved");
+    let file = folder.path().join("tours.json");
+    assert!(!file.exists(), "nobody has made a tour");
+
+    let write = |tours: &Value| fs::write(&file, tours.to_string()).expect("a file");
+    write(&tours);
+    let building = load(folder.path(), &library()).expect("the building is valid");
+    let found = building.tours().expect("it has tours");
+    assert_eq!(found.building.as_ref().map(|it| it.stops.len()), Some(1));
+    assert_eq!(found.bms, None);
+    save(&building, folder.path()).expect("the building should be saved");
+    assert_eq!(load(folder.path(), &library()), Ok(building));
+
+    for (field, value) in [
+        ("title", json!("")),
+        ("duration_s", json!(0)),
+        ("speed", json!(601)),
+    ] {
+        let mut wrong = tours.clone();
+        wrong["building"]["stops"][0][field] = value;
+        write(&wrong);
+        let problems = load(folder.path(), &library()).expect_err("it is wrong");
+        let at = format!("building.stops[0].{field}");
+        assert!(
+            problems
+                .iter()
+                .any(|it| it.file == "tours.json" && it.field == at),
+            "{problems:?}"
+        );
+    }
+}
+
 /// So that a new shot is the only change that Git shows.
 #[test]
-fn saving_the_shots_of_the_office_gives_no_git_diff() {
+fn saving_the_shots_and_the_tours_of_the_office_gives_no_git_diff() {
     let office = Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/office");
     let building = load(&office, &library()).expect("the office is valid");
     let folder = TempDir::new().expect("a temporary folder");
     save(&building, folder.path()).expect("the building should be saved");
-    let read = |folder: &Path| {
-        let text = fs::read_to_string(folder.join("film.json")).expect("a file");
-        text.replace("\r\n", "\n")
-    };
-    assert_eq!(read(folder.path()), read(&office));
+    for file in ["film.json", "tours.json"] {
+        let read = |folder: &Path| {
+            let text = fs::read_to_string(folder.join(file)).expect("a file");
+            text.replace("\r\n", "\n")
+        };
+        assert_eq!(read(folder.path()), read(&office), "{file}");
+    }
 }
 
 #[test]

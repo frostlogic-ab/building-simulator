@@ -627,5 +627,39 @@
       { "shape": "gauge", "part": "frozen-compressor", "position": { "x_m": -0.95, "y_m": -0.45, "z_m": 1.7 } },
       { "shape": "gauge", "part": "condenser", "position": { "x_m": -0.75, "y_m": -0.45, "z_m": 1.7 } }
     ]
-  }
+  },
+  "tour": [
+    {
+      "title": "Two compressors, two kinds of cold",
+      "text": "One compressor keeps food cool, and uses {chilled-power} of electricity now. The other one keeps food frozen, and uses {frozen-power}. Each of them starts when it is needed, and rests in between.",
+      "duration_s": 11,
+      "parts": ["chilled-compressor", "frozen-compressor"],
+      "from": { "right": -0.15, "up": 0.25, "front": 1 },
+      "around_m": 0.3
+    },
+    {
+      "title": "Freezing is the harder work",
+      "text": "The colder it has to be, the lower the pressure in the pipe that comes back: {chilled-pressure} from where food is cool, but only {frozen-pressure} from where it is frozen. All of the gas has to be squeezed up to {high-pressure}, so the freezer needs more electricity for the same amount of cold.",
+      "duration_s": 14,
+      "parts": ["frozen-compressor"],
+      "from": { "right": 0.25, "up": 0.25, "front": 1 },
+      "around_m": 0.45
+    },
+    {
+      "title": "The heat blows away",
+      "text": "The gas gets hot when it is squeezed: {hot-gas}. A fan blows air past the tubes that it runs through, and the gas cools down and turns to liquid. This is the heat that was in the food and in its rooms.",
+      "duration_s": 12,
+      "parts": ["condenser", "fan"],
+      "from": { "right": 0.3, "up": 0.2, "front": 1 },
+      "around_m": 0.35
+    },
+    {
+      "title": "The liquid waits in a tank",
+      "text": "The liquid is {liquid} and waits here until more cold is needed. It then goes to where the food is, boils there, and takes heat from the air. It comes back as a cold gas, and starts over.",
+      "duration_s": 12,
+      "parts": ["receiver"],
+      "from": { "right": -0.2, "up": 0.25, "front": 1 },
+      "around_m": 0.45
+    }
+  ]
 }

@@ -695,3 +695,13 @@
 .traffic .failed {
   color: #ff9d8f;
 }
+
+.bms-tour {
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.bms-tour:not(:has(button:not([hidden]))) {
+  display: none;
+}

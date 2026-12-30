@@ -8,7 +8,7 @@ import type { View } from './view'
 
 /**
  * The place of the BMS screens. `run` starts or stops the BMS, `list` is of the devices in its project,
- * and `say` tells the user something.
+ * `say` tells the user something, and `tour` starts the tour of the BMS.
  */
 export function createBmsScreen(
   view: View,
@@ -16,6 +16,7 @@ export function createBmsScreen(
   run: (on: boolean) => Promise<void>,
   list: BmsList,
   say: (text: string) => void,
+  tour: HTMLElement,
 ): HTMLElement {
   const close = () => {
     view.screen = 'building'
@@ -33,6 +34,7 @@ export function createBmsScreen(
     'section',
     { id: 'bms', 'aria-label': 'Building management system' },
     ...elements,
+    html('div', { class: 'bms-tour' }, tour),
   )
   const show = () => {
     screen.hidden = view.screen !== 'bms'
