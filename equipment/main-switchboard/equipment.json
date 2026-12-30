@@ -779,8 +779,8 @@
       "text": "The electricity comes on three wires. They carry {current-l1}, {current-l2} and {current-l3} now. It is best when all three carry about the same. The push behind it is {voltage-l1}, the same as in a wall socket.",
       "duration_s": 11,
       "parts": ["meter"],
-      "from": { "right": 0.2, "up": 0.1, "front": 1 },
-      "around_m": 0.55
+      "from": { "right": -0.15, "up": 0.05, "front": 1 },
+      "around_m": 0.25
     },
     {
       "title": "One switch for each part",

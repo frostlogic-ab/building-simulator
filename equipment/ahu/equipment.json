@@ -651,8 +651,8 @@
       "text": "The air comes back from the rooms at {extract-air}. It passes a filter of its own, and a second fan blows it out. On the way it leaves its heat in the wheel, when the fresh air needs it.",
       "duration_s": 11,
       "parts": ["extract-filter", "extract-fan"],
-      "from": { "right": -0.2, "up": 0.5, "front": 1 },
-      "around_m": 0.4
+      "from": { "right": -0.2, "up": 0.25, "front": 1 },
+      "around_m": 0.3
     }
   ]
 }

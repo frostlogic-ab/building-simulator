@@ -16,14 +16,14 @@
         },
         "camera": {
           "position": {
-            "x_m": 3,
-            "y_m": -24,
-            "z_m": 3
+            "x_m": -4,
+            "y_m": -27,
+            "z_m": 2
           },
           "target": {
             "x_m": 10,
             "y_m": 8,
-            "z_m": 3
+            "z_m": 2.2
           }
         }
       },
@@ -96,16 +96,16 @@
       },
       {
         "title": "Now we cut one switch",
-        "text": "This switch feeds the cooling machine and the pump for its cold water. We have just opened it. The computers have a switch of their own, so they go on, and nothing carries their heat away. Time runs faster now, and their room is already at {room-cooler-1/air-in}. Without electricity there is no cooling, and without cooling the computers soon have to stop.",
-        "duration_s": 18,
-        "speed": 60,
+        "text": "This switch feeds the cooling machine and the pump for its cold water. We have just opened it. The computers have a switch of their own, so they go on, and nothing carries their heat away. Time runs a little faster now. Their room is at {room-cooler-1/air-in}, and it gets warmer all the time. Without electricity there is no cooling, and without cooling the computers soon have to stop.",
+        "duration_s": 20,
+        "speed": 4,
         "view": {
           "system": "el",
           "inside": "main-board-1"
         },
         "events": [
           {
-            "at_s": 3,
+            "at_s": 2,
             "action": {
               "type": "change-physically",
               "point": "main-board-1/breaker-3",
@@ -113,7 +113,7 @@
             }
           },
           {
-            "at_s": 7,
+            "at_s": 5,
             "action": {
               "type": "show",
               "view": {
@@ -169,7 +169,7 @@
         "title": "When a machine does not answer",
         "text": "We have just cut the power to the air machine on the roof. It cannot answer any more. The BMS notices that, and raises an alarm, so that someone comes to look. Look for the red number at the top. All other machines carry on.",
         "duration_s": 15,
-        "speed": 10,
+        "speed": 4,
         "view": {
           "system": "net"
         },
