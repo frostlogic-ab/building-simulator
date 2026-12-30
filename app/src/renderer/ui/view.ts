@@ -24,6 +24,7 @@ export class View {
   #system: SystemId = 'all'
   #screen: 'building' | 'bms' = 'building'
   #selected: Selection | null = null
+  #pointed: { part: string; within: Selection | null } | null = null
   #placing: Placing | null = null
   #topFloor: number | null = null
   #isFrontClosed = false
@@ -70,6 +71,21 @@ export class View {
       this.#screen = 'building'
       this.#placing = null
     }
+    this.#tell()
+  }
+
+  /**
+   * The part that the user points at in what is selected, such as `chiller-1/compressor`: in the picture,
+   * or in a diagram of it. The other one then shows it too.
+   */
+  get pointedPart(): string | null {
+    const pointed = this.#pointed
+    return pointed && pointed.within === this.#selected ? pointed.part : null
+  }
+
+  set pointedPart(part: string | null) {
+    if (part === this.pointedPart) return
+    this.#pointed = part === null ? null : { part, within: this.#selected }
     this.#tell()
   }
 

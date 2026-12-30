@@ -94,6 +94,23 @@ export function bracketsOf({ min, max }: Box3): [Vector3, Vector3][] {
   return lines
 }
 
+/** A part of equipment that the user can point at, such as `chiller-1/compressor`. */
+export interface PartTarget {
+  readonly id: string
+  readonly box: Box3
+}
+
+/** The part that a ray from the camera meets first. */
+export function pickPart(ray: Ray, parts: readonly PartTarget[]): string | null {
+  const at = new Vector3()
+  let best: { id: string; distance: number } | null = null
+  for (const { id, box } of parts) {
+    const distance = ray.intersectBox(box, at)?.distanceTo(ray.origin) ?? Infinity
+    if (distance < (best?.distance ?? Infinity)) best = { id, distance }
+  }
+  return best?.id ?? null
+}
+
 /** Around equipment, close to something small, but inside the walls of a room. */
 function aroundOf({ kind, box }: Target): Box3 {
   if (kind === 'room') return box.clone().expandByScalar(-0.04)
@@ -105,6 +122,11 @@ export interface Choices {
   targets(): readonly Target[]
   selected(): Selection | null
   choose(selection: Selection | null): void
+  /** The parts of what is selected that can be pointed at one by one. */
+  parts(): readonly PartTarget[]
+  /** The part that the user points at, here or elsewhere. */
+  pointedPart(): string | null
+  pointAt(part: string | null): void
   /** Whether the pointer is for something else now. */
   isOff(): boolean
 }
@@ -119,6 +141,7 @@ export class Picker {
   private readonly raycaster = new Raycaster()
   private readonly selectedLines = svg('path', { class: 'selected' })
   private readonly hoveredLines = svg('path', { class: 'hovered' })
+  private readonly partLines = svg('path', { class: 'part' })
   private pointer: { x: number; y: number } | null = null
   private pressed: { x: number; y: number } | null = null
   private hasMoved = false
@@ -133,7 +156,7 @@ export class Picker {
     this.element = html(
       'div',
       { id: 'brackets', 'aria-hidden': 'true' },
-      svg('svg', {}, this.hoveredLines, this.selectedLines),
+      svg('svg', {}, this.hoveredLines, this.selectedLines, this.partLines),
     )
     canvas.addEventListener('pointerdown', ({ offsetX: x, offsetY: y }) => {
       this.pressed = { x, y }
@@ -152,6 +175,7 @@ export class Picker {
     canvas.addEventListener('pointerleave', () => {
       this.pointer = null
       this.hover(null)
+      choices.pointAt(null)
     })
     canvas.addEventListener('click', ({ offsetX: x, offsetY: y }) => {
       if (this.hasMoved || choices.isOff()) return
@@ -171,15 +195,21 @@ export class Picker {
     // Not only when the pointer moves, because the camera can move under it.
     if (this.pointer && !this.pressed && this.waited > INTERVAL) {
       this.waited = 0
-      this.hover(this.choices.isOff() ? null : this.at(this.pointer))
+      const isOff = this.choices.isOff()
+      this.hover(isOff ? null : this.at(this.pointer))
+      this.choices.pointAt(isOff ? null : pickPart(this.raycaster.ray, this.choices.parts()))
     }
     const targets = this.choices.targets()
     const chosen = this.choices.selected()
     const selected = targets.find((target) => isSame(target, chosen))
     // What was hovered may be gone, or have another size now.
     const hovered = this.under && targets.find((target) => isSame(target, this.under))
-    this.draw(this.selectedLines, selected)
-    this.draw(this.hoveredLines, hovered === selected ? undefined : hovered)
+    this.draw(this.selectedLines, selected && aroundOf(selected))
+    this.draw(this.hoveredLines, hovered && hovered !== selected ? aroundOf(hovered) : undefined)
+    const pointed = this.choices.pointedPart()
+    const part =
+      pointed === null ? undefined : this.choices.parts().find(({ id }) => id === pointed)
+    this.draw(this.partLines, part?.box)
   }
 
   private at({ x, y }: { x: number; y: number }): Target | null {
@@ -196,9 +226,9 @@ export class Picker {
     this.canvas.classList.toggle('over-target', target !== null)
   }
 
-  private draw(path: SVGPathElement, target: Target | null | undefined): void {
+  private draw(path: SVGPathElement, box: Box3 | null | undefined): void {
     const size = { width: this.canvas.clientWidth, height: this.canvas.clientHeight }
-    const lines = target ? bracketsOf(aroundOf(target)) : []
+    const lines = box ? bracketsOf(box) : []
     const drawn = lines
       .map(([from, to]) => {
         const [a, b] = [spotOf(from, this.camera, size), spotOf(to, this.camera, size)]

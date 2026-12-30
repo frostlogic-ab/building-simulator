@@ -3,6 +3,7 @@ import type { Store } from '../../state/store'
 import type { Changes } from '../changes'
 import { html, icon, setText } from '../dom'
 import type { NetworkAccess } from '../network-access'
+import { createPhDiagram } from '../ph-diagram'
 import type { Placement } from '../placement'
 import { isSame, type Selection, type View } from '../view'
 import { createConnectionChoices } from './connection-choices'
@@ -74,6 +75,7 @@ export function createDetails(
         placement,
         createConnectionChoices(selection.id, placement),
       )
+      const diagram = createPhDiagram(selection.id, view)
       const tourOfIt = createEquipmentTour(selection.id, view)
       return createEquipmentPage(
         selection.id,
@@ -83,6 +85,7 @@ export function createDetails(
         program,
         network,
         place,
+        diagram,
         tourOfIt,
       )
     }
