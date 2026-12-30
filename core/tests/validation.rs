@@ -8,6 +8,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use bsim_core::equipment::library;
+use deviations::coverage;
 use deviations::{Deviation, LIMIT, Results};
 
 /// The cases run once for all tests.
@@ -64,6 +66,86 @@ fn the_substation_follows_the_reference() {
 #[test]
 fn the_whole_floor_follows_the_reference() {
     assert_follows("Whole floor");
+}
+
+#[test]
+fn the_cooling_follows_the_reference() {
+    for part in [
+        "Chilled beam",
+        "Cooling coil",
+        "Dry cooler",
+        "Cold water tank",
+    ] {
+        assert_follows(part);
+    }
+}
+
+#[test]
+fn the_refrigeration_is_as_near_to_published_data_as_it_says() {
+    let problems = RESULTS.refrigeration.problems();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn a_whole_chiller_is_compared_at_six_operating_points_and_more() {
+    let points = &RESULTS.refrigeration.chillers;
+    let is_compared = |it: &&_| {
+        let it: &deviations::refrigeration::OperatingPoint = it;
+        let power = it.power.expect("every machine has its electricity");
+        assert!(!power.is_given && power.difference().is_finite(), "{it:?}");
+        !it.cooling.is_given
+    };
+    // The size of each machine follows from one of its points. The cooling there is given.
+    let free = points.iter().filter(is_compared).count();
+    assert!(points.len() >= 12 && free >= 6, "{free} of {points:#?}");
+    for it in points.iter().filter(|it| it.cooling.is_given) {
+        assert!(it.cooling.difference().abs() < 0.01, "{it:?}");
+    }
+}
+
+/// Refrigerant is drawn, compressed and paid for as in a data sheet, or the comparison says
+/// nothing.
+#[test]
+fn the_compressors_are_compared_over_all_of_their_work() {
+    let points = &RESULTS.refrigeration.compressors;
+    let machines: BTreeSet<_> = points.iter().map(|it| &it.machine).collect();
+    assert_eq!(machines.len(), 3);
+    assert!(points.iter().filter(|it| it.power.is_some()).count() >= 6);
+}
+
+/// The types that came with the cooling. Each has a row, with a number or "not validated".
+#[test]
+fn every_new_part_of_the_cooling_has_a_row() {
+    const TYPES: [&str; 11] = [
+        "buffer-tank",
+        "chilled-beam",
+        "chiller",
+        "cold-water-pump",
+        "dry-cooler",
+        "evaporator",
+        "refrigeration-plant",
+        "room-cooler",
+        "server-rack",
+        "vav-damper",
+        "vav-extract-damper",
+    ];
+    let library = library();
+    let rows = coverage::rows(&RESULTS);
+    let names = TYPES.map(|id| {
+        let mut types = library.iter();
+        let (_, found) = types.find(|(it, _)| it.as_str() == id).expect("the type");
+        found.name.clone()
+    });
+    let parts = ["Compressor", "Frost", "Defrost"].map(str::to_owned);
+    for name in names.iter().chain(&parts) {
+        assert!(rows.iter().any(|it| it.part == name), "{name} has no row");
+    }
+    for row in rows {
+        let has_number = row.result.contains(|it: char| it.is_ascii_digit());
+        let is_open = row.result.starts_with(coverage::NOT_VALIDATED);
+        assert!(has_number || is_open, "{}: {}", row.part, row.result);
+        assert_eq!(row.compared_with.is_none(), is_open, "{}", row.part);
+    }
 }
 
 #[test]

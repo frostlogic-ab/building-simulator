@@ -5,10 +5,16 @@
 //! `validation/deviations.md`, which `core/examples/deviations.rs` writes and
 //! `core/tests/validation.rs` checks.
 
+#[path = "cooling_deviations.rs"]
+mod cooling;
+#[path = "cooling_coverage.rs"]
+pub mod coverage;
 #[path = "hand_calculations.rs"]
 mod hand_calculations;
 #[path = "heating_deviations.rs"]
 mod heating;
+#[path = "refrigeration_deviations.rs"]
+pub mod refrigeration;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -30,6 +36,7 @@ use bsim_core::physics::wheel::{Wheel, WheelSize};
 use bsim_core::points::{PointId, Sender};
 use bsim_core::simulation::{Command, Request, Simulation};
 use hand_calculations::HandCalculation;
+use refrigeration::Refrigeration;
 use serde_json::{Value as Json, json};
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -91,6 +98,7 @@ pub struct Results {
     pub deviations: Vec<Deviation>,
     pub switched_off: Vec<SwitchedOff>,
     pub by_hand: Vec<HandCalculation>,
+    pub refrigeration: Refrigeration,
 }
 
 /// Runs every case. Each has a thread of its own.
@@ -105,9 +113,20 @@ pub fn results() -> Results {
         ];
         let heating = heating.map(|case| scope.spawn(case));
         let floors = heating::FLOOR_CASES.map(|case| scope.spawn(move || heating::floor(&case)));
+        let cooling = [
+            cooling::chilled_beam,
+            cooling::cooling_coil_dry,
+            cooling::cooling_coil_humid,
+            cooling::dry_cooler,
+            cooling::tank_with_loads,
+            cooling::tank_standing,
+        ];
+        let cooling = cooling.map(|case| scope.spawn(case));
         let rows = SWITCHES.map(|row| scope.spawn(move || switched_off(&row)));
         let by_hand = scope.spawn(hand_calculations::results);
+        let refrigeration = scope.spawn(refrigeration::results);
         let deviations = parts.into_iter().chain(units).chain(heating).chain(floors);
+        let deviations = deviations.chain(cooling);
         Results {
             deviations: deviations
                 .flat_map(|it| it.join().expect("the case runs"))
@@ -117,6 +136,7 @@ pub fn results() -> Results {
                 .map(|it| it.join().expect("the building runs"))
                 .collect(),
             by_hand: by_hand.join().expect("the network runs"),
+            refrigeration: refrigeration.join().expect("the machines run"),
         }
     })
 }
@@ -143,6 +163,7 @@ pub fn problems(results: &Results, published: &str) -> Vec<String> {
             it.limit
         )
     }));
+    problems.extend(results.refrigeration.problems());
     let expected = text(results);
     let published = published
         .split_once(ASHRAE_140)
@@ -210,6 +231,8 @@ pub fn text(results: &Results) -> String {
     for (index, reason) in reasons.iter().enumerate() {
         writeln!(text, "{}. {reason}", index + 1).expect("a text takes everything");
     }
+    text.push_str(&results.refrigeration.text());
+    text.push_str(&coverage::text(results));
     text.push_str(BY_HAND);
     for it in &results.by_hand {
         writeln!(
@@ -250,7 +273,7 @@ pub fn text(results: &Results) -> String {
 const INTRODUCTION: &str = "\
 # Deviations from the reference
 
-How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead.
+How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead, and the [refrigeration](#refrigeration-against-published-data) with published data of real machines.
 
 Written by `cargo run --release -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
 
@@ -263,7 +286,8 @@ Written by `cargo run --release -p bsim-core --example deviations`. Do not edit 
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 - **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
 - **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
-- **The limits for the heating** were chosen before the first comparison: [README.md](README.md#the-limits) has them, and what the comparison changed.
+- **The parts of the cooling** are alone, with the sizes that they have in the library. The chilled beam has the size of a product instead, TROX DID 632A, and is compared ten minutes after each change. [What is checked of the cooling](#what-is-checked-of-the-cooling) lists what has no curve.
+- **The limits for the heating and the cooling** were chosen before the first comparison: [README.md](README.md#the-limits) has them, and what the comparison changed.
 ";
 
 const BY_HAND: &str = "

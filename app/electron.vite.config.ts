@@ -16,8 +16,13 @@ export default defineConfig({
     // Listen on this computer only.
     server: {
       host: '127.0.0.1',
-      // The assets are outside the folder of the app.
-      fs: { allow: [import.meta.dirname, join(import.meta.dirname, '../assets')] },
+      // The assets and the published deviations are outside the folder of the app.
+      fs: {
+        allow: [
+          import.meta.dirname,
+          ...['../assets', '../validation'].map((it) => join(import.meta.dirname, it)),
+        ],
+      },
     },
     build: {
       // The content security policy allows files of the app, not images inside the code.

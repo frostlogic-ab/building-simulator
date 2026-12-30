@@ -24,3 +24,9 @@ RadiatorSteps
 SubstationAlone
 FloorWithRadiators
 FloorInRealWeather
+CoolingEquipment
+WaterCoil
+CoolingCoilSteps
+DryCoolerSteps
+ColdWaterTank
+ChilledBeamSteps
