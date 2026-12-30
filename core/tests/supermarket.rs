@@ -71,6 +71,11 @@ const NONE: f64 = 1.0;
 /// cold again.
 const RECOVERY: u32 = 30;
 
+/// How long a cabinet may say that a sensor is broken, in minutes. A plug-in cabinet says so for
+/// about three when a defrost begins just after its compressor has started: the valve is shut then,
+/// the compressor goes on for its shortest run, and the coil gets colder than its sensor can show.
+const LONGEST_FAULT: u32 = 5;
+
 fn folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/supermarket")
 }
@@ -225,6 +230,7 @@ impl Run {
         let cabinets = cabinets(self.building());
         let mut defrosts = 0;
         let mut since = vec![u32::MAX; cabinets.len()];
+        let mut broken = vec![0; cabinets.len()];
         let mut warmest = vec![(f64::NEG_INFINITY, f64::NEG_INFINITY); cabinets.len()];
         for minute in 0..time.as_secs() / 60 {
             self.run(MINUTE);
@@ -244,10 +250,13 @@ impl Run {
                 };
                 *warmest = warmest.max(goods);
                 assert!(goods <= most, "{cabinet}: {goods} °C in minute {minute}");
-                for alarm in ["high-temperature-alarm", "sensor-alarm"] {
-                    let alarm = format!("{cabinet}/{alarm}");
-                    assert_eq!(self.number(&alarm), 0.0, "{alarm} in minute {minute}");
-                }
+                let alarm = |it: &str| self.number(&format!("{cabinet}/{it}")) != 0.0;
+                let is_warm = alarm("high-temperature-alarm");
+                assert!(!is_warm, "{cabinet} says it is warm in minute {minute}");
+                let is_broken = alarm("sensor-alarm");
+                broken[index] = if is_broken { broken[index] + 1 } else { 0 };
+                let is_fine = broken[index] <= LONGEST_FAULT;
+                assert!(is_fine, "{cabinet}: a broken sensor in minute {minute}");
             }
         }
         for (cabinet, (goods, in_defrost)) in cabinets.iter().zip(warmest) {
