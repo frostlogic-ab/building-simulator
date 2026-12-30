@@ -1,0 +1,1488 @@
+{
+  "format_version": 1,
+  "limits": [
+    {
+      "id": "entrance-cold",
+      "text": "The entrance and checkouts is too cold",
+      "priority": "low",
+      "point": "room-unit-1/room-temperature",
+      "below": 16,
+      "delay_s": 600
+    },
+    {
+      "id": "entrance-warm",
+      "text": "The entrance and checkouts is too warm",
+      "priority": "low",
+      "point": "room-unit-1/room-temperature",
+      "above": 39,
+      "delay_s": 600
+    },
+    {
+      "id": "shop-floor-cold",
+      "text": "The shop floor is too cold",
+      "priority": "low",
+      "point": "room-unit-2/room-temperature",
+      "below": 16,
+      "delay_s": 600
+    },
+    {
+      "id": "shop-floor-warm",
+      "text": "The shop floor is too warm",
+      "priority": "low",
+      "point": "room-unit-2/room-temperature",
+      "above": 30,
+      "delay_s": 600
+    },
+    {
+      "id": "cold-aisle-cold",
+      "text": "The cold aisle is too cold",
+      "priority": "low",
+      "point": "room-unit-3/room-temperature",
+      "below": 16,
+      "delay_s": 600
+    },
+    {
+      "id": "cold-aisle-warm",
+      "text": "The cold aisle is too warm",
+      "priority": "low",
+      "point": "room-unit-3/room-temperature",
+      "above": 29.5,
+      "delay_s": 600
+    },
+    {
+      "id": "dry-storage-cold",
+      "text": "The dry storage is too cold",
+      "priority": "low",
+      "point": "room-unit-4/room-temperature",
+      "below": 14,
+      "delay_s": 600
+    },
+    {
+      "id": "dry-storage-warm",
+      "text": "The dry storage is too warm",
+      "priority": "low",
+      "point": "room-unit-4/room-temperature",
+      "above": 28,
+      "delay_s": 600
+    },
+    {
+      "id": "bakery-cold",
+      "text": "The bakery is too cold",
+      "priority": "low",
+      "point": "room-unit-5/room-temperature",
+      "below": 16,
+      "delay_s": 600
+    },
+    {
+      "id": "bakery-warm",
+      "text": "The bakery is too warm",
+      "priority": "low",
+      "point": "room-unit-5/room-temperature",
+      "above": 31,
+      "delay_s": 600
+    },
+    {
+      "id": "goods-reception-cold",
+      "text": "The goods reception is too cold",
+      "priority": "low",
+      "point": "room-unit-6/room-temperature",
+      "below": 11,
+      "delay_s": 600
+    },
+    {
+      "id": "goods-reception-warm",
+      "text": "The goods reception is too warm",
+      "priority": "low",
+      "point": "room-unit-6/room-temperature",
+      "above": 30,
+      "delay_s": 600
+    },
+    {
+      "id": "plant-room-cold",
+      "text": "The plant room is too cold",
+      "priority": "high",
+      "point": "room-unit-7/room-temperature",
+      "below": 8,
+      "delay_s": 600
+    },
+    {
+      "id": "electrical-room-cold",
+      "text": "The electrical room is too cold",
+      "priority": "high",
+      "point": "room-unit-8/room-temperature",
+      "below": 8,
+      "delay_s": 600
+    },
+    {
+      "id": "staff-room-cold",
+      "text": "The staff room is too cold",
+      "priority": "low",
+      "point": "room-unit-9/room-temperature",
+      "below": 17,
+      "delay_s": 600
+    },
+    {
+      "id": "staff-room-warm",
+      "text": "The staff room is too warm",
+      "priority": "low",
+      "point": "room-unit-9/room-temperature",
+      "above": 32,
+      "delay_s": 600
+    },
+    {
+      "id": "mc-1-goods-warm",
+      "text": "MC-1 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-1/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-2-goods-warm",
+      "text": "MC-2 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-2/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-3-goods-warm",
+      "text": "MC-3 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-3/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-4-goods-warm",
+      "text": "MC-4 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-4/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-5-goods-warm",
+      "text": "MC-5 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-5/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-6-goods-warm",
+      "text": "MC-6 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-6/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-7-goods-warm",
+      "text": "MC-7 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-7/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-8-goods-warm",
+      "text": "MC-8 Drinks and fruit cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-8/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-9-goods-warm",
+      "text": "MC-9 Drinks and fruit cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-9/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-10-goods-warm",
+      "text": "MC-10 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-10/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-11-goods-warm",
+      "text": "MC-11 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-11/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-12-goods-warm",
+      "text": "MC-12 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-12/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-13-goods-warm",
+      "text": "MC-13 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-13/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-14-goods-warm",
+      "text": "MC-14 Meat cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-14/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-15-goods-warm",
+      "text": "MC-15 Meat cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-15/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-16-goods-warm",
+      "text": "MC-16 Meat cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-16/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-17-goods-warm",
+      "text": "MC-17 Meat cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-17/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-18-goods-warm",
+      "text": "MC-18 Meat cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-18/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-19-goods-warm",
+      "text": "MC-19 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-19/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-20-goods-warm",
+      "text": "MC-20 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-20/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-21-goods-warm",
+      "text": "MC-21 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-21/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "mc-22-goods-warm",
+      "text": "MC-22 Dairy cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "mc-22/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "dc-1-goods-warm",
+      "text": "DC-1 Deli counter: the goods are too warm",
+      "priority": "high",
+      "point": "dc-1/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "dc-2-goods-warm",
+      "text": "DC-2 Deli counter: the goods are too warm",
+      "priority": "high",
+      "point": "dc-2/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "dc-3-goods-warm",
+      "text": "DC-3 Deli counter: the goods are too warm",
+      "priority": "high",
+      "point": "dc-3/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "dc-4-goods-warm",
+      "text": "DC-4 Deli counter: the goods are too warm",
+      "priority": "high",
+      "point": "dc-4/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "fi-1-goods-warm",
+      "text": "FI-1 Freezer island: the goods are too warm",
+      "priority": "high",
+      "point": "fi-1/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fi-1-goods-thaw",
+      "text": "FI-1 Freezer island: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fi-1/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fi-2-goods-warm",
+      "text": "FI-2 Freezer island: the goods are too warm",
+      "priority": "high",
+      "point": "fi-2/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fi-2-goods-thaw",
+      "text": "FI-2 Freezer island: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fi-2/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fi-3-goods-warm",
+      "text": "FI-3 Freezer island: the goods are too warm",
+      "priority": "high",
+      "point": "fi-3/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fi-3-goods-thaw",
+      "text": "FI-3 Freezer island: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fi-3/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fi-4-goods-warm",
+      "text": "FI-4 Freezer island: the goods are too warm",
+      "priority": "high",
+      "point": "fi-4/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fi-4-goods-thaw",
+      "text": "FI-4 Freezer island: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fi-4/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fi-5-goods-warm",
+      "text": "FI-5 Freezer island: the goods are too warm",
+      "priority": "high",
+      "point": "fi-5/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fi-5-goods-thaw",
+      "text": "FI-5 Freezer island: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fi-5/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fi-6-goods-warm",
+      "text": "FI-6 Freezer island: the goods are too warm",
+      "priority": "high",
+      "point": "fi-6/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fi-6-goods-thaw",
+      "text": "FI-6 Freezer island: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fi-6/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fc-1-goods-warm",
+      "text": "FC-1 Freezer cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "fc-1/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fc-1-goods-thaw",
+      "text": "FC-1 Freezer cabinet: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fc-1/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fc-2-goods-warm",
+      "text": "FC-2 Freezer cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "fc-2/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fc-2-goods-thaw",
+      "text": "FC-2 Freezer cabinet: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fc-2/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fc-3-goods-warm",
+      "text": "FC-3 Freezer cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "fc-3/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fc-3-goods-thaw",
+      "text": "FC-3 Freezer cabinet: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fc-3/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fc-4-goods-warm",
+      "text": "FC-4 Freezer cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "fc-4/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fc-4-goods-thaw",
+      "text": "FC-4 Freezer cabinet: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fc-4/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "fc-5-goods-warm",
+      "text": "FC-5 Freezer cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "fc-5/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "fc-5-goods-thaw",
+      "text": "FC-5 Freezer cabinet: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "fc-5/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "ev-1-goods-warm",
+      "text": "EV-1 Cold room cooler: the goods are too warm",
+      "priority": "high",
+      "point": "ev-1/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "ev-2-goods-warm",
+      "text": "EV-2 Freezer room cooler: the goods are too warm",
+      "priority": "high",
+      "point": "ev-2/goods",
+      "above": -18,
+      "delay_s": 3600
+    },
+    {
+      "id": "ev-2-goods-thaw",
+      "text": "EV-2 Freezer room cooler: the goods are warmer than they may be during a defrost",
+      "priority": "high",
+      "point": "ev-2/goods",
+      "above": -15,
+      "delay_s": 60
+    },
+    {
+      "id": "ev-3-goods-warm",
+      "text": "EV-3 Meat storage cooler: the goods are too warm",
+      "priority": "high",
+      "point": "ev-3/goods",
+      "above": 4,
+      "delay_s": 60
+    },
+    {
+      "id": "pc-1-goods-warm",
+      "text": "PC-1 Drinks, plug-in cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "pc-1/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "pc-2-goods-warm",
+      "text": "PC-2 Drinks, plug-in cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "pc-2/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "pc-3-goods-warm",
+      "text": "PC-3 Drinks, plug-in cabinet: the goods are too warm",
+      "priority": "high",
+      "point": "pc-3/goods",
+      "above": 8,
+      "delay_s": 60
+    },
+    {
+      "id": "cr-1-stopped",
+      "text": "The refrigeration plant stands still. The food gets warm",
+      "priority": "high",
+      "point": "cr-1/chilled-pressure",
+      "above": 31,
+      "delay_s": 300
+    },
+    {
+      "id": "gc-1-hot",
+      "text": "The CO₂ leaves the roof cooler too hot",
+      "priority": "low",
+      "point": "gc-1/cooled-gas",
+      "above": 45,
+      "delay_s": 600
+    },
+    {
+      "id": "substation-1-supply-cold",
+      "text": "The heating water to the building is too cold",
+      "priority": "high",
+      "point": "substation-1/building-supply",
+      "compared_to": "substation-1/supply-setpoint",
+      "below": -8,
+      "delay_s": 600
+    },
+    {
+      "id": "substation-1-supply-hot",
+      "text": "The heating water to the building is too hot",
+      "priority": "high",
+      "point": "substation-1/building-supply",
+      "above": 65,
+      "delay_s": 600
+    },
+    {
+      "id": "main-board-1-voltage",
+      "text": "The voltage of the building is too low",
+      "priority": "high",
+      "point": "main-board-1/voltage-l1",
+      "below": 207,
+      "delay_s": 60
+    },
+    {
+      "id": "floor-board-1-power",
+      "text": "Board of the chilled cabinets: it uses nearly more than its breaker allows",
+      "priority": "low",
+      "point": "floor-board-1/power",
+      "above": 24,
+      "delay_s": 60
+    },
+    {
+      "id": "floor-board-2-power",
+      "text": "Board of the freezers and the cold rooms: it uses nearly more than its breaker allows",
+      "priority": "low",
+      "point": "floor-board-2/power",
+      "above": 38,
+      "delay_s": 60
+    },
+    {
+      "id": "floor-board-3-power",
+      "text": "Board of the store: it uses nearly more than its breaker allows",
+      "priority": "low",
+      "point": "floor-board-3/power",
+      "above": 48,
+      "delay_s": 60
+    },
+    {
+      "id": "floor-board-4-power",
+      "text": "Board of the back rooms: it uses nearly more than its breaker allows",
+      "priority": "low",
+      "point": "floor-board-4/power",
+      "above": 24,
+      "delay_s": 60
+    },
+    {
+      "id": "entrance-co2",
+      "text": "The entrance needs more fresh air",
+      "priority": "low",
+      "point": "supply-damper-1/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "entrance-air",
+      "text": "Entrance: it gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-1/air-flow",
+      "compared_to": "supply-damper-1/flow-setpoint",
+      "below": -65,
+      "delay_s": 900
+    },
+    {
+      "id": "entrance-extract-air",
+      "text": "Entrance: it loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-1/air-flow",
+      "compared_to": "supply-damper-1/air-flow",
+      "below": -65,
+      "delay_s": 900
+    },
+    {
+      "id": "shop-floor-co2",
+      "text": "The shop floor needs more fresh air",
+      "priority": "low",
+      "point": "supply-damper-2/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "shop-floor-air",
+      "text": "Shop floor: it gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-2/air-flow",
+      "compared_to": "supply-damper-2/flow-setpoint",
+      "below": -167,
+      "delay_s": 900
+    },
+    {
+      "id": "shop-floor-extract-air",
+      "text": "Shop floor: it loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-2/air-flow",
+      "compared_to": "supply-damper-2/air-flow",
+      "below": -167,
+      "delay_s": 900
+    },
+    {
+      "id": "cold-aisle-co2",
+      "text": "The cold aisle needs more fresh air",
+      "priority": "low",
+      "point": "supply-damper-3/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "cold-aisle-air",
+      "text": "Cold aisle: it gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-3/air-flow",
+      "compared_to": "supply-damper-3/flow-setpoint",
+      "below": -84,
+      "delay_s": 900
+    },
+    {
+      "id": "cold-aisle-extract-air",
+      "text": "Cold aisle: it loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-3/air-flow",
+      "compared_to": "supply-damper-3/air-flow",
+      "below": -84,
+      "delay_s": 900
+    },
+    {
+      "id": "bakery-co2",
+      "text": "The bakery needs more fresh air",
+      "priority": "low",
+      "point": "supply-damper-4/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "bakery-air",
+      "text": "Bakery: it gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-4/air-flow",
+      "compared_to": "supply-damper-4/flow-setpoint",
+      "below": -24,
+      "delay_s": 900
+    },
+    {
+      "id": "bakery-extract-air",
+      "text": "Bakery: it loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-4/air-flow",
+      "compared_to": "supply-damper-4/air-flow",
+      "below": -24,
+      "delay_s": 900
+    },
+    {
+      "id": "staff-room-co2",
+      "text": "The staff room needs more fresh air",
+      "priority": "low",
+      "point": "supply-damper-5/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "staff-room-air",
+      "text": "Staff room: it gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-5/air-flow",
+      "compared_to": "supply-damper-5/flow-setpoint",
+      "below": -17,
+      "delay_s": 900
+    },
+    {
+      "id": "staff-room-extract-air",
+      "text": "Staff room: it loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-5/air-flow",
+      "compared_to": "supply-damper-5/air-flow",
+      "below": -17,
+      "delay_s": 900
+    },
+    {
+      "id": "goods-reception-co2",
+      "text": "The goods reception needs more fresh air",
+      "priority": "low",
+      "point": "supply-damper-6/co2",
+      "above": 1000,
+      "delay_s": 600
+    },
+    {
+      "id": "goods-reception-air",
+      "text": "Goods reception: it gets less air than its damper asks for",
+      "priority": "low",
+      "point": "supply-damper-6/air-flow",
+      "compared_to": "supply-damper-6/flow-setpoint",
+      "below": -9,
+      "delay_s": 900
+    },
+    {
+      "id": "goods-reception-extract-air",
+      "text": "Goods reception: it loses less air than it gets",
+      "priority": "low",
+      "point": "extract-damper-6/air-flow",
+      "compared_to": "supply-damper-6/air-flow",
+      "below": -9,
+      "delay_s": 900
+    }
+  ],
+  "devices": [
+    {
+      "id": "ahu-1-frost",
+      "text": "Frost protection has stopped the air handling unit",
+      "priority": "high",
+      "point": "ahu-1/frost-alarm",
+      "acknowledge": "ahu-1/alarm-acknowledge"
+    },
+    {
+      "id": "ahu-1-low-air-flow",
+      "text": "The air handling unit moves too little air",
+      "priority": "high",
+      "point": "ahu-1/low-air-flow-alarm"
+    },
+    {
+      "id": "ahu-1-filter",
+      "text": "The filter of the air handling unit is dirty",
+      "priority": "low",
+      "point": "ahu-1/filter-alarm"
+    },
+    {
+      "id": "mc-1-warm",
+      "text": "MC-1 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-1/high-temperature-alarm"
+    },
+    {
+      "id": "mc-1-sensor",
+      "text": "MC-1 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-1/sensor-alarm"
+    },
+    {
+      "id": "mc-2-warm",
+      "text": "MC-2 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-2/high-temperature-alarm"
+    },
+    {
+      "id": "mc-2-sensor",
+      "text": "MC-2 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-2/sensor-alarm"
+    },
+    {
+      "id": "mc-3-warm",
+      "text": "MC-3 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-3/high-temperature-alarm"
+    },
+    {
+      "id": "mc-3-sensor",
+      "text": "MC-3 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-3/sensor-alarm"
+    },
+    {
+      "id": "mc-4-warm",
+      "text": "MC-4 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-4/high-temperature-alarm"
+    },
+    {
+      "id": "mc-4-sensor",
+      "text": "MC-4 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-4/sensor-alarm"
+    },
+    {
+      "id": "mc-5-warm",
+      "text": "MC-5 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-5/high-temperature-alarm"
+    },
+    {
+      "id": "mc-5-sensor",
+      "text": "MC-5 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-5/sensor-alarm"
+    },
+    {
+      "id": "mc-6-warm",
+      "text": "MC-6 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-6/high-temperature-alarm"
+    },
+    {
+      "id": "mc-6-sensor",
+      "text": "MC-6 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-6/sensor-alarm"
+    },
+    {
+      "id": "mc-7-warm",
+      "text": "MC-7 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-7/high-temperature-alarm"
+    },
+    {
+      "id": "mc-7-sensor",
+      "text": "MC-7 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-7/sensor-alarm"
+    },
+    {
+      "id": "mc-8-warm",
+      "text": "MC-8 Drinks and fruit cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-8/high-temperature-alarm"
+    },
+    {
+      "id": "mc-8-sensor",
+      "text": "MC-8 Drinks and fruit cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-8/sensor-alarm"
+    },
+    {
+      "id": "mc-9-warm",
+      "text": "MC-9 Drinks and fruit cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-9/high-temperature-alarm"
+    },
+    {
+      "id": "mc-9-sensor",
+      "text": "MC-9 Drinks and fruit cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-9/sensor-alarm"
+    },
+    {
+      "id": "mc-10-warm",
+      "text": "MC-10 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-10/high-temperature-alarm"
+    },
+    {
+      "id": "mc-10-sensor",
+      "text": "MC-10 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-10/sensor-alarm"
+    },
+    {
+      "id": "mc-11-warm",
+      "text": "MC-11 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-11/high-temperature-alarm"
+    },
+    {
+      "id": "mc-11-sensor",
+      "text": "MC-11 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-11/sensor-alarm"
+    },
+    {
+      "id": "mc-12-warm",
+      "text": "MC-12 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-12/high-temperature-alarm"
+    },
+    {
+      "id": "mc-12-sensor",
+      "text": "MC-12 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-12/sensor-alarm"
+    },
+    {
+      "id": "mc-13-warm",
+      "text": "MC-13 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-13/high-temperature-alarm"
+    },
+    {
+      "id": "mc-13-sensor",
+      "text": "MC-13 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-13/sensor-alarm"
+    },
+    {
+      "id": "mc-14-warm",
+      "text": "MC-14 Meat cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-14/high-temperature-alarm"
+    },
+    {
+      "id": "mc-14-sensor",
+      "text": "MC-14 Meat cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-14/sensor-alarm"
+    },
+    {
+      "id": "mc-15-warm",
+      "text": "MC-15 Meat cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-15/high-temperature-alarm"
+    },
+    {
+      "id": "mc-15-sensor",
+      "text": "MC-15 Meat cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-15/sensor-alarm"
+    },
+    {
+      "id": "mc-16-warm",
+      "text": "MC-16 Meat cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-16/high-temperature-alarm"
+    },
+    {
+      "id": "mc-16-sensor",
+      "text": "MC-16 Meat cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-16/sensor-alarm"
+    },
+    {
+      "id": "mc-17-warm",
+      "text": "MC-17 Meat cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-17/high-temperature-alarm"
+    },
+    {
+      "id": "mc-17-sensor",
+      "text": "MC-17 Meat cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-17/sensor-alarm"
+    },
+    {
+      "id": "mc-18-warm",
+      "text": "MC-18 Meat cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-18/high-temperature-alarm"
+    },
+    {
+      "id": "mc-18-sensor",
+      "text": "MC-18 Meat cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-18/sensor-alarm"
+    },
+    {
+      "id": "mc-19-warm",
+      "text": "MC-19 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-19/high-temperature-alarm"
+    },
+    {
+      "id": "mc-19-sensor",
+      "text": "MC-19 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-19/sensor-alarm"
+    },
+    {
+      "id": "mc-20-warm",
+      "text": "MC-20 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-20/high-temperature-alarm"
+    },
+    {
+      "id": "mc-20-sensor",
+      "text": "MC-20 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-20/sensor-alarm"
+    },
+    {
+      "id": "mc-21-warm",
+      "text": "MC-21 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-21/high-temperature-alarm"
+    },
+    {
+      "id": "mc-21-sensor",
+      "text": "MC-21 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-21/sensor-alarm"
+    },
+    {
+      "id": "mc-22-warm",
+      "text": "MC-22 Dairy cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "mc-22/high-temperature-alarm"
+    },
+    {
+      "id": "mc-22-sensor",
+      "text": "MC-22 Dairy cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "mc-22/sensor-alarm"
+    },
+    {
+      "id": "dc-1-warm",
+      "text": "DC-1 Deli counter: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "dc-1/high-temperature-alarm"
+    },
+    {
+      "id": "dc-1-sensor",
+      "text": "DC-1 Deli counter: a sensor is broken",
+      "priority": "low",
+      "point": "dc-1/sensor-alarm"
+    },
+    {
+      "id": "dc-2-warm",
+      "text": "DC-2 Deli counter: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "dc-2/high-temperature-alarm"
+    },
+    {
+      "id": "dc-2-sensor",
+      "text": "DC-2 Deli counter: a sensor is broken",
+      "priority": "low",
+      "point": "dc-2/sensor-alarm"
+    },
+    {
+      "id": "dc-3-warm",
+      "text": "DC-3 Deli counter: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "dc-3/high-temperature-alarm"
+    },
+    {
+      "id": "dc-3-sensor",
+      "text": "DC-3 Deli counter: a sensor is broken",
+      "priority": "low",
+      "point": "dc-3/sensor-alarm"
+    },
+    {
+      "id": "dc-4-warm",
+      "text": "DC-4 Deli counter: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "dc-4/high-temperature-alarm"
+    },
+    {
+      "id": "dc-4-sensor",
+      "text": "DC-4 Deli counter: a sensor is broken",
+      "priority": "low",
+      "point": "dc-4/sensor-alarm"
+    },
+    {
+      "id": "fi-1-warm",
+      "text": "FI-1 Freezer island: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fi-1/high-temperature-alarm"
+    },
+    {
+      "id": "fi-1-sensor",
+      "text": "FI-1 Freezer island: a sensor is broken",
+      "priority": "low",
+      "point": "fi-1/sensor-alarm"
+    },
+    {
+      "id": "fi-2-warm",
+      "text": "FI-2 Freezer island: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fi-2/high-temperature-alarm"
+    },
+    {
+      "id": "fi-2-sensor",
+      "text": "FI-2 Freezer island: a sensor is broken",
+      "priority": "low",
+      "point": "fi-2/sensor-alarm"
+    },
+    {
+      "id": "fi-3-warm",
+      "text": "FI-3 Freezer island: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fi-3/high-temperature-alarm"
+    },
+    {
+      "id": "fi-3-sensor",
+      "text": "FI-3 Freezer island: a sensor is broken",
+      "priority": "low",
+      "point": "fi-3/sensor-alarm"
+    },
+    {
+      "id": "fi-4-warm",
+      "text": "FI-4 Freezer island: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fi-4/high-temperature-alarm"
+    },
+    {
+      "id": "fi-4-sensor",
+      "text": "FI-4 Freezer island: a sensor is broken",
+      "priority": "low",
+      "point": "fi-4/sensor-alarm"
+    },
+    {
+      "id": "fi-5-warm",
+      "text": "FI-5 Freezer island: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fi-5/high-temperature-alarm"
+    },
+    {
+      "id": "fi-5-sensor",
+      "text": "FI-5 Freezer island: a sensor is broken",
+      "priority": "low",
+      "point": "fi-5/sensor-alarm"
+    },
+    {
+      "id": "fi-6-warm",
+      "text": "FI-6 Freezer island: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fi-6/high-temperature-alarm"
+    },
+    {
+      "id": "fi-6-sensor",
+      "text": "FI-6 Freezer island: a sensor is broken",
+      "priority": "low",
+      "point": "fi-6/sensor-alarm"
+    },
+    {
+      "id": "fc-1-warm",
+      "text": "FC-1 Freezer cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fc-1/high-temperature-alarm"
+    },
+    {
+      "id": "fc-1-sensor",
+      "text": "FC-1 Freezer cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "fc-1/sensor-alarm"
+    },
+    {
+      "id": "fc-2-warm",
+      "text": "FC-2 Freezer cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fc-2/high-temperature-alarm"
+    },
+    {
+      "id": "fc-2-sensor",
+      "text": "FC-2 Freezer cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "fc-2/sensor-alarm"
+    },
+    {
+      "id": "fc-3-warm",
+      "text": "FC-3 Freezer cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fc-3/high-temperature-alarm"
+    },
+    {
+      "id": "fc-3-sensor",
+      "text": "FC-3 Freezer cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "fc-3/sensor-alarm"
+    },
+    {
+      "id": "fc-4-warm",
+      "text": "FC-4 Freezer cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fc-4/high-temperature-alarm"
+    },
+    {
+      "id": "fc-4-sensor",
+      "text": "FC-4 Freezer cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "fc-4/sensor-alarm"
+    },
+    {
+      "id": "fc-5-warm",
+      "text": "FC-5 Freezer cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "fc-5/high-temperature-alarm"
+    },
+    {
+      "id": "fc-5-sensor",
+      "text": "FC-5 Freezer cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "fc-5/sensor-alarm"
+    },
+    {
+      "id": "ev-1-warm",
+      "text": "EV-1 Cold room cooler: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "ev-1/high-temperature-alarm"
+    },
+    {
+      "id": "ev-1-sensor",
+      "text": "EV-1 Cold room cooler: a sensor is broken",
+      "priority": "low",
+      "point": "ev-1/sensor-alarm"
+    },
+    {
+      "id": "ev-2-warm",
+      "text": "EV-2 Freezer room cooler: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "ev-2/high-temperature-alarm"
+    },
+    {
+      "id": "ev-2-sensor",
+      "text": "EV-2 Freezer room cooler: a sensor is broken",
+      "priority": "low",
+      "point": "ev-2/sensor-alarm"
+    },
+    {
+      "id": "ev-3-warm",
+      "text": "EV-3 Meat storage cooler: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "ev-3/high-temperature-alarm"
+    },
+    {
+      "id": "ev-3-sensor",
+      "text": "EV-3 Meat storage cooler: a sensor is broken",
+      "priority": "low",
+      "point": "ev-3/sensor-alarm"
+    },
+    {
+      "id": "pc-1-warm",
+      "text": "PC-1 Drinks, plug-in cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "pc-1/high-temperature-alarm"
+    },
+    {
+      "id": "pc-1-sensor",
+      "text": "PC-1 Drinks, plug-in cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "pc-1/sensor-alarm"
+    },
+    {
+      "id": "pc-2-warm",
+      "text": "PC-2 Drinks, plug-in cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "pc-2/high-temperature-alarm"
+    },
+    {
+      "id": "pc-2-sensor",
+      "text": "PC-2 Drinks, plug-in cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "pc-2/sensor-alarm"
+    },
+    {
+      "id": "pc-3-warm",
+      "text": "PC-3 Drinks, plug-in cabinet: the air is too warm. The goods follow in some hours",
+      "priority": "high",
+      "point": "pc-3/high-temperature-alarm"
+    },
+    {
+      "id": "pc-3-sensor",
+      "text": "PC-3 Drinks, plug-in cabinet: a sensor is broken",
+      "priority": "low",
+      "point": "pc-3/sensor-alarm"
+    },
+    {
+      "id": "cr-1-chilled-high-pressure-alarm",
+      "text": "The high pressure has stopped the compressors for chilled goods",
+      "priority": "high",
+      "point": "cr-1/chilled-high-pressure-alarm",
+      "acknowledge": "cr-1/chilled-alarm-acknowledge"
+    },
+    {
+      "id": "cr-1-chilled-low-pressure-alarm",
+      "text": "The low pressure has stopped the compressors for chilled goods",
+      "priority": "high",
+      "point": "cr-1/chilled-low-pressure-alarm"
+    },
+    {
+      "id": "cr-1-frozen-high-pressure-alarm",
+      "text": "The high pressure has stopped the compressors for frozen goods",
+      "priority": "high",
+      "point": "cr-1/frozen-high-pressure-alarm",
+      "acknowledge": "cr-1/frozen-alarm-acknowledge"
+    },
+    {
+      "id": "cr-1-frozen-low-pressure-alarm",
+      "text": "The low pressure has stopped the compressors for frozen goods",
+      "priority": "high",
+      "point": "cr-1/frozen-low-pressure-alarm"
+    },
+    {
+      "id": "cr-1-chilled-1-oil",
+      "text": "Compressor 1 for chilled goods has too little oil",
+      "priority": "high",
+      "point": "cr-1/chilled-1-oil-alarm"
+    },
+    {
+      "id": "cr-1-chilled-1-motor",
+      "text": "The motor of compressor 1 for chilled goods is too hot",
+      "priority": "high",
+      "point": "cr-1/chilled-1-motor-alarm"
+    },
+    {
+      "id": "cr-1-chilled-2-oil",
+      "text": "Compressor 2 for chilled goods has too little oil",
+      "priority": "high",
+      "point": "cr-1/chilled-2-oil-alarm"
+    },
+    {
+      "id": "cr-1-chilled-2-motor",
+      "text": "The motor of compressor 2 for chilled goods is too hot",
+      "priority": "high",
+      "point": "cr-1/chilled-2-motor-alarm"
+    },
+    {
+      "id": "cr-1-chilled-3-oil",
+      "text": "Compressor 3 for chilled goods has too little oil",
+      "priority": "high",
+      "point": "cr-1/chilled-3-oil-alarm"
+    },
+    {
+      "id": "cr-1-chilled-3-motor",
+      "text": "The motor of compressor 3 for chilled goods is too hot",
+      "priority": "high",
+      "point": "cr-1/chilled-3-motor-alarm"
+    },
+    {
+      "id": "cr-1-chilled-4-oil",
+      "text": "Compressor 4 for chilled goods has too little oil",
+      "priority": "high",
+      "point": "cr-1/chilled-4-oil-alarm"
+    },
+    {
+      "id": "cr-1-chilled-4-motor",
+      "text": "The motor of compressor 4 for chilled goods is too hot",
+      "priority": "high",
+      "point": "cr-1/chilled-4-motor-alarm"
+    },
+    {
+      "id": "cr-1-frozen-1-oil",
+      "text": "Compressor 1 for frozen goods has too little oil",
+      "priority": "high",
+      "point": "cr-1/frozen-1-oil-alarm"
+    },
+    {
+      "id": "cr-1-frozen-1-motor",
+      "text": "The motor of compressor 1 for frozen goods is too hot",
+      "priority": "high",
+      "point": "cr-1/frozen-1-motor-alarm"
+    },
+    {
+      "id": "cr-1-frozen-2-oil",
+      "text": "Compressor 2 for frozen goods has too little oil",
+      "priority": "high",
+      "point": "cr-1/frozen-2-oil-alarm"
+    },
+    {
+      "id": "cr-1-frozen-2-motor",
+      "text": "The motor of compressor 2 for frozen goods is too hot",
+      "priority": "high",
+      "point": "cr-1/frozen-2-motor-alarm"
+    },
+    {
+      "id": "cr-1-frozen-3-oil",
+      "text": "Compressor 3 for frozen goods has too little oil",
+      "priority": "high",
+      "point": "cr-1/frozen-3-oil-alarm"
+    },
+    {
+      "id": "cr-1-frozen-3-motor",
+      "text": "The motor of compressor 3 for frozen goods is too hot",
+      "priority": "high",
+      "point": "cr-1/frozen-3-motor-alarm"
+    },
+    {
+      "id": "pc-1-high-pressure",
+      "text": "PC-1 Drinks, plug-in cabinet: high pressure has stopped it",
+      "priority": "high",
+      "point": "pc-1/high-pressure-alarm",
+      "acknowledge": "pc-1/alarm-acknowledge"
+    },
+    {
+      "id": "pc-1-low-pressure",
+      "text": "PC-1 Drinks, plug-in cabinet: low pressure has stopped it. Refrigerant may be missing",
+      "priority": "high",
+      "point": "pc-1/low-pressure-alarm"
+    },
+    {
+      "id": "pc-2-high-pressure",
+      "text": "PC-2 Drinks, plug-in cabinet: high pressure has stopped it",
+      "priority": "high",
+      "point": "pc-2/high-pressure-alarm",
+      "acknowledge": "pc-2/alarm-acknowledge"
+    },
+    {
+      "id": "pc-2-low-pressure",
+      "text": "PC-2 Drinks, plug-in cabinet: low pressure has stopped it. Refrigerant may be missing",
+      "priority": "high",
+      "point": "pc-2/low-pressure-alarm"
+    },
+    {
+      "id": "pc-3-high-pressure",
+      "text": "PC-3 Drinks, plug-in cabinet: high pressure has stopped it",
+      "priority": "high",
+      "point": "pc-3/high-pressure-alarm",
+      "acknowledge": "pc-3/alarm-acknowledge"
+    },
+    {
+      "id": "pc-3-low-pressure",
+      "text": "PC-3 Drinks, plug-in cabinet: low pressure has stopped it. Refrigerant may be missing",
+      "priority": "high",
+      "point": "pc-3/low-pressure-alarm"
+    }
+  ]
+}

@@ -1,0 +1,542 @@
+{
+  "format_version": 1,
+  "name": "Supermarket",
+  "description": "A supermarket of about 3,000 m², of which 2,100 m² is one open hall with checkouts, shop floor and a cold aisle. One CO₂ plant cools 26 chilled cabinets and counters, 11 freezers and three cold rooms, each with its own controller. Behind the hall are a bakery, storage and the goods reception, with the machines on the floor above",
+  "version": 1,
+  "picture": "picture.jpg",
+  "options": [
+    {
+      "id": "name",
+      "name": "Name",
+      "kind": {
+        "text": {
+          "default": "Supermarket",
+          "changes": [
+            {
+              "file": "building.json",
+              "field": "name"
+            },
+            {
+              "file": "bms/project.json",
+              "field": "name"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "description": "The place and the year of the weather outdoors",
+      "kind": {
+        "weather": {
+          "default": "stockholm-2019",
+          "changes": [
+            {
+              "file": "building.json",
+              "field": "weather.year",
+              "part": "year"
+            },
+            {
+              "file": "building.json",
+              "field": "weather.from",
+              "part": "day"
+            },
+            {
+              "file": "building.json",
+              "field": "location.latitude_deg",
+              "part": "latitude"
+            },
+            {
+              "file": "building.json",
+              "field": "location.longitude_deg",
+              "part": "longitude"
+            },
+            {
+              "file": "building.json",
+              "field": "location.source",
+              "part": "place"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "season",
+      "name": "Season",
+      "description": "The time of year that the building starts in",
+      "kind": {
+        "choice": {
+          "default": "winter",
+          "choices": [
+            {
+              "id": "winter",
+              "name": "Winter",
+              "moment": "moments/winter.json",
+              "changes": [
+                {
+                  "file": "building.json",
+                  "field": "start",
+                  "value": "2026-01-12T00:00:00"
+                },
+                {
+                  "file": "building.json",
+                  "field": "weather.from",
+                  "value": "2019-01-14"
+                }
+              ]
+            },
+            {
+              "id": "summer",
+              "name": "Summer",
+              "moment": "moments/summer.json",
+              "changes": [
+                {
+                  "file": "building.json",
+                  "field": "start",
+                  "value": "2026-07-13T00:00:00"
+                },
+                {
+                  "file": "building.json",
+                  "field": "weather.from",
+                  "value": "2019-07-15"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "insulation",
+      "name": "Insulation",
+      "description": "How thick the insulation is in the outside walls, on the roofs, and under the floor",
+      "kind": {
+        "choice": {
+          "default": "normal",
+          "choices": [
+            {
+              "id": "less",
+              "name": "Less: 100 mm in the walls",
+              "changes": [
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[outside-wall].layers[1].thickness_m",
+                  "value": 0.1
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[hall-roof].layers[1].thickness_m",
+                  "value": 0.2
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[roof].layers[1].thickness_m",
+                  "value": 0.2
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[ground-floor].layers[1].thickness_m",
+                  "value": 0.05
+                }
+              ]
+            },
+            {
+              "id": "normal",
+              "name": "Normal: 150 mm in the walls",
+              "changes": [
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[outside-wall].layers[1].thickness_m",
+                  "value": 0.15
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[hall-roof].layers[1].thickness_m",
+                  "value": 0.3
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[roof].layers[1].thickness_m",
+                  "value": 0.3
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[ground-floor].layers[1].thickness_m",
+                  "value": 0.1
+                }
+              ]
+            },
+            {
+              "id": "better",
+              "name": "Better: 300 mm in the walls",
+              "changes": [
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[outside-wall].layers[1].thickness_m",
+                  "value": 0.3
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[hall-roof].layers[1].thickness_m",
+                  "value": 0.4
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[roof].layers[1].thickness_m",
+                  "value": 0.4
+                },
+                {
+                  "file": "constructions.json",
+                  "field": "constructions[ground-floor].layers[1].thickness_m",
+                  "value": 0.2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "opening-hours",
+      "name": "Opening hours",
+      "description": "When customers are there, every day. The lamps, the ventilation and the deliveries follow. The refrigeration never stops",
+      "kind": {
+        "hours": {
+          "default": {
+            "start": "08:00",
+            "end": "22:00"
+          },
+          "within": {
+            "start": "06:00",
+            "end": "23:00"
+          },
+          "changes": [
+            {
+              "file": "rooms.json",
+              "field": "rooms[entrance].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[entrance].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[shop-floor].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[shop-floor].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[cold-aisle].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[cold-aisle].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[meat-storage].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[meat-storage].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[cold-room].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[cold-room].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[dry-storage].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[dry-storage].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[freezer-room].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[freezer-room].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[bakery].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[bakery].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[goods-reception].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[goods-reception].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[staff-room].in_use.*.start",
+              "part": "start"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[staff-room].in_use.*.end",
+              "part": "end"
+            },
+            {
+              "file": "bms/control.json",
+              "field": "schedule.*.unit_start",
+              "part": "start"
+            },
+            {
+              "file": "bms/control.json",
+              "field": "schedule.*.start",
+              "part": "start"
+            },
+            {
+              "file": "bms/control.json",
+              "field": "schedule.*.end",
+              "part": "end"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "people",
+      "name": "Number of people",
+      "description": "How many customers and workers are in the hall on average while the store is open. The bakery and the back rooms keep theirs",
+      "kind": {
+        "people": {
+          "default": 106,
+          "min": 20,
+          "max": 210,
+          "changes": [
+            {
+              "file": "rooms.json",
+              "field": "rooms[entrance].settings.area-per-person.value"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[shop-floor].settings.area-per-person.value"
+            },
+            {
+              "file": "rooms.json",
+              "field": "rooms[cold-aisle].settings.area-per-person.value"
+            }
+          ],
+          "made_for": [
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-1].sizes.people.value",
+              "room": "entrance"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-2].sizes.people.value",
+              "room": "shop-floor"
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[supply-damper-3].sizes.people.value",
+              "room": "cold-aisle"
+            }
+          ]
+        }
+      },
+      "also": [
+        {
+          "file": "rooms.json",
+          "field": "rooms[entrance].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "rooms.json",
+          "field": "rooms[shop-floor].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "rooms.json",
+          "field": "rooms[cold-aisle].settings.area-per-person.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-1].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-2].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        },
+        {
+          "file": "equipment.json",
+          "field": "equipment[supply-damper-3].sizes.people.source",
+          "value": "Chosen when the building was copied from its template"
+        }
+      ]
+    }
+  ],
+  "normal_temperatures": [
+    {
+      "moment": "moments/winter.json",
+      "rooms": {
+        "entrance": {
+          "min_c": 17.5,
+          "max_c": 26,
+          "reason": "Heated to 20 °C, and to 18 °C at night. The cabinets cool it, and people, lamps and the sun warm it. It is the warmest part, because no cabinet stands there"
+        },
+        "shop-floor": {
+          "min_c": 17.5,
+          "max_c": 24,
+          "reason": "Heated to 20 °C, and to 18 °C at night. The cabinets cool it, and people, lamps and the sun warm it"
+        },
+        "cold-aisle": {
+          "min_c": 17,
+          "max_c": 23,
+          "reason": "Heated to 20 °C, and to 18 °C at night. The cabinets cool it, and people, lamps and the sun warm it"
+        },
+        "meat-storage": {
+          "min_c": -1.5,
+          "max_c": 3,
+          "reason": "Cooled to about 0.5 °C on average, also when the door is opened. Its goods may be 4 °C at most"
+        },
+        "cold-room": {
+          "min_c": 1,
+          "max_c": 6,
+          "reason": "Cooled to 3 °C on average, also when the door is opened. Its goods may be 8 °C at most"
+        },
+        "dry-storage": {
+          "min_c": 17,
+          "max_c": 21,
+          "reason": "Heated to 18 °C"
+        },
+        "freezer-room": {
+          "min_c": -23,
+          "max_c": -16,
+          "reason": "Cooled to −20 °C on average. A defrost and open doors warm the air for some minutes. Its goods may be −18 °C at most, and −15 °C for a short time in a defrost"
+        },
+        "bakery": {
+          "min_c": 17.5,
+          "max_c": 24,
+          "reason": "Heated to 20 °C, and to 18 °C at night. The freezer room behind its wall cools it"
+        },
+        "goods-reception": {
+          "min_c": 14,
+          "max_c": 19,
+          "reason": "Heated to 15 °C"
+        },
+        "plant-room": {
+          "min_c": 15,
+          "max_c": 26,
+          "reason": "Heated to 16 °C, and warmed by what works there"
+        },
+        "electrical-room": {
+          "min_c": 16,
+          "max_c": 23,
+          "reason": "Heated to 17 °C, and warmed by the switchboards"
+        },
+        "staff-room": {
+          "min_c": 18.5,
+          "max_c": 25,
+          "reason": "Heated to 21 °C, and to 19 °C at night"
+        }
+      }
+    },
+    {
+      "moment": "moments/summer.json",
+      "rooms": {
+        "entrance": {
+          "min_c": 18,
+          "max_c": 38,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Nothing cools it but the ventilation, and people, lamps and the sun warm it more each day, to 6 K above outdoors. This wide only until slice 10 lets the cooler air of the shop floor reach it"
+        },
+        "shop-floor": {
+          "min_c": 18,
+          "max_c": 29,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2 K below that. This wide only until slice 10 gives the store its own ventilation"
+        },
+        "cold-aisle": {
+          "min_c": 17,
+          "max_c": 28.5,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2.5 K below that. This wide only until slice 10 gives the store its own ventilation"
+        },
+        "meat-storage": {
+          "min_c": -1.5,
+          "max_c": 3,
+          "reason": "Cooled to about 0.5 °C on average, also when the door is opened. Its goods may be 4 °C at most"
+        },
+        "cold-room": {
+          "min_c": 1,
+          "max_c": 6,
+          "reason": "Cooled to 3 °C on average, also when the door is opened. Its goods may be 8 °C at most"
+        },
+        "dry-storage": {
+          "min_c": 17,
+          "max_c": 27,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled"
+        },
+        "freezer-room": {
+          "min_c": -23,
+          "max_c": -16,
+          "reason": "Cooled to −20 °C on average. A defrost and open doors warm the air for some minutes. Its goods may be −18 °C at most, and −15 °C for a short time in a defrost"
+        },
+        "bakery": {
+          "min_c": 18,
+          "max_c": 30,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, but the freezer room beside it should keep it below that. This wide only until slice 10 gives the store its own ventilation"
+        },
+        "goods-reception": {
+          "min_c": 14,
+          "max_c": 29,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled"
+        },
+        "plant-room": {
+          "min_c": 15,
+          "max_c": 32,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, and warmed by what works there"
+        },
+        "electrical-room": {
+          "min_c": 16,
+          "max_c": 30,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, and warmed by the switchboards"
+        },
+        "staff-room": {
+          "min_c": 19,
+          "max_c": 31,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, and should get no warmer than outdoors. This wide only until slice 10 gives the store its own ventilation"
+        }
+      }
+    }
+  ]
+}

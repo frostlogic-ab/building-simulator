@@ -1,0 +1,19 @@
+{
+  "device": "floor-board-2",
+  "name": "Board of the freezers and the cold rooms",
+  "protocol": "opc-ua",
+  "host": "127.0.0.1",
+  "port": 4911,
+  "points": [
+    {
+      "point": "power",
+      "access": "read",
+      "node_id": "ns=2;s=power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 100.0
+    }
+  ]
+}

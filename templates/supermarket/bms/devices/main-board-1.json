@@ -1,0 +1,69 @@
+{
+  "device": "main-board-1",
+  "name": "Main switchboard",
+  "protocol": "opc-ua",
+  "host": "127.0.0.1",
+  "port": 4909,
+  "points": [
+    {
+      "point": "power",
+      "access": "read",
+      "node_id": "ns=2;s=power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "voltage-l1",
+      "access": "read",
+      "node_id": "ns=2;s=voltage-l1",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "V",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "current-l1",
+      "access": "read",
+      "node_id": "ns=2;s=current-l1",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "A",
+      "min": 0.0,
+      "max": 1000.0
+    },
+    {
+      "point": "energy",
+      "access": "read",
+      "node_id": "ns=2;s=energy",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kWh",
+      "min": 0.0,
+      "max": 30000.0
+    },
+    {
+      "point": "current-l2",
+      "access": "read",
+      "node_id": "ns=2;s=current-l2",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "A",
+      "min": 0.0,
+      "max": 1000.0
+    },
+    {
+      "point": "current-l3",
+      "access": "read",
+      "node_id": "ns=2;s=current-l3",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "A",
+      "min": 0.0,
+      "max": 1000.0
+    }
+  ]
+}
