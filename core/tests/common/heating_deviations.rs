@@ -28,14 +28,14 @@ fn size_of(building: &Building, id: &str, name: &str) -> f64 {
 }
 
 /// A size that every piece of equipment of this type has in one of its parts.
-fn typical(equipment_type: &str, part: &str, name: &str) -> f64 {
+pub fn typical(equipment_type: &str, part: &str, name: &str) -> f64 {
     let file = read(&format!("equipment/{equipment_type}/equipment.json"));
     let mut parts = file["body"].as_array().expect("a list").iter();
     let part = parts.find(|it| it["id"] == part).expect("the part");
     part["sizes"][name]["value"].as_f64().expect("a number")
 }
 
-fn read(path: &str) -> Json {
+pub fn read(path: &str) -> Json {
     let text = fs::read_to_string(repository().join(path)).expect("a file");
     serde_json::from_str(&text).expect("JSON")
 }

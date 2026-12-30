@@ -9,7 +9,7 @@ import type { Say } from '../ui/changes'
 import { weatherCredit } from '../ui/details/controls'
 import { html, icon, setPressed, setText } from '../ui/dom'
 import type { Box } from '../ui/labels'
-import type { Selection, View } from '../ui/view'
+import type { View } from '../ui/view'
 import { captionNow, type Piece, speedLabel } from './captions'
 import { createEditor } from './editor'
 import { canEncode, exportFilm } from './export'
@@ -44,11 +44,8 @@ const MESSAGE = 6000
 /** What the user was looking at before. */
 interface Before {
   readonly camera: CameraView
-  readonly system: View['system']
-  readonly selected: Selection | null
-  readonly topFloor: number | null
-  readonly isFrontClosed: boolean
-  readonly screen: View['screen']
+  /** Shows the same of the building again. */
+  readonly putBack: () => void
 }
 
 /**
@@ -318,14 +315,7 @@ export function createFilmView(
     isBusy = true
     isLive = store.status === 'running'
     const entered = isLive ? new LiveRun(store) : new ReplayRun(store, replay)
-    before = {
-      camera: stage.rig.view,
-      system: view.system,
-      selected: view.selected,
-      topFloor: view.topFloor,
-      isFrontClosed: view.isFrontClosed,
-      screen: view.screen,
-    }
+    before = { camera: stage.rig.view, putBack: view.remember() }
     // First, because the time bar would else take the pause for one of the user.
     view.isFilming = true
     const outcome = await entered.enter()
@@ -371,11 +361,7 @@ export function createFilmView(
     document.body.classList.remove('filming', 'film-is-edited', 'shows-bar')
     stage.focus = null
     stage.rig.film(null)
-    view.system = before.system
-    view.topFloor = before.topFloor
-    view.isFrontClosed = before.isFrontClosed
-    view.selected = before.selected
-    view.screen = before.screen
+    before.putBack()
     settle()
     makeRoom()
     stage.rig.fly(before.camera, 0)

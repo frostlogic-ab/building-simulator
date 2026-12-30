@@ -175,7 +175,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 ### The engine must follow the reference
 
-`core/tests/validation.rs` runs each curve in `validation/reference/` in the engine, and [validation/deviations.md](validation/deviations.md) has the result. The cases and their limits are in `core/tests/common/deviations.rs`, and those of the heating in `heating_deviations.rs` beside it. `buildings/one-room` and `buildings/two-rooms` are the buildings of the curves, so [create the curves again](validation/README.md#create-the-curves) after a change in one of them.
+`core/tests/validation.rs` runs each curve in `validation/reference/` in the engine, and [validation/deviations.md](validation/deviations.md) has the result. The cases and their limits are in `core/tests/common/deviations.rs`, and those of the heating and the cooling in `heating_deviations.rs` and `cooling_deviations.rs` beside it. `buildings/one-room` and `buildings/two-rooms` are the buildings of the curves, and the cooling has the usual sizes of the room cooler, the dry cooler and the buffer tank in `equipment/`. So [create the curves again](validation/README.md#create-the-curves) after a change in one of them.
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
@@ -183,6 +183,8 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 - **The speed in `deviations.md`** is not checked. After a change that can make the engine slower, measure it again as that part of the file says.
 - **Rooms with sun have no curves either.** `core/tests/ashrae140.rs` runs the cases in [validation/ashrae140/](validation/ashrae140/README.md) through a year, and compares them with published ranges. A value outside its range needs a cause in `core/tests/common/ashrae140.rs`, and one that is inside again must lose it.
 - **The whole building of BOPTEST** is in [validation/boptest/](validation/boptest/README.md), with its curves and limits. `core/tests/boptest.rs` runs it. A debug build of the example `deviations` leaves that part of the file as it is.
+- **The refrigerant circuit has no curves either.** `refrigeration_deviations.rs` compares it with published data of real machines, which are in [validation/refrigeration/](validation/refrigeration/README.md) with their sources. The app shows some of these numbers, and takes them from `deviations.md` when it is built.
+- **A new part that nothing can check** gets a row in `cooling_coverage.rs` that says so.
 - **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Rooms, sun and people
@@ -263,9 +265,9 @@ A building is saved by `core/src/model/file.rs`, and holds what someone has buil
 
 ### Back to a kept moment
 
-`keep-moment` and `return-to-moment` of the local API put a run back without starting another one. The film view does that before each shot, and when it closes.
+`keep-moment` and `return-to-moment` of the local API put a run back without starting another one. The film view does that before each shot, and when it closes, and so does a tour of the building.
 
-- **What is kept is a saved moment,** with what that leaves out: the building, the activity list, the trend logs, what can be undone, and what passed through the ducts and pipes. State that is missing from the moment is therefore wrong here too.
+- **What is kept is a saved moment,** with what that leaves out: the building, the activity list, the trend logs, what can be undone, and what passed through the ducts and pipes, also of the refrigerant. State that is missing from the moment is therefore wrong here too.
 - **Whoever holds the clock hears the time anew.** `Hold::run_until` does nothing when the clock has gone back since the holder last waited. The BMS goes back to the alarms and decisions that it had at that moment, which it keeps in `bms/src/past.rs`. If it only forgot them, it would decide anew and write over what people have set. A program of your own gets a `reset`.
 - **Whoever remembers something of the run must begin anew** when `Simulation::returns` is another number. The next state in the local API has everything, and says `went_back`.
 - **Until the run goes back, saving saves the kept moment and its building,** so nothing that a shot does gets into the files. Only the shots themselves do.
@@ -490,6 +492,17 @@ The page runs in a sandbox without Node. To give it something new, add it to `sr
 - **The credit of the weather is in the picture,** also without captions. Its licence asks for that.
 - **While `view.isFilming`,** no other part of the page may react to the keyboard, or remember the speed or the values. What happens in a shot is put back.
 
+### Guided tours
+
+A tour goes from stop to stop, with a text that has live numbers in it. **All of its texts and places for the camera are data,** in `equipment/` and `templates/`, and never in the app.
+
+- **A type of equipment has its tour in `tour` in its `equipment.json`.** It is in the tab "How it works", above the list of all parts. A stop names parts of the body and the side to look from. The app works out where that is, because a larger unit is drawn larger.
+- **A building has its tours in `tours.json`:** one of the building, and one of its BMS. [templates/README.md](templates/README.md#how-to-make-one) says how to write them. `core/src/model/tour.rs` has the format of both kinds.
+- **`src/renderer/ui/tour.ts` plays them.** It knows nothing of the page. `tour-list.ts` puts the stops on the page, and `building-tour.ts` has what only a tour of the building needs.
+- **The tour of a piece of equipment changes nothing.** It sets `tourStop` in `View`, and the camera follows that.
+- **A tour of the building may change it,** so it keeps a moment as the film view does, with the same `LiveRun`. It goes back before each stop, and at the end. While `view.isBorrowed`, in a film or in such a tour, no other part of the page may remember what happens, and the user can change nothing.
+- **The camera flies with `rig.fly`,** which cuts when the user wants less motion.
+
 ### How a video is exported
 
 `exportFilm` in `src/renderer/film/export.ts` plays the shots over a recording and writes an MP4. The computer may be as slow as it likes, because nothing in it follows the real time.
@@ -583,7 +596,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Every change goes through `Changes`** in `ui/changes.ts`, which says what to look for or why it was refused. `Asked` lets a control show what was asked for until the core has answered. After a refusal it goes back.
 - **A slider sends once,** when it is let go or half a second after the last key. One drag is then one entry in the activity list, and one step to undo.
 - **Changes of both fans are one entry in the activity list.** `groups.ts` finds the entries that one command made. Sizes are in percent of what they were when the building started.
-- **"How it works" has a text for each kind of part,** in `how.ts`. Add one there with a new kind of part. Without the equipment.json, the points take the place of the parts.
+- **"How it works" has a text for each kind of part,** in `how.ts`. Add one there with a new kind of part. A type with a [tour](#guided-tours) shows that first. Without the equipment.json, the points take the place of the parts.
 - **The Network tab shows what a program reads in each register,** which is never a true value. The core writes the files of the export, with the same code as `bsim-core addresses`.
 - **`connection-choices.ts` asks the core what each open port can be connected to,** nearest first, and `replace-form.ts` which type and size to put in the same place.
 - **A chart has its past from the moment it is opened,** because `trends.ts` remembers what all charts show. `ui/chart.ts` draws it.

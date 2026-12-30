@@ -89,9 +89,29 @@ const FLOOR = [
   ["corner_office_air", "°C", "TCorner"],
 ];
 
+const COOLING_COIL = [
+  ["coil_air_in", "°C", "TRoom"],
+  ["air_flow", "l/s", "coil.airFlow"],
+  ["water_in", "°C", "TWaterIn"],
+  ["water_flow", "kg/s", "coil.waterFlow"],
+  ["supply_air", "°C", "coil.TAirOut"],
+  ["return_water", "°C", "coil.TWaterOut"],
+  ["coil_heat", "W", "coil.Q_flow"],
+];
+const TANK = [
+  ["around", "°C", "TRoom"],
+  ["from_chiller", "°C", "TFromChiller"],
+  ["chiller_flow", "kg/s", "chillerFlow"],
+  ["from_load", "°C", "TFromLoad"],
+  ["load_flow", "kg/s", "loadFlow"],
+  ["top", "°C", "TTop"],
+  ["bottom", "°C", "TBottom"],
+  ["mean_water", "°C", "TMean"],
+];
+
 /**
  * Each model is compiled once, and then run for each of its curves. Its values come from
- * `buildings/one-room`, or from `building`.
+ * `buildings/one-room`, or from `building`, which is a name in `BUILDINGS`.
  */
 const MODELS = [
   {
@@ -261,6 +281,91 @@ const MODELS = [
       },
     ],
   },
+  {
+    name: "ChilledBeamSteps",
+    building: "equipment",
+    start: 0,
+    stop: 12600,
+    step: 10,
+    curves: [
+      {
+        file: "chilled-beam-steps.csv",
+        what: "A chilled beam with the data of TROX DID 632A in a room of 24 °C. Its water goes to a half and a third, then its supply air to 71% and 129%, and then the room is 19 °C for half an hour",
+        columns: [
+          ["room", "°C", "TRoom"],
+          ["water_in", "°C", "TWaterIn"],
+          ["water_flow", "kg/s", "waterFlow"],
+          ["air_flow", "l/s", "airFlow"],
+          ["return_water", "°C", "TWaterOut"],
+          ["heat_from_room", "W", "Q_flow"],
+        ],
+      },
+    ],
+  },
+  {
+    name: "CoolingCoilSteps",
+    building: "equipment",
+    start: 0,
+    stop: 10200,
+    step: 10,
+    curves: [
+      {
+        file: "cooling-coil-dry.csv",
+        what: "The coil of a room cooler in dry air. Its water comes at 600 s, goes to a half at 3000 s, back to all at 6600 s and stops at 8400 s. Its fan goes to a half at 4800 s",
+        columns: COOLING_COIL,
+      },
+      {
+        file: "cooling-coil-humid.csv",
+        what: "As cooling-coil-dry, in air with 13 g of water in each kg, which is about 70% relative humidity. Water settles on the coil",
+        parameters: { moisture: 0.013 },
+        columns: COOLING_COIL,
+      },
+    ],
+  },
+  {
+    name: "DryCoolerSteps",
+    building: "equipment",
+    start: 0,
+    stop: 9000,
+    step: 10,
+    curves: [
+      {
+        file: "dry-cooler-steps.csv",
+        what: "The coil of a dry cooler at 30 °C outdoors. Its fans go to a half at 1800 s and a quarter at 3600 s. At 5400 s they go back to all, with half the brine. At 7200 s it gets 10 °C outdoors",
+        columns: [
+          ["outdoor_air", "°C", "TOutdoor"],
+          ["air_flow", "l/s", "coil.airFlow"],
+          ["brine_in", "°C", "TBrineIn"],
+          ["brine_flow", "kg/s", "coil.waterFlow"],
+          ["exhaust_air", "°C", "coil.TAirOut"],
+          ["brine_out", "°C", "coil.TWaterOut"],
+          ["coil_heat", "W", "coil.Q_flow"],
+        ],
+      },
+    ],
+  },
+  {
+    name: "ColdWaterTank",
+    building: "equipment",
+    start: 0,
+    stop: 2 * DAY,
+    step: 30,
+    curves: [
+      {
+        file: "cold-water-tank-loads.csv",
+        what: "A cold water tank of 20 °C. The chiller sends cold water from 900 s to 3600 s. The building takes half the flow from 1800 s, all of it from 2700 s and half again from 3600 s to 5400 s",
+        until: 2 * HOUR,
+        columns: TANK,
+      },
+      {
+        file: "cold-water-tank-standing.csv",
+        what: "A cold water tank of 14.5 °C in a plant room of 25 °C, with no flow for 48 h",
+        parameters: { TStart: 14.5, isStanding: 1 },
+        every: 900,
+        columns: TANK,
+      },
+    ],
+  },
 ];
 
 const { values: options } = parseArgs({
@@ -271,7 +376,7 @@ const { values: options } = parseArgs({
 });
 
 const parameters = {};
-for (const [building, { modelicaPackage }] of Object.entries(BUILDINGS)) {
+for (const [building, { folder, modelicaPackage }] of Object.entries(BUILDINGS)) {
   parameters[building] = readParameters(repository, building);
   const file = `${modelicaPackage}.mo`;
   const path = join(modelicaFolder, "BuildingSimulatorReference", file);
@@ -279,7 +384,7 @@ for (const [building, { modelicaPackage }] of Object.entries(BUILDINGS)) {
   if (!options.check) {
     await writeFile(path, text);
   } else if ((await readFile(path, "utf8")) !== text) {
-    fail(`${file} differs from buildings/${building}. Run without --check to create the curves again.`);
+    fail(`${file} differs from ${folder}. Run without --check to create the curves again.`);
   }
 }
 
@@ -397,7 +502,7 @@ function note(model, curve, versions) {
     `# Model: BuildingSimulatorReference.${model.name}${changes.length ? ` with ${changes.join(", ")}` : ""}`,
     `# Library: Modelica Buildings Library ${versions.buildings}, Modelica Standard Library ${versions.modelica}`,
     `# Tool: ${versions.openModelica}`,
-    `# Parameters from buildings/${building}:`,
+    `# Parameters from ${BUILDINGS[building].folder}:`,
     ...parameters[building].map(({ name, unit, value }) => `#   ${name} [${unit}] = ${formatValue(value)}`),
   ];
 }

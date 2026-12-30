@@ -133,6 +133,14 @@
     "look": {
       "description": "Its 3D shape.",
       "$ref": "#/$defs/Look"
+    },
+    "tour": {
+      "description": "A short tour through its parts that says how it works. Without any, the app only lists\nthe parts.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EquipmentStop"
+      },
+      "maxItems": 50
     }
   },
   "additionalProperties": false,
@@ -2402,6 +2410,89 @@
         "x_m",
         "y_m",
         "z_m"
+      ]
+    },
+    "EquipmentStop": {
+      "description": "One step of the tour of a type of equipment: some of its parts, and what they do.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "text": {
+          "description": "What the parts do, in plain words. The id of a point of this equipment in braces stands\nfor its true value now, for example `{supply-air}`. `{supply-air:0}` has no decimals.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "duration_s": {
+          "description": "The seconds until the tour goes on by itself.",
+          "type": "number",
+          "format": "double",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "parts": {
+          "description": "The parts of the body that the camera goes to. All of them are in the picture, however\nlarge the equipment is.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1
+        },
+        "from": {
+          "description": "From which side the camera looks at them.",
+          "$ref": "#/$defs/Side"
+        },
+        "around_m": {
+          "description": "How much of what is around the parts is in the picture too, in m.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "text",
+        "duration_s",
+        "parts",
+        "from"
+      ]
+    },
+    "Side": {
+      "description": "A direction, as seen by someone who stands in front of the equipment. Only how large the\nthree are beside each other counts.",
+      "type": "object",
+      "properties": {
+        "right": {
+          "type": "number",
+          "format": "double",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "up": {
+          "type": "number",
+          "format": "double",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "front": {
+          "description": "Towards whoever stands there. More than 0, because the camera never goes behind it.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.01,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "right",
+        "up",
+        "front"
       ]
     }
   }

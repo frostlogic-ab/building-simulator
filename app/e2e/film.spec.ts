@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { Film, Shot, State } from '../src/shared/api'
 import { goToTime } from './core-clock'
-import { readFromCore, sendToCore } from './core-commands'
+import { readFromCore, sendToCore, stateOfCore } from './core-commands'
 import { launchApp } from './launch'
 
 // One app for all, because each test goes on where the one before it has stopped. Drawing takes a
@@ -105,21 +105,7 @@ async function choose(item: string): Promise<void> {
 }
 
 /** Everything that the core knows of the building now, asked for past the app itself. */
-function everything(): Promise<State> {
-  return page.evaluate(`(async () => {
-    const { port, key } = await window.buildingSimulator.startCore()
-    const socket = new WebSocket('ws://127.0.0.1:' + port, ['building-simulator', key])
-    const state = await new Promise((resolve, reject) => {
-      socket.addEventListener('close', () => reject(new Error('The core has gone')))
-      socket.addEventListener('message', ({ data }) => {
-        const message = JSON.parse(data)
-        if (message.type === 'state') resolve(message)
-      })
-    })
-    socket.close()
-    return state
-  })()`)
-}
+const everything = (): Promise<State> => stateOfCore(page)
 
 /** What the page shows of the view that the user has chosen. */
 const shownView = () =>

@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tours",
+  "description": "The tours of a building.",
+  "type": "object",
+  "properties": {
+    "building": {
+      "description": "Shows how the systems of the building depend on each other.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Tour"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "bms": {
+      "description": "Shows what the BMS does.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Tour"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Tour": {
+      "description": "A tour of the whole building.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "stops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TourStop"
+          },
+          "minItems": 1,
+          "maxItems": 50
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "stops"
+      ]
+    },
+    "TourStop": {
+      "description": "One stop of a tour of a building. The building goes back to how it was before each of\nthem, and when the tour ends.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "text": {
+          "description": "What there is to see, in plain words. As in a caption of the film view, the id of a\npoint in braces stands for its true value now, for example `{outdoor/temperature}`.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "duration_s": {
+          "description": "The seconds until the tour goes on by itself.",
+          "type": "number",
+          "format": "double",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "speed": {
+          "description": "Simulated seconds for each second, from 1 to 600. It is 1 without this.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "view": {
+          "description": "What is highlighted and cut open.",
+          "$ref": "#/$defs/ShotView"
+        },
+        "camera": {
+          "description": "Where the camera goes. Without it, all of what `view` opens up is in the picture, or\nelse the whole building.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CameraPlace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "events": {
+          "description": "What happens at the stop, as in a shot of the film view.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShotEvent"
+          },
+          "maxItems": 100
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "text",
+        "duration_s"
+      ]
+    },
+    "ShotView": {
+      "description": "What the 3D view shows of the building.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "description": "The system that is highlighted, such as `air`, `heat`, `el`, `net` or `temp`, or\n`none` for the building alone. Without it, everything is shown, and so it is with a\nsystem that the app does not know.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inside": {
+          "description": "The id of the equipment or the room that is opened up.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "top_floor": {
+          "description": "The highest floor in the picture, where 0 is the lowest one. Without it, all of them\nare there, with the roof.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "front_closed": {
+          "description": "Whether the side of the building towards the camera has its wall.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Id": {
+      "description": "A stable name in lowercase words joined by hyphens, for example \"room-1\". It never changes once it is given.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "CameraPlace": {
+      "description": "A place for the camera.",
+      "type": "object",
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/Position"
+        },
+        "target": {
+          "description": "What the camera looks at.",
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "target"
+      ]
+    },
+    "Position": {
+      "description": "A point in the building.",
+      "type": "object",
+      "properties": {
+        "x_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "y_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "z_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x_m",
+        "y_m",
+        "z_m"
+      ]
+    },
+    "ShotEvent": {
+      "description": "Something that happens at a set time in a shot.",
+      "type": "object",
+      "properties": {
+        "at_s": {
+          "description": "The seconds of the film since the shot began.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 600
+        },
+        "action": {
+          "$ref": "#/$defs/ShotAction"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "at_s",
+        "action"
+      ]
+    },
+    "ShotAction": {
+      "description": "What an event does. All but `show` are the commands of the local API with the same name.",
+      "oneOf": [
+        {
+          "description": "Highlights and cuts open something else.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "show"
+            },
+            "view": {
+              "$ref": "#/$defs/ShotView"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "view"
+          ]
+        },
+        {
+          "description": "Changes something that only a hand can, for example a shut-off valve.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "change-physically"
+            },
+            "point": {
+              "$ref": "#/$defs/PointId"
+            },
+            "value": {
+              "$ref": "#/$defs/Value"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "point",
+            "value"
+          ]
+        },
+        {
+          "description": "Puts an actuator in Hand.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set-hand"
+            },
+            "point": {
+              "$ref": "#/$defs/PointId"
+            },
+            "value": {
+              "$ref": "#/$defs/Value"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "point",
+            "value"
+          ]
+        },
+        {
+          "description": "Puts an actuator back in Auto.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set-auto"
+            },
+            "point": {
+              "$ref": "#/$defs/PointId"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "point"
+          ]
+        },
+        {
+          "description": "Writes to a point as anyone on the network can.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "write"
+            },
+            "point": {
+              "$ref": "#/$defs/PointId"
+            },
+            "value": {
+              "$ref": "#/$defs/Value"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "point",
+            "value"
+          ]
+        }
+      ]
+    },
+    "PointId": {
+      "description": "Which point of which device, for example \"ahu-1/heating-valve\".",
+      "type": "string"
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    }
+  }
+}

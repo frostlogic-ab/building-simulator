@@ -20,7 +20,7 @@ const written = (parameters) =>
   parameters.map(({ name, unit, value }) => `${name} [${unit}] = ${formatValue(value)}`);
 
 for (const name of names) {
-  test(`the Modelica models use the values of buildings/${name}`, () => {
+  test(`the Modelica models use the values of ${BUILDINGS[name].folder}`, () => {
     const constants = readFileSync(modelicaFile(name), "utf8").matchAll(
       /constant Real (\w+)(?:\[\d+\])?\((?:each )?unit = "([^"]*)"\) = ([^\n]*)/g,
     );
@@ -37,8 +37,9 @@ test("every curve was made with the values of its building", () => {
   const used = new Set();
   for (const file of files) {
     const lines = readFileSync(join(referenceFolder, file), "utf8").split("\n");
-    const building = lines.map((line) => line.match(/^# Parameters from buildings\/(.+):$/)?.[1]).find(Boolean);
-    assert.ok(names.includes(building), `${file} names no building with models`);
+    const folder = lines.map((line) => line.match(/^# Parameters from (.+):$/)?.[1]).find(Boolean);
+    const building = names.find((name) => BUILDINGS[name].folder === folder);
+    assert.ok(building, `${file} names no folder with models`);
     used.add(building);
     const noted = lines.filter((line) => line.startsWith("#   ")).map((line) => line.slice(4));
     assert.deepEqual(noted, written(readParameters(root, building)), `${file}: ${again}`);
@@ -195,6 +196,32 @@ test("each value comes from its own place in buildings/two-rooms", () => {
   assert.deepEqual(values, expected);
 });
 
+test("each value of the cooling comes from its own place in equipment/", () => {
+  const { types } = readBuilding(root, "equipment");
+  const coil = (name, type) => {
+    const { sizes } = types[type].defaults;
+    const built = types[type].body.find((part) => part.id === "coil").sizes;
+    return {
+      [`${name}Power`]: sizes.power.value,
+      [`${name}AirFlow`]: sizes["air-flow"].value,
+      [`${name}AirIn`]: built["air-in"].value,
+      [`${name}WaterIn`]: built["water-in"].value,
+      [`${name}WaterOut`]: built["water-out"].value,
+      [`${name}WaterVolume`]: sizes["coil-water-volume"].value,
+      [`${name}MetalMass`]: sizes["coil-metal-mass"].value,
+    };
+  };
+  const tank = types["buffer-tank"].defaults.sizes;
+  assert.deepEqual(valuesOf("equipment"), {
+    ...coil("roomCooler", "room-cooler"),
+    ...coil("dryCooler", "dry-cooler"),
+    tankVolume: tank.volume.value,
+    tankHeight: tank.height.value,
+    tankHeatLoss: tank["heat-loss"].value,
+    tankWaterFlow: tank["water-flow"].value,
+  });
+});
+
 /** The building files with a change, as a Modelica package. */
 function changed(name, change) {
   const building = readBuilding(root, name);
@@ -222,6 +249,11 @@ test("a changed building no longer fits the committed models", () => {
       "the pump": (b) => (device(b, "substation-1").sizes["pump-pressure"].value = 30),
       "the bypass": (b) => (device(b, "bypass-1").sizes.kvs.value = 0.2),
     },
+    equipment: {
+      "the fan of a room cooler": (b) => (b.types["room-cooler"].defaults.sizes["air-flow"].value = 1000),
+      "the coil of a dry cooler": (b) => (b.types["dry-cooler"].body[0].sizes["water-in"].value = 45),
+      "the tank": (b) => (b.types["buffer-tank"].defaults.sizes.volume.value = 1000),
+    },
   };
   for (const name of names) {
     const committed = readFileSync(modelicaFile(name), "utf8");
@@ -247,6 +279,10 @@ test("a building that the models do not describe is refused", () => {
       "people": (b) => (b.rooms[0].in_use = {}),
       "a blind": (b) => (b.rooms[0].sides.south.windows[0].shading = {}),
       "a radiator in the wrong room": (b) => (device(b, "radiator-2").room = "office"),
+    },
+    equipment: {
+      "a dry cooler without a coil": (b) => (b.types["dry-cooler"].body[0].id = "heater"),
+      "a tank in another unit": (b) => (b.types["buffer-tank"].defaults.sizes.volume.unit = "m³"),
     },
   };
   for (const name of names) {

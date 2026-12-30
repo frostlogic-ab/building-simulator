@@ -23,11 +23,10 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment. How often the door of a cold room is opened | `rooms.json`: `in_use`, `settings` and `doors` |
 | **Goods** | What lies in cold rooms, and how warm it may get | `rooms.json`: `goods` |
 | **Film** | The shots of the film view: camera points, captions and events | `film.json` |
+| **Tours** | One of the building, and one of its BMS: what the user reads at each stop, what is shown, and what happens there | `tours.json` |
 | **Weather** | The place, and the year of real weather | `building.json`: `location` and `weather` |
 | **Options** | What people choose for a copy, and which fields that changes. Also the name, version and picture of the template | `template.json`, `picture.jpg` |
 | **Starting point** | A saved moment for each season, so that a copy is at normal temperatures from the start | `moments/` |
-
-This part is not there yet: tours.
 
 The setpoint of a room is in `bms/control.json`, and the BMS writes it to the room unit. The room unit starts with the one in `equipment.json`, so give both the same value.
 
@@ -66,6 +65,14 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 8. **Say what is normal** in `normal_temperatures`, and run `node tests/templates/run.mjs`. See [The test of every template](#the-test-of-every-template).
 
 8. **Make its shots** in the app: open the film view, and choose "Edit shots". Saving the building writes `film.json`. Move the camera in the film view and use "Add camera point from this view", rather than writing the numbers yourself. In a building with other options, a shot must still make sense.
+
+9. **Write its tours** in `tours.json`. `buildings/schema/tours.schema.json` has all fields.
+   - **Show how the systems depend on each other.** Let something happen at a stop, such as a breaker that opens, and say what follows from it. The building goes back to how it was before each stop.
+   - **Write for people without technical training.** Explain a word when it is first used, and leave out what they do not need.
+   - **Every number is a live one:** `{substation-1/district-supply:0}`. A number that is written down can be wrong in the next moment, so `app/tests/unit/tour.test.ts` refuses it.
+   - **What a text says must be true at any time,** also at night and in summer. A user can start a tour whenever they like.
+   - **Without a `camera`,** all of what `inside` names is in the picture, or else the whole building.
+   - **While a device has no power, time runs at 5× at most,** because the BMS waits for its answer. Do not ask for more at such a stop.
 
 ## Options
 
