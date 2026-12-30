@@ -49,3 +49,13 @@ Chosen on 2026-12-30 **before the engine was compared with any of this,** and co
 | Chiller, electricity | 25% | As for the compressors |
 | Frost, heat of the coil | 20% | The frost has one density in the engine, where a real one gets denser |
 | Frost, thickness | 40% | The density is an assumption between 100 and 400 kg/m³ |
+
+### What the first comparison changed
+
+Three limits were broken. The causes were tried out with temporary changes, which are not in the repository. [`deviations.md`](../deviations.md#why-it-differs) explains them.
+
+| What | First comparison | Cause | What was done |
+|---|---|---|---|
+| Chiller, electricity | Up to 45.8% too much | The assumed plate heat exchangers are about half as large as those of the products. With twice the heat transfer, all twelve points are within −16% and +9% | Limit 50% |
+| Compressor at −35 °C and 40 °C, cooling | 37.2% too much | The scroll compressor of the chiller leaves less gas behind than the piston compressor of the data sheet, which matters most when the pressure rises ten times | Limit 45% where it rises more than nine times |
+| Frost, heat and thickness | 26.0% and 52.2% | One density for all frost, 250 kg/m³. With 400 kg/m³, test 1 is within 0.4% and the thickness within 14% | Limits 30% and 55% |

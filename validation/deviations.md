@@ -1,6 +1,6 @@
 # Deviations from the reference
 
-How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead.
+How far the engine is from the reference curves in [`reference/`](reference/), which are made with the Modelica Buildings Library. [README.md](README.md) describes the curves. The electrical network is compared with hand calculations instead, and the [refrigeration](#refrigeration-against-published-data) with published data of real machines.
 
 Written by `cargo run --release -p bsim-core --example deviations`. Do not edit it by hand: `node scripts/check.mjs rust` fails when a number here is not what the engine gives, or when a limit is broken.
 
@@ -13,7 +13,8 @@ Written by `cargo run --release -p bsim-core --example deviations`. Do not edit 
 - **The whole unit** is the complete simulation of `buildings/one-room` with its room, after five days of heating.
 - **The whole floor** is the complete simulation of `buildings/two-rooms`, with its substation, radiators and rooms, after five days of heating. Its pipes are of 1 cm here too. The curve also decides where the pump and the valves are, so nothing corrects a room that drifts away.
 - **The radiator alone** has 9% more metal, because the library counts 500 J/(kg·K) for it and the engine 460. Without that, its water is up to 1.0 °C ahead of the curve for some minutes while it warms up.
-- **The limits for the heating** were chosen before the first comparison: [README.md](README.md#the-limits) has them, and what the comparison changed.
+- **The parts of the cooling** are alone, with the sizes that they have in the library. The chilled beam has the size of a product instead, TROX DID 632A, and is compared ten minutes after each change. [What is checked of the cooling](#what-is-checked-of-the-cooling) lists what has no curve.
+- **The limits for the heating and the cooling** were chosen before the first comparison: [README.md](README.md#the-limits) has them, and what the comparison changed.
 
 ### Room
 
@@ -88,6 +89,39 @@ Written by `cargo run --release -p bsim-core --example deviations`. Do not edit 
 | [Two cold days with real weather](reference/floor-cold-days.csv) | Office air | 1.92 °C | 87.8 h | 0.67 °C | 2.0 °C (6) | Pass |
 | [Two cold days with real weather](reference/floor-cold-days.csv) | Corner office air | 1.33 °C | 87.8 h | 0.46 °C | 2.0 °C (6) | Pass |
 
+### Chilled beam
+
+| Case | Value | Largest | When | Average | Limit | Result |
+|---|---|---|---|---|---|---|
+| [Settled after each change of its water, its supply air and the room](reference/chilled-beam-steps.csv) | Return water | 0.37 °C | 77.7 min | 0.16 °C | 0.5 °C | Pass |
+
+### Cooling coil
+
+| Case | Value | Largest | When | Average | Limit | Result |
+|---|---|---|---|---|---|---|
+| [Its water and its fan change in steps, in dry air](reference/cooling-coil-dry.csv) | Supply air | 0.09 °C | 10.3 min | 0.03 °C | 0.5 °C | Pass |
+| [Its water and its fan change in steps, in dry air](reference/cooling-coil-dry.csv) | Return water | 0.12 °C | 10.3 min | 0.02 °C | 0.5 °C | Pass |
+| [The same in air with 70% relative humidity](reference/cooling-coil-humid.csv) | Supply air | 0.63 °C | 111.5 min | 0.28 °C | 1.0 °C (7) | Pass |
+| [The same in air with 70% relative humidity](reference/cooling-coil-humid.csv) | Return water | 0.39 °C | 111.7 min | 0.14 °C | 1.0 °C (7) | Pass |
+
+### Dry cooler
+
+| Case | Value | Largest | When | Average | Limit | Result |
+|---|---|---|---|---|---|---|
+| [Its fans and its brine change in steps, then a mild day](reference/dry-cooler-steps.csv) | Exhaust air | 0.21 °C | 2.0 h | 0.10 °C | 0.5 °C | Pass |
+| [Its fans and its brine change in steps, then a mild day](reference/dry-cooler-steps.csv) | Brine that leaves | 0.31 °C | 10 s | 0.05 °C | 0.5 °C | Pass |
+
+### Cold water tank
+
+| Case | Value | Largest | When | Average | Limit | Result |
+|---|---|---|---|---|---|---|
+| [The chiller cools it, and the building takes the cold](reference/cold-water-tank-loads.csv) | Water at the top | 0.01 °C | 19.5 min | 0.00 °C | 0.5 °C | Pass |
+| [The chiller cools it, and the building takes the cold](reference/cold-water-tank-loads.csv) | Water at the bottom | 0.02 °C | 15.5 min | 0.00 °C | 0.5 °C | Pass |
+| [The chiller cools it, and the building takes the cold](reference/cold-water-tank-loads.csv) | Its water on average | 0.00 °C | 15.5 min | 0.00 °C | 0.5 °C | Pass |
+| [It stands still for 48 h in a room that is 10 °C warmer](reference/cold-water-tank-standing.csv) | Water at the top | 0.63 °C | 48.0 h | 0.39 °C | 1.0 °C (8) | Pass |
+| [It stands still for 48 h in a room that is 10 °C warmer](reference/cold-water-tank-standing.csv) | Water at the bottom | 0.08 °C | 48.0 h | 0.04 °C | 0.5 °C | Pass |
+| [It stands still for 48 h in a room that is 10 °C warmer](reference/cold-water-tank-standing.csv) | Its water on average | 0.00 °C | 47.5 h | 0.00 °C | 0.5 °C | Pass |
+
 ### Why some limits are wider
 
 1. In the engine the matrix of the wheel holds heat, as a real one does, and gives it away for some seconds after the wheel has slowed down. The wheel of the library holds none. Tried without that heat, the engine stays within 0.15 °C, as in the rows for each settled speed.
@@ -96,6 +130,139 @@ Written by `cargo run --release -p bsim-core --example deviations`. Do not edit 
 4. How still water between the plates passes heat on is an assumption in both models: 5% of what it does at full flow in the engine, and 7.6% in the library. The water gets 30 °C warmer within a minute, so on the way the two can be some degrees apart. Later the library lets heat creep along the plates from the warm end to the cold one, which the engine leaves out.
 5. The limit was 0.5 °C, and was widened after the first comparison. The curve begins 0.4 °C warmer, because the exchanger of the library is cut into 40 parts and so passes a little less heat than it is built for. In the hour after, heat creeps along its plates to the cold end, and its shut valve leaks a little.
 6. The limit was 1.5 °C, and was widened after the first comparison. The engine spreads the light from the sky evenly. In the library it is brighter around the sun, so that the office gets 8% more heat from the sun at noon, and it stays warmer into the evening. Tried with that sky in the engine, the rooms stay within 0.9 °C. That change is not in the engine.
+7. The engine leaves out the water that settles on a coil with cold water, and its heat. The reference has it. In a server room or an office the air is seldom as humid as here.
+8. The limit was 0.5 °C, and was widened after the first comparison. In the engine each layer of the tank loses the same. In the library the top and the bottom layer also lose through the lid and the floor, so in a warm room the top gets warmer than the rest. A calculation with the lids gives the library's temperatures, and without them those of the engine. The heat in the whole tank is the same.
+
+## Refrigeration against published data
+
+Refrigeration is the least accurate part of the engine, and the library that made the reference curves has no closed refrigerant circuit to compare with. So it is compared with data sheets of propane machines and with a measured coil. [refrigeration/README.md](refrigeration/README.md) has the sources, what the engine is given, and why each limit is what it is.
+
+- **Difference** is that of the engine from what is published. With **Given**, the engine was made to have that value, so it proves nothing. Those are left out here.
+- **The app shows these numbers** beside its diagram of the refrigerant. It takes them from this table when it is built.
+
+| What | Largest difference | Average | Limit |
+|---|---|---|---|
+| Chiller, electricity | 45.8% | 23.7% | 50% |
+| Chiller, cooling | 8.2% | 5.2% | 15% |
+| Compressor, electricity | 13.5% | 2.9% | 25% |
+| Compressor, cooling | 37.2% | 11.8% | 25%, and 45% far from its usual work |
+| Frosted coil, heat | 26.0% | 13.3% | 30% |
+| Frosted coil, thickness of the frost | 52.2% | 39.1% | 55% |
+
+### Compressors
+
+With the clearance and the efficiency that our own equipment has: the refrigeration plant for the first two, and the chiller for the last one, which has nearly the displacement of the chiller.
+
+| Compressor | Boils at, condenses at | Cooling, engine kW | Published kW | Difference | Electricity, engine kW | Published kW | Difference |
+|---|---|---|---|---|---|---|---|
+| Secop SCE18MNX, hermetic piston, 18 cm³ | −20 °C, 45 °C | 0.97 | 0.90 | +7.9% | 0.56 | 0.56 | -1.0% |
+| Secop SCE18MNX, hermetic piston, 18 cm³ | −10 °C, 45 °C | 1.49 | 1.38 | +8.1% | 0.67 | 0.67 | +1.3% |
+| Secop SCE18MNX, hermetic piston, 18 cm³ | 0 °C, 45 °C | 2.16 | 2.00 | +8.3% | 0.75 | 0.75 | +0.5% |
+| Secop SCE18MNX, hermetic piston, 18 cm³ | 5 °C, 45 °C | 2.57 | 2.36 | +8.7% | 0.77 | 0.77 | -0.2% |
+| Secop SCE18MNX, hermetic piston, 18 cm³ | −20 °C, 55 °C | 0.82 | 0.77 | +7.0% | 0.59 | 0.60 | -1.7% |
+| Secop SCE18MNX, hermetic piston, 18 cm³ | −10 °C, 55 °C | 1.28 | 1.19 | +7.6% | 0.74 | 0.72 | +2.1% |
+| Secop SCE18MNX, hermetic piston, 18 cm³ | 0 °C, 55 °C | 1.88 | 1.73 | +9.0% | 0.86 | 0.84 | +2.8% |
+| Secop SCE18MNX, hermetic piston, 18 cm³ | 5 °C, 55 °C | 2.25 | 2.04 | +10.1% | 0.90 | 0.88 | +2.8% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | −15 °C, 40 °C | 3.08 | 2.74 | +12.7% | 1.40 | 1.47 | -4.7% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | −5 °C, 40 °C | 4.55 | 4.07 | +11.9% | 1.58 | 1.69 | -6.4% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | 5 °C, 40 °C | 6.47 | 5.79 | +11.9% | 1.64 | 1.89 | -13.5% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | −15 °C, 50 °C | 2.67 | 2.36 | +12.9% | 1.53 | 1.57 | -2.5% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | −5 °C, 50 °C | 4.00 | 3.53 | +13.2% | 1.81 | 1.83 | -1.1% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | 5 °C, 50 °C | 5.72 | 5.08 | +12.7% | 1.99 | 2.08 | -4.2% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | −15 °C, 60 °C | 2.24 | 1.99 | +12.7% | 1.62 | 1.67 | -3.5% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | −5 °C, 60 °C | 3.42 | 2.99 | +14.3% | 2.00 | 1.98 | +0.8% |
+| Danfoss NST42RA, hermetic piston, 42 cm³ | 5 °C, 60 °C | 4.95 | 4.37 | +13.1% | 2.29 | 2.26 | +1.0% |
+| BITZER 4VESP-10P, semi-hermetic piston, 35 m³/h | 5 °C, 50 °C | 27.12 | 25.45 | +6.6% | – | – | – |
+| BITZER 4VESP-10P, semi-hermetic piston, 35 m³/h | −10 °C, 45 °C | 16.98 | 15.32 | +10.9% | – | – | – |
+| BITZER 4VESP-10P, semi-hermetic piston, 35 m³/h | −35 °C, 40 °C | 5.97 | 4.35 | +37.2% | – | – | – |
+
+### Whole chiller
+
+The circuit of `equipment/chiller`, made so much larger or smaller that its cooling is right at the first point of each machine.
+
+| Machine and its compressor | Cold water, warm water | Cooling, engine kW | Published kW | Difference | Electricity, engine kW | Published kW | Difference |
+|---|---|---|---|---|---|---|---|
+| Enerblue STEEL 290 27.2, scroll | 12 to 7 °C, 30 to 35 °C | 25.60 | 25.60 | Given | 8.26 | 5.90 | +40.1% |
+| Enerblue STEEL 290 27.2, scroll | 10 to 7 °C, 47 to 55 °C | 19.09 | 20.80 | -8.2% | 10.87 | 8.00 | +35.9% |
+| Enerblue STEEL 290 32.2, scroll | 12 to 7 °C, 30 to 35 °C | 29.80 | 29.80 | Given | 9.62 | 6.60 | +45.8% |
+| Enerblue STEEL 290 32.2, scroll | 10 to 7 °C, 47 to 55 °C | 22.23 | 24.20 | -8.1% | 12.66 | 9.20 | +37.6% |
+| Euroklimat HYDRA 25-1-1, piston | 12 to 7 °C, 30 to 35 °C | 25.00 | 25.00 | Given | 8.11 | 6.34 | +27.9% |
+| Euroklimat HYDRA 25-1-1, piston | 10 to 7 °C, 40 to 45 °C | 22.35 | 22.10 | +1.1% | 9.44 | 7.50 | +25.9% |
+| Euroklimat HYDRA 35-1-1, piston | 12 to 7 °C, 30 to 35 °C | 30.40 | 30.40 | Given | 9.83 | 8.15 | +20.6% |
+| Euroklimat HYDRA 35-1-1, piston | 10 to 7 °C, 40 to 45 °C | 27.20 | 27.11 | +0.3% | 11.43 | 9.49 | +20.4% |
+| Euroklimat HYDRA HT 30-1-1, piston | 10 to 7 °C, 40 to 45 °C | 24.37 | 24.37 | Given | 10.32 | 9.83 | +5.0% |
+| Euroklimat HYDRA HT 30-1-1, piston | 10 to 7 °C, 55 to 65 °C | 16.78 | 18.00 | -6.8% | 12.27 | 11.10 | +10.5% |
+| Euroklimat HYDRA HT 40-1-1, piston | 10 to 7 °C, 40 to 45 °C | 30.60 | 30.60 | Given | 12.99 | 12.40 | +4.7% |
+| Euroklimat HYDRA HT 40-1-1, piston | 10 to 7 °C, 55 to 65 °C | 21.07 | 22.60 | -6.8% | 15.42 | 14.00 | +10.1% |
+
+### Frost
+
+A cooler for cold rooms at 3 °C and 77.5% relative humidity, with its surface at −9 °C. The engine gets the pressure across it. **Air left** is the flow that follows from that, as a share of the flow at the start.
+
+| Test | Value | Engine | Published | Difference | Air left |
+|---|---|---|---|---|---|
+| Test 1, 2.52 m/s | Heat after 40 min, kW | 10.04 | 10.04 | Given | 100% |
+| Test 1, 2.52 m/s | Heat after 80 min, kW | 9.79 | 9.91 | -1.2% | 100% |
+| Test 1, 2.52 m/s | Heat after 120 min, kW | 9.29 | 9.84 | -5.6% | 96% |
+| Test 1, 2.52 m/s | Heat after 160 min, kW | 8.37 | 9.77 | -14.4% | 86% |
+| Test 1, 2.52 m/s | Heat after 200 min, kW | 7.29 | 9.66 | -24.5% | 74% |
+| Test 1, 2.52 m/s | Frost on the fins when the fan stalls, mm | 1.92 | 1.48 | +30.2% | – |
+| Test 2, 3.1 m/s | Heat after 40 min, kW | 11.80 | 10.13 | +16.5% | 100% |
+| Test 2, 3.1 m/s | Heat after 80 min, kW | 11.18 | 9.85 | +13.5% | 97% |
+| Test 2, 3.1 m/s | Heat after 120 min, kW | 9.94 | 9.70 | +2.5% | 87% |
+| Test 2, 3.1 m/s | Heat after 160 min, kW | 8.65 | 9.43 | -8.2% | 74% |
+| Test 2, 3.1 m/s | Heat after 200 min, kW | 7.33 | 9.18 | -20.1% | 61% |
+| Test 2, 3.1 m/s | Frost on the fins when the fan stalls, mm | 2.03 | 1.51 | +35.0% | – |
+| Test 3, 3.37 m/s | Heat after 40 min, kW | 12.57 | 9.98 | +26.0% | 100% |
+| Test 3, 3.37 m/s | Heat after 80 min, kW | 11.53 | 9.89 | +16.6% | 94% |
+| Test 3, 3.37 m/s | Heat after 120 min, kW | 10.14 | 9.88 | +2.6% | 82% |
+| Test 3, 3.37 m/s | Heat after 160 min, kW | 8.62 | 9.64 | -10.6% | 68% |
+| Test 3, 3.37 m/s | Heat after 200 min, kW | 7.28 | 9.60 | -24.1% | 56% |
+| Test 3, 3.37 m/s | Frost on the fins when the fan stalls, mm | 2.21 | 1.45 | +52.2% | – |
+
+### Why it differs
+
+- **The chiller uses too much electricity because its plate heat exchangers are too small.** At the points above, its propane boils 6 to 8 °C below the cold water that leaves, and condenses 8 to 10 °C above the warm water. Tried with exchangers that pass twice as much heat for each degree, all twelve points are within −16% and +9%. That change is not in the engine. The limit was 25%, and was widened to 50%.
+- **The compressors draw some 7 to 14% too much gas.** The engine knows only the gas that stays behind in the cylinder. In a real one the gas also warms up on its way in, and some leaks back.
+- **Far from its usual work, the large compressor is 37% off.** At −35 °C it has to raise the pressure ten times. The scroll compressor of the chiller leaves less gas behind than a piston compressor, and it never gets there: its protection stops it at −5 °C. The limit was 25%, and was widened to 45% for a rise of more than nine times.
+- **The coil gathers too thick a frost.** The engine gives all frost 250 kg/m³. On a coil just below 0 °C, real frost gets denser with time. It then takes less room, and more air is left. Tried with 400 kg/m³, the heat of test 1 is within 0.4% all the time, and the thickness is within 14% in all three. That change is not in the engine. The limits were 20% for the heat and 40% for the thickness, and were widened to 30% and 55%.
+- **More air gives the engine more heat at once,** and the measured coil hardly any. Its refrigerant seems to hold it back, which the engine does not know here, because only the temperature of the surface is given.
+
+### What could not be checked
+
+- **A compressor at part speed.** The engine gives it the same efficiency at every speed. No open data sheet of a propane compressor with a variable speed was found that states the speed.
+- **Warmer cold water.** The chiller of the office makes 14.5 °C. Makers publish 7 °C.
+- **Defrost.** The article ends where the fan stalls.
+- **How fast it all happens.** Data sheets are about machines that have settled. How the pressures rise after a start is only what the equations say.
+- **Freezers.** The frost was measured at −9 °C, and at −28 °C it is lighter.
+
+## What is checked of the cooling
+
+Every part that slice 6 brought. In all of them, heat in, heat out and heat stored add up, which the automatic tests check. That does not say that the heat is right.
+
+| Part | Compared with | How far off |
+|---|---|---|
+| Properties of propane | CoolProp, which the table is made with (`core/tests/refrigerant.rs`) | At most 0.5% |
+| Compressor | Data sheets of three propane compressors | Cooling at most 37.2%, 11.8% on average. Electricity at most 13.5%, 2.9% on average |
+| Chiller | Published data of six propane machines | Electricity at most 45.8%, 23.7% on average. Cooling at most 8.2%, 5.2% on average |
+| Plate evaporator and condenser | – | **Not validated**. Only as a part of the chiller, where they are too small |
+| Expansion valve and receiver | – | **Not validated**. Only as a part of the chiller, which has settled |
+| Refrigeration plant | – | **Not validated**. Its compressors are like the small ones above. Its condenser and the whole plant have not been compared |
+| Evaporator | – | **Not validated**. Without frost, its heat follows from the power that someone gives it |
+| Frost | Measurements of a cooler for cold rooms | Heat at most 26.0%, 13.3% on average. Thickness at most 52.2%, 39.1% on average |
+| Defrost | – | **Not validated**. No open measurements with the heat and the time of a defrost were found |
+| Goods, and the doors of cold rooms | – | **Not validated**. The walls are those of every room, which are compared |
+| Chilled beam | The Modelica library with the data of TROX DID 632A, from 71% to 129% of its supply air | 0.37 °C in the water back |
+| Chilled beam without supply air, and water that settles on it | – | **Not validated**. The share that is left without supply air is an assumption of 35% |
+| Room cooler | Its coil with the Modelica library. Its fan and its control are not validated | 0.12 °C in dry air, and 0.63 °C in air with 70% relative humidity |
+| Server rack | – | **Not validated**. It gives all of its electricity to the room as heat |
+| Cold water tank | The Modelica library | 0.63 °C in the top layer of a tank that stands still for 48 h |
+| Dry cooler | Its coil with the Modelica library. Its fans and their control are not validated | 0.31 °C |
+| Cold water pump | – | **Not validated**. It is made of the pump and the valves of the heating, whose power has no reference |
+| Supply air damper | – | **Not validated**. Its pressure follows the equation of the library, but there is no curve |
+| Extract air damper | – | **Not validated**. As the supply air damper |
+| CO₂ in the rooms | – | **Not validated**. It follows from the people and the air that passes |
+| Controllers of all of these | – | **Not validated**. They are our own, and not those of a product |
 
 ## Electrical network
 

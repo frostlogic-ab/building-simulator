@@ -175,7 +175,7 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 
 ### The engine must follow the reference
 
-`core/tests/validation.rs` runs each curve in `validation/reference/` in the engine, and [validation/deviations.md](validation/deviations.md) has the result. The cases and their limits are in `core/tests/common/deviations.rs`, and those of the heating in `heating_deviations.rs` beside it. `buildings/one-room` and `buildings/two-rooms` are the buildings of the curves, so [create the curves again](validation/README.md#create-the-curves) after a change in one of them.
+`core/tests/validation.rs` runs each curve in `validation/reference/` in the engine, and [validation/deviations.md](validation/deviations.md) has the result. The cases and their limits are in `core/tests/common/deviations.rs`, and those of the heating and the cooling in `heating_deviations.rs` and `cooling_deviations.rs` beside it. `buildings/one-room` and `buildings/two-rooms` are the buildings of the curves, and the cooling has the usual sizes of the room cooler, the dry cooler and the buffer tank in `equipment/`. So [create the curves again](validation/README.md#create-the-curves) after a change in one of them.
 
 - **When a limit is broken,** fix the cause in `core/src/physics/`. A wider limit needs a reason, which is written in the file.
 - **A new curve needs a case.** The test fails when a curve is not compared.
@@ -183,6 +183,8 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 - **The speed in `deviations.md`** is not checked. After a change that can make the engine slower, measure it again as that part of the file says.
 - **Rooms with sun have no curves either.** `core/tests/ashrae140.rs` runs the cases in [validation/ashrae140/](validation/ashrae140/README.md) through a year, and compares them with published ranges. A value outside its range needs a cause in `core/tests/common/ashrae140.rs`, and one that is inside again must lose it.
 - **The whole building of BOPTEST** is in [validation/boptest/](validation/boptest/README.md), with its curves and limits. `core/tests/boptest.rs` runs it. A debug build of the example `deviations` leaves that part of the file as it is.
+- **The refrigerant circuit has no curves either.** `refrigeration_deviations.rs` compares it with published data of real machines, which are in [validation/refrigeration/](validation/refrigeration/README.md) with their sources. The app shows some of these numbers, and takes them from `deviations.md` when it is built.
+- **A new part that nothing can check** gets a row in `cooling_coverage.rs` that says so.
 - **The electrical network has no curves.** It is compared with the hand calculations in `core/tests/common/hand_calculations.rs`, which may not use any code of the engine for the expected values.
 
 ### Rooms, sun and people

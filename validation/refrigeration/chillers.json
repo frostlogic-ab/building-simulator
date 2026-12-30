@@ -2,7 +2,7 @@
   "chillers": [
     {
       "name": "Enerblue STEEL 290 27.2",
-      "kind": "two scroll compressors, plates",
+      "kind": "scroll",
       "source": "Enerblue, technical brochure STEEL 290, DT00299 rev. 01, page 4, to EN 14511:2018",
       "url": "https://kesko-onninen-pim-resources-production.s3-eu-west-1.amazonaws.com/pimdocuments/DT00299Rev01%20Brochure-STEEL%20-%20EN.pdf",
       "points": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "Enerblue STEEL 290 32.2",
-      "kind": "two scroll compressors, plates",
+      "kind": "scroll",
       "source": "Enerblue, technical brochure STEEL 290, DT00299 rev. 01, page 4, to EN 14511:2018",
       "url": "https://kesko-onninen-pim-resources-production.s3-eu-west-1.amazonaws.com/pimdocuments/DT00299Rev01%20Brochure-STEEL%20-%20EN.pdf",
       "points": [
@@ -22,7 +22,7 @@
     },
     {
       "name": "Euroklimat HYDRA 25-1-1",
-      "kind": "a semi-hermetic piston compressor",
+      "kind": "piston",
       "source": "Euroklimat, technical data HYDRA, 31 January 2024, page 3, version P BP/**/AS/BP/*S, to EN 14511:2022",
       "url": "https://cdn.asp.events/CLIENT_Step_Exh_33D4129D_5056_B739_54AA529FDA3DB9AC/sites/build2perform-2024/media/libraries/exhibitor-brochures/6267-Technical_Data-HYDRA_EN_310124.pdf",
       "points": [
@@ -32,7 +32,7 @@
     },
     {
       "name": "Euroklimat HYDRA 35-1-1",
-      "kind": "a semi-hermetic piston compressor",
+      "kind": "piston",
       "source": "As HYDRA 25-1-1",
       "url": "https://cdn.asp.events/CLIENT_Step_Exh_33D4129D_5056_B739_54AA529FDA3DB9AC/sites/build2perform-2024/media/libraries/exhibitor-brochures/6267-Technical_Data-HYDRA_EN_310124.pdf",
       "points": [
@@ -42,7 +42,7 @@
     },
     {
       "name": "Euroklimat HYDRA HT 30-1-1",
-      "kind": "a semi-hermetic piston compressor with a drive",
+      "kind": "piston",
       "source": "Euroklimat, technical data HYDRA, 31 January 2024, page 10, to EN 14511:2022",
       "url": "https://cdn.asp.events/CLIENT_Step_Exh_33D4129D_5056_B739_54AA529FDA3DB9AC/sites/build2perform-2024/media/libraries/exhibitor-brochures/6267-Technical_Data-HYDRA_EN_310124.pdf",
       "points": [
@@ -52,7 +52,7 @@
     },
     {
       "name": "Euroklimat HYDRA HT 40-1-1",
-      "kind": "a semi-hermetic piston compressor with a drive",
+      "kind": "piston",
       "source": "As HYDRA HT 30-1-1",
       "url": "https://cdn.asp.events/CLIENT_Step_Exh_33D4129D_5056_B739_54AA529FDA3DB9AC/sites/build2perform-2024/media/libraries/exhibitor-brochures/6267-Technical_Data-HYDRA_EN_310124.pdf",
       "points": [

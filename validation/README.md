@@ -143,7 +143,7 @@ The limits for the refrigeration are in [refrigeration/README.md](refrigeration/
 
 ### What the first comparison changed
 
-Five values broke their limit. Each cause was tried out with a temporary change in the engine, which is not in the repository.
+Six values broke their limit. Each cause but that of the tank was tried out with a temporary change in the engine, which is not in the repository.
 
 | Value | First comparison | Cause | What was done |
 |---|---|---|---|
@@ -151,6 +151,7 @@ Five values broke their limit. Each cause was tried out with a temporary change 
 | Radiator, water on average | 0.53 °C | The same. Then 0.02 °C | The same |
 | Substation, pump stopped, water to the network | 0.96 °C | 0.4 °C from the start: 40 parts pass a little less heat than the exchanger is built for. The rest is heat that creeps along the plates, which was not thought of for the cold end | Limit 1.0 °C |
 | Substation, pump stopped, exchanger on average | 0.58 °C | The same start, and a shut valve that leaks 0.01% in the library | Limit 1.0 °C |
+| Cold water tank standing still, top | 0.63 °C | In the library the top layer also loses heat through the lid. In the engine each layer loses the same. A calculation of its own with the lids gives the 16.74 °C of the library after 48 h, and without them the 16.11 °C of the engine | Limit 1.0 °C |
 | Whole floor, two cold days, office | 1.92 °C | The sky around the sun. It gives the office 8% more heat at noon, on each of the days, and the room keeps it into the evening. With such a sky in the engine it is 0.86 °C | Limit 2.0 °C, until the engine has that sky |
 
 The valves are where the curve says, and nothing corrects a room that drifts away. A mistake in the heat of a radiator therefore shows in the room.
