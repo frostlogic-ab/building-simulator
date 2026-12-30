@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { peopleIn } from '../../src/renderer/building/conditions'
 import type { Building } from '../../src/renderer/state/building'
 import { Replay } from '../../src/renderer/state/replay'
 import { Store } from '../../src/renderer/state/store'
@@ -159,6 +160,10 @@ function tellRoom(celsius: number): void {
   if (live) store.receive({ ...live, room_temperatures: { 'room-1': celsius } }, performance.now())
 }
 
+function tellPeople(people: number): void {
+  if (live) store.receive({ ...live, people_in_rooms: { 'room-1': people } }, performance.now())
+}
+
 async function open(): Promise<void> {
   const opened = replay.open(FILE)
   await vi.advanceTimersByTimeAsync(10)
@@ -213,6 +218,35 @@ describe('the temperature of the rooms', () => {
     tellRoom(5)
     await open()
     expect(building().roomTemperatures.size).toBe(0)
+  })
+})
+
+describe('the people in the rooms', () => {
+  it('are those of the recording, also after a jump, and not those of the building that runs', async () => {
+    const [room] = building().model.rooms
+    if (!room) throw new Error('The building has no room')
+    /** One more person in each sample. */
+    const peopleAt = (seconds: number) => Math.floor((seconds - FIRST) / INTERVAL) + 1
+    tellPeople(50)
+    const busier = samples.map((sample) => ({
+      ...sample,
+      people_in_rooms: { 'room-1': peopleAt(sample.seconds) },
+    }))
+    file = { recording, samples: busier }
+    await open()
+    replay.setMode(PAUSED)
+    expect(building().peopleInRooms.get('room-1')).toBe(1)
+    const later = FIRST + 1000
+    await jump(later)
+    expect(peopleAt(later)).toBeGreaterThan(1)
+    expect(peopleIn(building(), room)).toBe(peopleAt(later))
+    replay.close()
+    expect(peopleIn(building(), room)).toBe(50)
+  })
+
+  it('come from the hours of the room in a recording that does not have them', async () => {
+    await open()
+    expect(building().peopleInRooms.size).toBe(0)
   })
 })
 

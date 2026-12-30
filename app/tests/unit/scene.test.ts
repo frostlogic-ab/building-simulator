@@ -3,6 +3,7 @@ import {
   BoxGeometry,
   Group,
   InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardNodeMaterial,
   type Object3D,
@@ -438,7 +439,7 @@ describe('meshes that are drawn together', () => {
     const fades = new Fades(() => false)
     fades.prepare(group)
     fades.join(one, parts)
-    const seen = () => parts.filter(({ layers }) => layers.isEnabled(0)).length
+    const seen = () => parts.filter((it) => it.visible && it.layers.isEnabled(0)).length
     return { group, parts, one, fades, seen }
   }
 
@@ -593,6 +594,41 @@ describe('merging the plain colours of a machine', () => {
     // The two blocks of steel and the blue one are one mesh now, and wood is more than a colour.
     const own = thing.children.filter((it) => it instanceof Mesh).map(({ name }) => name)
     expect(own.sort()).toEqual(['oak', 'painted'])
+  })
+
+  it('makes one mesh of all plain colours of a piece that repeats, in the same places', () => {
+    const piece = (kind: string) => ({
+      kind,
+      make: (parts: Parts) => {
+        parts
+          .add('steel', box(1, 1, 1))
+          .add('red', box(1, 2, 1))
+          .add('oak', box(2, 1, 1))
+      },
+    })
+    const pieces = new Pieces()
+    for (const x of [0, 3, 6]) pieces.add(piece('chair'), [x, 0, 0])
+    for (const x of [0, 3, 6, 9]) pieces.add(piece('table'), [x, 0, 5])
+    const group = pieces.build(library)
+    expect(group.children).toHaveLength(6)
+    mergePaint(group, library)
+    const painted = group.children.flatMap((it) =>
+      it.name === 'painted' && it instanceof InstancedMesh ? [it as InstancedMesh] : [],
+    )
+    expect(group.children).toHaveLength(4)
+    expect(painted.map(({ count }) => count).sort()).toEqual([3, 4])
+    const place = new Matrix4()
+    const places = painted.map((mesh) =>
+      Array.from({ length: mesh.count }, (_, i) => {
+        mesh.getMatrixAt(i, place)
+        return new Vector3().setFromMatrixPosition(place).toArray()
+      }),
+    )
+    expect(places.toSorted((a, b) => a.length - b.length)[0]).toEqual([
+      [0, 0, 0],
+      [3, 0, 0],
+      [6, 0, 0],
+    ])
   })
 
   it('keeps apart what moves by itself', () => {

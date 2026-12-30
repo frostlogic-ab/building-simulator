@@ -1,5 +1,6 @@
 import {
   Box3,
+  type BufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -7,7 +8,7 @@ import {
   type Object3D,
   Vector3,
 } from 'three/webgpu'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import connectionsFile from '../../../templates/office/connections.json'
 import constructionsFile from '../../../templates/office/constructions.json'
 import equipmentFile from '../../../templates/office/equipment.json'
@@ -27,9 +28,10 @@ import {
   planOf,
 } from '../../src/renderer/building/plan'
 import { FURNITURE_SETS } from '../../src/renderer/building/rooms'
+import { Crowd } from '../../src/renderer/people/crowd'
 import { viewpointIn } from '../../src/renderer/scene/daylight'
 import { Fades } from '../../src/renderer/scene/fade'
-import type { MaterialName, Materials } from '../../src/renderer/scene/materials'
+import { type MaterialName, type Materials, paintNameAt } from '../../src/renderer/scene/materials'
 import type { Content, Stage } from '../../src/renderer/scene/stage'
 import { Store } from '../../src/renderer/state/store'
 import { View } from '../../src/renderer/ui/view'
@@ -115,8 +117,11 @@ function namesIn(group: Object3D | undefined, { from, to }: Block): Set<Material
       for (let i = 0; i < position.count; i++) {
         corner.fromBufferAttribute(position, i).applyMatrix4(place)
         if (!box.containsPoint(corner)) continue
-        names.add(mesh.name as MaterialName)
-        break
+        // In a mesh of several plain colours, each corner knows its own.
+        const { geometry } = mesh as Mesh
+        const { paint } = geometry.attributes as Record<string, BufferAttribute | undefined>
+        names.add((paint ? paintNameAt(paint.getX(i)) : mesh.name) as MaterialName)
+        if (!paint) break
       }
     }
   })
@@ -651,6 +656,24 @@ describe('the building on the stage', () => {
       const left = seenIn(all)
       expect(parts.filter((name) => left.has(name as MaterialName))).toEqual(isLeft ? parts : [])
     }
+  })
+
+  it('lets people go on with their walk until equipment stands somewhere else', () => {
+    const setEquipment = vi.spyOn(Crowd.prototype, 'setEquipment')
+    const { update } = show(office)
+    const change = (index: number, changes: Partial<Model['equipment'][number]>): Model => ({
+      ...office,
+      equipment: office.equipment.map((it, i) => (i === index ? { ...it, ...changes } : it)),
+    })
+    const index = office.equipment.findIndex(({ type }) => type === 'chiller')
+    const chiller = office.equipment[index]
+    if (!chiller) throw new Error('The office has no chiller')
+    expect(update(change(index, { name: 'Another name' }))).toBe(1)
+    expect(setEquipment).not.toHaveBeenCalled()
+    const position = { ...chiller.position, y_m: chiller.position.y_m - 1 }
+    expect(update(change(index, { position }))).toBe(1)
+    expect(setEquipment).toHaveBeenCalled()
+    setEquipment.mockRestore()
   })
 
   it('has no ceiling left on a floor whose rooms differ a little in height', () => {

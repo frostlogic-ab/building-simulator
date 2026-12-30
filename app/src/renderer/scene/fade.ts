@@ -30,8 +30,6 @@ const SECONDS = 0.45
 
 /** Things on this layer are not in the picture, but still cast their shadow. */
 export const SHADOW_ONLY = 1
-/** Things on this layer are nowhere, because another mesh stands in for them. */
-const STOOD_IN_FOR = 2
 
 const fadeOf = (object: Object3D | null | undefined): number =>
   (object?.userData['fade'] as number | undefined) ?? 0
@@ -161,6 +159,9 @@ export class Fades {
         twin.userData['twin'] = true
         // Clicks are for the solid one.
         twin.raycast = () => undefined
+        // It is always where the solid one is.
+        twin.updateMatrix()
+        twin.matrixAutoUpdate = false
         solid.add(twin)
       }
       this.parts.set(solid, { solid, twins, edges, ...SOLID })
@@ -227,6 +228,8 @@ export class Fades {
       one.visible = isJoined
       for (const part of parts) {
         part.isJoined = isJoined
+        // The renderer then passes by it, with the glass in it.
+        part.solid.visible = !isJoined
         show(part, part.amount)
       }
     }
@@ -283,14 +286,18 @@ export class Fades {
   /** Runs `action` while all glass is in the picture, so that its shaders are made. */
   whileAllShown(action: () => void): void {
     for (const part of this.parts.values()) {
-      show({ ...part, isJoined: false, isTiny: false }, part.amount)
+      show({ ...part, isTiny: false }, part.amount)
+      if (part.isJoined) part.solid.visible = true
       for (const twin of part.twins) twin.visible = true
     }
     const hidden = this.joined.filter(({ one }) => !one.visible)
     for (const { one } of hidden) one.visible = true
     action()
     for (const { one } of hidden) one.visible = false
-    for (const part of this.parts.values()) show(part, part.amount)
+    for (const part of this.parts.values()) {
+      if (part.isJoined) part.solid.visible = false
+      show(part, part.amount)
+    }
   }
 
   /** Lets go of everything in the group, which is then solid again. */
@@ -300,7 +307,8 @@ export class Fades {
     for (const solid of gone) {
       const part = this.parts.get(solid)
       if (!part) continue
-      show({ ...part, isJoined: false }, 0)
+      if (part.isJoined) solid.visible = true
+      show(part, 0)
       solid.remove(...part.twins)
       part.edges?.dispose()
       this.parts.delete(solid)
@@ -362,13 +370,12 @@ function sphereAround(solid: Mesh): Sphere {
   return (solid.geometry.boundingSphere ?? new Sphere()).clone().applyMatrix4(solid.matrixWorld)
 }
 
-function show({ solid, twins, veil, isHidden, isTiny, isJoined }: Part, amount: number): void {
+function show({ solid, twins, veil, isHidden, isTiny }: Part, amount: number): void {
   solid.userData['fade'] = amount
   for (const twin of twins) {
     twin.userData['fade'] = amount * veil
     twin.visible = !isHidden && !isTiny && amount * veil > 0
   }
   // Drawing a mesh of which no pixel is left would only cost time.
-  const isShadow = isHidden || isTiny || amount === 1
-  solid.layers.set(isJoined ? STOOD_IN_FOR : isShadow ? SHADOW_ONLY : 0)
+  solid.layers.set(isHidden || isTiny || amount === 1 ? SHADOW_ONLY : 0)
 }

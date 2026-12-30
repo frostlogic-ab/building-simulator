@@ -20,14 +20,34 @@ export function keepApart(group: Object3D): void {
 }
 
 /**
+ * Says that nothing in the group moves by itself, so that nobody has to work out in every frame where
+ * it is. Neither it nor what it stands in may move after it was drawn first, and nothing be added to it.
+ */
+export function keepStill(group: Object3D): void {
+  group.traverse((object) => {
+    object.updateMatrix()
+    object.matrixAutoUpdate = false
+  })
+  const update = group.updateMatrixWorld.bind(group)
+  let isDone = false
+  group.updateMatrixWorld = (force) => {
+    if (isDone) return
+    isDone = true
+    update(force)
+  }
+}
+
+/**
  * Merges the meshes of one thing that differ only in their colour and how they shine, also those in
  * different groups of it. Each mesh costs time in every frame, whatever its size, and a machine is made
  * of many parts in about ten materials. It looks the same as before. What `keepApart` has marked is
- * merged by itself. Its place in the thing must not change before this.
+ * merged by itself. Its place in the thing must not change before this. Meshes that are drawn at many
+ * places are merged when they share those, as all of one piece of furniture do.
  */
 export function mergePaint(thing: Object3D, materials: Materials): void {
   thing.updateWorldMatrix(true, true)
   const alike = new Map<string, { into: Merged; meshes: Mesh[] }>()
+  const places: unknown[] = []
   const apart: Object3D[] = []
   const collect = (object: Object3D) => {
     for (const child of object.children) {
@@ -36,10 +56,13 @@ export function mergePaint(thing: Object3D, materials: Materials): void {
         continue
       }
       collect(child)
-      if (!(child instanceof Mesh) || child instanceof InstancedMesh) continue
+      if (!(child instanceof Mesh)) continue
       const paint = paintOf(child.name)
       if (!paint || child.children.length > 0) continue
-      const key = `${paint.into} ${String(child.castShadow)} ${String(child.receiveShadow)}`
+      const where = child instanceof InstancedMesh ? child.instanceMatrix : null
+      if (!places.includes(where)) places.push(where)
+      const { castShadow, receiveShadow } = child
+      const key = [paint.into, castShadow, receiveShadow, places.indexOf(where)].join(' ')
       const found = alike.get(key) ?? { into: paint.into, meshes: [] }
       found.meshes.push(child as Mesh)
       alike.set(key, found)
@@ -60,19 +83,28 @@ function replace(
 ): void {
   const [first] = meshes
   if (!first) return
+  const isRepeated = first instanceof InstancedMesh
   const toThing = new Matrix4().copy(thing.matrixWorld).invert()
   const shapes = meshes.map((mesh) =>
-    paintedShape(mesh).applyMatrix4(new Matrix4().multiplyMatrices(toThing, mesh.matrixWorld)),
+    // What is repeated stands around its own middle, and not around that of the thing.
+    isRepeated
+      ? paintedShape(mesh)
+      : paintedShape(mesh).applyMatrix4(new Matrix4().multiplyMatrices(toThing, mesh.matrixWorld)),
   )
-  const mesh = new Mesh(mergeGeometries(shapes), materials[into])
+  const merged = mergeGeometries(shapes)
+  const mesh = isRepeated
+    ? new InstancedMesh(merged, materials[into], first.count)
+    : new Mesh(merged, materials[into])
+  if (isRepeated && mesh instanceof InstancedMesh) mesh.instanceMatrix = first.instanceMatrix
   mesh.name = into
   mesh.castShadow = first.castShadow
   mesh.receiveShadow = first.receiveShadow
+  const parent = isRepeated ? first.parent : thing
   for (const it of meshes) {
     it.geometry.dispose()
     it.removeFromParent()
   }
-  thing.add(mesh)
+  parent?.add(mesh)
 }
 
 /** The shape of a mesh, where each corner knows which paint is on it. */
@@ -102,7 +134,9 @@ export function joinPaint(things: readonly Object3D[], materials: Materials): Jo
   const alike = new Map<string, { into: Merged; parts: Mesh[] }>()
   const collect = (object: Object3D, height: number) => {
     if (object.userData['apart'] === true || !object.visible) return
-    if (object instanceof Mesh && !(object instanceof InstancedMesh)) {
+    // What hangs on a mesh would disappear with it.
+    const isAlone = object.children.length === 0
+    if (object instanceof Mesh && !(object instanceof InstancedMesh) && isAlone) {
       const mesh = object as Mesh
       const into = isMerged(mesh.name) ? mesh.name : paintOf(mesh.name)?.into
       if (into) {
@@ -129,6 +163,7 @@ export function joinPaint(things: readonly Object3D[], materials: Materials): Jo
       })
       const one = new Mesh(mergeGeometries(shapes), materials[into])
       for (const shape of shapes) shape.dispose()
+      for (const part of parts) keepStill(part)
       one.name = into
       // It never fades itself, nobody can click on it, and nothing is in the picture twice.
       one.userData['twin'] = true

@@ -70,6 +70,12 @@ export class Stage {
     })
     this.sizes.observe(canvas)
     document.addEventListener('visibilitychange', this.onVisibility)
+    // Each frame draws the scenes more than once, and nothing moves in between: see `draw`.
+    for (const scene of [this.scene, this.overlay]) {
+      scene.matrixWorldAutoUpdate = false
+      // Or it would let everything in it work out again where it is.
+      scene.matrixAutoUpdate = false
+    }
     this.resize()
   }
 
@@ -294,6 +300,8 @@ export class Stage {
       this.fades.leaveOutTiny(this.rig.camera, height)
     }
     for (const listener of this.listeners) listener(seconds)
+    this.scene.updateMatrixWorld()
+    this.overlay.updateMatrixWorld()
     this.daylight.update(this.sun, this.clouds, this.now)
     this.picture.draw(this.daylight.exposure, this.focus)
   }

@@ -5,6 +5,7 @@ import {
   Euler,
   Float32BufferAttribute,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -248,12 +249,15 @@ export class Parts {
 
   /** One mesh for each material, that is drawn at all places in one go. */
   repeat(materials: Materials, places: readonly Matrix4[]): Mesh[] {
+    // The meshes share their places, so that `mergePaint` knows which belong together.
+    const matrices = new InstancedBufferAttribute(new Float32Array(places.length * 16), 16)
+    places.forEach((place, i) => {
+      place.toArray(matrices.array, i * 16)
+    })
     return this.build(materials).children.map((child) => {
       const { geometry, material, name, castShadow, receiveShadow, renderOrder } = child as Mesh
       const mesh = new InstancedMesh(geometry, material, places.length)
-      places.forEach((place, i) => {
-        mesh.setMatrixAt(i, place)
-      })
+      mesh.instanceMatrix = matrices
       return Object.assign(mesh, { name, castShadow, receiveShadow, renderOrder })
     })
   }

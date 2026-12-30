@@ -11,6 +11,7 @@ import {
   setLight,
   snowCover,
 } from '../scene/materials'
+import { keepStill, mergePaint } from '../scene/paint'
 import type { Target } from '../scene/pick'
 import { Precipitation } from '../scene/precipitation'
 import { daytime, lampsOutsideAt } from '../scene/sky'
@@ -163,6 +164,8 @@ export class BuildingView {
   private whole = new Box3()
   private turns = 0
   private model: Building['model'] | null = null
+  /** Where equipment stands on the floors, as people know it. */
+  private equipmentAt = ''
   private isStill = true
   /** Whether each storey shows all its details, from the lowest one. */
   private detailed: boolean[] = []
@@ -204,8 +207,10 @@ export class BuildingView {
     const isNew = key !== this.shown?.key
     if (isNew || building.model !== this.model) {
       const equipment = footprintsOf(building.model, plan.turns)
-      if (isNew) this.build(plan, key, equipment)
-      else this.moveEquipment(equipment)
+      if (isNew) {
+        this.build(plan, key, equipment)
+        this.equipmentAt = JSON.stringify(equipment)
+      } else this.moveEquipment(equipment)
       this.model = building.model
     }
     this.isStill = standsStill(building)
@@ -309,6 +314,10 @@ export class BuildingView {
     const isFirst = this.shown === null
     this.shown?.falling.dispose()
     const model = createBuildingModel(plan, this.materials, equipment)
+    const { plantFront, plant: plantSpace } = model.plant
+    const groups = [...model.storeys.flatMap(groupsOf), plantFront, plantSpace]
+    for (const group of groups) mergePaint(group, this.materials)
+    keepStill(model.object)
     const bounds = boxOf(plan.outline)
     const spaces = [...plan.rooms, ...plan.hollows]
     const dry = spaces.map(({ inside }) => boxOf(inside).expandByScalar(0.4))
@@ -478,7 +487,10 @@ export class BuildingView {
   /** People walk around equipment that has another place now. The furniture stays. */
   private moveEquipment(equipment: readonly Block[]): void {
     const { plan } = this
-    if (!plan) return
+    // The model is another one too when only a name or an address has changed.
+    const places = JSON.stringify(equipment)
+    if (!plan || places === this.equipmentAt) return
+    this.equipmentAt = places
     for (const { base, furnished } of this.shown?.model.storeys ?? []) {
       const rooms = plan.rooms.filter(({ inside }) => inside.from[1] === base)
       furnished?.crowd.setEquipment(inTheWay(rooms, equipment))

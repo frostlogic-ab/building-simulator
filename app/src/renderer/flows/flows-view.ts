@@ -1,3 +1,4 @@
+import { Pace } from '../ui/dom'
 import { Color } from 'three/webgpu'
 import type { EquipmentView } from '../equipment/equipment-view'
 import { coolingOf } from '../equipment/cooling'
@@ -68,6 +69,7 @@ const nameOf = (flow: string, medium: string): string =>
 export class FlowsView {
   /** Says in words what the streams show, for those who cannot see them. */
   readonly description = document.createElement('p')
+  private readonly pace = new Pace()
   private readonly drawing: StreamDrawing
   private moving: Moving[] = []
   private system: SystemId = 'all'
@@ -244,7 +246,7 @@ export class FlowsView {
       this.drawing.show(row, it)
     })
     this.drawing.update()
-    this.describe(building, isMoving)
+    if (this.pace.isDue(seconds)) this.describe(building, isMoving)
   }
 
   /** With `isMoving` false, time stands still, and so does what flows. */

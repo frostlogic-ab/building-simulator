@@ -633,3 +633,38 @@ fn a_day_of_the_office_takes_less_than_200_mb() {
     });
     assert_eq!(samples.sum::<usize>(), 8641);
 }
+
+#[test]
+fn every_sample_has_the_people_in_every_room() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let path = folder.path().join("one room.bsimrun");
+    let mut clock = Simulation::start(building("buildings/one-room"));
+    let network = addresses(&clock);
+    clock.control().set_mode(Mode::Batch);
+    let file = File::create_new(&path).expect("a file");
+    let mut writer = RunWriter::new(file, every(10.0));
+    // The room has no hours of use, so whoever is sent there is there at once.
+    for (sample, people) in [0.0, 3.0, 3.0, 1.0].into_iter().enumerate() {
+        change(
+            &clock,
+            Command::ChangePhysically {
+                point: "room-1/people".parse().expect("a point"),
+                value: Value::Number(people),
+            },
+        );
+        clock.run_until(sample as u64 * 20 + 1);
+        let now = clock.control().status().now;
+        let written = writer.record(now, clock.simulated(), &network);
+        written.expect("it should be written");
+    }
+    writer.finish().expect("it should be completed");
+
+    let run = RunFile::open(&path).expect("it can be opened");
+    let samples = run.read(0).expect("it can be read").expect("a part");
+    let told = samples
+        .iter()
+        .map(|it| parse(it)["people_in_rooms"].clone());
+    let told: Vec<_> = told.collect();
+    let expected = [0.0, 3.0, 3.0, 1.0].map(|people| json!({ "room-1": people }));
+    assert_eq!(told, expected);
+}

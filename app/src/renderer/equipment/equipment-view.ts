@@ -1,3 +1,4 @@
+import { Pace, setText } from '../ui/dom'
 import { Box3, type Object3D, Vector3 } from 'three/webgpu'
 import { AROUND_CABLES, setFaint } from '../scene/fade'
 import type { Point } from '../scene/geometry'
@@ -35,6 +36,7 @@ export class EquipmentView {
   readonly installation: Installation
   /** Says in words what can be seen, for those who cannot see it. */
   readonly description = document.createElement('p')
+  private readonly pace = new Pace()
   /** What can be chosen in the picture. */
   targets: readonly Target[] = []
   private selected: string | null = null
@@ -222,8 +224,7 @@ export class EquipmentView {
       frost: (part) => building.frost?.[part],
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)
-    const text = this.installation.describe()
-    if (this.description.textContent !== text) this.description.textContent = text
+    if (this.pace.isDue(seconds)) setText(this.description, this.installation.describe())
   }
 }
 

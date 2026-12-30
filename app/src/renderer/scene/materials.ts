@@ -363,6 +363,9 @@ export function paintOf(
   return index === undefined || !paint ? undefined : { index, into: paint.into }
 }
 
+/** The plain material with this number: the other way round from `paintOf`. */
+export const paintNameAt = (index: number): string | undefined => PAINTS[index]?.name
+
 /** Metres per texture tile, for materials that need texture coordinates in metres. */
 export const tileSize = (name: MaterialName): number | undefined =>
   name in TEXTURED ? TEXTURED[name as keyof typeof TEXTURED].metres : undefined

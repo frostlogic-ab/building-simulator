@@ -1,4 +1,4 @@
-import { MeshStandardNodeMaterial, type Object3D } from 'three/webgpu'
+import { Box3, Mesh, MeshStandardNodeMaterial, type Object3D, Vector3 } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import connectionsFile from '../../../templates/office/connections.json'
 import equipmentFile from '../../../templates/office/equipment.json'
@@ -400,5 +400,67 @@ describe('the power', () => {
 
   it('has voltage only where there is enough to use', () => {
     expect([flow(0), DEAD, undefined].map(hasVoltage)).toEqual([true, false, false])
+  })
+})
+
+describe('the fixed parts of the equipment that are drawn together', () => {
+  const installation = installationOf(atWork)
+  const joined = installation.join()
+  const parts = joined.flatMap((it) => it.parts)
+  /** Whether it can move or disappear by itself, or stands in something that can. */
+  const isApart = (object: Object3D | null): boolean =>
+    object !== null && (object.userData['apart'] === true || isApart(object.parent))
+
+  it('are none of those that move or disappear by themselves', () => {
+    expect(parts.length).toBeGreaterThan(100)
+    expect(new Set(parts).size).toBe(parts.length)
+    expect(parts.filter(isApart)).toEqual([])
+    // There are such parts in the switchboards and the fans, so the check has something to find.
+    const apart: Object3D[] = []
+    installation.object.traverse((it) => {
+      if (it instanceof Mesh && isApart(it)) apart.push(it)
+    })
+    expect(apart.length).toBeGreaterThan(20)
+  })
+
+  it('stay where they are while everything else moves on', () => {
+    const places = () => {
+      return parts.map((it) => {
+        it.updateWorldMatrix(true, false)
+        return it.matrixWorld.toArray()
+      })
+    }
+    const before = places()
+    installation.update(
+      { number: () => 73, isOn: () => true, hasPower: () => true, electricity: () => flow(3) },
+      0.4,
+    )
+    expect(places()).toEqual(before)
+    expect(parts.every(({ visible }) => visible)).toBe(true)
+  })
+
+  it('look like one mesh in the same place, that is not in the picture yet', () => {
+    for (const { one, parts: its } of joined) {
+      const together = new Box3()
+      for (const it of its) {
+        it.updateWorldMatrix(true, false)
+        const { position } = it.geometry.attributes
+        if (!position) continue
+        const corner = new Vector3()
+        for (let i = 0; i < position.count; i++) {
+          together.expandByPoint(
+            corner.fromBufferAttribute(position, i).applyMatrix4(it.matrixWorld),
+          )
+        }
+      }
+      one.geometry.computeBoundingBox()
+      const { min, max } = one.geometry.boundingBox ?? new Box3()
+      expect(min.distanceTo(together.min)).toBeLessThan(0.001)
+      expect(max.distanceTo(together.max)).toBeLessThan(0.001)
+      expect(one.geometry.attributes['position']?.count).toBe(
+        its.reduce((sum, it) => sum + (it.geometry.attributes['position']?.count ?? 0), 0),
+      )
+      expect(one.visible).toBe(false)
+    }
   })
 })

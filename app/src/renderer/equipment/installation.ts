@@ -92,6 +92,11 @@ export class Installation {
       this.materials,
     )
     for (const { one } of joined) this.object.add(one)
+    // Only parts of a thing move, and never all of it: it is built again when it stands somewhere else.
+    for (const it of [this.object, this.connected?.object, ...things]) {
+      it?.updateMatrix()
+      if (it) it.matrixAutoUpdate = false
+    }
     return joined
   }
 
