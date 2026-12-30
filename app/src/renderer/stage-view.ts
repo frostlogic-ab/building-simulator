@@ -1,6 +1,7 @@
 import { type Box3, Vector3 } from 'three/webgpu'
 import { BuildingView } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
+import { typeOf } from './equipment/type'
 import { createFilmView, type FilmParts } from './film/film-view'
 import { FlowsView } from './flows/flows-view'
 import { RoomColours } from './flows/room-colours'
@@ -13,6 +14,7 @@ import type { Building } from './state/building'
 import type { Store } from './state/store'
 import { createCutOpen } from './ui/cut-open'
 import { html } from './ui/dom'
+import { createBuildingTours, type TourParts } from './ui/building-tour'
 import { Labels } from './ui/labels'
 import { createLookAt } from './ui/look-at'
 import { isSame, type Placing, type Selection, type View } from './ui/view'
@@ -22,7 +24,7 @@ import './stage-view.css'
  * Fills `host` with the 3D stage and the building in `store`, and adds a panel to `side` to look at one
  * thing and to cut the building open. What the user selects there or in the picture is in `view`. The building
  * keeps out of the padding of `host`, where the bars of the app are. `place` puts equipment where the
- * user has chosen, and `film` is what the film view needs. The canvas says which renderer
+ * user has chosen, and `film` is what the film view and the tours need. The canvas says which renderer
  * draws in `data-renderer` as soon as the building can be seen. When 3D does not work on this
  * computer, a message says so.
  */
@@ -32,7 +34,7 @@ export async function showStage(
   view: View,
   side: HTMLElement,
   place: (placing: Placing, place: Place) => void,
-  film: FilmParts,
+  film: FilmParts & TourParts,
 ): Promise<void> {
   try {
     await fill(host, store, view, side, place, film)
@@ -52,7 +54,7 @@ async function fill(
   view: View,
   side: HTMLElement,
   place: (placing: Placing, place: Place) => void,
-  film: FilmParts,
+  film: FilmParts & TourParts,
 ): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.id = 'stage'
@@ -111,7 +113,7 @@ async function fill(
     choose: (selection) => {
       view.selected = selection
     },
-    isOff: () => view.placing !== null || view.isFilming,
+    isOff: () => view.placing !== null || view.isBorrowed,
   })
   const placing = new PlacingView(stage, materials, canvas, view, {
     building: () => store.building,
@@ -135,11 +137,13 @@ async function fill(
         .filter(isShown)
         .map(({ kind, id, box }) => ({ kind, id, at: above(box) })),
     ],
-    sensors: (id) => (view.isFilming ? [] : (equipment.get(id)?.sensors ?? [])),
+    // At a stop of a tour, the text beside the picture has the values.
+    sensors: (id) =>
+      view.isFilming || view.tourStop !== null ? [] : (equipment.get(id)?.sensors ?? []),
     area: () => stage.rig.free,
     covered: () => filmView.covered(),
     choose: (selection) => {
-      view.selected = selection
+      if (!view.isBorrowed) view.selected = selection
     },
   })
   const descriptions = [equipment.description, flows.description]
@@ -219,6 +223,16 @@ async function fill(
     equipment.select(selected?.kind === 'equipment' ? selected.id : null)
     if (isNew) lookAt(selected)
   })
+  let stop = view.tourStop
+  view.subscribe(() => {
+    if (view.tourStop === stop) return
+    stop = view.tourStop
+    const { selected } = view
+    if (selected?.kind !== 'equipment') return
+    const step = store.building && typeOf(store.building.model, selected.id)?.tour?.[stop ?? -1]
+    if (step) equipment.lookAtParts(selected.id, step)
+    else lookAt(selected)
+  })
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented) view.selected = null
   })
@@ -246,6 +260,7 @@ async function fill(
   stage.start()
   await frames(stage, 3)
   filmView = createFilmView(host, stage, rooms, store, view, film, keepRoomForPanels)
+  createBuildingTours(host, stage, rooms, store, view, film)
   canvas.dataset['renderer'] = stage.rendererName
 }
 

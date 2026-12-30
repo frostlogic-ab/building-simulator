@@ -678,6 +678,21 @@ fn references_to_nothing_are_named() {
         "look.shapes[1].part",
         "there is no part with the id \"door\"",
     );
+    assert_problem(
+        |json| json["tour"][0]["parts"] = json!(["door"]),
+        "tour[0].parts[0]",
+        "there is no part with the id \"door\"",
+    );
+    assert_problem(
+        |json| json["tour"][0]["text"] = json!("It is {warm:1} now"),
+        "tour[0].text",
+        "there is no point with the id \"warm\"",
+    );
+    assert_problem(
+        |json| json["tour"][0]["text"] = json!("It is {supply-air now"),
+        "tour[0].text",
+        "a brace has no other one that belongs to it",
+    );
 }
 
 #[test]

@@ -21,8 +21,8 @@ export function tellTrips(store: Store, view: View, say: Say): void {
     const before = known ?? new Set()
     known = building.tripped
     past = store.past
-    // A film has its own captions.
-    const text = isNews && !view.isFilming ? tripsInWords(building, before) : ''
+    // A film and a tour have texts of their own.
+    const text = isNews && !view.isBorrowed ? tripsInWords(building, before) : ''
     if (text) say(text)
   })
 }

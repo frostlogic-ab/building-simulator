@@ -764,5 +764,42 @@
       "height_m": 2.2
     },
     "shapes": []
-  }
+  },
+  "tour": [
+    {
+      "title": "All electricity comes in here",
+      "text": "The electricity of the whole building passes this one red switch. Everything together uses {power} now. The meter above the switch counts all of it, as the one at home does: {energy} so far.",
+      "duration_s": 11,
+      "parts": ["main-breaker", "meter"],
+      "from": { "right": 0.25, "up": 0.15, "front": 1 },
+      "around_m": 0.45
+    },
+    {
+      "title": "Three wires share the work",
+      "text": "The electricity comes on three wires. They carry {current-l1}, {current-l2} and {current-l3} now. It is best when all three carry about the same. The push behind it is {voltage-l1}, the same as in a wall socket.",
+      "duration_s": 11,
+      "parts": ["meter"],
+      "from": { "right": 0.2, "up": 0.1, "front": 1 },
+      "around_m": 0.55
+    },
+    {
+      "title": "One switch for each part",
+      "text": "Behind each of these doors are switches, and each of them feeds one part of the building. When too much current passes, a switch opens by itself, before a cable gets hot. Everything behind it then stands still until someone closes it by hand.",
+      "duration_s": 13,
+      "parts": [
+        "breaker-1",
+        "breaker-2",
+        "breaker-3",
+        "breaker-4",
+        "breaker-5",
+        "breaker-6",
+        "breaker-7",
+        "breaker-8",
+        "breaker-9",
+        "breaker-10"
+      ],
+      "from": { "right": -0.2, "up": 0.2, "front": 1 },
+      "around_m": 0.3
+    }
+  ]
 }

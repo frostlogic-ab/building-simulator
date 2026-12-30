@@ -612,5 +612,47 @@
       },
       { "shape": "controller-box", "position": { "x_m": -1.22, "y_m": -0.45, "z_m": 0.86 } }
     ]
-  }
+  },
+  "tour": [
+    {
+      "title": "Outdoor air comes in",
+      "text": "A flap opens and lets in air from outside, which is {outdoor-air} now. The filter behind it catches the dust. The more dust it holds, the harder the fan has to pull. Right now that takes {filter-pressure-drop} of pressure.",
+      "duration_s": 11,
+      "parts": ["outdoor-damper", "supply-filter"],
+      "from": { "right": 0.35, "up": 0.3, "front": 1 },
+      "around_m": 0.5
+    },
+    {
+      "title": "The wheel saves the heat",
+      "text": "This wheel turns slowly between the air that leaves and the air that comes in. The used air warms it, and the wheel hands that heat to the fresh air, which is then {after-wheel}. That heat costs nothing. On a warm day the wheel stands still.",
+      "duration_s": 12,
+      "parts": ["wheel"],
+      "from": { "right": 0.25, "up": 0.3, "front": 1 },
+      "around_m": 0.5
+    },
+    {
+      "title": "The fan sends the air to the rooms",
+      "text": "This fan sends {air-flow} of fresh air into the building. When the rooms ask for more, it turns faster. It uses {supply-fan-power} of electricity now.",
+      "duration_s": 9,
+      "parts": ["supply-fan"],
+      "from": { "right": -0.2, "up": 0.3, "front": 1 },
+      "around_m": 0.5
+    },
+    {
+      "title": "Hot water adds the rest",
+      "text": "If the wheel is not enough, hot water warms the air in this coil. The valve lets in only as much water as is needed, and is {heating-valve} open. The air then goes out to the rooms at {supply-air}.",
+      "duration_s": 11,
+      "parts": ["coil", "heating-valve"],
+      "from": { "right": -0.35, "up": 0.3, "front": 1 },
+      "around_m": 0.5
+    },
+    {
+      "title": "Used air goes out",
+      "text": "The air comes back from the rooms at {extract-air}. It passes a filter of its own, and a second fan blows it out. On the way it leaves its heat in the wheel, when the fresh air needs it.",
+      "duration_s": 11,
+      "parts": ["extract-filter", "extract-fan"],
+      "from": { "right": -0.2, "up": 0.5, "front": 1 },
+      "around_m": 0.4
+    }
+  ]
 }

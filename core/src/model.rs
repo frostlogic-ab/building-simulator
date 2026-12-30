@@ -22,6 +22,7 @@ mod problem;
 pub mod room;
 pub mod routing;
 pub mod template;
+pub mod tour;
 pub mod upgrade;
 pub mod values;
 pub mod weather;
@@ -41,6 +42,7 @@ use exterior::{Shell, Surroundings};
 use film::Film;
 use room::{Room, Stairs};
 use template::TemplateVersion;
+use tour::Tours;
 use values::{ValueSpec, Values};
 use weather::RealWeather;
 
@@ -73,6 +75,8 @@ pub struct Building {
     connections: Vec<Connection>,
     /// `None` when there is no file with shots, so that saving does not add one.
     film: Option<Film>,
+    /// `None` when there is no file with tours.
+    tours: Option<Tours>,
     /// The types that its equipment can have, as they were when it was loaded.
     types: Library,
 }
@@ -160,6 +164,11 @@ impl Building {
     /// The shots of the film view. `None` when nobody has made any.
     pub fn film(&self) -> Option<&Film> {
         self.film.as_ref()
+    }
+
+    /// The guided tours of it. `None` when nobody has made any.
+    pub fn tours(&self) -> Option<&Tours> {
+        self.tours.as_ref()
     }
 
     /// This building with other shots. They have no effect on anything else in it.

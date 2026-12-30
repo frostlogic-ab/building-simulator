@@ -73,7 +73,7 @@ pub struct ShotView {
 }
 
 impl ShotView {
-    fn is_default(&self) -> bool {
+    pub(super) fn is_default(&self) -> bool {
         *self == Self::default()
     }
 }

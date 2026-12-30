@@ -8,6 +8,7 @@ import { isSame, type Selection, type View } from '../view'
 import { createConnectionChoices } from './connection-choices'
 import { createMissedDevices } from './missed-devices'
 import { createNetworkTab } from './network-tab'
+import { createEquipmentTour } from '../tour-list'
 import { createBuildingPage, createEquipmentPage, createRoomPage, type Page } from './pages'
 import { createPlaceActions } from './place-actions'
 import { createProgramTab } from './program-tab'
@@ -22,7 +23,7 @@ const READABLE = 180
 /**
  * What the panel on the right says about the whole building, a room or a piece of equipment, and
  * what can be changed there. `placement` moves and removes equipment. `access` lets other computers
- * connect. `say` tells the user something in a sentence.
+ * connect. `say` tells the user something in a sentence. `tour` starts the tour of the building.
  */
 export function createDetails(
   store: Store,
@@ -31,6 +32,7 @@ export function createDetails(
   placement: Placement,
   access: NetworkAccess,
   say: (text: string) => void,
+  tour: HTMLElement,
 ): HTMLElement {
   const trends = new Trends()
   const code = html('p', { class: 'code' })
@@ -72,10 +74,20 @@ export function createDetails(
         placement,
         createConnectionChoices(selection.id, placement),
       )
-      return createEquipmentPage(selection.id, trends, select, changes, program, network, place)
+      const tourOfIt = createEquipmentTour(selection.id, view)
+      return createEquipmentPage(
+        selection.id,
+        trends,
+        select,
+        changes,
+        program,
+        network,
+        place,
+        tourOfIt,
+      )
     }
     if (selection) return createRoomPage(selection.id, trends, select, changes)
-    return createBuildingPage(changes, createMissedDevices(placement), access.createSetting())
+    return createBuildingPage(changes, createMissedDevices(placement), access.createSetting(), tour)
   }
 
   function show(building: Building): void {
@@ -114,8 +126,8 @@ export function createDetails(
 
   store.subscribe(() => {
     if (!store.building) return
-    // The film view hides the charts, and puts the building back.
-    if (view.isFilming) return
+    // The film view and a tour hide the charts, and put the building back.
+    if (view.isBorrowed) return
     trends.add(store.building, store.past)
     showSoon()
   })

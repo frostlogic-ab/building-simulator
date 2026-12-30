@@ -313,6 +313,16 @@
   background: rgba(255, 255, 255, 0.04);
 }
 
+#right .all-parts summary {
+  padding: 4px 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+#right .all-parts summary:hover {
+  color: var(--text);
+}
+
 #right .how h3 {
   font-size: 14px;
 }

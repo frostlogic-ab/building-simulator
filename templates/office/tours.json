@@ -1,0 +1,209 @@
+{
+  "building": {
+    "name": "Tour of the building",
+    "stops": [
+      {
+        "title": "Many systems, one building",
+        "text": "This office has heating, fresh air, cooling, electricity and water. None of them works alone. It is {outdoor/temperature:0} outside, and {rooms} in the rooms on average. The next stops show what keeps it that way.",
+        "duration_s": 11
+      },
+      {
+        "title": "The heat comes from the city",
+        "text": "Hot water arrives through pipes under the street at {substation-1/district-supply:0}. In the basement it warms the water of the building, which runs to every radiator, and up to the roof to warm the fresh air.",
+        "duration_s": 11,
+        "view": {
+          "system": "heat"
+        },
+        "camera": {
+          "position": {
+            "x_m": 3,
+            "y_m": -24,
+            "z_m": 3
+          },
+          "target": {
+            "x_m": 10,
+            "y_m": 8,
+            "z_m": 3
+          }
+        }
+      },
+      {
+        "title": "Now we shut the heat off",
+        "text": "We have just closed the valve to the city, and it is getting very cold outside: {outdoor/temperature:0}. Time runs fast now. The water to the radiators is down to {substation-1/building-supply:0}, but the open office is still at {room-unit-1/room-temperature}. Walls and floors hold on to their heat for hours.",
+        "duration_s": 15,
+        "speed": 600,
+        "view": {
+          "system": "temp"
+        },
+        "events": [
+          {
+            "at_s": 0,
+            "action": {
+              "type": "change-physically",
+              "point": "outdoor/temperature",
+              "value": -14
+            }
+          },
+          {
+            "at_s": 1,
+            "action": {
+              "type": "change-physically",
+              "point": "substation-1/district-valve",
+              "value": false
+            }
+          }
+        ]
+      },
+      {
+        "title": "Fresh air follows the people",
+        "text": "People breathe out carbon dioxide. When there is more of it in a room, a flap in the air duct opens further. In the meeting room there is {room-unit-2/co2} now, and its flap is {supply-damper-2/damper} open. One machine on the roof feeds all of these ducts, with {ahu-1/air-flow} at the moment.",
+        "duration_s": 13,
+        "view": {
+          "system": "air"
+        },
+        "camera": {
+          "position": {
+            "x_m": 13,
+            "y_m": -25,
+            "z_m": 14
+          },
+          "target": {
+            "x_m": 16,
+            "y_m": 6,
+            "z_m": 8.5
+          }
+        }
+      },
+      {
+        "title": "Cold water protects the computers",
+        "text": "The computers in the server room turn {server-rack-1/power} of electricity into heat, day and night. Cold water from the basement carries that heat away, and keeps the room at {room-cooler-1/air-in}. A machine like a large refrigerator makes the water cold.",
+        "duration_s": 12,
+        "view": {
+          "system": "cool"
+        },
+        "camera": {
+          "position": {
+            "x_m": 30,
+            "y_m": -24,
+            "z_m": 6
+          },
+          "target": {
+            "x_m": 22,
+            "y_m": 7,
+            "z_m": 2.5
+          }
+        }
+      },
+      {
+        "title": "Now we cut one switch",
+        "text": "This switch feeds the cooling machine and the pump for its cold water. We have just opened it. The computers have a switch of their own, so they go on, and nothing carries their heat away. Time runs faster now, and their room is already at {room-cooler-1/air-in}. Without electricity there is no cooling, and without cooling the computers soon have to stop.",
+        "duration_s": 18,
+        "speed": 60,
+        "view": {
+          "system": "el",
+          "inside": "main-board-1"
+        },
+        "events": [
+          {
+            "at_s": 3,
+            "action": {
+              "type": "change-physically",
+              "point": "main-board-1/breaker-3",
+              "value": false
+            }
+          },
+          {
+            "at_s": 7,
+            "action": {
+              "type": "show",
+              "view": {
+                "inside": "server-room"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "title": "It all hangs together",
+        "text": "The city gives the heat, electricity drives the cooling, and the people decide how much air is needed. When one part stops, the others feel it. The tour ends here, and the building goes back to exactly how it was before.",
+        "duration_s": 11
+      }
+    ]
+  },
+  "bms": {
+    "name": "What the BMS does",
+    "stops": [
+      {
+        "title": "One computer talks to them all",
+        "text": "The lines that light up are the network of the building. One computer uses it to talk to every machine. It is called the BMS, which is short for building management system. It cannot see the building itself. It knows only what the machines tell it.",
+        "duration_s": 12,
+        "view": {
+          "system": "net"
+        }
+      },
+      {
+        "title": "It asks",
+        "text": "The BMS asks every machine for its numbers, again and again. The weather station on the roof answers that it is {weather-station-1/outdoor-temperature} outside.",
+        "duration_s": 9,
+        "view": {
+          "inside": "weather-station-1"
+        }
+      },
+      {
+        "title": "It decides",
+        "text": "The colder it is outside, the warmer the water in the radiators has to be. The BMS works out how warm, and asks for {substation-1/supply-setpoint}. This machine in the basement then does the rest by itself.",
+        "duration_s": 11,
+        "view": {
+          "inside": "substation-1"
+        }
+      },
+      {
+        "title": "It knows the working hours",
+        "text": "The BMS has a calendar. It starts the fresh air when people come to work, and stops it when they have gone home. At the moment, it wants this machine to be {ahu-1/auto}.",
+        "duration_s": 10,
+        "view": {
+          "inside": "ahu-1"
+        }
+      },
+      {
+        "title": "When a machine does not answer",
+        "text": "We have just cut the power to the air machine on the roof. It cannot answer any more. The BMS notices that, and raises an alarm, so that someone comes to look. Look for the red number at the top. All other machines carry on.",
+        "duration_s": 15,
+        "speed": 10,
+        "view": {
+          "system": "net"
+        },
+        "camera": {
+          "position": {
+            "x_m": 13,
+            "y_m": -22,
+            "z_m": 17
+          },
+          "target": {
+            "x_m": 15.5,
+            "y_m": 6,
+            "z_m": 10.5
+          }
+        },
+        "events": [
+          {
+            "at_s": 2,
+            "action": {
+              "type": "change-physically",
+              "point": "main-board-1/breaker-2",
+              "value": false
+            }
+          }
+        ]
+      },
+      {
+        "title": "And without the BMS?",
+        "text": "Every machine has a small computer of its own. If the BMS stopped, they would all carry on with the last thing that it asked for. The BMS does not run the machines. It makes them work together.",
+        "duration_s": 11,
+        "view": {
+          "system": "net"
+        }
+      }
+    ]
+  }
+}
