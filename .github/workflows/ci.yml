@@ -85,11 +85,13 @@ jobs:
           node-version: 24
       - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # Every template through a day from each of its saved moments. A week of the supermarket takes
-      # too long here, so nightly.yml has the weeks.
+      # As the part `templates` of check.mjs, but with a day of each template and without the weeks of
+      # the goods in the supermarket. Those take too long here, so nightly.yml has them.
       - run: cargo build --release -p bsim-core -p bsim-bms
       - run: node --test tests/templates/run.test.mjs
       - run: node tests/templates/run.mjs --days 1
+      - run: cargo test -p bsim-core --release --test cold_rooms -- --include-ignored
+      - run: cargo test -p bsim-core --release --test cabinet_control -- --include-ignored
 
   app:
     name: App (${{ matrix.os }})

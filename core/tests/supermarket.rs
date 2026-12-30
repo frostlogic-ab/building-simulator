@@ -321,7 +321,8 @@ fn every_cabinet_keeps_its_goods_cold_for_a_week_in_winter() {
     Run::from("winter").hold(7 * 24 * HOUR);
 }
 
-/// From 20 to 26 July 2019, with up to 31 °C outdoors.
+/// With the weather of 22 to 28 July 2019, up to 31 °C and damp. The cabinets without doors get
+/// the most frost on the evening of the sixth day.
 #[test]
 #[ignore = "it takes half an hour: a week of the whole store"]
 fn every_cabinet_keeps_its_goods_cold_for_a_week_in_summer() {

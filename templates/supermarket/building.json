@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "Supermarket",
-  "description": "A Swedish supermarket of about 3,000 m², with the weather of Stockholm. One open hall has the entrance and the checkouts to the west, the shop floor in the middle and the cold aisle along the back wall. East of it are the meat storage, the cold room, the dry storage, the freezer room, the bakery and the goods reception, with the plant room, the electrical room and the staff room on the floor above. One CO₂ plant cools all food. Its size follows a measured store, and its layout is our own.",
+  "description": "A supermarket in Stockholm of about 3,000 m². One CO₂ plant cools all its food.",
   "start": "2026-01-12T00:00:00",
   "random_seed": 1,
   "location": {

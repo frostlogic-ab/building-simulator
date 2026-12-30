@@ -208,4 +208,4 @@ It prints the energy balance with the electricity in it, the coldest and the war
 - **The hall is one room to the eye and three in the calculation.** Between the shop floor and the cold aisle, air passes through openings over the whole width while the store is open. The entrance is not joined to them yet, so it gets warmer in summer than the cooled part beside it. Slice 10 moves the air between all three.
 - **The heating and the ventilation are simple for now:** radiators, district heating, and one air handling unit in the plant room. Slice 10 replaces them with recovered heat, a unit on the roof, and the doors of the entrance.
 - **The store is open every day from 08:00 to 22:00.** The BMS lowers the rooms by 2 °C at night, and the ventilation runs in the opening hours.
-- **`core/tests/supermarket.rs` looks at the goods,** in winter and summer, without a BMS and with defrosts. The test of every template looks at the rooms.
+- **`core/tests/supermarket.rs` looks at the goods,** in winter and summer, without a BMS and with defrosts. The test of every template looks at the rooms. A whole week of the goods in each season runs each night.

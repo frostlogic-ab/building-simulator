@@ -484,12 +484,12 @@
         "shop-floor": {
           "min_c": 18,
           "max_c": 29,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, so in the hottest hour it is about 3 K colder than outdoors. The store has no other cooling for its rooms"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2 K below that. This wide only until slice 10 gives the store its own ventilation"
         },
         "cold-aisle": {
           "min_c": 17,
           "max_c": 28.5,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, so in the hottest hour it is about 4 K colder than outdoors. The store has no other cooling for its rooms"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2.5 K below that. This wide only until slice 10 gives the store its own ventilation"
         },
         "meat-storage": {
           "min_c": -1.5,
@@ -514,7 +514,7 @@
         "bakery": {
           "min_c": 18,
           "max_c": 30,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, but the freezer room beside it should keep it below that. This wide only until slice 10 gives the store its own ventilation"
         },
         "goods-reception": {
           "min_c": 14,
@@ -534,7 +534,7 @@
         "staff-room": {
           "min_c": 19,
           "max_c": 31,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, and should get no warmer than outdoors. This wide only until slice 10 gives the store its own ventilation"
         }
       }
     }
