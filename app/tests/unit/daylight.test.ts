@@ -1,4 +1,4 @@
-import { Box3, type DirectionalLight, type Scene, Texture, Vector3 } from 'three/webgpu'
+import { Box3, type Scene, Texture, Vector3 } from 'three/webgpu'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Daylight as DaylightType } from '../../src/renderer/scene/daylight'
 import { sunOverStockholm } from '../../src/renderer/scene/sun'
