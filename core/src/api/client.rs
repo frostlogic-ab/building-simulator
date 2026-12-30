@@ -475,6 +475,7 @@ struct Told {
     values: Vec<Values>,
     commands: Vec<(PointId, Commands)>,
     room_temperatures: BTreeMap<Id, f64>,
+    people_in_rooms: BTreeMap<Id, f64>,
     flows: Vec<(BranchId, Flow)>,
     electricity: Vec<(electric_network::PartId, ElectricFlow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
@@ -485,6 +486,13 @@ struct Told {
     programs: BTreeMap<Id, Known>,
     /// How often the run had gone back to a kept moment.
     returns: u64,
+}
+
+/// The rooms where the number is another one than the client knows. `None` when it is so in none.
+fn changed_rooms(told: &BTreeMap<Id, f64>, now: &BTreeMap<Id, f64>) -> Option<BTreeMap<Id, f64>> {
+    let changed = now.iter().filter(|&(id, it)| told.get(id) != Some(it));
+    let changed: BTreeMap<_, _> = changed.map(|(id, &it)| (id.clone(), it)).collect();
+    (!changed.is_empty()).then_some(changed)
 }
 
 /// What is copied from the simulation between two steps. The rest of the work is
@@ -500,6 +508,7 @@ pub(crate) struct Picture {
     pub commands: Vec<(PointId, Commands)>,
     pub weather: WeatherNow,
     pub room_temperatures: BTreeMap<Id, f64>,
+    pub people_in_rooms: BTreeMap<Id, f64>,
     pub flows: Vec<(BranchId, Flow)>,
     pub electricity: Vec<(electric_network::PartId, ElectricFlow)>,
     /// The handles of the breakers that switched themselves off.
@@ -561,6 +570,7 @@ impl Follower {
                         values: Vec::new(),
                         commands: Vec::new(),
                         room_temperatures: BTreeMap::new(),
+                        people_in_rooms: BTreeMap::new(),
                         flows: Vec::new(),
                         electricity: Vec::new(),
                         refrigerant_circuits: Vec::new(),
@@ -591,6 +601,7 @@ impl Follower {
             told.values.clear();
             told.commands.clear();
             told.room_temperatures.clear();
+            told.people_in_rooms.clear();
             told.flows.clear();
             told.electricity.clear();
             told.refrigerant_circuits.clear();
@@ -617,12 +628,10 @@ impl Follower {
             .map(|(_, (id, commands))| (id.clone(), commands.into()))
             .collect();
         told.commands = picture.commands;
-        let temperatures = picture.room_temperatures.iter();
-        let temperatures: BTreeMap<_, _> = temperatures
-            .filter(|&(id, it)| told.room_temperatures.get(id) != Some(it))
-            .map(|(id, &it)| (id.clone(), it))
-            .collect();
+        let temperatures = changed_rooms(&told.room_temperatures, &picture.room_temperatures);
         told.room_temperatures = picture.room_temperatures;
+        let people = changed_rooms(&told.people_in_rooms, &picture.people_in_rooms);
+        told.people_in_rooms = picture.people_in_rooms;
         let flows = picture.flows.iter().enumerate();
         let flows: BTreeMap<_, _> = flows
             .filter(|&(i, it)| told.flows.get(i) != Some(it))
@@ -673,7 +682,8 @@ impl Follower {
             went_back,
             points,
             priorities: (!priorities.is_empty()).then_some(priorities),
-            room_temperatures: (!temperatures.is_empty()).then_some(temperatures),
+            room_temperatures: temperatures,
+            people_in_rooms: people,
             flows: (!flows.is_empty()).then_some(flows),
             electricity: (!electricity.is_empty()).then_some(electricity),
             tripped: picture.tripped,
@@ -767,6 +777,10 @@ impl Picture {
             room_temperatures: simulation
                 .rooms()
                 .map(|it| (it.id.clone(), (it.temperature * 100.0).round() / 100.0))
+                .collect(),
+            people_in_rooms: simulation
+                .people(now)
+                .map(|(id, people)| (id.clone(), people))
                 .collect(),
             flows: air.chain(water).collect(),
             electricity: electricity

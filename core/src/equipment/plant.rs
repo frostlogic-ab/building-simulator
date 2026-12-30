@@ -1816,9 +1816,7 @@ impl Plant {
         if self.taps.is_empty() {
             return;
         }
-        let rooms = self.rooms.iter();
-        let people = rooms.map(|it| it.occupancy.at(time, it.people_working(points)).people);
-        let people: f64 = people.sum();
+        let people: f64 = self.people(time, points).map(|(_, people)| people).sum();
         let kinds = self.taps.iter();
         let kinds: Vec<_> = kinds
             .map(|it| (it.id.part.clone(), it.taps.number()))
@@ -1886,6 +1884,15 @@ impl Plant {
                 }
             }
         }
+    }
+
+    /// How many people are in each room at `time`, in the order of the building. It is what
+    /// the next step reckons with, also before there was one.
+    pub fn people(&self, time: NaiveDateTime, points: &Points) -> impl Iterator<Item = (&Id, f64)> {
+        self.rooms.iter().map(move |it| {
+            let there = it.occupancy.at(time, it.people_working(points));
+            (&it.id, there.people)
+        })
     }
 
     /// Every room, in the order of the building.

@@ -406,6 +406,12 @@ impl Simulation {
         self.plant.iter().flat_map(Plant::rooms)
     }
 
+    /// How many people are in each room now, by its id.
+    pub fn people(&self, now: Moment) -> impl Iterator<Item = (&Id, f64)> {
+        let plant = self.plant.iter();
+        plant.flat_map(move |it| it.people(now.date_time(), &self.points))
+    }
+
     /// Every evaporator that cools air, with the frost on it.
     pub fn coils(&self) -> impl Iterator<Item = CoilState<'_>> {
         self.plant.iter().flat_map(Plant::coils)
