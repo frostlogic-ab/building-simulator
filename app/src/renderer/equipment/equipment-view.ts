@@ -64,6 +64,7 @@ export class EquipmentView {
     installation.build(model)
     this.tick(0)
     stage.add(installation.object)
+    for (const { one, parts } of installation.joined) stage.fades.join(one, parts)
     const rooms = new Map(model.equipment.map(({ id, room }) => [id, room]))
     this.targets = installation.all.map(({ id, name, bounds }) => ({
       kind: 'equipment',
@@ -213,7 +214,7 @@ export class EquipmentView {
 }
 
 /** While the time of the building stands still, so does everything in it. */
-function standsStill({ mode, programs, held_by: heldBy }: Building): boolean {
+export function standsStill({ mode, programs, held_by: heldBy }: Building): boolean {
   if (mode.type === 'paused' || mode.type === 'step') return true
   return programs.some((program) => holdsTime(program, heldBy))
 }

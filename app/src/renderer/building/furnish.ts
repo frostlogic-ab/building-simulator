@@ -1,8 +1,10 @@
 import { Group } from 'three/webgpu'
-import { Pieces } from '../scene/geometry'
+import { Crowd } from '../people/crowd'
+import type { Footprint } from '../people/floor'
+import type { RoomForPeople, RoomPlace } from '../people/room'
+import type { Place } from '../people/round'
 import type { Materials } from '../scene/materials'
-import { Furnishing, lamp, type Lights, numbers } from './furniture'
-import { person, type Seat } from './people'
+import { ANKLES, Furnishing, HEAD, lamp, type Lights, numbers } from './furniture'
 import type { Block, RoomPlan } from './plan'
 import { FURNITURE_SETS } from './rooms'
 import { besideOf, type Space } from './rooms/set'
@@ -10,11 +12,14 @@ import { besideOf, type Space } from './rooms/set'
 /** What stands and hangs in the rooms of one floor. */
 export interface Furnished {
   furniture: Group
+  /** The small things that nobody misses from far away. */
+  details: Group
   /** The lamps and the screens: everything that gives light. */
   lights: Group
   /** The same for each room, by its id. */
   lightsIn: ReadonlyMap<string, Lights>
-  people: Group
+  /** Nobody is there until it is told how many. */
+  crowd: Crowd
 }
 
 /** What is free along a wall, to stand something against it. */
@@ -29,7 +34,7 @@ const STANDS_BELOW = 1
 /**
  * Furnishes the rooms by their use. All of them are drawn together, so that many desks cost little.
  * Nothing stands in `stairs`, and what goes against a wall keeps clear of `equipment`. A room with a
- * use that has no set gets only lamps.
+ * use that has no set gets only lamps. People find a place in all of them.
  */
 export function furnish(
   rooms: readonly RoomPlan[],
@@ -38,19 +43,49 @@ export function furnish(
   materials: Materials,
 ): Furnished {
   const furnishing = new Furnishing()
-  const people = new Pieces()
-  for (const room of rooms) {
+  const forPeople = rooms.map((room): RoomForPeople => {
     const set = FURNITURE_SETS[room.use]
-    furnishing.begin(room.id)
+    furnishing.begin(room.id, room.inside.from[1])
     hangLamps(furnishing, room, stairs)
-    if (!set) continue
-    const seats = set.furnish(spaceIn(room, furnishing, stairs, equipment))
-    if (set.hasPeople) seatPeople(people, seats, room.people)
-  }
-  const { furniture, lights: lightsIn } = furnishing.build(materials)
+    const visits: Place[] = []
+    const places = set?.furnish(spaceIn(room, furnishing, stairs, equipment, visits)) ?? []
+    return describeForPeople(room, stairs, furnishing.footprintsIn(room.id), places, visits)
+  })
+  const { furniture, details, lights: lightsIn } = furnishing.build(materials)
   const lights = new Group()
   for (const { lamps, screens } of lightsIn.values()) lights.add(lamps, screens)
-  return { furniture, lights, lightsIn, people: people.build(materials) }
+  const crowd = new Crowd(forPeople, inTheWay(rooms, equipment), materials)
+  return { furniture, details, lights, lightsIn, crowd }
+}
+
+function describeForPeople(
+  { id, name, inside }: RoomPlan,
+  stairs: readonly Block[],
+  furniture: readonly Footprint[],
+  places: readonly RoomPlace[],
+  visits: readonly Place[],
+): RoomForPeople {
+  const area = areaOf(besideOf(inside, stairs))
+  const [width, depth] = [inside.to[0] - inside.from[0], inside.to[2] - inside.from[2]]
+  // As many as the core allows.
+  const most = Math.ceil(width * depth)
+  return { id, name, most, height: inside.from[1], area, furniture, places, visits }
+}
+
+const areaOf = ({ from, to }: Block): Footprint => ({
+  from: [from[0], from[2]],
+  to: [to[0], to[2]],
+})
+
+/** The equipment that people on this floor must walk around, and not over or under. */
+export function inTheWay(
+  rooms: readonly Pick<RoomPlan, 'inside'>[],
+  equipment: readonly Block[],
+): Footprint[] {
+  const floor = rooms[0]?.inside.from[1] ?? 0
+  return equipment
+    .filter(({ from, to }) => from[1] < floor + HEAD && to[1] > floor + ANKLES)
+    .map(areaOf)
 }
 
 function spaceIn(
@@ -58,6 +93,7 @@ function spaceIn(
   furnishing: Furnishing,
   stairs: readonly Block[],
   equipment: readonly Block[],
+  visits: Place[],
 ): Space {
   const { from, to } = besideOf(room.inside, stairs)
   const [floor, ceiling] = [from[1], to[1]]
@@ -83,11 +119,13 @@ function spaceIn(
     },
     putAtWall: (piece, wall, width, depth) => {
       const start = freePlace(taken[wall], from[2] + 0.4, to[2] - 0.4, width)
-      if (start === undefined) return
+      if (start === undefined) return undefined
       taken[wall].push([start, start + width])
       const isLeft = wall === 'left'
       const x = isLeft ? depth / 2 + 0.02 : to[0] - from[0] - depth / 2 - 0.02
-      put(piece, x, start + width / 2 - from[2], isLeft ? Math.PI / 2 : -Math.PI / 2)
+      const z = start + width / 2 - from[2]
+      put(piece, x, z, isLeft ? Math.PI / 2 : -Math.PI / 2)
+      return { x, z }
     },
     isFree: (x, z, width, depth) => {
       const [left, back] = [from[0] + x - width / 2, from[2] + z - depth / 2]
@@ -96,7 +134,10 @@ function spaceIn(
         .filter((it) => it.from[0] < left + width && it.to[0] > left)
         .every((it) => it.from[2] >= back + depth || it.to[2] <= back)
     },
-    seat: (x, z, turn, pose): Seat => ({ at: [from[0] + x, floor, from[2] + z], turn, pose }),
+    seat: (x, z, turn, pose) => ({ at: [from[0] + x, from[2] + z], turn, pose }),
+    visit: (x, z, turn, pose = 'standing') => {
+      visits.push({ at: [from[0] + x, from[2] + z], turn, pose })
+    },
   }
 }
 
@@ -129,16 +170,6 @@ function freePlace(
     if (taken.every(([a, b]) => start + width + GAP <= a || start >= b + GAP)) return start
   }
   return undefined
-}
-
-/** A few people in different places, always the same ones. */
-function seatPeople(people: Pieces, seats: readonly Seat[], count: number): void {
-  const mixed = seats
-    .map((seat, i) => ({ seat, order: Math.sin((i + 1) * 99.1) }))
-    .sort((a, b) => a.order - b.order)
-  mixed.slice(0, count).forEach(({ seat: { at, turn, pose } }, i) => {
-    people.add(person(pose, i), at, turn)
-  })
 }
 
 /** Rows of long lamps from left to right, about three metres apart. */

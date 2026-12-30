@@ -1,8 +1,10 @@
 import {
+  Box3,
   type BufferGeometry,
   Euler,
   type Group,
   Matrix4,
+  Mesh,
   Quaternion,
   SphereGeometry,
   Vector3,
@@ -16,7 +18,9 @@ import {
   type Point,
   roundedBox,
   sphere,
+  torus,
 } from '../scene/geometry'
+import type { Footprint } from '../people/floor'
 import type { MaterialName, Materials } from '../scene/materials'
 
 /** Where a piece of furniture stands. It looks along z, and `turn` turns it in radians. */
@@ -35,6 +39,8 @@ export interface Furniture {
   light?: (add: Add) => void
   /** Whether that light is of the lamps of the room. Without it, it is a screen. */
   isLamp?: true
+  /** Whether it is so small that nobody misses it from far away, such as a cup. */
+  isDetail?: true
 }
 
 /** What gives light in one room. */
@@ -46,30 +52,83 @@ export interface Lights {
 /** All furniture of some rooms. However often a piece stands there, it is drawn in one go. */
 export class Furnishing {
   private readonly solids = new Pieces()
+  private readonly details = new Pieces()
+  /** What stands in the way of people, by the kind of the piece, around its middle. */
+  private readonly extents = new Map<string, readonly Box3[]>()
+  private readonly obstacles = new Map<string, Footprint[]>()
   /** By the id of the room. Each room has its own, because its lamps can go out alone. */
   private readonly lights = new Map<string, { lamps: Pieces; screens: Pieces }>()
   private inRoom = { lamps: new Pieces(), screens: new Pieces() }
+  private inTheWay: Footprint[] = []
+  private floor = 0
 
   /** What is put after this stands in the room with this id. */
-  begin(room: string): void {
+  begin(room: string, floor: number): void {
+    this.floor = floor
+    this.inTheWay = []
+    this.obstacles.set(room, this.inTheWay)
     this.inRoom = { lamps: new Pieces(), screens: new Pieces() }
     this.lights.set(room, this.inRoom)
   }
 
   put(piece: Furniture, { at, turn, size }: Spot): void {
-    const { kind, make, light, isLamp } = piece
-    if (make) this.solids.add(pieceOf(kind, make), at, turn, size)
+    const { kind, make, light, isLamp, isDetail } = piece
+    if (make) {
+      const pieces = isDetail ? this.details : this.solids
+      pieces.add(pieceOf(kind, make), at, turn, size)
+      this.block(kind, make, { at, turn, size })
+    }
     const { lamps, screens } = this.inRoom
     if (light) (isLamp ? lamps : screens).add(pieceOf(kind, light), at, turn, size)
   }
 
-  build(materials: Materials): { furniture: Group; lights: ReadonlyMap<string, Lights> } {
+  /** What stands in this room between the ankles and the head of a person, seen from above. */
+  footprintsIn(room: string): readonly Footprint[] {
+    return this.obstacles.get(room) ?? []
+  }
+
+  private block(kind: string, make: (add: Add) => void, { at, turn = 0, size = 1 }: Spot): void {
+    const extents = this.extents.get(kind) ?? extentsOf(make)
+    this.extents.set(kind, extents)
+    const place = new Matrix4()
+      .makeRotationY(turn)
+      .scale(new Vector3(size, size, size))
+      .setPosition(...at)
+    for (const extent of extents) {
+      const { min, max } = extent.clone().applyMatrix4(place)
+      if (max.y < this.floor + ANKLES || min.y > this.floor + HEAD) continue
+      this.inTheWay.push({ from: [min.x, min.z], to: [max.x, max.z] })
+    }
+  }
+
+  build(materials: Materials): {
+    furniture: Group
+    details: Group
+    lights: ReadonlyMap<string, Lights>
+  } {
     const lights = [...this.lights].map(([room, { lamps, screens }]): [string, Lights] => [
       room,
       { lamps: lamps.build(materials), screens: screens.build(materials) },
     ])
-    return { furniture: this.solids.build(materials), lights: new Map(lights) }
+    const details = this.details.build(materials)
+    // It is not worth a shadow, which would come and go with it.
+    for (const it of details.children) it.castShadow = false
+    return { furniture: this.solids.build(materials), details, lights: new Map(lights) }
   }
+}
+
+/** People step over what is lower than this, such as a rug, and pass under what hangs higher. */
+export const [ANKLES, HEAD] = [0.06, 1.9]
+
+/** The box around each part of a piece. */
+function extentsOf(make: (add: Add) => void): Box3[] {
+  const extents: Box3[] = []
+  make((_, shape, at, rotation = [0, 0, 0]) => {
+    const tilt = new Quaternion().setFromEuler(new Euler(...rotation))
+    const place = new Matrix4().compose(new Vector3(...at), tilt, ONE)
+    extents.push(new Box3().setFromObject(new Mesh(shape.clone().applyMatrix4(place))))
+  })
+  return extents
 }
 
 export const pieceOf = (kind: string, make: (add: Add) => void): Piece => ({
@@ -150,8 +209,9 @@ const bench: Furniture = {
   },
 }
 
-const cup = (colour: MaterialName): Furniture => ({
+export const cup = (colour: MaterialName): Furniture => ({
   kind: `cup ${colour}`,
+  isDetail: true,
   make: (add) => {
     add(colour, cylinder(0.035, 0.09, 12), [0, 0.045, 0])
   },
@@ -159,6 +219,7 @@ const cup = (colour: MaterialName): Furniture => ({
 
 const paper: Furniture = {
   kind: 'paper',
+  isDetail: true,
   make: (add) => {
     add('paper', box(0.21, 0.02, 0.29), [0, 0.01, 0])
   },
@@ -198,6 +259,7 @@ export const table = (width: number, depth: number): Furniture => ({
 
 export const laptop: Furniture = {
   kind: 'laptop',
+  isDetail: true,
   make: (add) => {
     add('aluminium', roundedBox(0.3, 0.018, 0.22, 0.005), [0, 0.775, 0])
   },
@@ -420,3 +482,241 @@ export const fireExtinguisher: Furniture = {
     add('white', box(0.22, 0.3, 0.006), [0, 1.75, 0.005])
   },
 }
+
+/** A screen on a wall behind it. */
+export const wallScreen = (width: number, height: number): Furniture => ({
+  kind: `wall screen ${width.toFixed(2)} ${height.toFixed(2)}`,
+  make: (add) => {
+    add('black', roundedBox(width, height, 0.05, 0.012), [0, 1.55, 0.03])
+  },
+  light: (add) => {
+    add('screen', box(width - 0.08, height - 0.08, 0.002), [0, 1.55, 0.0565])
+  },
+})
+
+/** Where guests are received. Whoever works there stands behind it, with a screen of their own. */
+export const receptionDesk = (width: number): Furniture => ({
+  kind: `reception desk ${width.toFixed(2)}`,
+  make: (add) => {
+    add('plank', roundedBox(width, 1.05, 0.7, 0.03), [0, 0.53, 0])
+    add('white', roundedBox(width + 0.2, 0.05, 0.86, 0.02), [0, 1.08, 0])
+    add('black', roundedBox(0.5, 0.32, 0.02, 0.005), [-0.7, 1.3, -0.1])
+    add('steel', cylinder(0.02, 0.08, 8), [-0.7, 1.13, -0.09])
+  },
+  light: (add) => {
+    add('screen', box(0.46, 0.28, 0.002), [-0.7, 1.3, -0.1115])
+  },
+})
+
+export const plate: Furniture = {
+  kind: 'plate',
+  isDetail: true,
+  make: (add) => {
+    add('white', cylinder(0.12, 0.015, 20), [0, 0.008, 0])
+    add('green', sphere(0.045, 8).scale(1, 0.5, 1), [0.03, 0.02, 0])
+    add('ochre', sphere(0.05, 8).scale(1, 0.5, 1), [-0.035, 0.02, 0.02])
+  },
+}
+
+/** A counter where guests take their food, with warm lamps over it. */
+export const buffet = (width: number): Furniture => ({
+  kind: `buffet ${width.toFixed(2)}`,
+  make: (add) => {
+    add('plank', roundedBox(width, 0.86, 0.75, 0.02), [0, 0.43, 0])
+    add('steel', roundedBox(width + 0.06, 0.04, 0.8, 0.01), [0, 0.88, 0])
+    // Along it, guests slide their trays.
+    for (const z of [0.46, 0.54]) add('steel', box(width, 0.02, 0.03), [0, 0.84, z])
+    const pans = Math.max(1, Math.floor((width - 0.2) / 0.5))
+    const food = ['green', 'ochre', 'red', 'cream', 'rust'] as const
+    for (let i = 0; i < pans; i++) {
+      const x = ((i + 0.5) / pans - 0.5) * (width - 0.2)
+      add('aluminium', roundedBox(0.42, 0.05, 0.5, 0.01), [x, 0.91, 0])
+      add(food[i % food.length] ?? 'green', roundedBox(0.36, 0.03, 0.44, 0.012), [x, 0.93, 0])
+    }
+    for (const side of [-1, 1]) {
+      add('frame', box(0.03, 0.62, 0.03), [side * (width / 2 - 0.05), 1.2, -0.3])
+    }
+    add('frame', box(width, 0.05, 0.3), [0, 1.52, -0.2])
+  },
+  light: (add) => {
+    add('pendant', box(width - 0.2, 0.015, 0.06), [0, 1.49, -0.15])
+  },
+})
+
+const RINGS = [0, 1, 2, 3].map((i) => ({ x: i % 2 === 0 ? -0.22 : 0.22, z: i > 1 ? 0.22 : -0.22 }))
+
+/** A worktop to stand around, along z, with a stove at its middle and a sink at the back. */
+export const kitchenIsland = (length: number): Furniture => ({
+  kind: `kitchen island ${length.toFixed(2)}`,
+  make: (add) => {
+    add('steel', roundedBox(1, 0.9, length, 0.02), [0, 0.45, 0])
+    add('aluminium', roundedBox(1.1, 0.03, length + 0.1, 0.01), [0, 0.92, 0])
+    for (const { x, z } of RINGS) add('black', cylinder(0.13, 0.006, 24), [x, 0.938, z])
+    if (length < 2) return
+    const sink = -length / 2 + 0.5
+    add('dark', box(0.5, 0.006, 0.4), [0, 0.937, sink])
+    add('aluminium', cylinder(0.015, 0.35, 8), [-0.32, 1.1, sink])
+    add('aluminium', box(0.2, 0.025, 0.025), [-0.23, 1.27, sink])
+  },
+  light: (add) => {
+    // Two pots stand on the others.
+    for (const { x, z } of RINGS.slice(1, 3)) {
+      add('hob', torus(0.105, 0.012).rotateX(Math.PI / 2), [x, 0.941, z])
+    }
+  },
+})
+
+/** What stands on such a worktop. */
+export const pots: Furniture = {
+  kind: 'pots',
+  isDetail: true,
+  make: (add) => {
+    add('steel', cylinder(0.12, 0.2, 24), [-0.22, 1.04, -0.22])
+    add('copper', cylinder(0.11, 0.14, 24), [0.22, 1.01, 0.22])
+    add('black', box(0.2, 0.02, 0.03), [0.42, 1.05, 0.22])
+  },
+}
+
+export const plates: Furniture = {
+  kind: 'plates',
+  isDetail: true,
+  make: (add) => {
+    for (let i = 0; i < 6; i++) add('white', cylinder(0.11, 0.012, 20), [0, 0.006 + i * 0.016, 0])
+  },
+}
+
+/** Hangs over a stove, along z, from a ceiling so many metres above it. */
+export const kitchenHood = (length: number, above: number): Furniture => ({
+  kind: `kitchen hood ${length.toFixed(2)} ${above.toFixed(2)}`,
+  make: (add) => {
+    add('steel', roundedBox(0.9, 0.4, length, 0.04), [0, -above + 0.2, 0])
+    for (const side of [-1, 1]) {
+      add('steel', cylinder(0.008, above - 0.4, 6), [0, -(above - 0.4) / 2, side * length * 0.4])
+    }
+  },
+  light: (add) => {
+    for (const z of [-0.3, 0.3]) add('lamp', box(0.4, 0.012, 0.08), [0, -above - 0.004, z * length])
+  },
+})
+
+export const fridge: Furniture = {
+  kind: 'fridge',
+  make: (add) => {
+    add('steel', roundedBox(0.8, 1.95, 0.75, 0.02), [0, 0.98, 0])
+    add('dark', box(0.006, 1.8, 0.01), [0, 1, 0.378])
+    for (const side of [-1, 1]) add('frame', box(0.02, 0.4, 0.03), [side * 0.06, 1.1, 0.39])
+  },
+  light: (add) => {
+    add('screen', box(0.1, 0.035, 0.004), [0.2, 1.82, 0.378])
+  },
+}
+
+/** Two ovens under a worktop, and one at the height of the eyes. */
+export const ovens: Furniture = {
+  kind: 'ovens',
+  make: (add) => {
+    add('steel', roundedBox(1.8, 0.9, 0.7, 0.02), [0, 0.45, 0])
+    add('steel', roundedBox(0.8, 0.7, 0.62, 0.02), [-0.45, 1.27, -0.03])
+    for (const x of [-0.45, 0.45]) {
+      add('black', box(0.6, 0.42, 0.01), [x, 0.45, 0.352])
+      add('aluminium', box(0.6, 0.025, 0.03), [x, 0.72, 0.37])
+    }
+    add('black', box(0.6, 0.42, 0.01), [-0.45, 1.25, 0.285])
+  },
+  light: (add) => {
+    add('pendant', box(0.5, 0.05, 0.004), [-0.45, 0.6, 0.36])
+    add('pendant', box(0.5, 0.05, 0.004), [-0.45, 1.41, 0.293])
+    add('screen', box(0.16, 0.04, 0.004), [-0.45, 1.54, 0.283])
+  },
+}
+
+/** A low cupboard with coffee on it. */
+export const sideboard = (width: number): Furniture => ({
+  kind: `sideboard ${width.toFixed(2)}`,
+  make: (add) => {
+    add('plank', roundedBox(width, 0.8, 0.42, 0.015), [0, 0.46, 0])
+    add('black', box(width - 0.1, 0.06, 0.36), [0, 0.03, 0])
+    add('black', roundedBox(0.24, 0.34, 0.3, 0.02), [-width / 2 + 0.3, 1.03, 0])
+    for (let i = 0; i < 3; i++) {
+      add('white', cylinder(0.035, 0.08, 12), [width / 2 - 0.2 - i * 0.12, 0.9, 0.03])
+    }
+  },
+  light: (add) => {
+    add('screen', box(0.08, 0.04, 0.004), [-width / 2 + 0.3, 1.12, 0.152])
+  },
+})
+
+/** A wide board to pin drawings on. It stands by itself. */
+export const pinboard = (width: number): Furniture => ({
+  kind: `pinboard ${width.toFixed(2)}`,
+  make: (add) => {
+    const random = numbers(23)
+    add('felt', roundedBox(width, 1.25, 0.04, 0.01), [0, 1.3, 0])
+    for (const side of [-1, 1]) {
+      add('black', box(0.04, 1.9, 0.04), [side * (width / 2 + 0.02), 0.95, 0])
+      add('black', box(0.05, 0.04, 0.6), [side * (width / 2 + 0.02), 0.02, 0])
+    }
+    const sheets = Math.floor((width - 0.2) / 0.42)
+    const colours = ['paper', 'white', 'ochre', 'sage', 'paper'] as const
+    for (let i = 0; i < sheets * 2; i++) {
+      const x = -width / 2 + 0.3 + (i % sheets) * 0.42
+      const y = 1.02 + Math.floor(i / sheets) * 0.52 + random() * 0.08
+      const colour = colours[Math.floor(random() * colours.length)] ?? 'paper'
+      add(colour, box(0.24 + random() * 0.1, 0.3 + random() * 0.1, 0.004), [x, y, 0.023])
+    }
+  },
+})
+
+/** A high table to stand at, with a model of a building and samples on it. */
+export const modelTable: Furniture = {
+  kind: 'model table',
+  make: (add) => {
+    add('oak', roundedBox(1.7, 0.05, 0.85, 0.015), [0, 0.98, 0])
+    for (const x of [-0.75, 0.75]) {
+      for (const z of [-0.34, 0.34]) add('black', box(0.05, 0.96, 0.05), [x, 0.48, z])
+    }
+    add('paper', box(0.9, 0.02, 0.6), [-0.25, 1.015, 0])
+    add('white', box(0.42, 0.1, 0.2), [-0.3, 1.075, 0.04])
+    add('white', box(0.16, 0.2, 0.16), [-0.05, 1.125, -0.1])
+    add('ochre', box(0.12, 0.02, 0.12), [0.5, 1.015, 0.15])
+    add('sage', box(0.12, 0.02, 0.12), [0.65, 1.015, 0.15])
+    add('rust', box(0.12, 0.02, 0.12), [0.5, 1.015, -0.02])
+  },
+}
+
+/** To reach the pipes under a ceiling. */
+export const stepladder: Furniture = {
+  kind: 'stepladder',
+  make: (add) => {
+    for (const side of [-1, 1]) {
+      add('aluminium', box(0.05, 1.72, 0.03), [side * 0.24, 0.84, 0.17], [-0.2, 0, 0])
+      add('aluminium', box(0.04, 1.7, 0.025), [side * 0.22, 0.83, -0.2], [0.2, 0, 0])
+    }
+    for (let i = 0; i < 5; i++) {
+      add('aluminium', box(0.46, 0.025, 0.09), [0, 0.3 + i * 0.3, 0.28 - i * 0.06])
+    }
+    add('red', box(0.5, 0.04, 0.16), [0, 1.68, 0])
+  },
+}
+
+export const toolbox: Furniture = {
+  kind: 'toolbox',
+  make: (add) => {
+    add('red', roundedBox(0.5, 0.22, 0.26, 0.02), [0, 0.12, 0])
+    add('black', box(0.3, 0.03, 0.03), [0, 0.28, 0])
+    for (const x of [-0.14, 0.14]) add('black', box(0.02, 0.07, 0.03), [x, 0.25, 0])
+  },
+}
+
+/** The same piece so many metres higher, for example on a table. */
+export const lifted = ({ kind, make, ...others }: Furniture, height: number): Furniture => ({
+  ...others,
+  kind: `${kind} at ${height.toFixed(3)}`,
+  ...(make && {
+    make: (add) => {
+      make((material, shape, [x, y, z], rotation) => {
+        add(material, shape, [x, y + height, z], rotation)
+      })
+    },
+  }),
+})

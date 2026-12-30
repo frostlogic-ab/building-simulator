@@ -40,6 +40,7 @@ export interface Building extends Omit<
   | 'tripped'
   | 'without_power'
   | 'room_temperatures'
+  | 'people_in_rooms'
   | 'activity'
   | 'programs'
 > {
@@ -66,6 +67,11 @@ export interface Building extends Omit<
   readonly withoutPower: ReadonlySet<string>
   /** The true temperature of the air in °C, by the id of the room. */
   readonly roomTemperatures: ReadonlyMap<string, number>
+  /**
+   * How many people are in each room now, by its id. A recording from before the core told this has
+   * none: see `peopleIn`.
+   */
+  readonly peopleInRooms: ReadonlyMap<string, number>
   readonly programs: readonly OwnProgram[]
   /** The whole activity list, the oldest first. */
   readonly activity: readonly ActivityEntry[]
@@ -84,6 +90,7 @@ export function firstMoment(model: Model, message: StateMessage): Building {
       tripped: new Set(),
       withoutPower: new Set(),
       roomTemperatures: new Map(),
+      peopleInRooms: new Map(),
       activity: [],
       programs: [],
     },
@@ -103,6 +110,7 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     tripped = [],
     without_power: withoutPower = [],
     room_temperatures: temperatures,
+    people_in_rooms: people,
     refrigerant_circuits: circuits = before.refrigerant_circuits,
     frost = before.frost,
     activity: added,
@@ -140,6 +148,9 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     roomTemperatures: temperatures
       ? new Map([...before.roomTemperatures, ...Object.entries(temperatures)])
       : before.roomTemperatures,
+    peopleInRooms: people
+      ? new Map([...before.peopleInRooms, ...Object.entries(people)])
+      : before.peopleInRooms,
     programs: programs.map((it) => withNews(it, before.programs)),
     activity: added.length > 0 ? [...before.activity, ...added] : before.activity,
   }
@@ -156,6 +167,7 @@ export function momentGoneBackTo(before: Building, message: StateMessage): Build
     flows: new Map(),
     electricity: new Map(),
     roomTemperatures: new Map(),
+    peopleInRooms: new Map(),
     activity: [],
   }
   const { refrigerant_circuits: _circuits, frost: _frost, ...others } = before

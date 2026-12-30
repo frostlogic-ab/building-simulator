@@ -142,7 +142,8 @@ async function fill(
       view.selected = selection
     },
   })
-  const descriptions = [equipment.description, flows.description]
+  const people = html('p', { id: 'people-in-3d', class: 'visually-hidden' })
+  const descriptions = [equipment.description, flows.description, people]
   canvas.after(picker.element, labels.element, placing.element, ...descriptions)
   canvas.setAttribute('aria-describedby', descriptions.map(({ id }) => id).join(' '))
   side.append(panel)
@@ -225,6 +226,7 @@ async function fill(
 
   const show = (building: Building) => {
     rooms.update(building)
+    if (people.textContent !== rooms.peopleInWords) people.textContent = rooms.peopleInWords
     equipment.update(building)
     levels.clear()
     cutOpen.update(rooms.floors)

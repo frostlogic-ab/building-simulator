@@ -68,6 +68,7 @@ import snowColour from '../../../../assets/textures/snow-colour.jpg'
 import snowNormal from '../../../../assets/textures/snow-normal.jpg'
 import soilColour from '../../../../assets/textures/soil-colour.jpg'
 import soilNormal from '../../../../assets/textures/soil-normal.jpg'
+import { OUTFITS, PARTS } from '../people/outfits'
 import { belowCut, dimmable, dimmed, faded, shadowMask, solidMask } from './fade'
 import { daytime, farSun, skyBehind } from './sky'
 
@@ -113,9 +114,6 @@ const SURFACES = {
   navy: { color: 0x33475c, roughness: 0.92 },
   cream: { color: 0xe8dcc6, roughness: 0.95 },
   paper: { color: 0xeee7d8, roughness: 0.9 },
-  skin: { color: 0xd9a98a, roughness: 0.8 },
-  brownHair: { color: 0x3a2a20, roughness: 0.95 },
-  fairHair: { color: 0xc9a15f, roughness: 0.95 },
   /** Painted sheet metal outside. Snow stays on it. */
   roofing: { color: 0x2a2f34, roughness: 0.5, metalness: 0.4 },
   sheetMetal: { color: 0x59646a, roughness: 0.42, metalness: 0.45 },
@@ -271,6 +269,8 @@ const LIGHTS = {
   lamp: { color: 0xffd9a8, strength: 9, off: 0x55534f },
   pendant: { color: 0xffb35c, strength: 3.2, off: 0x6e5a3e },
   screen: { color: 0x8fc4e8, strength: 0.9, off: 0x0b0e11 },
+  /** A ring on a stove that is hot. */
+  hob: { color: 0xff4a1c, strength: 1.3, off: 0x17191b },
   /** A lamp outside, which is on when it is dark. */
   street: { color: 0xffc27a, strength: 9, off: 0x6b675f },
 }
@@ -324,6 +324,8 @@ export type MaterialName =
   | 'signal'
   /** The leaves of a birch. Each has a random number from 0 to 1 as its first texture coordinate. */
   | 'birchLeaf'
+  /** People in their clothes. Only for the shapes in `people/`, which have what it needs. */
+  | 'person'
   /** The houses far away. Only for the shapes of `createCity`, which has what it needs. */
   | 'city'
 
@@ -515,6 +517,24 @@ function withPaint<T extends MeshStandardNodeMaterial>(material: T): T {
   return material
 }
 
+/**
+ * Looks up the colour of each part of a person in their outfit. Everyone has the same material, so
+ * that all who do the same are drawn in one go.
+ */
+function createPerson(): NodeMaterial {
+  const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.9 }))
+  const colours = uniformArray(
+    OUTFITS.flatMap((outfit) => PARTS.map((part) => new Color(outfit[part]))),
+  )
+  const [outfit, part] = [
+    attribute<'float'>('outfit', 'float'),
+    attribute<'float'>('part', 'float'),
+  ]
+  const index = int(outfit.mul(PARTS.length).add(part).add(0.5))
+  material.colorNode = varying(colours.element(index)) as unknown as Node<'vec3'>
+  return material
+}
+
 const DARK = new Color(0)
 
 /** From wherever it is seen, only the far half of the pipe is there, with a bit of its sides. */
@@ -659,6 +679,7 @@ export async function loadMaterials(): Promise<Materials> {
     ...outside,
     ['topsoil', topsoil],
     ['birchLeaf', createBirchLeaf()],
+    ['person', createPerson()],
     ['city', createCity()],
   ]) as Materials
 }

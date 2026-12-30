@@ -161,7 +161,9 @@ describe('a room that is added to the building file', () => {
     // Desks, chairs and plants
     const furniture = namesIn(storey?.furnished?.furniture, inside)
     expect([...furniture]).toEqual(expect.arrayContaining(['oak', 'steel', 'leaf']))
-    expect(namesIn(storey?.furnished?.people, inside)).toContain('skin')
+    const crowd = storey?.furnished?.crowd
+    crowd?.show((id) => (id === 'room-3' ? 5 : 0))
+    expect(namesIn(crowd?.object, inside)).toContain('person')
     expect(namesIn(storey?.furnished?.lights, inside)).toContain('lamp')
   })
 
@@ -196,7 +198,7 @@ describe('the furniture', () => {
 
   it('leaves a room empty when nobody has made a set for its use, except for the lamps', () => {
     const furnished = furnitureOf('observatory')
-    expect(namesIn(furnished?.people, inside)).toEqual(new Set())
+    expect(namesIn(furnished?.crowd.object, inside)).toEqual(new Set())
     expect(namesIn(furnished?.furniture, inside)).toEqual(new Set(['black']))
     expect(namesIn(furnished?.lights, inside)).toEqual(new Set(['lamp']))
   })
@@ -535,7 +537,7 @@ describe('the building on the stage', () => {
     const nothing = () => undefined
     const stage = {
       fades,
-      rig: { flyTo: nothing },
+      rig: { flyTo: nothing, camera: { position: new Vector3(0, 10, 40) } },
       onFrame: (listener: typeof frame) => {
         frame = listener
         return nothing
