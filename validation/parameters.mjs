@@ -1,5 +1,5 @@
-// Takes the values the reference models need from a building folder, in the
-// units of the building files, and writes them as a Modelica package.
+// Takes the values the reference models need from a building folder or from the
+// equipment library, in the units of those files, and writes them as a Modelica package.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,10 +13,12 @@ import { isDeepStrictEqual } from "node:util";
  * @property {string} from file and place in the building folder
  */
 
-/** A building with reference models, and the Modelica package that holds its values. */
+/** What has reference models, its folder, and the Modelica package that holds its values. */
 export const BUILDINGS = {
-  "one-room": { modelicaPackage: "Building", parametersOf },
-  "two-rooms": { modelicaPackage: "TwoRooms", parametersOf: parametersOfTwoRooms },
+  "one-room": { folder: "buildings/one-room", modelicaPackage: "Building", parametersOf },
+  "two-rooms": { folder: "buildings/two-rooms", modelicaPackage: "TwoRooms", parametersOf: parametersOfTwoRooms },
+  // Not a building: what each piece of equipment that cools has before someone changes it.
+  equipment: { folder: "equipment", modelicaPackage: "CoolingEquipment", parametersOf: parametersOfCooling },
 };
 
 /** @returns {Parameter[]} */
@@ -27,6 +29,10 @@ export function readParameters(repository, name) {
 /** The files of a building in `buildings/`, with the types of equipment that the models need. */
 export function readBuilding(repository, name) {
   const readJson = (...path) => JSON.parse(readFileSync(join(repository, ...path), "utf8"));
+  if (name === "equipment") {
+    const type = (id) => [id, readJson("equipment", id, "equipment.json")];
+    return { types: Object.fromEntries(["room-cooler", "dry-cooler", "buffer-tank"].map(type)) };
+  }
   const read = (file) => readJson("buildings", name, file);
   const type = (id) => [id, readJson("equipment", id, "equipment.json")];
   return {
@@ -328,16 +334,49 @@ function device(equipment, name, unit, id, group, key) {
   };
 }
 
+/** The coil of a room cooler, that of a dry cooler, and the tank for cold water. */
+function parametersOfCooling({ types }) {
+  const usual = (name, unit, type, key) => ({
+    name,
+    unit: MODELICA_UNITS[unit],
+    value: valueOf(types[type].defaults.sizes[key], unit),
+    from: `equipment/${type}/equipment.json default ${key}`,
+  });
+  const ofCoil = (name, type, key) => ({
+    name,
+    unit: "degC",
+    value: valueOf(byId(types[type].body, "coil").sizes[key], "°C"),
+    from: `equipment/${type}/equipment.json coil ${key}`,
+  });
+  const coil = (name, type) => [
+    usual(`${name}Power`, "kW", type, "power"),
+    usual(`${name}AirFlow`, "l/s", type, "air-flow"),
+    ofCoil(`${name}AirIn`, type, "air-in"),
+    ofCoil(`${name}WaterIn`, type, "water-in"),
+    ofCoil(`${name}WaterOut`, type, "water-out"),
+    usual(`${name}WaterVolume`, "l", type, "coil-water-volume"),
+    usual(`${name}MetalMass`, "kg", type, "coil-metal-mass"),
+  ];
+  return [
+    ...coil("roomCooler", "room-cooler"),
+    ...coil("dryCooler", "dry-cooler"),
+    usual("tankVolume", "l", "buffer-tank", "volume"),
+    usual("tankHeight", "m", "buffer-tank", "height"),
+    usual("tankHeatLoss", "W/K", "buffer-tank", "heat-loss"),
+    usual("tankWaterFlow", "l/s", "buffer-tank", "water-flow"),
+  ];
+}
+
 /** The Modelica package of a building, with the values as constants. */
 export function toModelica(parameters, name) {
-  const { modelicaPackage } = BUILDINGS[name];
+  const { folder, modelicaPackage } = BUILDINGS[name];
   const constants = parameters.map(({ name, unit, value, from }) => {
     const size = Array.isArray(value) ? `[${value.length}]` : "";
     const each = size && "each ";
     return `  constant Real ${name}${size}(${each}unit = "${unit}") = ${formatValue(value)}\n    "${from}";`;
   });
   return `within BuildingSimulatorReference;
-package ${modelicaPackage} "Values from buildings/${name}. Written by validation/run-reference.mjs, do not edit"
+package ${modelicaPackage} "Values from ${folder}. Written by validation/run-reference.mjs, do not edit"
 ${constants.join("\n")}
 end ${modelicaPackage};
 `;
@@ -358,6 +397,8 @@ const MODELICA_UNITS = {
   kPa: "kPa",
   "l/kW": "l/kW",
   "kg/kW": "kg/kW",
+  m: "m",
+  "W/K": "W/K",
   1: "1",
 };
 

@@ -1,14 +1,15 @@
 # Validation
 
-Reference curves for `buildings/one-room` and `buildings/two-rooms`, made with the Modelica Buildings Library and separately from our own engine. The engine is compared with them, and [deviations.md](deviations.md) says how far it is from each.
+Reference curves for `buildings/one-room`, `buildings/two-rooms` and the cooling in `equipment/`, made with the Modelica Buildings Library and separately from our own engine. The engine is compared with them, and [deviations.md](deviations.md) says how far it is from each.
 
 | Folder or file | Content |
 |---|---|
-| `modelica/` | The models. `Building.mo` and `TwoRooms.mo` hold the values of the two buildings, and are written by the script |
+| `modelica/` | The models. `Building.mo` and `TwoRooms.mo` hold the values of the two buildings, and `CoolingEquipment.mo` those of the cooling. The script writes them |
 | `reference/` | The curves, as CSV files |
 | `deviations.md` | How far the engine is from the curves, and the electrical network from hand calculations. Written by `cargo run --release -p bsim-core --example deviations` |
 | `ashrae140/` | Rooms with sun through a year, compared with published ranges and not with curves. [Its own README](ashrae140/README.md) has the inputs and their sources |
 | `boptest/` | A whole building with district heating, radiators and an air handling unit, compared with a test case of BOPTEST. [Its own README](boptest/README.md) has the choice, the limits and the licences |
+| `refrigeration/` | Published data of propane compressors, of whole propane chillers and of a coil that gathers frost. [Its own README](refrigeration/README.md) has the sources and the limits |
 | `run-reference.mjs` | Runs the models and writes the curves |
 | `parameters.mjs` | Takes the values from the building files |
 | `Dockerfile` | OpenModelica with the library |
@@ -49,7 +50,7 @@ updatePackageIndex(); installPackage(Buildings, "14.0.0", exactMatch = true);
 
 It has been tested on Linux only.
 
-**After a change in `buildings/one-room` or `buildings/two-rooms`,** or in the sizes that every radiator and substation has in `equipment/`, the parameter test fails until you create the curves again and commit them. Then write `deviations.md` again too.
+**After a change in `buildings/one-room` or `buildings/two-rooms`,** in the sizes that every radiator and substation has in `equipment/`, or in the usual sizes of a room cooler, a dry cooler or a buffer tank there, the parameter test fails until you create the curves again and commit them. Then write `deviations.md` again too.
 
 ## The curves
 
@@ -101,6 +102,21 @@ It is −10 °C outdoors without sun in all but the last. The valves hold 21 °C
 | Heating shut, office | 21.0 °C | 18.3 °C | 16.8 °C |
 | Heating shut, corner office | 21.0 °C | 17.3 °C | 15.3 °C |
 
+### The cooling: `equipment/`
+
+Four parts alone, with the sizes that they have when someone takes them from the library. Their flows and temperatures are given.
+
+| File | Part | What happens |
+|---|---|---|
+| `chilled-beam-steps.csv` | Chilled beam | Less water, less and more supply air, and a colder room. This one has the size of the product in the library, TROX DID 632A |
+| `cooling-coil-dry.csv` | Coil of a room cooler | Its water starts, goes to a half and stops, and its fan goes to a half |
+| `cooling-coil-humid.csv` | Coil of a room cooler | The same in humid air, so that water settles on it |
+| `cold-water-tank-loads.csv` | Cold water tank | The chiller cools it, the building takes some, then as much, and goes on after the chiller has stopped |
+| `cold-water-tank-standing.csv` | Cold water tank | It stands still for 48 h in a warmer room |
+| `dry-cooler-steps.csv` | Coil of a dry cooler | Less air, less brine, and a mild day |
+
+The refrigerant circuit has no curves. [refrigeration/](refrigeration/README.md) compares it with published data.
+
 ## The limits
 
 The limits for the first slice are in `core/tests/common/deviations.rs`. Those for the heating were chosen on 2026-12-24 **before the engine was compared with any of these curves,** and were committed first. They follow from what is known to differ between the two models.
@@ -113,6 +129,17 @@ The limits for the first slice are in `core/tests/common/deviations.rs`. Those f
 | Substation, pump stopped | Water to the building | 5 °C | How still water passes heat on is an assumption in both: 5% of full flow in the engine, 7.6% in the library. The water rises by 30 °C within a minute, and at those two rates the curves are up to 4.6 °C apart on the way. The library also lets heat creep along the plates, which takes away 3.7 °C in the hour after |
 | Whole floor, heating shut or pump stopped | Air in both rooms | 0.5 °C | The spec asks this of a room with the heating off |
 | Whole floor, two cold days | Air in both rooms | 1.5 °C | 0.5 °C as above, and 1 °C for the sun. The sun warms the office by up to 11 °C on these days. The engine spreads the light of the sky evenly, and leaves out the sun on walls and frames, so in ASHRAE 140 it gets up to a tenth less from the sun than other programs |
+
+Those for the cooling were chosen on 2026-12-30, also **before the first comparison:**
+
+| Part | Value | Limit | Why |
+|---|---|---|---|
+| Chilled beam, settled | Water back | 0.5 °C | The reference has the table of a maker for the water, for the supply air and for the temperature. The engine has assumptions for all three |
+| Cooling coil in dry air, dry cooler | Air and water that leave | 0.5 °C | The same equations as the heating coil, with the temperatures the other way round |
+| Cooling coil in humid air | Air and water that leave | 1.0 °C | The engine leaves out the water that settles on it. In the library that warms the water and the air by up to 0.6 °C |
+| Cold water tank | Top, bottom and mean | 0.5 °C | Both have ten layers |
+
+The limits for the refrigeration are in [refrigeration/README.md](refrigeration/README.md#the-limits).
 
 ### What the first comparison changed
 
@@ -142,6 +169,10 @@ All of the library models that were tried run in OpenModelica, so no replacement
 | Radiator | `Fluid.HeatExchangers.Radiators.RadiatorEN442_2` |
 | Heat exchanger of the substation | `Fluid.HeatExchangers.DryCoilCounterFlow`, with water on both sides |
 | Pump | `Fluid.Movers.SpeedControlled_y` |
+| Chilled beam | `Fluid.HeatExchangers.ActiveBeams.Cooling`, with its data for TROX DID 632A |
+| Coil of a room cooler | `Fluid.HeatExchangers.WetCoilCounterFlow` |
+| Coil of a dry cooler | `Fluid.HeatExchangers.DryCoilCounterFlow` |
+| Cold water tank | `Fluid.Storage.Stratified` |
 | Where the sun stands, and what gets through the glass | `BoundaryConditions.SolarGeometry`, and the windows of `MixedAir` |
 
 `MixedAir` calculates the heat through every wall layer and the radiation between all surfaces. It is more detailed than our engine, which follows VDI 6007 (`ThermalZones.ReducedOrder` in the library) with more stores in each wall, so the curves also test what the engine leaves out.
@@ -199,6 +230,16 @@ What the building files do not say, or what is left out. The rest is as above.
 - **The pump gives no heat to the water.** In the engine that is about 2 W.
 - **With the pump stopped,** warm water does not rise by itself through the pipes. The engine leaves that out too.
 - **The control valves are tuned to be calm,** and not as in the engine. Only where they are counts, and the engine gets that from the curve.
+
+### The cooling
+
+| Value | Used | Why |
+|---|---|---|
+| Coils | Counterflow in 40 parts, with 60% of the resistance on the side of the air | As for the heating coil. A real one lies between counterflow and crossflow |
+| Brine | Water | The engine counts it as water too |
+| Layers of the tank | 10 | As in the engine. How sharp the line between warm and cold water is depends on this number, and no number is right |
+| Insulation of the tank | Loses 3 W/K over sides, top and bottom together | As in the equipment file. In the library the top and the bottom layer lose more than the others |
+| Supply air of the beam | From 71% to 129% | What the data sheet covers. How much a beam cools without any supply air is **not checked** |
 
 ## Licence of the library
 

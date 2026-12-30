@@ -1,0 +1,66 @@
+{
+  "compressors": [
+    {
+      "name": "Secop SCE18MNX",
+      "kind": "hermetic piston, 18 cm³",
+      "source": "Secop, technical data sheet SCE18MNX, sales code 104H8849, configuration 1 (230 V, 50 Hz), 1 October 2026, page 4",
+      "url": "https://www.secop.com/fr/products/product-selector/single-pack-search/195B4381.pdf",
+      "displacement_m3_h": 3.0781,
+      "displacement_source": "17.69 cm³ in the data sheet, at 2900 turns a minute. Assumption: a motor with two poles at 50 Hz, and a little slip",
+      "values_of": {
+        "type": "refrigeration-plant",
+        "part": "chilled-compressor"
+      },
+      "points": [
+        { "evaporating_c": -20, "condensing_c": 45, "suction_c": 32, "cooling_w": 902, "power_w": 564 },
+        { "evaporating_c": -10, "condensing_c": 45, "suction_c": 32, "cooling_w": 1375, "power_w": 665 },
+        { "evaporating_c": 0, "condensing_c": 45, "suction_c": 32, "cooling_w": 1996, "power_w": 746 },
+        { "evaporating_c": 5, "condensing_c": 45, "suction_c": 32, "cooling_w": 2363, "power_w": 768 },
+        { "evaporating_c": -20, "condensing_c": 55, "suction_c": 32, "cooling_w": 768, "power_w": 596 },
+        { "evaporating_c": -10, "condensing_c": 55, "suction_c": 32, "cooling_w": 1190, "power_w": 724 },
+        { "evaporating_c": 0, "condensing_c": 55, "suction_c": 32, "cooling_w": 1728, "power_w": 837 },
+        { "evaporating_c": 5, "condensing_c": 55, "suction_c": 32, "cooling_w": 2043, "power_w": 879 }
+      ]
+    },
+    {
+      "name": "Danfoss NST42RA",
+      "kind": "hermetic piston, 42 cm³",
+      "source": "Danfoss, technical data sheet NST42RA for R290, 220 V, 50 Hz, printed 23 April 2024, page 2, table CECOMAF",
+      "url": "https://lightcommercialrefrigeration.danfoss.com/pdf/danfoss_NST42RA_R290_220_50.pdf",
+      "displacement_m3_h": 7.308,
+      "displacement_source": "42.00 cm³ in the data sheet, at 2900 turns a minute. Assumption, as for the Secop",
+      "values_of": {
+        "type": "refrigeration-plant",
+        "part": "chilled-compressor"
+      },
+      "points": [
+        { "evaporating_c": -15, "condensing_c": 40, "suction_c": 32, "cooling_w": 2737, "power_w": 1468 },
+        { "evaporating_c": -5, "condensing_c": 40, "suction_c": 32, "cooling_w": 4070, "power_w": 1690 },
+        { "evaporating_c": 5, "condensing_c": 40, "suction_c": 32, "cooling_w": 5785, "power_w": 1890 },
+        { "evaporating_c": -15, "condensing_c": 50, "suction_c": 32, "cooling_w": 2364, "power_w": 1571 },
+        { "evaporating_c": -5, "condensing_c": 50, "suction_c": 32, "cooling_w": 3531, "power_w": 1835 },
+        { "evaporating_c": 5, "condensing_c": 50, "suction_c": 32, "cooling_w": 5079, "power_w": 2077 },
+        { "evaporating_c": -15, "condensing_c": 60, "suction_c": 32, "cooling_w": 1991, "power_w": 1673 },
+        { "evaporating_c": -5, "condensing_c": 60, "suction_c": 32, "cooling_w": 2991, "power_w": 1980 },
+        { "evaporating_c": 5, "condensing_c": 60, "suction_c": 32, "cooling_w": 4372, "power_w": 2264 }
+      ]
+    },
+    {
+      "name": "BITZER 4VESP-10P",
+      "kind": "semi-hermetic piston, 35 m³/h",
+      "source": "BITZER, semi-hermetic reciprocating compressors, brochure KP-104-4, page 21. It has no electricity",
+      "url": "https://schiessl.pl/Dokumenty_doPobrania/BITZER%20Spr%C4%99%C5%BCarki%20p%C3%B3%C5%82hermetyczne%20kp-104-4.pdf",
+      "displacement_m3_h": 34.7,
+      "displacement_source": "In the brochure, at 1450 turns a minute",
+      "values_of": {
+        "type": "chiller",
+        "part": "compressor"
+      },
+      "points": [
+        { "evaporating_c": 5, "condensing_c": 50, "suction_c": 20, "cooling_w": 25450 },
+        { "evaporating_c": -10, "condensing_c": 45, "suction_c": 20, "cooling_w": 15320 },
+        { "evaporating_c": -35, "condensing_c": 40, "suction_c": 20, "cooling_w": 4350 }
+      ]
+    }
+  ]
+}
