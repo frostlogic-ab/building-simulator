@@ -1,5 +1,5 @@
 import { bookshelf, modelTable, pinboard, plant } from '../furniture'
-import { putBenches } from './office'
+import { putBenches } from './benches'
 import type { FurnitureSet } from './set'
 
 /** The back of the room, for drawings and models. */
