@@ -2551,9 +2551,9 @@
       "rotation_deg": 0,
       "settings": {
         "request-time": {
-          "value": 30,
+          "value": 1,
           "unit": "ms",
-          "source": "Assumption: about 20 characters of 11 bits at 19 200 bit/s take 11 ms, the silence around them 4 ms, and a small controller needs about 15 ms to answer"
+          "source": "Shorter than a real serial line, which needs 10 to 30 ms. The building stands still while the BMS reads, so 43 devices with a real line would slow it down to 0.6 times real time"
         }
       },
       "devices": [
