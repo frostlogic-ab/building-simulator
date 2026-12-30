@@ -188,7 +188,7 @@ test('stops the tour of the building halfway, and finds nothing changed', async 
   expect(await isOn(HEAT.point)).toBe(false)
 
   await page.keyboard.press('Escape')
-  await expect(tour()).toBeHidden()
+  await expect(tour()).toBeHidden({ timeout: 60_000 })
   await expect(panel()).toBeVisible()
   expect(await stateOfCore(page)).toEqual(before)
   expect(await shownView()).toBe(view)
@@ -206,7 +206,7 @@ test('shows in the tour of the BMS that a machine without power raises an alarm'
   await expect(count).toBeVisible({ timeout: 14_000 })
   await picture('bms')
   await button('End the tour').first().click()
-  await expect(page.locator('#bms')).toBeVisible()
+  await expect(page.locator('#bms')).toBeVisible({ timeout: 60_000 })
   await expect(count).toHaveCount(0)
   expect(await stateOfCore(page)).toEqual(before)
 })

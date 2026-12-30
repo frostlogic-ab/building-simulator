@@ -148,6 +148,27 @@ Your equipment runs as if it always had power, unless it says what it needs:
 - With a `ceiling-panel`, it is a plate under the ceiling, and the app decides where its parts are.
 - Without any shapes, it is a plain box of that size.
 
+### A tour
+
+`tour` is a short tour that says how the equipment works. The app plays it under **How it works**. You can leave it out: the app then only lists the parts.
+
+```json
+"tour": [
+  {
+    "title": "The rod gets hot",
+    "text": "Electricity runs through this rod and heats it. It uses {power} now.",
+    "duration_s": 8,
+    "parts": ["element"],
+    "from": { "right": 0.3, "up": 0.2, "front": 1 },
+    "around_m": 0.4
+  }
+]
+```
+
+- `parts` are ids from `body`. The camera shows all of them, with `around_m` of what is around.
+- `from` is the side from which the camera looks, as seen by someone in front of the equipment.
+- `{power}` in the text stands for the true value of that point now. `{power:0}` has no decimals. Do not write numbers down that can change.
+
 ## 2. Connect your software
 
 The heater that you began with has a built-in thermostat. To run it with your own program, put a `program` in the place of `functions`:
