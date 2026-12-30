@@ -4,13 +4,13 @@
     {
       "id": "test",
       "name": "Test",
-      "command": "cargo test",
+      "command": "node scripts/trim-build.mjs && cargo test",
       "timeoutSec": 900
     },
     {
       "id": "build",
       "name": "Build",
-      "command": "cargo build",
+      "command": "node scripts/trim-build.mjs && cargo build",
       "timeoutSec": 900
     }
   ]

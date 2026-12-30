@@ -5,6 +5,7 @@ import { formatNumber } from '../format'
 import { createHoursChart, type HoursChart } from '../hours-chart'
 import type { Selection } from '../view'
 import type { Changes } from '../changes'
+import { createAccuracyNote } from './accuracy'
 import { buildingInWords, lastChanges, roomInWords } from './building'
 import { createControls } from './control-panel'
 import {
@@ -173,7 +174,7 @@ export function createRoomPage(id: string, trends: Trends, select: Select, chang
 
 /**
  * `program` is the tab for a program of your own that runs it, and `network` the one that says how to
- * reach it over the network. `place` moves and removes it.
+ * reach it over the network. `place` moves and removes it, and `diagram` shows its refrigerant.
  */
 export function createEquipmentPage(
   id: string,
@@ -183,6 +184,7 @@ export function createEquipmentPage(
   program: Tab,
   network: Tab,
   place: Tab,
+  diagram: Tab,
 ): Page {
   const light = html('i', { 'aria-hidden': 'true' })
   const statusText = html('span')
@@ -190,7 +192,7 @@ export function createEquipmentPage(
 
   const body = createBody('tabpanel')
   body.id = 'details-body'
-  const live = createLiveTab(id, trends, select, changer, place)
+  const live = createLiveTab(id, trends, select, changer, place, diagram)
   const how = createHowTab(id)
   const tabs = [
     { name: 'Live', content: live },
@@ -262,6 +264,7 @@ function createLiveTab(
   select: Select,
   changer: Changes,
   actions: Tab,
+  diagram: Tab,
 ): Tab {
   const chart = createTrendBox(trends)
   const use = createUseBox(trends)
@@ -290,6 +293,7 @@ function createLiveTab(
 
   return {
     elements: [
+      ...diagram.elements,
       chart.element,
       use.element,
       controls.element,
@@ -302,6 +306,7 @@ function createLiveTab(
     ],
     update: (building) => {
       actions.update(building)
+      diagram.update(building)
       const words = equipmentInWords(building, id)
       if (!words) return
       chart.update(building, trendOf(building, id), words.name)
@@ -331,12 +336,7 @@ function createLiveTab(
 function createHowTab(id: string): Tab {
   const list = html('ol', { class: 'how' })
   const nothing = html('p', { class: 'muted' }, 'There is nothing to tell about it yet.')
-  // From the 3D design: who learns from this must know how far to trust it.
-  const rough = html(
-    'p',
-    { class: 'muted' },
-    'Refrigeration is the least accurate part of the simulation.',
-  )
+  const rough = createAccuracyNote()
   const steps = new Rows(list, createStep)
   return {
     elements: [list, nothing, rough],

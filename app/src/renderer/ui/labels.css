@@ -30,6 +30,12 @@
   stroke: rgba(255, 255, 255, 0.6);
 }
 
+/* A part, pointed at here or in a diagram */
+#brackets .part {
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+
 /* Names */
 
 #room-labels button,

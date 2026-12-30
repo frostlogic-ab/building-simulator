@@ -63,8 +63,9 @@ export class EquipmentView {
     stage.remove(installation.object)
     installation.build(model)
     this.tick(0)
+    const joined = installation.join()
     stage.add(installation.object)
-    for (const { one, parts } of installation.joined) stage.fades.join(one, parts)
+    for (const { one, parts } of joined) stage.fades.join(one, parts)
     const rooms = new Map(model.equipment.map(({ id, room }) => [id, room]))
     this.targets = installation.all.map(({ id, name, bounds }) => ({
       kind: 'equipment',

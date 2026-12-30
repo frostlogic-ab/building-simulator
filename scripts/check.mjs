@@ -42,6 +42,12 @@ const groups = {
     },
   ],
   rust: [
+    {
+      name: 'Tests of the limit on build folders',
+      command: 'node --test scripts/tests/trim-build.test.mjs',
+      cwd: root,
+    },
+    { name: 'Limit on build folders', command: 'node scripts/trim-build.mjs', cwd: root },
     { name: 'Rust format', command: 'cargo fmt --all -- --check', cwd: root },
     {
       name: 'Rust lint',

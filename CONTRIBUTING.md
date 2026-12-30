@@ -100,6 +100,10 @@ cargo install --locked cargo-deny@0.22.3
 
 Run these from the root of the repository.
 
+- **`target/` is emptied when it is larger than 12 GB,** on Windows, because Cargo never removes old builds. `npm start`, the checks of oIDE and `node scripts/check.mjs rust` do it before they build, with `scripts/trim-build.mjs`. A folder in use is kept. The next build then takes about two minutes.
+- **Leave out `-p` where you can,** such as in `cargo test --test office`. With `-p`, Cargo gives the dependencies fewer features, and builds and keeps most crates a second time: about 1 GB and 45 seconds.
+- **Each work tree needs its own `target/`.** With a shared one, Cargo can give you the program of another work tree without an error.
+
 | Task | Command |
 |---|---|
 | Build | `cargo build --workspace` |
@@ -627,6 +631,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **A `Way` can have branches,** as in a radiator: each says how much of the change in temperature is done where it starts and where it ends. Warm air rises from what a way `warms`, and heat falls from what it `radiates`, by how much warmer the water is than the room.
 - **Cooling is a system of its own.** `coolingOf` in `src/renderer/equipment/cooling.ts` finds it as `tapWaterOf` finds the tap water: from the parts that cool, along the pipes. What it finds is no part of the heating.
 - **Refrigerant** has the colour of its state, and not of its temperature: see `src/renderer/flows/refrigerant.ts`. The core sends the state in each place of a circuit, and in each section of an exchanger. How fast it moves follows the mass that passes, not the speed of the gas, which nobody could follow.
+- **The pressure–enthalpy diagram** is `src/renderer/ui/ph-diagram.ts`. `flows/cycle.ts` finds the cycles in the parts and pipes of a circuit, one for each temperature at which a compressor takes its gas, and `flows/saturation.ts` reads the curve from the tables in `core/data/refrigerants/`. A new table is used without a change here. The scale follows from the refrigerant and not from the cycle, so that a cycle can be seen to grow. A corner has the text of the sensor label in 3D where there is a sensor, and else the calculated value, as a gauge would show it. `pointedPart` of `View` is the part that the user points at, in the diagram or in 3D.
 - **Cold air** sinks from what a way `cools`, and fans throw the air of a room from where a way `blows`.
 - **In a room** the core mixes all air. The streams there show how much air passes and how warm it is, and not where exactly it goes.
 - **The colours** are in `scales.ts`, for the 3D view and the legend alike. The streams are drawn after the light and the exposure, so they look the same at night. `tests/unit/flows.test.ts` simulates three forms of colour blindness, and fails when two temperatures of a scale can no longer be told apart.

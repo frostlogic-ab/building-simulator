@@ -233,7 +233,7 @@ describe('the weather around the building', () => {
     const nothing = () => undefined
     const stage = {
       fades: new Fades(() => true),
-      rig: { flyTo: nothing },
+      rig: { flyTo: nothing, camera: { position: new Vector3(0, 10, 40) } },
       onFrame: (listener: typeof frame) => {
         frame = listener
         return nothing

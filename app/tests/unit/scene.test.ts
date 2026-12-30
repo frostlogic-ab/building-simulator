@@ -432,8 +432,8 @@ describe('the resolution', () => {
 describe('meshes that are drawn together', () => {
   const boxes = () => {
     const group = new Group()
-    group.add(...[0, 5, 10].map((x) => new Mesh(new BoxGeometry(1, 1, 1).translate(x, 0, 0))))
-    const parts = group.children as Mesh[]
+    const parts = [0, 5, 10].map((x) => new Mesh(new BoxGeometry(1, 1, 1).translate(x, 0, 0)))
+    group.add(...parts)
     const one = new Mesh(new BoxGeometry(11, 1, 1))
     const fades = new Fades(() => false)
     fades.prepare(group)
