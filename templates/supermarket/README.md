@@ -44,9 +44,10 @@ In the week of each saved moment, without the BMS, the largest values were:
 
 ## What is still simple
 
-- **No air moves between the entrance and the rest of the hall.** The entrance is therefore warmer than the rest on a summer day, and has wider limits in `template.json`.
+- **No air moves between the entrance and the rest of the hall.** The entrance is therefore warmer than the rest on a summer day: up to 37 °C at the end of the hot week of the summer moment, with 31 °C outdoors. Its limits in `template.json` are wider for that.
+- **Only the cabinets cool the store.** On the hottest afternoon of that week, the shop floor reaches 28 °C.
 - **The doors of the entrance let no outdoor air in,** so the air of the store is dry in winter, and the cabinets get less frost than in a real store.
 - **The ovens, the grill and the extract hood** are not there, and the signs and the car park use no electricity: group 8 of the main switchboard is spare.
 - **The heat of the refrigeration** goes out on the roof. The ports for heat recovery on `cr-1` are shut.
-- **The BMS does not plan the defrosts.** Each cabinet has a slightly different interval, so that few of them defrost at the same time.
+- **The BMS does not plan the defrosts.** Each cabinet has a slightly different interval, so that few of them defrost at the same time. The two cabinets without doors defrost every 4 hours, and those with doors every 6: with 6 hours, frost stopped the air of the open ones on a hot and humid evening, and they gave an alarm.
 - **The Modbus gateway answers at once.** A real one needs about 30 ms for each request on its serial line. The building stands still while the BMS reads, so with 43 devices it would run slower than real time.

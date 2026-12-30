@@ -478,18 +478,18 @@
       "rooms": {
         "entrance": {
           "min_c": 18,
-          "max_c": 32,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Nothing cools it but the ventilation, so it is a little warmer than outdoors in the afternoon. This wide only until slice 10 lets the cooler air of the shop floor reach it"
+          "max_c": 38,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Nothing cools it but the ventilation, and people, lamps and the sun warm it more each day, to 6 K above outdoors. This wide only until slice 10 lets the cooler air of the shop floor reach it"
         },
         "shop-floor": {
           "min_c": 18,
-          "max_c": 27,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it"
+          "max_c": 29,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, so in the hottest hour it is about 3 K colder than outdoors. The store has no other cooling for its rooms"
         },
         "cold-aisle": {
           "min_c": 17,
-          "max_c": 26,
-          "reason": "This week is the heat of July 2019, up to 31 °C. The cabinets cool it"
+          "max_c": 28.5,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, so in the hottest hour it is about 4 K colder than outdoors. The store has no other cooling for its rooms"
         },
         "meat-storage": {
           "min_c": -1.5,
@@ -513,7 +513,7 @@
         },
         "bakery": {
           "min_c": 18,
-          "max_c": 29,
+          "max_c": 30,
           "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled"
         },
         "goods-reception": {
@@ -533,7 +533,7 @@
         },
         "staff-room": {
           "min_c": 19,
-          "max_c": 29,
+          "max_c": 31,
           "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled"
         }
       }

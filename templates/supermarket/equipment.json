@@ -648,9 +648,9 @@
           "value": false
         },
         "defrost-interval": {
-          "value": 6.15,
+          "value": 4,
           "unit": "h",
-          "source": "Assumption: usual for this type. The cabinets have slightly different times, so that they do not all melt at once"
+          "source": "Assumption: without doors it gets more frost than the others. With 6 h, the frost stops its air on a hot and humid day"
         },
         "door-uses": {
           "value": 1,
@@ -706,9 +706,9 @@
           "value": false
         },
         "defrost-interval": {
-          "value": 6.25,
+          "value": 4.1,
           "unit": "h",
-          "source": "Assumption: usual for this type. The cabinets have slightly different times, so that they do not all melt at once"
+          "source": "Assumption: without doors it gets more frost than the others. With 6 h, the frost stops its air on a hot and humid day"
         },
         "door-uses": {
           "value": 1,
