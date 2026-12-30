@@ -26,6 +26,7 @@ use crate::model::joining;
 use crate::model::occupancy::Hours;
 use crate::model::room::{Position, Room, Stairs};
 use crate::model::template::{Chosen, OptionKind, Template};
+use crate::model::tour::Tours;
 use crate::model::values::{Value, ValueKind, Values as Settings};
 use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, Problem};
@@ -586,6 +587,10 @@ pub struct Model {
     /// The shots of the film view. It is left out when nobody has made any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub film: Option<Film>,
+    /// The guided tours of the building. They never change in a run. It is left out when there
+    /// are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tours: Option<Tours>,
     pub points: Vec<PointInfo>,
     /// Where each device is on the network. One that is added keeps its address for the
     /// rest of the run.
@@ -1354,6 +1359,7 @@ impl Model {
             },
             connections: building.connections().to_vec(),
             film: building.film().cloned(),
+            tours: building.tours().cloned(),
             points,
             network,
         }

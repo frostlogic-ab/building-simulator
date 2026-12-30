@@ -30,6 +30,8 @@ export class View {
   #isFrontClosed = false
   #wantsProgram = false
   #isFilming = false
+  #isTouring = false
+  #tourStop: { index: number; within: Selection | null } | null = null
   readonly #listeners = new Set<() => void>()
 
   /** The system that is highlighted in the building. */
@@ -150,6 +152,49 @@ export class View {
     if (isFilming === this.#isFilming) return
     this.#isFilming = isFilming
     this.#tell()
+  }
+
+  /** Whether a tour of the building goes on. It then decides what the building shows. */
+  get isTouring(): boolean {
+    return this.#isTouring
+  }
+
+  set isTouring(isTouring: boolean) {
+    if (isTouring === this.#isTouring) return
+    this.#isTouring = isTouring
+    this.#tell()
+  }
+
+  /**
+   * Whether the building only shows something, in a film or a tour, and goes back to how it was after
+   * it. What happens in the meantime is not to be remembered.
+   */
+  get isBorrowed(): boolean {
+    return this.#isFilming || this.#isTouring
+  }
+
+  /** The stop of the tour of the selected equipment that the camera is at. `null` without a tour. */
+  get tourStop(): number | null {
+    const stop = this.#tourStop
+    return stop?.within === this.#selected ? stop.index : null
+  }
+
+  set tourStop(index: number | null) {
+    if (index === this.tourStop) return
+    this.#tourStop = index === null ? null : { index, within: this.#selected }
+    this.#tell()
+  }
+
+  /** Remembers what the user looks at. Call what it gives back to show that again. */
+  remember(): () => void {
+    const { system, topFloor, isFrontClosed, selected, screen } = this
+    return () => {
+      this.system = system
+      this.topFloor = topFloor
+      this.isFrontClosed = isFrontClosed
+      this.selected = selected
+      this.screen = screen
+    }
   }
 
   /** Calls `listener` after each change. Gives back how to stop that. */

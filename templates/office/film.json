@@ -219,6 +219,172 @@
       ]
     },
     {
+      "name": "Cold",
+      "speed": 1,
+      "view": {
+        "inside": "chiller-1"
+      },
+      "caption": {
+        "title": "How a refrigerator works",
+        "text": "Propane, squeezed to **{chiller-1/condensing-pressure}** and released to {chiller-1/evaporating-pressure}"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": 20.55,
+            "y_m": -0.1,
+            "z_m": -1.27
+          },
+          "target": {
+            "x_m": 18.05,
+            "y_m": 5.1,
+            "z_m": -2.57
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": 19.25,
+            "y_m": 2.2,
+            "z_m": -2.07
+          },
+          "target": {
+            "x_m": 18.35,
+            "y_m": 5.1,
+            "z_m": -2.67
+          },
+          "duration_s": 3.5
+        },
+        {
+          "position": {
+            "x_m": 17.45,
+            "y_m": 2.4,
+            "z_m": -2.07
+          },
+          "target": {
+            "x_m": 17.45,
+            "y_m": 5.1,
+            "z_m": -2.57
+          },
+          "duration_s": 3.5
+        },
+        {
+          "position": {
+            "x_m": 15.85,
+            "y_m": 2.1,
+            "z_m": -2.22
+          },
+          "target": {
+            "x_m": 16.85,
+            "y_m": 5.1,
+            "z_m": -2.62
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": 15.95,
+            "y_m": -1.1,
+            "z_m": -0.97
+          },
+          "target": {
+            "x_m": 17.55,
+            "y_m": 5.1,
+            "z_m": -2.47
+          },
+          "duration_s": 0
+        }
+      ],
+      "events": [
+        {
+          "at_s": 0,
+          "action": {
+            "type": "set-hand",
+            "point": "chiller-1/compressor",
+            "value": 60
+          }
+        }
+      ]
+    },
+    {
+      "name": "Power",
+      "speed": 1,
+      "view": {
+        "system": "el"
+      },
+      "caption": {
+        "title": "One switchboard feeds it all",
+        "text": "**{main-board-1/power}** right now"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": 28.3,
+            "y_m": 0.2,
+            "z_m": -1.6
+          },
+          "target": {
+            "x_m": 25.9,
+            "y_m": 5.8,
+            "z_m": -2.4
+          },
+          "duration_s": 3.5
+        },
+        {
+          "position": {
+            "x_m": 24.5,
+            "y_m": 1.2,
+            "z_m": -1.8
+          },
+          "target": {
+            "x_m": 25.5,
+            "y_m": 5.8,
+            "z_m": -2.1
+          },
+          "duration_s": 4
+        },
+        {
+          "position": {
+            "x_m": 18,
+            "y_m": -20,
+            "z_m": 5.5
+          },
+          "target": {
+            "x_m": 18,
+            "y_m": 7,
+            "z_m": 4.5
+          },
+          "duration_s": 3
+        },
+        {
+          "position": {
+            "x_m": 3,
+            "y_m": -42,
+            "z_m": 13
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 5.4
+          },
+          "duration_s": 2.5
+        },
+        {
+          "position": {
+            "x_m": 2,
+            "y_m": -43,
+            "z_m": 13
+          },
+          "target": {
+            "x_m": 15,
+            "y_m": 6,
+            "z_m": 5.4
+          },
+          "duration_s": 0
+        }
+      ]
+    },
+    {
       "name": "Heating off",
       "speed": 600,
       "view": {

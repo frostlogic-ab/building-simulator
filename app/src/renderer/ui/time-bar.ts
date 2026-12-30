@@ -98,8 +98,8 @@ export function createTimeBar(
     }
     if (!building) return
 
-    // The film view sets its own speeds, and then puts back the one from before.
-    if (!view.isFilming) control.follow(building.mode)
+    // The film view and a tour set their own speeds, and then put back the one from before.
+    if (!view.isBorrowed) control.follow(building.mode)
     const now = timeInWords(building)
     clock.dateTime = building.time
     setText(minutes, now.clock)
@@ -116,7 +116,7 @@ export function createTimeBar(
     rooms.hidden = isReplay
     // The history is that of the building that runs. What happens in a shot is put back, and would
     // push the oldest hours out of it.
-    if (isReplay || view.isFilming) return
+    if (isReplay || view.isBorrowed) return
 
     const average = roomTemperature(building)
     if (average === undefined) return

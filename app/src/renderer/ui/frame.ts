@@ -1,4 +1,5 @@
 import type { FilmParts } from '../film/film-view'
+import { createTourButtons, type TourParts } from './building-tour'
 import { createFilmButton } from '../film/film-button'
 import type { BuildingsApi, BuildingSummary } from '../../shared/start-api'
 import type { Place } from '../placing/place'
@@ -56,8 +57,8 @@ export function createFrame(
   stage: HTMLElement
   side: HTMLElement
   place: (placing: Placing, place: Place) => void
-  /** What the film view needs of the frame. */
-  film: FilmParts
+  /** What the film view and the tours of the building need of the frame. */
+  film: FilmParts & TourParts
 } {
   const stage = html('main', { id: 'view' })
   const side = html('div', { id: 'left' })
@@ -96,14 +97,14 @@ export function createFrame(
     isBmsRunning = feed.status === 'running'
     if (isBmsRunning && !wasRunning) void bms.load()
   })
-  let wasFilming = false
+  let wasBorrowed = false
   const placement = new Placement(store, view, changes, bms, say)
   view.subscribe(() => {
     // What to do now is said in the same place.
     if (view.placing) message.replaceChildren()
-    // What was said is about what the film view hides.
-    if (view.isFilming && !wasFilming) message.replaceChildren()
-    wasFilming = view.isFilming
+    // What was said is about what the film view and a tour hide.
+    if (view.isBorrowed && !wasBorrowed) message.replaceChildren()
+    wasBorrowed = view.isBorrowed
   })
 
   // A click with the mouse does not move the focus to the button. The space bar then still pauses,
@@ -120,6 +121,7 @@ export function createFrame(
   const library = createAddEquipment(store, view, addButton, examples)
   addButton.addEventListener('click', library.toggle)
   const filmButton = createFilmButton()
+  const tours = createTourButtons()
 
   const chooseButton = html('button', { type: 'button' })
 
@@ -152,8 +154,8 @@ export function createFrame(
     library.element,
     side,
     stage,
-    createDetails(store, view, changes, placement, access, say),
-    createBmsScreen(view, feed, runBms, bms, say),
+    createDetails(store, view, changes, placement, access, say, tours.building),
+    createBmsScreen(view, feed, runBms, bms, say, tours.bms),
     recordings.panel,
     banner,
     createTimeBar(store, view, replay, recordings.control, timeline, (reason) => {
@@ -172,6 +174,6 @@ export function createFrame(
     stage,
     side,
     place: (placing, place) => void placement.place(placing, place),
-    film: { button: filmButton, replay, say },
+    film: { button: filmButton, replay, say, tours },
   }
 }

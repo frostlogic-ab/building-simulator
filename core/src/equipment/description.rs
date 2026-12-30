@@ -20,6 +20,7 @@ use crate::model::Id;
 use crate::model::connection::Port;
 use crate::model::equipment::Equipment;
 use crate::model::room::Position;
+use crate::model::tour::EquipmentStop;
 use crate::model::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use crate::protocols::Table;
 
@@ -93,6 +94,11 @@ pub struct EquipmentType {
     /// Its 3D shape.
     #[garde(dive)]
     pub look: Look,
+    /// A short tour through its parts that says how it works. Without any, the app only lists
+    /// the parts.
+    #[garde(length(max = 50), dive)]
+    #[serde(default)]
+    pub tour: Vec<EquipmentStop>,
     /// The text of its file, when it is a type of your own. Built-in equipment has none.
     #[serde(skip)]
     pub own_file: Option<String>,
@@ -129,6 +135,7 @@ impl EquipmentType {
                 below_ceiling_m: None,
                 shapes: Vec::new(),
             },
+            tour: Vec::new(),
             own_file: None,
             ..it.clone()
         };

@@ -129,6 +129,13 @@ export type BuildingChange =
     new: RealWeather | null
   }
 
+/** A place for the camera. */
+export type CameraPlace = {
+  position: Position
+  /** What the camera looks at. */
+  target: Position
+}
+
 /** A place that the camera passes. */
 export type CameraPoint = {
   position: Position
@@ -971,6 +978,11 @@ export type Model = {
   connections: Connection[]
   /** The shots of the film view. It is left out when nobody has made any. */
   film?: Film
+  /**
+   * The guided tours of the building. They never change in a run. It is left out when there
+   * are none.
+   */
+  tours?: Tours
   points: PointInfo[]
   /**
    * Where each device is on the network. One that is added keeps its address for the
@@ -1935,6 +1947,46 @@ export type Timing =
    * answer. This is for a building that runs in real time.
    */
   | 'free-running'
+
+/** A tour of the whole building. */
+export type Tour = {
+  name: string
+  stops: TourStop[]
+}
+
+/**
+ * One stop of a tour of a building. The building goes back to how it was before each of
+ * them, and when the tour ends.
+ */
+export type TourStop = {
+  title: string
+  /**
+   * What there is to see, in plain words. As in a caption of the film view, the id of a
+   * point in braces stands for its true value now, for example `{outdoor/temperature}`.
+   */
+  text: string
+  /** The seconds until the tour goes on by itself. */
+  duration_s: number
+  /** Simulated seconds for each second, from 1 to 600. It is 1 without this. */
+  speed?: number
+  /** What is highlighted and cut open. */
+  view?: ShotView
+  /**
+   * Where the camera goes. Without it, all of what `view` opens up is in the picture, or
+   * else the whole building.
+   */
+  camera?: CameraPlace
+  /** What happens at the stop, as in a shot of the film view. */
+  events?: ShotEvent[]
+}
+
+/** The tours of a building. */
+export type Tours = {
+  /** Shows how the systems of the building depend on each other. */
+  building?: Tour
+  /** Shows what the BMS does. */
+  bms?: Tour
+}
 
 export type Trees =
   | 'spruce' | 'birch' | 'none'

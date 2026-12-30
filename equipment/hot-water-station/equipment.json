@@ -857,5 +857,31 @@
         }
       }
     ]
-  }
+  },
+  "tour": [
+    {
+      "title": "Cold water comes in",
+      "text": "Drinking water arrives from the street at {cold-water}. The meter counts every litre. At this moment, {flow} is being used at the taps.",
+      "duration_s": 9,
+      "parts": ["water-meter", "cold-check-valve"],
+      "from": { "right": 0.35, "up": 0.2, "front": 1 },
+      "around_m": 0.45
+    },
+    {
+      "title": "Heating water warms it",
+      "text": "The drinking water runs along thin steel plates with hot heating water on the other side. The two never mix. The drinking water leaves at {hot-water}, which is hot enough to keep harmful bacteria from growing.",
+      "duration_s": 12,
+      "parts": ["heat-exchanger", "control-valve"],
+      "from": { "right": -0.3, "up": 0.2, "front": 1 },
+      "around_m": 0.35
+    },
+    {
+      "title": "Hot water keeps moving",
+      "text": "A small pump sends hot water round the building all day, and it comes back at {circulation}. So hot water is always close to the tap, and nobody has to wait long for it.",
+      "duration_s": 10,
+      "parts": ["pump", "circulation-check-valve"],
+      "from": { "right": 0.35, "up": 0.2, "front": 1 },
+      "around_m": 0.45
+    }
+  ]
 }

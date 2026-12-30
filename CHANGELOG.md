@@ -19,4 +19,5 @@ The first version with an installer.
 - **The BMS speaks all three protocols:** Modbus TCP, BACnet/IP and OPC UA. A device can change from one to another, and keeps its trends and alarms.
 - **Connect other programs** over the same protocols.
 - **Test software of your own** as equipment in the building, with examples in Python and C.
+- **Take a guided tour.** The larger units show how they work, part by part, with live numbers. A tour of the whole office shuts off the heat and cuts the power to the cooling, so that you see what depends on what, and then puts everything back. Another one shows what the BMS does.
 - **Record a run** and film it again with camera paths and captions.

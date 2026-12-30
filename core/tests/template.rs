@@ -6,14 +6,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use bsim_core::clock::{Clock, Mode, steps_in};
+use bsim_core::clock::{Clock, Mode, STEP, steps_in};
 use bsim_core::equipment::library;
+use bsim_core::model::film::ShotAction;
 use bsim_core::model::moment::SavedMoment;
 use bsim_core::model::template::{Chosen, Copied, Template, all_in, save_as_template};
+use bsim_core::model::tour::names_in;
 use bsim_core::model::upgrade::Upgrade;
 use bsim_core::model::values::Value;
 use bsim_core::model::{Building, Id, file};
-use bsim_core::simulation::Simulation;
+use bsim_core::points::Sender;
+use bsim_core::simulation::{Command, Request, Simulation};
 use serde_json::{Map, Value as Json, json};
 use tempfile::TempDir;
 
@@ -307,6 +310,67 @@ fn a_copy_starts_from_the_moment_of_its_season_and_runs() {
             };
             let is_normal = normal.contains(&now.temperature);
             assert!(is_normal, "{season}: {} °C in {}", now.temperature, room.id);
+        }
+    }
+}
+
+/// What is not there is left out without a word in the app, so nobody would notice it.
+#[test]
+fn shots_and_tours_name_only_what_is_in_their_template() {
+    for template in all_in(&templates()).templates {
+        let building = building_in(template.folder());
+        let mut clock = Simulation::start(building.clone());
+        let points: BTreeSet<String> = clock
+            .simulated()
+            .points()
+            .iter()
+            .map(|(device, spec, _)| format!("{device}/{}", spec.value.id))
+            .collect();
+        let shots = building.film().map_or(&[][..], |it| &it.shots);
+        let tours = building.tours().cloned().unwrap_or_default();
+        let stops = tours.building.iter().chain(&tours.bms);
+        let stops: Vec<_> = stops.flat_map(|it| &it.stops).collect();
+
+        let captions = shots.iter().filter_map(|it| it.caption.as_ref());
+        let texts = captions.flat_map(|it| [&it.title, &it.text]);
+        for text in texts.chain(stops.iter().flat_map(|it| [&it.title, &it.text])) {
+            for name in names_in(text).expect("braces in pairs") {
+                let is_there = ["time", "rooms"].contains(&name) || points.contains(name);
+                assert!(is_there, "{}: {name} in \"{text}\"", template.id());
+            }
+        }
+
+        let views = shots.iter().map(|it| &it.view);
+        let mut views: Vec<_> = views.chain(stops.iter().map(|it| &it.view)).collect();
+        let events = shots.iter().flat_map(|it| &it.events);
+        for event in events.chain(stops.iter().flat_map(|it| &it.events)) {
+            let command = match event.action.clone() {
+                ShotAction::Show { .. } => None,
+                ShotAction::ChangePhysically { point, value } => {
+                    Some(Command::ChangePhysically { point, value })
+                }
+                ShotAction::SetHand { point, value } => Some(Command::SetHand { point, value }),
+                ShotAction::SetAuto { point } => Some(Command::SetAuto { point }),
+                ShotAction::Write { point, value } => Some(Command::Write {
+                    who: Sender::You,
+                    point,
+                    value,
+                }),
+            };
+            if let ShotAction::Show { view } = &event.action {
+                views.push(view);
+            }
+            let Some(command) = command else { continue };
+            let action = event.action.clone();
+            let answer = Box::new(move |it: Result<(), _>| assert_eq!(it, Ok(()), "{action:?}"));
+            clock.control().send(Request::Change(command, answer));
+            run(&mut clock, STEP);
+        }
+        for inside in views.iter().filter_map(|it| it.inside.as_ref()) {
+            let mut equipment = building.equipment().iter().map(|it| &it.id);
+            let mut rooms = building.rooms().iter().map(|it| &it.id);
+            let is_there = equipment.any(|it| it == inside) || rooms.any(|it| it == inside);
+            assert!(is_there, "{}: there is no {inside}", template.id());
         }
     }
 }

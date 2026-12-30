@@ -388,6 +388,15 @@ export class Labels {
     }
 
     const sensors = this.labelled.sensors(id)
+    if (sensors.length === 0) {
+      // All of them at once, for a tour that has the values in its text.
+      for (const element of this.sensorElements.values()) {
+        for (const part of [element.item, element.line, element.dot])
+          part.toggleAttribute('hidden', true)
+        element.shown = null
+      }
+      return []
+    }
     const places = placeSensors(
       sensors.map(({ at }) => spotOf(at, this.camera, size)),
       this.labelled.area(),

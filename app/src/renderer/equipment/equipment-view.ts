@@ -13,7 +13,7 @@ import { coolingOf } from './cooling'
 import { Installation } from './installation'
 import type { EquipmentModel, Readings } from './model'
 import { litresIn, tapWaterOf } from './tap-water'
-import { typeOf } from './type'
+import { type TourStep, typeOf } from './type'
 
 /** From where a piece of equipment is looked at: to the right, up and to its front. */
 const VIEW = [-0.22, 0.27, 1] as const
@@ -122,6 +122,19 @@ export class EquipmentView {
     ).toArray()
     const beside = sensors.length > 0 ? BESIDE : 0
     this.stage.rig.flyTo(bounds, direction, { beside, closest: CLOSEST })
+  }
+
+  /** Flies to some of its parts, for a stop of its tour. All of it is in the picture when none is drawn. */
+  lookAtParts(id: string, { parts, from, around_m: around = 0 }: Omit<TourStep, 'text'>): void {
+    const model = this.installation.get(id)
+    if (!model) return
+    const space = new Box3()
+    for (const part of parts) space.union(model.parts.get(part) ?? new Box3())
+    if (space.isEmpty()) space.copy(model.bounds)
+    const { right, up, front } = from
+    const aside = right < 0 && this.hasWallOnLeft(model) ? -right : right
+    const direction = new Vector3(aside, up, front).transformDirection(model.object.matrixWorld)
+    this.stage.rig.flyTo(space.expandByScalar(around), direction.toArray())
   }
 
   /** Whether a wall is so close on its left that the camera would be behind it. */
