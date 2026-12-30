@@ -82,7 +82,7 @@ test('plays the tour of the chiller to the end, and changes nothing', async () =
   // The numbers are those of the building.
   const { points } = await stateOfCore(page)
   const pressure = points['chiller-1/condensing-pressure']?.true_value as number
-  await expect(stops().nth(1)).toContainText(`${pressure.toFixed(1)}`)
+  await expect(stops().nth(1)).toContainText(pressure.toFixed(1))
   await expect(panel()).toContainText('the least accurate part of the simulation')
   const sensors = page.locator('#sensor-labels > :not([hidden])')
   await expect(sensors.first()).toBeVisible()
