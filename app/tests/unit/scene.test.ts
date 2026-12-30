@@ -1,5 +1,6 @@
 import {
   Box3,
+  BoxGeometry,
   Group,
   InstancedMesh,
   Mesh,
@@ -10,7 +11,14 @@ import {
 } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { distanceToFit, type View, viewDuring } from '../../src/renderer/scene/camera'
-import { Fades, SEEN_FROM, SHADOW_ONLY, TINY_BELOW } from '../../src/renderer/scene/fade'
+import {
+  Fades,
+  SEEN_FROM,
+  SHADOW_ONLY,
+  SOLID_SEEN_FROM,
+  TINY_BELOW,
+  TINY_SOLID_BELOW,
+} from '../../src/renderer/scene/fade'
 import {
   box,
   cylinder,
@@ -421,7 +429,51 @@ describe('the resolution', () => {
   })
 })
 
-describe('glass that is too small to be seen', () => {
+describe('meshes that are drawn together', () => {
+  const boxes = () => {
+    const group = new Group()
+    group.add(...[0, 5, 10].map((x) => new Mesh(new BoxGeometry(1, 1, 1).translate(x, 0, 0))))
+    const parts = group.children as Mesh[]
+    const one = new Mesh(new BoxGeometry(11, 1, 1))
+    const fades = new Fades(() => false)
+    fades.prepare(group)
+    fades.join(one, parts)
+    const seen = () => parts.filter(({ layers }) => layers.isEnabled(0)).length
+    return { group, parts, one, fades, seen }
+  }
+
+  it('are one while all of them are solid, and themselves as soon as one fades', () => {
+    const { parts, one, fades, seen } = boxes()
+    fades.tick(0.1)
+    expect([one.visible, seen()]).toEqual([true, 0])
+    const [first] = parts
+    if (!first) throw new Error('There is no box')
+    fades.fade(first, 'glass')
+    fades.tick(0.1)
+    expect([one.visible, seen()]).toEqual([false, 3])
+    fades.fade(first, 'solid')
+    fades.tick(1)
+    expect([one.visible, seen()]).toEqual([true, 0])
+  })
+
+  it('are themselves when a part of them is cut away, or when they leave the stage', () => {
+    const { group, parts, one, fades, seen } = boxes()
+    fades.tick(0.1)
+    const [first] = parts
+    if (!first) throw new Error('There is no box')
+    fades.setHidden(first, true)
+    fades.tick(0.1)
+    expect([one.visible, seen()]).toEqual([false, 2])
+    expect(first.layers.isEnabled(SHADOW_ONLY)).toBe(true)
+    fades.setHidden(first, false)
+    fades.tick(0.1)
+    expect(one.visible).toBe(true)
+    fades.forget(group)
+    expect(seen()).toBe(3)
+  })
+})
+
+describe('what is too small to be seen', () => {
   const HEIGHT = 1000
   const camera = new PerspectiveCamera(40, 1.6)
   const RADIUS = 0.1
@@ -457,14 +509,22 @@ describe('glass that is too small to be seen', () => {
     expect([3.6, 2.6].map(isSeen)).toEqual([true, true])
   })
 
-  it('is only the glass: what is solid stays, however small it is', () => {
+  it('goes later when it is solid, below 1.5 pixels, and still throws its shadow', () => {
+    expect([TINY_SOLID_BELOW, SOLID_SEEN_FROM]).toEqual([1.5, 2])
     const { group, solid, fades, isSeen } = ball()
     fades.set(group, 'solid')
-    isSeen(0.5)
-    expect(solid.layers.isEnabled(0)).toBe(true)
+    const isThere = (pixels: number) => {
+      isSeen(pixels)
+      return solid.layers.isEnabled(0)
+    }
+    expect([20, 2.4, 1.6].map(isThere)).toEqual([true, true, true])
+    expect([1.4, 1.9].map(isThere)).toEqual([false, false])
+    expect(solid.layers.isEnabled(SHADOW_ONLY)).toBe(true)
+    expect([2.1, 1.6].map(isThere)).toEqual([true, true])
     // And it is there when it turns to glass and the camera is close.
+    isThere(0.5)
     fades.set(group, 'glass')
-    expect(isSeen(50)).toBe(true)
+    expect(isSeen(20)).toBe(true)
   })
 })
 

@@ -3,7 +3,7 @@ import type { Equipment, Model } from '../../shared/api'
 import { planOf } from '../building/plan'
 import { routeInGround } from '../building/routes'
 import { type Materials, setLight } from '../scene/materials'
-import { mergePaint } from '../scene/paint'
+import { type Joined, joinPaint, mergePaint } from '../scene/paint'
 import { airStreams, createAhu } from './ahu'
 import { canAssemble, createAssembled } from './assembled'
 import { createBufferTank, isBufferTank } from './buffer-tank'
@@ -40,6 +40,8 @@ export class Installation {
   private models: ReadonlyMap<string, EquipmentModel> = new Map()
   private built: Built | undefined
   private connected: Connections | undefined
+  /** What looks like many of the fixed parts together. It is in `object` too, and not visible yet. */
+  joined: readonly Joined[] = []
   /** The equipment whose screens are dark, because it has no power. */
   private readonly dark = new Set<string>()
 
@@ -79,6 +81,8 @@ export class Installation {
     const things = [...this.models.values()].map(({ object }) => object)
     for (const it of [...things, ...this.connected.object.children]) mergePaint(it, this.materials)
     this.object.updateMatrixWorld(true)
+    this.joined = joinPaint([...things, ...this.connected.object.children], this.materials)
+    for (const { one } of this.joined) this.object.add(one)
   }
 
   get(id: string): EquipmentModel | undefined {
