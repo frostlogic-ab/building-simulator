@@ -54,6 +54,7 @@ async function modbusPort() {
 
 // npm writes this file last, so without it the packages are missing or incomplete.
 if (!existsSync(join(app, 'node_modules/.package-lock.json'))) run('npm ci', app)
+run('node scripts/trim-build.mjs', root)
 run('cargo build', root)
 
 const env = { ...process.env }
