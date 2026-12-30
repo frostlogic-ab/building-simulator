@@ -1,0 +1,163 @@
+{
+  "shots": [
+    {
+      "name": "Opening",
+      "speed": 60,
+      "view": {
+        "system": "none",
+        "front_closed": true
+      },
+      "caption": {
+        "title": "A supermarket in Stockholm",
+        "text": "{time}, **{outdoor/temperature:0}** outside"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": -34,
+            "y_m": -44,
+            "z_m": 14
+          },
+          "target": {
+            "x_m": 34,
+            "y_m": 18,
+            "z_m": 2
+          },
+          "duration_s": 6
+        },
+        {
+          "position": {
+            "x_m": 2,
+            "y_m": -56,
+            "z_m": 24
+          },
+          "target": {
+            "x_m": 38,
+            "y_m": 17,
+            "z_m": 1
+          },
+          "duration_s": 0
+        }
+      ],
+      "events": [
+        {
+          "at_s": 4,
+          "action": {
+            "type": "show",
+            "view": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cold aisle",
+      "speed": 60,
+      "view": {
+        "system": "none"
+      },
+      "caption": {
+        "title": "Every cabinet keeps its own temperature",
+        "text": "The dairy is at **{mc-1/air}**, the frozen food at **{fi-1/air}**"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": 13.5,
+            "y_m": 27,
+            "z_m": 2.6
+          },
+          "target": {
+            "x_m": 34,
+            "y_m": 34,
+            "z_m": 1.2
+          },
+          "duration_s": 6
+        },
+        {
+          "position": {
+            "x_m": 38,
+            "y_m": 27.5,
+            "z_m": 2.6
+          },
+          "target": {
+            "x_m": 57,
+            "y_m": 33,
+            "z_m": 1
+          },
+          "duration_s": 0
+        }
+      ]
+    },
+    {
+      "name": "Refrigeration",
+      "speed": 1,
+      "view": {
+        "system": "cool"
+      },
+      "caption": {
+        "title": "One plant cools all the food",
+        "text": "Liquid CO₂ goes out, and cold gas comes back at **{cr-1/chilled-pressure}**"
+      },
+      "camera": [
+        {
+          "position": {
+            "x_m": 20,
+            "y_m": -26,
+            "z_m": 26
+          },
+          "target": {
+            "x_m": 40,
+            "y_m": 22,
+            "z_m": 2
+          },
+          "duration_s": 6
+        },
+        {
+          "position": {
+            "x_m": 50,
+            "y_m": 2,
+            "z_m": 16
+          },
+          "target": {
+            "x_m": 60,
+            "y_m": 27,
+            "z_m": 4
+          },
+          "duration_s": 0
+        }
+      ]
+    },
+    {
+      "name": "Around",
+      "speed": 60,
+      "camera": [
+        {
+          "position": {
+            "x_m": 2,
+            "y_m": -56,
+            "z_m": 24
+          },
+          "target": {
+            "x_m": 38,
+            "y_m": 17,
+            "z_m": 1
+          },
+          "duration_s": 8
+        },
+        {
+          "position": {
+            "x_m": 92,
+            "y_m": -40,
+            "z_m": 26
+          },
+          "target": {
+            "x_m": 40,
+            "y_m": 17,
+            "z_m": 1
+          },
+          "duration_s": 0
+        }
+      ]
+    }
+  ]
+}

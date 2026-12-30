@@ -1,0 +1,100 @@
+{
+  "device": "gc-1",
+  "name": "GC-1 Roof cooler",
+  "protocol": "modbus-tcp",
+  "host": "127.0.0.1",
+  "port": 5022,
+  "points": [
+    {
+      "point": "hot-gas",
+      "access": "read",
+      "table": "input",
+      "register": 30001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "cooled-gas",
+      "access": "read",
+      "table": "input",
+      "register": 30002,
+      "address": 1,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "coil",
+      "access": "read",
+      "table": "input",
+      "register": 30003,
+      "address": 2,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "outdoor",
+      "access": "read",
+      "table": "input",
+      "register": 30004,
+      "address": 3,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": -50.0,
+      "max": 60.0
+    },
+    {
+      "point": "power",
+      "access": "read",
+      "table": "input",
+      "register": 30005,
+      "address": 4,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "fans",
+      "access": "read",
+      "table": "input",
+      "register": 30006,
+      "address": 5,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "coil-setpoint",
+      "access": "read-write",
+      "table": "holding",
+      "register": 40001,
+      "address": 0,
+      "data_type": "int16",
+      "scale": 0.1,
+      "kind": "number",
+      "unit": "°C",
+      "min": 0.0,
+      "max": 40.0
+    }
+  ]
+}

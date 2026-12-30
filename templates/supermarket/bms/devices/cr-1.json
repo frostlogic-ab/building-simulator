@@ -1,0 +1,559 @@
+{
+  "device": "cr-1",
+  "name": "CR-1 Compressor rack",
+  "protocol": "opc-ua",
+  "host": "127.0.0.1",
+  "port": 4840,
+  "points": [
+    {
+      "point": "chilled-pressure",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-pressure",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": -1.0,
+      "max": 100.0
+    },
+    {
+      "point": "frozen-pressure",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-pressure",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": -1.0,
+      "max": 100.0
+    },
+    {
+      "point": "high-pressure",
+      "access": "read",
+      "node_id": "ns=2;s=high-pressure",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": -1.0,
+      "max": 160.0
+    },
+    {
+      "point": "receiver-pressure",
+      "access": "read",
+      "node_id": "ns=2;s=receiver-pressure",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": -1.0,
+      "max": 100.0
+    },
+    {
+      "point": "hot-gas",
+      "access": "read",
+      "node_id": "ns=2;s=hot-gas",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "cooled-gas",
+      "access": "read",
+      "node_id": "ns=2;s=cooled-gas",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "liquid",
+      "access": "read",
+      "node_id": "ns=2;s=liquid",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "chilled-gas",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-gas",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "frozen-gas",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-gas",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "°C",
+      "min": -60.0,
+      "max": 200.0
+    },
+    {
+      "point": "outdoor",
+      "access": "read",
+      "node_id": "ns=2;s=outdoor",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "°C",
+      "min": -50.0,
+      "max": 60.0
+    },
+    {
+      "point": "chilled-1-power",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-1-power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "chilled-2-power",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-2-power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "chilled-3-power",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-3-power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "chilled-4-power",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-4-power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "frozen-1-power",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-1-power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "frozen-2-power",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-2-power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "frozen-3-power",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-3-power",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "kW",
+      "min": 0.0,
+      "max": 300.0
+    },
+    {
+      "point": "chilled-1",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-1",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "chilled-2",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-2",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "chilled-3",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-3",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "chilled-4",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-4",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "frozen-1",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-1",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "frozen-2",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-2",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "frozen-3",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-3",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "high-pressure-valve",
+      "access": "read",
+      "node_id": "ns=2;s=high-pressure-valve",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "flash-gas-valve",
+      "access": "read",
+      "node_id": "ns=2;s=flash-gas-valve",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "%",
+      "min": 0.0,
+      "max": 100.0
+    },
+    {
+      "point": "on",
+      "access": "read-write",
+      "node_id": "ns=2;s=on",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-setpoint",
+      "access": "read-write",
+      "node_id": "ns=2;s=chilled-setpoint",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": 20.0,
+      "max": 35.0
+    },
+    {
+      "point": "frozen-setpoint",
+      "access": "read-write",
+      "node_id": "ns=2;s=frozen-setpoint",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": 9.0,
+      "max": 18.0
+    },
+    {
+      "point": "receiver-setpoint",
+      "access": "read-write",
+      "node_id": "ns=2;s=receiver-setpoint",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": 32.0,
+      "max": 45.0
+    },
+    {
+      "point": "least-high-pressure",
+      "access": "read-write",
+      "node_id": "ns=2;s=least-high-pressure",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": 40.0,
+      "max": 95.0
+    },
+    {
+      "point": "chilled-alarm-acknowledge",
+      "access": "read-write",
+      "node_id": "ns=2;s=chilled-alarm-acknowledge",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-alarm-acknowledge",
+      "access": "read-write",
+      "node_id": "ns=2;s=frozen-alarm-acknowledge",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "wanted-high-pressure",
+      "access": "read",
+      "node_id": "ns=2;s=wanted-high-pressure",
+      "data_type": "Double",
+      "kind": "number",
+      "unit": "bar",
+      "min": 0.0,
+      "max": 140.0
+    },
+    {
+      "point": "chilled-running",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-running",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-running",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-running",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-ready",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-ready",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-high-pressure-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-high-pressure-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-low-pressure-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-low-pressure-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-high-pressure-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-high-pressure-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-low-pressure-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-low-pressure-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-1-oil-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-1-oil-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-1-motor-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-1-motor-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-2-oil-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-2-oil-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-2-motor-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-2-motor-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-3-oil-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-3-oil-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-3-motor-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-3-motor-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-4-oil-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-4-oil-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "chilled-4-motor-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=chilled-4-motor-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-1-oil-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-1-oil-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-1-motor-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-1-motor-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-2-oil-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-2-oil-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-2-motor-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-2-motor-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-3-oil-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-3-oil-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "point": "frozen-3-motor-alarm",
+      "access": "read",
+      "node_id": "ns=2;s=frozen-3-motor-alarm",
+      "data_type": "Boolean",
+      "kind": "switch",
+      "unit": null,
+      "min": 0.0,
+      "max": 1.0
+    }
+  ]
+}

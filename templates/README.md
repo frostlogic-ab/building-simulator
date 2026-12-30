@@ -5,6 +5,7 @@ A template is a complete, ready-made building that you copy. The template itself
 | Folder | Building |
 |---|---|
 | `office/` | A Swedish office in Stockholm of about 1,500 m²: three floors, a basement and a fan room on the roof, with all of its systems. [office/README.md](office/README.md) says how its large units were sized, and how much energy it uses |
+| `supermarket/` | A Swedish supermarket in Stockholm of about 3,000 m², with 40 refrigerated cabinets and coolers on one CO₂ plant. [supermarket/README.md](supermarket/README.md) says how it follows a measured store, and how it was sized |
 
 **A template is data only.** The core, the BMS and the app contain nothing that is special to an office or any other template. What a new template needs goes into the shared library in `equipment/`, where every building can use it.
 
@@ -93,7 +94,7 @@ A copy starts from the moment that its season names. It is the building after a 
 cargo run --release -p bsim-core -- make-moments templates/NAME
 ```
 
-It takes about a quarter of an hour for the office, and the first time also the build. `cargo test -p bsim-core --test template` fails when a moment does not fit its template any more. It cannot see that a size has changed, so do not wait for that.
+It takes about a quarter of an hour for the office and half an hour for the supermarket, and the first time also the build. `cargo test -p bsim-core --test template` fails when a moment does not fit its template any more. It cannot see that a size has changed, so do not wait for that.
 
 The picture is one of the 3D view, by day and without the panels, in 16:9.
 
@@ -103,7 +104,7 @@ The picture is one of the 3D view, by day and without the panels, in 16:9.
 node tests/templates/run.mjs
 ```
 
-It copies each folder in `templates/` once for each of its saved moments, and runs the copies with their BMS for a week. A new template is tested without any change in the script. On GitHub it runs for every pull request, and each night on `main`. Add `--days 1` for a quick look: a room can still get too warm later in the week.
+It copies each folder in `templates/` once for each of its saved moments, and runs the copies with their BMS for a week. A new template is tested without any change in the script. On GitHub it runs a day of each for every pull request, and the whole week each night on `main`. Add `--days 1` for a quick look: a room can still get too warm later in the week.
 
 It prints the energy balance with the electricity in it, the coldest and the warmest hour of each room, and the time per step. It fails when:
 
@@ -175,3 +176,29 @@ It prints the energy balance with the electricity in it, the coldest and the war
 - **The fan room** is on the roof with the air handling unit. The ducts go down beside the stairs, and the pipes of its coil along the north wall. The app calls it floor 4.
 - **Nothing passes through the slabs between the floors,** except into the cold room and the freezer room: they feel 15 °C below and 21 °C above. The rooms on two floors do not have the same walls, and a room can only touch one other room above or below it.
 - **What it takes when everything is at work,** and what the large units were sized for, is in [office/README.md](office/README.md).
+
+## The supermarket
+
+| Room | Size | Heated to |
+|---|---|---|
+| Entrance and checkouts | 12 × 36 m | 20 °C |
+| Shop floor | 46.5 × 23.9 m | 20 °C |
+| Cold aisle, along the back wall | 46.5 × 12 m | 20 °C |
+| Meat storage | 12.6 × 3.2 m | Cooled to 0.5 °C |
+| Cold room | 12.6 × 4.6 m | Cooled to 3 °C |
+| Dry storage | 12.6 × 11 m | 18 °C |
+| Freezer room | 12.6 × 4 m | Cooled to −20 °C |
+| Bakery | 12.6 × 12.8 m | 20 °C |
+| Goods reception | 5 × 36 m | 15 °C |
+| Plant room, on the floor above | 10 × 9 m | 16 °C |
+| Electrical room, on the floor above | 7.6 × 9 m | 17 °C |
+| Staff room, on the floor above | 17.7 × 6.5 m | 21 °C |
+
+- **The arrangement** is that of the linked design (`js/store-building.js`), and the size that of the measured store in section 4 of the spec. The hall and the back rooms are therefore larger than in the design, with more cabinets.
+- **The codes** are those of the design: MC for tall cabinets, DC for the deli counter, FI for freezer islands, FC for tall freezers, EV for the coolers of the cold rooms, CR-1 for the compressor rack, and GC-1 for the roof cooler. PC is ours, for the plug-in cabinets with drinks beside the checkouts.
+- **Each cabinet has its own controller,** with its setpoint and its defrosts, and goes on without the BMS. `gateway-1` puts them on the network, with the unit numbers 1 to 40, and 41 to 43 for the plug-in cabinets.
+- **The defrosts are spread out** by the cabinets themselves: each has another `defrost-interval`. Nothing in the BMS plans them yet.
+- **The hall is one room to the eye and three in the calculation.** Between the shop floor and the cold aisle, air passes through openings over the whole width while the store is open. The entrance is not joined to them yet, so it gets warmer in summer than the cooled part beside it. Slice 10 moves the air between all three.
+- **The heating and the ventilation are simple for now:** radiators, district heating, and one air handling unit in the plant room. Slice 10 replaces them with recovered heat, a unit on the roof, and the doors of the entrance.
+- **The store is open every day from 08:00 to 22:00.** The BMS lowers the rooms by 2 °C at night, and the ventilation runs in the opening hours.
+- **`core/tests/supermarket.rs` looks at the goods,** in winter and summer, without a BMS and with defrosts. The test of every template looks at the rooms.
