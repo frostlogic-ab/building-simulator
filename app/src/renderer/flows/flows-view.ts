@@ -35,6 +35,9 @@ import {
 /** What is left of the movement when the user wants less of it. From the 3D design. */
 const LESS_MOTION = 0.35
 
+/** How much is left of the other streams while the user points at a part. */
+const BESIDE_POINTED = 0.15
+
 /** The room that a stream heats or cools, from above or from below. */
 const heatedBy = ({ risesIn, fallsIn, sinksIn }: Stream): string | undefined =>
   risesIn ?? fallsIn ?? sinksIn
@@ -69,6 +72,7 @@ export class FlowsView {
   private moving: Moving[] = []
   private system: SystemId = 'all'
   private selected: string | null = null
+  private lit: ReadonlySet<string> | null = null
   private built: EquipmentView['installation']['connections']
   private readonly wantedStart = new Color()
   private readonly wantedEnd = new Color()
@@ -125,6 +129,11 @@ export class FlowsView {
     this.system = system
     this.selected = selected
     this.choose()
+  }
+
+  /** Lets all streams fade but these flows. With `null` none does. */
+  light(flows: ReadonlySet<string> | null): void {
+    this.lit = flows
   }
 
   private choose(): void {
@@ -205,7 +214,8 @@ export class FlowsView {
           : flow && room !== undefined
             ? (stream.sinksIn === undefined ? lookOfRising : lookOfSinking)(flow, room)
             : lookOf(stream, flow?.flow ?? 0)
-      const level = (flow ?? power ?? passing) && it.isChosen ? 1 : 0
+      const full = !this.lit || this.lit.has(stream.flow) ? 1 : BESIDE_POINTED
+      const level = (flow ?? power ?? passing) && it.isChosen ? full : 0
       const near = it.isNew ? 1 : share
       it.speed += (speed - it.speed) * near
       it.strength += (strength - it.strength) * near

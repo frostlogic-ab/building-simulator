@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isAppPage } from '../../src/main/navigation'
+import { isAppPage, isPublished } from '../../src/main/navigation'
+import { DEVIATIONS } from '../../src/shared/links'
 
 describe.each([
   ['the built page', 'file:///C:/app/out/renderer/index.html'],
@@ -23,4 +24,17 @@ describe.each([
   ])('refuses %j', (target) => {
     expect(isAppPage(target, appPage)).toBe(false)
   })
+})
+
+it('opens nothing in the browser but the pages that are published', () => {
+  expect(isPublished(DEVIATIONS)).toBe(true)
+  for (const other of [
+    'https://example.com/',
+    'file:///C:/Windows/win.ini',
+    `${DEVIATIONS}?a=b`,
+    DEVIATIONS.replace('github.com', 'github.com.example.com'),
+    '',
+  ]) {
+    expect(isPublished(other), other).toBe(false)
+  }
 })

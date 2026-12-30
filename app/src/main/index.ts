@@ -2,7 +2,7 @@ import { cpSync, existsSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron'
 import type { BmsAddress, BmsDevice, CoreAddress } from '../preload/api'
 import type { Change, Choice, ChosenOptions } from '../shared/start-api'
 import { BmsProcess, BmsProject } from './bms-process'
@@ -329,7 +329,7 @@ async function choice(): Promise<Choice> {
   return { ...found, recent: recent.all(), open, copiesIn: ownFolder }
 }
 
-keepOnAppPage(app, appPage)
+keepOnAppPage(app, appPage, (page) => void shell.openExternal(page))
 
 ipcMain.handle('core:start', () => {
   building = addressOrNull(startCore(), 'The building could not start')
