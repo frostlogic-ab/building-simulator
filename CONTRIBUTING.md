@@ -100,6 +100,10 @@ cargo install --locked cargo-deny@0.22.3
 
 Run these from the root of the repository.
 
+- **`target/` is emptied when it is larger than 12 GB,** on Windows, because Cargo never removes old builds. `npm start`, the checks of oIDE and `node scripts/check.mjs rust` do it before they build, with `scripts/trim-build.mjs`. A folder in use is kept. The next build then takes about two minutes.
+- **Leave out `-p` where you can,** such as in `cargo test --test office`. With `-p`, Cargo gives the dependencies fewer features, and builds and keeps most crates a second time: about 1 GB and 45 seconds.
+- **Each work tree needs its own `target/`.** With a shared one, Cargo can give you the program of another work tree without an error.
+
 | Task | Command |
 |---|---|
 | Build | `cargo build --workspace` |

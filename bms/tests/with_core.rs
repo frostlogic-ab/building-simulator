@@ -52,7 +52,8 @@ static CORE: LazyLock<PathBuf> = LazyLock::new(|| {
     let folder = Path::new(env!("CARGO_BIN_EXE_bsim-bms"));
     let folder = folder.parent().expect("a folder");
     let mut build = Command::new(env!("CARGO"));
-    build.args(["build", "--package", "bsim-core", "--bin", "bsim-core"]);
+    // With --package, Cargo would build most crates a second time, with fewer features.
+    build.args(["build", "--workspace", "--bin", "bsim-core"]);
     // The program of a heater, for the test of one that fails.
     build.args(["--example", "own-heater"]);
     build
