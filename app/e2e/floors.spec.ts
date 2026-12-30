@@ -2,6 +2,7 @@ import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { launchApp } from './launch'
+import { untilSharp } from './resolution'
 
 /** What draws when a computer, such as one that runs the tests on GitHub, has no graphics card. */
 const NO_CARD = /SwiftShader|Basic Render|llvmpipe|Paravirtual/i
@@ -152,6 +153,8 @@ test('closes the front of the building with its glass, and opens it again', asyn
   // The inside of the server room, where the lamps are always on.
   const clip = { x: x - 8, y: y - 50, width: 90, height: 45 }
   const look = () => page.screenshot({ clip })
+  // A sharper picture differs from the one before it, whatever is in it.
+  await untilSharp(page)
 
   await expect(front).not.toBeChecked()
   const open = await look()

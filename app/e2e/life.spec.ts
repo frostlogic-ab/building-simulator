@@ -6,6 +6,7 @@ import type { Command } from '../src/shared/api'
 import { goToTime } from './core-clock'
 import { readFromCore, sendToCore } from './core-commands'
 import { launchApp } from './launch'
+import { pixelsAcross, untilSharp } from './resolution'
 
 /** What draws when a computer, such as one that runs the tests on GitHub, has no graphics card. */
 const NO_CARD = /SwiftShader|Basic Render|llvmpipe|Paravirtual/i
@@ -157,15 +158,6 @@ test.describe('72 people', () => {
     rmSync(folder, { recursive: true, force: true, maxRetries: 10 })
   })
 
-  /** The size of the picture as it is drawn, and as it is shown. The app draws it smaller when it is slow. */
-  const sizes = () =>
-    page.evaluate<{ drawn: number; full: number; text: string }>(`(() => {
-      const { width, height, clientWidth, clientHeight } = document.querySelector('#stage')
-      const most = Math.sqrt((2560 * 1440) / (clientWidth * clientHeight))
-      const full = Math.round(clientWidth * Math.min(devicePixelRatio, most))
-      return { drawn: width, full, text: width + ' x ' + height + ' of ' + full + ' pixels wide' }
-    })()`)
-
   const framesPerSecond = () =>
     page.evaluate<number>(`new Promise((resolve) => {
       const start = performance.now()
@@ -194,10 +186,12 @@ test.describe('72 people', () => {
   test('are drawn 30 times per second or more, at full resolution', async () => {
     await send72(page)
     const words = page.locator('#people-in-3d')
-    await expect(words).toContainText('Restaurant: 16 people.')
-    const all = (await words.textContent()) ?? ''
-    const total = [...all.matchAll(/: (\d+) /g)].reduce((sum, [, count]) => sum + Number(count), 0)
-    expect(total).toBe(72)
+    // The rooms get theirs one after the other.
+    const total = async () => {
+      const all = (await words.textContent()) ?? ''
+      return [...all.matchAll(/: (\d+) /g)].reduce((sum, [, count]) => sum + Number(count), 0)
+    }
+    await expect.poll(total).toBe(72)
 
     const card = await page.evaluate<string>(`(() => {
       const gl = document.createElement('canvas').getContext('webgl2')
@@ -212,14 +206,7 @@ test.describe('72 people', () => {
       // Whoever runs this on another computer wants to read it, whatever comes of the test.
       console.log(description)
     }
-    // While the app starts, frames are slow. It makes the picture sharp again when they are not. On a
-    // computer that cannot draw all of it, the picture stays smaller, and is measured as it is.
-    const patience = Date.now() + (hasCard ? 80_000 : 0)
-    while (Date.now() < patience) {
-      const { drawn, full } = await sizes()
-      if (drawn >= full - 1) break
-      await page.waitForTimeout(1000)
-    }
+    await untilSharp(page)
     const measured: { what: string; rate: number; drawn: number; full: number }[] = []
 
     const session = await page.context().newCDPSession(page)
@@ -238,7 +225,7 @@ test.describe('72 people', () => {
       await look()
       await page.waitForTimeout(3000)
       const rate = await framesPerSecond()
-      const { drawn, full, text } = await sizes()
+      const { drawn, full, text } = await pixelsAcross(page)
       tell(`${rate.toFixed(0)} frames per second with ${what} in view, ${text}, ${computer}`)
       measured.push({ what, rate, drawn, full })
       // As on a slower processor. How much slower it truly is differs, so it is measured.
@@ -246,7 +233,7 @@ test.describe('72 people', () => {
       await page.waitForTimeout(500)
       const slower = (await calculation()) / usual
       const slowRate = await framesPerSecond()
-      const { text: slowText } = await sizes()
+      const { text: slowText } = await pixelsAcross(page)
       await session.send('Emulation.setCPUThrottlingRate', { rate: 1 })
       tell(
         `${slowRate.toFixed(0)} frames per second with ${what} in view, ${slowText}, ` +
