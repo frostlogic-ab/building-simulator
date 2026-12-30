@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cyclesOf, sideWith } from '../../src/renderer/flows/cycle'
 import { saturationOf } from '../../src/renderer/flows/saturation'
 import { type Building, firstMoment, type StateMessage } from '../../src/renderer/state/building'
+import { accuracyInWords } from '../../src/renderer/ui/details/accuracy'
 import { sensorLabels } from '../../src/renderer/ui/labels'
 import {
   cornersOf,
@@ -14,6 +15,7 @@ import { View } from '../../src/renderer/ui/view'
 import type { Model, RefrigerantCircuit, RefrigerantPlace } from '../../src/shared/api'
 // What the core calculated for the office. record-cooling.ts says how to record it again.
 import recording from '../fixtures/office-cooling.jsonl?raw'
+import deviations from '../../../validation/deviations.md?raw'
 
 type Moment = 'running' | 'defrosting' | 'stopped'
 
@@ -347,6 +349,36 @@ describe('pointing at a part', () => {
     expect(told).toBe(2)
     view.selected = { kind: 'equipment', id: PLANT }
     expect(view.pointedPart).toBeNull()
+  })
+})
+
+describe('how far to trust it', () => {
+  /** The largest difference in the table, found without the code of the app. */
+  const inFile = (what: string): string => {
+    const found = new RegExp(`^\\| ${what} \\| ([0-9.]+%) \\|`, 'm').exec(deviations)?.[1]
+    if (!found) throw new Error(`There is no row for ${what}`)
+    return found
+  }
+
+  it('has the numbers of validation/deviations.md, and no others', () => {
+    const numbers = accuracyInWords().match(/[0-9.]+%/g)
+    expect(numbers).toEqual(
+      ['Chiller, electricity', 'Chiller, cooling', 'Frosted coil, heat'].map(inFile),
+    )
+    expect(accuracyInWords()).toContain('Defrost is not validated')
+    expect(deviations).toMatch(/^\| Defrost \| – \| \*\*Not validated\*\*/m)
+  })
+
+  it('follows a change in that file', () => {
+    const changed = deviations.replace(
+      `| Chiller, cooling | ${inFile('Chiller, cooling')} |`,
+      '| Chiller, cooling | 3.1% |',
+    )
+    expect(accuracyInWords(changed)).toContain('3.1% in its cooling')
+  })
+
+  it('refuses a file without the numbers', () => {
+    expect(() => accuracyInWords('# Deviations')).toThrow('Chiller, electricity')
   })
 })
 

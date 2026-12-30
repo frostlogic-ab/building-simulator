@@ -6,7 +6,7 @@ To run it from the source code, install [Rust](https://rustup.rs) and [Node.js](
 
 To build, test and find your way around the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To see what slice 2 can do, and how accurate and fast it is, see [docs/slice-2.md](docs/slice-2.md).
+To see what slice 2 can do, and how accurate and fast it is, see [docs/slice-2.md](docs/slice-2.md). [docs/slice-6.md](docs/slice-6.md) does the same for cooling and refrigeration.
 
 To connect a program of your own to the devices, see [docs/connect.md](docs/connect.md).
 
