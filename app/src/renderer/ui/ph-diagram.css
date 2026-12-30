@@ -1,0 +1,143 @@
+/* The refrigerant by its pressure and its enthalpy. The colours are those of the 3D view. */
+
+#right .chart.ph {
+  height: 240px;
+  margin-top: 6px;
+}
+
+#right .chart.ph.tall {
+  height: 300px;
+}
+
+.ph .dome {
+  fill: rgba(88, 210, 255, 0.07);
+}
+
+.ph .saturation {
+  fill: none;
+  stroke: rgba(200, 225, 240, 0.5);
+  stroke-width: 1.25;
+}
+
+.ph .zones text {
+  fill: var(--muted);
+  font-size: 11.5px;
+}
+
+.ph .side {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    stroke-width 0.12s,
+    opacity 0.12s;
+}
+
+.ph .reach {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+
+.ph .pointed .side {
+  opacity: 0.35;
+}
+
+.ph .lit .side {
+  stroke-width: 5;
+  opacity: 1;
+}
+
+.ph [tabindex] {
+  outline: none;
+}
+
+.ph [tabindex]:focus-visible .reach {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+
+.ph circle {
+  fill: #fff;
+}
+
+.ph .corners,
+.ph svg > [aria-hidden] {
+  pointer-events: none;
+}
+
+.ph .corners circle {
+  fill: #101924;
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
+.ph .corners text {
+  fill: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ph .corners .value {
+  paint-order: stroke;
+  stroke: #101924;
+  stroke-width: 3px;
+  font-size: 11px;
+}
+
+/* Nothing goes round, so these are only places and no cycle. */
+.ph .corners .resting circle {
+  stroke: var(--muted);
+  stroke-dasharray: 2 2;
+}
+
+.ph .corners .resting text {
+  fill: var(--muted);
+}
+
+/* They come close to each other while the pressure evens out. The table still has their values. */
+.ph .corners .resting .value {
+  visibility: hidden;
+}
+
+#right .cycle-states {
+  margin: 2px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  list-style: none;
+}
+
+#right .ph-diagram .caption {
+  min-height: 4.2em;
+  margin: 6px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#right .corner-values thead th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+#right .corner-values tbody th i {
+  display: inline-block;
+  min-width: 1.1em;
+  color: var(--muted);
+  font-style: normal;
+}
+
+#right .corner-values .resting {
+  color: var(--muted);
+}
+
+#right .accuracy {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#right .accuracy a {
+  color: var(--text);
+}

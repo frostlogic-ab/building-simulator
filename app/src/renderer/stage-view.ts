@@ -2,12 +2,13 @@ import { type Box3, Vector3 } from 'three/webgpu'
 import { BuildingView } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
 import { createFilmView, type FilmParts } from './film/film-view'
+import { cyclesOf, sideWith } from './flows/cycle'
 import { FlowsView } from './flows/flows-view'
 import { RoomColours } from './flows/room-colours'
 import { loadMaterials } from './scene/materials'
 import type { Place } from './placing/place'
 import { PlacingView } from './placing/placing-view'
-import { Picker } from './scene/pick'
+import { type PartTarget, Picker } from './scene/pick'
 import { Stage } from './scene/stage'
 import type { Building } from './state/building'
 import type { Store } from './state/store'
@@ -105,11 +106,30 @@ async function fill(
     return level
   }
   const isShown = (it: Selection) => rooms.isShown(levelOf(it))
+  /** The refrigerant circuits of the equipment that is selected. */
+  const cycles = () =>
+    store.building && view.selected?.kind === 'equipment'
+      ? cyclesOf(store.building, view.selected.id)
+      : []
+  /** The parts that these circuits pass, also those in other equipment. */
+  const partsOfCycles = (): PartTarget[] => {
+    const all = new Set(cycles().flatMap(({ sides }) => sides.flatMap(({ parts }) => parts)))
+    return [...all].flatMap((id) => {
+      const [owner = '', part = ''] = id.split('/')
+      const box = equipment.get(owner)?.parts.get(part)
+      return box ? [{ id, box }] : []
+    })
+  }
   const picker = new Picker(canvas, stage.rig.camera, {
     targets: () => targets().filter(isShown),
     selected: () => view.selected,
     choose: (selection) => {
       view.selected = selection
+    },
+    parts: partsOfCycles,
+    pointedPart: () => view.pointedPart,
+    pointAt: (part) => {
+      view.pointedPart = part
     },
     isOff: () => view.placing !== null || view.isFilming,
   })
@@ -168,6 +188,9 @@ async function fill(
     rooms.setSystem(system)
     equipment.setSystem(system)
     flows.show(system, unit)
+    const { pointedPart } = view
+    const sides = cycles().flatMap((cycle) => sideWith(cycle, pointedPart) ?? [])
+    flows.light(sides.length > 0 ? new Set(sides.flatMap((side) => side.flows)) : null)
     roomColours.show(system === 'temp' && unit === null, (id) => isShown({ kind: 'room', id }))
     rooms.setFrontClosed(view.isFrontClosed)
     // One system, and what stands in no room, is always seen through the walls.
