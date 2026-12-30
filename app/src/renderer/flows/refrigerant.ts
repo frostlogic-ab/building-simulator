@@ -1,5 +1,5 @@
 import { Color } from 'three/webgpu'
-import type { RefrigerantPhase, RefrigerantPlace } from '../../shared/api'
+import type { RefrigerantCircuit, RefrigerantPhase, RefrigerantPlace } from '../../shared/api'
 import { typeIn } from '../equipment/type'
 import type { Building } from '../state/building'
 
@@ -66,6 +66,9 @@ export interface Passing {
   readonly flow: number
   /** Its state on the way, from where it normally enters, 0, to where it leaves, 1. */
   readonly places: readonly { readonly share: number; readonly place: RefrigerantPlace }[]
+  /** Where it normally enters and leaves, such as `chiller-1/hot-gas`. */
+  readonly ends?: readonly [from: string, to: string]
+  readonly circuit: RefrigerantCircuit
 }
 
 type Circuits = NonNullable<Building['refrigerant_circuits']>
@@ -86,7 +89,8 @@ export function refrigerantIn({
   const found = new Map<string, Passing>()
   const types = new Map(model.equipment.map(({ id, type }) => [id, typeIn(model, type)]))
   const pipes = new Map(model.connections.map((it) => [it.id, it]))
-  for (const { places, flows } of circuits) {
+  for (const circuit of circuits) {
+    const { places, flows } = circuit
     const between = new Map<string, RefrigerantPlace>()
     const inside = new Map<string, RefrigerantPlace[]>()
     for (const place of places) {
@@ -108,20 +112,20 @@ export function refrigerantIn({
               'refrigerant'
             ]
           : undefined
-      const ends = pipe
+      const ends: readonly [string, string] | undefined = pipe
         ? [`${pipe.from.id}/${pipe.from.port}`, `${pipe.to.id}/${pipe.to.port}`]
         : through.type === 'part' && path
           ? [`${through.equipment}/${path.from}`, `${through.equipment}/${path.to}`]
-          : []
+          : undefined
       const sections = inside.get(part) ?? []
-      const [start, end] = ends.map((it) => between.get(it))
+      const [start, end] = (ends ?? []).map((it) => between.get(it))
       const all = [
         ...(start ? [{ share: 0, place: start }] : []),
         ...sections.map((place, i) => ({ share: (i + 0.5) / sections.length, place })),
         ...(end ? [{ share: 1, place: end }] : []),
       ]
       const id = through.type === 'pipe' ? through.connection : `${part}/refrigerant`
-      if (all.length > 0) found.set(id, { flow, places: all })
+      if (all.length > 0) found.set(id, { flow, places: all, circuit, ...(ends && { ends }) })
     }
   }
   known.set(circuits, found)

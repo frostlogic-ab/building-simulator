@@ -99,6 +99,8 @@ export interface EquipmentModel {
   /** The ways through its parts, by part and path, such as `coil/water`. */
   readonly ways: Readonly<Record<string, Way>>
   readonly sensors: readonly SensorPlace[]
+  /** The space that each part of its body takes in the building, by its id in equipment.json. */
+  readonly parts: ReadonlyMap<string, Box3>
   /** What closes it, if it can be opened. Without that, its inside can be seen. */
   readonly doors: Object3D | undefined
   /** Moves it on to the state in `readings`, so many seconds after the last time. */
@@ -268,6 +270,7 @@ export function standInPlace(
           : bounds.getCenter(new Vector3()),
       }
     }),
+    parts: spacesOf(parts),
     doors: object.getObjectByName(DOORS),
     update: (readings, seconds) => {
       const status = statusOf(id, type, readings)
@@ -282,6 +285,17 @@ export function standInPlace(
       return [name, seen.join(', ')].filter(Boolean).join(': ')
     },
   }
+}
+
+/** Measured now, because the shapes of all parts become one when the equipment is painted. */
+function spacesOf(parts: readonly PlacedPart[]): ReadonlyMap<string, Box3> {
+  const spaces = new Map<string, Box3>()
+  for (const { part, shape, made } of parts) {
+    if (part === undefined || shape === 'gauge') continue
+    const space = new Box3().setFromObject(made.object)
+    if (!space.isEmpty()) spaces.set(part, space.union(spaces.get(part) ?? space))
+  }
+  return spaces
 }
 
 const labelOf = (shape: string, part: string | undefined, { body }: EquipmentType): string => {
