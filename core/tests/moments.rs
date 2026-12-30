@@ -395,6 +395,32 @@ fn a_run_goes_back_only_to_a_moment_that_is_kept() {
     assert_eq!(run.now(), steps_in(2 * MINUTE));
 }
 
+#[test]
+fn refrigerant_passes_as_before_when_the_run_goes_back() {
+    let mut run = Run::new(building("cabinets"));
+    run.run(10 * MINUTE);
+    let flows = |it: &Simulation| {
+        let circuits = it.refrigerant_circuits().iter();
+        let all = circuits.flat_map(|it| it.branches().iter().map(|branch| it.flow(&branch.id)));
+        all.collect::<Vec<_>>()
+    };
+    let before = flows(run.clock.simulated());
+    assert!(before.iter().flatten().any(|flow| *flow != 0.0));
+
+    let control = run.clock.control();
+    control.send(Request::Keep(granted()));
+    run.run(MINUTE);
+    assert_ne!(flows(run.clock.simulated()), before);
+    control.send(Request::Return {
+        keep: false,
+        answer: granted(),
+    });
+    control.send(Request::Look(Box::new(move |_, simulation| {
+        assert_eq!(flows(simulation), before, "also before the next step");
+    })));
+    run.run(MINUTE);
+}
+
 /// The shots of the film view are made while a moment is kept. They stay, and are saved
 /// without what the shots do to the building.
 #[test]

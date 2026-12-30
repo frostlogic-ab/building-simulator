@@ -62,6 +62,20 @@ export interface Shape {
   position: Position
 }
 
+/** One step of a tour through some of the parts. */
+export interface TourStep {
+  title: string
+  /** With the points of the equipment in braces, such as `{supply-air}`. */
+  text: string
+  duration_s: number
+  /** The parts of the body that the camera goes to. */
+  parts: string[]
+  /** From which side it looks at them, as seen by someone in front of the equipment. */
+  from: { right: number; up: number; front: number }
+  /** How much of what is around them is in the picture too. */
+  around_m?: number
+}
+
 /** A place where something can be connected. */
 export interface Port {
   id: string
@@ -115,6 +129,8 @@ export interface EquipmentType {
     width_from?: string
     shapes: Shape[]
   }
+  /** Says how it works, part by part. */
+  tour?: TourStep[]
 }
 
 /** The built-in types that the 3D view can show, by id. */

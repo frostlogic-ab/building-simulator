@@ -53,8 +53,16 @@ const ALL_CHANGES = 200
 const createBody = (role: 'region' | 'tabpanel') =>
   html('div', { class: 'body', role, tabindex: '0' })
 
-/** `missed` has what the BMS looks for in vain, and `access` lets other computers connect. */
-export function createBuildingPage(changer: Changes, missed: Tab, access: Tab): Page {
+/**
+ * `missed` has what the BMS looks for in vain, `access` lets other computers connect, and `tour` starts
+ * the tour of the building.
+ */
+export function createBuildingPage(
+  changer: Changes,
+  missed: Tab,
+  access: Tab,
+  tour: HTMLElement,
+): Page {
   const rooms = html('dd')
   const outdoors = html('dd')
   const changes = html('ol')
@@ -66,6 +74,7 @@ export function createBuildingPage(changer: Changes, missed: Tab, access: Tab): 
   weather.element.append(credit)
   const body = createBody('region')
   body.append(
+    tour,
     html(
       'dl',
       { class: 'big' },
@@ -174,7 +183,8 @@ export function createRoomPage(id: string, trends: Trends, select: Select, chang
 
 /**
  * `program` is the tab for a program of your own that runs it, and `network` the one that says how to
- * reach it over the network. `place` moves and removes it, and `diagram` shows its refrigerant.
+ * reach it over the network. `place` moves and removes it, `diagram` shows its refrigerant, and `tour`
+ * how it works.
  */
 export function createEquipmentPage(
   id: string,
@@ -185,6 +195,7 @@ export function createEquipmentPage(
   network: Tab,
   place: Tab,
   diagram: Tab,
+  tour: Tab,
 ): Page {
   const light = html('i', { 'aria-hidden': 'true' })
   const statusText = html('span')
@@ -193,7 +204,7 @@ export function createEquipmentPage(
   const body = createBody('tabpanel')
   body.id = 'details-body'
   const live = createLiveTab(id, trends, select, changer, place, diagram)
-  const how = createHowTab(id)
+  const how = createHowTab(id, tour)
   const tabs = [
     { name: 'Live', content: live },
     { name: 'How it works', content: how },
@@ -333,15 +344,24 @@ function createLiveTab(
   }
 }
 
-function createHowTab(id: string): Tab {
+function createHowTab(id: string, tour: Tab): Tab {
   const list = html('ol', { class: 'how' })
   const nothing = html('p', { class: 'muted' }, 'There is nothing to tell about it yet.')
   const rough = createAccuracyNote()
   const steps = new Rows(list, createStep)
+  // A tour tells the same in fewer words, so the list of all parts waits below it.
+  const summary = html('summary', {}, 'All parts, with their values')
+  const parts = html('details', { class: 'all-parts' }, summary, list)
+  let hadTour: boolean | undefined
   return {
-    elements: [list, nothing, rough],
+    elements: [...tour.elements, rough, parts, nothing],
     update: (building) => {
       const shown = howItWorks(building, id)
+      tour.update(building)
+      const hasTour = tour.isOf?.(building) === true
+      if (hasTour !== hadTour) parts.open = !hasTour
+      hadTour = hasTour
+      summary.hidden = !hasTour
       rough.hidden = !hasRefrigerant(typeOf(building.model, id))
       nothing.hidden = shown.length > 0
       steps.update(shown, (step, it) => {

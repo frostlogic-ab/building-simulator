@@ -790,5 +790,39 @@
       { "shape": "gauge", "part": "condenser", "position": { "x_m": 0.55, "y_m": -0.4, "z_m": 1.05 } },
       { "shape": "gauge", "part": "evaporator", "position": { "x_m": -0.4, "y_m": -0.4, "z_m": 1.05 } }
     ]
-  }
+  },
+  "tour": [
+    {
+      "title": "Squeeze the gas",
+      "text": "A chiller works like a refrigerator. It is filled with propane, the same gas as in a camping stove. This compressor squeezes the cold gas together, and that makes it hot, as a bicycle pump gets hot when you use it. It takes nearly all of the electricity: {power} now. When the water is cold enough, it rests.",
+      "duration_s": 14,
+      "parts": ["compressor"],
+      "from": { "right": 0.3, "up": 0.25, "front": 1 },
+      "around_m": 0.45
+    },
+    {
+      "title": "Give the heat away",
+      "text": "Between these steel plates, the hot gas gives its heat to water that carries it out of the building. As the gas cools, it turns to liquid. The liquid waits in the tank below. The pressure here is {condensing-pressure}.",
+      "duration_s": 12,
+      "parts": ["condenser", "receiver"],
+      "from": { "right": 0.2, "up": 0.2, "front": 1 },
+      "around_m": 0.35
+    },
+    {
+      "title": "Let the pressure drop",
+      "text": "The liquid is let through a very small opening. Behind it the pressure is lower, {evaporating-pressure} now, and the propane gets cold at once. A spray can gets cold in your hand in the same way.",
+      "duration_s": 11,
+      "parts": ["expansion-valve"],
+      "from": { "right": -0.2, "up": 0.25, "front": 1 },
+      "around_m": 0.5
+    },
+    {
+      "title": "Take up heat",
+      "text": "The cold propane now boils, and it needs heat for that. It takes the heat from the water of the building, which comes in at {cold-water-back} and leaves at {cold-water-out}. The propane is a gas again, goes back to the compressor, and starts over.",
+      "duration_s": 13,
+      "parts": ["evaporator"],
+      "from": { "right": -0.3, "up": 0.2, "front": 1 },
+      "around_m": 0.35
+    }
+  ]
 }

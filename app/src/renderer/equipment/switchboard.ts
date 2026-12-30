@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, Vector3 } from 'three/webgpu'
+import { Box3, Color, Group, Mesh, Vector3 } from 'three/webgpu'
 import type { Equipment } from '../../shared/api'
 import { box, Parts, type Point, roundedBox, sphere } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
@@ -118,6 +118,18 @@ export function createSwitchboard(
     return new Vector3(x, y - below, z).applyMatrix4(object.matrixWorld)
   }
   const sensors = type.sensors.map(({ id, measures }) => ({ id, at: placeOf(measures) }))
+  // The meter is its screen, and a breaker is the plate that it sits on.
+  const parts = new Map(
+    drawn.map(({ breaker, handle }) => {
+      const plate = new Box3().setFromObject(handle.parent ?? handle)
+      return [breaker.id, plate]
+    }),
+  )
+  const meter = type.body.find((it) => it.type === 'electricity-meter')
+  if (meter) {
+    const at = new Vector3(...screen).applyMatrix4(object.matrixWorld)
+    parts.set(meter.id, new Box3().setFromCenterAndSize(at, new Vector3(0.3, 0.2, 0.1)))
+  }
 
   let isNew = true
   let time = 0
@@ -137,6 +149,7 @@ export function createSwitchboard(
   return {
     ...model,
     sensors,
+    parts,
     update: (readings, seconds) => {
       time += seconds
       for (const it of drawn) show(it, readings, seconds)

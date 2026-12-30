@@ -15,6 +15,7 @@ use super::description::{
 use super::parts::PartType;
 use crate::clock::STEP;
 use crate::model::connection::Medium;
+use crate::model::tour::names_in;
 use crate::model::values::{Value, ValueKind, ValueSpec};
 use crate::model::{Id, Problem, check_quantity};
 use crate::protocols::Table;
@@ -38,6 +39,7 @@ pub fn check(file: &str, equipment: &EquipmentType) -> Vec<Problem> {
     check.network();
     check.controller();
     check.look();
+    check.tour();
     check.problems
 }
 
@@ -1263,6 +1265,30 @@ impl<'a> Check<'a> {
                 && self.part(part).is_none()
             {
                 self.report(format!("look.shapes[{index}].part"), self.no_part(part));
+            }
+        }
+    }
+
+    /// Everything that a tour shows must be there, and each number in it must be a live one.
+    fn tour(&mut self) {
+        let it = self.it;
+        for (index, stop) in it.tour.iter().enumerate() {
+            for (at, part) in stop.parts.iter().enumerate() {
+                if self.part(part).is_none() {
+                    self.report(format!("tour[{index}].parts[{at}]"), self.no_part(part));
+                }
+            }
+            let field = format!("tour[{index}].text");
+            let Some(names) = names_in(&stop.text) else {
+                self.report(field, "a brace has no other one that belongs to it");
+                continue;
+            };
+            for name in names {
+                if !it.points.iter().any(|it| it.id().as_str() == name) {
+                    let points = known(it.points.iter().map(Point::id));
+                    let message = format!("there is no point with the id \"{name}\". {points}");
+                    self.report(field.clone(), message);
+                }
             }
         }
     }
