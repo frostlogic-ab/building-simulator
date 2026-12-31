@@ -13,7 +13,7 @@ If a building is too heavy for a computer, its top speed goes down. Its accuracy
 | Desktop: Intel Core i9-14900KS, 64 GB, NVIDIA RTX 5070 Ti, Windows 11 | **Yes.** 60.0×, and 59.9× in the slowest ten seconds | **88**, and 47 in the slowest 1% of the frames |
 | The same desktop on its small graphics chip, Intel UHD Graphics 770 | 60.0× for **two** minutes, and 59.9× in the slowest ten seconds | **32**, and 19 in the slowest 1%, at 768 × 432 instead of 1920 × 1080 |
 
-**Why two rows are empty:** this change was made and measured on the desktop, and no Mac or laptop was at hand. Whether the targets are reached there is not known.
+**Why two rows are empty:** this change was made and measured on the desktop, and no Mac or laptop was at hand. Whether the targets are reached there is not known. On 2026-12-31 the owner of the project decided that the change does not have to wait for those numbers, nor for that of a week on a computer of the CI.
 
 The app was open at 1920 × 1080 with the BMS running, from 07:00, on 2026-12-31. The desktop has a much faster processor than a laptop, so its row for the small chip says something about the graphics of a laptop, and nothing about the rest of it.
 
@@ -112,13 +112,13 @@ cargo run --release -p bsim-core -- run templates/office --batch --days 7 --repo
 | The desktop above | 7.3 minutes, or 1389× |
 | Mac with an M chip | Not measured yet |
 | Ordinary Windows laptop | Not measured yet |
-| A computer of the CI | Not measured yet. The job **Speed** measures it on each pull request, and fails at 20 minutes |
+| A computer of the CI | Not measured yet, because the job **Speed** has not run. It measures this on each pull request, and fails at 20 minutes |
 
 **For the figures of a year,** a run would take about 6.5 hours on the desktop. Split it into parts that run at the same time: a batch run uses one processor core. Each part starts with a building that has not settled yet, so begin it a day early and leave that day out.
 
 ## When it gets slower
 
-The job **Speed** in the CI compares each pull request with what was there before, on the same computer. It gives a warning when a step takes 20% longer. The same on your own computer:
+The job **Speed** in the CI compares each pull request with what was there before, on the same computer. It gives a warning when a step takes 20% longer. The pull request that brings in the bench `office` has nothing to be compared with, so the first comparison is in the one after it. The same on your own computer:
 
 ```
 node scripts/speed.mjs
