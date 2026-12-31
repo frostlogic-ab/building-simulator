@@ -5,6 +5,7 @@ import {
   chair,
   type Furniture,
   laptop,
+  lifted,
   pendant,
   plant,
   rug,
@@ -28,7 +29,8 @@ function furnishWithTable(space: Space, look: Look): RoomPlace[] {
   const long = Math.min(4.6, Math.max(1.2, width - 2.8))
   const across = Math.min(1.3, Math.max(0.8, depth - 2.6))
   const [x, z] = [width / 2, depth > 6 ? depth * 0.6 : depth / 2]
-  put(rug(look.rug, Math.min(width - 0.5, long + 0.7), across + 1.9), x, z, 0)
+  // On top of the carpet, or the two would flicker through each other.
+  put(lifted(rug(look.rug, Math.min(width - 0.5, long + 0.7), across + 1.9), 0.008), x, z)
   put(table(long, across), x, z)
   const seats: RoomPlace[] = []
   const chairs = Math.max(1, Math.floor(long / 0.75))
