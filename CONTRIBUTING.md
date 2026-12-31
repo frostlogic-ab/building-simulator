@@ -112,6 +112,9 @@ Run these from the root of the repository.
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Test | `cargo test --workspace` |
 | Test one file of the core. A file that runs the whole office for hours belongs in `core/tests/whole_office.rs` too, so that it does not hold up the others | `cargo test -p bsim-core --test office` |
+| Measure how long a step of the whole office takes, and in which part of the physics | `cargo bench -p bsim-core --bench office` |
+| Compare that with `main`, on this computer | `node scripts/speed.mjs` |
+| Run a week of the office in batch, which must take less than 20 minutes | `node scripts/speed.mjs --week` |
 | Measure how long the air network takes in each step | `cargo bench -p bsim-core --bench air_network` |
 | Measure how long a water network of 200 branches takes in each step | `cargo bench -p bsim-core --bench water_network` |
 | Measure the same for an electrical network with 200 loads | `cargo bench -p bsim-core --bench electric_network` |
@@ -165,6 +168,15 @@ The same building and the same commands must always give the same run. In everyt
 - Use `BTreeMap` and `BTreeSet`. The order of a `HashMap` differs between runs.
 
 The linter refuses the computer's time and unordered collections in `core/`. Code outside the simulation may use them with an `#[expect]` that says why.
+
+### It must stay fast
+
+The whole office has to hold 60×, so a step of the core may take 8.3 ms. [docs/performance.md](docs/performance.md) has the numbers for each computer, and what limits them.
+
+- **On each pull request,** the job **Speed** gives a warning when a step of the office takes 20% longer than before. It does not fail. Look at the table on the page of the run to see which part of the physics it is.
+- **Measure first.** The bench `office` splits a step into the parts in `core/src/physics/domain.rs`.
+- **What did not change is not calculated again.** A branch of a network keeps its losses until its flow, its size or what flows in it changes. When a branch gets a new number that its losses depend on, say so: see `forget` in `core/src/physics/network/solver.rs`.
+- **The results stay the same, bit for bit.** Run a day before and after with `run --batch --interval 60`, and compare the two CSV files.
 
 ### Heat must add up
 
@@ -432,10 +444,13 @@ Run these in `app/`.
 | Build and run the end-to-end tests | `npm run e2e` |
 | Run the end-to-end tests on the last build | `npx playwright test` |
 | Run one end-to-end test on the last build | `npx playwright test e2e/start.spec.ts` |
+| Measure the speed and the frame rate of the office, for [docs/performance.md](docs/performance.md) | `node ../scripts/speed-in-app.mjs` |
 | [Make a package](#make-a-package) for the system you are on | `npm run package` |
 | [Record the messages of the core](#test-without-the-core) for the unit tests again | `node tests/fixtures/record.ts` |
 
 The linter, the type check and all tests must pass before a change is merged. Commit `package-lock.json` when it changes.
+
+The app from source starts the core and the BMS that `cargo build` has made. Those are slower than the ones in the package. With `BSIM_RELEASE=1` it starts those of `cargo build --release`.
 
 ### Where the code goes
 
@@ -613,7 +628,7 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **What repeats is drawn in one go.** `Pieces` in `scene/geometry.ts` draws all pieces of the same `kind` together, for a whole floor. So give two pieces the same `kind` only when they look the same.
 - **Small things are left out from far away.** Give a piece that nobody misses there `isDetail`, such as a cup. `NEAR` and `FAR` in `building-view.ts` say from where.
 - **The cut is one height,** which `Fades.cutAbove` gives to all materials. It moves down smoothly, and what is above it is then taken out of the picture. The shadows and the light inside stay as they are. `keepUncut` is for what the cut must not reach, such as trees.
-- **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey.
+- **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey. As the sun moves on, a new one is taken, one side in each frame.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
 - **The plant space** is drawn around the equipment that stands in no room, on the roof or beside the building, wherever the file puts it.
 - **The outside comes from `shell` and `surroundings` in `building.json`.** `core/src/model/exterior.rs` lists the choices, and `Plan.exterior` holds them. To add a wall or roof cover, add it there, give it a material in `plan.ts`, and generate the schemas and the types again. No building may need code of its own.
@@ -659,7 +674,8 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Cooling equipment is put together by hand,** with `Assembly` in `assembly.ts`, because its pipes follow the 3D design. The parts of a refrigerant circuit are in `parts/`: `compressor.ts`, `evaporator.ts`, `expansion-valve.ts` and `receiver.ts`. Use them again for a plant of another kind.
 - **Frost is drawn thicker than it is.** On a usual day it is thinner than paper. `lookOfFrost` in `parts/evaporator.ts` takes the root of the share of the gap that the core has calculated, so more frost is always thicker.
 - **Each mesh costs time in every frame,** whatever its size. `mergePaint` in `src/renderer/scene/paint.ts` makes one mesh of all plain colours in a machine. What moves must be made with `addMoving`, and what fades or disappears by itself marked with `keepApart`, or it is merged with what stands still.
-- **While nothing fades, all fixed parts of a floor are drawn together.** `joinPaint` makes a few meshes that look like hundreds of them, and `Fades.join` shows those until one of the parts begins to fade. It follows the same marks as `mergePaint`. A solid part smaller than 1.5 pixels is left out of the picture.
+- **All fixed parts of a floor are drawn together,** the solid ones and those of glass. `joinPaint` makes a few meshes that look like hundreds of them, and `Together` in `scene/together.ts` draws those of the parts that do not fade just now. It follows the same marks as `mergePaint`.
+- **What is too small to be seen is left out:** a solid part below 1.5 pixels, and the details of a larger one. `scene/details.ts` finds small shapes by itself. A shape that only looks small, such as the clip around a pipe, says so with `markDetail`.
 - **What stands still says so** with `keepStill`, or its place is worked out again in every frame. Do not move it later, or add something to it. `Stage` works out the places once for each frame, and not in each of its passes.
 - **A text for screen readers that changes all the time** is written four times a second, with `Pace` in `src/renderer/ui/dom.ts`. In every frame, a long one costs more time than all people in the office.
 - **`npx playwright test e2e/life.spec.ts` measures the frame rate** with 72 people at full resolution, and with the page slowed down. Its annotations have the numbers.

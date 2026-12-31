@@ -1,0 +1,111 @@
+# Speed
+
+How fast `templates/office` runs: three floors, a basement and a fan room on the roof, with its people, all its equipment and its BMS. The target is **60× the real time**, with **60 frames per second on a Mac with an M chip and 30 on an ordinary Windows laptop** at the quality **Live**.
+
+If a building is too heavy for a computer, its top speed goes down. Its accuracy never does.
+
+## Reached
+
+| Computer | 60× for ten minutes | Frames per second at 60× |
+|---|---|---|
+| Mac with an M chip | Not measured yet | Not measured yet |
+| Ordinary Windows laptop | Not measured yet | Not measured yet |
+| Desktop: Intel Core i9-14900KS, 64 GB, NVIDIA RTX 5070 Ti, Windows 11 | **Yes.** 60.0×, and 59.9× in the slowest ten seconds | **88**, and 47 in the slowest 1% of the frames |
+| The same desktop on its small graphics chip, Intel UHD Graphics 770 | 60.0× for **two** minutes, and 59.9× in the slowest ten seconds | **32**, and 19 in the slowest 1%, at 768 × 432 instead of 1920 × 1080 |
+
+The app was open at 1920 × 1080 with the BMS running, from 07:00, on 2026-12-31. The desktop has a much faster processor than a laptop, so its row for the small chip says something about the graphics of a laptop, and nothing about the rest of it.
+
+On the small chip the picture is only this smooth because the app lowers the resolution by itself, to the lowest that it uses. In full resolution it would not reach 30.
+
+### Add a computer
+
+Plug in the power cable, close other programs, and run in the root of the repository:
+
+```
+node scripts/speed-in-app.mjs
+cargo bench -p bsim-core --bench office
+```
+
+Before the first time, run `npm ci` in `app/`. The first command takes about 15 minutes. It opens a window: leave it visible, and do not use the computer. At the end it prints a table. With `--chip low-power` it uses the smaller graphics chip of a computer that has two. Write the numbers in the tables on this page. If a target is not reached, write what was reached and why.
+
+## A step of the core
+
+A step is 0.5 s of simulated time, so 60× leaves 8.3 ms for each. This is the core alone, as fast as it can, in the first hour after midnight of a workday, on the desktop above.
+
+| One step | Winter before | Winter now | Summer before | Summer now |
+|---|---|---|---|---|
+| **Mean** | 0.496 ms | **0.366 ms** | 0.416 ms | **0.321 ms** |
+| Speed | 1008× | 1367× | 1202× | 1558× |
+| Slowest minute | 0.543 ms | 0.391 ms | 0.437 ms | 0.348 ms |
+| Control | 0.075 ms | 0.050 ms | 0.071 ms | 0.048 ms |
+| Air flow | 0.067 ms | 0.040 ms | 0.065 ms | 0.039 ms |
+| Water flow | 0.099 ms | 0.064 ms | 0.038 ms | 0.029 ms |
+| Heat in the air | 0.010 ms | 0.009 ms | 0.010 ms | 0.009 ms |
+| Heat in the water | 0.051 ms | 0.043 ms | 0.043 ms | 0.037 ms |
+| Refrigerant | 0.073 ms | 0.064 ms | 0.071 ms | 0.063 ms |
+| Electricity | 0.039 ms | 0.039 ms | 0.038 ms | 0.039 ms |
+| Rooms | 0.031 ms | 0.023 ms | 0.030 ms | 0.022 ms |
+| Sensors | 0.049 ms | 0.033 ms | 0.046 ms | 0.032 ms |
+
+Over a whole Monday in January, a step takes 0.355 ms on average and 0.417 ms in the slowest minute. [validation/deviations.md](../validation/deviations.md#speed) has those numbers.
+
+A step takes about a quarter less time than before. The results are the same, bit for bit: a day of the office and of the supermarket, in winter and in summer, gives the same files as before.
+
+What made it faster:
+
+- What did not change is not calculated again: the losses of a branch, the numbers of a cable, and the logarithms for the refrigerant and the sensors.
+- The names of equipment and points are compared by their first letters as two numbers, which mostly settles it, and no longer letter by letter.
+
+**What limits it now:** nothing stands out. The largest part takes less than a fifth of a step. To calculate the parts at the same time on several processor cores would gain little, because handing out work of 0.01 to 0.06 ms costs about as much as doing it.
+
+## The 3D view
+
+Frames per second at 1920 × 1080 when the app does not wait for the screen: the mean, and that of the slowest 1% of the frames. The second number says how much it stutters.
+
+| View | NVIDIA before | NVIDIA now | Intel UHD 770 before | Intel UHD 770 now |
+|---|---|---|---|---|
+| Whole building | 115, and 52 | 112, and 66 | 22, and 8 | 34, and 14 |
+| Open office 2 | 109, and 51 | 115, and 71 | 19, and 8 | 29, and 10 |
+| Ventilation | 74, and 25 | 137, and 76 | 29, and 6 | 50, and 22 |
+| Heating | 67, and 24 | 150, and 77 | 25, and 6 | 41, and 16 |
+| Cooling | 67, and 25 | 147, and 79 | 27, and 6 | 42, and 17 |
+| Electricity | 66, and 26 | 134, and 72 | 26, and 6 | 41, and 18 |
+
+- **The numbers differ from run to run.** Another run on the NVIDIA card, straight after the ten minutes at 60×, gave 90 to 125 frames per second in the same views, and 54 to 68 in the slowest 1%. So the whole building did not become faster there on average. It only stutters less.
+- **On the Intel chip** the app drew 768 × 432 in all views, before and now. Only the last three views of now were sharper, at 904 × 508.
+
+What made it faster:
+
+- **One system of the building** needs 420 to 480 draw calls in the pass with the light, and needed 1,440 to 1,600. All fixed parts are drawn together, also while some of them are faded.
+- **Small details** are left out from far away, and so are pipes and flows that are out of the picture.
+- **The light in the rooms** comes from photos of the building, which are taken again as the sun moves. All sides of a photo used to be taken in one frame, about once a second at 60×. That was 1,080 extra draw calls, and the picture halted. Now it is one side in each frame.
+- **The depth of the picture** is kept from the first pass, so that the light is not worked out for what is hidden.
+
+**What limits it now:**
+
+- On a fast graphics card, the time that the page needs for each draw call.
+- On a small chip, the number of pixels and of corners.
+- In the slowest frames, the shadow of the sun, which is drawn again as the sun moves.
+
+## Long runs
+
+A batch run without `--followers` has no BMS and no protocols, and runs as fast as the computer can:
+
+```
+cargo run --release -p bsim-core -- run templates/office --batch --days 7 --report week.json
+```
+
+| Computer | A week of the office |
+|---|---|
+| The desktop above | 7.3 minutes, or 1389× |
+| A computer of the CI | Not measured yet. The job **Speed** measures it on each pull request, and fails at 20 minutes |
+
+**For the figures of a year,** a run would take about 6.5 hours on the desktop. Split it into parts that run at the same time: a batch run uses one processor core. Each part starts with a building that has not settled yet, so begin it a day early and leave that day out.
+
+## When it gets slower
+
+The job **Speed** in the CI compares each pull request with what was there before, on the same computer. It gives a warning when a step takes 20% longer. The same on your own computer:
+
+```
+node scripts/speed.mjs
+```
