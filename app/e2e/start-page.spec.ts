@@ -209,3 +209,27 @@ test('works with the keyboard, and saves the building as a template', async () =
   await expect(buildingButton('Copy, Stockholm')).toBeVisible()
   expect(existsSync(join(folder, 'buildings/Copy/moments/start.json'))).toBe(true)
 })
+
+test('starts a supermarket that is at work from the first moment', async () => {
+  const image = template('Supermarket').locator('img')
+  await expect
+    .poll(() => image.evaluate((it) => (it as unknown as { naturalWidth: number }).naturalWidth))
+    .toBeGreaterThan(300)
+  await template('Supermarket').click()
+  await expect(start()).toBeFocused()
+  await page.screenshot({ path: picture('supermarket-options') })
+  await start().click()
+  await expect(buildingButton('Supermarket, Stockholm')).toBeVisible()
+
+  const first = await now()
+  expect(first.time).toMatch(/^2026-01-1\d/)
+  // The coldest room with a room unit is the goods reception, at 15 °C.
+  expect(Object.keys(first.rooms).length).toBeGreaterThanOrEqual(9)
+  for (const temperature of Object.values(first.rooms)) {
+    expect(temperature).toBeGreaterThan(13)
+    expect(temperature).toBeLessThan(27)
+  }
+  await expect.poll(async () => (await now()).time > first.time).toBe(true)
+  expect((await programs()).every(isRunning)).toBe(true)
+  await page.screenshot({ path: picture('supermarket') })
+})

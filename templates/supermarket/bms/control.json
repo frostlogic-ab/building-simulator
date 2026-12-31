@@ -1,0 +1,181 @@
+{
+  "format_version": 1,
+  "schedule": {
+    "monday": {
+      "unit_start": "08:00",
+      "start": "08:00",
+      "end": "22:00"
+    },
+    "tuesday": {
+      "unit_start": "08:00",
+      "start": "08:00",
+      "end": "22:00"
+    },
+    "wednesday": {
+      "unit_start": "08:00",
+      "start": "08:00",
+      "end": "22:00"
+    },
+    "thursday": {
+      "unit_start": "08:00",
+      "start": "08:00",
+      "end": "22:00"
+    },
+    "friday": {
+      "unit_start": "08:00",
+      "start": "08:00",
+      "end": "22:00"
+    },
+    "saturday": {
+      "unit_start": "08:00",
+      "start": "08:00",
+      "end": "22:00"
+    },
+    "sunday": {
+      "unit_start": "08:00",
+      "start": "08:00",
+      "end": "22:00"
+    }
+  },
+  "supply_air": {
+    "warmer_by_k": 0.2,
+    "unit_on": "ahu-1/auto",
+    "unit_running": "ahu-1/running",
+    "supply_air_setpoint": "ahu-1/supply-air-setpoint",
+    "min_c": 13.5,
+    "max_c": 21,
+    "gain": 4,
+    "integral_time_s": 3600,
+    "interval_s": 60
+  },
+  "heating_curve": {
+    "outdoor_temperature": "weather-station-1/outdoor-temperature",
+    "supply_setpoint": "substation-1/supply-setpoint",
+    "points": [
+      {
+        "outdoor_c": -20,
+        "supply_c": 60
+      },
+      {
+        "outdoor_c": -13.3,
+        "supply_c": 55
+      },
+      {
+        "outdoor_c": 0,
+        "supply_c": 44
+      },
+      {
+        "outdoor_c": 10,
+        "supply_c": 34
+      },
+      {
+        "outdoor_c": 15,
+        "supply_c": 29
+      }
+    ],
+    "shift_k": 0,
+    "min_c": 24,
+    "max_c": 65,
+    "interval_s": 600
+  },
+  "duct_pressure": {
+    "setpoint": "ahu-1/duct-pressure-setpoint",
+    "dampers": [
+      {
+        "position": "supply-damper-1/damper",
+        "in_use": "supply-damper-1/in-use"
+      },
+      {
+        "position": "supply-damper-2/damper",
+        "in_use": "supply-damper-2/in-use"
+      },
+      {
+        "position": "supply-damper-3/damper",
+        "in_use": "supply-damper-3/in-use"
+      },
+      {
+        "position": "supply-damper-4/damper",
+        "in_use": "supply-damper-4/in-use"
+      },
+      {
+        "position": "supply-damper-5/damper",
+        "in_use": "supply-damper-5/in-use"
+      },
+      {
+        "position": "supply-damper-6/damper",
+        "in_use": "supply-damper-6/in-use"
+      }
+    ],
+    "min_pa": 20,
+    "max_pa": 50,
+    "step_pa": 2,
+    "more_above_percent": 90,
+    "less_below_percent": 80,
+    "interval_s": 120
+  },
+  "rooms": {
+    "shift_k": 0,
+    "night_setback_k": 2,
+    "warm_up_h": 3,
+    "rooms": [
+      {
+        "name": "Entrance and checkouts",
+        "temperature": "room-unit-1/room-temperature",
+        "setpoint": "room-unit-1/setpoint",
+        "setpoint_c": 20
+      },
+      {
+        "name": "Shop floor",
+        "temperature": "room-unit-2/room-temperature",
+        "setpoint": "room-unit-2/setpoint",
+        "setpoint_c": 20
+      },
+      {
+        "name": "Cold aisle",
+        "temperature": "room-unit-3/room-temperature",
+        "setpoint": "room-unit-3/setpoint",
+        "setpoint_c": 20
+      },
+      {
+        "name": "Dry storage",
+        "temperature": "room-unit-4/room-temperature",
+        "setpoint": "room-unit-4/setpoint",
+        "setpoint_c": 18,
+        "occupied": false
+      },
+      {
+        "name": "Bakery",
+        "temperature": "room-unit-5/room-temperature",
+        "setpoint": "room-unit-5/setpoint",
+        "setpoint_c": 20
+      },
+      {
+        "name": "Goods reception",
+        "temperature": "room-unit-6/room-temperature",
+        "setpoint": "room-unit-6/setpoint",
+        "setpoint_c": 15,
+        "occupied": false
+      },
+      {
+        "name": "Plant room",
+        "temperature": "room-unit-7/room-temperature",
+        "setpoint": "room-unit-7/setpoint",
+        "setpoint_c": 16,
+        "occupied": false
+      },
+      {
+        "name": "Electrical room",
+        "temperature": "room-unit-8/room-temperature",
+        "setpoint": "room-unit-8/setpoint",
+        "setpoint_c": 17,
+        "occupied": false
+      },
+      {
+        "name": "Staff room",
+        "temperature": "room-unit-9/room-temperature",
+        "setpoint": "room-unit-9/setpoint",
+        "setpoint_c": 21
+      }
+    ]
+  }
+}

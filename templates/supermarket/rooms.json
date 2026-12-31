@@ -1,0 +1,1454 @@
+{
+  "rooms": [
+    {
+      "id": "entrance",
+      "name": "Entrance and checkouts",
+      "use": "checkouts",
+      "position": {
+        "x_m": 0,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 12,
+        "depth_m": 36,
+        "height_m": 5.2
+      },
+      "sides": {
+        "floor": {
+          "construction": "ground-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "hall-roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "open-side",
+          "faces": "same-temperature"
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.4,
+              "sill_m": 0.6,
+              "width_m": 4,
+              "height_m": 3,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.6,
+              "sill_m": 0.6,
+              "width_m": 4,
+              "height_m": 3,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6,
+              "sill_m": 0.1,
+              "width_m": 4,
+              "height_m": 3,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 11,
+              "sill_m": 0.1,
+              "width_m": 4,
+              "height_m": 3,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 16,
+              "sill_m": 0.1,
+              "width_m": 4,
+              "height_m": 3,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 21,
+              "sill_m": 0.1,
+              "width_m": 4,
+              "height_m": 3,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 26,
+              "sill_m": 0.1,
+              "width_m": 4,
+              "height_m": 3,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            }
+          ]
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 19.824056603773585,
+          "unit": "m²",
+          "source": "Assumption: one customer or worker for each 20 m² on average, or 106 in all, while the store is open. The spec, section 4, has one for each 6 m² at most"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Spec, section 4: sales floor temperature"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 15,
+          "unit": "W/m²",
+          "source": "Spec, section 4: lighting when open. Sveby guidance [N2]"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting, and what is never switched off"
+        },
+        "moisture-in-use": {
+          "value": 864,
+          "unit": "g/h",
+          "source": "Assumption: 2 g/h for each m², what comes in with the customers and their wet clothes. The entrance itself comes in slice 10"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Spec, section 4: every day 08–22. Sveby guidance [N2]"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "shop-floor",
+      "name": "Shop floor",
+      "use": "shop-floor",
+      "position": {
+        "x_m": 12.1,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 46.5,
+        "depth_m": 23.9,
+        "height_m": 5.2
+      },
+      "sides": {
+        "floor": {
+          "construction": "ground-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "hall-roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "open-side",
+          "faces": {
+            "room": "cold-aisle"
+          }
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 18
+          }
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 6.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 11.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 16.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 21.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 26.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 31.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 36.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 41.4,
+              "sill_m": 0.6,
+              "width_m": 3.4,
+              "height_m": 3.4,
+              "shading": {
+                "overhang_m": 0,
+                "lets_through": 0.3,
+                "source": "Assumption: a roof over the entrance, sun protection film and posters on the glass"
+              }
+            }
+          ]
+        },
+        "west": {
+          "construction": "open-side",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 19.824056603773585,
+          "unit": "m²",
+          "source": "Assumption: one customer or worker for each 20 m² on average, or 106 in all, while the store is open. The spec, section 4, has one for each 6 m² at most"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Spec, section 4: sales floor temperature"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 15,
+          "unit": "W/m²",
+          "source": "Spec, section 4: lighting when open. Sveby guidance [N2]"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting, and what is never switched off"
+        },
+        "moisture-in-use": {
+          "value": 2223,
+          "unit": "g/h",
+          "source": "Assumption: 2 g/h for each m², what comes in with the customers and their wet clothes. The entrance itself comes in slice 10"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Spec, section 4: every day 08–22. Sveby guidance [N2]"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "cold-aisle",
+      "name": "Cold aisle",
+      "use": "cold-aisle",
+      "position": {
+        "x_m": 12.1,
+        "y_m": 24,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 46.5,
+        "depth_m": 12,
+        "height_m": 5.2
+      },
+      "sides": {
+        "floor": {
+          "construction": "ground-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "hall-roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "south": {
+          "construction": "open-side",
+          "faces": {
+            "room": "shop-floor"
+          },
+          "doors": [
+            {
+              "offset_m": 0,
+              "width_m": 20,
+              "height_m": 5,
+              "openings_per_h": 1,
+              "open_s": 3600,
+              "held_back": 0,
+              "source": "The hall has no wall here: open over the whole width, and 5 m high. Three openings, because one can be 20 m at most. The air passes while the store is open. Slice 10 moves the air of the hall in more detail"
+            },
+            {
+              "offset_m": 20,
+              "width_m": 20,
+              "height_m": 5,
+              "openings_per_h": 1,
+              "open_s": 3600,
+              "held_back": 0,
+              "source": "The hall has no wall here: open over the whole width, and 5 m high. Three openings, because one can be 20 m at most. The air passes while the store is open. Slice 10 moves the air of the hall in more detail"
+            },
+            {
+              "offset_m": 40,
+              "width_m": 6.5,
+              "height_m": 5,
+              "openings_per_h": 1,
+              "open_s": 3600,
+              "held_back": 0,
+              "source": "The hall has no wall here: open over the whole width, and 5 m high. Three openings, because one can be 20 m at most. The air passes while the store is open. Slice 10 moves the air of the hall in more detail"
+            }
+          ]
+        },
+        "west": {
+          "construction": "open-side",
+          "faces": "same-temperature"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 19.824056603773585,
+          "unit": "m²",
+          "source": "Assumption: one customer or worker for each 20 m² on average, or 106 in all, while the store is open. The spec, section 4, has one for each 6 m² at most"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "Spec, section 4: sales floor temperature"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 15,
+          "unit": "W/m²",
+          "source": "Spec, section 4: lighting when open. Sveby guidance [N2]"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting, and what is never switched off"
+        },
+        "moisture-in-use": {
+          "value": 1116,
+          "unit": "g/h",
+          "source": "Assumption: 2 g/h for each m², what comes in with the customers and their wet clothes. The entrance itself comes in slice 10"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Spec, section 4: every day 08–22. Sveby guidance [N2]"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "meat-storage",
+      "name": "Meat storage",
+      "use": "cold-room",
+      "position": {
+        "x_m": 58.7,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 12.6,
+        "depth_m": 3.2,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "cold-room-floor",
+          "faces": {
+            "space-at": 12
+          }
+        },
+        "ceiling": {
+          "construction": "cold-room-ceiling",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "room": "cold-room"
+          },
+          "doors": [
+            {
+              "offset_m": 8,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 3,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: every twenty minutes while the store is open. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        },
+        "east": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "space-at": 15
+          }
+        },
+        "south": {
+          "construction": "cold-room-outside-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "space-at": 20
+          }
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": 0.5,
+          "unit": "°C",
+          "source": "Assumption: meat is kept close to 0 °C"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      },
+      "goods": {
+        "name": "Minced meat and poultry",
+        "mass_kg": 1000,
+        "water_percent": 70,
+        "conductance_w_k": 85,
+        "at_most_c": 4,
+        "source": "Limits: Swedish industry guide \"Säker mat i din butik\" (2018). Mass, water and surface for each m² of floor as in buildings/cabinets: assumption"
+      }
+    },
+    {
+      "id": "cold-room",
+      "name": "Cold room",
+      "use": "cold-room",
+      "position": {
+        "x_m": 58.7,
+        "y_m": 3.3,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 12.6,
+        "depth_m": 4.6,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "cold-room-floor",
+          "faces": {
+            "space-at": 12
+          }
+        },
+        "ceiling": {
+          "construction": "cold-room-ceiling",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "room": "dry-storage"
+          },
+          "doors": [
+            {
+              "offset_m": 8,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 6,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: every ten minutes while the store is open. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        },
+        "east": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "space-at": 15
+          }
+        },
+        "south": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "room": "meat-storage"
+          }
+        },
+        "west": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "space-at": 20
+          }
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": 3,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      },
+      "goods": {
+        "name": "Dairy and vegetables",
+        "mass_kg": 2900,
+        "water_percent": 80,
+        "conductance_w_k": 220,
+        "at_most_c": 8,
+        "source": "Limits: Swedish industry guide \"Säker mat i din butik\" (2018). Mass, water and surface for each m² of floor as in buildings/cabinets: assumption"
+      }
+    },
+    {
+      "id": "dry-storage",
+      "name": "Dry storage",
+      "use": "dry-storage",
+      "position": {
+        "x_m": 58.7,
+        "y_m": 8,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 12.6,
+        "depth_m": 11,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "ground-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "room": "freezer-room"
+          }
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 15
+          }
+        },
+        "south": {
+          "construction": "cold-room-wall",
+          "faces": {
+            "room": "cold-room"
+          }
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 20
+          }
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 18,
+          "unit": "°C",
+          "source": "Assumption: between the store and the goods reception"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 6,
+          "unit": "W/m²",
+          "source": "Assumption: storage, with half of the lighting of the store"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting, and what is never switched off"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "freezer-room",
+      "name": "Freezer room",
+      "use": "freezer-room",
+      "position": {
+        "x_m": 58.7,
+        "y_m": 19.1,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 12.6,
+        "depth_m": 4,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "freezer-room-floor",
+          "faces": {
+            "space-at": 12
+          }
+        },
+        "ceiling": {
+          "construction": "freezer-room-ceiling",
+          "faces": {
+            "space-at": 18
+          }
+        },
+        "north": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "room": "bakery"
+          }
+        },
+        "east": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "space-at": 15
+          }
+        },
+        "south": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "room": "dry-storage"
+          },
+          "doors": [
+            {
+              "offset_m": 8,
+              "width_m": 0.95,
+              "height_m": 2.1,
+              "openings_per_h": 2,
+              "open_s": 20,
+              "held_back": 0.5,
+              "source": "Assumption: every half hour while the store is open. A curtain of plastic strips holds half of the air back"
+            }
+          ]
+        },
+        "west": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "space-at": 20
+          }
+        }
+      },
+      "settings": {
+        "cool-to": {
+          "value": -20,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      },
+      "goods": {
+        "name": "Frozen food",
+        "mass_kg": 2100,
+        "water_percent": 70,
+        "conductance_w_k": 150,
+        "at_most_c": -18,
+        "at_most_in_defrost_c": -15,
+        "source": "Limits: Swedish industry guide \"Säker mat i din butik\" (2018). Mass, water and surface for each m² of floor as in buildings/cabinets: assumption"
+      }
+    },
+    {
+      "id": "bakery",
+      "name": "Bakery",
+      "use": "bakery",
+      "position": {
+        "x_m": 58.7,
+        "y_m": 23.2,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 12.6,
+        "depth_m": 12.8,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "ground-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "ceiling",
+          "faces": {
+            "space-at": 20
+          }
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 15
+          }
+        },
+        "south": {
+          "construction": "freezer-room-wall",
+          "faces": {
+            "room": "freezer-room"
+          }
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 20
+          }
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 54,
+          "unit": "m²",
+          "source": "The linked design (js/store-sim.js): 3 people"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 20,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 14,
+          "unit": "W/m²",
+          "source": "The linked design (js/store-sim.js): 8 W/m² of lighting and 6 W/m² of small machines. The ovens come in slice 10"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting, and what is never switched off"
+        },
+        "moisture-in-use": {
+          "value": 300,
+          "unit": "g/h",
+          "source": "Assumption: washing up. The ovens come in slice 10"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Spec, section 4: every day 08–22. The extract hood comes in slice 10"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "goods-reception",
+      "name": "Goods reception",
+      "use": "goods-reception",
+      "position": {
+        "x_m": 71.4,
+        "y_m": 0,
+        "z_m": 0
+      },
+      "size": {
+        "width_m": 5,
+        "depth_m": 36,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "ground-floor",
+          "faces": "outdoor"
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 17
+          }
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 90,
+          "unit": "m²",
+          "source": "The linked design (js/store-sim.js): 2 people"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 15,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 6,
+          "unit": "W/m²",
+          "source": "Assumption: as in the dry storage"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting, and what is never switched off"
+        },
+        "outdoor-air": {
+          "value": 0.5,
+          "unit": "l/s per m²",
+          "source": "Assumption: enough for the few people there, and against damp"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    },
+    {
+      "id": "plant-room",
+      "name": "Plant room",
+      "use": "plant-room",
+      "position": {
+        "x_m": 58.7,
+        "y_m": 20.4,
+        "z_m": 3.6
+      },
+      "size": {
+        "width_m": 10,
+        "depth_m": 9,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": {
+            "space-at": 19
+          }
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 21
+          }
+        },
+        "east": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "electrical-room"
+          }
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 16,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        }
+      }
+    },
+    {
+      "id": "electrical-room",
+      "name": "Electrical room",
+      "use": "plant-room",
+      "position": {
+        "x_m": 68.8,
+        "y_m": 20.4,
+        "z_m": 3.6
+      },
+      "size": {
+        "width_m": 7.6,
+        "depth_m": 9,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": {
+            "space-at": 16
+          }
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 21
+          }
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "west": {
+          "construction": "inner-wall",
+          "faces": {
+            "room": "plant-room"
+          }
+        }
+      },
+      "settings": {
+        "heat-to": {
+          "value": 17,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        }
+      }
+    },
+    {
+      "id": "staff-room",
+      "name": "Staff room",
+      "use": "staff-room",
+      "position": {
+        "x_m": 58.7,
+        "y_m": 29.5,
+        "z_m": 3.6
+      },
+      "size": {
+        "width_m": 17.7,
+        "depth_m": 6.5,
+        "height_m": 3.3
+      },
+      "sides": {
+        "floor": {
+          "construction": "floor",
+          "faces": {
+            "space-at": 19
+          }
+        },
+        "ceiling": {
+          "construction": "roof",
+          "faces": "outdoor"
+        },
+        "north": {
+          "construction": "outside-wall",
+          "faces": "outdoor",
+          "windows": [
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 1.2,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 4.4,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 7.6,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 10.8,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.6
+            },
+            {
+              "window_type": "triple-glazed",
+              "offset_m": 14,
+              "sill_m": 0.85,
+              "width_m": 2.1,
+              "height_m": 1.6
+            }
+          ]
+        },
+        "east": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        },
+        "south": {
+          "construction": "inner-wall",
+          "faces": {
+            "space-at": 16.5
+          }
+        },
+        "west": {
+          "construction": "outside-wall",
+          "faces": "outdoor"
+        }
+      },
+      "settings": {
+        "area-per-person": {
+          "value": 23,
+          "unit": "m²",
+          "source": "The linked design (js/store-sim.js): 5 people"
+        },
+        "heat-per-person": {
+          "value": 108,
+          "unit": "W",
+          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
+        },
+        "heat-to": {
+          "value": 21,
+          "unit": "°C",
+          "source": "The linked design (js/store-sim.js)"
+        },
+        "lighting-and-equipment-in-use": {
+          "value": 8,
+          "unit": "W/m²",
+          "source": "Assumption: lighting, a kitchen corner and computers"
+        },
+        "lighting-and-equipment-not-in-use": {
+          "value": 1,
+          "unit": "W/m²",
+          "source": "Assumption: emergency lighting, and what is never switched off"
+        },
+        "outdoor-air": {
+          "value": 1.5,
+          "unit": "l/s per m²",
+          "source": "Spec, section 4: every day 08–22"
+        }
+      },
+      "in_use": {
+        "monday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "tuesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "wednesday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "thursday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "friday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "saturday": {
+          "start": "08:00",
+          "end": "22:00"
+        },
+        "sunday": {
+          "start": "08:00",
+          "end": "22:00"
+        }
+      }
+    }
+  ]
+}
