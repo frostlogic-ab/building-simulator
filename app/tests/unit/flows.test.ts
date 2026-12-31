@@ -1,9 +1,17 @@
-import { Color, MeshStandardNodeMaterial } from 'three/webgpu'
+import {
+  type BufferGeometry,
+  Color,
+  InstancedBufferGeometry,
+  Mesh,
+  MeshStandardNodeMaterial,
+} from 'three/webgpu'
+import { float } from 'three/tsl'
 import { describe, expect, it } from 'vitest'
 import connectionsFile from '../../../buildings/one-room/connections.json'
 import equipmentFile from '../../../buildings/one-room/equipment.json'
 import roomsFile from '../../../buildings/one-room/rooms.json'
 import { Installation } from '../../src/renderer/equipment/installation'
+import { StreamDrawing } from '../../src/renderer/flows/drawing'
 import {
   colourOf,
   cssColour,
@@ -262,5 +270,52 @@ describe('a line with evenly spaced points', () => {
     expect(spaced.at(-1)).toEqual([3, 1, 0])
     expect(spaced[6]).toEqual([3, 0, 0])
     expect(lengthOf(spaced)).toBeCloseTo(4)
+  })
+})
+
+describe('what is drawn of the streams', () => {
+  const all = streams()
+  const drawing = new StreamDrawing(float(1))
+  drawing.build(all)
+  const [skin, streaks] = drawing.object.children.map((it) => {
+    if (!(it instanceof Mesh)) throw new Error('This is no mesh')
+    return it.geometry as BufferGeometry
+  })
+  const look = { travel: 0, speed: 1, start: new Color(), end: new Color() }
+  /** Shows the streams for so many frames, and tells which of them are drawn. */
+  const drawn = (lookOfRow: (row: number) => { strength: number; level: number }, frames = 1) => {
+    for (let i = 0; i < frames; i++) {
+      all.forEach((_, row) => {
+        drawing.show(row, { ...look, ...lookOfRow(row) })
+      })
+      drawing.update()
+    }
+    if (!skin || !(streaks instanceof InstancedBufferGeometry)) throw new Error('Nothing is drawn')
+    const { index, attributes, drawRange } = skin
+    const corners = [...(index?.array ?? [])].slice(0, drawRange.count)
+    const rows = [...(streaks.attributes['stream']?.array ?? [])].slice(0, streaks.instanceCount)
+    return {
+      skins: [...new Set(corners.map((it) => attributes['stream']?.getX(it)))],
+      streaks: [...new Set(rows)],
+    }
+  }
+  const rowsOf = (isIt: (stream: Stream) => boolean) =>
+    all.flatMap((stream, row) => (isIt(stream) ? [row] : []))
+  const isPipe = ({ medium }: Stream) => medium === 'water'
+
+  it('is nothing at first, and then everything that is in the picture, in the same order', () => {
+    expect(drawn(() => ({ strength: 1, level: 0 }))).toEqual({ skins: [], streaks: [] })
+    const some = drawn((row) => ({ strength: 1, level: row % 2 }))
+    expect(some.skins).toEqual(rowsOf(({ isFull }) => isFull).filter((row) => row % 2 === 1))
+    expect(some.streaks).toEqual(
+      rowsOf(({ medium }) => medium !== 'electricity').filter((row) => row % 2 === 1),
+    )
+    expect(drawn(() => ({ strength: 1, level: 1 })).skins).toEqual(rowsOf(({ isFull }) => isFull))
+  })
+
+  it('is the water in the pipes also when it stands still, and nothing of still air', () => {
+    const still = drawn(() => ({ strength: 0, level: 1 }), 40)
+    expect(still.skins).toEqual(rowsOf((it) => isPipe(it) && it.isFull))
+    expect(still.streaks).toEqual([])
   })
 })

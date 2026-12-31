@@ -3,6 +3,7 @@ import {
   BoxGeometry,
   Group,
   InstancedMesh,
+  LineSegments,
   Matrix4,
   Mesh,
   MeshStandardNodeMaterial,
@@ -10,11 +11,14 @@ import {
   PerspectiveCamera,
   Vector3,
 } from 'three/webgpu'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { describe, expect, it } from 'vitest'
+import { clip } from '../../src/renderer/equipment/parts/shapes'
 import { distanceToFit, type View, viewDuring } from '../../src/renderer/scene/camera'
 import {
   Fades,
   SEEN_FROM,
+  setFaint,
   SHADOW_ONLY,
   SOLID_SEEN_FROM,
   TINY_BELOW,
@@ -30,7 +34,7 @@ import {
   roundCorners,
 } from '../../src/renderer/scene/geometry'
 import { type Materials, paintOf, tileSize } from '../../src/renderer/scene/materials'
-import { keepApart, mergePaint } from '../../src/renderer/scene/paint'
+import { joinPaint, keepApart, mergePaint } from '../../src/renderer/scene/paint'
 import { Resolution } from '../../src/renderer/scene/resolution'
 import { skyColours } from '../../src/renderer/scene/sky'
 import { sunOverStockholm } from '../../src/renderer/scene/sun'
@@ -431,46 +435,202 @@ describe('the resolution', () => {
 })
 
 describe('meshes that are drawn together', () => {
+  const PLACES = [0, 5, 10]
   const boxes = () => {
     const group = new Group()
-    const parts = [0, 5, 10].map((x) => new Mesh(new BoxGeometry(1, 1, 1).translate(x, 0, 0)))
+    const parts = PLACES.map((x) => new Mesh(new BoxGeometry(1, 1, 1).translate(x, 0, 0)))
+    const [first, second, third] = parts
+    if (!first || !second || !third) throw new Error('There is no box')
     group.add(...parts)
-    const one = new Mesh(new BoxGeometry(11, 1, 1))
+    const one = new Mesh(mergeGeometries(parts.map(({ geometry }) => geometry)))
+    one.userData['twin'] = true
+    group.add(one)
     const fades = new Fades(() => false)
     fades.prepare(group)
     fades.join(one, parts)
-    const seen = () => parts.filter((it) => it.visible && it.layers.isEnabled(0)).length
-    return { group, parts, one, fades, seen }
+    const [shade, glass, outline] = group.children.slice(4) as [Mesh, Mesh, LineSegments]
+    const alone = () => parts.filter((it) => it.visible).map((it) => parts.indexOf(it))
+    return { group, first, second, third, one, shade, glass, outline, fades, alone }
+  }
+  /** Which boxes are drawn by a mesh for all of them, from where its corners are. */
+  const drawnBy = ({ visible, geometry }: Mesh | LineSegments): number[] => {
+    const { index, drawRange } = geometry
+    if (!visible || !index) return []
+    const drawn = [...index.array].slice(drawRange.start, drawRange.start + drawRange.count)
+    const boxes = drawn.map((corner) => {
+      return PLACES.findIndex(
+        (x) => Math.abs(geometry.getAttribute('position').getX(corner) - x) < 1,
+      )
+    })
+    // Every box has as many corners as another, so none is drawn twice or in part.
+    const all = [...new Set(boxes)]
+    expect(boxes.length).toBe(all.length * (geometry.hasAttribute('normal') ? 36 : 24))
+    return all.sort()
   }
 
-  it('are one while all of them are solid, and themselves as soon as one fades', () => {
-    const { parts, one, fades, seen } = boxes()
+  it('are one while all of them are solid', () => {
+    const { one, shade, glass, outline, fades, alone } = boxes()
     fades.tick(0.1)
-    expect([one.visible, seen()]).toEqual([true, 0])
-    const [first] = parts
-    if (!first) throw new Error('There is no box')
-    fades.fade(first, 'glass')
-    fades.tick(0.1)
-    expect([one.visible, seen()]).toEqual([false, 3])
-    fades.fade(first, 'solid')
-    fades.tick(1)
-    expect([one.visible, seen()]).toEqual([true, 0])
+    expect([one, shade, glass, outline].map(drawnBy)).toEqual([[0, 1, 2], [], [], []])
+    expect(alone()).toEqual([])
   })
 
-  it('are themselves when a part of them is cut away, or when they leave the stage', () => {
-    const { group, parts, one, fades, seen } = boxes()
+  it('are themselves while they fade, and then one again as glass with its edges', () => {
+    const { first, third, one, shade, glass, outline, fades, alone } = boxes()
     fades.tick(0.1)
-    const [first] = parts
-    if (!first) throw new Error('There is no box')
+    fades.fade(first, 'glass')
+    fades.fade(third, 'glass')
+    fades.tick(0.1)
+    expect([one, shade, glass, outline].map(drawnBy)).toEqual([[1], [], [], []])
+    expect(alone()).toEqual([0, 2])
+    fades.tick(1)
+    expect([one, shade, glass, outline].map(drawnBy)).toEqual([[1], [0, 2], [0, 2], [0, 2]])
+    expect(alone()).toEqual([])
+    // What is glass still throws its shadow, as each of them does by itself.
+    expect(shade.layers.isEnabled(0)).toBe(false)
+    expect(shade.layers.isEnabled(SHADOW_ONLY)).toBe(true)
+    fades.fade(first, 'solid')
+    fades.tick(0.1)
+    expect([one, glass].map(drawnBy)).toEqual([[1], [2]])
+    expect(alone()).toEqual([0])
+    fades.tick(1)
+    expect([one, glass].map(drawnBy)).toEqual([[0, 1], [2]])
+  })
+
+  it('are all solid while the light is measured', () => {
+    const { first, one, shade, glass, outline, fades } = boxes()
+    fades.fade(first, 'glass')
+    fades.tick(1)
+    fades.whileSolid(() => {
+      expect([one, shade, glass, outline].map(drawnBy)).toEqual([[1, 2], [0], [], []])
+      expect(shade.layers.isEnabled(0)).toBe(true)
+    })
+    expect(shade.layers.isEnabled(0)).toBe(false)
+    expect([one, shade, glass, outline].map(drawnBy)).toEqual([[1, 2], [0], [0], [0]])
+  })
+
+  it('are only drawn together as glass when it is as faint', () => {
+    const { group, first, second, glass, fades, alone } = boxes()
+    setFaint(group, 0.4)
+    setFaint(second, 0.8)
+    fades.fade(group, 'glass')
+    fades.tick(1)
+    expect(drawnBy(glass)).toEqual([0, 2])
+    expect(glass.userData['faint']).toBe(0.4)
+    expect(alone()).toEqual([1])
+    setFaint(first, 0.8)
+    fades.tick(1)
+    expect(drawnBy(glass)).toEqual([0, 1])
+    expect(glass.userData['faint']).toBe(0.8)
+  })
+
+  it('leave out glass that is too small to be seen', () => {
+    const { group, glass, outline, fades } = boxes()
+    fades.fade(group, 'glass')
+    fades.tick(1)
+    const camera = new PerspectiveCamera(40, 1.6)
+    camera.position.set(-3000, 0, 0)
+    fades.leaveOutTiny(camera, 1000)
+    fades.tick(1)
+    expect([glass, outline].map(drawnBy)).toEqual([[], []])
+    camera.position.set(-20, 0, 0)
+    fades.leaveOutTiny(camera, 1000)
+    fades.tick(1)
+    expect([glass, outline].map(drawnBy)).toEqual([
+      [0, 1, 2],
+      [0, 1, 2],
+    ])
+  })
+
+  it('stay one without a part of them that is cut away, and are themselves when they leave', () => {
+    const { group, first, one, glass, fades, alone } = boxes()
+    fades.tick(0.1)
     fades.setHidden(first, true)
     fades.tick(0.1)
-    expect([one.visible, seen()]).toEqual([false, 2])
+    expect(drawnBy(one)).toEqual([1, 2])
+    // Only its shadow is left of it.
+    expect(first.visible).toBe(true)
+    expect(first.layers.isEnabled(0)).toBe(false)
     expect(first.layers.isEnabled(SHADOW_ONLY)).toBe(true)
     fades.setHidden(first, false)
-    fades.tick(0.1)
-    expect(one.visible).toBe(true)
+    fades.tick(1)
+    expect(drawnBy(one)).toEqual([0, 1, 2])
     fades.forget(group)
-    expect(seen()).toBe(3)
+    expect(alone()).toEqual([0, 1, 2])
+    expect(glass.parent).toBeNull()
+  })
+})
+
+describe('the details of what is drawn together', () => {
+  /** Two bars, each with a knob, and the first one also with a ring that is narrow. */
+  const bars = () => {
+    const material = new MeshStandardNodeMaterial()
+    const library = new Proxy({} as Materials, { get: () => material })
+    const things = [0, 5].map((z) => {
+      const thing = new Parts()
+        .add('steel', box(0.04, 0.04, 0.04), [0, 1, 0])
+        .add('steel', box(4, 1, 1))
+        .add('blue', box(0.06, 0.02, 0.02), [1, 1, 0])
+      if (z === 0) thing.add('steel', clip(0.3, 0.002, 0.018, 20))
+      const object = thing.build(library)
+      object.position.z = z
+      mergePaint(object, library)
+      return object
+    })
+    const [joined] = joinPaint(things, library)
+    if (!joined) throw new Error('Nothing was joined')
+    const group = new Group().add(...things, joined.one)
+    const fades = new Fades(() => true)
+    fades.prepare(group)
+    fades.join(joined.one, joined.parts)
+    return { group, one: joined.one, fades }
+  }
+  const camera = new PerspectiveCamera(40, 1.6)
+  // So that the bar does not stick out of it, the ring has 28 sides instead of 20.
+  const [BOX, RING] = [36, 28 * 6 * 3]
+  const ALL = 2 * 3 * BOX + RING
+
+  it('are left out from far away, and come back', () => {
+    const { group, one, fades } = bars()
+    const drawnFrom = (x: number, isFilm = false) => {
+      camera.position.set(x, 0, 0)
+      fades.leaveOutTiny(camera, 1000, isFilm)
+      if (!isFilm) fades.tick(1)
+      const { index, drawRange } = one.geometry
+      return [...(index?.array ?? [])].slice(0, drawRange.count)
+    }
+    fades.tick(1)
+    expect(drawnFrom(5)).toHaveLength(ALL)
+    const plain = drawnFrom(200)
+    expect(plain).toHaveLength(2 * BOX)
+    // Only the bars themselves are left, which are far larger.
+    const position = one.geometry.getAttribute('position')
+    for (const corner of plain) expect(Math.abs(position.getX(corner))).toBe(2)
+    expect(drawnFrom(5)).toHaveLength(ALL)
+    // Every picture of a film has all of them, also the first one.
+    drawnFrom(200)
+    expect(drawnFrom(200, true)).toHaveLength(ALL)
+    fades.forget(group)
+  })
+
+  it('are left out of glass too, but not its edges', () => {
+    const { group, one, fades } = bars()
+    const drawn = (it: Mesh | LineSegments) => it.geometry.drawRange.count
+    fades.fade(group, 'glass')
+    const drawnFrom = (x: number) => {
+      camera.position.set(x, 0, 0)
+      fades.tick(1)
+      fades.leaveOutTiny(camera, 1000)
+      fades.tick(1)
+      return one.parent?.children
+        .slice(3)
+        .map((it) => (it instanceof Mesh || it instanceof LineSegments ? drawn(it) : 0))
+    }
+    const near = drawnFrom(5)
+    const far = drawnFrom(200)
+    expect(near?.slice(0, 2)).toEqual([ALL, ALL])
+    expect(far?.slice(0, 2)).toEqual([2 * BOX, 2 * BOX])
+    expect(far?.[2]).toBe(near?.[2])
   })
 })
 

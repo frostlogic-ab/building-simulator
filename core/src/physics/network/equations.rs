@@ -30,6 +30,8 @@ pub struct Equations {
     grounds: Vec<f64>,
     /// What flows into the node from outside, and in the end its potential.
     values: Vec<f64>,
+    /// Everything that leads away from each node when its turn comes.
+    totals: Vec<f64>,
 }
 
 impl Equations {
@@ -70,6 +72,7 @@ impl Equations {
             links: vec![0.0; others.len()],
             grounds: vec![0.0; size],
             values: vec![0.0; size],
+            totals: vec![0.0; size],
             between: Vec::new(),
             turns,
             starts,
@@ -131,7 +134,8 @@ impl Equations {
         let mut between = self.between.iter();
         for turn in 0..self.values.len() {
             let around = self.around(turn);
-            let total = self.total(turn);
+            let total = self.grounds[turn] + self.links[around.clone()].iter().sum::<f64>();
+            self.totals[turn] = total;
             for first in around.clone() {
                 let share = self.links[first] / total;
                 let other = self.others[first];
@@ -147,13 +151,8 @@ impl Equations {
             let around = self.around(turn);
             let flows = around.map(|it| self.links[it] * self.values[self.others[it]]);
             let flow = self.values[turn] + flows.sum::<f64>();
-            self.values[turn] = flow / self.total(turn);
+            self.values[turn] = flow / self.totals[turn];
         }
-    }
-
-    /// Everything that leads away from a node when its turn comes.
-    fn total(&self, turn: usize) -> f64 {
-        self.grounds[turn] + self.links[self.around(turn)].iter().sum::<f64>()
     }
 
     /// The potential of a node, after [`Self::solve`].

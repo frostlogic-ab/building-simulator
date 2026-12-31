@@ -8,6 +8,11 @@
 //! The loss of every branch must rise with its flow, always. There is then exactly
 //! one solution, and each round comes closer to it from any start.
 //!
+//! Most of a network is the same from one step to the next: its ducts and pipes always, and
+//! its dampers and valves most of the time. What a branch does is therefore worked out again
+//! only when its flow or the branch itself has changed. Whoever changes one says so with
+//! [`Solver::forget`].
+//!
 //! A shut branch is taken out. That can leave junctions without a way to any other,
 //! which then have a solution of their own.
 
@@ -76,9 +81,13 @@ pub struct Solver {
     pressures: Vec<f64>,
     flows: Vec<f64>,
 
-    // Used within a round, and kept to save memory allocations.
+    /// What each branch does at its present flow, where `is_known` says so.
     losses: Vec<Loss>,
+    is_known: Vec<bool>,
+
+    // Used within a round, and kept to save memory allocations.
     changes: Vec<f64>,
+    tried: Vec<Loss>,
 }
 
 impl Solver {
@@ -102,7 +111,9 @@ impl Solver {
             pressures: vec![0.0; fixed.len()],
             flows: vec![0.0; ends.len()],
             losses: vec![Loss::SHUT; ends.len()],
+            is_known: vec![false; ends.len()],
             changes: vec![0.0; ends.len()],
+            tried: vec![Loss::SHUT; ends.len()],
             ends,
             fixed,
         };
@@ -115,7 +126,14 @@ impl Solver {
     pub fn start_from(&mut self, old: &Self) {
         if self.ends == old.ends && self.fixed == old.fixed {
             self.clone_from(old);
+            // Its branches can have other sizes here.
+            self.is_known.fill(false);
         }
+    }
+
+    /// Says that a branch may do something else at the same flow from now on.
+    pub fn forget(&mut self, branch: usize) {
+        self.is_known[branch] = false;
     }
 
     /// Starts from a solution that a network of this shape had. `is_shut` says of each
@@ -129,6 +147,7 @@ impl Solver {
         self.pressures = pressures;
         self.flows = flows;
         self.is_shut = is_shut;
+        self.is_known.fill(false);
         self.find_groups();
     }
 
@@ -165,13 +184,14 @@ impl Solver {
         loss: impl Fn(usize, f64) -> Loss,
     ) -> Outcome {
         self.shut(is_shut);
+        for (index, flow) in self.flows.iter().enumerate() {
+            if !self.is_shut[index] && !self.is_known[index] {
+                self.losses[index] = loss(index, *flow);
+                self.is_known[index] = true;
+            }
+        }
         let mut rounds = 0;
         loop {
-            for (index, flow) in self.flows.iter().enumerate() {
-                if !self.is_shut[index] {
-                    self.losses[index] = loss(index, *flow);
-                }
-            }
             let error = self.error();
             if error <= TOLERANCE || rounds == MAX_ROUNDS {
                 return Outcome { rounds, error };
@@ -189,11 +209,15 @@ impl Solver {
             has_changed |= is_shut != *was_shut;
             has_stopped |= is_shut && self.flows[index] != 0.0;
             *was_shut = is_shut;
-            self.losses[index] = Loss::SHUT;
+            if is_shut {
+                self.losses[index] = Loss::SHUT;
+                self.is_known[index] = false;
+            }
         }
         if has_stopped {
             // Without that flow, the others no longer conserve mass.
             self.flows.fill(0.0);
+            self.is_known.fill(false);
         }
         if has_changed {
             self.find_groups();
@@ -287,7 +311,7 @@ impl Solver {
     /// that is too far.
     ///
     /// Both the old and the new flows conserve mass, so everything between them
-    /// does too.
+    /// does too. The losses follow the flows.
     fn change_flows(&mut self, loss: &impl Fn(usize, f64) -> Loss) {
         // The solution is the lowest point of a bowl. This is how steep the bowl is
         // where the flows are now, and below after a share of the way. It starts
@@ -304,12 +328,14 @@ impl Solver {
             }
         }
 
-        let steepness = |share: f64| -> f64 {
+        let mut tried = std::mem::take(&mut self.tried);
+        let mut steepness = |share: f64| -> f64 {
             let branches = self.flows.iter().zip(&self.changes).enumerate();
             let open = branches.filter(|(index, _)| !self.is_shut[*index]);
             let parts = open.map(|(index, (flow, change))| {
-                let loss = loss(index, flow + share * change).pressure;
-                (loss - self.difference(self.ends[index])) * change
+                let loss = loss(index, flow + share * change);
+                tried[index] = loss;
+                (loss.pressure - self.difference(self.ends[index])) * change
             });
             parts.sum()
         };
@@ -333,6 +359,13 @@ impl Solver {
         }
         for (flow, change) in self.flows.iter_mut().zip(&self.changes) {
             *flow += share * change;
+        }
+        // The last share that was tried is the one that was taken.
+        self.tried = std::mem::replace(&mut self.losses, tried);
+        for (loss, is_shut) in self.losses.iter_mut().zip(&self.is_shut) {
+            if *is_shut {
+                *loss = Loss::SHUT;
+            }
         }
     }
 }

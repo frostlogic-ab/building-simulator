@@ -213,7 +213,21 @@ impl<P> Network<P> {
         &self.branches
     }
 
+    /// To move the heat in a branch. Whoever does more than that, so that the pressure or the
+    /// flow becomes another, must take [`Self::part_mut`] or [`Self::branches_mut`].
+    pub fn branches_for_heat(&mut self) -> &mut [Branch<P>] {
+        &mut self.branches
+    }
+
+    /// The same for one branch.
+    pub fn part_for_heat(&mut self, id: &BranchId) -> Option<&mut P> {
+        self.find(id).map(|index| &mut self.branches[index].part)
+    }
+
     pub fn branches_mut(&mut self) -> &mut [Branch<P>] {
+        for index in 0..self.branches.len() {
+            self.solver.forget(index);
+        }
         &mut self.branches
     }
 
@@ -253,7 +267,9 @@ impl<P> Network<P> {
     }
 
     pub fn part_mut(&mut self, id: &BranchId) -> Option<&mut P> {
-        self.find(id).map(|index| &mut self.branches[index].part)
+        let index = self.find(id)?;
+        self.solver.forget(index);
+        Some(&mut self.branches[index].part)
     }
 
     pub fn find(&self, id: &BranchId) -> Option<usize> {

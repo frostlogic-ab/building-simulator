@@ -1,6 +1,6 @@
 import type { Position } from '../../shared/api'
 import type { Port } from '../equipment/model'
-import { ring } from '../equipment/parts/shapes'
+import { clip } from '../equipment/parts/shapes'
 import { lengthOf, type Parts, pipe, type Point, roundCorners } from '../scene/geometry'
 import { fromStage, type Plan, siteOf, toStage } from './plan'
 import { BESIDE } from './surroundings'
@@ -17,6 +17,8 @@ const OUT = 0.15
 const INSULATED_FROM = 0.015
 /** The insulation is as thick as the pipe is wide, within these limits, as in the core. */
 const [THINNEST, THICKEST] = [0.02, 0.1]
+/** Around a pipe and around a duct, each as many sides as it has itself. */
+const [PIPE_SIDES, DUCT_SIDES] = [20, 40]
 /** What is left bare where a pipe joins equipment, and from one clip to the next. */
 const [BARE, CLIPS] = [0.06, 1.2]
 
@@ -163,7 +165,7 @@ export function addPipe(
   const outside = radius + insulation
   const covered = shortened(route, BARE)
   if (insulation > 0 && lengthOf(route) > 4 * BARE) {
-    parts.add('cutInsulation', pipe(roundCorners(covered, bend), outside, 0, 20))
+    parts.add('cutInsulation', pipe(roundCorners(covered, bend), outside, 0, PIPE_SIDES))
   }
   covered.slice(1).forEach((to, i) => {
     const from = covered[i] ?? to
@@ -173,7 +175,7 @@ export function addPipe(
     const clips = Math.max(1, Math.round(free / CLIPS))
     for (let k = 0; k < clips; k++) {
       const at = add(from, towards, bend + (free * (k + 0.5)) / clips)
-      addRing(parts, 'galvanised', outside, 0.002, 0.018, at, towards)
+      addRing(parts, 'galvanised', outside, 0.002, 0.018, at, towards, PIPE_SIDES)
     }
   })
   if (!mark) return
@@ -183,7 +185,8 @@ export function addPipe(
     if (!first || !next) continue
     const [towards, length] = direction(first, next)
     const at = add(first, towards, Math.min(0.12, length / 2))
-    addRing(parts, mark, insulation > 0 ? outside : radius, 0.0025, 0.04, at, towards)
+    const inside = insulation > 0 ? outside : radius
+    addRing(parts, mark, inside, 0.0025, 0.04, at, towards, PIPE_SIDES)
   }
 }
 
@@ -198,7 +201,7 @@ export function addDuct(
   isAtFan = true,
 ): void {
   const bend = ductBend(radius)
-  parts.add('galvanised', pipe(route, radius, bend, 40))
+  parts.add('galvanised', pipe(route, radius, bend, DUCT_SIDES))
   const [start, next] = route
   if (start && next && isAtFan) {
     const [towards] = direction(start, next)
@@ -234,6 +237,7 @@ function addRing(
   length: number,
   at: Point,
   towards: Point,
+  sides = DUCT_SIDES,
 ): void {
   const turn: Point =
     Math.abs(towards[1]) > 0.5
@@ -241,5 +245,5 @@ function addRing(
       : Math.abs(towards[2]) > 0.5
         ? [0, Math.PI / 2, 0]
         : [0, 0, 0]
-  parts.add(material, ring(radius * 0.98, radius + thickness, length, 40), at, turn)
+  parts.add(material, clip(radius, thickness, length, sides), at, turn)
 }

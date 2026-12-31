@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Daylight as DaylightType } from '../../src/renderer/scene/daylight'
 import { sunOverStockholm } from '../../src/renderer/scene/sun'
 
+/** What was done for the photos since the last look. */
+const done = vi.hoisted(() => [] as string[])
 /** Where the light and what it shines at were in the world, each time that a photo was taken. */
 const photos = vi.hoisted(() => [] as { light: number[]; target: number[]; isPlaced: boolean }[])
 
@@ -10,7 +12,13 @@ const photos = vi.hoisted(() => [] as { light: number[]; target: number[]; isPla
 vi.mock('three/webgpu', async (original) => {
   const three = await original<typeof import('three/webgpu')>()
   class PMREMGenerator {
+    fromCubemap() {
+      done.push('develop')
+      return { texture: new Texture() }
+    }
+
     fromScene(scene: Scene) {
+      done.push('all sides')
       scene.traverse((it) => {
         if (!(it instanceof three.DirectionalLight)) return
         const light = it
@@ -28,7 +36,7 @@ vi.mock('three/webgpu', async (original) => {
   return { ...three, PMREMGenerator }
 })
 
-const { Scene: World } = await import('three/webgpu')
+const { Scene: World, WebGPUCoordinateSystem } = await import('three/webgpu')
 const { Daylight } = await import('../../src/renderer/scene/daylight')
 
 describe('the shadow of the sun', () => {
@@ -46,13 +54,22 @@ describe('the shadow of the sun', () => {
     scene = new World()
     scene.matrixWorldAutoUpdate = false
     scene.matrixAutoUpdate = false
-    const nothing = { setRenderTarget: () => undefined }
+    let side = 0
+    const renderer = {
+      coordinateSystem: WebGPUCoordinateSystem,
+      setRenderTarget: (_: unknown, wanted = 0) => {
+        side = wanted
+      },
+      render: () => {
+        done.push(`side ${String(side)}`)
+      },
+    }
     const fades = {
       whileSolid: (action: () => void) => {
         action()
       },
     }
-    daylight = new Daylight(nothing as never, scene, fades as never)
+    daylight = new Daylight(renderer as never, scene, fades as never)
     const inside = new Box3(new Vector3(0, 0, -12), new Vector3(30, 8, 0))
     daylight.fit({ bounds: inside, rooms: [{ inside, windows: [1, 0, 0, 0] }] })
     photos.length = 0
@@ -81,5 +98,32 @@ describe('the shadow of the sun', () => {
     // From the east in the morning, and from the west in the afternoon.
     expect(towards(morning).x).toBeGreaterThan(0.3)
     expect(towards(afternoon).x).toBeLessThan(-0.3)
+  })
+  it('and its photos move on with the sun a bit in each frame, so that no picture takes long', () => {
+    frame('2026-07-13T08:00:00', 0)
+    done.length = 0
+    const frames = Array.from({ length: 12 }, (_, i) => {
+      done.length = 0
+      frame('2026-07-13T08:02:00', 1000 + i * 16)
+      return [...done]
+    })
+    const sides = [0, 1, 2, 3, 4, 5].map((side) => [`side ${String(side)}`])
+    // First only the shadow, then the sky, and the room at last.
+    expect(frames).toEqual([[], ['all sides'], ...sides, ['develop'], [], [], []])
+  })
+
+  it('and its photos are there at once after a jump in time, also while others are taken', () => {
+    frame('2026-07-13T08:00:00', 0)
+    frame('2026-07-13T08:02:00', 1000)
+    frame('2026-07-13T08:02:00', 1016)
+    done.length = 0
+    // Not more often than every third of a second. What was begun goes on until then.
+    frame('2026-07-13T16:00:00', 1032)
+    expect(done).toEqual(['side 0'])
+    done.length = 0
+    frame('2026-07-13T16:00:00', 1400)
+    expect(done).toEqual(['all sides', 'all sides'])
+    frame('2026-07-13T16:00:00', 1416)
+    expect(done).toHaveLength(2)
   })
 })

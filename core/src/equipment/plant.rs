@@ -26,6 +26,7 @@ use crate::physics::balance::{HeatReport, Side};
 use crate::physics::chilled_beam::{Around, ChilledBeam};
 use crate::physics::custom::Stream;
 use crate::physics::display_case::{Aisle, Case, Cooled, Exchange};
+use crate::physics::domain::Domain;
 use crate::physics::electric_network;
 use crate::physics::goods::{Goods, GoodsLimits, GoodsSize};
 use crate::physics::heat_source::SupplyCurve;
@@ -1533,13 +1534,14 @@ impl Plant {
     /// Moves everything one step, from where the actuators are. Then it sets what
     /// the sensors feel. `time` is that on the clocks of the building, which people
     /// follow. The date of `weather` can be another. `works` says of each piece of equipment
-    /// whether its electronics work, which switch its motors.
+    /// whether its electronics work, which switch its motors. `done` hears of each domain.
     pub fn step(
         &mut self,
         time: NaiveDateTime,
         weather: &Weather,
         points: &mut Points,
         works: impl Fn(&Id) -> bool,
+        mut done: impl FnMut(Domain),
     ) {
         self.weather = *weather;
         let outdoor = weather.temperature;
@@ -1553,10 +1555,12 @@ impl Plant {
         }
         let outcome = self.air.step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
+        done(Domain::AirFlow);
         self.follow_the_weather(outdoor);
         self.use_taps(time, points);
         let outcome = self.water.begin_step();
         debug_assert!(outcome.is_solved(), "{outcome:?}");
+        done(Domain::WaterFlow);
         for coil in &mut self.coils {
             let water = self.water.entering(&coil.water);
             coil.water_in = water.expect("the water knows every coil");
@@ -1573,6 +1577,7 @@ impl Plant {
             &mut self.refrigeration,
             &mut self.custom,
         );
+        done(Domain::AirHeat);
         for coil in &self.coils {
             self.water
                 .set_leaving(&coil.water, coil.water_out.temperature);
@@ -1648,7 +1653,9 @@ impl Plant {
         }
         self.refrigeration.pass_water(&mut self.water);
         self.water.end_step();
+        done(Domain::WaterHeat);
         self.refrigeration.step();
+        done(Domain::Refrigerant);
         let in_rooms = self
             .rooms
             .iter()
@@ -1662,6 +1669,7 @@ impl Plant {
         if let Some(electricity) = &mut self.electricity {
             electricity.step(|consumer| used[consumer]);
         }
+        done(Domain::Electricity);
         for passage in &self.passages {
             let rooms = self.rooms.get_disjoint_mut(passage.rooms);
             let rooms = rooms.expect("a room does not face itself");
@@ -1766,6 +1774,7 @@ impl Plant {
             }
         }
         self.feel_the_rooms();
+        done(Domain::Rooms);
         for (point, feels) in &self.sensors {
             if let Some(value) = self.felt(feels) {
                 points.set_true(point, Value::Number(value));

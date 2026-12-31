@@ -3,6 +3,7 @@ import {
   HalfFloatType,
   NearestFilter,
   type Node,
+  type PassNode,
   type PerspectiveCamera,
   RenderPipeline,
   type RenderTarget,
@@ -18,6 +19,7 @@ import {
 import {
   builtinIndirectDiffuseContext,
   builtinIndirectSpecularContext,
+  context,
   float,
   fract,
   luminance,
@@ -172,10 +174,10 @@ export function createPicture(
     read(indirect.getGINode() as unknown as TextureNode).rgb.mul(Math.PI),
     read(indirect.getAONode() as unknown as TextureNode).r.oneMinus(),
   )
-  lit.contextNode = builtinIndirectDiffuseContext(
-    bounced,
-    builtinIndirectSpecularContext(reflections.getTextureNode().sample(screenUV)),
-  )
+  const mirrored = builtinIndirectSpecularContext(reflections.getTextureNode().sample(screenUV))
+  lit.contextNode = context(builtinIndirectDiffuseContext(bounced, mirrored), SAME_PLACES)
+  shapes.contextNode = context(SAME_PLACES)
+  if ('isWebGPUBackend' in renderer.backend) startWithDepthOf(shapes, lit, renderer)
 
   const smooth = traa(
     lit.getTextureNode('output'),
@@ -294,6 +296,25 @@ function blurAtScale(lens: ReturnType<typeof dof>): (scale: number) => void {
   }
   return (wanted) => {
     scale = wanted
+  }
+}
+
+/** Two passes with this put each corner at exactly the same place, though their shaders are not the same. */
+const SAME_PLACES = { invariant: true }
+
+/**
+ * Lets the pass `lit` begin with the depths that `shapes` has found in the same frame, instead of with
+ * none. Light is then only worked out for what is seen, and not for what something else hides later.
+ */
+function startWithDepthOf(shapes: PassNode, lit: PassNode, renderer: WebGPURenderer): void {
+  lit.autoClearDepth = false
+  const drawLit = lit.updateBefore.bind(lit)
+  lit.updateBefore = (nodeFrame) => {
+    const { depthTexture: found, width, height } = shapes.renderTarget
+    lit.renderTarget.setSize(width, height)
+    const { depthTexture } = lit.renderTarget
+    if (found && depthTexture) renderer.copyTextureToTexture(found, depthTexture)
+    return drawLit(nodeFrame)
   }
 }
 

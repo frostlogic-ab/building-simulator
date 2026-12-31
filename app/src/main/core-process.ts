@@ -29,9 +29,13 @@ type ProgramName = 'bsim-core' | 'bsim-bms'
 
 const fileOf = (name: ProgramName) => (process.platform === 'win32' ? `${name}.exe` : name)
 
-/** Where `cargo build` puts a program. `root` is the folder of the repository. */
+/**
+ * Where `cargo build` puts a program. `root` is the folder of the repository. With `BSIM_RELEASE=1` it
+ * is the one of `cargo build --release`, which is as fast as that in the packaged app.
+ */
 export function builtProgram(root: string, name: ProgramName): string {
-  return join(root, 'target/debug', fileOf(name))
+  const folder = process.env['BSIM_RELEASE'] === '1' ? 'target/release' : 'target/debug'
+  return join(root, folder, fileOf(name))
 }
 
 /** Where a program is in the packaged app. `resources` is its `process.resourcesPath`. */

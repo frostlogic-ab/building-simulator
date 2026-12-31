@@ -23,6 +23,7 @@ use crate::model::weather::RealWeather;
 use crate::model::{Building, Id, OUTDOOR, Problem};
 use crate::outdoors::{OUTDOOR_TEMPERATURE, Outdoors};
 use crate::physics::balance::{Balanced, HeatReport};
+use crate::physics::domain::{Domain, Listener};
 use crate::physics::electric_network;
 use crate::physics::network::{BranchId, Passing};
 use crate::physics::refrigerant::Circuit;
@@ -75,6 +76,8 @@ pub struct Simulation {
     /// What had passed in the last step before the moment that it went back to. The plant only
     /// knows that again after the next step.
     passed: Option<Passed>,
+    /// Who wants to hear of each domain in a step. It is no part of the run.
+    listener: Option<Listener>,
 }
 
 /// The air, the water, the electricity and the refrigerant in a step, by where they passed.
@@ -185,6 +188,8 @@ pub enum Request {
     /// Shows the simulation as it is. It can change nothing, so a run is the
     /// same however many look at it.
     Look(Look),
+    /// Says from now on when each domain is done in a step, to measure how long it takes.
+    Listen(Listener),
     /// Says that this building is in its files now. Only the local API sends this.
     Saved(Arc<Building>),
     /// Gives the building other shots for the film view. They only show the building, so this
@@ -325,6 +330,7 @@ impl Simulation {
             returns: 0,
             jump: None,
             passed: None,
+            listener: None,
         }
     }
 
@@ -1008,6 +1014,12 @@ fn owned<'a, K: Clone + 'a, V>(passing: impl Iterator<Item = (&'a K, V)>) -> Vec
     passing.map(|(id, it)| (id.clone(), it)).collect()
 }
 
+fn tell(listener: &mut Option<Listener>, domain: Domain) {
+    if let Some(listener) = listener {
+        listener(domain);
+    }
+}
+
 /// The network can only see the weather through a sensor.
 fn add_weather(outdoors: &Outdoors, points: &mut Points) {
     let mut temperature = Building::setting_specs()
@@ -1046,6 +1058,7 @@ impl Simulated for Simulation {
         match request {
             Request::Change(command, answer) => answer(self.change(now, command)),
             Request::Look(look) => look(now, self),
+            Request::Listen(listener) => self.listener = Some(listener),
             Request::Saved(building) => {
                 self.saved = building;
                 self.compare_with_saved();
@@ -1113,6 +1126,7 @@ impl Simulated for Simulation {
             self.outdoors.step(now, &self.building);
             self.show_outdoors();
         }
+        tell(&mut self.listener, Domain::Control);
         if let Some(plant) = &mut self.plant {
             let controllers = &self.controllers;
             plant.ask_custom_parts(|equipment, part| controllers.asked_of(equipment, part));
@@ -1122,6 +1136,7 @@ impl Simulated for Simulation {
                 self.outdoors.now(),
                 &mut self.points,
                 works,
+                |domain| tell(&mut self.listener, domain),
             );
             for breaker in plant.just_tripped(&self.points) {
                 self.points.trip(now, &breaker);
@@ -1131,6 +1146,7 @@ impl Simulated for Simulation {
         self.points.measure(random);
         self.controllers.note_setpoints(&self.points);
         self.random = random.clone();
+        tell(&mut self.listener, Domain::Sensors);
     }
 }
 

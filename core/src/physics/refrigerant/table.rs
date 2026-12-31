@@ -191,6 +191,8 @@ pub struct Saturation {
 #[derive(Clone, Copy)]
 struct Row {
     index: usize,
+    /// Of the pressure, and at least that of the lowest one.
+    logarithm: f64,
     /// How far it is on the way to the next one.
     share: f64,
     /// How `share` changes with the pressure.
@@ -321,7 +323,23 @@ impl Refrigerant {
     pub fn state(&self, pressure: f64, enthalpy: f64) -> State {
         let (lowest, highest) = self.pressures();
         let pressure = pressure.clamp(lowest, highest);
+        self.state_in(self.row(pressure), pressure, enthalpy)
+    }
+
+    /// The same, but `None` when the table does not [contain](Self::contains) it.
+    pub(super) fn state_inside(&self, pressure: f64, enthalpy: f64) -> Option<State> {
+        let (lowest, highest) = self.pressures();
+        if !(lowest..=highest).contains(&pressure) {
+            return None;
+        }
         let row = self.row(pressure);
+        let (least, most) = (row.between(&self.liquid.far), row.between(&self.gas.far));
+        let is_inside = (least..=most).contains(&enthalpy);
+        is_inside.then(|| self.state_in(row, pressure, enthalpy))
+    }
+
+    /// `row` is that of the pressure, which the table has.
+    fn state_in(&self, row: Row, pressure: f64, enthalpy: f64) -> State {
         let (liquid, gas) = (row.line(&self.liquid.near), row.line(&self.gas.near));
         let is_above = pressure >= self.critical.pressure;
         if liquid.value < enthalpy && enthalpy < gas.value && !is_above {
@@ -339,7 +357,7 @@ impl Refrigerant {
                     with_pressure: (volume.with_pressure - volume.value / pressure) / pressure,
                     with_enthalpy: volume.with_enthalpy / pressure,
                 },
-                entropy.value - constant * pressure.ln(),
+                entropy.value - constant * row.logarithm,
             )
         } else {
             (volume, entropy.value)
@@ -384,7 +402,7 @@ impl Refrigerant {
         let difference = large.value - small.value;
         let least = row.line_of(&self.liquid, |it| it.entropy).value;
         let most = row.line_of(&self.gas, |it| it.entropy).value;
-        let most = most - self.gas_constant * pressure.ln();
+        let most = most - self.gas_constant * row.logarithm;
         State {
             pressure,
             enthalpy,
@@ -483,9 +501,11 @@ impl Refrigerant {
         let above = self.pressures.partition_point(|it| *it <= pressure);
         let index = above.clamp(1, self.pressures.len() - 1) - 1;
         let (low, high) = (self.logarithms[index], self.logarithms[index + 1]);
-        let share = (pressure.max(self.pressures[0]).ln() - low) / (high - low);
+        let logarithm = pressure.max(self.pressures[0]).ln();
+        let share = (logarithm - low) / (high - low);
         Row {
             index,
+            logarithm,
             share: share.min(1.0),
             slope: 1.0 / ((high - low) * pressure),
         }

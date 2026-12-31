@@ -203,7 +203,7 @@ impl Heat {
 
         for index in 0..self.ways.len() {
             let flow = self.ways[index].flow;
-            let leaving = match &mut network.branches_mut()[index].part {
+            let leaving = match &mut network.branches_for_heat()[index].part {
                 Part::Exchanger(it) => {
                     it.entering.flow = flow.abs();
                     it.given = None;
@@ -232,7 +232,7 @@ impl Heat {
                 }
                 self.follow(network);
             }
-            if let Part::Exchanger(it) = &mut network.branches_mut()[index].part {
+            if let Part::Exchanger(it) = &mut network.branches_for_heat()[index].part {
                 it.entering.temperature = self.junctions[inlet].temperature;
             }
         }
@@ -241,7 +241,7 @@ impl Heat {
     /// Follows the water from the exchangers, and ends the step for every part.
     pub fn end(&mut self, network: &mut Network<Part>) {
         for index in 0..self.ways.len() {
-            let Part::Exchanger(it) = &mut network.branches_mut()[index].part else {
+            let Part::Exchanger(it) = &mut network.branches_for_heat()[index].part else {
                 continue;
             };
             it.leaving = it.given.take().unwrap_or(it.entering.temperature);
@@ -258,7 +258,7 @@ impl Heat {
             }
         }
 
-        for (way, branch) in self.ways.iter().zip(network.branches_mut()) {
+        for (way, branch) in self.ways.iter().zip(network.branches_for_heat()) {
             let entering = Water {
                 flow: way.flow.abs(),
                 temperature: self.junctions[way.inlet()].temperature,
@@ -325,7 +325,7 @@ impl Heat {
                 if !way.is_left() || way.inlet() != junction {
                     continue;
                 }
-                let leaving = match &mut network.branches_mut()[index].part {
+                let leaving = match &mut network.branches_for_heat()[index].part {
                     Part::Exchanger(_) => continue,
                     Part::Pump(it) => it.step(way.flow, temperature),
                     Part::Pipe(it) => it.flush(way.flow, temperature),
@@ -412,7 +412,7 @@ impl Heat {
                 _ => 0.0,
             });
             let expansion = expansions.sum::<f64>() / WATER_DENSITY;
-            if let Part::ExpansionVessel(it) = &mut network.branches_mut()[index].part {
+            if let Part::ExpansionVessel(it) = &mut network.branches_for_heat()[index].part {
                 it.take(expansion);
             }
         }

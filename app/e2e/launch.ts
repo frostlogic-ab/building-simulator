@@ -12,8 +12,12 @@ const repository = join(appFolder, '..')
  * Starts the built app with a core on free ports, and its BMS. `extra` is added to its environment.
  * `BSIM_BUILDING` in it is the building to open, or empty for the start page. Without it, that is
  * `buildings/one-room`. A building of the repository is copied first, because the app writes in it.
+ * `switches` are for Chromium, such as `--disable-gpu-vsync`.
  */
-export async function launchApp(extra: Record<string, string> = {}): Promise<ElectronApplication> {
+export async function launchApp(
+  extra: Record<string, string> = {},
+  switches: readonly string[] = [],
+): Promise<ElectronApplication> {
   if (!existsSync(join(appFolder, 'out/main/index.js'))) {
     throw new Error('The app is not built. Run `npm run build` first, or use `npm run e2e`.')
   }
@@ -45,7 +49,7 @@ export async function launchApp(extra: Record<string, string> = {}): Promise<Ele
   }
   const app = await _electron.launch({
     // The app remembers there which buildings were open.
-    args: [`--user-data-dir=${join(own, 'user-data')}`, appFolder],
+    args: [`--user-data-dir=${join(own, 'user-data')}`, ...switches, appFolder],
     env: { ...env, ...usual },
   })
   const close = app.close.bind(app)
