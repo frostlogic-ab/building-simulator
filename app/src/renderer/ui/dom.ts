@@ -37,6 +37,22 @@ export function setText(element: Element, text: string): void {
   if (element.textContent !== text) element.textContent = text
 }
 
+/**
+ * Says when it is time to write a text again that changes in every frame: four times a second. A long
+ * text costs much time in each frame, and nobody can follow it any faster.
+ */
+export class Pace {
+  private waited = Infinity
+
+  /** Whether it is time, when so many seconds have passed since the last call. */
+  isDue(seconds: number): boolean {
+    this.waited += seconds
+    if (seconds > 0 && this.waited < 0.25) return false
+    this.waited = 0
+    return true
+  }
+}
+
 /** For a button that stays pressed. The same goes for it as for `setText`. */
 export function setPressed(button: HTMLButtonElement, pressed: boolean): void {
   const value = String(pressed)

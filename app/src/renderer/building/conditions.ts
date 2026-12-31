@@ -1,3 +1,4 @@
+import type { Room, Week } from '../../shared/api'
 import type { Building } from '../state/building'
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
@@ -6,15 +7,46 @@ const DAY = 86_400_000
 const HOUR = 3_600_000
 
 /**
- * Whether people are at work, with the lamps on. This is the use
- * that the rooms are planned for: weekdays from 07 to 19 (Sveby, as in the building file). It does
- * not follow the hours and the people that the core has for a room yet.
+ * Whether people are at work in a room that does not say when it is in use, with the lamps on:
+ * weekdays from 07 to 19 (Sveby, as in the building file).
  */
 export function isInUse(time: string): boolean {
   const moment = Date.parse(`${time}Z`)
   const day = new Date(moment).getUTCDay()
   const hour = (moment % DAY) / HOUR
   return day >= 1 && day <= 5 && hour >= 7 && hour < 19
+}
+
+/** The days as in the building file, from Sunday, as `getUTCDay` counts them. */
+const DAYS: readonly (keyof Week)[] = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+]
+
+/** Whether a room is in use at this time: in its own hours, or else in the usual ones. */
+export function isRoomInUse({ in_use: week }: Pick<Room, 'in_use'>, time: string): boolean {
+  if (!week) return isInUse(time)
+  const day = DAYS[new Date(`${time}Z`).getUTCDay()]
+  const hours = day && week[day]
+  // Both are written with two digits, so the texts have the order of the times.
+  const now = time.slice(11, 16)
+  return hours !== undefined && now >= hours.start && now < hours.end
+}
+
+/**
+ * How many people the core has calculated for a room now. A recording from before the core told that
+ * has only how many work there, and they are there while the room is in use.
+ */
+export function peopleIn({ points, peopleInRooms, time }: Building, room: Room): number {
+  const told = peopleInRooms.get(room.id)
+  if (told !== undefined) return told
+  const working = points.get(`${room.id}/people`)?.true_value
+  return typeof working === 'number' && (!room.in_use || isRoomInUse(room, time)) ? working : 0
 }
 
 /** The outdoor temperature in °C. */

@@ -313,6 +313,7 @@ export class Replay {
       ...(now.frost && { frost: now.frost }),
       // Without a new sample they are as they were.
       ...(last?.room_temperatures && { room_temperatures: last.room_temperatures }),
+      ...(last?.people_in_rooms && { people_in_rooms: last.people_in_rooms }),
       mode: this.#mode,
       true_speed: speed,
       held_by: [],

@@ -11,16 +11,18 @@ import {
   setLight,
   snowCover,
 } from '../scene/materials'
+import { keepStill, mergePaint } from '../scene/paint'
 import type { Target } from '../scene/pick'
 import { Precipitation } from '../scene/precipitation'
 import { daytime, lampsOutsideAt } from '../scene/sky'
 import type { Stage } from '../scene/stage'
+import { standsStill } from '../equipment/equipment-view'
 import type { Building } from '../state/building'
 import type { SystemId } from '../ui/systems'
 import type { Selection } from '../ui/view'
-import { cityAwakeAt, isInUse, seasonOf, weatherLook, type WeatherLook } from './conditions'
+import { cityAwakeAt, peopleIn, seasonOf, weatherLook, type WeatherLook } from './conditions'
 import { lightIn, type RoomLight } from './light'
-import { type Furnished, furnish } from './furnish'
+import { type Furnished, furnish, inTheWay } from './furnish'
 import {
   type Block,
   blockOnStage,
@@ -73,6 +75,12 @@ const DIMMED_AROUND_CABLES = 0.92
 /** The furniture has many edges, which would hide the air that passes it. */
 const FURNITURE_FAINT = 0.75
 
+/**
+ * The camera is so near to a floor, in metres, that cups and fingers can be seen, or so far away
+ * again that they cannot. The two differ, so that nothing comes and goes between them.
+ */
+const [NEAR, FAR] = [17, 20]
+
 /** From where a room is seen, through its open side. */
 const INTO_ROOM: Point = [-0.12, 0.24, 1]
 
@@ -93,7 +101,9 @@ export interface RoomTarget extends Target {
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
 
 const insideStorey = ({ furnished }: FurnishedStorey): Group[] =>
-  furnished ? [furnished.furniture, furnished.lights, furnished.people] : []
+  furnished
+    ? [furnished.furniture, furnished.details, furnished.lights, furnished.crowd.object]
+    : []
 
 const groupsOf = (storey: FurnishedStorey): Group[] => {
   const { front, shell, lid, roofSnow } = storey
@@ -153,7 +163,12 @@ export class BuildingView {
   private dim = 0
   private whole = new Box3()
   private turns = 0
-  private inUse = false
+  private model: Building['model'] | null = null
+  /** Where equipment stands on the floors, as people know it. */
+  private equipmentAt = ''
+  private isStill = true
+  /** Whether each storey shows all its details, from the lowest one. */
+  private detailed: boolean[] = []
   /** How strongly the lamps and the screens of each room are to shine, by its id. */
   private wantedLight: ReadonlyMap<string, RoomLight> = new Map()
   /** How strongly they shine now. They follow within a moment. */
@@ -172,12 +187,13 @@ export class BuildingView {
     })
     stage.onCut(() => {
       this.shown?.falling.restart()
+      const moved = this.furnished.map(({ crowd }) => crowd.restart())
+      if (moved.includes(true)) this.stage.refreshShadow()
     })
   }
 
   /** Takes in the newest state. The building is only built again when its shape has changed. */
   update(building: Building): void {
-    const { time } = building
     const weather = weatherLook(building)
     this.weather = weather
     this.stage.setSky(weather.time, weather.clouds)
@@ -190,13 +206,20 @@ export class BuildingView {
     const plan = planOf(building.model)
     const key = shapeOf(plan)
     const isNew = key !== this.shown?.key
-    if (isNew) this.build(plan, key, footprintsOf(building.model, plan.turns))
-    const inUse = isInUse(time)
+    if (isNew || building.model !== this.model) {
+      const equipment = footprintsOf(building.model, plan.turns)
+      if (isNew) {
+        this.build(plan, key, equipment)
+        this.equipmentAt = JSON.stringify(equipment)
+      } else this.moveEquipment(equipment)
+      this.model = building.model
+    }
+    this.isStill = standsStill(building)
     this.wantedLight = new Map(
       building.model.rooms.map((room) => [room.id, lightIn(building, room)]),
     )
     if (isNew) this.setLight(this.wantedLight)
-    if (isNew || inUse !== this.inUse) this.setInUse(inUse)
+    this.showPeople(building)
   }
 
   /** Closes the open side of the building with its real walls, or opens it. */
@@ -292,6 +315,10 @@ export class BuildingView {
     const isFirst = this.shown === null
     this.shown?.falling.dispose()
     const model = createBuildingModel(plan, this.materials, equipment)
+    const { plantFront, plant: plantSpace } = model.plant
+    const groups = [...model.storeys.flatMap(groupsOf), plantFront, plantSpace]
+    for (const group of groups) mergePaint(group, this.materials)
+    keepStill(model.object)
     const bounds = boxOf(plan.outline)
     const spaces = [...plan.rooms, ...plan.hollows]
     const dry = spaces.map(({ inside }) => boxOf(inside).expandByScalar(0.4))
@@ -440,10 +467,52 @@ export class BuildingView {
     return (this.shown?.model.storeys ?? []).flatMap(({ furnished }) => furnished ?? [])
   }
 
-  private setInUse(inUse: boolean): void {
-    this.inUse = inUse
-    for (const { people } of this.furnished) people.visible = inUse
-    this.stage.refreshLight()
+  /** Says how many people are in the picture in each room, for example `Restaurant: 12 people.` */
+  get peopleInWords(): string {
+    const taken = this.furnished
+      .flatMap(({ crowd }) => crowd.shown)
+      .filter(({ people }) => people > 0)
+      .map(
+        ({ name, people }) => `${name}: ${people === 1 ? '1 person' : `${String(people)} people`}.`,
+      )
+    return taken.length > 0 ? taken.join(' ') : 'Nobody is in the building.'
+  }
+
+  private showPeople(building: Building): void {
+    const people = new Map(building.model.rooms.map((it) => [it.id, peopleIn(building, it)]))
+    const changed = this.furnished.map(({ crowd }) => crowd.show((room) => people.get(room) ?? 0))
+    // Those who came or left take their shadows with them.
+    if (changed.includes(true)) this.stage.refreshLight()
+  }
+
+  /** People walk around equipment that has another place now. The furniture stays. */
+  private moveEquipment(equipment: readonly Block[]): void {
+    const { plan } = this
+    // The model is another one too when only a name or an address has changed.
+    const places = JSON.stringify(equipment)
+    if (!plan || places === this.equipmentAt) return
+    this.equipmentAt = places
+    for (const { base, furnished } of this.shown?.model.storeys ?? []) {
+      const rooms = plan.rooms.filter(({ inside }) => inside.from[1] === base)
+      if (furnished?.crowd.setEquipment(inTheWay(rooms, equipment))) this.stage.refreshShadow()
+    }
+  }
+
+  /** Leaves out what is too small to see from where the camera is. A film has all of it. */
+  private setDetails(isAll: boolean): void {
+    const { rig, isFilmQuality } = this.stage
+    const { position } = rig.camera
+    this.shown?.model.storeys.forEach(({ base, cut, furnished }, i) => {
+      if (!furnished) return
+      const storey = this.whole.clone()
+      storey.min.y = base
+      storey.max.y = cut
+      const away = storey.distanceToPoint(position)
+      const isNear = isFilmQuality || away < (this.detailed[i] ? FAR : NEAR)
+      furnished.details.visible = isAll || isNear
+      furnished.crowd.setDetail(isAll ? 'all' : isNear ? 'near' : 'far')
+      this.detailed[i] = isNear
+    })
   }
 
   private setLight(light: ReadonlyMap<string, RoomLight>): void {
@@ -516,6 +585,11 @@ export class BuildingView {
     // The shaders are made in a frame without time, with all of the building in it.
     if (seconds > 0) this.moveCut(seconds)
     this.moveLight(seconds)
+    this.setDetails(this.stage.isMakingShaders)
+    if (!this.isStill && !this.stage.lessMotion) {
+      const moved = this.furnished.map(({ crowd }) => crowd.tick(seconds))
+      if (moved.includes(true)) this.stage.refreshShadow()
+    }
     const { weather } = this
     const snow = weather?.snowOnGround ?? this.snow
     if (this.snow !== snow) {

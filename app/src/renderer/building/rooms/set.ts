@@ -1,6 +1,7 @@
 import type { Point } from '../../scene/geometry'
+import type { RoomPlace } from '../../people/room'
+import type { Place } from '../../people/round'
 import type { Furnishing, Furniture } from '../furniture'
-import type { Seat } from '../people'
 import type { Block } from '../plan'
 
 /** The part of a room that furniture can stand in: a box from its floor to its ceiling. */
@@ -19,29 +20,32 @@ export interface Space {
   readonly hang: (piece: Furniture, x: number, z: number) => void
   /**
    * Puts a piece against the left or the right wall, where neither a door nor equipment is. `width`
-   * and `depth` are its size. When there is no such place it is left out.
+   * and `depth` are its size. Gives its middle, or nothing when there is no such place.
    */
   readonly putAtWall: (
     piece: Furniture,
     wall: 'left' | 'right',
     width: number,
     depth: number,
-  ) => void
+  ) => { readonly x: number; readonly z: number } | undefined
   /** Whether no equipment stands in this part of the floor. `x` and `z` are its middle, as in `put`. */
   readonly isFree: (x: number, z: number, width: number, depth: number) => boolean
   /** A place to sit or stand, in the coordinates of the plan. */
-  readonly seat: (x: number, z: number, turn: number, pose: Seat['pose']) => Seat
+  readonly seat: (x: number, z: number, turn: number, pose: RoomPlace['pose']) => RoomPlace
+  /**
+   * Somewhere that people walk to from time to time, for example in front of a shelf. They look the
+   * way `turn` says. When something stands there, nobody goes.
+   */
+  readonly visit: (x: number, z: number, turn: number, pose?: Place['pose']) => void
   readonly furnishing: Furnishing
 }
 
 /** The furniture for one use of a room. */
 export interface FurnitureSet {
-  /** Whether people work here. Without it, nobody is drawn in the room. */
-  readonly hasPeople?: boolean
   /** Whether the lamps are on day and night. */
   readonly isAlwaysLit?: boolean
-  /** Fills the room, whatever its size, and gives the places for people. The best one is first. */
-  furnish(space: Space): Seat[]
+  /** Fills the room, whatever its size, and gives the places for people. When it has too few, they stand. */
+  furnish(space: Space): RoomPlace[]
 }
 
 /** The largest part of a room that is left beside something that stands in it. */

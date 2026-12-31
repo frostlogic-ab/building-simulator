@@ -801,6 +801,11 @@ pub struct State {
     /// in none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub room_temperatures: Option<BTreeMap<Id, f64>>,
+    /// How many people are in each room now: those who work there, in the hours when it
+    /// is in use. Only the rooms where it changed are here, and it is left out when it
+    /// did in none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people_in_rooms: Option<BTreeMap<Id, f64>>,
     /// The air and the water in every duct and pipe, and in every way through a part
     /// of the equipment. Only what changed is here, and it is left out when nothing
     /// did. The first state has all of them, and so has one with changes of the model.
@@ -954,6 +959,10 @@ pub struct Sample {
     /// The first recordings do not have it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub room_temperatures: Option<BTreeMap<Id, f64>>,
+    /// How many people are in each room. All of them in every sample. It is left out in
+    /// recordings from before the app showed them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people_in_rooms: Option<BTreeMap<Id, f64>>,
 }
 
 /// JSON from a recording. It is passed on as it was written.

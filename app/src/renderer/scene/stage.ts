@@ -49,6 +49,8 @@ export class Stage {
   private sun = sunOverStockholm('2026-01-12T12:00:00')
   /** How much of the sky they cover, from 0 to 1. */
   private clouds = 0
+  private quality: Quality = 'live'
+  private isPreparing = false
   private request = 0
   private last: number | null = null
   /** The time in the film that is being exported, in milliseconds. */
@@ -70,6 +72,12 @@ export class Stage {
     })
     this.sizes.observe(canvas)
     document.addEventListener('visibilitychange', this.onVisibility)
+    // Each frame draws the scenes more than once, and nothing moves in between: see `draw`.
+    for (const scene of [this.scene, this.overlay]) {
+      scene.matrixWorldAutoUpdate = false
+      // Or it would let everything in it work out again where it is.
+      scene.matrixAutoUpdate = false
+    }
     this.resize()
   }
 
@@ -89,6 +97,19 @@ export class Stage {
 
   get rendererName(): 'WebGPU' | 'WebGL 2' {
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
+  }
+
+  /**
+   * Whether the frame that is drawn now only makes shaders. Nobody sees it, and everything must be in it.
+   * The first frame of a shot takes no time either, but is seen.
+   */
+  get isMakingShaders(): boolean {
+    return this.isPreparing
+  }
+
+  /** Whether it draws in Film quality, which may take any time and leaves nothing out. */
+  get isFilmQuality(): boolean {
+    return this.quality === 'film'
   }
 
   /** The share of the full resolution that this computer draws smoothly, from 0 to 1. */
@@ -225,9 +246,14 @@ export class Stage {
     this.daylight.refresh()
   }
 
+  /** Call this when something small has moved whose shadow is seen, such as a person who gets up. */
+  refreshShadow(): void {
+    this.daylight.refreshShadow()
+  }
+
   /**
    * Calls `listener` before each frame, with the seconds since the one before. They are 0 in a frame
-   * that only makes shaders.
+   * that only makes shaders, and in the first one of a shot in a film.
    */
   onFrame(listener: (seconds: number) => void): () => void {
     this.listeners.add(listener)
@@ -289,11 +315,14 @@ export class Stage {
     this.rig.tick(seconds)
     this.fades.tick(seconds)
     // While shaders are made, all of it must be in the picture.
-    if (seconds > 0) {
+    if (!this.isPreparing) {
       const { height } = this.filmTime === null ? { height: this.canvas.clientHeight } : FILM_LAYOUT
-      this.fades.leaveOutTiny(this.rig.camera, height)
+      // A film can have far more pixels than its layout, and any time to draw them.
+      this.fades.leaveOutTiny(this.rig.camera, height, this.isFilmQuality)
     }
     for (const listener of this.listeners) listener(seconds)
+    this.scene.updateMatrixWorld()
+    this.overlay.updateMatrixWorld()
     this.daylight.update(this.sun, this.clouds, this.now)
     this.picture.draw(this.daylight.exposure, this.focus)
   }
@@ -305,15 +334,21 @@ export class Stage {
       object.frustumCulled = false
       hidden.push(object)
     })
-    this.fades.whileAllShown(() => {
-      this.draw(0)
-    })
+    this.isPreparing = true
+    try {
+      this.fades.whileAllShown(() => {
+        this.draw(0)
+      })
+    } finally {
+      this.isPreparing = false
+    }
     for (const object of hidden) object.frustumCulled = true
     this.resolution.restart()
     this.last = null
   }
 
   private setQuality(quality: Quality): void {
+    this.quality = quality
     this.picture.setQuality(quality)
     this.daylight.setQuality(quality)
   }

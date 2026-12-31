@@ -462,6 +462,7 @@ fn a_client_goes_back_to_a_kept_moment_and_is_told_everything_anew() {
     assert_eq!(state["priorities"], first["priorities"]);
     assert_eq!(state["flows"], first["flows"]);
     assert_eq!(state["room_temperatures"], first["room_temperatures"]);
+    assert_eq!(state["people_in_rooms"], first["people_in_rooms"]);
     assert_eq!(state["activity"], json!([]));
     assert_eq!(state["can_undo"], false);
     assert_eq!(state["has_unsaved_changes"], false);
@@ -920,6 +921,32 @@ fn a_client_gets_the_true_temperature_of_a_room_that_nothing_measures() {
 
     // They are sent again only when one of them has changed.
     assert!(client.state().get("room_temperatures").is_none());
+}
+
+#[test]
+fn a_client_hears_how_many_people_are_in_each_room() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../templates/office");
+    let office = file::load(&folder, &library()).unwrap_or_else(|wrong| panic!("{wrong:#?}"));
+    let core = Core::serve(Simulation::start(office), Mode::Paused);
+    let mut client = core.client();
+    client.next_of(&["model"]);
+    // It is Monday at midnight.
+    let first = client.state();
+    let people = first["people_in_rooms"].as_object().expect("every room");
+    assert_eq!(people.len(), 17);
+    assert!(people.values().all(|it| it.as_f64() == Some(0.0)));
+    // They are sent again only when one of them has changed.
+    assert!(client.state().get("people_in_rooms").is_none());
+
+    // Nobody plans to be in the fan room, so whoever is sent there is there at any hour.
+    let change = json!({ "type": "change-physically", "point": "fan-room/people", "value": 2 });
+    assert_eq!(client.command(change), Ok(()));
+    let state = client.state_where(|it| it.get("people_in_rooms").is_some());
+    assert_eq!(state["people_in_rooms"], json!({ "fan-room": 2.0 }));
+    // In a room with hours, they are there only in those.
+    let change = json!({ "type": "change-physically", "point": "restaurant/people", "value": 20 });
+    assert_eq!(client.command(change), Ok(()));
+    assert!(client.state().get("people_in_rooms").is_none());
 }
 
 fn office() -> Building {

@@ -446,6 +446,7 @@ The linter, the type check and all tests must pass before a change is merged. Co
 | `src/renderer/` | The page: 3D view and panels |
 | `src/renderer/scene/` | The 3D stage: light, materials, shapes, camera and fading |
 | `src/renderer/building/` | The building in 3D, drawn from the building file |
+| `src/renderer/people/` | The people in it, and the ways on which they walk |
 | `src/renderer/equipment/` | The equipment in 3D with its ducts and pipes, and the parts that it is made of |
 | `src/renderer/flows/` | The air and the water that move, and the colours of temperatures |
 | `src/renderer/placing/` | Choosing where equipment is to stand |
@@ -608,8 +609,9 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **`plan.ts` works out what to draw,** as plain numbers: walls with the thickness of their layers, windows, doors, floors, stairs and the plant space. The side from which most rooms can be seen is open, and of those the one opposite the most glass. `building-view.ts` builds everything again only when the plan has changed.
 - **The floors come from the heights of the rooms.** The ground is at 0. `floorsOf` names them, and skips the number of a floor that the file does not describe. Under a room above the ground with nothing below it, an empty storey is drawn.
 - **The file does not say where doors are.** `addDoors` puts one in each wall between two rooms, where no equipment hangs. Equipment that is moved to a door later does not move the door, because the whole building would have to be built again.
-- **The furniture follows the `use` of the room,** with one set for each use in `rooms/`. To add one, write a `FurnitureSet` and add it to `rooms/index.ts`. A room with a use that has no set gets only lamps.
+- **The furniture follows the `use` of the room,** with one set for each use in `rooms/`. To add one, write a `FurnitureSet` and add it to `rooms/index.ts`. It gives the places for people, and says with `visit` where they walk to. A room with a use that has no set gets only lamps.
 - **What repeats is drawn in one go.** `Pieces` in `scene/geometry.ts` draws all pieces of the same `kind` together, for a whole floor. So give two pieces the same `kind` only when they look the same.
+- **Small things are left out from far away.** Give a piece that nobody misses there `isDetail`, such as a cup. `NEAR` and `FAR` in `building-view.ts` say from where.
 - **The cut is one height,** which `Fades.cutAbove` gives to all materials. It moves down smoothly, and what is above it is then taken out of the picture. The shadows and the light inside stay as they are. `keepUncut` is for what the cut must not reach, such as trees.
 - **The light in the rooms** is worked out in `scene/daylight.ts` from a table with all rooms, so a new room needs nothing there. One photo lights them all. `viewpointIn` takes it in the largest room that gets daylight, never in an empty storey.
 - **Directions differ.** The building file has y to the north and z up. The stage has x to the east, y up and z to the south. A plan has z towards the viewer, and `toStage` turns it.
@@ -618,8 +620,18 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **What covers the walls is drawn outside them,** so the rooms and the heat through the walls do not change. `facade.ts` draws the glass front, the edge of the roof and the roof over the doors, and `roof.ts` sloping roofs. A roof with equipment on it is always flat.
 - **A glass front closes only what is above the ground.** A basement stays open below it, with the soil and the rock around it.
 - **`surroundings.ts` draws the ground around any building,** cut off along its open side, with `trees.ts` and `city.ts`. Take every random number there from `random.ts`, so that a building always looks the same.
-- **`conditions.ts` says what the state looks like.** `weatherLook` takes snow, rain and clouds from the weather that the core has calculated, never from the temperature. The season follows the date of the weather. The lamps and people do not follow the core yet, but the clock: weekdays from 07 to 19. Change `isInUse` to let them follow the hours and the people of the room.
+- **`conditions.ts` says what the state looks like.** `weatherLook` takes snow, rain and clouds from the weather that the core has calculated, never from the temperature. The season follows the date of the weather. `peopleIn` gives the people that the core has calculated for a room. The lamps follow their power, and the screens and what cooks the hours of the room, as long as its sockets have power: see `light.ts`.
 - **In an end-to-end test,** `goToTime` from `e2e/core-clock.ts` takes the building to a time of the day.
+
+### People in 3D
+
+`src/renderer/people/` draws the people, and knows nothing of offices, so that a store can use it for its customers.
+
+- **There are exactly as many as the core has calculated,** in each room and at each moment. It sends them in `people_in_rooms`, from the hours and the point `<room>/people`. When all places of the furniture are taken, the others stand where there is room. `tests/unit/people.test.ts` counts what is drawn, for each hour of a recorded workday. After a change of the hours in the office template, record it again with `node tests/fixtures/record-workday.ts`.
+- **`figure.ts` has the poses, and `outfits.ts` the clothes.** All who do the same on a floor are drawn in one go, whatever they wear. Each pose has a figure with fewer corners for far away.
+- **`floor.ts` knows where someone can stand and walk.** It takes what is in the way from the shapes of the furniture themselves, so a new piece needs nothing for that.
+- **`round.ts` lets someone walk from stop to stop,** around everything on the floor. Where they are follows only from the time, so a film looks the same each time. For a customer, give `Round.through` the stops from the entrance to the checkout, and `pushing` for a trolley.
+- **In the office, one person in each room at a time** goes somewhere and back. Nobody walks while the time stands still, or when the user wants less motion.
 
 ### Air, water and temperatures in 3D
 
@@ -647,6 +659,10 @@ The library in `ui/add-equipment.ts` has every type in `equipment/` that is `pla
 - **Cooling equipment is put together by hand,** with `Assembly` in `assembly.ts`, because its pipes follow the 3D design. The parts of a refrigerant circuit are in `parts/`: `compressor.ts`, `evaporator.ts`, `expansion-valve.ts` and `receiver.ts`. Use them again for a plant of another kind.
 - **Frost is drawn thicker than it is.** On a usual day it is thinner than paper. `lookOfFrost` in `parts/evaporator.ts` takes the root of the share of the gap that the core has calculated, so more frost is always thicker.
 - **Each mesh costs time in every frame,** whatever its size. `mergePaint` in `src/renderer/scene/paint.ts` makes one mesh of all plain colours in a machine. What moves must be made with `addMoving`, and what fades or disappears by itself marked with `keepApart`, or it is merged with what stands still.
+- **While nothing fades, all fixed parts of a floor are drawn together.** `joinPaint` makes a few meshes that look like hundreds of them, and `Fades.join` shows those until one of the parts begins to fade. It follows the same marks as `mergePaint`. A solid part smaller than 1.5 pixels is left out of the picture.
+- **What stands still says so** with `keepStill`, or its place is worked out again in every frame. Do not move it later, or add something to it. `Stage` works out the places once for each frame, and not in each of its passes.
+- **A text for screen readers that changes all the time** is written four times a second, with `Pace` in `src/renderer/ui/dom.ts`. In every frame, a long one costs more time than all people in the office.
+- **`npx playwright test e2e/life.spec.ts` measures the frame rate** with 72 people at full resolution, and with the page slowed down. Its annotations have the numbers.
 - **Parts show true values,** never commanded or measured ones. Fans turn slower than real ones, because the eye could not follow those.
 - **`seen` says in words what a part shows.** Screen readers and the end-to-end tests read it, so take it from the shapes and not from the state that came in.
 - **Look at a part with `npm run parts`.** The page has sliders for its state and its size. The address can hold them too, for example `?part=damper&position=60` or `?part=controller-box&status=frost`. `from=0.5,0.2,1` is where to look from, `zoom=2` comes closer, and `at=-0.9,0,0` moves what is in the middle.

@@ -275,6 +275,14 @@ export class Daylight {
     this.refresh()
   }
 
+  /**
+   * Draws the shadows again in the next frame, and leaves the light as it is. It takes a small part of
+   * the time that `refresh` does.
+   */
+  refreshShadow(): void {
+    this.light.shadow.needsUpdate = true
+  }
+
   /** Call this when something that throws a shadow or gives light has changed. */
   refresh(): void {
     this.outdated = true
@@ -382,6 +390,10 @@ export class Daylight {
     const reach = radius * 3
     this.light.position.copy(center).addScaledVector(this.towardsLight, reach)
     target.position.copy(center)
+    // The stage has worked out all places before this. The shadow is drawn from where these two are in
+    // the world, and then not again until the sun has moved on.
+    this.light.updateMatrixWorld()
+    target.updateMatrixWorld()
     const { camera } = shadow
     camera.left = camera.bottom = -radius
     camera.right = camera.top = radius

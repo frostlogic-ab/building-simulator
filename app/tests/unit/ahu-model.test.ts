@@ -367,6 +367,24 @@ describe('connections', () => {
     expect(all.differsFrom(building)).toBe(false)
     expect(all.differsFrom(withSizes({ 'air-flow': 200 }))).toBe(true)
   })
+
+  it('is not built again when someone only turns a switch', () => {
+    const { all } = build()
+    const withSetting = (value: number | boolean) => ({
+      ...building,
+      equipment: building.equipment.map((it, i) =>
+        i === 0 ? { ...it, settings: { ...it.settings, own: { value, source: 'A test' } } } : it,
+      ),
+    })
+    expect(all.differsFrom(withSetting(true))).toBe(false)
+    expect(all.differsFrom(withSetting(false))).toBe(false)
+    // The size of a part can come from a number.
+    expect(all.differsFrom(withSetting(12))).toBe(true)
+    const [first, ...others] = building.equipment
+    if (!first) throw new Error('The building has no equipment')
+    const renamed = { ...building, equipment: [{ ...first, name: 'Another name' }, ...others] }
+    expect(all.differsFrom(renamed)).toBe(true)
+  })
 })
 
 describe('the parts', () => {

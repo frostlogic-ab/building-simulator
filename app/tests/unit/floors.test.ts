@@ -1,5 +1,6 @@
 import {
   Box3,
+  type BufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -7,7 +8,7 @@ import {
   type Object3D,
   Vector3,
 } from 'three/webgpu'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import connectionsFile from '../../../templates/office/connections.json'
 import constructionsFile from '../../../templates/office/constructions.json'
 import equipmentFile from '../../../templates/office/equipment.json'
@@ -27,9 +28,10 @@ import {
   planOf,
 } from '../../src/renderer/building/plan'
 import { FURNITURE_SETS } from '../../src/renderer/building/rooms'
+import { Crowd } from '../../src/renderer/people/crowd'
 import { viewpointIn } from '../../src/renderer/scene/daylight'
 import { Fades } from '../../src/renderer/scene/fade'
-import type { MaterialName, Materials } from '../../src/renderer/scene/materials'
+import { type MaterialName, type Materials, paintNameAt } from '../../src/renderer/scene/materials'
 import type { Content, Stage } from '../../src/renderer/scene/stage'
 import { Store } from '../../src/renderer/state/store'
 import { View } from '../../src/renderer/ui/view'
@@ -115,8 +117,11 @@ function namesIn(group: Object3D | undefined, { from, to }: Block): Set<Material
       for (let i = 0; i < position.count; i++) {
         corner.fromBufferAttribute(position, i).applyMatrix4(place)
         if (!box.containsPoint(corner)) continue
-        names.add(mesh.name as MaterialName)
-        break
+        // In a mesh of several plain colours, each corner knows its own.
+        const { geometry } = mesh as Mesh
+        const { paint } = geometry.attributes as Record<string, BufferAttribute | undefined>
+        names.add((paint ? paintNameAt(paint.getX(i)) : mesh.name) as MaterialName)
+        if (!paint) break
       }
     }
   })
@@ -161,7 +166,9 @@ describe('a room that is added to the building file', () => {
     // Desks, chairs and plants
     const furniture = namesIn(storey?.furnished?.furniture, inside)
     expect([...furniture]).toEqual(expect.arrayContaining(['oak', 'steel', 'leaf']))
-    expect(namesIn(storey?.furnished?.people, inside)).toContain('skin')
+    const crowd = storey?.furnished?.crowd
+    crowd?.show((id) => (id === 'room-3' ? 5 : 0))
+    expect(namesIn(crowd?.object, inside)).toContain('person')
     expect(namesIn(storey?.furnished?.lights, inside)).toContain('lamp')
   })
 
@@ -196,7 +203,7 @@ describe('the furniture', () => {
 
   it('leaves a room empty when nobody has made a set for its use, except for the lamps', () => {
     const furnished = furnitureOf('observatory')
-    expect(namesIn(furnished?.people, inside)).toEqual(new Set())
+    expect(namesIn(furnished?.crowd.object, inside)).toEqual(new Set())
     expect(namesIn(furnished?.furniture, inside)).toEqual(new Set(['black']))
     expect(namesIn(furnished?.lights, inside)).toEqual(new Set(['lamp']))
   })
@@ -533,14 +540,19 @@ describe('the building on the stage', () => {
     let content: Content | undefined
     let times = 0
     const nothing = () => undefined
+    let cut: () => void = nothing
+    const refreshShadow = vi.fn()
     const stage = {
       fades,
-      rig: { flyTo: nothing },
+      rig: { flyTo: nothing, camera: { position: new Vector3(0, 10, 40) } },
       onFrame: (listener: typeof frame) => {
         frame = listener
         return nothing
       },
-      onCut: nothing,
+      onCut: (listener: typeof cut) => {
+        cut = listener
+        return nothing
+      },
       lessMotion: true,
       show: (shown: Content) => {
         content = shown
@@ -550,6 +562,7 @@ describe('the building on the stage', () => {
       setLamps: nothing,
       setSkyDim: nothing,
       refreshLight: nothing,
+      refreshShadow,
     } as unknown as Stage
     const view = new BuildingView(stage, materials)
     view.update({ ...building, model: it })
@@ -570,7 +583,29 @@ describe('the building on the stage', () => {
       view.update({ ...building, model: next })
       return times
     }
-    return { view, seenIn, update }
+    /** The meshes of everyone who sits or stands, that are in the picture in a frame of so many seconds. */
+    const figuresIn = (seconds: number) => {
+      frame(seconds)
+      const figures: Object3D[] = []
+      content?.object.traverseVisible((it) => {
+        if (it.name === 'person' && it.castShadow) figures.push(it)
+      })
+      return figures.length
+    }
+    return {
+      view,
+      stage,
+      seenIn,
+      update,
+      figuresIn,
+      frame: (seconds: number) => {
+        frame(seconds)
+      },
+      cut: () => {
+        cut()
+      },
+      refreshShadow,
+    }
   }
 
   it('is not built again when equipment is put against the wall with the door', () => {
@@ -649,6 +684,82 @@ describe('the building on the stage', () => {
       const left = seenIn(all)
       expect(parts.filter((name) => left.has(name as MaterialName))).toEqual(isLeft ? parts : [])
     }
+  })
+
+  it('leaves out small things from far away, and none in a film', () => {
+    const { stage, seenIn } = show(office)
+    const { inside } = roomIn(planOf(office), 'meeting-room')
+    // Laptops are the only things of aluminium at this height.
+    const onTables: Block = {
+      from: [inside.from[0], inside.from[1] + 0.76, inside.from[2]],
+      to: [inside.to[0], inside.from[1] + 0.8, inside.to[2]],
+    }
+    expect(seenIn(onTables)).not.toContain('aluminium')
+    Object.assign(stage, { isFilmQuality: true })
+    expect(seenIn(onTables)).toContain('aluminium')
+  })
+
+  it('draws everyone once, also in the first frame of a film, which takes no time', () => {
+    const { stage, figuresIn } = show(office)
+    const once = figuresIn(0.1)
+    expect(once).toBeGreaterThan(0)
+    expect(figuresIn(0)).toBe(once)
+    Object.assign(stage, { isFilmQuality: true })
+    expect(figuresIn(0)).toBe(once)
+    // Only for the shaders, both the near and the far figures are there.
+    Object.assign(stage, { isMakingShaders: true })
+    expect(figuresIn(0)).toBe(2 * once)
+  })
+
+  it('draws the shadows again when a cut or a move brings someone back from a walk', () => {
+    const { view, stage, frame, cut, refreshShadow } = show(office)
+    Object.assign(stage, { lessMotion: false })
+    const peopleInRooms = new Map([['open-office-2', 8]])
+    const running = { ...building, mode: { type: 'live' } as const, peopleInRooms }
+    view.update({ ...running, model: office })
+    /** Lets time pass until someone has left their chair. */
+    const letWalk = () => {
+      refreshShadow.mockClear()
+      for (let i = 0; i < 100 && refreshShadow.mock.calls.length === 0; i++) frame(0.1)
+      expect(refreshShadow).toHaveBeenCalledTimes(1)
+      refreshShadow.mockClear()
+    }
+
+    letWalk()
+    cut()
+    expect(refreshShadow).toHaveBeenCalledTimes(1)
+    refreshShadow.mockClear()
+    // Everyone is in their place already.
+    cut()
+    expect(refreshShadow).not.toHaveBeenCalled()
+
+    letWalk()
+    const equipment = office.equipment.map((it) =>
+      it.type === 'chiller'
+        ? { ...it, position: { ...it.position, y_m: it.position.y_m - 1 } }
+        : it,
+    )
+    view.update({ ...running, model: { ...office, equipment } })
+    // Only the floor with the walk has someone to bring back.
+    expect(refreshShadow).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets people go on with their walk until equipment stands somewhere else', () => {
+    const setEquipment = vi.spyOn(Crowd.prototype, 'setEquipment')
+    const { update } = show(office)
+    const change = (index: number, changes: Partial<Model['equipment'][number]>): Model => ({
+      ...office,
+      equipment: office.equipment.map((it, i) => (i === index ? { ...it, ...changes } : it)),
+    })
+    const index = office.equipment.findIndex(({ type }) => type === 'chiller')
+    const chiller = office.equipment[index]
+    if (!chiller) throw new Error('The office has no chiller')
+    expect(update(change(index, { name: 'Another name' }))).toBe(1)
+    expect(setEquipment).not.toHaveBeenCalled()
+    const position = { ...chiller.position, y_m: chiller.position.y_m - 1 }
+    expect(update(change(index, { position }))).toBe(1)
+    expect(setEquipment).toHaveBeenCalled()
+    setEquipment.mockRestore()
   })
 
   it('has no ceiling left on a floor whose rooms differ a little in height', () => {

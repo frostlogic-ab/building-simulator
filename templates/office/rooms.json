@@ -1850,7 +1850,7 @@
     {
       "id": "boardroom",
       "name": "Boardroom",
-      "use": "meeting-room",
+      "use": "boardroom",
       "position": {
         "x_m": 17.1,
         "y_m": 0,
@@ -2014,7 +2014,7 @@
     {
       "id": "project-studio",
       "name": "Project studio",
-      "use": "office",
+      "use": "studio",
       "position": {
         "x_m": 24.2,
         "y_m": 0,

@@ -1486,6 +1486,11 @@ export type Sample = {
    * The first recordings do not have it.
    */
   room_temperatures?: Record<string, number>
+  /**
+   * How many people are in each room. All of them in every sample. It is left out in
+   * recordings from before the app showed them.
+   */
+  people_in_rooms?: Record<string, number>
 }
 
 /** What the core sends. */
@@ -1801,6 +1806,12 @@ export type State = {
    * in none.
    */
   room_temperatures?: Record<string, number>
+  /**
+   * How many people are in each room now: those who work there, in the hours when it
+   * is in use. Only the rooms where it changed are here, and it is left out when it
+   * did in none.
+   */
+  people_in_rooms?: Record<string, number>
   /**
    * The air and the water in every duct and pipe, and in every way through a part
    * of the equipment. Only what changed is here, and it is left out when nothing

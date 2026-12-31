@@ -142,11 +142,6 @@ describe('the plan', () => {
     expect(rooms[0]?.walls.left).not.toBeNull()
     expect(rooms[1]?.walls.right).toBeNull()
   })
-
-  it('has as many people as the room is planned for', () => {
-    expect(planOf(model).rooms[0]?.people).toBe(5)
-    expect(planOf(twiceAsWide).rooms[0]?.people).toBe(10)
-  })
 })
 
 describe('the plant space', () => {

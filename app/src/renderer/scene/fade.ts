@@ -127,8 +127,10 @@ interface Part {
   veilTarget: number
   /** Whether it is left out of the picture, whatever its look. */
   isHidden: boolean
-  /** Whether its glass is too small in the picture to be seen. */
+  /** Whether it is too small in the picture to be seen. */
   isTiny: boolean
+  /** Whether it is drawn together with others now, by the mesh that `join` has given. */
+  isJoined: boolean
   /** The space around it in the building. It is found when it is first asked for. */
   around: Sphere | null
 }
@@ -139,6 +141,7 @@ interface Part {
  */
 export class Fades {
   private readonly parts = new Map<Mesh, Part>()
+  private joined: { one: Mesh; parts: readonly Part[] }[] = []
 
   /** With `instantly`, for example because the user wants less motion, fades take no time. */
   constructor(private readonly instantly: () => boolean) {}
@@ -156,10 +159,23 @@ export class Fades {
         twin.userData['twin'] = true
         // Clicks are for the solid one.
         twin.raycast = () => undefined
+        // It is always where the solid one is.
+        twin.updateMatrix()
+        twin.matrixAutoUpdate = false
         solid.add(twin)
       }
       this.parts.set(solid, { solid, twins, edges, ...SOLID })
     }
+  }
+
+  /**
+   * Draws `meshes` as `one`, which looks like all of them, for as long as each of them is solid and in
+   * the picture. That takes far less time. As soon as one begins to fade, they are themselves again.
+   */
+  join(one: Mesh, meshes: readonly Mesh[]): void {
+    const parts = meshes.flatMap((mesh) => this.parts.get(mesh) ?? [])
+    one.visible = false
+    this.joined.push({ one, parts })
   }
 
   /** Starts to fade everything in the group. It can be turned around at any time. */
@@ -200,20 +216,41 @@ export class Fades {
       part.veil = towards(part.veil, part.veilTarget, step)
       show(part, part.amount)
     }
+    this.drawTogether()
+  }
+
+  private drawTogether(): void {
+    for (const { one, parts } of this.joined) {
+      const isJoined = parts.every(
+        ({ amount, target, isHidden }) => amount === 0 && target === 0 && !isHidden,
+      )
+      if (isJoined === one.visible) continue
+      one.visible = isJoined
+      for (const part of parts) {
+        part.isJoined = isJoined
+        // The renderer then passes by it, with the glass in it.
+        part.solid.visible = !isJoined
+        show(part, part.amount)
+      }
+    }
   }
 
   /**
-   * Leaves out the glass that is smaller than some pixels in a picture of this height. A building has
-   * hundreds of small parts that are glass while one of its systems is looked at, and each costs time.
+   * Leaves out what is smaller than some pixels in a picture of this height, such as the handle of a
+   * breaker when the whole building is seen. There are hundreds of such parts, and each costs time. With
+   * `keepsSolid`, only glass is left out.
    */
-  leaveOutTiny(camera: PerspectiveCamera, height: number): void {
+  leaveOutTiny(camera: PerspectiveCamera, height: number, keepsSolid = false): void {
     const pixels = height / (2 * Math.tan((camera.fov * Math.PI) / 360))
     for (const part of this.parts.values()) {
-      if (part.amount === 0 || part.solid instanceof InstancedMesh) continue
+      if (part.isJoined || part.solid instanceof InstancedMesh) continue
       part.around ??= sphereAround(part.solid)
       const { center, radius } = part.around
       const away = Math.max(0.01, center.distanceTo(camera.position) - radius)
-      const isTiny = (radius * pixels) / away < (part.isTiny ? SEEN_FROM : TINY_BELOW)
+      const [below, from] =
+        part.amount === 0 ? [TINY_SOLID_BELOW, SOLID_SEEN_FROM] : [TINY_BELOW, SEEN_FROM]
+      const isKept = keepsSolid && part.amount === 0
+      const isTiny = !isKept && (radius * pixels) / away < (part.isTiny ? from : below)
       if (isTiny === part.isTiny) continue
       part.isTiny = isTiny
       show(part, part.amount)
@@ -250,16 +287,29 @@ export class Fades {
 
   /** Runs `action` while all glass is in the picture, so that its shaders are made. */
   whileAllShown(action: () => void): void {
-    for (const { twins } of this.parts.values()) for (const twin of twins) twin.visible = true
+    for (const part of this.parts.values()) {
+      show({ ...part, isTiny: false }, part.amount)
+      if (part.isJoined) part.solid.visible = true
+      for (const twin of part.twins) twin.visible = true
+    }
+    const hidden = this.joined.filter(({ one }) => !one.visible)
+    for (const { one } of hidden) one.visible = true
     action()
-    for (const part of this.parts.values()) show(part, part.amount)
+    for (const { one } of hidden) one.visible = false
+    for (const part of this.parts.values()) {
+      if (part.isJoined) part.solid.visible = false
+      show(part, part.amount)
+    }
   }
 
   /** Lets go of everything in the group, which is then solid again. */
   forget(group: Object3D): void {
-    for (const solid of this.solidsIn(group)) {
+    const gone = new Set(this.solidsIn(group))
+    this.joined = this.joined.filter(({ parts }) => !parts.some(({ solid }) => gone.has(solid)))
+    for (const solid of gone) {
       const part = this.parts.get(solid)
       if (!part) continue
+      if (part.isJoined) solid.visible = true
       show(part, 0)
       solid.remove(...part.twins)
       part.edges?.dispose()
@@ -288,6 +338,7 @@ const SOLID = {
   veilTarget: 1,
   isHidden: false,
   isTiny: false,
+  isJoined: false,
   around: null,
 } as const
 
@@ -312,6 +363,8 @@ function edgesOf(solid: Mesh): EdgesGeometry | null {
 
 /** In pixels from the middle to the edge. The two differ, so that nothing blinks between them. */
 export const [TINY_BELOW, SEEN_FROM] = [2.5, 3.5] as const
+/** The same for what is solid, which can be seen when it is smaller. */
+export const [TINY_SOLID_BELOW, SOLID_SEEN_FROM] = [1.5, 2] as const
 
 function sphereAround(solid: Mesh): Sphere {
   if (!solid.geometry.boundingSphere) solid.geometry.computeBoundingSphere()
@@ -326,5 +379,5 @@ function show({ solid, twins, veil, isHidden, isTiny }: Part, amount: number): v
     twin.visible = !isHidden && !isTiny && amount * veil > 0
   }
   // Drawing a mesh of which no pixel is left would only cost time.
-  solid.layers.set(isHidden || amount === 1 ? SHADOW_ONLY : 0)
+  solid.layers.set(isHidden || isTiny || amount === 1 ? SHADOW_ONLY : 0)
 }

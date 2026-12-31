@@ -9,6 +9,7 @@ The first version with an installer.
 - **Start your own office** from a template, with its weather and season. Your copy is saved in your documents, and the template never changes.
 - **Or start a supermarket:** 40 refrigerated cabinets and coolers on one CO₂ plant. Each keeps its food cold by itself, also when the BMS stands still.
 - **See the building work in 3D:** the air and the heating water flow as they are calculated, and each piece of equipment opens to show what is inside.
+- **Watch the people work, meet and eat:** the 3D view shows as many in each room as the simulation reckons with, at every hour of the day.
 - **Follow the tap water** from the street, through the meter and the heat exchanger, to every tap. Shut the water supply and see it stop, or look at how much was used in each hour.
 - **See how cooling works from the inside:** open the chiller or the refrigeration plant, and follow the refrigerant as it turns from hot gas to liquid and to cold gas. Frost grows on the evaporators of the cold rooms, and melts in each defrost. A diagram beside it draws the running cycle by pressure and enthalpy: point at a side of it, and the same part lights up in 3D.
 - **Keep the rooms cool in summer** with chilled beams, and stop the cooler of the server room to see how fast the servers warm it.

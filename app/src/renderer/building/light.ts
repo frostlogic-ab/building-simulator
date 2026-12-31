@@ -2,7 +2,7 @@ import type { Equipment, Room } from '../../shared/api'
 import { isLighting, isSockets, powerInto } from '../equipment/electricity'
 import { typeIn } from '../equipment/type'
 import type { Building } from '../state/building'
-import { isInUse } from './conditions'
+import { isRoomInUse } from './conditions'
 import { FURNITURE_SETS } from './rooms'
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
@@ -18,13 +18,14 @@ export interface RoomLight {
 
 /**
  * How strongly the lamps and the screens of a room shine. The lamps follow the power that the core
- * has calculated for them. In a building where nothing brings electricity to them, the time of the
- * day decides. So it does in a room whose lamps nobody has described, while there is power in it.
+ * has calculated for them. In a building where nothing brings electricity to them, the hours of the
+ * room decide. So they do in a room whose lamps nobody has described, while there is power in it. The
+ * screens and what cooks are on in the hours of the room, as long as its sockets have power.
  */
 export function lightIn(building: Building, room: Room): RoomLight {
   const { model, electricity, withoutPower, time } = building
   const isAlwaysLit = FURNITURE_SETS[room.use ?? '']?.isAlwaysLit ?? false
-  const usual = isAlwaysLit || isInUse(time) ? 1 : 0
+  const usual = isAlwaysLit || isRoomInUse(room, time) ? 1 : 0
   if (electricity.size === 0) return { lamps: usual, screens: usual }
   const here = model.equipment.filter((it) => it.room === room.id)
   const lighting = here.filter(({ type }) => isLighting(typeIn(model, type)))

@@ -92,8 +92,6 @@ export interface RoomPlan extends SpacePlan {
   isBehind: boolean
   /** The doors in its walls, also in those that the room behind draws. */
   doors: Partial<Record<ViewSide, Door>>
-  /** How many people work here. */
-  people: number
 }
 
 /** The doors into the building. `from` and `to` are along its side, and `at` is its outside. */
@@ -240,8 +238,6 @@ const USUAL_SURROUNDINGS: Surroundings = {
 }
 
 const DEFAULT_THICKNESS = 0.2
-/** One person for so many square metres, when the room does not say. */
-const AREA_PER_PERSON = 20
 
 /** What the plan of a building needs of its model. */
 export type Planned = Pick<
@@ -691,7 +687,7 @@ function planRoom(
   floors: readonly FloorPlan[],
   coverOf: (side: Compass) => MaterialName | undefined,
 ): RoomPlan {
-  const { position: at, size, sides, settings } = room
+  const { position: at, size, sides } = room
   const inside = blockOf(at, size, turns)
   const layersOf = ({ construction }: Side) =>
     (constructions.get(construction)?.layers ?? []).filter(
@@ -729,8 +725,6 @@ function planRoom(
   const floor = slab('floor', 'screed')
   // A cold room is lined with steel, and its floor looks like its walls whatever is under that.
   const isLined = lookOf(layersOf(sides.north)[0]?.material, 'wall') === 'coldPanel'
-  const perPerson = settings['area-per-person']?.value
-  const area = size.width_m * size.depth_m
   return {
     id: room.id,
     name: room.name,
@@ -748,7 +742,6 @@ function planRoom(
     level: levelAt(floors, at.z_m),
     isBehind: false,
     doors: {},
-    people: Math.round(area / (typeof perPerson === 'number' ? perPerson : AREA_PER_PERSON)),
   }
 }
 
