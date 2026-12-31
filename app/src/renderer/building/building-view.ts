@@ -187,7 +187,8 @@ export class BuildingView {
     })
     stage.onCut(() => {
       this.shown?.falling.restart()
-      for (const { crowd } of this.furnished) crowd.restart()
+      const moved = this.furnished.map(({ crowd }) => crowd.restart())
+      if (moved.includes(true)) this.stage.refreshShadow()
     })
   }
 
@@ -493,20 +494,21 @@ export class BuildingView {
     this.equipmentAt = places
     for (const { base, furnished } of this.shown?.model.storeys ?? []) {
       const rooms = plan.rooms.filter(({ inside }) => inside.from[1] === base)
-      furnished?.crowd.setEquipment(inTheWay(rooms, equipment))
+      if (furnished?.crowd.setEquipment(inTheWay(rooms, equipment))) this.stage.refreshShadow()
     }
   }
 
-  /** Leaves out what is too small to see from where the camera is. */
+  /** Leaves out what is too small to see from where the camera is. A film has all of it. */
   private setDetails(isAll: boolean): void {
-    const { position } = this.stage.rig.camera
+    const { rig, isFilmQuality } = this.stage
+    const { position } = rig.camera
     this.shown?.model.storeys.forEach(({ base, cut, furnished }, i) => {
       if (!furnished) return
       const storey = this.whole.clone()
       storey.min.y = base
       storey.max.y = cut
       const away = storey.distanceToPoint(position)
-      const isNear = away < (this.detailed[i] ? FAR : NEAR)
+      const isNear = isFilmQuality || away < (this.detailed[i] ? FAR : NEAR)
       furnished.details.visible = isAll || isNear
       furnished.crowd.setDetail(isAll ? 'all' : isNear ? 'near' : 'far')
       this.detailed[i] = isNear

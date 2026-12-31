@@ -199,13 +199,22 @@ export class Crowd {
     }))
   }
 
-  /** Lets people walk around what stands there now. */
-  setEquipment(equipment: readonly Footprint[]): void {
+  /**
+   * Lets people walk around what stands there now. Whoever is on a round is in their place again: it
+   * gives whether anyone was, who needs their shadow back.
+   */
+  setEquipment(equipment: readonly Footprint[]): boolean {
+    const wasAway = this.isAnyoneAway
     for (const room of this.rooms) {
       room.people.setEquipment(equipment)
       this.bringBack(room)
     }
     this.place()
+    return wasAway
+  }
+
+  private get isAnyoneAway(): boolean {
+    return this.rooms.some(({ away }) => away !== null)
   }
 
   /** With `all`, both are drawn, so that the shaders of both are made. */
@@ -217,14 +226,19 @@ export class Crowd {
     }
   }
 
-  /** Everyone is in their place again, and the first rounds begin in a moment. */
-  restart(): void {
+  /**
+   * Everyone is in their place again, and the first rounds begin in a moment. Gives whether anyone was
+   * on a round, who needs their shadow back.
+   */
+  restart(): boolean {
+    const wasAway = this.isAnyoneAway
     this.rooms.forEach((room, i) => {
       this.bringBack(room)
       room.rounds = 0
       room.pause = firstPause(i)
     })
     this.place()
+    return wasAway
   }
 
   /**

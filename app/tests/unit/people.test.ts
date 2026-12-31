@@ -161,8 +161,16 @@ describe('the people in the office', () => {
     for (const crowd of crowds) crowd.setDetail('far')
     expect(countAll()).toEqual(people)
     for (const crowd of crowds) crowd.setDetail('near')
-    for (const crowd of crowds) crowd.restart()
+    // Whoever is back at once says so, for the sake of their shadow.
+    const back = () => {
+      const before = crowds.map(({ object }) => drawnStill(object))
+      const told = crowds.map((crowd) => crowd.restart())
+      expect(told).toEqual(crowds.map(({ object }, i) => drawnStill(object) !== before[i]))
+      return told
+    }
+    expect(back()).toContain(true)
     expect(countAll()).toEqual(people)
+    expect(back()).not.toContain(true)
   })
 
   it('are as many as someone asks for, also when there are too few chairs', () => {

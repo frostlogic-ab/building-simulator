@@ -578,7 +578,7 @@ describe('the building on the stage', () => {
       view.update({ ...building, model: next })
       return times
     }
-    return { view, seenIn, update }
+    return { view, stage, seenIn, update }
   }
 
   it('is not built again when equipment is put against the wall with the door', () => {
@@ -657,6 +657,19 @@ describe('the building on the stage', () => {
       const left = seenIn(all)
       expect(parts.filter((name) => left.has(name as MaterialName))).toEqual(isLeft ? parts : [])
     }
+  })
+
+  it('leaves out small things from far away, and none in a film', () => {
+    const { stage, seenIn } = show(office)
+    const { inside } = roomIn(planOf(office), 'meeting-room')
+    // Laptops are the only things of aluminium at this height.
+    const onTables: Block = {
+      from: [inside.from[0], inside.from[1] + 0.76, inside.from[2]],
+      to: [inside.to[0], inside.from[1] + 0.8, inside.to[2]],
+    }
+    expect(seenIn(onTables)).not.toContain('aluminium')
+    Object.assign(stage, { isFilmQuality: true })
+    expect(seenIn(onTables)).toContain('aluminium')
   })
 
   it('lets people go on with their walk until equipment stands somewhere else', () => {

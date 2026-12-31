@@ -98,6 +98,11 @@ export class Stage {
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
   }
 
+  /** Whether it draws in Film quality, which may take any time and leaves nothing out. */
+  get isFilmQuality(): boolean {
+    return this.quality === 'film'
+  }
+
   /** The share of the full resolution that this computer draws smoothly, from 0 to 1. */
   get resolutionScale(): number {
     return this.resolution.scale
@@ -304,7 +309,7 @@ export class Stage {
     if (seconds > 0) {
       const { height } = this.filmTime === null ? { height: this.canvas.clientHeight } : FILM_LAYOUT
       // A film can have far more pixels than its layout, and any time to draw them.
-      this.fades.leaveOutTiny(this.rig.camera, height, this.quality === 'film')
+      this.fades.leaveOutTiny(this.rig.camera, height, this.isFilmQuality)
     }
     for (const listener of this.listeners) listener(seconds)
     this.scene.updateMatrixWorld()
