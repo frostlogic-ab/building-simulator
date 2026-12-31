@@ -101,9 +101,9 @@ export class Installation {
    */
   join(): Joined[] {
     const things = [...this.models.values()].map(({ object }) => object)
-    const joined = joinPaint(
-      [...things, ...(this.connected?.object.children ?? [])],
-      this.materials,
+    // Apart from each other, because the glass of the two is not always as faint.
+    const joined = [things, this.connected?.object.children ?? []].flatMap((it) =>
+      joinPaint(it, this.materials),
     )
     for (const { one } of joined) this.object.add(one)
     // Only parts of a thing move, and never all of it: it is built again when it stands somewhere else.

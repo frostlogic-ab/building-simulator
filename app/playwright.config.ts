@@ -3,8 +3,9 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: 'e2e',
-  // They need uv, and have a configuration of their own.
-  testIgnore: 'slice-1/**',
+  // They have a configuration of their own: the first need uv, and the others take long and want the
+  // computer for themselves.
+  testIgnore: ['slice-1/**', 'speed/**'],
   forbidOnly: !!process.env['CI'],
   // Half of the processors, as Playwright does itself, but no more than 4. Each test draws the building
   // in 3D, and with more at once they wait for each other until their time is up.

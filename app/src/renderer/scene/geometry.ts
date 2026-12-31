@@ -15,7 +15,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { markSmall, mergeShapes } from './details'
 import { castsShadow, isSeeThrough, type MaterialName, type Materials, tileSize } from './materials'
 
 /** A place or a direction, in metres: x to the east, y up, z to the south. */
@@ -230,6 +230,7 @@ export class Parts {
     }
     // Only shapes that all have an index can be merged.
     if (!part.index) part.setIndex([...Array(part.getAttribute('position').count).keys()])
+    markSmall(part)
     const parts = this.byMaterial.get(material) ?? []
     parts.push(part)
     this.byMaterial.set(material, parts)
@@ -265,7 +266,7 @@ export class Parts {
   build(materials: Materials): Group {
     const group = new Group()
     for (const [name, parts] of this.byMaterial) {
-      const geometry = mergeGeometries(parts)
+      const geometry = mergeShapes(parts)
       const metres = tileSize(name)
       if (metres) textureInMetres(geometry, metres)
       const mesh = new Mesh(geometry, materials[name])

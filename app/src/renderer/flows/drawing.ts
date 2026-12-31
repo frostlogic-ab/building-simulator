@@ -1,4 +1,6 @@
 import {
+  BufferAttribute,
+  type BufferGeometry,
   type Color,
   DataTexture,
   DoubleSide,
@@ -41,6 +43,7 @@ import {
   vec3,
 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Chosen, isSame } from '../scene/chosen'
 import { belowCut } from '../scene/fade'
 import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
 import type { Stream } from './streams'
@@ -69,6 +72,11 @@ const STREAKS = {
 
 /** After 1000 m the pattern starts anew, so this many metres hold a whole number of pulses. */
 const PULSES_PER_METRE = 0.55
+
+/** What is weaker than this cannot be seen in the picture. */
+const UNSEEN = 0.002
+/** For how many frames a stream that has gone is still drawn at least, so that few make a new list. */
+const LINGERS = 30
 
 /** What the shader needs of a stream at one moment. */
 export interface Shown {
@@ -109,7 +117,8 @@ const dataOf = (map: DataTexture) => map.image.data as Float32Array
 
 /**
  * Draws all streams with two meshes: a skin of colour in each duct and pipe and on each cable, and
- * streaks that move along. What changes from frame to frame is in one small texture, so more streams cost little.
+ * streaks that move along. What changes from frame to frame is in one small texture, so more streams cost
+ * little. Streams that cannot be seen, because they stand still or belong to another system, are left out.
  */
 export class StreamDrawing {
   readonly object = new Group()
@@ -121,6 +130,8 @@ export class StreamDrawing {
   private readonly streak: MeshBasicNodeMaterial
   private lengths: number[] = []
   private streams: readonly Stream[] = []
+  private skins: Drawn | null = null
+  private streaks: Drawn | null = null
 
   /** `depth` is that of the scene, to hide what is behind something solid. */
   constructor(depth: Node<'float'>) {
@@ -149,12 +160,12 @@ export class StreamDrawing {
         lines.set([...at, this.lengths[row] ?? 0], (row * POINTS + i) * 4)
       })
       const stream = drawn[row]
-      if (stream) values.set(streaksOf(stream), (row * VALUES + 3) * 4)
+      if (stream) values.set(sizesOf(stream), (row * VALUES + 3) * 4)
     })
     this.lines.needsUpdate = true
 
-    const skins = drawn.flatMap((stream, row) => {
-      if (!stream.isFull) return []
+    const skins = drawn.map((stream, row) => {
+      if (!stream.isFull) return null
       const { medium, radius } = stream
       // Air is seen around its duct and pulses around their cable. Water is seen inside its pipe,
       // which is cut open.
@@ -168,14 +179,12 @@ export class StreamDrawing {
       const metres = skin.getAttribute('uv')
       const length = this.lengths[row] ?? 1
       const along = Array.from({ length: metres.count }, (_, i) => metres.getX(i) / length)
-      return [
-        skin
-          .setAttribute('along', new Float32BufferAttribute(along, 1))
-          .setAttribute('stream', new Float32BufferAttribute(along.fill(row), 1)),
-      ]
+      return skin
+        .setAttribute('along', new Float32BufferAttribute(along, 1))
+        .setAttribute('stream', new Float32BufferAttribute(along.fill(row), 1))
     })
-    if (skins.length > 0) this.add(new Mesh(mergeGeometries(skins), this.skin), 1)
-    this.add(new Mesh(this.streaks(drawn), this.streak), 2)
+    this.skins = this.skinsOf(skins)
+    this.streaks = this.streaksOf(drawn)
     return this.lengths
   }
 
@@ -190,12 +199,16 @@ export class StreamDrawing {
     const medium = this.streams[row]?.medium
     const isWater = medium === 'water' || medium === 'refrigerant' ? 1 : 0
     const pulses = medium === 'electricity' ? (speed < 0 ? -1 : 1) : 0
+    this.skins?.set(row, level * (isWater === 1 ? 1 : strength) > UNSEEN)
+    this.streaks?.set(row, level * strength > UNSEEN)
     values.set([start.r, start.g, start.b, isWater, end.r, end.g, end.b, pulses], at + 4)
   }
 
   /** Call this once when all streams have their look. */
   update(): void {
     this.values.needsUpdate = true
+    this.skins?.update()
+    this.streaks?.update()
   }
 
   private add(mesh: Mesh, order: number): void {
@@ -205,27 +218,82 @@ export class StreamDrawing {
     this.object.add(mesh)
   }
 
-  private streaks(streams: readonly Stream[]): InstancedBufferGeometry {
+  private skinsOf(skins: readonly (BufferGeometry | null)[]): Drawn | null {
+    const all = skins.filter((it) => it !== null)
+    if (all.length === 0) return null
+    const geometry = mergeGeometries(all)
+    const counts = skins.map((it) => it?.index?.count ?? 0)
+    const corners = new Chosen(
+      BufferAttribute,
+      Uint32Array.from(geometry.index?.array ?? []),
+      counts,
+    )
+    geometry.setIndex(corners.attribute)
+    this.add(new Mesh(geometry, this.skin), 1)
+    return new Drawn(skins.length, (rows) => {
+      geometry.setDrawRange(0, corners.put(rows))
+    })
+  }
+
+  private streaksOf(streams: readonly Stream[]): Drawn {
     const next = random(1)
     const rows: number[] = []
     const seeds: number[] = []
-    streams.forEach((stream, row) => {
-      const count = Math.ceil((this.lengths[row] ?? 0) * STREAKS[kindOf(stream)])
+    const counts = streams.map((stream, row) =>
+      Math.ceil((this.lengths[row] ?? 0) * STREAKS[kindOf(stream)]),
+    )
+    counts.forEach((count, row) => {
       for (let i = 0; i < count; i++) {
         rows.push(row)
         seeds.push(next(), next(), next(), next())
       }
     })
+    const stream = new Chosen(InstancedBufferAttribute, new Float32Array(rows), counts)
+    const seed = new Chosen(InstancedBufferAttribute, new Float32Array(seeds), counts, 4)
     const geometry = new InstancedBufferGeometry()
       .setAttribute(
         'position',
         new Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3),
       )
-      .setAttribute('stream', new InstancedBufferAttribute(new Float32Array(rows), 1))
-      .setAttribute('seed', new InstancedBufferAttribute(new Float32Array(seeds), 4))
+      .setAttribute('stream', stream.attribute)
+      .setAttribute('seed', seed.attribute)
       .setIndex([0, 1, 2, 0, 2, 3])
-    geometry.instanceCount = rows.length
-    return geometry
+    this.add(new Mesh(geometry, this.streak), 2)
+    return new Drawn(streams.length, (rows) => {
+      geometry.instanceCount = stream.put(rows)
+      seed.put(rows)
+    })
+  }
+}
+
+/** Which streams are drawn. A new list is made when one appears, and later when one has gone. */
+class Drawn {
+  private readonly isSeen: boolean[]
+  private rows: readonly number[] = []
+  private frames = 0
+
+  /** `draw` draws the streams with these numbers, and no others. */
+  constructor(
+    count: number,
+    private readonly draw: (rows: readonly number[]) => void,
+  ) {
+    this.isSeen = Array.from({ length: count }, () => false)
+    draw([])
+  }
+
+  set(row: number, isSeen: boolean): void {
+    this.isSeen[row] = isSeen
+  }
+
+  update(): void {
+    this.frames++
+    const rows = this.isSeen.flatMap((it, row) => (it ? [row] : []))
+    if (isSame(rows, this.rows)) return
+    const before = new Set(this.rows)
+    if (this.frames < LINGERS && rows.every((row) => before.has(row))) return
+    this.frames = 0
+    this.rows = rows
+    this.draw(rows)
   }
 }
 
@@ -241,7 +309,7 @@ function kindOf(stream: Stream): keyof typeof STREAKS {
 }
 
 /** The width and the length of the streaks, how far from the middle they are, and how they spread. */
-function streaksOf(stream: Stream): [number, number, number, number] {
+function sizesOf(stream: Stream): [number, number, number, number] {
   const { medium, radius, spreads } = stream
   const spread = { evenly: 0, outwards: 1, inwards: -1 }[spreads]
   if (medium === 'water' || medium === 'refrigerant')
@@ -362,6 +430,8 @@ function createStreak(
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
+    // Each streak faces the camera, so nothing is behind it. Otherwise all are drawn twice.
+    forceSinglePass: true,
     fog: false,
   })
   material.maskNode = belowCut

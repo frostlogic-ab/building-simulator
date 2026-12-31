@@ -11,6 +11,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { markDetail } from '../../scene/details'
 import type { Point } from '../../scene/geometry'
 
 export const QUARTER = Math.PI / 2
@@ -31,16 +32,20 @@ export const around = (x: number, radius: number, angle: number): Point => [
   Math.sin(angle) * radius,
 ]
 
-/** A round shape that a lathe makes, around x. The profile is a closed line, either way round. */
+/**
+ * A round shape that a lathe makes, around x. The profile is a closed line, either way round. With
+ * `isOpen` there is no surface between its last point and its first one, because nobody can see it.
+ */
 export function turned(
   profile: readonly (readonly [radius: number, x: number])[],
   segments = 48,
+  isOpen = false,
 ): BufferGeometry {
   const points = profile.map(([radius, x]) => new Vector2(radius, x))
   // The surface only looks outwards when the line goes against the clock.
   if (ShapeUtils.isClockWise(points)) points.reverse()
   // Each edge is a shape of its own, or the light would go round the corners.
-  const edges = points.map((point, i) => {
+  const edges = points.slice(0, isOpen ? -1 : undefined).map((point, i) => {
     const next = points[(i + 1) % points.length] ?? point
     return new LatheGeometry([point, next], segments)
   })
@@ -58,6 +63,32 @@ export const ring = (inner: number, outer: number, length: number, segments = 48
     ],
     segments,
   )
+
+/**
+ * A ring that sits tight around something with this radius, along x. It has no inner surface. It has as
+ * many sides as it needs so that what is in it, which has `sides` itself, does not stick out. From far
+ * away it is too narrow to be seen.
+ */
+export function clip(
+  radius: number,
+  thickness: number,
+  length: number,
+  sides: number,
+): BufferGeometry {
+  const [inner, outer] = [radius * 0.98, radius + thickness]
+  const needed = Math.ceil(Math.PI / Math.acos(radius / outer) / 4) * 4
+  const shape = turned(
+    [
+      [inner, -length / 2],
+      [outer, -length / 2],
+      [outer, length / 2],
+      [inner, length / 2],
+    ],
+    Math.max(sides, Math.min(needed, 48)),
+    true,
+  )
+  return markDetail(shape, length)
+}
 
 /** A plate across x with a round hole. `up` is where the hole is, from the middle. */
 export function plateWithHole(

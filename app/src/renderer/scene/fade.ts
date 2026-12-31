@@ -1,4 +1,5 @@
 import {
+  Box3,
   EdgesGeometry,
   InstancedMesh,
   LineBasicNodeMaterial,
@@ -22,14 +23,19 @@ import {
   uniform,
   vec4,
 } from 'three/tsl'
+import { detailsOf } from './details'
+import { SHADOW_ONLY, Together } from './together'
+
+export { SHADOW_ONLY } from './together'
 
 /** `gone` fades as `glass` does, but leaves nothing in the picture except the shadow. */
 export type Look = 'solid' | 'glass' | 'gone'
 
 const SECONDS = 0.45
+/** How long parts wait before they are drawn together again, so that this is not done in each frame. */
+const PAUSE = 0.3
 
-/** Things on this layer are not in the picture, but still cast their shadow. */
-export const SHADOW_ONLY = 1
+const faintOf = (object: Object3D): number => (object.userData['faint'] as number | undefined) ?? 0
 
 const fadeOf = (object: Object3D | null | undefined): number =>
   (object?.userData['fade'] as number | undefined) ?? 0
@@ -114,6 +120,17 @@ outline.maskNode = belowCut
 outline.colorNode = color(0xb9dcf0)
 outline.opacityNode = faded.mul(0.35).mul(faint.oneMinus())
 
+/** How a part looks that does not fade now, if it is in the picture. */
+type Settled = 'solid' | 'glass' | null
+
+/** Parts that can be drawn together. */
+interface Joined {
+  parts: readonly Part[]
+  together: Together
+  /** How long it is since the last change, in seconds. */
+  waited: number
+}
+
 interface Part {
   solid: Mesh
   /** The glass, and its edges if it has any. */
@@ -129,10 +146,15 @@ interface Part {
   isHidden: boolean
   /** Whether it is too small in the picture to be seen. */
   isTiny: boolean
-  /** Whether it is drawn together with others now, by the mesh that `join` has given. */
-  isJoined: boolean
+  /** As what it is drawn together with others now. `null` when it is drawn by itself. */
+  joinedAs: Settled
   /** The space around it in the building. It is found when it is first asked for. */
   around: Sphere | null
+  box: Box3 | null
+  /** Whether its details are too small in the picture to be seen. */
+  isPlain: boolean
+  /** Whether it is drawn without its details now. */
+  isDrawnPlain: boolean
 }
 
 /**
@@ -141,7 +163,8 @@ interface Part {
  */
 export class Fades {
   private readonly parts = new Map<Mesh, Part>()
-  private joined: { one: Mesh; parts: readonly Part[] }[] = []
+  private joined: Joined[] = []
+  private isShowingAll = false
 
   /** With `instantly`, for example because the user wants less motion, fades take no time. */
   constructor(private readonly instantly: () => boolean) {}
@@ -169,13 +192,17 @@ export class Fades {
   }
 
   /**
-   * Draws `meshes` as `one`, which looks like all of them, for as long as each of them is solid and in
-   * the picture. That takes far less time. As soon as one begins to fade, they are themselves again.
+   * Draws those of `meshes` together that do not fade, which takes far less time than one by one. `one`
+   * looks like all of them, with their shapes in the same order, and stands on the stage. A mesh that
+   * begins to fade is drawn by itself until it has arrived.
    */
   join(one: Mesh, meshes: readonly Mesh[]): void {
-    const parts = meshes.flatMap((mesh) => this.parts.get(mesh) ?? [])
-    one.visible = false
-    this.joined.push({ one, parts })
+    const parts = meshes.map((mesh) => this.parts.get(mesh))
+    if (!parts.every((part) => part !== undefined)) throw new Error('A mesh cannot fade yet')
+    const edges = parts.map((part) => part.edges)
+    const together = new Together(one, meshes, edges, { glass, outline })
+    one.parent?.add(...together.added)
+    this.joined.push({ parts, together, waited: PAUSE })
   }
 
   /** Starts to fade everything in the group. It can be turned around at any time. */
@@ -216,34 +243,64 @@ export class Fades {
       part.veil = towards(part.veil, part.veilTarget, step)
       show(part, part.amount)
     }
-    this.drawTogether()
+    this.drawTogether(seconds)
   }
 
-  private drawTogether(): void {
-    for (const { one, parts } of this.joined) {
-      const isJoined = parts.every(
-        ({ amount, target, isHidden }) => amount === 0 && target === 0 && !isHidden,
-      )
-      if (isJoined === one.visible) continue
-      one.visible = isJoined
-      for (const part of parts) {
-        part.isJoined = isJoined
+  /** With `atOnce`, nothing waits. */
+  private drawTogether(seconds: number, atOnce = false): void {
+    if (this.isShowingAll) return
+    let isBusy = false
+    for (const joined of this.joined) {
+      const { parts, together } = joined
+      joined.waited += seconds
+      const inGlass = parts.find((part) => settled(part) === 'glass')
+      const faint = inGlass ? faintOf(inGlass.solid) : 0
+      together.faint = faint
+      const looks = parts.map((part): Settled => {
+        const look = settled(part)
+        // All glass that is drawn together is as faint. What is too small to be seen is left out.
+        const isOther = look === 'glass' && (part.isTiny || faintOf(part.solid) !== faint)
+        return isOther ? null : look
+      })
+      // What fades or disappears has to go at once. Nobody sees whether the others come together.
+      const mustChange = parts.some(({ joinedAs, isTiny }, i) => {
+        return joinedAs !== null && joinedAs !== looks[i] && !(joinedAs === 'glass' && isTiny)
+      })
+      const canChange = atOnce || (!isBusy && joined.waited >= PAUSE && !parts.some(isFading))
+      const isSame = ({ joinedAs, isPlain, isDrawnPlain }: Part, i: number) =>
+        joinedAs === looks[i] && (joinedAs === null || isPlain === isDrawnPlain)
+      if (!mustChange && (!canChange || parts.every(isSame))) continue
+      isBusy = true
+      joined.waited = 0
+      parts.forEach((part, i) => {
+        const look = looks[i] ?? null
+        part.isDrawnPlain = part.isPlain
+        if (part.joinedAs === look) return
+        part.joinedAs = look
         // The renderer then passes by it, with the glass in it.
-        part.solid.visible = !isJoined
-        show(part, part.amount)
-      }
+        part.solid.visible = look === null
+      })
+      const those = (look: Settled) => looks.flatMap((it, i) => (it === look ? [i] : []))
+      together.draw(those('solid'), those('glass'), (i) => parts[i]?.isDrawnPlain === true)
     }
   }
 
   /**
    * Leaves out what is smaller than some pixels in a picture of this height, such as the handle of a
-   * breaker when the whole building is seen. There are hundreds of such parts, and each costs time. With
-   * `keepsSolid`, only glass is left out.
+   * breaker when the whole building is seen. There are hundreds of such parts, and each costs time. What
+   * is drawn together loses its details in the same way. With `keepsSolid`, only glass is left out.
    */
   leaveOutTiny(camera: PerspectiveCamera, height: number, keepsSolid = false): void {
     const pixels = height / (2 * Math.tan((camera.fov * Math.PI) / 360))
     for (const part of this.parts.values()) {
-      if (part.isJoined || part.solid instanceof InstancedMesh) continue
+      if (part.joinedAs !== null) {
+        const details = detailsOf(part.solid.geometry)
+        part.box ??= new Box3().setFromObject(part.solid)
+        const far = Math.max(0.01, part.box.distanceToPoint(camera.position))
+        const least = part.isPlain ? SOLID_SEEN_FROM : TINY_SOLID_BELOW
+        part.isPlain = !keepsSolid && !!details && (details.size * pixels) / far < least
+      }
+      if (part.joinedAs === 'solid' || part.solid instanceof InstancedMesh) continue
       part.around ??= sphereAround(part.solid)
       const { center, radius } = part.around
       const away = Math.max(0.01, center.distanceTo(camera.position) - radius)
@@ -255,6 +312,8 @@ export class Fades {
       part.isTiny = isTiny
       show(part, part.amount)
     }
+    // Every picture of a film counts, also the first one.
+    if (keepsSolid) this.drawTogether(0, true)
   }
 
   /** Leaves everything above this height out of the picture. `null` leaves out nothing. */
@@ -280,36 +339,47 @@ export class Fades {
     const before = cutAt
     cutAt = UNCUT
     for (const part of changed) show({ ...part, isHidden: false }, 0)
+    for (const { together } of this.joined) together.showSolid()
     action()
     cutAt = before
+    for (const { together } of this.joined) together.show()
     for (const part of changed) show(part, part.amount)
   }
 
   /** Runs `action` while all glass is in the picture, so that its shaders are made. */
   whileAllShown(action: () => void): void {
+    this.isShowingAll = true
     for (const part of this.parts.values()) {
       show({ ...part, isTiny: false }, part.amount)
-      if (part.isJoined) part.solid.visible = true
+      if (part.joinedAs !== null) part.solid.visible = true
       for (const twin of part.twins) twin.visible = true
     }
-    const hidden = this.joined.filter(({ one }) => !one.visible)
-    for (const { one } of hidden) one.visible = true
+    for (const { together } of this.joined) together.showAll()
     action()
-    for (const { one } of hidden) one.visible = false
+    for (const { together } of this.joined) together.show()
     for (const part of this.parts.values()) {
-      if (part.isJoined) part.solid.visible = false
+      if (part.joinedAs !== null) part.solid.visible = false
       show(part, part.amount)
     }
+    this.isShowingAll = false
   }
 
   /** Lets go of everything in the group, which is then solid again. */
   forget(group: Object3D): void {
     const gone = new Set(this.solidsIn(group))
-    this.joined = this.joined.filter(({ parts }) => !parts.some(({ solid }) => gone.has(solid)))
+    this.joined = this.joined.filter(({ parts, together }) => {
+      const isGone = parts.some(({ solid }) => gone.has(solid))
+      if (!isGone) return true
+      together.dispose()
+      for (const part of parts) {
+        if (part.joinedAs !== null) part.solid.visible = true
+        part.joinedAs = null
+      }
+      return false
+    })
     for (const solid of gone) {
       const part = this.parts.get(solid)
       if (!part) continue
-      if (part.isJoined) solid.visible = true
       show(part, 0)
       solid.remove(...part.twins)
       part.edges?.dispose()
@@ -338,9 +408,21 @@ const SOLID = {
   veilTarget: 1,
   isHidden: false,
   isTiny: false,
-  isJoined: false,
+  joinedAs: null,
   around: null,
+  box: null,
+  isPlain: false,
+  isDrawnPlain: false,
 } as const
+
+const isFading = ({ amount, target, veil, veilTarget }: Part): boolean =>
+  amount !== target || veil !== veilTarget
+
+function settled(part: Part): Settled {
+  if (isFading(part) || part.isHidden) return null
+  if (part.amount === 0) return 'solid'
+  return part.veil === 1 ? 'glass' : null
+}
 
 function towards(value: number, target: number, step: number): number {
   const left = target - value

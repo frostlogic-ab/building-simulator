@@ -9,6 +9,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeShapes } from './details'
 import { type MaterialName, type Materials, paintOf } from './materials'
 
 /** The materials that several paints can share. */
@@ -91,7 +92,7 @@ function replace(
       ? paintedShape(mesh)
       : paintedShape(mesh).applyMatrix4(new Matrix4().multiplyMatrices(toThing, mesh.matrixWorld)),
   )
-  const merged = mergeGeometries(shapes)
+  const merged = mergeShapes(shapes)
   const mesh = isRepeated
     ? new InstancedMesh(merged, materials[into], first.count)
     : new Mesh(merged, materials[into])

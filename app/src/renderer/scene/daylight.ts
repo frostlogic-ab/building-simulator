@@ -1,12 +1,15 @@
 import {
   Box3,
   type Color,
+  CubeCamera,
+  CubeRenderTarget,
   DataTexture,
   DirectionalLight,
   FloatType,
-  PMREMGenerator,
-  type CubeRenderTarget,
+  HalfFloatType,
   type Node,
+  PerspectiveCamera,
+  PMREMGenerator,
   Scene,
   Sphere,
   Vector3,
@@ -51,6 +54,10 @@ const SUN_STEP = 0.25
 const CLOUDS_STEP = 0.04
 /** The fewest milliseconds between two times, for when a day goes by in a minute. */
 const PAUSE = 300
+/** When the sun has moved so many degrees at once, the user has jumped in time and must see it now. */
+const JUMP = 3
+/** The sides of a photo in all directions, and the pixels along each. */
+const [SIDES, PHOTO_PIXELS] = [6, 128]
 /** In a film, the shadows move with the sun in each frame, instead of a step every now and then. */
 const FILM_SUN_STEP = 0.001
 const FILM_CLOUDS_STEP = 0.001
@@ -144,6 +151,11 @@ export class Daylight {
   private readonly generator: PMREMGenerator
   private readonly skyPhoto: CubeRenderTarget
   private roomPhoto: CubeRenderTarget | null = null
+  /** What the photo of the room is made of, when it is taken one side after another. */
+  private readonly sides = new CubeRenderTarget(PHOTO_PIXELS, { type: HalfFloatType })
+  private readonly eye = new CubeCamera(0.1, 1000, this.sides)
+  /** What is left to do of the photos, a bit in each frame. */
+  private steps: (() => void)[] = []
   private readonly skyNode
   private readonly roomNode
   private readonly skyBrightness = uniform(1)
@@ -187,7 +199,7 @@ export class Daylight {
   ) {
     this.generator = new PMREMGenerator(renderer)
     this.skyScene.add(this.sky.light)
-    this.skyPhoto = this.generator.fromScene(this.skyScene, 0, 1, 1000, { size: 128 })
+    this.skyPhoto = this.generator.fromScene(this.skyScene, 0, 1, 1000, { size: PHOTO_PIXELS })
     this.skyNode = pmremTexture(this.skyPhoto.texture)
     this.roomNode = pmremTexture(this.skyPhoto.texture)
 
@@ -324,13 +336,20 @@ export class Daylight {
     const [sunStep, cloudsStep, pause] = this.isFilm
       ? [FILM_SUN_STEP, FILM_CLOUDS_STEP, 0]
       : [SUN_STEP, CLOUDS_STEP, PAUSE]
+    const isJump = moved > JUMP
     const isAsBefore = moved < sunStep && Math.abs(clouds - this.photographedClouds) < cloudsStep
-    if (!this.outdated && (isAsBefore || now - this.photographedAt < pause)) return
+    const isDue = !isAsBefore && now - this.photographedAt >= pause
+    // Photos that are begun are finished first, but nobody waits for them after a jump.
+    if (!this.outdated && (!isDue || (!isJump && this.steps.length > 0))) {
+      this.steps.shift()?.()
+      return
+    }
     this.photographedSun.copy(sunNow)
     this.photographedClouds = clouds
     this.photographedAt = now
     this.placeShadow()
-    this.photograph(this.outdated ? 2 : 1)
+    if (this.outdated || isJump || this.isFilm) this.photograph(this.outdated ? 2 : 1)
+    else this.steps = this.stepsOfPhotograph()
     this.outdated = false
   }
 
@@ -405,15 +424,58 @@ export class Daylight {
     shadow.needsUpdate = true
   }
 
+  private photographSky(): void {
+    const options = { size: PHOTO_PIXELS, renderTarget: this.skyPhoto }
+    this.generator.fromScene(this.skyScene, 0, 1, 1000, options)
+  }
+
+  /**
+   * The same as `photograph`, but a bit in each frame. All at once takes longer than there is for a
+   * frame, and with the sun moving on at 60x, the picture would then halt every second.
+   */
+  private stepsOfPhotograph(): (() => void)[] {
+    const { eye, generator, sides, viewpoint } = this
+    const sky = () => {
+      this.photographSky()
+    }
+    if (!viewpoint) return [sky]
+    const all = Array.from({ length: SIDES }, (_, side) => () => {
+      this.fades.whileSolid(() => {
+        this.photographSide(side)
+      })
+    })
+    eye.position.copy(viewpoint)
+    eye.updateMatrixWorld()
+    const develop = () => {
+      this.roomPhoto = generator.fromCubemap(sides.texture, this.roomPhoto)
+      this.roomNode.value = this.roomPhoto.texture
+    }
+    return [sky, ...all, develop]
+  }
+
+  private photographSide(side: number): void {
+    const { eye, renderer, scene, sides } = this
+    if (eye.coordinateSystem !== renderer.coordinateSystem) {
+      eye.coordinateSystem = renderer.coordinateSystem
+      eye.updateCoordinateSystem()
+    }
+    const camera = eye.children[side]
+    if (!(camera instanceof PerspectiveCamera)) return
+    renderer.setRenderTarget(sides, side)
+    renderer.render(scene, camera)
+    renderer.setRenderTarget(null)
+  }
+
   private photograph(bounces: number): void {
-    const { generator, renderer, scene, skyScene } = this
-    generator.fromScene(skyScene, 0, 1, 1000, { size: 128, renderTarget: this.skyPhoto })
+    const { generator, renderer, scene } = this
+    this.steps = []
+    this.photographSky()
     const position = this.viewpoint
     if (!position) return
     this.fades.whileSolid(() => {
       for (let bounce = 0; bounce < bounces; bounce++) {
         this.roomPhoto = generator.fromScene(scene, 0, 0.1, 1000, {
-          size: 128,
+          size: PHOTO_PIXELS,
           position,
           renderTarget: this.roomPhoto,
         })
