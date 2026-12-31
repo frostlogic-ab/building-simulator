@@ -49,6 +49,7 @@ export class Stage {
   private sun = sunOverStockholm('2026-01-12T12:00:00')
   /** How much of the sky they cover, from 0 to 1. */
   private clouds = 0
+  private quality: Quality = 'live'
   private request = 0
   private last: number | null = null
   /** The time in the film that is being exported, in milliseconds. */
@@ -231,6 +232,11 @@ export class Stage {
     this.daylight.refresh()
   }
 
+  /** Call this when something small has moved whose shadow is seen, such as a person who gets up. */
+  refreshShadow(): void {
+    this.daylight.refreshShadow()
+  }
+
   /**
    * Calls `listener` before each frame, with the seconds since the one before. They are 0 in a frame
    * that only makes shaders.
@@ -297,7 +303,8 @@ export class Stage {
     // While shaders are made, all of it must be in the picture.
     if (seconds > 0) {
       const { height } = this.filmTime === null ? { height: this.canvas.clientHeight } : FILM_LAYOUT
-      this.fades.leaveOutTiny(this.rig.camera, height)
+      // A film can have far more pixels than its layout, and any time to draw them.
+      this.fades.leaveOutTiny(this.rig.camera, height, this.quality === 'film')
     }
     for (const listener of this.listeners) listener(seconds)
     this.scene.updateMatrixWorld()
@@ -322,6 +329,7 @@ export class Stage {
   }
 
   private setQuality(quality: Quality): void {
+    this.quality = quality
     this.picture.setQuality(quality)
     this.daylight.setQuality(quality)
   }

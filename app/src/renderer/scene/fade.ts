@@ -237,9 +237,10 @@ export class Fades {
 
   /**
    * Leaves out what is smaller than some pixels in a picture of this height, such as the handle of a
-   * breaker when the whole building is seen. There are hundreds of such parts, and each costs time.
+   * breaker when the whole building is seen. There are hundreds of such parts, and each costs time. With
+   * `keepsSolid`, only glass is left out.
    */
-  leaveOutTiny(camera: PerspectiveCamera, height: number): void {
+  leaveOutTiny(camera: PerspectiveCamera, height: number, keepsSolid = false): void {
     const pixels = height / (2 * Math.tan((camera.fov * Math.PI) / 360))
     for (const part of this.parts.values()) {
       if (part.isJoined || part.solid instanceof InstancedMesh) continue
@@ -248,7 +249,8 @@ export class Fades {
       const away = Math.max(0.01, center.distanceTo(camera.position) - radius)
       const [below, from] =
         part.amount === 0 ? [TINY_SOLID_BELOW, SOLID_SEEN_FROM] : [TINY_BELOW, SEEN_FROM]
-      const isTiny = (radius * pixels) / away < (part.isTiny ? from : below)
+      const isKept = keepsSolid && part.amount === 0
+      const isTiny = !isKept && (radius * pixels) / away < (part.isTiny ? from : below)
       if (isTiny === part.isTiny) continue
       part.isTiny = isTiny
       show(part, part.amount)

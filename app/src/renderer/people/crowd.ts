@@ -227,10 +227,13 @@ export class Crowd {
     this.place()
   }
 
-  /** Lets people walk on for so many seconds. */
-  tick(seconds: number): void {
+  /**
+   * Lets people walk on for so many seconds. Gives whether someone has got up or sat down, who takes
+   * their shadow with them.
+   */
+  tick(seconds: number): boolean {
     const { walking } = this
-    if (!walking || seconds <= 0) return
+    if (!walking || seconds <= 0) return false
     let isMoved = false
     for (const [i, room] of this.rooms.entries()) {
       const wasHere = room.away === null
@@ -243,6 +246,7 @@ export class Crowd {
       isMoved ||= wasHere || isBack
     }
     if (isMoved) this.place()
+    return isMoved
   }
 
   /** Lets the next one go, when it is time for that. */

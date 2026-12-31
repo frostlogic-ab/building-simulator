@@ -39,7 +39,7 @@ const send72 = (page: Page) =>
 
 test.describe('an office through the day', () => {
   // One app for all, because the clock of the building only goes forward.
-  test.describe.configure({ mode: 'serial', timeout: 240_000, retries: 2 })
+  test.describe.configure({ mode: 'serial', timeout: 240_000, retries: 0 })
 
   let app: ElectronApplication
   let page: Page
@@ -119,6 +119,8 @@ test.describe('an office through the day', () => {
       point: 'main-board-1/main-breaker',
       value: false,
     })
+    const breaker = async () => (await readFromCore(page, 'main-board-1/main-breaker'))?.true_value
+    await expect.poll(breaker).toBe(false)
     await expect(page.locator('#equipment-in-3d')).toContainText('no power')
     await expect(people()).toContainText('Kitchen: 3 people.')
     await keepPicture('kitchen without power')

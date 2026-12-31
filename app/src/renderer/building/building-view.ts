@@ -585,7 +585,8 @@ export class BuildingView {
     this.moveLight(seconds)
     this.setDetails(seconds === 0)
     if (!this.isStill && !this.stage.lessMotion) {
-      for (const { crowd } of this.furnished) crowd.tick(seconds)
+      const moved = this.furnished.map(({ crowd }) => crowd.tick(seconds))
+      if (moved.includes(true)) this.stage.refreshShadow()
     }
     const { weather } = this
     const snow = weather?.snowOnGround ?? this.snow

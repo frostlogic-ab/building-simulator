@@ -71,6 +71,7 @@ export const boardroom: FurnitureSet = {
     const seats = furnishWithTable(space, {
       chairs: 'navy',
       rug: 'cream',
+      carpet: 'navy',
       screen: (wide) => bigScreen(Math.min(2.6, wide - 1), 1.4),
     })
     if (depth > 6) {

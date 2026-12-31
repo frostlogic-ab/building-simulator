@@ -557,6 +557,7 @@ describe('the building on the stage', () => {
       setLamps: nothing,
       setSkyDim: nothing,
       refreshLight: nothing,
+      refreshShadow: nothing,
     } as unknown as Stage
     const view = new BuildingView(stage, materials)
     view.update({ ...building, model: it })

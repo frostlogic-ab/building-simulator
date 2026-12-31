@@ -32,6 +32,18 @@ type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_
   Partial<Pick<Model, 'constructions' | 'window_types' | 'stairs'>>
 
 /**
+ * What the drawing of equipment comes from, as text. A switch that someone has turned is none of it: the
+ * parts show that by themselves, and to build all of them again takes seconds.
+ */
+const drawnOf = (equipment: Built['equipment']): string =>
+  JSON.stringify(
+    equipment.map(({ protocols: _protocols, devices: _devices, settings = {}, ...it }) => ({
+      ...it,
+      settings: Object.entries(settings).filter(([, { value }]) => typeof value !== 'boolean'),
+    })),
+  )
+
+/**
  * All equipment of a building in 3D, with its ducts, pipes and cables. It stands in the coordinates of the
  * building in metres: x to the east, y up and z to the south.
  */
@@ -50,12 +62,14 @@ export class Installation {
   /** Whether `model` has other equipment, sizes or connections than what is shown. */
   differsFrom({ equipment, connections, rooms, own_equipment_types: own }: Built): boolean {
     const { built } = this
-    return (
-      equipment !== built?.equipment ||
-      connections !== built.connections ||
-      rooms !== built.rooms ||
-      own !== built.own_equipment_types
-    )
+    const isSame =
+      connections === built?.connections &&
+      rooms === built.rooms &&
+      own === built.own_equipment_types &&
+      (equipment === built.equipment || drawnOf(equipment) === drawnOf(built.equipment))
+    // So that the two lists are not compared again each time.
+    if (isSame) this.built = { ...built, equipment }
+    return !isSame
   }
 
   /** Builds everything as it is in `model`, in place of what was there. */

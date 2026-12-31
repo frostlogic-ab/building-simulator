@@ -522,6 +522,10 @@ describe('what is too small to be seen', () => {
     expect([1.4, 1.9].map(isThere)).toEqual([false, false])
     expect(solid.layers.isEnabled(SHADOW_ONLY)).toBe(true)
     expect([2.1, 1.6].map(isThere)).toEqual([true, true])
+    // In a film, which can have many more pixels, all of it stays.
+    expect(isThere(0.5)).toBe(false)
+    fades.leaveOutTiny(seenAs(0.5), HEIGHT, true)
+    expect(solid.layers.isEnabled(0)).toBe(true)
     // And it is there when it turns to glass and the camera is close.
     isThere(0.5)
     fades.set(group, 'glass')

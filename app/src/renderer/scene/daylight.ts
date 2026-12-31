@@ -275,6 +275,14 @@ export class Daylight {
     this.refresh()
   }
 
+  /**
+   * Draws the shadows again in the next frame, and leaves the light as it is. It takes a small part of
+   * the time that `refresh` does.
+   */
+  refreshShadow(): void {
+    this.light.shadow.needsUpdate = true
+  }
+
   /** Call this when something that throws a shadow or gives light has changed. */
   refresh(): void {
     this.outdated = true

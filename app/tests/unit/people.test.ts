@@ -50,11 +50,12 @@ const show = (people: Readonly<Record<string, number>>, to: readonly Crowd[] = c
 }
 
 /** Where each person stands who is drawn, taken only from the meshes. */
-function drawn(object: Object3D): Vector3[] {
+function drawn(object: Object3D, onlyWithShadow = false): Vector3[] {
   const places: Vector3[] = []
   const place = new Matrix4()
   for (const mesh of object.children) {
     if (!(mesh instanceof InstancedMesh) || !mesh.visible || mesh.name !== 'person') continue
+    if (onlyWithShadow && !mesh.castShadow) continue
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, place)
       // Whoever is not there has no size.
@@ -65,6 +66,10 @@ function drawn(object: Object3D): Vector3[] {
   }
   return places
 }
+
+/** Where everyone is who throws a shadow, as text. */
+const drawnStill = (object: Object3D): string =>
+  JSON.stringify(drawn(object, true).map((it) => it.toArray()))
 
 function countIn({ from, to }: Block): number {
   const box = new Box3(new Vector3(...from), new Vector3(...to)).expandByScalar(0.001)
@@ -128,9 +133,15 @@ describe('the people in the office', () => {
   it('are just as many while some of them walk around, and again from far away', () => {
     const people = planned(12)
     show(people)
-    let walked = 0
+    let [walked, told] = [0, 0]
     for (let second = 0; second < 90; second++) {
-      for (const crowd of crowds) crowd.tick(1)
+      // It says so whenever a seated figure comes or goes, for the sake of its shadow.
+      const seated = crowds.map(({ object }) => drawnStill(object))
+      const moved = crowds.map((crowd) => crowd.tick(1))
+      crowds.forEach(({ object }, i) => {
+        if (drawnStill(object) !== seated[i]) expect(moved[i]).toBe(true)
+      })
+      if (moved.includes(true)) told += 1
       const isMoving = crowds.some(({ object }) =>
         object.children.some((it) => {
           const place = new Matrix4()
@@ -145,6 +156,8 @@ describe('the people in the office', () => {
       if (second % 9 === 0) expect(countAll()).toEqual(people)
     }
     expect(walked).toBeGreaterThan(30)
+    expect(told).toBeGreaterThan(5)
+    expect(told).toBeLessThan(60)
     for (const crowd of crowds) crowd.setDetail('far')
     expect(countAll()).toEqual(people)
     for (const crowd of crowds) crowd.setDetail('near')
