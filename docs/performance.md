@@ -13,6 +13,8 @@ If a building is too heavy for a computer, its top speed goes down. Its accuracy
 | Desktop: Intel Core i9-14900KS, 64 GB, NVIDIA RTX 5070 Ti, Windows 11 | **Yes.** 60.0×, and 59.9× in the slowest ten seconds | **88**, and 47 in the slowest 1% of the frames |
 | The same desktop on its small graphics chip, Intel UHD Graphics 770 | 60.0× for **two** minutes, and 59.9× in the slowest ten seconds | **32**, and 19 in the slowest 1%, at 768 × 432 instead of 1920 × 1080 |
 
+**Why two rows are empty:** this change was made and measured on the desktop, and no Mac or laptop was at hand. Whether the targets are reached there is not known.
+
 The app was open at 1920 × 1080 with the BMS running, from 07:00, on 2026-12-31. The desktop has a much faster processor than a laptop, so its row for the small chip says something about the graphics of a laptop, and nothing about the rest of it.
 
 On the small chip the picture is only this smooth because the app lowers the resolution by itself, to the lowest that it uses. In full resolution it would not reach 30.
@@ -26,30 +28,38 @@ node scripts/speed-in-app.mjs
 cargo bench -p bsim-core --bench office
 ```
 
-Before the first time, run `npm ci` in `app/`. The first command takes about 15 minutes. It opens a window: leave it visible, and do not use the computer. At the end it prints a table. With `--chip low-power` it uses the smaller graphics chip of a computer that has two. Write the numbers in the tables on this page. If a target is not reached, write what was reached and why.
+Before the first time, run `npm ci` in `app/`. The first command takes about 15 minutes. It opens a window: leave it visible, and do not use the computer. At the end it prints a table. With `--chip low-power` it uses the smaller graphics chip of a computer that has two. Fill in the row of the computer in three tables: the one above, the one under [A step of the core](#a-step-of-the-core) and the one under [Long runs](#long-runs). For the last one, run `node scripts/speed.mjs --week`. The script for the app also prints the frame rate of each view: add those as a column under [The 3D view](#the-3d-view). If a target is not reached, write what was reached and why.
 
 ## A step of the core
 
-A step is 0.5 s of simulated time, so 60× leaves 8.3 ms for each. This is the core alone, as fast as it can, in the first hour after midnight of a workday, on the desktop above.
+A step is 0.5 s of simulated time, so 60× leaves 8.3 ms for each. This is the core alone, as fast as it can, in the first three hours after midnight of a workday, from each of the two saved moments. `cargo bench -p bsim-core --bench office` measures it.
+
+| Computer | Winter: mean, and slowest minute | Summer: mean, and slowest minute |
+|---|---|---|
+| Mac with an M chip | Not measured yet | Not measured yet |
+| Ordinary Windows laptop | Not measured yet | Not measured yet |
+| The desktop above | 0.358 ms (1395×), and 0.426 ms | 0.317 ms (1579×), and 0.347 ms |
+
+Where that time goes, on the desktop. Each number is the lower one of two runs, with the old and the new program in turns. The parts are from the hour after those three.
 
 | One step | Winter before | Winter now | Summer before | Summer now |
 |---|---|---|---|---|
-| **Mean** | 0.496 ms | **0.366 ms** | 0.416 ms | **0.321 ms** |
-| Speed | 1008× | 1367× | 1202× | 1558× |
-| Slowest minute | 0.543 ms | 0.391 ms | 0.437 ms | 0.348 ms |
-| Control | 0.075 ms | 0.050 ms | 0.071 ms | 0.048 ms |
-| Air flow | 0.067 ms | 0.040 ms | 0.065 ms | 0.039 ms |
-| Water flow | 0.099 ms | 0.064 ms | 0.038 ms | 0.029 ms |
-| Heat in the air | 0.010 ms | 0.009 ms | 0.010 ms | 0.009 ms |
-| Heat in the water | 0.051 ms | 0.043 ms | 0.043 ms | 0.037 ms |
-| Refrigerant | 0.073 ms | 0.064 ms | 0.071 ms | 0.063 ms |
-| Electricity | 0.039 ms | 0.039 ms | 0.038 ms | 0.039 ms |
-| Rooms | 0.031 ms | 0.023 ms | 0.030 ms | 0.022 ms |
-| Sensors | 0.049 ms | 0.033 ms | 0.046 ms | 0.032 ms |
+| **Mean** | 0.469 ms | **0.358 ms** | 0.403 ms | **0.317 ms** |
+| Speed | 1066× | 1395× | 1240× | 1579× |
+| Slowest minute | 0.511 ms | 0.426 ms | 0.439 ms | 0.347 ms |
+| Control | 0.070 ms | 0.048 ms | 0.069 ms | 0.048 ms |
+| Air flow | 0.063 ms | 0.039 ms | 0.064 ms | 0.039 ms |
+| Water flow | 0.094 ms | 0.063 ms | 0.037 ms | 0.029 ms |
+| Heat in the air | 0.009 ms | 0.009 ms | 0.009 ms | 0.009 ms |
+| Heat in the water | 0.049 ms | 0.043 ms | 0.042 ms | 0.036 ms |
+| Refrigerant | 0.070 ms | 0.064 ms | 0.070 ms | 0.064 ms |
+| Electricity | 0.037 ms | 0.037 ms | 0.037 ms | 0.038 ms |
+| Rooms | 0.029 ms | 0.022 ms | 0.029 ms | 0.022 ms |
+| Sensors | 0.045 ms | 0.033 ms | 0.044 ms | 0.032 ms |
 
 Over a whole Monday in January, a step takes 0.355 ms on average and 0.417 ms in the slowest minute. [validation/deviations.md](../validation/deviations.md#speed) has those numbers.
 
-A step takes about a quarter less time than before. The results are the same, bit for bit: a day of the office and of the supermarket, in winter and in summer, gives the same files as before.
+A step takes 24% less time than before in winter, and 21% less in summer. The results are the same, bit for bit: a day of the office and of the supermarket, in winter and in summer, gives the same files as before.
 
 What made it faster:
 
@@ -100,6 +110,8 @@ cargo run --release -p bsim-core -- run templates/office --batch --days 7 --repo
 | Computer | A week of the office |
 |---|---|
 | The desktop above | 7.3 minutes, or 1389× |
+| Mac with an M chip | Not measured yet |
+| Ordinary Windows laptop | Not measured yet |
 | A computer of the CI | Not measured yet. The job **Speed** measures it on each pull request, and fails at 20 minutes |
 
 **For the figures of a year,** a run would take about 6.5 hours on the desktop. Split it into parts that run at the same time: a batch run uses one processor core. Each part starts with a building that has not settled yet, so begin it a day early and leave that day out.

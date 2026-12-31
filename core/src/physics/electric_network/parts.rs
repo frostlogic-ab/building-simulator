@@ -29,8 +29,6 @@ impl Part {
         }
     }
 
-    /// Moves it for one step, with the current in each phase in A and the power that
-    /// passed in W.
     /// Whether what passes changes it, so that it needs [`Self::step`].
     pub(super) fn changes(&self) -> bool {
         matches!(self, Self::Breaker(_) | Self::Meter(_))
@@ -44,6 +42,8 @@ impl Part {
         }
     }
 
+    /// Moves it for one step, with the current in each phase in A and the power that
+    /// passed in W.
     pub(super) fn step(&mut self, currents: [f64; 3], power: f64) {
         match self {
             Self::Cable(_) | Self::Joint => {}
