@@ -585,7 +585,7 @@ export class BuildingView {
     // The shaders are made in a frame without time, with all of the building in it.
     if (seconds > 0) this.moveCut(seconds)
     this.moveLight(seconds)
-    this.setDetails(seconds === 0)
+    this.setDetails(this.stage.isMakingShaders)
     if (!this.isStill && !this.stage.lessMotion) {
       const moved = this.furnished.map(({ crowd }) => crowd.tick(seconds))
       if (moved.includes(true)) this.stage.refreshShadow()

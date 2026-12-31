@@ -540,6 +540,8 @@ describe('the building on the stage', () => {
     let content: Content | undefined
     let times = 0
     const nothing = () => undefined
+    let cut: () => void = nothing
+    const refreshShadow = vi.fn()
     const stage = {
       fades,
       rig: { flyTo: nothing, camera: { position: new Vector3(0, 10, 40) } },
@@ -547,7 +549,10 @@ describe('the building on the stage', () => {
         frame = listener
         return nothing
       },
-      onCut: nothing,
+      onCut: (listener: typeof cut) => {
+        cut = listener
+        return nothing
+      },
       lessMotion: true,
       show: (shown: Content) => {
         content = shown
@@ -557,7 +562,7 @@ describe('the building on the stage', () => {
       setLamps: nothing,
       setSkyDim: nothing,
       refreshLight: nothing,
-      refreshShadow: nothing,
+      refreshShadow,
     } as unknown as Stage
     const view = new BuildingView(stage, materials)
     view.update({ ...building, model: it })
@@ -578,7 +583,29 @@ describe('the building on the stage', () => {
       view.update({ ...building, model: next })
       return times
     }
-    return { view, stage, seenIn, update }
+    /** The meshes of everyone who sits or stands, that are in the picture in a frame of so many seconds. */
+    const figuresIn = (seconds: number) => {
+      frame(seconds)
+      const figures: Object3D[] = []
+      content?.object.traverseVisible((it) => {
+        if (it.name === 'person' && it.castShadow) figures.push(it)
+      })
+      return figures.length
+    }
+    return {
+      view,
+      stage,
+      seenIn,
+      update,
+      figuresIn,
+      frame: (seconds: number) => {
+        frame(seconds)
+      },
+      cut: () => {
+        cut()
+      },
+      refreshShadow,
+    }
   }
 
   it('is not built again when equipment is put against the wall with the door', () => {
@@ -670,6 +697,51 @@ describe('the building on the stage', () => {
     expect(seenIn(onTables)).not.toContain('aluminium')
     Object.assign(stage, { isFilmQuality: true })
     expect(seenIn(onTables)).toContain('aluminium')
+  })
+
+  it('draws everyone once, also in the first frame of a film, which takes no time', () => {
+    const { stage, figuresIn } = show(office)
+    const once = figuresIn(0.1)
+    expect(once).toBeGreaterThan(0)
+    expect(figuresIn(0)).toBe(once)
+    Object.assign(stage, { isFilmQuality: true })
+    expect(figuresIn(0)).toBe(once)
+    // Only for the shaders, both the near and the far figures are there.
+    Object.assign(stage, { isMakingShaders: true })
+    expect(figuresIn(0)).toBe(2 * once)
+  })
+
+  it('draws the shadows again when a cut or a move brings someone back from a walk', () => {
+    const { view, stage, frame, cut, refreshShadow } = show(office)
+    Object.assign(stage, { lessMotion: false })
+    const peopleInRooms = new Map([['open-office-2', 8]])
+    const running = { ...building, mode: { type: 'live' } as const, peopleInRooms }
+    view.update({ ...running, model: office })
+    /** Lets time pass until someone has left their chair. */
+    const letWalk = () => {
+      refreshShadow.mockClear()
+      for (let i = 0; i < 100 && refreshShadow.mock.calls.length === 0; i++) frame(0.1)
+      expect(refreshShadow).toHaveBeenCalledTimes(1)
+      refreshShadow.mockClear()
+    }
+
+    letWalk()
+    cut()
+    expect(refreshShadow).toHaveBeenCalledTimes(1)
+    refreshShadow.mockClear()
+    // Everyone is in their place already.
+    cut()
+    expect(refreshShadow).not.toHaveBeenCalled()
+
+    letWalk()
+    const equipment = office.equipment.map((it) =>
+      it.type === 'chiller'
+        ? { ...it, position: { ...it.position, y_m: it.position.y_m - 1 } }
+        : it,
+    )
+    view.update({ ...running, model: { ...office, equipment } })
+    // Only the floor with the walk has someone to bring back.
+    expect(refreshShadow).toHaveBeenCalledTimes(1)
   })
 
   it('lets people go on with their walk until equipment stands somewhere else', () => {
