@@ -17,6 +17,9 @@
 //! lost on the way. That is always enough here, because a load gives up keeping its
 //! power at a much smaller loss than half: see [`LOWEST_VOLTAGE`].
 //!
+//! Most loads ask for the same as in the step before. What a junction takes, seen through its
+//! cable, is therefore only worked out again when one of the two is another number.
+//!
 //! [`LOWEST_VOLTAGE`]: super::loads::LOWEST_VOLTAGE
 
 use std::ops::AddAssign;
@@ -41,7 +44,7 @@ pub type Conductors = [Complex64; CONDUCTORS];
 pub const DEAD: Conductors = [ZERO; CONDUCTORS];
 
 /// How much current each conductor takes for the voltage of each conductor, in A/V.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Admittance([[Complex64; CONDUCTORS]; CONDUCTORS]);
 
 impl Admittance {
@@ -131,7 +134,7 @@ impl AddAssign for Admittance {
 }
 
 /// What joins a junction with the one before it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Link {
     /// The impedance of each conductor, in Ω.
     Closed(Complex64),
@@ -166,8 +169,33 @@ pub struct Solver {
 
     // Used within a round, and kept to save memory allocations.
     taken: Vec<Admittance>,
-    seen: Vec<Admittance>,
     links: Vec<Link>,
+    /// What is seen of each junction through its link, and what it was worked out from.
+    seen: Vec<Seen>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+    link: Link,
+    taken: Admittance,
+    seen: Admittance,
+}
+
+impl Seen {
+    /// Nothing is behind an open link.
+    const NOTHING: Self = Self {
+        link: Link::Open,
+        taken: Admittance([[ZERO; CONDUCTORS]; CONDUCTORS]),
+        seen: Admittance([[ZERO; CONDUCTORS]; CONDUCTORS]),
+    };
+
+    fn of(link: Link, taken: Admittance) -> Self {
+        let seen = match link {
+            Link::Closed(impedance) => taken.through(impedance),
+            Link::Open => Admittance::default(),
+        };
+        Self { link, taken, seen }
+    }
 }
 
 impl Solver {
@@ -184,7 +212,7 @@ impl Solver {
             voltages: vec![DEAD; size],
             currents: vec![DEAD; size],
             taken: vec![Admittance::default(); size],
-            seen: vec![Admittance::default(); size],
+            seen: vec![Seen::NOTHING; size],
             links: Vec::with_capacity(size),
         }
     }
@@ -227,18 +255,19 @@ impl Solver {
             self.taken.fill(Admittance::default());
             load(&self.voltages, &mut self.taken);
             for junction in (1..size).rev() {
-                let seen = match self.links[junction] {
-                    Link::Closed(impedance) => self.taken[junction].through(impedance),
-                    Link::Open => Admittance::default(),
-                };
-                self.seen[junction] = seen;
-                self.taken[self.before[junction]] += seen;
+                let (link, taken) = (self.links[junction], self.taken[junction]);
+                let seen = &mut self.seen[junction];
+                if seen.link != link || seen.taken != taken {
+                    *seen = Seen::of(link, taken);
+                }
+                self.taken[self.before[junction]] += seen.seen;
             }
             self.currents[0] = self.taken[0].current(&supply);
-            let mut error: f64 = 0.0;
+            // The largest move of a voltage. Its square is enough to find it.
+            let (mut largest, mut square) = (ZERO, 0.0);
             for junction in 1..size {
                 let before = self.voltages[self.before[junction]];
-                let current = self.seen[junction].current(&before);
+                let current = self.seen[junction].seen.current(&before);
                 let mut voltage = DEAD;
                 if let Link::Closed(impedance) = self.links[junction] {
                     for (conductor, voltage) in voltage.iter_mut().enumerate() {
@@ -246,11 +275,15 @@ impl Solver {
                     }
                 }
                 for (new, old) in voltage.iter().zip(self.voltages[junction]) {
-                    error = error.max((new - old).norm());
+                    let moved = new - old;
+                    if moved.norm_sqr() > square {
+                        (largest, square) = (moved, moved.norm_sqr());
+                    }
                 }
                 self.voltages[junction] = voltage;
                 self.currents[junction] = current;
             }
+            let error = largest.norm();
             if error <= TOLERANCE || rounds == MAX_ROUNDS {
                 return Outcome { rounds, error };
             }

@@ -23,6 +23,8 @@ pub struct Sensor {
 #[derive(Clone, Debug)]
 pub struct Sensing {
     sensor: Sensor,
+    /// The share of a difference that is left after a step.
+    left: f64,
     /// The true value after the delay.
     felt: Value,
 }
@@ -30,8 +32,10 @@ pub struct Sensing {
 impl Sensing {
     /// A sensor that has felt `first` for a long time.
     pub fn new(sensor: Sensor, first: Value) -> Self {
+        let steps = STEP.as_secs_f64() / sensor.delay.as_secs_f64();
         Self {
             sensor,
+            left: (-steps).exp(),
             felt: first,
         }
     }
@@ -50,8 +54,7 @@ impl Sensing {
     pub fn measure(&mut self, true_value: Value, kind: &ValueKind, random: &mut Random) -> Value {
         self.felt = match (self.felt, true_value) {
             (Value::Number(felt), Value::Number(now)) => {
-                let steps = STEP.as_secs_f64() / self.sensor.delay.as_secs_f64();
-                Value::Number(now + (felt - now) * (-steps).exp())
+                Value::Number(now + (felt - now) * self.left)
             }
             _ => true_value,
         };

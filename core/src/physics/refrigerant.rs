@@ -688,7 +688,9 @@ impl Circuit {
     /// unless it `must`.
     fn small_step(&mut self, seconds: f64, must: bool) -> bool {
         self.find_flows();
-        let walls: Vec<_> = self.cells.iter().map(|it| self.wall(it, seconds)).collect();
+        let dried = HeatExchanger::dried_in(seconds);
+        let walls = self.cells.iter().map(|it| self.wall(it, seconds, dried));
+        let walls: Vec<_> = walls.collect();
         self.find_pressures(seconds, &walls);
 
         let (lowest, highest) = self.refrigerant.pressures();
@@ -730,10 +732,14 @@ impl Circuit {
                 states.push(cell.state);
                 continue;
             }
-            if !must && !self.refrigerant.contains(pressure, enthalpy) {
-                return false;
-            }
-            let state = self.refrigerant.state(pressure, enthalpy);
+            let state = if must {
+                self.refrigerant.state(pressure, enthalpy)
+            } else {
+                match self.refrigerant.state_inside(pressure, enthalpy) {
+                    Some(state) => state,
+                    None => return false,
+                }
+            };
             let error = (masses[index] * state.volume / cell.volume - 1.0).abs();
             if !must && error > LARGEST_ERROR.max(cell.error()) {
                 return false;
@@ -850,8 +856,9 @@ impl Circuit {
         }
     }
 
-    /// Between the refrigerant and the metal of `cell`.
-    fn wall(&self, cell: &Cell, seconds: f64) -> Wall {
+    /// Between the refrigerant and the metal of `cell`. `dried` is
+    /// [`HeatExchanger::dried_in`] those seconds.
+    fn wall(&self, cell: &Cell, seconds: f64, dried: f64) -> Wall {
         let CellKind::Section(branch, section) = cell.kind else {
             return Wall::default();
         };
@@ -861,7 +868,7 @@ impl Circuit {
         // The links of a branch follow each other.
         let first = self.links.partition_point(|it| it.branch < branch);
         let flow = self.links[first + section].now.flow;
-        let conductance = exchanger.conductance(section, &cell.state, flow, seconds);
+        let conductance = exchanger.conductance(section, &cell.state, flow, dried);
         let capacity = exchanger.heat_capacity();
         // The metal moves towards the refrigerant in the same time.
         Wall {

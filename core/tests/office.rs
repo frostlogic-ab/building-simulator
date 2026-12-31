@@ -308,6 +308,34 @@ fn the_heat_of_the_office_adds_up_over_a_day() {
     assert_balance(&mut Run::new(office()).clock, 24 * HOUR);
 }
 
+/// They run beside each other, so that the first value that differs can be named. People come to
+/// work in these hours, and everything starts.
+#[test]
+fn two_runs_of_the_office_give_identical_data() {
+    let start = || Run::new(starting("2026-01-12T07:00:00", "2019-01-14"));
+    let (mut one, mut other) = (start(), start());
+    for step in 0..steps_in(2 * HOUR) {
+        for run in [&mut one, &mut other] {
+            if step == steps_in(HOUR) {
+                run.write("room-unit-1/setpoint", 23.0);
+            } else {
+                run.run(STEP);
+            }
+        }
+        let [points, others] = [&one, &other].map(|it| it.clock.simulated().points());
+        assert_eq!(points.iter().count(), others.iter().count());
+        for (point, other) in points.iter().zip(others.iter()) {
+            assert_eq!(point, other, "after step {step}");
+        }
+    }
+    let rooms = [&one, &other].map(|run| {
+        let rooms = run.clock.simulated().rooms();
+        let bits = rooms.map(|it| (it.id.clone(), it.temperature.to_bits()));
+        bits.collect::<Vec<_>>()
+    });
+    assert_eq!(rooms[0], rooms[1]);
+}
+
 /// Friday 19 July 2019 in Stockholm: up to 27 °C, and sunny until a shower in the afternoon.
 /// The air gets damp in the shower, and the cold water follows it, as with a BMS.
 #[test]

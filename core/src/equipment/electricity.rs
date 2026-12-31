@@ -41,6 +41,8 @@ pub fn supplies_of(building: &Building) -> impl Iterator<Item = (usize, &Equipme
 pub struct Electricity {
     network: ElectricNetwork,
     consumers: Vec<Consumer>,
+    /// The place of each piece of equipment in `consumers`.
+    places: BTreeMap<Id, usize>,
     /// Each with the point that says where its handle stands.
     breakers: Vec<(PointId, electric_network::PartId)>,
     /// What passed in the last step before a change of the building. The network only knows
@@ -150,8 +152,11 @@ impl Electricity {
             let (file, field) = field.expect("the part is from the building");
             Problem::new(file, field, error.to_string())
         })?;
+        let places = consumers.iter().enumerate();
+        let places = places.map(|(index, it): (_, &Consumer)| (it.equipment.clone(), index));
         Ok(Some(Self {
             network,
+            places: places.collect(),
             consumers,
             breakers,
             passed: None,
@@ -221,9 +226,8 @@ impl Electricity {
 
     /// Whether this equipment has power in the next step. Equipment that needs none has.
     pub fn has_power(&self, equipment: &Id) -> bool {
-        let mut consumers = self.consumers.iter();
-        let consumer = consumers.find(|it| it.equipment == *equipment);
-        consumer.is_none_or(|it| self.network.has_power(&it.at))
+        let place = self.places.get(equipment);
+        place.is_none_or(|it| self.network.has_power(&self.consumers[*it].at))
     }
 
     /// Finds out who has power in this step.

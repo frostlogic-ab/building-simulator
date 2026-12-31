@@ -58,6 +58,10 @@ harness = false
 name = "electric_network"
 harness = false
 
+[[bench]]
+name = "office"
+harness = false
+
 # These run in tests/whole_office.rs, side by side. `--test` with the name still runs one alone.
 [[test]]
 name = "chilled_water"

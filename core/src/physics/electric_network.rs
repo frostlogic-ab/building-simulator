@@ -54,8 +54,10 @@ pub struct ElectricNetwork {
     ways: Vec<Option<(usize, usize)>>,
     /// The junction of each load.
     places: Vec<Option<usize>>,
-    /// What each load took in the last step.
-    taken: Vec<Flow>,
+    /// The voltage of each load in the last step, and the current that it took.
+    taken: Vec<(Conductors, Conductors)>,
+    /// The cables in each room, by their place in `branches`. No part can move to another room.
+    cables: BTreeMap<Id, Vec<usize>>,
     /// The branch that leads to each junction. That of the supply is not used.
     feeders: Vec<usize>,
     solver: Solver,
@@ -244,9 +246,16 @@ impl ElectricNetwork {
             }
         }
         let places = loads.iter().map(|it| junctions.get(&it.at).copied());
+        let mut cables: BTreeMap<Id, Vec<usize>> = BTreeMap::new();
+        for (index, branch) in branches.iter().enumerate() {
+            if let Some(room) = branch.part.room() {
+                cables.entry(room.clone()).or_default().push(index);
+            }
+        }
         Ok(Self {
             places: places.collect(),
-            taken: vec![Flow::default(); loads.len()],
+            taken: vec![(DEAD, DEAD); loads.len()],
+            cables,
             supply,
             branches,
             loads,
@@ -361,11 +370,13 @@ impl ElectricNetwork {
         for ((load, place), taken) in loads.iter().zip(places).zip(&mut self.taken) {
             let voltage = place.map_or(DEAD, |it| self.solver.voltages()[it]);
             let admittance = load.load.admittance(load.wiring, &voltage);
-            *taken = Flow::new(&voltage, &admittance.current(&voltage));
+            *taken = (voltage, admittance.current(&voltage));
         }
         for (index, branch) in self.branches.iter_mut().enumerate() {
-            let flow = through(&self.solver, self.ways[index]);
-            branch.part.step(flow.currents, flow.power);
+            if branch.part.changes() {
+                let flow = through(&self.solver, self.ways[index]);
+                branch.part.step(flow.currents, flow.power);
+            }
         }
         outcome
     }
@@ -392,7 +403,7 @@ impl ElectricNetwork {
         if let Some(index) = self.find(id) {
             return Some(through(&self.solver, self.ways[index]));
         }
-        self.find_load(id).map(|index| self.taken[index])
+        self.find_load(id).map(|index| self.taken_by(index))
     }
 
     /// What passes every cable, breaker and meter, from [`Branch::from`] to [`Branch::to`]:
@@ -432,14 +443,15 @@ impl ElectricNetwork {
 
     /// The heat that the cables in a room give to it, in W.
     pub fn heat_to(&self, room: &Id) -> f64 {
-        self.cable_heat(|it| it == Some(room))
+        let cables = self.cables.get(room).into_iter().flatten();
+        cables.map(|index| self.losses_in(*index)).sum()
     }
 
     /// The heat in the last step. The rooms must report what they get from the cables,
     /// and the loads what they use. A cable that is in no room warms the outdoors.
     /// `name` is a name that no other part has.
     pub fn heat_report(&self, name: impl Into<String>) -> HeatReport {
-        let used = self.taken.iter().map(|it| it.power);
+        let used = (0..self.taken.len()).map(|it| self.taken_by(it).power);
         HeatReport::new(name, 0.0)
             .heat_in(Side::Outside, self.supplied().power)
             .heat_out(Side::Part, used.sum())
@@ -463,6 +475,11 @@ impl ElectricNetwork {
     /// To set what a load asks for.
     pub fn load_mut(&mut self, id: &PartId) -> Option<&mut Load> {
         self.find_load(id).map(|index| &mut self.loads[index].load)
+    }
+
+    fn taken_by(&self, load: usize) -> Flow {
+        let (voltage, current) = &self.taken[load];
+        Flow::new(voltage, current)
     }
 
     fn cable_heat(&self, is_there: impl Fn(Option<&Id>) -> bool) -> f64 {

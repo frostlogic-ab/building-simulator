@@ -266,18 +266,17 @@ impl HeatExchanger {
         &self.from_outside
     }
 
-    /// Between the metal and the refrigerant in `section`, in W/K, `seconds` from now, when
-    /// `flow` kg/s of the state `state` pass.
-    pub(super) fn conductance(
-        &self,
-        section: usize,
-        state: &State,
-        flow: f64,
-        seconds: f64,
-    ) -> f64 {
+    /// The share of the way to another conductance that the metal comes in `seconds`.
+    pub(super) fn dried_in(seconds: f64) -> f64 {
+        -(-seconds / DRYING_TIME).exp_m1()
+    }
+
+    /// Between the metal and the refrigerant in `section`, in W/K, when `flow` kg/s of the
+    /// state `state` pass. `dried` is [`Self::dried_in`] the time from now.
+    pub(super) fn conductance(&self, section: usize, state: &State, flow: f64, dried: f64) -> f64 {
         let now = self.conductances[section];
         let way = self.steady_conductance(state, flow) - now;
-        now + way * -(-seconds / DRYING_TIME).exp_m1()
+        now + way * dried
     }
 
     fn steady_conductance(&self, state: &State, flow: f64) -> f64 {

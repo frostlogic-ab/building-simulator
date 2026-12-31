@@ -176,7 +176,7 @@ impl WaterNetwork {
     /// # Panics
     /// If there is no exchanger with this id.
     pub fn set_leaving(&mut self, id: &BranchId, temperature: f64) {
-        match self.part_mut(id) {
+        match self.network.part_for_heat(id) {
             Some(Part::Exchanger(it)) => it.given = Some(temperature),
             other => panic!("{id:?} is {other:?}"),
         }
@@ -270,7 +270,7 @@ impl WaterNetwork {
 
     /// Says what a pipe or a pump loses heat to from now on. All others lose none.
     pub fn set_surroundings(&mut self, id: &BranchId, surroundings: Surroundings) {
-        match self.part_mut(id) {
+        match self.network.part_for_heat(id) {
             Some(Part::Pipe(it)) => it.surroundings = surroundings,
             Some(Part::Pump(it)) => it.surroundings = surroundings,
             _ => {}

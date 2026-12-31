@@ -9,6 +9,7 @@ pub mod coil;
 mod counterflow;
 pub mod custom;
 pub mod display_case;
+pub mod domain;
 pub mod electric_network;
 pub mod frost;
 pub mod goods;

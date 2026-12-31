@@ -31,6 +31,19 @@ impl Part {
 
     /// Moves it for one step, with the current in each phase in A and the power that
     /// passed in W.
+    /// Whether what passes changes it, so that it needs [`Self::step`].
+    pub(super) fn changes(&self) -> bool {
+        matches!(self, Self::Breaker(_) | Self::Meter(_))
+    }
+
+    /// The room that gets its heat.
+    pub(super) fn room(&self) -> Option<&Id> {
+        match self {
+            Self::Cable(cable) => cable.room(),
+            Self::Breaker(_) | Self::Meter(_) | Self::Joint => None,
+        }
+    }
+
     pub(super) fn step(&mut self, currents: [f64; 3], power: f64) {
         match self {
             Self::Cable(_) | Self::Joint => {}
