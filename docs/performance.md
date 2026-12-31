@@ -58,6 +58,8 @@ What made it faster:
 
 **What limits it now:** nothing stands out. The largest part takes less than a fifth of a step. To calculate the parts at the same time on several processor cores would gain little, because handing out work of 0.01 to 0.06 ms costs about as much as doing it.
 
+**The supermarket is heavier.** With the BMS and its protocols, a step of `templates/supermarket` takes 1.9 ms on this desktop, and one of the office 0.9 ms. That is a week of each in batch, with `node tests/templates/run.mjs` and its eight runs at the same time. Both leave room below 8.3 ms, but the 3D view of the supermarket is not measured.
+
 ## The 3D view
 
 Frames per second at 1920 × 1080 when the app does not wait for the screen: the mean, and that of the slowest 1% of the frames. The second number says how much it stutters.
