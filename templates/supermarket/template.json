@@ -2,7 +2,7 @@
   "format_version": 1,
   "name": "Supermarket",
   "description": "A supermarket of about 3,000 m², of which 2,100 m² is one open hall with checkouts, shop floor and a cold aisle. One CO₂ plant cools 26 chilled cabinets and counters, 11 freezers and three cold rooms, each with its own controller. Behind the hall are a bakery, storage and the goods reception, with the machines on the floor above",
-  "version": 1,
+  "version": 2,
   "picture": "picture.jpg",
   "options": [
     {
@@ -334,7 +334,7 @@
     {
       "id": "people",
       "name": "Number of people",
-      "description": "How many customers and workers are in the hall on average while the store is open. The bakery and the back rooms keep theirs",
+      "description": "How many customers and workers are in the hall on average while the store is open. Each of them passes the doors of the entrance four times an hour. The bakery and the back rooms keep theirs",
       "kind": {
         "people": {
           "default": 106,
@@ -363,12 +363,10 @@
             {
               "file": "equipment.json",
               "field": "equipment[supply-damper-2].sizes.people.value",
-              "room": "shop-floor"
-            },
-            {
-              "file": "equipment.json",
-              "field": "equipment[supply-damper-3].sizes.people.value",
-              "room": "cold-aisle"
+              "room": "shop-floor",
+              "and": [
+                "cold-aisle"
+              ]
             }
           ]
         }
@@ -398,11 +396,6 @@
           "file": "equipment.json",
           "field": "equipment[supply-damper-2].sizes.people.source",
           "value": "Chosen when the building was copied from its template"
-        },
-        {
-          "file": "equipment.json",
-          "field": "equipment[supply-damper-3].sizes.people.source",
-          "value": "Chosen when the building was copied from its template"
         }
       ]
     }
@@ -413,8 +406,8 @@
       "rooms": {
         "entrance": {
           "min_c": 17.5,
-          "max_c": 26,
-          "reason": "Heated to 20 °C, and to 18 °C at night. The cabinets cool it, and people, lamps and the sun warm it. It is the warmest part, because no cabinet stands there"
+          "max_c": 24,
+          "reason": "Heated to 20 °C, and to 18 °C at night. The doors let cold air in, and the air curtain, people, lamps and the sun warm it"
         },
         "shop-floor": {
           "min_c": 17.5,
@@ -422,9 +415,9 @@
           "reason": "Heated to 20 °C, and to 18 °C at night. The cabinets cool it, and people, lamps and the sun warm it"
         },
         "cold-aisle": {
-          "min_c": 17,
+          "min_c": 16,
           "max_c": 23,
-          "reason": "Heated to 20 °C, and to 18 °C at night. The cabinets cool it, and people, lamps and the sun warm it"
+          "reason": "Heated to 19 °C, and to 17 °C at night. The cabinets cool it, and people, lamps and the air of the shop floor warm it"
         },
         "meat-storage": {
           "min_c": -1.5,
@@ -478,18 +471,18 @@
       "rooms": {
         "entrance": {
           "min_c": 18,
-          "max_c": 38,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Nothing cools it but the ventilation, and people, lamps and the sun warm it more each day, to 6 K above outdoors. This wide only until slice 10 lets the cooler air of the shop floor reach it"
+          "max_c": 31,
+          "reason": "This week is the heat of July 2019, up to 31 °C. No machine cools it, and the doors let warm air in. The cooler air of the shop floor should keep it from getting warmer than outdoors"
         },
         "shop-floor": {
           "min_c": 18,
           "max_c": 29,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2 K below that. This wide only until slice 10 gives the store its own ventilation"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2 K below that"
         },
         "cold-aisle": {
-          "min_c": 17,
+          "min_c": 16,
           "max_c": 28.5,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2.5 K below that. This wide only until slice 10 gives the store its own ventilation"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2.5 K below that"
         },
         "meat-storage": {
           "min_c": -1.5,
@@ -514,7 +507,7 @@
         "bakery": {
           "min_c": 18,
           "max_c": 30,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, but the freezer room beside it should keep it below that. This wide only until slice 10 gives the store its own ventilation"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, but the freezer room beside it should keep it below that"
         },
         "goods-reception": {
           "min_c": 14,
@@ -534,7 +527,7 @@
         "staff-room": {
           "min_c": 19,
           "max_c": 31,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, and should get no warmer than outdoors. This wide only until slice 10 gives the store its own ventilation"
+          "reason": "This week is the heat of July 2019, up to 31 °C. Not cooled, and should get no warmer than outdoors"
         }
       }
     }

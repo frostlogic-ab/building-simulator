@@ -3,7 +3,7 @@
   "name": "Board of the chilled cabinets",
   "protocol": "opc-ua",
   "host": "127.0.0.1",
-  "port": 4910,
+  "port": 4906,
   "points": [
     {
       "point": "power",

@@ -2735,13 +2735,12 @@
       "id": "ahu-1",
       "name": "Air handling unit",
       "type": "ahu",
-      "room": "plant-room",
       "position": {
-        "x_m": 66,
-        "y_m": 22.2,
-        "z_m": 3.6
+        "x_m": 17.5,
+        "y_m": 20,
+        "z_m": 5.5
       },
-      "rotation_deg": 0,
+      "rotation_deg": 180,
       "sizes": {
         "air-flow": {
           "value": 3657,
@@ -2754,34 +2753,34 @@
           "source": "Assumption: air after a wheel that recovers less than normal"
         },
         "coil-metal-mass": {
-          "value": 96,
+          "value": 150,
           "unit": "kg",
-          "source": "Assumption: as much for each l/s of air as in buildings/one-room"
+          "source": "Assumption: a deeper coil than in the office, because its water is milder"
         },
         "coil-power": {
-          "value": 73,
+          "value": 60,
           "unit": "kW",
-          "source": "Lifts 3657 l/s from 5 to 22 °C. The wheel alone reaches 13 °C at −13.3 °C, so there is a margin for a wheel that recovers less"
+          "source": "Lifts 3657 l/s from 5 to 18.6 °C. The wheel alone reaches 13 °C at −13.3 °C, so there is a margin for a wheel that recovers less"
         },
         "coil-water-in": {
-          "value": 55,
+          "value": 40,
           "unit": "°C",
-          "source": "The supply temperature of substation-1"
+          "source": "Assumption: water that the milder recovered heat of the refrigeration can give. Slice 10 connects that, and until then substation-1 gives warmer water on cold days"
         },
         "coil-water-out": {
-          "value": 35,
+          "value": 25,
           "unit": "°C",
-          "source": "Assumption: colder than from the radiators, so that the district heating water is cooled more"
+          "source": "Assumption: as cold as the air allows, because recovered heat needs cold water"
         },
         "coil-water-volume": {
-          "value": 25,
+          "value": 40,
           "unit": "l",
-          "source": "Assumption: as much for each l/s of air as in buildings/one-room"
+          "source": "Assumption: as its metal"
         },
         "extract-fan-pressure": {
-          "value": 300,
+          "value": 360,
           "unit": "Pa",
-          "source": "Assumption: as in the office"
+          "source": "As in the office, and 60 Pa more, because the duct pressure is higher"
         },
         "heat-recovery": {
           "value": 80,
@@ -2791,19 +2790,19 @@
         "heating-valve-kvs": {
           "value": 10,
           "unit": "m³/h",
-          "source": "Assumption: the common size nearest to 10 kPa at 73 kW and 55/35 °C"
+          "source": "Assumption: the common size nearest to 10 kPa at 60 kW and 40/25 °C"
         },
         "supply-fan-pressure": {
-          "value": 340,
+          "value": 400,
           "unit": "Pa",
-          "source": "Assumption: as in the office, whose ducts are about as long"
+          "source": "As in the office, and 60 Pa more, because the ducts of cloth need more pressure"
         }
       },
       "settings": {
         "duct-pressure-setpoint": {
-          "value": 50,
+          "value": 90,
           "unit": "Pa",
-          "source": "Assumption: as in the office"
+          "source": "The 80 Pa that the ducts of cloth need, and the way to them with the dampers nearly open"
         },
         "fan-speed-setpoint": {
           "value": 100,
@@ -3799,9 +3798,9 @@
       "rotation_deg": 270,
       "settings": {
         "setpoint": {
-          "value": 20,
+          "value": 19,
           "unit": "°C",
-          "source": "Spec, section 4: sales floor temperature"
+          "source": "The linked design (js/store-sim.js): the cabinets cool the aisle, and its radiators should not work against them"
         }
       }
     },
@@ -3925,11 +3924,11 @@
       "type": "vav-damper",
       "room": "entrance",
       "position": {
-        "x_m": 9,
-        "y_m": 5,
-        "z_m": 4.77
+        "x_m": 11.4,
+        "y_m": 21,
+        "z_m": 4.59
       },
-      "rotation_deg": 0,
+      "rotation_deg": 180,
       "sizes": {
         "air-flow": {
           "value": 648,
@@ -3961,50 +3960,31 @@
       }
     },
     {
-      "id": "extract-damper-1",
-      "name": "Extract air damper, entrance",
-      "type": "vav-extract-damper",
-      "room": "entrance",
-      "position": {
-        "x_m": 9,
-        "y_m": 30,
-        "z_m": 4.77
-      },
-      "rotation_deg": 180,
-      "sizes": {
-        "air-flow": {
-          "value": 648,
-          "unit": "l/s",
-          "source": "As the supply air damper of the room"
-        }
-      }
-    },
-    {
       "id": "supply-damper-2",
-      "name": "Supply air damper, shop floor",
+      "name": "Supply air damper, shop floor and cold aisle",
       "type": "vav-damper",
       "room": "shop-floor",
       "position": {
-        "x_m": 34,
-        "y_m": 5,
-        "z_m": 4.77
+        "x_m": 15,
+        "y_m": 21,
+        "z_m": 4.59
       },
       "rotation_deg": 0,
       "sizes": {
         "air-flow": {
-          "value": 1667,
+          "value": 2504,
           "unit": "l/s",
-          "source": "1.5 l/s per m² (spec, section 4) for this room"
+          "source": "1.5 l/s per m² (spec, section 4) for the shop floor and the cold aisle. The air comes in over the shop floor and leaves from the aisle"
         },
         "floor-area": {
-          "value": 1111.35,
+          "value": 1669.35,
           "unit": "m²",
-          "source": "The size of the room"
+          "source": "The size of the shop floor and the cold aisle"
         },
         "people": {
-          "value": 56.06067528017702,
+          "value": 84.2082946677136,
           "unit": "people",
-          "source": "As the room: its area for each person"
+          "source": "As the shop floor and the cold aisle: their area for each person"
         }
       },
       "settings": {
@@ -4017,90 +3997,11 @@
           "value": 23,
           "unit": "°C",
           "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
-        }
-      }
-    },
-    {
-      "id": "extract-damper-2",
-      "name": "Extract air damper, shop floor",
-      "type": "vav-extract-damper",
-      "room": "shop-floor",
-      "position": {
-        "x_m": 24,
-        "y_m": 14,
-        "z_m": 4.77
-      },
-      "rotation_deg": 180,
-      "sizes": {
-        "air-flow": {
-          "value": 1667,
-          "unit": "l/s",
-          "source": "As the supply air damper of the room"
         }
       }
     },
     {
       "id": "supply-damper-3",
-      "name": "Supply air damper, cold aisle",
-      "type": "vav-damper",
-      "room": "cold-aisle",
-      "position": {
-        "x_m": 50,
-        "y_m": 30,
-        "z_m": 4.77
-      },
-      "rotation_deg": 0,
-      "sizes": {
-        "air-flow": {
-          "value": 837,
-          "unit": "l/s",
-          "source": "1.5 l/s per m² (spec, section 4) for this room"
-        },
-        "floor-area": {
-          "value": 558,
-          "unit": "m²",
-          "source": "The size of the room"
-        },
-        "people": {
-          "value": 28.147619387536583,
-          "unit": "people",
-          "source": "As the room: its area for each person"
-        }
-      },
-      "settings": {
-        "co2-setpoint": {
-          "value": 800,
-          "unit": "ppm",
-          "source": "Assumption: a little above what a room in normal use has with the smallest flow, and low enough to stay below 1,000 ppm"
-        },
-        "cooling-setpoint": {
-          "value": 23,
-          "unit": "°C",
-          "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
-        }
-      }
-    },
-    {
-      "id": "extract-damper-3",
-      "name": "Extract air damper, cold aisle",
-      "type": "vav-extract-damper",
-      "room": "cold-aisle",
-      "position": {
-        "x_m": 20,
-        "y_m": 30,
-        "z_m": 4.77
-      },
-      "rotation_deg": 180,
-      "sizes": {
-        "air-flow": {
-          "value": 837,
-          "unit": "l/s",
-          "source": "As the supply air damper of the room"
-        }
-      }
-    },
-    {
-      "id": "supply-damper-4",
       "name": "Supply air damper, bakery",
       "type": "vav-damper",
       "room": "bakery",
@@ -4141,7 +4042,7 @@
       }
     },
     {
-      "id": "extract-damper-4",
+      "id": "extract-damper-1",
       "name": "Extract air damper, bakery",
       "type": "vav-extract-damper",
       "room": "bakery",
@@ -4160,7 +4061,7 @@
       }
     },
     {
-      "id": "supply-damper-5",
+      "id": "supply-damper-4",
       "name": "Supply air damper, staff room",
       "type": "vav-damper",
       "room": "staff-room",
@@ -4201,7 +4102,7 @@
       }
     },
     {
-      "id": "extract-damper-5",
+      "id": "extract-damper-2",
       "name": "Extract air damper, staff room",
       "type": "vav-extract-damper",
       "room": "staff-room",
@@ -4220,7 +4121,7 @@
       }
     },
     {
-      "id": "supply-damper-6",
+      "id": "supply-damper-5",
       "name": "Supply air damper, goods reception",
       "type": "vav-damper",
       "room": "goods-reception",
@@ -4261,7 +4162,7 @@
       }
     },
     {
-      "id": "extract-damper-6",
+      "id": "extract-damper-3",
       "name": "Extract air damper, goods reception",
       "type": "vav-extract-damper",
       "room": "goods-reception",
@@ -4829,6 +4730,124 @@
         "z_m": 3.9
       },
       "rotation_deg": 90
+    },
+    {
+      "id": "cloth-duct-1",
+      "name": "Cloth duct, entrance",
+      "type": "cloth-duct",
+      "room": "entrance",
+      "position": {
+        "x_m": 6,
+        "y_m": 21,
+        "z_m": 4.35
+      },
+      "rotation_deg": 180,
+      "sizes": {
+        "air-flow": {
+          "value": 648,
+          "unit": "l/s",
+          "source": "As supply-damper-1"
+        },
+        "diameter": {
+          "value": 400,
+          "unit": "mm",
+          "source": "Assumption: about 5 m/s where the air comes in"
+        },
+        "length": {
+          "value": 10,
+          "unit": "m",
+          "source": "The linked design (js/store-equipment.js): from the entrance to the end of the hall"
+        },
+        "pressure": {
+          "value": 80,
+          "unit": "Pa",
+          "source": "Assumption: a little less than the usual 100 Pa, for the fans"
+        }
+      }
+    },
+    {
+      "id": "cloth-duct-2",
+      "name": "Cloth duct, shop floor",
+      "type": "cloth-duct",
+      "room": "shop-floor",
+      "position": {
+        "x_m": 36.6,
+        "y_m": 21,
+        "z_m": 4.35
+      },
+      "rotation_deg": 0,
+      "sizes": {
+        "air-flow": {
+          "value": 2504,
+          "unit": "l/s",
+          "source": "As supply-damper-2"
+        },
+        "diameter": {
+          "value": 800,
+          "unit": "mm",
+          "source": "Assumption: about 5 m/s where the air comes in"
+        },
+        "length": {
+          "value": 42,
+          "unit": "m",
+          "source": "The linked design (js/store-equipment.js): from the entrance to the end of the hall"
+        },
+        "pressure": {
+          "value": 80,
+          "unit": "Pa",
+          "source": "Assumption: a little less than the usual 100 Pa, for the fans"
+        }
+      }
+    },
+    {
+      "id": "entrance-1",
+      "name": "Air curtain AC-1 and doors",
+      "type": "entrance",
+      "room": "entrance",
+      "position": {
+        "x_m": 0.35,
+        "y_m": 14,
+        "z_m": 2.4
+      },
+      "rotation_deg": 90,
+      "sizes": {
+        "air-flow": {
+          "value": 900,
+          "unit": "l/s",
+          "source": "Assumption: 360 l/s for each metre of the doors, common for an air curtain of this height"
+        },
+        "coil-power": {
+          "value": 13,
+          "unit": "kW",
+          "source": "Warms 900 l/s from 20 to 32 °C. About what the outdoor air takes that still gets in at −10 °C"
+        },
+        "door-height": {
+          "value": 2.2,
+          "unit": "m",
+          "source": "Assumption: common for automatic doors"
+        },
+        "door-width": {
+          "value": 2.5,
+          "unit": "m",
+          "source": "Assumption: two sliding doors that leave room for two trolleys"
+        },
+        "passages-per-person": {
+          "value": 4,
+          "unit": "1/h",
+          "source": "Assumption: a customer stays for half an hour, and passes the doors once on the way in and once on the way out. With 106 people in the hall, 212 customers come in an hour"
+        }
+      },
+      "settings": {
+        "doors-held-open": {
+          "value": false,
+          "source": "They open by themselves for everyone who passes"
+        },
+        "room-setpoint": {
+          "value": 20,
+          "unit": "°C",
+          "source": "As room-unit-1"
+        }
+      }
     }
   ]
 }

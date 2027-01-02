@@ -21,6 +21,7 @@ A template is a building folder like those in `buildings/`, with the same files.
 | **Connections** | Ducts, pipes and cables | `connections.json` |
 | **BMS setup** | Device list with network addresses, schedule, setpoints, alarms and trends | `bms/` |
 | **Daily life** | When rooms are in use, by how many people, with how much lighting and equipment. How often the door of a cold room is opened | `rooms.json`: `in_use`, `settings` and `doors` |
+| **Open halls** | Which rooms are parts of one hall, without walls between them | `rooms.json`: `openings` |
 | **Goods** | What lies in cold rooms, and how warm it may get | `rooms.json`: `goods` |
 | **Film** | The shots of the film view: camera points, captions and events | `film.json` |
 | **Tours** | One of the building, and one of its BMS: what the user reads at each stop, what is shown, and what happens there | `tours.json` |
@@ -39,6 +40,8 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
    **For electricity,** add an `electricity-supply`, the boards and a cable to each piece of equipment. What has no cable then has no power. Give each room with hours of use its `lighting` and `sockets`, which use what the settings of the room say. A template without a supply works too: everything in it has power, and nobody measures it.
    **For a cold room,** give its walls insulated panels, and a `door` to the next room in one of the two. Say in `goods` what lies there and what the limits are. A side can face `{ "space-at": 15 }` when the room behind it has another size: it then always is that warm. Add a `refrigeration-plant`, which can serve several rooms, and an `evaporator` in each of them with two refrigerant pipes. Stagger the defrosts with `defrost-interval`.
    **For refrigerated cabinets,** take them from the library with only a `length`, and connect them to a plant in the same way: `chilled-cabinet`, `deli-counter`, `tall-freezer` and `freezer-island`. A `ceiling-cooler` does the same for a cold room as an `evaporator`, with the controller of the cabinets. A `plug-in-cabinet` needs only electricity. The people in the room open the doors, as often as `door-uses` says. `buildings/cabinets` is an example.
+   **For a large hall** whose parts have different temperatures, describe each part as a room, and say in `openings` where they are open to each other. The supply air can then come in at one part and leave from another. Hang a `cloth-duct` in it, which lets its air out along its length.
+   **For customers,** put an `entrance` in the room with the doors, and connect it to the heating water. All people in the hall use it. Its switch `on` goes in `on_when_open` of `bms/control.json`.
 3. **Check it** until this prints "ok":
 
    ```
@@ -83,7 +86,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 | `text` | Any text, such as the name | The text |
 | `choice` | One of several, such as the season or the insulation | What the choice says for each field |
 | `hours` | From when to when | The start or the end |
-| `people` | How many people work there | The `area-per-person` of each room, so that all of them together have that many. In `made_for`, also what is made for the people of a room, such as the size of its damper |
+| `people` | How many people work there | The `area-per-person` of each room, so that all of them together have that many. In `made_for`, also what is made for the people of a room, such as the size of its damper. With `and`, it is made for those of more rooms too |
 | `weather` | A year in `assets/weather/` | The year, the day in it, or the place |
 
 - **Each change names a file and a field,** such as `rooms[open-office-2].in_use.*.start` in `rooms.json`. In brackets is an id, a number from 0, or a star for all. The file can also be one of the BMS, such as `bms/control.json`.
@@ -190,7 +193,7 @@ It prints the energy balance with the electricity in it, the coldest and the war
 |---|---|---|
 | Entrance and checkouts | 12 × 36 m | 20 °C |
 | Shop floor | 46.5 × 23.9 m | 20 °C |
-| Cold aisle, along the back wall | 46.5 × 12 m | 20 °C |
+| Cold aisle, along the back wall | 46.5 × 12 m | 19 °C |
 | Meat storage | 12.6 × 3.2 m | Cooled to 0.5 °C |
 | Cold room | 12.6 × 4.6 m | Cooled to 3 °C |
 | Dry storage | 12.6 × 11 m | 18 °C |
@@ -205,7 +208,10 @@ It prints the energy balance with the electricity in it, the coldest and the war
 - **The codes** are those of the design: MC for tall cabinets, DC for the deli counter, FI for freezer islands, FC for tall freezers, EV for the coolers of the cold rooms, CR-1 for the compressor rack, and GC-1 for the roof cooler. PC is ours, for the plug-in cabinets with drinks beside the checkouts.
 - **Each cabinet has its own controller,** with its setpoint and its defrosts, and goes on without the BMS. `gateway-1` puts them on the network, with the unit numbers 1 to 40, and 41 to 43 for the plug-in cabinets.
 - **The defrosts are spread out** by the cabinets themselves: each has another `defrost-interval`. Nothing in the BMS plans them yet.
-- **The hall is one room to the eye and three in the calculation.** Between the shop floor and the cold aisle, air passes through openings over the whole width while the store is open. The entrance is not joined to them yet, so it gets warmer in summer than the cooled part beside it. Slice 10 moves the air between all three.
-- **The heating and the ventilation are simple for now:** radiators, district heating, and one air handling unit in the plant room. Slice 10 replaces them with recovered heat, a unit on the roof, and the doors of the entrance.
+- **The hall is one room to the eye and three in the calculation:** the entrance, the shop floor and the cold aisle. They are open to each other, so air moves between them all the time.
+- **The air handling unit stands on the roof of the hall,** `ahu-1`. Its coil is made for water of 40 °C, which the recovered heat of the refrigeration can give. Nothing recovers that yet, so the heating water of the store warms it.
+- **The fresh air comes out of two long ducts of cloth** under the ceiling, `cloth-duct-1` in the entrance and `cloth-duct-2` along the shop floor. The used air is taken from the cold aisle, where it is coolest, so all fresh air passes the aisle on its way out. `supply-damper-1` is for the entrance, `supply-damper-2` for the shop floor with the cold aisle, `supply-damper-3` for the bakery, and `supply-damper-4` for the staff room, as in the design. `supply-damper-5` for the goods reception is ours. The hall has no extract dampers: what comes in goes out.
+- **The entrance** is `entrance-1`, with AC-1 of the design: doors that open for each customer, and a warm air curtain over them. Each person in the hall passes them four times an hour, so the option "Number of people" also says how much outdoor air comes in. The BMS runs the air curtain in the opening hours.
+- **Its heat** comes from radiators and district heating for now. Another card of slice 10 recovers it from the refrigeration.
 - **The store is open every day from 08:00 to 22:00.** The BMS lowers the rooms by 2 °C at night, and the ventilation runs in the opening hours.
 - **`core/tests/supermarket.rs` looks at the goods,** in winter and summer, without a BMS and with defrosts. The test of every template looks at the rooms. A whole week of the goods in each season runs each night.

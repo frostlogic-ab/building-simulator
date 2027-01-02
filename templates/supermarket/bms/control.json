@@ -100,14 +100,10 @@
       {
         "position": "supply-damper-5/damper",
         "in_use": "supply-damper-5/in-use"
-      },
-      {
-        "position": "supply-damper-6/damper",
-        "in_use": "supply-damper-6/in-use"
       }
     ],
-    "min_pa": 20,
-    "max_pa": 50,
+    "min_pa": 40,
+    "max_pa": 110,
     "step_pa": 2,
     "more_above_percent": 90,
     "less_below_percent": 80,
@@ -134,7 +130,7 @@
         "name": "Cold aisle",
         "temperature": "room-unit-3/room-temperature",
         "setpoint": "room-unit-3/setpoint",
-        "setpoint_c": 20
+        "setpoint_c": 19
       },
       {
         "name": "Dry storage",
@@ -177,5 +173,8 @@
         "setpoint_c": 21
       }
     ]
-  }
+  },
+  "on_when_open": [
+    "entrance-1/on"
+  ]
 }
