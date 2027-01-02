@@ -243,7 +243,11 @@ test.describe('72 people', () => {
       )
       await page.waitForTimeout(500)
     }
-    if (!hasCard) return
+    if (!hasCard) {
+      // scripts/office.mjs looks for these words.
+      tell('The frame rate was not judged, because this computer has no graphics card.')
+      return
+    }
     for (const { what, rate, drawn, full } of measured) {
       expect.soft(rate, `Frames per second with ${what} in view`).toBeGreaterThanOrEqual(30)
       const message = `Pixels across with ${what} in view: less than all when the app is too slow`

@@ -13,7 +13,8 @@ import { goToTime } from './core-clock'
 import { readFromCore, sendToCore } from './core-commands'
 
 // Section 3 of the spec in the packaged app, with the office: what someone can do with it, in the order
-// of the spec. docs/office.md has the same list. `npm run package` makes the package.
+// of the spec. docs/office.md has the same list. `node scripts/office.mjs package` makes the package and
+// runs this.
 const onMac = process.platform === 'darwin'
 const packed =
   process.env['BSIM_INSTALLED_APP'] ??
@@ -74,6 +75,7 @@ const lookAt = (name: string) =>
 const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 const number = async (point: `${string}/${string}`) =>
   Number((await readFromCore(page, point))?.true_value)
+const isOn = async (point: `${string}/${string}`) => (await readFromCore(page, point))?.true_value
 
 /** Chooses an item of the File menu, which must be one that can be chosen now. */
 async function choose(item: string): Promise<void> {
@@ -136,8 +138,14 @@ test('2: each system lights up through the building', async () => {
     ['heat', /pipe: water at .*, moving/],
     ['cool', /moving/],
     ['el', /cable: pulses/],
-    ['water', /pipe/],
+    ['water', /taps 1 kitchen cold: water at .*, moving/],
   ] as const) {
+    // Tap water only moves when someone uses it.
+    if (system === 'water') {
+      await lookAt('Kitchen and toilets, open office')
+      await panel().getByRole('switch', { name: 'Kitchen' }).click()
+      await expect.poll(() => isOn('taps-1/kitchen')).toBe(true)
+    }
     await page.locator(`.system-${system}`).click()
     await expect(page.locator(`.system-${system}`)).toHaveAttribute('aria-pressed', 'true')
     await expect(flows()).toContainText(moves)
@@ -149,8 +157,19 @@ test('3: a machine opens, and shows how it works with live values and its histor
   await lookAt('Chiller')
   await expect(panel().getByRole('heading', { name: 'Chiller' }).first()).toBeVisible()
   await expect(panel()).toContainText('Refrigeration is the least accurate part')
-  await expect(panel().getByRole('img').first()).toBeVisible()
+  // The corners of the cycle, with the pressures and temperatures of now.
+  await expect(panel().getByRole('row', { name: /^1 ?Before the compressor/ })).toHaveText(
+    /\d bar.*\d °C$/,
+  )
+  const history = panel().getByRole('img', { name: 'Chiller: cold water out, last 24 hours' })
+  await history.scrollIntoViewIfNeeded()
   await picture('chiller')
+  // The arrow keys read a value of some time ago out of it.
+  await history.focus()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft')
+  await expect(panel().locator('.chart .tip').filter({ hasText: /\d/ }).first()).toContainText(
+    /\d\d:\d\d.*\d °C/,
+  )
 })
 
 test('4: with the heating off, the rooms cool', async () => {
@@ -236,7 +255,8 @@ test('8: the weather, the people and the time of day are set by hand', async () 
   await button('Watch at 60×').click()
   await expect.poll(() => number('outdoor/temperature')).toBe(-25)
   await lookAt('Meeting room')
-  await expect(panel().getByRole('slider', { name: /people/i })).toBeVisible()
+  await panel().getByRole('slider', { name: 'People', exact: true }).fill('7')
+  await expect.poll(() => number('meeting-room/people')).toBe(7)
   const hour = new Date((Math.ceil((await shownTime()) / 3600) + 1) * 3_600_000)
   await goToTime(page, hour.toISOString().slice(0, 16))
   await expect.poll(shownTime).toBeGreaterThanOrEqual(hour.getTime() / 1000)
@@ -256,6 +276,12 @@ test('9: the BMS has its overview, schedule, setpoints, alarms and trends', asyn
     await picture(`bms-${name.toLowerCase().replaceAll(/\W+/g, '-')}`)
   }
   expect(names).toEqual(expect.arrayContaining(['Overview', 'Schedule', 'Alarms', 'Trends']))
+
+  // It asks the rooms for more heat, over the network.
+  await tabs.first().click()
+  const before = await number('room-unit-1/setpoint')
+  await bms.getByRole('slider', { name: 'Move every room setpoint' }).fill('1.5')
+  await expect.poll(() => number('room-unit-1/setpoint')).toBe(before + 1.5)
   await page.getByRole('button', { name: 'Building', exact: true }).click()
 })
 
@@ -329,6 +355,7 @@ test('13: a recorded run is filmed with the shots of the building', async () => 
   await expect(page.locator('.replay-banner')).toBeVisible()
   await button('Film view').click()
   await expect(page.locator('#film')).toHaveAttribute('data-state', 'playing')
+  for (const part of ['#top', '#left', '#right']) await expect(page.locator(part)).toBeHidden()
   await page.keyboard.press('x')
   const exporter = page.getByRole('region', { name: 'Export video' })
   await expect(exporter.getByLabel('Size')).toContainText('4K (3840 × 2160)')

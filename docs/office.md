@@ -21,7 +21,7 @@ This runs everything that shows that the office works, and ends with [one table]
 | **Refrigeration** | One plant with propane for the cold room and the freezer room, each with an evaporator that defrosts itself |
 | **Electricity** | A main switchboard, three floor boards with breakers, a meter, and a cable to everything that uses power |
 | **Water** | Cold water from the street, a hot water station with circulation, and taps in five places |
-| **Network** | 52 devices: 38 over BACnet/IP, 9 over Modbus TCP and 5 over OPC UA. Each can speak all three |
+| **Network** | 105 devices, as the app counts them: everything that has values on the network. The BMS uses 52 of them: 38 over BACnet/IP, 9 over Modbus TCP and 5 over OPC UA. The other 53 are the radiators, the chilled beams and the taps |
 | **BMS** | Schedules, setpoints, heating curve, alarms and trends, all set up |
 | **Options** | Name, weather, season, insulation, opening hours, and 7 to 55 people |
 | **Starting points** | A saved moment in winter and one in summer |
