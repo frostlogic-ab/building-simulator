@@ -875,7 +875,9 @@ describe('merging the plain colours of a machine', () => {
     const repeats = group.children.filter((it) => it instanceof InstancedMesh)
     // Steel and red are both plain, so they stay together.
     expect(repeats.map(({ name }) => name)).toEqual(['steel', 'red', 'steel', 'red'])
-    const others = group.children.filter((it) => !(it instanceof InstancedMesh)) as Mesh[]
+    const others = group.children.filter(
+      (it): it is Mesh => it instanceof Mesh && !(it instanceof InstancedMesh),
+    )
     expect(others.map(({ name }) => name)).toEqual(['oak'])
     expect(others[0]?.geometry.index?.count).toBe(6 * 36)
     expect(new Box3().setFromObject(others[0] ?? group).max.x).toBeCloseTo(6.5)
