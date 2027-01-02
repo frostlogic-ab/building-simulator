@@ -35,6 +35,9 @@ async function open(): Promise<Page> {
   })
   const page = await app.firstWindow()
   await expect(page.locator('.building-name')).toHaveText('Heated room')
+  // Until the building can be seen, a cover takes each click, and a message may be gone before it is.
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
+  await expect(page.locator('#opening')).toBeHidden()
   return page
 }
 
@@ -134,7 +137,8 @@ test('runs the building without a program that the user does not want', async ()
   await expect(question(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(question(page)).toBeHidden()
-  await showProgram(page)
+  // The message about it came while the building opened, and may be gone.
+  await listed(page, 'Stopped').click()
   const card = panel(page)
   await expect(card).toContainText('you did not allow it to start')
   // The BMS of another building must not run with this one.

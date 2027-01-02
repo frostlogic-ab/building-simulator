@@ -1,5 +1,5 @@
 // Makes what `npm run package` packs beside the app itself: the core, the BMS,
-// what is new in each version, and the licences.
+// what is new in each version, the known limits, and the licences.
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'

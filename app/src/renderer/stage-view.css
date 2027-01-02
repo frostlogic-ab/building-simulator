@@ -65,6 +65,8 @@
   flex-direction: column;
   min-height: 0;
   max-height: 65%;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 #stage-panel fieldset {
@@ -81,10 +83,11 @@
   font-weight: 600;
 }
 
+/* A few names are always in reach. In a low window, the panel scrolls instead. */
 #stage-panel .look-at {
   flex: 0 1 auto;
   gap: 2px;
-  min-height: 0;
+  min-height: 96px;
   overflow: auto;
   padding: 0 16px;
   scrollbar-width: thin;
