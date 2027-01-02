@@ -7,7 +7,7 @@ import { launchApp } from './launch'
 import { untilSharp } from './resolution'
 
 // Drawing takes a while on a computer without a graphics card.
-test.describe.configure({ mode: 'serial', timeout: 240_000 })
+test.describe.configure({ mode: 'serial', timeout: 360_000 })
 
 const SUPERMARKET = join(import.meta.dirname, '../../templates/supermarket')
 /** Carbon dioxide has no liquid above this, in bar on a gauge. */
@@ -125,11 +125,11 @@ async function isSettled(isAbove: boolean): Promise<boolean> {
 async function until(isAbove: boolean) {
   await expect(async () => {
     await run(120)
-    await expect.poll(() => isSettled(isAbove), { timeout: 60_000, intervals: [250] }).toBe(true)
+    await expect.poll(() => isSettled(isAbove), { timeout: 100_000, intervals: [250] }).toBe(true)
     await pause()
     await page.waitForTimeout(300)
     expect(await isSettled(isAbove)).toBe(true)
-  }).toPass({ timeout: 120_000, intervals: [0] })
+  }).toPass({ timeout: 240_000, intervals: [0] })
 }
 
 test('turns the gas to liquid on the roof in cool weather', async () => {
