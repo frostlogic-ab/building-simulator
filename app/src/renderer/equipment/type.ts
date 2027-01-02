@@ -6,6 +6,7 @@ import chilledCabinet from '../../../../equipment/chilled-cabinet/equipment.json
 import chilledBeam from '../../../../equipment/chilled-beam/equipment.json'
 import chiller from '../../../../equipment/chiller/equipment.json'
 import coldWaterPump from '../../../../equipment/cold-water-pump/equipment.json'
+import clothDuct from '../../../../equipment/cloth-duct/equipment.json'
 import co2Plant from '../../../../equipment/co2-plant/equipment.json'
 import deliCounter from '../../../../equipment/deli-counter/equipment.json'
 import freezerIsland from '../../../../equipment/freezer-island/equipment.json'
@@ -17,6 +18,7 @@ import dryCooler from '../../../../equipment/dry-cooler/equipment.json'
 import electricHeater from '../../../../equipment/electric-heater/equipment.json'
 import electricitySupply from '../../../../equipment/electricity-supply/equipment.json'
 import energyMeter from '../../../../equipment/energy-meter/equipment.json'
+import entrance from '../../../../equipment/entrance/equipment.json'
 import floorBoard from '../../../../equipment/floor-board/equipment.json'
 import evaporator from '../../../../equipment/evaporator/equipment.json'
 import gasCooler from '../../../../equipment/gas-cooler/equipment.json'
@@ -143,6 +145,7 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'chilled-cabinet': chilledCabinet,
   chiller,
   'cold-water-pump': coldWaterPump,
+  'cloth-duct': clothDuct,
   'co2-plant': co2Plant,
   'deli-counter': deliCounter,
   'district-heating': districtHeating,
@@ -151,6 +154,7 @@ export const TYPES: Partial<Record<string, EquipmentType>> = {
   'electric-heater': electricHeater,
   'electricity-supply': electricitySupply,
   'energy-meter': energyMeter,
+  entrance,
   'floor-board': floorBoard,
   evaporator,
   'freezer-island': freezerIsland,
