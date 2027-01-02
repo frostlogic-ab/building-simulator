@@ -78,7 +78,8 @@ test('says why the building cannot start, and starts it when it can', async () =
   // Below the ports that the system gives to those who ask for any, so nobody else gets it or the
   // ones after it, which the other devices use.
   const port = 20_000 + Math.floor(Math.random() * 10_000)
-  const other = createNetServer()
+  // The BMS asks at this port too. Without an answer its connection would stay, and the server with it.
+  const other = createNetServer((socket) => socket.destroy())
 
   const app = await launchApp({ BSIM_MODBUS_PORT: String(port) })
   try {

@@ -6,6 +6,7 @@
 //   node tests/templates/run.mjs                      a week from each saved moment
 //   node tests/templates/run.mjs --days 1             a day from each
 //   node tests/templates/run.mjs --templates FOLDER   the templates in another folder
+//   node tests/templates/run.mjs --only NAME          one template, by the name of its folder
 //
 // It finds the templates by itself: each folder in `templates/`. What is normal is in the
 // `normal_temperatures` of their `template.json`. It builds the core and the BMS first if needed.
@@ -333,11 +334,16 @@ async function inTurns(items, atOnce, work) {
   return results
 }
 
-/** Tests all templates in `folder`, prints the reports, and returns the problems. */
-async function testAll(folder, days) {
+/** Tests the templates in `folder`, or `only` one, prints the reports, and returns the problems. */
+async function testAll(folder, days, only) {
   const entries = await readdir(folder, { withFileTypes: true })
-  const ids = entries.filter((it) => it.isDirectory() && !it.name.startsWith('.'))
-  if (ids.length === 0) return [`there are no templates in ${folder}`]
+  const all = entries.filter((it) => it.isDirectory() && !it.name.startsWith('.'))
+  const ids = only === undefined ? all : all.filter((it) => it.name === only)
+  if (ids.length === 0) {
+    return [
+      only === undefined ? `there are no templates in ${folder}` : `there is no template ${only}`,
+    ]
+  }
   const problems = []
   const temporary = await mkdtemp(join(tmpdir(), 'bsim-templates-'))
   try {
@@ -397,6 +403,7 @@ if (import.meta.main) {
     options: {
       days: { type: 'string', default: '7' },
       templates: { type: 'string', default: join(root, 'templates') },
+      only: { type: 'string' },
     },
   })
   const days = Number(values.days)
@@ -405,7 +412,7 @@ if (import.meta.main) {
     process.exit(2)
   }
   build()
-  const problems = await testAll(resolve(values.templates), days)
+  const problems = await testAll(resolve(values.templates), days, values.only)
   for (const problem of problems) {
     const onGitHub = process.env.GITHUB_ACTIONS === 'true'
     console.error(onGitHub ? `::error::${problem}` : `\nWRONG: ${problem}`)

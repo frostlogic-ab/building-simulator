@@ -122,6 +122,38 @@ test('gives a floor back when a room on it is chosen, and lets go of one that is
   await floor('Roof').click()
 })
 
+test('keeps the list of equipment in reach above the floors in a low window', async () => {
+  const resize = (width: number, height: number) =>
+    app.evaluate(
+      ({ BrowserWindow }, size) => {
+        BrowserWindow.getAllWindows()[0]?.setContentSize(...size)
+      },
+      [width, height] as [number, number],
+    )
+  const [width, height] = await page.evaluate<[number, number]>('[innerWidth, innerHeight]')
+  // With the legend of a system, which takes some of the height too.
+  await page.locator('.system-air').click()
+  for (const low of [700, 600, 480]) {
+    await resize(1280, low)
+    await expect.poll(() => page.evaluate('innerHeight')).toBe(low)
+    const list = await page.locator('.look-at').boundingBox()
+    const cut = await page.locator('#stage-panel .cut').boundingBox()
+    if (!list || !cut) throw new Error('The list or the floors are gone')
+    expect.soft(list.height, `The list in a window of ${String(low)} pixels`).toBeGreaterThan(90)
+    expect.soft(cut.y, `The floors in that window`).toBeGreaterThanOrEqual(list.y + list.height - 1)
+    // What a hand can click is not covered by anything, or this waits until its time is up.
+    await choice('Meeting room').click({ timeout: 10_000 })
+    await expect(heading('Meeting room')).toBeVisible()
+    await floor('Basement').click({ timeout: 10_000 })
+    await expect(floor('Basement')).toHaveAttribute('aria-pressed', 'true')
+    await floor('Roof').click({ timeout: 10_000 })
+    await choice('Whole building').click({ timeout: 10_000 })
+  }
+  await resize(width, height)
+  await expect.poll(() => page.evaluate('innerHeight')).toBe(height)
+  await page.locator('.system-all').click()
+})
+
 /**
  * The share of the pixels in a part of the window that differ clearly between two pictures. Snow and
  * moving air change only a few.

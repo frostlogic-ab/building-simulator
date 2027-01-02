@@ -37,6 +37,7 @@ const NOTES = {
 // The licence of packages that leave it out, from their repository at the commit that they were made
 // from. Look at it again when their version changes.
 const TEXTS_FROM_SOURCE = {
+  'https://github.com/freeopcua/async-opcua': 'async-opcua.txt',
   'https://github.com/jscott3201/rusty-bacnet': 'rusty-bacnet.txt',
 }
 

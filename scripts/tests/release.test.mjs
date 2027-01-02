@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { changesPage, versionsIn } from '../changes.mjs'
+import { changesPage, limitsPage, versionsIn } from '../changes.mjs'
 import { missingForSigning, SIGNING } from '../signing.mjs'
 
 const CHANGELOG = '# Changes\n\nAbout.\n\n## 0.2.0\n\n- **New:** a pump\n\n## 0.1.0\n\nThe first.\n'
@@ -94,6 +94,18 @@ test('makes a page of the changes, with the version of the app', () => {
   assert.match(page, /<h2>Version 0\.1\.0<\/h2>\n<p>The first\.<\/p>/)
   // What is before the first version is about the file.
   assert.doesNotMatch(page, /About/)
+})
+
+test('makes a page of the known limits, and of nothing else in the file', () => {
+  const text =
+    '# A\n\n## Before\n\nNo.\n\n## Known limits\n\n### Heat\n\n- **No** draught\n\n## After\n\nNo.\n'
+  const page = limitsPage(text)
+  assert.match(
+    page,
+    /<h1>Known limits<\/h1>\n\s*<h2>Heat<\/h2>\n<ul>\n<li><strong>No<\/strong> draught<\/li>/,
+  )
+  assert.doesNotMatch(page, /No\./)
+  assert.throws(() => limitsPage('# A\n\n## Before\n\nNo.\n'), /Known limits/)
 })
 
 test('reads a file with the line ends of Windows', () => {

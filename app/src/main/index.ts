@@ -29,6 +29,7 @@ const files = app.isPackaged
       templates: join(process.resourcesPath, 'templates'),
       examples: join(process.resourcesPath, 'examples'),
       changes: join(process.resourcesPath, 'changes.html'),
+      limits: join(process.resourcesPath, 'limits.html'),
       licences: join(process.resourcesPath, 'licences'),
     }
   : {
@@ -37,6 +38,7 @@ const files = app.isPackaged
       templates: join(root, 'templates'),
       examples: join(root, 'examples'),
       changes: join(root, 'app/out/changes.html'),
+      limits: join(root, 'app/out/limits.html'),
       licences: join(root, 'app/out/licences'),
     }
 

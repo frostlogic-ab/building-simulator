@@ -30,3 +30,41 @@ jobs:
       # Every template through a full week from each of its saved moments. The supermarket takes hours
       # here, and GitHub stops a job after six.
       - run: node scripts/check.mjs templates
+
+  office:
+    name: Office (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The package has a list of licences in it, which is only made when the licence checks pass.
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny@0.22.3
+      - run: npm ci
+        working-directory: app
+      # The whole office: its weeks, its protocols, what depends on what, the app from end to end, and
+      # the packaged app.
+      # The table is also on the page of the run.
+      - run: node scripts/office.mjs
+        env:
+          # The computers at GitHub have no graphics card.
+          BSIM_FORCE_WEBGL: '1'
+      - name: Upload the Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-office-${{ matrix.os }}
+          path: app/test-results/
+          if-no-files-found: ignore

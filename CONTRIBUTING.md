@@ -52,6 +52,19 @@ The script starts the end-to-end tests with `BSIM_FORCE_WEBGL=1`, because the co
 
 When an end-to-end test fails on GitHub, the run has an artifact `playwright-traces-<system>` with a trace and a screenshot for each failed test. Unzip it and open a trace from `app/` with `npx playwright show-trace <path to trace.zip>`. On your own computer they are in `app/test-results/`.
 
+### The whole office
+
+[docs/office.md](docs/office.md) shows that the office works as a whole. Run this after a change that several systems of it depend on:
+
+```
+node scripts/office.mjs
+```
+
+It runs the weeks of the office with its BMS, the dependencies between its systems, every device over all three protocols, and the end-to-end tests of the app with a release build of the core. It leaves out the tests that only look at the supermarket. The test with 72 people runs alone, because it measures frames per second. At the end it makes the package, and goes through section 3 of the spec in it. All of it takes about 50 minutes, and ends with one table. A part that fails does not stop the others. When a test only passed on another try, or the frame rate was not judged because there is no graphics card, the result says so. To run only some parts, add `weeks`, `dependencies`, `protocols`, `app`, `people` or `package`. It needs `npm ci` in `app/` and [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) first. Without a graphics card, set `BSIM_FORCE_WEBGL=1`. GitHub runs it each night on both systems.
+
+- **`app/e2e/packaged-office.spec.ts`** goes through section 3 of the spec in the packaged app. It is skipped without a package, so run `npm run package` in `app/` before it.
+- **The known limits are written once,** in [docs/office.md](docs/office.md#known-limits). The app shows them under **Help** > **Known Limits**, and `scripts/changes.mjs` makes that page with the package. Use only smaller headings, paragraphs, lists of one level, bold text and code there.
+
 ### The first slice
 
 [docs/slice-1.md](docs/slice-1.md) shows that the first slice does what section 12 of the spec asks. Run its tests after a change to the physics, a controller, the BMS or how the app follows the core:
