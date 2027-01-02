@@ -114,7 +114,9 @@ async function isSettled(isAbove: boolean): Promise<boolean> {
     : cooled?.phase === 'liquid' && pressure < CRITICAL - 5 && outdoors < 12
   const states = await attributes(coolerLine(), 'data-state')
   const wanted = isAbove ? 'supercritical' : 'liquid'
-  return isThere && states.length === 2 && states.every((it) => it === wanted)
+  // After the start of a building, the pressures are right before the compressors have warmed the gas.
+  const isHot = (await flow('hot gas pipe'))?.state !== 'cold gas'
+  return isThere && isHot && states.length === 2 && states.every((it) => it === wanted)
 }
 
 /**

@@ -36,8 +36,7 @@ const store = {
   building,
   status: 'running',
   smoothed: (point: string) => {
-    const values = building.points.get(point)
-    const value = values?.true_value ?? values?.measured
+    const value = building.points.get(point)?.true_value
     return typeof value === 'number' ? value : undefined
   },
 } as unknown as Store

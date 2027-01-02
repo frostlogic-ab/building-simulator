@@ -3,7 +3,7 @@ import { cpus, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { goToTime } from './core-clock'
-import { readFromCore } from './core-commands'
+import { readFromCore, sendToCore } from './core-commands'
 import { launchApp } from './launch'
 
 // The core works out more than an hour of a whole store.
@@ -47,9 +47,9 @@ const panel = () => page.locator('#right')
 const list = () => panel().locator('.cabinets')
 const line = () => list().getByRole('button', { name: NAME })
 const setting = (name: string) => panel().getByRole('switch', { name })
-/** What the 3D view says about the cabinet. */
-const seen = async () =>
-  new RegExp(`${NAME}: .*?(?=\\. |\\.$)`).exec(
+/** What the 3D view says about a cabinet. */
+const seen = async (name = NAME) =>
+  new RegExp(`${name}: .*?(?=\\. |\\.$)`).exec(
     (await page.locator('#equipment-in-3d').textContent()) ?? '',
   )?.[0]
 const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
@@ -70,7 +70,9 @@ test('lists the cabinets, and goes to one', async () => {
   await expect(panel().getByRole('heading', { name: NAME })).toBeVisible()
   await expect(panel()).toContainText('Goods may be')
   await expect(panel()).toContainText(`at most ${String(LIMIT)}.0 °C`)
-  await expect.poll(seen).toMatch(/lamp green, cooling, .*(doors closed|doors? open), clear glass/)
+  await expect
+    .poll(() => seen())
+    .toMatch(/lamp green, cooling, .*(doors closed|doors? open), clear glass/)
   await picture('running')
 })
 
@@ -108,7 +110,7 @@ test('switches the cabinet off, and sees the air warm before the goods', async (
   await setting('Cooling on').click()
   await expect(panel().locator('.status')).toHaveText('Off')
   await expect(page.getByText('Refrigeration is off.')).toBeVisible()
-  await expect.poll(seen).toContain('lamp amber, off')
+  await expect.poll(() => seen()).toContain('lamp amber, off')
 
   await goToTime(page, '2026-01-12T12:20')
   const after = { air: await inside('air'), goods: await inside('goods') }
@@ -131,7 +133,7 @@ test('finds the alarm of the BMS when the goods are too warm', async () => {
     minutes += 10
   }
   await expect(panel().locator('.status')).toHaveText('Off, goods too warm')
-  await expect.poll(seen).toMatch(/lamp red, too warm, .*marked as too warm, \d doors open/)
+  await expect.poll(() => seen()).toMatch(/lamp red, too warm, .*marked as too warm, \d doors open/)
   await picture('too-warm')
 
   await page.getByRole('button', { name: /^BMS/ }).click()
@@ -140,5 +142,19 @@ test('finds the alarm of the BMS when the goods are too warm', async () => {
   const alarm = bms.getByRole('listitem').filter({ hasText: `${NAME}: the goods are too warm` })
   await expect(alarm).toContainText('still active', { timeout: 30_000 })
   await picture('alarm')
+})
+
+test('starts a defrost, which melts the frost on the coil', async () => {
+  await page.getByRole('button', { name: 'Building', exact: true }).click()
+  const name = 'FC-1 Freezer cabinet'
+  await page.locator('.look-at').getByRole('button', { name, exact: true }).dispatchEvent('click')
+  await expect(panel().getByRole('heading', { name })).toBeVisible()
+  await expect.poll(() => seen(name)).toContain('lamp green, cooling')
+  await panel().getByRole('button', { name: 'Defrost now' }).click()
+  await sendToCore(page, { type: 'set-mode', mode: { type: 'fast', speed: 10 } })
+  await expect(panel().locator('.status')).toHaveText('Defrosting', { timeout: 30_000 })
+  await expect.poll(() => seen(name)).toContain('lamp blue, defrosting')
+  await expect.poll(() => seen(name), { timeout: 90_000 }).toContain('water runs from the coil')
+  await picture('defrost')
   expect(problems).toEqual([])
 })

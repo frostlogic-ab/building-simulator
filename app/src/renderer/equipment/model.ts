@@ -23,6 +23,8 @@ export interface Readings {
   light?(equipment: string): number
   /** The calculated flow in l/s through a way, such as `taps-1/basin/cold`. It is 0 without one. */
   flow?(way: string): number
+  /** What a controller says it does, such as `cabinet-1/defrost`. Nothing measures whether it is true. */
+  status?(point: string): number | undefined
   /** The frost on an evaporator, such as `evaporator-1/coil`. It has none without one. */
   frost?(part: string): FrostNow | undefined
   /** The mist on a display case and what spills from it, such as `cabinet-1/case`. */

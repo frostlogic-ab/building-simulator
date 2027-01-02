@@ -260,7 +260,7 @@ class Cabinet {
       this.blind.scale.y = Math.max(0.01, blind)
     }
 
-    const defrost = numberAt('defrost') ?? DEFROST.none
+    const defrost = readings.status?.(`${id}/defrost`) ?? DEFROST.none
     const goods = numberAt('goods')
     const state = stateOfCabinet(
       { hasPower, isOn: readings.isOn(`${id}/on`), defrost, goods },

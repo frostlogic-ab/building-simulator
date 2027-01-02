@@ -287,6 +287,10 @@ export class EquipmentView {
     const levels = liquidLevels(building)
     const readings: Readings = {
       number: (point) => this.store.smoothed(point, now),
+      status: (point) => {
+        const status = building.points.get(point)?.measured
+        return typeof status === 'number' ? status : undefined
+      },
       isOn: (point) => {
         const values = building.points.get(point)
         // A setpoint only has what is asked for.

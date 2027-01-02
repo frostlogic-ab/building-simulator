@@ -66,10 +66,13 @@ function built(of: Model = model): Installation {
 
 const readingsOf = ({ points, frost, cases, withoutPower }: Building): Readings => ({
   number: (point) => {
-    const values = points.get(point)
-    // A status is only measured.
-    const value = values?.true_value ?? values?.measured
+    // As in the app, which shows only what is true. A status is only measured.
+    const value = points.get(point)?.true_value
     return typeof value === 'number' ? value : undefined
+  },
+  status: (point) => {
+    const status = points.get(point)?.measured
+    return typeof status === 'number' ? status : undefined
   },
   isOn: (point) => {
     const values = points.get(point)
