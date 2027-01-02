@@ -20,8 +20,8 @@
 //!   takes away here, so it neither presses air out through the doors nor sucks any in.
 //! - **An air curtain** blows air down across the doors and holds some of it back.
 //!
-//! Not included: that the wind comes from a direction, the vestibule of a second pair of doors, and
-//! that the doors need some time to open and to shut.
+//! Not included: that the wind comes from a direction, the vestibule of a second pair of doors,
+//! that the doors need some time to open and to shut, and that they stand still without power.
 
 use crate::clock::STEP;
 use crate::model::moment::keep;

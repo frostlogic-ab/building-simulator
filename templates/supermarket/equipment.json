@@ -648,9 +648,9 @@
           "value": false
         },
         "defrost-interval": {
-          "value": 4,
+          "value": 3,
           "unit": "h",
-          "source": "Assumption: without doors it gets more frost than the others. With 6 h, the frost stops its air on a hot and humid day"
+          "source": "Assumption: without doors it gets more frost than the others. With 4 h, the humid air that comes in at the entrance gives so much on a hot day that the frost stops its air"
         },
         "door-uses": {
           "value": 1,
@@ -706,9 +706,9 @@
           "value": false
         },
         "defrost-interval": {
-          "value": 4.1,
+          "value": 3.1,
           "unit": "h",
-          "source": "Assumption: without doors it gets more frost than the others. With 6 h, the frost stops its air on a hot and humid day"
+          "source": "Assumption: without doors it gets more frost than the others. With 4 h, the humid air that comes in at the entrance gives so much on a hot day that the frost stops its air"
         },
         "door-uses": {
           "value": 1,
