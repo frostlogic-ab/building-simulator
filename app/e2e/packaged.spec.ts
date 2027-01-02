@@ -140,6 +140,13 @@ test('tells its version and what is new in it', async () => {
   await changes.close()
 })
 
+test('says what the simulation leaves out or gets wrong', async () => {
+  const limits = await openHelp('limits')
+  await expect(limits.getByRole('heading', { name: 'Known limits' })).toBeVisible()
+  await expect(limits.getByText('Refrigeration is the least accurate part')).toBeVisible()
+  await limits.close()
+})
+
 test('says why macOS asks about the local network', () => {
   test.skip(!onMac, 'Only macOS shows a text of the app.')
   const file = join(copy, 'Contents/Info.plist')

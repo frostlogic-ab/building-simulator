@@ -1,0 +1,314 @@
+import { execFile } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  _electron,
+  expect as usual,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
+import { goToTime } from './core-clock'
+import { readFromCore, sendToCore } from './core-commands'
+
+// Section 3 of the spec in the packaged app, with the office: what someone can do with it, in the order
+// of the spec. docs/office.md has the same list. `npm run package` makes the package.
+const onMac = process.platform === 'darwin'
+const packed =
+  process.env['BSIM_INSTALLED_APP'] ??
+  join(import.meta.dirname, '../dist', onMac ? 'mac-arm64/Building Simulator.app' : 'win-unpacked')
+
+// One building for all. Each test goes on where the one before it has stopped.
+test.describe.configure({ mode: 'serial', timeout: 180_000 })
+test.skip(!existsSync(packed), 'There is no package. Make one with `npm run package`.')
+const expect = usual.configure({ timeout: 30_000 })
+
+const OFFICE = 'My office, Stockholm'
+
+let folder: string
+let app: ElectronApplication
+let page: Page
+const problems: string[] = []
+
+test.beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'bsim-packaged-office-'))
+  const env = { ...process.env } as Record<string, string>
+  delete env['ELECTRON_RENDERER_URL']
+  delete env['ELECTRON_RUN_AS_NODE']
+  app = await _electron.launch({
+    executablePath: join(
+      packed,
+      onMac ? 'Contents/MacOS/Building Simulator' : 'Building Simulator.exe',
+    ),
+    args: [`--user-data-dir=${join(folder, 'user-data')}`],
+    env: {
+      ...env,
+      BSIM_MODBUS_PORT: '0',
+      BSIM_BACNET_PORT: '0',
+      BSIM_OPCUA_PORT: '0',
+      BSIM_BUILDINGS_FOLDER: join(folder, 'buildings'),
+      BSIM_USER_FOLDER: join(folder, 'user'),
+    },
+  })
+  page = await app.firstWindow()
+  page.on('pageerror', (error) => problems.push(error.message))
+})
+
+test.afterAll(async () => {
+  // The app asks what to do with changes that are not saved, and nobody is there to answer.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false })
+  })
+  await app.close()
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10 })
+})
+
+const button = (name: string) => page.getByRole('button', { name, exact: true })
+const panel = () => page.getByRole('complementary', { name: 'Details' })
+const flows = () => page.locator('#flows-in-3d')
+const equipment = () => page.locator('#equipment-in-3d')
+const lookAt = (name: string) =>
+  page.locator('.look-at').getByRole('button', { name, exact: true }).click()
+const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+const number = async (point: `${string}/${string}`) =>
+  Number((await readFromCore(page, point))?.true_value)
+
+/** Chooses an item of the File menu, which must be one that can be chosen now. */
+async function choose(item: string): Promise<void> {
+  const isEnabled = () =>
+    app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled, item)
+  await expect.poll(isEnabled).toBe(true)
+  await app.evaluate(({ Menu }, id) => {
+    ;(Menu.getApplicationMenu()?.getMenuItemById(id)?.click as () => void)()
+  }, item)
+}
+
+/** The simulated time that the app shows, in seconds. */
+const shownTime = async () =>
+  Date.parse(`${(await page.locator('.clock time').getAttribute('datetime')) ?? ''}Z`) / 1000
+
+test('Start: a copy of the office with other options, which runs at once', async () => {
+  await page.locator('.card').filter({ hasText: 'Office' }).first().click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('My office')
+  await page.getByRole('combobox', { name: 'Insulation' }).selectOption('better')
+  await page.getByRole('spinbutton', { name: 'Number of people' }).fill('40')
+  await picture('start')
+  await page.getByRole('button', { name: 'Start building' }).click()
+  await expect(page.locator('header').getByRole('button', { name: OFFICE })).toBeVisible()
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
+  const before = await shownTime()
+  await expect.poll(shownTime).toBeGreaterThan(before)
+  expect(readdirSync(join(folder, 'buildings'))).toEqual(['My office'])
+})
+
+test('Start: the changed building becomes a template of its own', async () => {
+  await choose('save-as-template')
+  const question = page.getByRole('dialog', { name: 'Save this building as a template' })
+  await question.getByRole('textbox', { name: 'Name' }).fill('Warm office')
+  await page.keyboard.press('Enter')
+  await expect(question).toBeHidden()
+  expect(readdirSync(join(folder, 'user/templates'))).toEqual(['warm-office'])
+})
+
+test('1: the building is cut open floor by floor', async () => {
+  await goToTime(page, '2026-01-12T10:00')
+  const floors = page.getByRole('group', { name: 'Show floors up to' })
+  const tags = page.locator('#room-labels button')
+  await expect(tags).toHaveCount(17)
+  for (const [name, rooms] of [
+    ['Floor 3', 16],
+    ['Floor 2', 13],
+    ['Floor 1', 9],
+    ['Basement', 4],
+    ['Roof', 17],
+  ] as const) {
+    await floors.getByRole('button', { name, exact: true }).click()
+    await expect(tags).toHaveCount(rooms)
+  }
+})
+
+test('2: each system lights up through the building', async () => {
+  await button('1×').click()
+  for (const [system, moves] of [
+    ['air', /duct: air at .*, moving/],
+    ['heat', /pipe: water at .*, moving/],
+    ['cool', /moving/],
+    ['el', /cable: pulses/],
+    ['water', /pipe/],
+  ] as const) {
+    await page.locator(`.system-${system}`).click()
+    await expect(page.locator(`.system-${system}`)).toHaveAttribute('aria-pressed', 'true')
+    await expect(flows()).toContainText(moves)
+    await picture(`system-${system}`)
+  }
+})
+
+test('3: a machine opens, and shows how it works with live values and its history', async () => {
+  await lookAt('Chiller')
+  await expect(panel().getByRole('heading', { name: 'Chiller' }).first()).toBeVisible()
+  await expect(panel()).toContainText('Refrigeration is the least accurate part')
+  await expect(panel().getByRole('img').first()).toBeVisible()
+  await picture('chiller')
+})
+
+test('4: with the heating off, the rooms cool', async () => {
+  await lookAt('Whole building')
+  await goToTime(page, '2026-01-12T20:00')
+  const before = await number('room-unit-1/room-temperature')
+  await lookAt('Heating supply valve, floor 2')
+  const valve = panel().getByRole('switch', { name: 'Valve open' })
+  await valve.click()
+  await expect(valve).not.toBeChecked()
+  await expect(equipment()).toContainText('Heating supply valve, floor 2: valve closed')
+  await button('600×').click()
+  await expect
+    .poll(() => number('room-unit-1/room-temperature'), { timeout: 120_000 })
+    .toBeLessThan(before - 0.5)
+  await button('Pause').click()
+  await picture('heating-off')
+})
+
+test('5: a larger fan changes the building while it runs', async () => {
+  await lookAt('Air handling unit')
+  const fan = panel().getByRole('slider', { name: 'Fan size', exact: true })
+  const before = Number(await fan.inputValue())
+  await fan.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => Number(await fan.inputValue())).toBeGreaterThan(before)
+  await expect(button('Undo')).toBeEnabled()
+  await expect(page.getByText('Not saved', { exact: true })).toBeVisible()
+})
+
+test('6: a heater from the library warms the room', async () => {
+  await lookAt('Meeting room')
+  await button('Add equipment').click()
+  await page
+    .getByRole('region', { name: 'Add equipment' })
+    .getByRole('button', { name: /^Electric heater/ })
+    .click()
+  await page.keyboard.press('Enter')
+  await expect(panel().getByRole('heading', { name: 'Electric heater' })).toBeVisible()
+  await expect(equipment()).toContainText('Electric heater')
+  await picture('added')
+})
+
+test('7: a change is undone, and the building is saved with a moment to go back to', async () => {
+  await button('Undo').click()
+  await expect(page.locator('.message')).toContainText('Undone')
+  await expect(equipment()).not.toContainText('Electric heater')
+  await choose('save')
+  await expect(page.getByText('Not saved', { exact: true })).toBeHidden()
+
+  const file = join(folder, 'evening.json')
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path })
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] })
+  }, file)
+  await choose('save-moment')
+  await expect.poll(() => existsSync(file)).toBe(true)
+  const saved = await shownTime()
+  await goToTime(page, '2026-01-13T09:00')
+  await choose('open-moment')
+  await expect.poll(shownTime).toBeLessThan(saved + 600)
+})
+
+test('8: the weather, the people and the time of day are set by hand', async () => {
+  await lookAt('Whole building')
+  const outdoors = panel().getByRole('slider', { name: 'Outdoor temperature' })
+  await outdoors.focus()
+  await page.keyboard.press('Home')
+  await expect.poll(() => number('outdoor/temperature')).toBe(-25)
+  await lookAt('Meeting room')
+  await expect(panel().getByRole('slider', { name: /people/i })).toBeVisible()
+  await goToTime(page, '2026-01-13T10:00')
+  await expect(page.locator('.clock time')).toHaveAttribute('datetime', /^2026-01-13T10:0/)
+})
+
+test('9: the BMS has its overview, schedule, setpoints, alarms and trends', async () => {
+  await button('1×').click()
+  await page.getByRole('button', { name: /^BMS/ }).click()
+  const bms = page.getByRole('region', { name: 'Building management system' })
+  await expect(bms.locator('.room-tiles li').first()).toBeVisible()
+  const tabs = await bms.getByRole('tab').allTextContents()
+  for (const name of tabs) {
+    await bms.getByRole('tab', { name }).first().click()
+    await picture(`bms-${name.toLowerCase().replaceAll(/\W+/g, '-')}`)
+  }
+  for (const name of [/Overview/, /Schedule/, /Alarms/, /Trends/]) {
+    expect(tabs.join('\n')).toMatch(name)
+  }
+  await page.getByRole('button', { name: 'Building', exact: true }).click()
+})
+
+test('10: time stands still, follows the clock, and goes faster', async () => {
+  await button('Pause').click()
+  const before = await shownTime()
+  await page.waitForTimeout(1500)
+  expect(await shownTime()).toBe(before)
+  await button('60×').click()
+  await expect.poll(shownTime).toBeGreaterThan(before + 120)
+})
+
+test('11: software of your own runs as equipment, and is on the network', async () => {
+  await lookAt('Meeting room')
+  await button('Add equipment').click()
+  const name = 'Smart heater (Python)'
+  await page
+    .getByRole('region', { name: 'Add equipment' })
+    .getByRole('group', { name: 'Your own software' })
+    .getByRole('button', { name })
+    .click()
+  await page.keyboard.press('Enter')
+  const question = page.getByRole('dialog', { name: `Start the program of ${name}?` })
+  await question.getByRole('button', { name: 'Start program' }).click()
+  await panel().getByRole('tab', { name: 'Program' }).click()
+  await expect(panel().locator('.program-file').getByRole('status')).toHaveText('Runs in step')
+  await picture('own-software')
+  await panel().getByRole('tab', { name: 'Network' }).click()
+  await expect(panel().locator('.address')).toContainText('Answers')
+  // The BMS takes it into its list.
+  await panel().getByRole('button', { name: /BMS/ }).first().click()
+})
+
+test('12: another program reads a device over its protocol', async () => {
+  await lookAt('Air handling unit')
+  await panel().getByRole('tab', { name: 'Network' }).click()
+  const text = await panel().locator('.address').first().innerText()
+  const port = /127\.0\.0\.1:(\d+)/.exec(text)?.[1]
+  expect(port).toBeTruthy()
+  // Any program that can open the port is let in. What one reads and writes is in network.spec.ts.
+  await new Promise<void>((done, fail) => {
+    const code = `require('node:net').connect(${port ?? '0'}, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))`
+    execFile(process.execPath, ['-e', code], (error) => {
+      if (error) fail(new Error(`Nobody answers at port ${port ?? ''}`))
+      else done()
+    })
+  })
+})
+
+test('13: a recorded run is filmed with the shots of the building', async () => {
+  await lookAt('Whole building')
+  await button('Record').click()
+  await sendToCore(page, { type: 'set-mode', mode: { type: 'fast', speed: 60 } })
+  await expect(button('Stop recording')).toContainText('0:0', { timeout: 30_000 })
+  await page.waitForTimeout(3000)
+  await button('Stop recording').click()
+  await button('Recordings').click()
+  await page
+    .getByRole('region', { name: 'Recordings' })
+    .getByRole('button', { name: /^Play / })
+    .first()
+    .click()
+  await expect(page.locator('.replay-banner')).toBeVisible()
+  await button('Film view').click()
+  await expect(page.locator('#film')).toHaveAttribute('data-state', 'playing')
+  await page.keyboard.press('x')
+  const exporter = page.getByRole('region', { name: 'Export video' })
+  await expect(exporter.getByLabel('Size')).toContainText('4K (3840 × 2160)')
+  await picture('film')
+})
+
+test('nothing went wrong in the page', () => {
+  expect(problems).toEqual([])
+})

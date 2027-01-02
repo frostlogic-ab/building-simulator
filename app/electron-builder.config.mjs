@@ -42,6 +42,7 @@ export default {
     { from: '../equipment', to: 'equipment' },
     { from: '../examples', to: 'examples', filter: ['**/*', '!test.mjs'] },
     { from: 'out/changes.html', to: 'changes.html' },
+    { from: 'out/limits.html', to: 'limits.html' },
     { from: 'out/licences', to: 'licences' },
   ],
   win: {

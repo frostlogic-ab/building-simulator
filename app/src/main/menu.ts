@@ -2,10 +2,12 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, dialog, type MenuItemConstructorOptions } from 'electron'
 
-/** What the Help menu opens. Both are made with the package. */
+/** What the Help menu opens. All of it is made with the package. */
 export interface HelpFiles {
   /** The page with what is new in each version. */
   readonly changes: string
+  /** The page with what the simulation leaves out or gets wrong. */
+  readonly limits: string
   /** The folder with the lists of licences. */
   readonly licences: string
 }
@@ -46,6 +48,13 @@ export function appMenu(
           label: "What's New",
           click: () => {
             openPage(help.changes, "What's New")
+          },
+        },
+        {
+          id: 'limits',
+          label: 'Known Limits',
+          click: () => {
+            openPage(help.limits, 'Known Limits')
           },
         },
         { type: 'separator' },
