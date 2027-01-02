@@ -154,7 +154,9 @@ const table = [
   '| Part | Measured | Time | Command | Result |',
   '|---|---|---|---|---|',
   ...rows.map(({ name, command, minutes, numbers, isGood }) => {
-    const cells = [name, numbers.join(', ') || '–', `${minutes.toFixed(1)} min`, `\`${command}\``]
+    // A line in the command would end its cell.
+    const code = `\`${command.replaceAll('|', '\\|')}\``
+    const cells = [name, numbers.join(', ') || '–', `${minutes.toFixed(1)} min`, code]
     return `| ${cells.join(' | ')} | ${isGood ? 'Pass' : '**Fail**'} |`
   }),
 ].join('\n')

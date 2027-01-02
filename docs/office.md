@@ -6,7 +6,7 @@ The office is the first template: an office building in Stockholm with all its s
 node scripts/office.mjs
 ```
 
-This runs everything that shows that the office works, and ends with [one table](#results). GitHub runs it each night on Windows and on macOS.
+This runs everything that shows that the office works, and ends with [one table](#results). A job in `nightly.yml` runs it each night on Windows and on macOS.
 
 ![The office on a workday in January](images/office/start.jpg)
 
@@ -60,7 +60,22 @@ These are the points of section 3 of the spec. Each was tried in the packaged ap
 
 ## Results
 
-RESULTS
+Measured on 2027-01-02 on a desktop with Windows 11, an Intel Core i9 with 32 threads and an NVIDIA GeForce RTX 5070 Ti, while other programs used about half of it:
+
+| Part | Measured | Time | Command | Result |
+|---|---|---|---|---|
+| A week in winter and in summer, with the BMS | 4 runs of 7 days, at most 0.0001% of the heat missing, rooms at most 0 K apart between protocols | 31.2 min | `node tests/templates/run.mjs --only office` | Pass |
+| The dependencies between systems | 4 tests passed | 0.5 min | `cargo test --release --package bsim-core --test office_dependencies` | Pass |
+| Every device over Modbus, BACnet and OPC UA | 6 tests passed | 0.8 min | `node tests/protocols/run.mjs` | Pass |
+| The app, from end to end | 271 tests passed, 1 skipped | 12.7 min | `npx playwright test --reporter list --retries 1 --grep-invert "life.spec.ts\|co2-plant.spec.ts\|store.spec.ts"` | Pass |
+| The app with 72 people in the office | 6 tests passed, at least 77 frames per second | 3.1 min | `npx playwright test e2e/life.spec.ts --reporter list --workers 1` | Pass |
+
+- **All of it takes about 45 minutes.** Most of that is four weeks of the building, which run at the same time.
+- **The test that is skipped** is only for macOS.
+- **The row of the app is from a run of its own,** right after the run of the other four. In that one, a test of the supermarket was too slow.
+- **The two files of tests that only look at the supermarket are left out since then.** `npm run e2e` in `app/` runs them with all others.
+- **On a busy computer a test can need a second try.** The table then counts it as flaky. The frame rate needs the computer for itself: in a run with much else going on, the app drew with fewer pixels to stay smooth, and the test failed.
+- **macOS has not been measured yet.** The job **Office** in `nightly.yml` is to do that. Its first run also has to show whether the computers of GitHub, which have no graphics card, are fast enough for the tests of the app.
 
 ## How accurate it is
 
