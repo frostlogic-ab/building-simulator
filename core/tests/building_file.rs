@@ -503,6 +503,58 @@ fn the_outside_is_kept_and_left_out_when_nothing_is_said() {
 }
 
 #[test]
+fn a_shop_and_its_car_park_are_kept() {
+    let sign = json!({
+        "text": "BRÖD",
+        "position": { "x_m": 2, "y_m": 2, "z_m": 2 },
+        "faces": "south",
+        "width_m": 2,
+    });
+    let from = changed("building.json", |json| {
+        json["shell"] = json!({
+            "front": "shop-window",
+            "roof": { "beams": { "spacing_m": 4, "open_m": 3 } },
+            "goods_door": { "side": "east", "offset_m": 1, "width_m": 3 },
+            "signs": [sign],
+        });
+        json["surroundings"] = json!({
+            "car_park": { "side": "west", "width_m": 20, "sign_pillar": { "name": "LIVS" } },
+            "lorry": true,
+        });
+    });
+    let building = load(from.path(), &library()).expect("a valid building");
+    let folder = TempDir::new().expect("a temporary folder");
+    save(&building, folder.path()).expect("it can be written");
+    assert_eq!(load(folder.path(), &library()), Ok(building));
+}
+
+#[test]
+fn more_signs_than_there_is_room_for() {
+    let sign = json!({
+        "text": "BRÖD",
+        "position": { "x_m": 2, "y_m": 2, "z_m": 2 },
+        "faces": "south",
+        "width_m": 2,
+    });
+    let with =
+        |count| move |json: &mut Value| json["shell"] = json!({ "signs": vec![sign; count] });
+    let most = changed("building.json", with.clone()(60));
+    assert!(load(most.path(), &library()).is_ok());
+    assert_problem("building.json", with(61), "shell.signs", "60");
+}
+
+#[test]
+fn a_goods_door_that_does_not_fit() {
+    let door = json!({ "side": "south", "offset_m": 1, "width_m": 40 });
+    assert_problem(
+        "building.json",
+        |json| json["shell"] = json!({ "goods_door": door }),
+        "shell.goods_door",
+        "must end within the side",
+    );
+}
+
+#[test]
 fn an_entrance_that_does_not_fit() {
     let entrance = json!({ "side": "south", "offset_m": 1, "width_m": 40 });
     assert_problem(

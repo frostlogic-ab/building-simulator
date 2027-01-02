@@ -6,6 +6,8 @@ import type { FurnitureSet } from './set'
 const [WIDTH, DEPTH, ROW] = [2.8, 0.6, 2.55]
 /** From the back wall to the first row, and from the front to the last one. */
 const [FROM_BACK, FROM_FRONT] = [2, 3.4]
+/** From one column of shelves to the next, in a wide room. */
+const COLUMN = 3.9
 /** Free on both sides, for whoever fetches something. */
 const ASIDE = 0.6
 
@@ -14,8 +16,12 @@ const shelves = (goods: readonly MaterialName[], seed: number): FurnitureSet => 
   furnish: ({ width, depth, put, isFree }) => {
     const wide = Math.min(WIDTH, width - ASIDE)
     if (wide < 0.8) return []
+    const columns = Math.max(1, Math.floor(width / COLUMN))
     for (let i = 0, z = FROM_BACK; z <= Math.max(FROM_BACK, depth - FROM_FRONT); i++, z += ROW) {
-      if (isFree(width / 2, z, wide, DEPTH)) put(coldShelf(wide, goods, seed + i), width / 2, z)
+      for (let column = 0; column < columns; column++) {
+        const x = ((column + 0.5) * width) / columns
+        if (isFree(x, z, wide, DEPTH)) put(coldShelf(wide, goods, seed + i + column), x, z)
+      }
     }
     return []
   },
