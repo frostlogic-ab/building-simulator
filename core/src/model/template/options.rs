@@ -113,6 +113,9 @@ pub struct PeopleOfRoom {
     pub field: String,
     /// One of the rooms that the people are shared between.
     pub room: Id,
+    /// More of those rooms, when it is made for the people of several. Theirs are added.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub and: Vec<Id>,
 }
 
 /// Fields and the value that they get.
@@ -413,8 +416,16 @@ impl OptionKind {
                     "the default is {default} people, but the rooms have {people}"
                 ));
             }
-            for PeopleOfRoom { file, field, room } in made_for {
-                let planned = rooms[place_of(room, &rooms)?].planned();
+            for PeopleOfRoom {
+                file,
+                field,
+                room,
+                and,
+            } in made_for
+            {
+                let all = [room].into_iter().chain(and);
+                let planned = all.map(|it| Ok(rooms[place_of(it, &rooms)?].planned()));
+                let planned = planned.sum::<Result<f64, String>>()?;
                 for at in places(file, field, contents)? {
                     let json = contents.get(file).map_err(|it| it.to_string())?;
                     let now = json.pointer(&at).expect("it was just found");
@@ -508,8 +519,16 @@ impl OptionKind {
             ) => {
                 let rooms = rooms_of(changes, contents)?;
                 let shares = share(*people, &rooms)?;
-                for PeopleOfRoom { file, field, room } in made_for {
-                    let people = shares[place_of(room, &rooms)?];
+                for PeopleOfRoom {
+                    file,
+                    field,
+                    room,
+                    and,
+                } in made_for
+                {
+                    let all = [room].into_iter().chain(and);
+                    let people = all.map(|it| Ok(shares[place_of(it, &rooms)?]));
+                    let people = people.sum::<Result<f64, String>>()?;
                     for at in places(file, field, contents)? {
                         let value = json!(people);
                         writes.push(Write { file, at, value });

@@ -60,7 +60,7 @@ const GROUPS: readonly { name: string; parts?: readonly string[]; shape?: string
   },
   {
     name: 'Ventilation',
-    parts: ['fan', 'damper', 'filter', 'heat-recovery-wheel', 'heating-coil'],
+    parts: ['fan', 'damper', 'filter', 'heat-recovery-wheel', 'heating-coil', 'cloth-duct'],
   },
   {
     name: 'Pipes and valves',

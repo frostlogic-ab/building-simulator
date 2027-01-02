@@ -1,10 +1,10 @@
 {
   "device": "extract-damper-1",
-  "name": "Extract air damper, entrance",
+  "name": "Extract air damper, bakery",
   "protocol": "bacnet-ip",
   "host": "127.0.0.1",
   "port": 47808,
-  "device_number": 1060,
+  "device_number": 1062,
   "points": [
     {
       "point": "air-flow",

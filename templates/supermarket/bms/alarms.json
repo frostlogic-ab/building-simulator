@@ -14,7 +14,7 @@
       "text": "The entrance and checkouts is too warm",
       "priority": "low",
       "point": "room-unit-1/room-temperature",
-      "above": 39,
+      "above": 33,
       "delay_s": 600
     },
     {
@@ -30,7 +30,7 @@
       "text": "The shop floor is too warm",
       "priority": "low",
       "point": "room-unit-2/room-temperature",
-      "above": 30,
+      "above": 32,
       "delay_s": 600
     },
     {
@@ -38,7 +38,7 @@
       "text": "The cold aisle is too cold",
       "priority": "low",
       "point": "room-unit-3/room-temperature",
-      "below": 16,
+      "below": 15,
       "delay_s": 600
     },
     {
@@ -46,7 +46,7 @@
       "text": "The cold aisle is too warm",
       "priority": "low",
       "point": "room-unit-3/room-temperature",
-      "above": 29.5,
+      "above": 31,
       "delay_s": 600
     },
     {
@@ -660,15 +660,6 @@
       "delay_s": 900
     },
     {
-      "id": "entrance-extract-air",
-      "text": "Entrance: it loses less air than it gets",
-      "priority": "low",
-      "point": "extract-damper-1/air-flow",
-      "compared_to": "supply-damper-1/air-flow",
-      "below": -65,
-      "delay_s": 900
-    },
-    {
       "id": "shop-floor-co2",
       "text": "The shop floor needs more fresh air",
       "priority": "low",
@@ -678,53 +669,18 @@
     },
     {
       "id": "shop-floor-air",
-      "text": "Shop floor: it gets less air than its damper asks for",
+      "text": "Shop floor and cold aisle: they get less air than their damper asks for",
       "priority": "low",
       "point": "supply-damper-2/air-flow",
       "compared_to": "supply-damper-2/flow-setpoint",
-      "below": -167,
-      "delay_s": 900
-    },
-    {
-      "id": "shop-floor-extract-air",
-      "text": "Shop floor: it loses less air than it gets",
-      "priority": "low",
-      "point": "extract-damper-2/air-flow",
-      "compared_to": "supply-damper-2/air-flow",
-      "below": -167,
-      "delay_s": 900
-    },
-    {
-      "id": "cold-aisle-co2",
-      "text": "The cold aisle needs more fresh air",
-      "priority": "low",
-      "point": "supply-damper-3/co2",
-      "above": 1000,
-      "delay_s": 600
-    },
-    {
-      "id": "cold-aisle-air",
-      "text": "Cold aisle: it gets less air than its damper asks for",
-      "priority": "low",
-      "point": "supply-damper-3/air-flow",
-      "compared_to": "supply-damper-3/flow-setpoint",
-      "below": -84,
-      "delay_s": 900
-    },
-    {
-      "id": "cold-aisle-extract-air",
-      "text": "Cold aisle: it loses less air than it gets",
-      "priority": "low",
-      "point": "extract-damper-3/air-flow",
-      "compared_to": "supply-damper-3/air-flow",
-      "below": -84,
+      "below": -250,
       "delay_s": 900
     },
     {
       "id": "bakery-co2",
       "text": "The bakery needs more fresh air",
       "priority": "low",
-      "point": "supply-damper-4/co2",
+      "point": "supply-damper-3/co2",
       "above": 1000,
       "delay_s": 600
     },
@@ -732,8 +688,8 @@
       "id": "bakery-air",
       "text": "Bakery: it gets less air than its damper asks for",
       "priority": "low",
-      "point": "supply-damper-4/air-flow",
-      "compared_to": "supply-damper-4/flow-setpoint",
+      "point": "supply-damper-3/air-flow",
+      "compared_to": "supply-damper-3/flow-setpoint",
       "below": -24,
       "delay_s": 900
     },
@@ -741,8 +697,8 @@
       "id": "bakery-extract-air",
       "text": "Bakery: it loses less air than it gets",
       "priority": "low",
-      "point": "extract-damper-4/air-flow",
-      "compared_to": "supply-damper-4/air-flow",
+      "point": "extract-damper-1/air-flow",
+      "compared_to": "supply-damper-3/air-flow",
       "below": -24,
       "delay_s": 900
     },
@@ -750,7 +706,7 @@
       "id": "staff-room-co2",
       "text": "The staff room needs more fresh air",
       "priority": "low",
-      "point": "supply-damper-5/co2",
+      "point": "supply-damper-4/co2",
       "above": 1000,
       "delay_s": 600
     },
@@ -758,8 +714,8 @@
       "id": "staff-room-air",
       "text": "Staff room: it gets less air than its damper asks for",
       "priority": "low",
-      "point": "supply-damper-5/air-flow",
-      "compared_to": "supply-damper-5/flow-setpoint",
+      "point": "supply-damper-4/air-flow",
+      "compared_to": "supply-damper-4/flow-setpoint",
       "below": -17,
       "delay_s": 900
     },
@@ -767,8 +723,8 @@
       "id": "staff-room-extract-air",
       "text": "Staff room: it loses less air than it gets",
       "priority": "low",
-      "point": "extract-damper-5/air-flow",
-      "compared_to": "supply-damper-5/air-flow",
+      "point": "extract-damper-2/air-flow",
+      "compared_to": "supply-damper-4/air-flow",
       "below": -17,
       "delay_s": 900
     },
@@ -776,7 +732,7 @@
       "id": "goods-reception-co2",
       "text": "The goods reception needs more fresh air",
       "priority": "low",
-      "point": "supply-damper-6/co2",
+      "point": "supply-damper-5/co2",
       "above": 1000,
       "delay_s": 600
     },
@@ -784,8 +740,8 @@
       "id": "goods-reception-air",
       "text": "Goods reception: it gets less air than its damper asks for",
       "priority": "low",
-      "point": "supply-damper-6/air-flow",
-      "compared_to": "supply-damper-6/flow-setpoint",
+      "point": "supply-damper-5/air-flow",
+      "compared_to": "supply-damper-5/flow-setpoint",
       "below": -9,
       "delay_s": 900
     },
@@ -793,9 +749,18 @@
       "id": "goods-reception-extract-air",
       "text": "Goods reception: it loses less air than it gets",
       "priority": "low",
-      "point": "extract-damper-6/air-flow",
-      "compared_to": "supply-damper-6/air-flow",
+      "point": "extract-damper-3/air-flow",
+      "compared_to": "supply-damper-5/air-flow",
       "below": -9,
+      "delay_s": 900
+    },
+    {
+      "id": "entrance-1-cold",
+      "text": "The air curtain at the entrance blows cold air",
+      "priority": "low",
+      "point": "entrance-1/curtain-air",
+      "compared_to": "entrance-1/air-setpoint",
+      "below": -8,
       "delay_s": 900
     }
   ],

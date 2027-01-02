@@ -259,6 +259,118 @@ fn an_open_door_lets_warm_and_damp_air_into_a_cold_room() {
     }
 }
 
+/// Two rooms that are open to each other are nearly as warm, and the air for one can come in at the
+/// other. The unit blows into the south office here, and takes the air from the meeting room.
+#[test]
+fn rooms_that_are_open_to_each_other_share_their_air() {
+    let hall = |held_back: f64| {
+        changed(|files| {
+            let rooms = files.get_mut("rooms.json").expect("the rooms");
+            let south = &mut rooms["rooms"][0];
+            assert_eq!(south["id"], "south-office");
+            south["settings"]["heat-to"]["value"] = json!(10);
+            south["openings"] = json!([{
+                "to": "meeting-room", "width_m": 2, "height_m": 2, "held_back": held_back,
+            }]);
+            let ducts = files.get_mut("connections.json").expect("the ducts");
+            let ducts = ducts["connections"].as_array_mut().expect("a list");
+            // Only its supply air is left of the one, and only the extract air of the other.
+            let is_gone = |it: &Json| {
+                let (from, to) = (&it["from"]["id"], &it["to"]["id"]);
+                it["medium"] == "air" && (from == "south-office" || to == "meeting-room")
+            };
+            let all = ducts.len();
+            ducts.retain(|it| !is_gone(it));
+            assert_eq!(ducts.len(), all - 2);
+        })
+    };
+    let run = |held_back| {
+        let mut run = Run::new(hall(held_back).unwrap_or_else(|wrong| panic!("{wrong:#?}")));
+        assert_balance(&mut run.clock, 2 * HOUR);
+        run
+    };
+    let (open, nearly_shut) = (run(0.0), run(0.98));
+    let between = |run: &Run| {
+        let simulated = run.clock.simulated();
+        let it = simulated.openings().next().expect("the opening");
+        assert_eq!(
+            it.rooms.map(|it| it.as_str()),
+            ["south-office", "meeting-room"]
+        );
+        let difference =
+            run.room("meeting-room").temperature - run.room("south-office").temperature;
+        (it.through, it.air_flow, difference)
+    };
+    let (through, both_ways, difference) = between(&open);
+    println!("{through:.3} kg/s through, {both_ways:.3} both ways, {difference:.2} K between them");
+    // The air of the unit, which can go no other way. It does not depend on how wide it is.
+    let supplied = open.room("south-office").air_flow * 1.2 / 1000.0;
+    assert!(supplied > 0.02, "{supplied} kg/s");
+    assert_near(through, supplied, 1e-6);
+    assert!(both_ways > 0.0);
+    let (_, less, larger) = between(&nearly_shut);
+    println!("held back: {less:.3} kg/s both ways, {larger:.2} K");
+    assert!(
+        difference.abs() < 0.7 * larger.abs(),
+        "{difference} and {larger} K"
+    );
+    // It is no door that someone can open.
+    assert_eq!(open.clock.simulated().doors().count(), 0);
+}
+
+#[test]
+fn openings_that_cannot_be_are_refused() {
+    let cases = [
+        (json!({ "to": "nowhere" }), "to", "there is no room"),
+        (json!({ "to": "south-office" }), "to", "open to itself"),
+        (
+            json!({ "to": "upper-office" }),
+            "to",
+            "does not stand beside",
+        ),
+        (
+            json!({ "width_m": 90 }),
+            "width_m",
+            "stand beside each other for only",
+        ),
+        (json!({ "height_m": 9 }), "height_m", "of height in common"),
+    ];
+    for (change, field, message) in cases {
+        let mut opening = json!({ "to": "meeting-room", "width_m": 2, "height_m": 2 });
+        for (name, value) in change.as_object().expect("fields") {
+            opening[name] = value.clone();
+        }
+        let problems = changed(|files| {
+            let rooms = files.get_mut("rooms.json").expect("the rooms");
+            rooms["rooms"][0]["openings"] = json!([opening]);
+        });
+        let problems = problems.expect_err("it should be refused");
+        let field = format!("rooms[0].openings[0].{field}");
+        let is_there = |it: &Problem| it.field == field && it.message.contains(message);
+        assert!(problems.iter().any(is_there), "{field}: {problems:#?}");
+    }
+    // Both rooms say it.
+    let problems = changed(|files| {
+        let rooms = files.get_mut("rooms.json").expect("the rooms");
+        let rooms = rooms["rooms"].as_array_mut().expect("a list");
+        for (room, to) in [
+            ("south-office", "meeting-room"),
+            ("meeting-room", "south-office"),
+        ] {
+            let room = rooms
+                .iter_mut()
+                .find(|it| it["id"] == room)
+                .expect("the room");
+            room["openings"] = json!([{ "to": to, "width_m": 2, "height_m": 2 }]);
+        }
+    });
+    let problems = problems.expect_err("it should be refused");
+    assert!(
+        problems[0].message.contains("already described"),
+        "{problems:#?}"
+    );
+}
+
 /// Behind the wall is a space of −20 °C, and not the outdoors.
 #[test]
 fn a_side_can_face_a_space_that_is_always_as_warm() {

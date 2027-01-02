@@ -15,6 +15,7 @@
 //! When it starts again it has its setpoints and what is [stored](Logic::restart), and
 //! begins anew with everything else.
 
+mod air_curtain;
 mod air_demand;
 mod cabinet;
 mod compressor_protection;
@@ -122,6 +123,16 @@ pub enum FunctionType {
     /// `largest-flow` in l/s, and `co2-band` in ppm and `temperature-band` in K, how far above
     /// its setpoint each one asks for the largest flow.
     AirDemand,
+    /// Runs the air curtain over a door. Its fan goes at full speed while the door is open and for
+    /// `run-on` after that, and else at `idle-speed`, because it cannot start as fast as someone
+    /// walks in. Its air is as warm as `warmest` while the room is no warmer than its setpoint,
+    /// and then less and less warm, until it is not heated at all when the room is `band` warmer.
+    /// While it stands still, it asks for air as warm as the room.
+    /// Reads: `on`, a switch without which it stands still; `door` in %, how far that is open; and
+    /// `temperature` and `setpoint` in °C, those of the room. Writes: `fan`, and `air-setpoint`, a
+    /// status in °C that a `supply-temperature` can follow. Values: `idle-speed` in %, `run-on` in
+    /// s, `warmest` in °C, and `band` in K.
+    AirCurtain,
     /// Holds a flow of air with a damper. When no air is asked for, the damper is shut. Reads:
     /// `measured` and `setpoint` in l/s, and `position`, that of the damper in %. Writes:
     /// `damper`, and `signal` if there is one, a status in % that tells where the damper
@@ -456,6 +467,12 @@ impl FunctionType {
                 must("supply-air", Number("°C")),
                 may("in-use", Switch),
             ],
+            Self::AirCurtain => vec![
+                must("on", Switch),
+                must("door", Number("%")),
+                must("temperature", Number("°C")),
+                must("setpoint", Number("°C")),
+            ],
             Self::FlowControl => vec![
                 must("measured", Number("l/s")),
                 must("setpoint", Number("l/s")),
@@ -599,6 +616,10 @@ impl FunctionType {
             Self::Follow => vec![must("first", Command), may("second", Command)],
             Self::FanControl => vec![must("supply-fan", Command), must("extract-fan", Command)],
             Self::AirDemand => vec![must("flow-setpoint", ReportNumber("l/s"))],
+            Self::AirCurtain => vec![
+                must("fan", Command),
+                must("air-setpoint", ReportNumber("°C")),
+            ],
             Self::FlowControl => vec![must("damper", Command), may("signal", ReportNumber("%"))],
             Self::Sequence => vec![must("first", Command), must("second", Command)],
             Self::FrostProtection => vec![
@@ -727,6 +748,12 @@ impl FunctionType {
                 must("largest-flow", number("l/s", 1.0, 100_000.0)),
                 must("co2-band", number("ppm", 1.0, 5000.0)),
                 must("temperature-band", number("K", 0.1, 20.0)),
+            ],
+            Self::AirCurtain => vec![
+                must("idle-speed", number("%", 0.0, 100.0)),
+                must("run-on", number("s", 0.0, 86400.0)),
+                must("warmest", number("°C", 0.0, 80.0)),
+                must("band", number("K", 0.1, 20.0)),
             ],
             Self::FlowControl => vec![
                 must("largest-flow", number("l/s", 1.0, 100_000.0)),
@@ -923,6 +950,7 @@ fn logic(function: &Function, equipment: &Equipment, body: &[Part]) -> Box<dyn L
         FunctionType::Follow => Box::new(follow::Follow::new(function)),
         FunctionType::FanControl => Box::new(fan_control::FanControl::new(function)),
         FunctionType::AirDemand => Box::new(air_demand::AirDemand::new(function)),
+        FunctionType::AirCurtain => Box::new(air_curtain::AirCurtain::new(function)),
         FunctionType::FlowControl => Box::new(flow_control::FlowControl::new(function)),
         FunctionType::Sequence => Box::new(sequence::Sequence::new(function)),
         FunctionType::FrostProtection => Box::new(frost_protection::FrostProtection::new(function)),

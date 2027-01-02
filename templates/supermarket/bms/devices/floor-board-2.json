@@ -3,7 +3,7 @@
   "name": "Board of the freezers and the cold rooms",
   "protocol": "opc-ua",
   "host": "127.0.0.1",
-  "port": 4911,
+  "port": 4907,
   "points": [
     {
       "point": "power",

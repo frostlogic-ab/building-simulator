@@ -12,7 +12,8 @@ use tokio::sync::watch;
 use crate::clock::{Clock, Moment, Simulated};
 use crate::equipment::{
     BeamState, CaseState, Change as TypeChange, CoilState, Controllers, CustomPartNow, Decision,
-    DoorState, Electronics, OwnTypes, Plant, Program, RoomState, changes, file_in, people_in,
+    DoorState, Electronics, EntranceState, OpeningState, OutdoorExchange, OwnTypes, Plant, Program,
+    RoomState, changes, file_in, people_in,
 };
 use crate::link;
 use crate::model::commands::{BuildingChange, ChangedSetting, Edit, Edited};
@@ -437,6 +438,27 @@ impl Simulation {
     /// Every door that lets air through between two rooms, in the order of the building.
     pub fn doors(&self) -> impl Iterator<Item = DoorState<'_>> {
         self.plant.iter().flat_map(Plant::doors)
+    }
+
+    /// Every place where a room is open to another one, in the order of the building.
+    pub fn openings(&self) -> impl Iterator<Item = OpeningState<'_>> {
+        self.plant.iter().flat_map(Plant::openings)
+    }
+
+    /// The doors of every entrance, with the outdoor air that they truly let in.
+    pub fn entrances(&self) -> impl Iterator<Item = EntranceState<'_>> {
+        self.plant.iter().flat_map(Plant::entrances)
+    }
+
+    /// The air and the water that the building exchanged with the outdoors in the last step.
+    pub fn outdoor_exchange(&self) -> OutdoorExchange {
+        let plant = self.plant.as_ref();
+        plant.map(Plant::outdoor_exchange).unwrap_or_default()
+    }
+
+    /// All water from the air that is in the building now, in kg, also as frost.
+    pub fn water(&self) -> f64 {
+        self.plant.as_ref().map_or(0.0, Plant::water)
     }
 
     /// The refrigerant circuits, with the true state in every place.

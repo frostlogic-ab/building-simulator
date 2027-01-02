@@ -176,7 +176,7 @@ fn is_through(id: &BranchId, part: &str, path: &str, is_it: impl Fn(&str) -> boo
             part: its_part,
             path: its_path,
         } => its_part.as_str() == part && its_path.as_str() == path && is_it(equipment.as_str()),
-        BranchId::Connection(_) => false,
+        BranchId::Connection(_) | BranchId::Opening { .. } => false,
     }
 }
 

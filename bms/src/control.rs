@@ -55,6 +55,9 @@ impl Control {
             }
             None => self.cold_water = ColdWater::default(),
         }
+        for switch in &settings.on_when_open {
+            decide(points, switch, Value::Switch(period != Period::Closed));
+        }
         self.run_unit(&settings.supply_air, now, period, points);
         match &settings.duct_pressure {
             Some(it) => self.run_dampers(it, &settings.supply_air, now, period, points),

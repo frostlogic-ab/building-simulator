@@ -3,7 +3,7 @@
   "name": "Board of the back rooms",
   "protocol": "opc-ua",
   "host": "127.0.0.1",
-  "port": 4913,
+  "port": 4909,
   "points": [
     {
       "point": "power",

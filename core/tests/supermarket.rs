@@ -364,7 +364,8 @@ fn every_heated_room_keeps_its_temperature_on_the_coldest_night() {
 
 /// Here all rooms are too warm at once, so that each asks for all the air it can get. Only the
 /// goods reception is colder than the supply air, which could not cool it. It asks for what its
-/// people and its floor need.
+/// people and its floor need. The air for the cold aisle comes in over the shop floor, and leaves
+/// from the aisle.
 #[test]
 fn each_room_can_get_the_outdoor_air_it_is_planned_for() {
     let mut run = Run::from("winter");
@@ -383,10 +384,17 @@ fn each_room_can_get_the_outdoor_air_it_is_planned_for() {
             Some(Value::Number(per_m2)) => per_m2 * room.floor_area(),
             _ => 0.0,
         };
-        let planned = if room.id.as_str() == "goods-reception" {
-            run.number("supply-damper-6/flow-setpoint")
-        } else {
-            planned
+        let aisle = || {
+            run.building()
+                .rooms()
+                .iter()
+                .find(|it| it.id.as_str() == "cold-aisle")
+        };
+        let planned = match room.id.as_str() {
+            "goods-reception" => run.number("supply-damper-5/flow-setpoint"),
+            "shop-floor" => planned + 1.5 * aisle().expect("the aisle").floor_area(),
+            "cold-aisle" => 0.0,
+            _ => planned,
         };
         let flow = run.room(room.id.as_str()).air_flow;
         println!("{}: {flow:.0} l/s, planned {planned:.0} l/s", room.id);

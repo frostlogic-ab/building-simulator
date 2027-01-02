@@ -138,6 +138,22 @@ pub fn rows(results: &Results) -> Vec<Row> {
             "It is made of the pump and the valves of the heating, whose power has no reference",
         ),
         nothing(
+            "Water that settles on a heat recovery wheel",
+            "It follows the same law as on the coil of the room cooler, which is compared",
+        ),
+        nothing(
+            "Doors of an entrance",
+            "They follow the equation of de Gids and Phaff (1982), which comes from measurements at 33 buildings. Others have found it 30% off on average",
+        ),
+        nothing(
+            "Air curtain",
+            "What it holds back is a number from the linked design, at the lower end of what the ASHRAE Handbook gives",
+        ),
+        nothing(
+            "Air between the areas of one hall",
+            "How much shelves hold back is an assumption. With open cabinets, the aisle is as cool as the lower end of what has been published: see core/tests/entrance.rs",
+        ),
+        nothing(
             "Supply air damper",
             "Its pressure follows the equation of the library, but there is no curve",
         ),
@@ -166,7 +182,7 @@ pub fn text(results: &Results) -> String {
 const HEADING: &str = "
 ## What is checked of the cooling
 
-Every part that slice 6 brought. In all of them, heat in, heat out and heat stored add up, which the automatic tests check. That does not say that the heat is right.
+Every part that slice 6 brought, and those of the store ventilation. In all of them, heat in, heat out and heat stored add up, which the automatic tests check. That does not say that the heat is right.
 
 | Part | Compared with | How far off |
 |---|---|---|

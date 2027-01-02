@@ -1,10 +1,10 @@
 {
   "device": "supply-damper-3",
-  "name": "Supply air damper, cold aisle",
+  "name": "Supply air damper, bakery",
   "protocol": "bacnet-ip",
   "host": "127.0.0.1",
   "port": 47808,
-  "device_number": 1063,
+  "device_number": 1061,
   "points": [
     {
       "point": "air-flow",

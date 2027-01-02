@@ -5,6 +5,10 @@
 //! equipment itself. A junction is a port of a piece of equipment, a place inside
 //! it, a room or the outdoors. All pressures are compared with the outdoors.
 //!
+//! Rooms that are open to each other are joined there, so that air which is blown into one part
+//! of a hall can leave from another. What flows both ways at once is not seen here: see
+//! [`super::room::Doorway`].
+//!
 //! In each step, set the speed of the fans and the position of the dampers, call
 //! [`AirNetwork::step`], and read the flows. Air weighs the same at all
 //! temperatures here, so warm air does not rise by itself.
@@ -13,7 +17,7 @@ mod parts;
 
 pub use super::network::losses::Drive;
 pub use super::network::{BranchId, Outcome};
-pub use parts::{AirTerminal, Damper, Duct, Fan, FanSize, Filter, Part, Resistance};
+pub use parts::{AirTerminal, ClothDuct, Damper, Duct, Fan, FanSize, Filter, Part, Resistance};
 
 use super::media::AIR_DENSITY;
 use super::network::{self, Network, state_name};
@@ -45,13 +49,14 @@ impl AirNetwork {
         }
     }
 
-    /// Joins the parts with the air connections of `building`, instead of those
-    /// there were before. The parts inside the equipment stay as they are.
+    /// Joins the parts with the air connections of `building`, and its rooms with each other
+    /// where they are open, instead of those there were before. The parts inside the equipment stay as they are.
     pub fn connect(&mut self, building: &Building) {
         let connections = building.connections().iter();
         let ducts = connections.filter(|it| it.medium == Medium::Air);
-        let ducts = ducts.map(|it| duct(building, it)).collect();
-        self.network.connect(ducts, is_outdoors);
+        let ducts = ducts.map(|it| duct(building, it));
+        let joined = ducts.chain(openings(building)).collect();
+        self.network.connect(joined, is_outdoors);
     }
 
     /// Continues from `old`, the network before a change of the building. A fan
@@ -154,4 +159,29 @@ fn duct(building: &Building, connection: &Connection) -> Branch {
         to: connection.to.clone(),
         part: Part::Duct(duct),
     }
+}
+
+/// How fast the air moves through an opening when that takes [`OPENING_PRESSURE`], in m/s. A real
+/// one takes even less. It must be enough for the solver, and is far less than any duct takes.
+const OPENING_VELOCITY: f64 = 0.1;
+/// In Pa.
+const OPENING_PRESSURE: f64 = 0.1;
+
+/// Every place where a room is open to another one.
+fn openings(building: &Building) -> impl Iterator<Item = Branch> {
+    building.rooms().iter().flat_map(|room| {
+        room.openings.iter().map(|it| {
+            let free = it.width_m * it.height_m * (1.0 - it.held_back).max(0.01);
+            let flow = free * OPENING_VELOCITY * AIR_DENSITY;
+            Branch {
+                id: BranchId::Opening {
+                    from: room.id.clone(),
+                    to: it.to.clone(),
+                },
+                from: End::air_of(&room.id),
+                to: End::air_of(&it.to),
+                part: Part::Resistance(Resistance::new(flow, OPENING_PRESSURE)),
+            }
+        })
+    })
 }

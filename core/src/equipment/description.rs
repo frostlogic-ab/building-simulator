@@ -450,6 +450,8 @@ pub enum Measures {
     CaseDoors { part: Id },
     /// How many doors of the room that the equipment stands in are open.
     RoomDoors,
+    /// How far the doors of an entrance are open, in %: 0 or 100.
+    EntranceDoors { part: Id },
     /// Of the refrigerant at a place, in bar above the air outside the pipe.
     RefrigerantPressure { place: Id },
     /// The electricity that a fan, an electric heater, a compressor or a custom part uses, or that
@@ -515,7 +517,7 @@ impl Measures {
             Self::Voltage { .. } => "V",
             Self::Current { .. } => "A",
             Self::Energy { .. } => "kWh",
-            Self::RoomHumidity | Self::OutdoorHumidity => "%",
+            Self::RoomHumidity | Self::OutdoorHumidity | Self::EntranceDoors { .. } => "%",
             Self::WindSpeed => "m/s",
             Self::Sun => "W/m²",
             Self::Setting { .. } => return None,
