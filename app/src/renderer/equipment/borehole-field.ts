@@ -21,6 +21,8 @@ const [BRINE, REFRIGERANT] = [0.025, 0.0175]
  * than they are, or nobody would see them beside a whole building.
  */
 const [ROW, LEG, HOLE] = [0.06, 0.05, 0.36]
+/** The inside of a real pipe in a borehole: 40 mm with a wall of 2.4 mm. It tells how fast the brine is. */
+const REAL_LEG = 0.0176
 /** What passes between the plates is drawn as one wide stream in front of them. */
 const BETWEEN_PLATES = 0.045
 /** How far behind the middle the brine goes down, and how far in front of it the refrigerant is. */
@@ -86,7 +88,7 @@ export function createBoreholeField(
       route,
       radius: LEG,
       done,
-      beside: count,
+      beside: count * (REAL_LEG / LEG) ** 2,
     })
   const [path] = Object.keys(boreholes.paths)
   return {

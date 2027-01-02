@@ -32,13 +32,17 @@ export function createOptionsForm(
     })
     for (const it of controls) it.setAttribute('aria-describedby', problem.id)
     const about = option.description ? [html('small', {}, option.description)] : []
-    const name = html('span', { id: `option-${option.id}` }, option.name)
     const [only, ...more] = controls
     const isGroup = more.length > 0
-    if (!isGroup) only?.setAttribute('aria-labelledby', name.id)
+    const id = `option-${option.id}`
+    // A click on the name of a single control goes to the control, and turns a switch on or off.
+    const name = isGroup
+      ? html('span', { id }, option.name)
+      : html('label', { for: id }, option.name)
+    if (!isGroup) only?.setAttribute('id', id)
     return html(
       'div',
-      { class: 'field', ...(isGroup ? { role: 'group', 'aria-labelledby': name.id } : {}) },
+      { class: 'field', ...(isGroup ? { role: 'group', 'aria-labelledby': id } : {}) },
       html('div', {}, name, ...about),
       html('div', { class: 'controls' }, ...inPlace(option.kind, controls)),
       problem,

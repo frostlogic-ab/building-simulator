@@ -11,6 +11,7 @@
     "trial/page",
     "trial/api.ts",
     "tests/unit/ahu-model.test.ts",
+    "tests/unit/borehole.test.ts",
     "tests/unit/building.test.ts",
     "tests/unit/connecting.test.ts",
     "tests/unit/cooling.test.ts",
