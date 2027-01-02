@@ -94,6 +94,16 @@ Frames per second at 1920 × 1080 when the app does not wait for the screen: the
 | NVIDIA, at 60× from 12:00 | 40, and 27 | 1134 × 638 |
 | Intel UHD 770, time stands still at 12:00 | 33, and 30 | 1035 × 582 |
 
+**With the cabinets in 3D,** measured the same way later that day, at 60×, while other programs used nearly all of the processor. Before them, the whole store gave 49 to 51 frames per second on the NVIDIA card in the same conditions.
+
+| View of the supermarket | NVIDIA | Intel UHD 770, drawn at 900 × 506 |
+|---|---|---|
+| The whole store | 45 to 62 | 32 to 33 |
+| Refrigeration | 67 | 48 |
+| The cold aisle with its cabinets, time stands still | 51 | not measured |
+
+The goods and doors of cabinets further than 17 m away share a few meshes. Without that, the whole store needed 964 draw calls instead of 572, and gave 25 frames per second. `e2e/cabinet.spec.ts` checks that the cold aisle stays above 30.
+
 From more than 17 to 20 m away, each package is a plain block, and those behind another one are left out.
 
 What made it faster:
