@@ -111,6 +111,9 @@ export interface RoomTarget extends Target {
   readonly isInHall: boolean
 }
 
+/** Where the tag of a room can be, as shares of the way from its left to its right corner. */
+const TAG_PLACES = [0, 0.2, 0.4, 0.6] as const
+
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
 
 const insideStorey = ({ furnished }: FurnishedStorey): Group[] =>
@@ -272,15 +275,22 @@ export class BuildingView {
     return this.topFloor === null || level <= this.topFloor
   }
 
-  /** Whether no wall and no roof is between the camera and the place for the tag of a room. */
-  isInSight({ corner }: RoomTarget): boolean {
+  /**
+   * Where the tag of a room is: at its left corner, or further to the right where no wall and no roof
+   * is between that place and the camera. Gives nothing when there is no such place.
+   */
+  tagPlaceOf({ corner, end }: RoomTarget): Vector3 | null {
     // One looks through walls of glass.
-    if (this.isThrough) return true
-    const [eye, at] = [this.onPlan(this.stage.rig.camera.position), this.onPlan(corner)]
-    return canSee(eye.toArray(), at.toArray(), this.obstacles, {
+    if (this.isThrough) return corner
+    const eye = this.onPlan(this.stage.rig.camera.position).toArray()
+    const shown = {
       cut: this.wantedCut(),
       isFrontClosed: this.isFrontClosed && this.open !== 'room',
-    })
+    }
+    const places = TAG_PLACES.map((share) => corner.clone().lerp(end, share))
+    return (
+      places.find((at) => canSee(eye, this.onPlan(at).toArray(), this.obstacles, shown)) ?? null
+    )
   }
 
   /**

@@ -195,7 +195,7 @@ const TEXTURED = {
     normal: concreteNormal,
     metres: 5,
     tint: 0x6d7278,
-    brightness: 0.62,
+    brightness: 1,
     saturation: 0.1,
     roughness: 0.8,
     bump: 0.9,

@@ -68,7 +68,7 @@ What made it faster:
 
 **What limits it now:** nothing stands out. The largest part takes less than a fifth of a step. To calculate the parts at the same time on several processor cores would gain little, because handing out work of 0.01 to 0.06 ms costs about as much as doing it.
 
-**The supermarket is heavier.** With the BMS and its protocols, a step of `templates/supermarket` takes 1.9 ms on this desktop, and one of the office 0.9 ms. That is a week of each in batch, with `node tests/templates/run.mjs` and its eight runs at the same time. Both leave room below 8.3 ms, but the 3D view of the supermarket is not measured.
+**The supermarket is heavier.** With the BMS and its protocols, a step of `templates/supermarket` takes 1.9 ms on this desktop, and one of the office 0.9 ms. That is a week of each in batch, with `node tests/templates/run.mjs` and its eight runs at the same time. Both leave room below 8.3 ms. Its 3D view is under [The 3D view](#the-3d-view).
 
 ## The 3D view
 
@@ -85,6 +85,16 @@ Frames per second at 1920 × 1080 when the app does not wait for the screen: the
 
 - **The numbers differ from run to run.** Another run on the NVIDIA card, straight after the ten minutes at 60×, gave 90 to 125 frames per second in the same views, and 54 to 68 in the slowest 1%. So the whole building did not become faster there on average. It only stutters less.
 - **On the Intel chip** the app drew 768 × 432 in all views, before and now. Only the last three views of now were sharper, at 904 × 508.
+
+**The supermarket** has a hall of 2,100 m² with thousands of packages. These are with the whole store in view, in a window of 1920 × 1080 on the same desktop, when the app does not wait for the screen. Each was measured once, for six seconds, on 2027-01-02, with a debug build of the core.
+
+| The whole store | Frames per second, and in the slowest 1% | Drawn at |
+|---|---|---|
+| NVIDIA, time stands still at 12:00 | 59, and 35 | 1920 × 1080 |
+| NVIDIA, at 60× from 12:00 | 40, and 27 | 1134 × 638 |
+| Intel UHD 770, time stands still at 12:00 | 33, and 30 | 1035 × 582 |
+
+From more than 17 to 20 m away, each package is a plain block, and those behind another one are left out.
 
 What made it faster:
 

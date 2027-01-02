@@ -151,8 +151,11 @@ async function fill(
     tagged: () => [
       // A film has captions instead, except for the temperature of each room.
       ...(view.isFilming && view.system !== 'temp' ? [] : rooms.rooms)
-        .filter((room) => isShown(room) && rooms.isInSight(room))
-        .map(({ kind, id, corner, end }) => ({ kind, id, at: corner, end })),
+        .filter(isShown)
+        .flatMap((room) => {
+          const at = rooms.tagPlaceOf(room)
+          return at ? [{ kind: room.kind, id: room.id, at, end: room.end }] : []
+        }),
       ...(view.isFilming ? [] : equipment.targets)
         .filter(isShown)
         .map(({ kind, id, box }) => ({ kind, id, at: above(box) })),
