@@ -28,6 +28,8 @@ interface Placing {
   /** Turns the part around its middle, in radians. */
   readonly turn?: Point
   readonly scale?: number
+  /** Whether it is only in the picture while the equipment is open. */
+  readonly isInside?: boolean
 }
 
 type Pipe = Pick<Way, 'medium' | 'radius'>
@@ -42,10 +44,16 @@ export class Assembly {
   readonly still = new Parts()
   /** What turns to glass when the equipment is opened. */
   readonly doors = new Parts()
+  /**
+   * What is only in the picture while the equipment is open, because something solid hides it
+   * otherwise. Leaving it out saves time where there are many.
+   */
+  readonly within = new Parts()
   readonly size: EquipmentType['look']['size']
   readonly ports: Record<string, Port> = {}
   readonly ways: Record<string, Way> = {}
   private readonly object = new Group()
+  private readonly inside = new Group()
   private readonly placed: JoinedPart[] = []
 
   constructor(
@@ -67,7 +75,11 @@ export class Assembly {
   }
 
   /** Puts a part where `look` wants it, in a space of this size. */
-  put(shape: Shape, room: Extent, { turn = [0, 0, 0], scale = 1 }: Placing = {}): JoinedPart {
+  put(
+    shape: Shape,
+    room: Extent,
+    { turn = [0, 0, 0], scale = 1, isInside = false }: Placing = {},
+  ): JoinedPart {
     const body = this.type.body.find(({ id }) => id === shape.part)
     const made = partNamed(shape.shape)(
       {
@@ -85,7 +97,7 @@ export class Assembly {
     object.rotation.set(...turn)
     object.scale.setScalar(scale)
     object.updateMatrix()
-    this.object.add(object)
+    ;(isInside ? this.inside : this.object).add(object)
     const joints = Object.entries(made.ports).map(([id, at]): [string, Point] => [
       id,
       new Vector3(...at).applyMatrix4(object.matrix).toArray(),
@@ -126,10 +138,10 @@ export class Assembly {
    * Lays a pipe along `route`, which belongs to a way such as `condenser/water`. What is in it is as
    * it is at the share `done` of that way: 0 where it enters the part, and 1 where it has left it.
    */
-  pipe(way: string, route: readonly Point[], pipe: Pipe, done: 0 | 1): void {
+  pipe(way: string, route: readonly Point[], pipe: Pipe, done: 0 | 1, to = this.still): void {
     const line = tidyRoute(route)
     // Refrigerant is seen best in bare copper. Only the long pipes outside are insulated.
-    addPipe(this.still, line, pipe.radius, null, pipe.medium !== 'refrigerant')
+    addPipe(to, line, pipe.radius, null, pipe.medium !== 'refrigerant')
     this.flow(way, line, pipe, [done, done])
   }
 
@@ -154,12 +166,24 @@ export class Assembly {
   }
 
   build(): EquipmentModel {
-    const { object, still, doors, materials } = this
+    const { object, inside, still, within, doors, materials } = this
     object.add(still.build(materials))
+    inside.add(within.build(materials))
+    const hasInside = inside.children.some(({ children }) => children.length > 0)
+    keepApart(inside)
+    if (hasInside) object.add(inside)
     const closed = doors.build(materials)
     closed.name = DOORS
     keepApart(closed)
     if (closed.children.length > 0) object.add(closed)
-    return standInPlace(this.equipment, this.type, object, this.placed, this.ports, this.ways)
+    const model = standInPlace(
+      this.equipment,
+      this.type,
+      object,
+      this.placed,
+      this.ports,
+      this.ways,
+    )
+    return hasInside ? { ...model, inside } : model
   }
 }

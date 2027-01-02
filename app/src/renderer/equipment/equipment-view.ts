@@ -167,6 +167,7 @@ export class EquipmentView {
     const { installation, selected, system } = this
     const { fades } = this.stage
     const model = selected === null ? undefined : installation.get(selected)
+    for (const { id, inside } of installation.all) if (inside) inside.visible = id === selected
     setFaint(installation.object, system === 'el' ? AROUND_CABLES : 0)
     // Equipment has many parts inside each other.
     if (system !== 'el') {
@@ -214,7 +215,8 @@ export class EquipmentView {
       number: (point) => this.store.smoothed(point, now),
       isOn: (point) => {
         const values = building.points.get(point)
-        return (values?.true_value ?? values?.measured) === true
+        // A setpoint only has what is asked for.
+        return (values?.true_value ?? values?.measured ?? values?.commanded) === true
       },
       hasPower: (equipment) => !building.withoutPower.has(equipment),
       electricity: (id) => building.electricity.get(id),
@@ -222,8 +224,13 @@ export class EquipmentView {
       light: (equipment) => lampsAt(building, equipment),
       flow: (way) => litresIn(building.flows, [way]),
       frost: (part) => building.frost?.[part],
+      case: (part) => building.cases?.[part],
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)
+    const { rig, isFilmQuality } = this.stage
+    for (const { bounds, seenFrom } of this.installation.all) {
+      seenFrom?.(isFilmQuality ? 0 : bounds.distanceToPoint(rig.camera.position))
+    }
     if (this.pace.isDue(seconds)) setText(this.description, this.installation.describe())
   }
 }

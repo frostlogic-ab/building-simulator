@@ -110,6 +110,10 @@ const SURFACES = {
   filter: { color: 0xe8dcc6, roughness: 0.95 },
   /** Ice crystals on something colder than the air. */
   frost: { color: 0xf2f8ff, roughness: 0.92 },
+  /** Melted frost that runs away. */
+  water: { color: 0x9fd0ea, roughness: 0.08, metalness: 0.2 },
+  /** The cloth of the blind that closes an open cabinet at night. */
+  blind: { color: 0xe3e7e6, roughness: 0.96 },
   sage: { color: 0x8ba190, roughness: 0.95 },
   ochre: { color: 0xd09a45, roughness: 0.9 },
   navy: { color: 0x33475c, roughness: 0.92 },
@@ -313,6 +317,8 @@ const TEXTURED = {
 const LIGHTS = {
   lamp: { color: 0xffd9a8, strength: 9, off: 0x55534f },
   pendant: { color: 0xffb35c, strength: 3.2, off: 0x6e5a3e },
+  /** A strip of white light in a cabinet for food. */
+  strip: { color: 0xe9f6ff, strength: 3.2, off: 0x8d9497 },
   screen: { color: 0x8fc4e8, strength: 0.9, off: 0x0b0e11 },
   /** A ring on a stove that is hot. */
   hob: { color: 0xff4a1c, strength: 1.3, off: 0x17191b },
@@ -344,6 +350,21 @@ export function setLight(group: Object3D, level: number): void {
   })
 }
 
+/** How goods in a cabinet look because of their temperature. It stands in `userData.warmth` of their mesh. */
+export interface Warmth {
+  /** The colour of their temperature. */
+  readonly colour: Color
+  /** How much of it there is, from 0 to 1. The rest is the colour of the package. */
+  share: number
+}
+
+/** Lets the glass in `group` be misted: 0 is clear, and 1 as white as it gets. */
+export function setMist(group: Object3D, amount: number): void {
+  group.traverse((object) => {
+    object.userData['mist'] = amount
+  })
+}
+
 const lightLevel = uniform(1).onObjectUpdate(
   ({ object }) => (object?.userData['light'] as number | undefined) ?? 1,
 )
@@ -363,6 +384,8 @@ export type MaterialName =
   | 'paintedCut'
   /** Clear plastic, for the doors of equipment. It veils what is behind it less than glass. */
   | 'acrylic'
+  /** The glass of a cabinet for food. Mist makes it white: see `setMist`. */
+  | 'caseGlass'
   /** The face of a heat recovery wheel. It needs the texture coordinates of the end of a cylinder. */
   | 'honeycomb'
   /** A small lamp with the `Color` in `userData.signal` of its mesh. */
@@ -373,6 +396,8 @@ export type MaterialName =
   | 'person'
   /** Packages and fruit. Each has a colour of its own. Only for the shapes of `Goods`. */
   | 'goods'
+  /** The same in a cabinet, whose light is on them. They take on the colour of their `Warmth`. */
+  | 'chilledGoods'
   /** The words of a sign. Only for the shapes of `wordsOn`, which know where their words are. */
   | 'sign'
   /** The same for a sign that gives light in the dark. */
@@ -421,7 +446,9 @@ export const paintNameAt = (index: number): string | undefined => PAINTS[index]?
 export const tileSize = (name: MaterialName): number | undefined =>
   name in TEXTURED ? TEXTURED[name as keyof typeof TEXTURED].metres : undefined
 
-export const isSeeThrough = (name: MaterialName): boolean => name === 'glass' || name === 'acrylic'
+const SEE_THROUGH: ReadonlySet<MaterialName> = new Set(['glass', 'acrylic', 'caseGlass'])
+
+export const isSeeThrough = (name: MaterialName): boolean => SEE_THROUGH.has(name)
 
 const WITHOUT_SHADOW: ReadonlySet<MaterialName> = new Set(['signal', 'city', 'sign', 'litSign'])
 
@@ -517,6 +544,28 @@ function createGlass(opacity: number): NodeMaterial {
   return glass
 }
 
+/** How much of what is behind it clear glass hides, and the same with all the mist that fits on it. */
+const [CLEAR, MISTED] = [0.05, 0.85]
+
+/** Clear glass that turns white where water from the air lies on it, a little more in some places. */
+function createCaseGlass(): NodeMaterial {
+  const glass = new MeshStandardNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
+  const mist = uniform(0).onObjectUpdate(
+    ({ object }) => (object?.userData['mist'] as number | undefined) ?? 0,
+  )
+  const patches = mx_noise_float(positionWorld.mul(5)).mul(0.5).add(0.5)
+  const white = clamp(mist.mul(1.3).sub(patches.mul(mist.oneMinus()).mul(0.3)), 0, 1)
+  glass.maskNode = belowCut
+  glass.colorNode = mix(color(0xcfe0e6), color(0xf4f9fc), white)
+  glass.roughnessNode = mix(float(0.04), float(0.9), white)
+  glass.opacityNode = mix(float(CLEAR), float(MISTED), white).mul(faded.oneMinus())
+  return glass
+}
+
 /** Thin strips of metal, flat and folded in turn, rolled up to a wheel that air can pass through. */
 function drawHoneycomb(): CanvasTexture {
   const size = 1024
@@ -591,11 +640,14 @@ function createPerson(): NodeMaterial {
   return material
 }
 
+/** How much of the light of the strips comes back from the goods under them. */
+const LIT_BY_STRIPS = 0.12
+
 /**
  * All packages have one material, so that those of one shape are drawn in one go. The colour of each
  * comes with it, and `band` says whether it has a light band around it, where a name would be.
  */
-function createGoods(): NodeMaterial {
+function createGoods(isChilled = false): NodeMaterial {
   const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.5 }))
   const own = attribute<'vec3'>('tint', 'vec3')
   const at = varying(positionGeometry) as unknown as Node<'vec3'>
@@ -604,7 +656,21 @@ function createGoods(): NodeMaterial {
     .mul(step(at.y, 0.62))
     .mul(band as unknown as Node<'float'>)
   const plain = tint as unknown as Node<'vec3'>
-  material.colorNode = mix(plain, mix(plain, vec3(0.86, 0.83, 0.76), 0.55), isInBand)
+  const packed = mix(plain, mix(plain, vec3(0.86, 0.83, 0.76), 0.55), isInBand)
+  if (!isChilled) {
+    material.colorNode = packed
+    return material
+  }
+  const warmthOf = (object: Object3D | null | undefined) =>
+    object?.userData['warmth'] as Warmth | undefined
+  const colour = uniform(new Color()).onObjectUpdate(
+    ({ object }) => warmthOf(object)?.colour ?? DARK,
+  )
+  const share = uniform(0).onObjectUpdate(({ object }) => warmthOf(object)?.share ?? 0)
+  const shown = mix(packed, colour, share)
+  material.colorNode = shown
+  // The strips above them are no lights of the scene, which would cost far too much.
+  material.emissiveNode = shown.mul(lightLevel).mul(LIT_BY_STRIPS)
   return material
 }
 
@@ -758,6 +824,7 @@ export async function loadMaterials(): Promise<Materials> {
     ...lights,
     ['glass', createGlass(0.13)],
     ['acrylic', createGlass(0.05)],
+    ['caseGlass', createCaseGlass()],
     ...Object.entries(CUT).map(([name, surface]) => [name, createCut(surface)]),
     ['painted', canFade(withPaint(new MeshStandardNodeMaterial()))],
     ['paintedCut', createCut()],
@@ -768,6 +835,7 @@ export async function loadMaterials(): Promise<Materials> {
     ['birchLeaf', createBirchLeaf()],
     ['person', createPerson()],
     ['goods', createGoods()],
+    ['chilledGoods', createGoods(true)],
     ['sign', createSign(false)],
     ['litSign', createSign(true)],
     ['city', createCity()],

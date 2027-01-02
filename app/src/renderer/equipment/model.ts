@@ -1,5 +1,5 @@
 import { Box3, type Group, type Object3D, Vector3 } from 'three/webgpu'
-import type { ElectricFlow, Equipment, FrostNow, PointId } from '../../shared/api'
+import type { CaseNow, ElectricFlow, Equipment, FrostNow, PointId } from '../../shared/api'
 import type { Point } from '../scene/geometry'
 import { DOORS } from './parts/casing'
 import type { Part, PartState, Status } from './parts/part'
@@ -24,6 +24,8 @@ export interface Readings {
   flow?(way: string): number
   /** The frost on an evaporator, such as `evaporator-1/coil`. It has none without one. */
   frost?(part: string): FrostNow | undefined
+  /** The mist on a display case and what spills from it, such as `cabinet-1/case`. */
+  case?(part: string): CaseNow | undefined
 }
 
 /** Where a duct or a pipe joins, and which way it leaves. */
@@ -74,10 +76,23 @@ export interface Branch {
   done: readonly [number, number]
   /** How many such pieces lie beside each other and share the flow. */
   beside: number
+  /** The opening that all of them together leave for the flow, in m². It follows from `radius` without this. */
+  area?: number
   /** Whether it falls through the air here, with no pipe around it. */
   falls?: boolean
   /** The other flows that have joined it here, by their ids in the state of the core. */
   mixedWith?: readonly string[]
+}
+
+/** The way of cold air that falls out of something, from where it leaves to where it fades on the floor. */
+export interface Spill {
+  /** The part of the body that it falls out of. */
+  readonly part: string
+  /** In the middle of its width. */
+  readonly route: readonly Point[]
+  /** The direction of its width, and how wide it is. */
+  readonly along: Point
+  readonly wide: number
 }
 
 /** Where a sensor is in the building. */
@@ -103,8 +118,19 @@ export interface EquipmentModel {
   readonly parts: ReadonlyMap<string, Box3>
   /** What closes it, if it can be opened. Without that, its inside can be seen. */
   readonly doors: Object3D | undefined
+  /** What is only in the picture while it is open. */
+  readonly inside?: Object3D
+  /**
+   * How far something is that goes on moving when the equipment is built again, by its name and from 0 to
+   * 1. So the doors of a cabinet slide in when they are fitted.
+   */
+  readonly kept?: Record<string, number>
   /** Moves it on to the state in `readings`, so many seconds after the last time. */
   update(readings: Readings, seconds: number): void
+  /** Where the cold air of a cabinet falls out through its front. */
+  readonly spills?: Spill
+  /** Shows what can be seen from so far away, in metres. */
+  seenFrom?(metres: number): void
   /** What can be seen of its state, in words. */
   describe(): string
 }

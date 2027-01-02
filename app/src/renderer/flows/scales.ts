@@ -52,12 +52,31 @@ export const SCALES: Readonly<Record<ScaleName, Scale>> = {
   ]),
 }
 
+/**
+ * The colour of goods by how much warmer they are than their limit, in K: blue when they are safe, pale
+ * yellow close to it, and dark red above it. It has no place for a temperature alone, because milk at
+ * 5 °C is well and fish at 5 °C is not.
+ */
+export const GOODS: Scale = scale(-6, 4, [
+  [-6, '#3a86ff'],
+  [-3, '#9ad4ff'],
+  [-1, '#fff1b8'],
+  [0, '#ffb02e'],
+  [0.5, '#e8481c'],
+  [4, '#a3121a'],
+])
+
 /** The pulses of electricity. They have one colour, because they tell no temperature. */
 export const PULSES = '#ffd84a'
 
 /** The colour of a temperature. It is written to `out`. */
-export function colourOf(name: ScaleName, celsius: number, out = new Color()): Color {
-  const { stops } = SCALES[name]
+export const colourOf = (name: ScaleName, celsius: number, out = new Color()): Color =>
+  colourIn(SCALES[name], celsius, out)
+
+/** The colour of goods that are this much warmer than they may be, in K. It is written to `out`. */
+export const colourOfGoods = (over: number, out = new Color()): Color => colourIn(GOODS, over, out)
+
+function colourIn({ stops }: Scale, celsius: number, out: Color): Color {
   const next = stops.findIndex(([at]) => at >= celsius)
   const [above, warmer] = stops[next] ?? stops[stops.length - 1] ?? [0, out]
   const [below, colder] = next === -1 ? [above, warmer] : (stops[next - 1] ?? [above, warmer])
@@ -71,12 +90,18 @@ export const cssColour = (name: ScaleName, celsius: number): string =>
 const STEPS = 24
 
 /** The part of the scale that the legend shows, from left to right. */
-export function cssGradient(
+export const cssGradient = (
   name: ScaleName,
-  { from, to }: Pick<Scale, 'from' | 'to'> = SCALES[name],
-): string {
-  const colours = Array.from({ length: STEPS + 1 }, (_, i) =>
-    cssColour(name, from + ((to - from) * i) / STEPS),
+  shown: Pick<Scale, 'from' | 'to'> = SCALES[name],
+): string => gradient(SCALES[name], shown)
+
+/** The same for goods, from far below their limit to well above it. */
+export const cssGoodsGradient = (): string => gradient(GOODS, GOODS)
+
+function gradient(scale: Scale, { from, to }: Pick<Scale, 'from' | 'to'>): string {
+  const colours = Array.from(
+    { length: STEPS + 1 },
+    (_, i) => `#${colourIn(scale, from + ((to - from) * i) / STEPS, new Color()).getHexString()}`,
   )
   return `linear-gradient(90deg, ${colours.join(', ')})`
 }

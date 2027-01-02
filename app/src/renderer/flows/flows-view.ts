@@ -8,6 +8,7 @@ import type { Building } from '../state/building'
 import type { Store } from '../state/store'
 import { formatNumber } from '../ui/format'
 import { equipmentIn, type SystemId } from '../ui/systems'
+import { spillNow, spillStreams } from './cold-air'
 import { StreamDrawing } from './drawing'
 import {
   colourAt,
@@ -101,7 +102,10 @@ export class FlowsView {
     const { connections } = installation
     if (!connections || connections === this.built) return
     this.built = connections
-    const streams = streamsOf(connections.ways, installation.waysThroughParts, model.rooms)
+    const streams = [
+      ...streamsOf(connections.ways, installation.waysThroughParts, model.rooms),
+      ...spillStreams(installation.all, model),
+    ]
     this.drawing.build(streams)
     const before = this.moving
     this.moving = streams.map((stream, i) => {
@@ -204,7 +208,7 @@ export class FlowsView {
     const share = 1 - Math.exp(-seconds * 6)
     this.moving.forEach((it, row) => {
       const { stream } = it
-      const flow = flowOf(stream, flows)
+      const flow = stream.spills ? spillNow(stream, building) : flowOf(stream, flows)
       const heated = heatedBy(stream)
       const room = heated === undefined ? undefined : roomTemperatures.get(heated)
       const power = stream.medium === 'electricity' ? electricity.get(stream.flow) : undefined
@@ -259,7 +263,8 @@ export class FlowsView {
       const { flow } = stream
       // Nothing is in equipment that is not connected.
       if (![flows, electricity, refrigerant].some((it) => it.has(flow))) return false
-      const key = heatedBy(stream) === undefined ? flow : `${flow} air`
+      const ofRoom = heatedBy(stream) ?? stream.spills?.room
+      const key = ofRoom === undefined ? flow : `${flow} air`
       const isNew = isChosen && !told.has(key)
       if (isNew) told.add(key)
       return isNew
@@ -299,6 +304,15 @@ export class FlowsView {
             return fallsIn === undefined
               ? `Warm air rises from ${name}.`
               : `Heat falls from ${name} towards the floor.`
+          }),
+      )
+      .concat(
+        chosen
+          .filter(({ stream, strength }) => stream.spills && strength > 0.01)
+          .map(({ stream }) => {
+            const litres = formatNumber(spillNow(stream, building)?.flow ?? 0, 0)
+            const [owner = ''] = stream.flow.split('/')
+            return `Cold air falls out of ${nameOf(owner, 'air')}, ${litres} l/s.`
           }),
       )
       .join(' ')

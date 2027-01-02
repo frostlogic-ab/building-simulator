@@ -8,8 +8,10 @@ import { airStreams, createAhu } from './ahu'
 import { canAssemble, createAssembled } from './assembled'
 import { createBufferTank, isBufferTank } from './buffer-tank'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
+import { createCabinet } from './cabinet'
 import { createChiller, isChiller } from './chiller'
 import { createColdRoomEvaporator, isColdRoomEvaporator } from './cold-room-evaporator'
+import { isCabinet } from './cold-goods'
 import { type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
 import { createDryCooler } from './dry-cooler'
@@ -80,10 +82,12 @@ export class Installation {
     this.object.clear()
     this.dark.clear()
     const { equipment } = model
+    const before = this.models
     this.built = model
     this.models = new Map(
       equipment.flatMap((it) => {
         const made = this.create(it, model)
+        if (made?.kept) Object.assign(made.kept, before.get(it.id)?.kept)
         return made ? [[it.id, made]] : []
       }),
     )
@@ -194,6 +198,10 @@ export class Installation {
     if (isWaterMain(type)) {
       return createWaterMain(equipment, type, this.materials, inGroundOf(model))
     }
+    if (isCabinet(type)) {
+      const isFromBelow = comesFromBelow(equipment, model)
+      return createCabinet(equipment, asWideAs(type, equipment), this.materials, isFromBelow)
+    }
     return createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
   }
 }
@@ -214,6 +222,7 @@ export function createEquipment(
   if (isCeilingPanel(type)) return createCeilingPanel(equipment, type, materials)
   if (isChiller(type)) return createChiller(equipment, type, materials)
   if (isRefrigerationPlant(type)) return createRefrigerationPlant(equipment, type, materials)
+  if (isCabinet(type)) return createCabinet(equipment, type, materials)
   if (isColdRoomEvaporator(type)) return createColdRoomEvaporator(equipment, type, materials)
   if (isDryCooler(type)) return createDryCooler(equipment, type, materials)
   if (isRoomCooler(type)) return createRoomCooler(equipment, type, materials)
@@ -257,6 +266,14 @@ function ductAt({ id }: Equipment, { connections }: Built): number | undefined {
   const diameter = duct?.sizes?.['diameter']?.value
   return typeof diameter === 'number' ? diameter : undefined
 }
+
+/** Whether the pipes with refrigerant come to this equipment out of the floor. */
+const comesFromBelow = ({ id }: Equipment, { connections }: Built): boolean =>
+  connections.some(({ medium, route, from, to }) => {
+    if (medium !== 'refrigerant' || !route || (from.id !== id && to.id !== id)) return false
+    const [end, next] = from.id === id ? route : route.toReversed()
+    return end !== undefined && next !== undefined && next.z_m < end.z_m
+  })
 
 /** On which side of a valve the equipment is that its water comes from. */
 function sideOfSource({ id, position }: Equipment, { connections, equipment }: Built): 1 | -1 {

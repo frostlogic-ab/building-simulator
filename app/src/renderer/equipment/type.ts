@@ -44,6 +44,8 @@ interface SizeSource {
   size?: string
   setting?: string
   value?: number
+  /** The size or the setting is multiplied by this, such as so many doors for each metre. */
+  times?: number
 }
 
 export interface BodyPart {
@@ -314,7 +316,7 @@ export function sizesOf(part: BodyPart, equipment: Equipment): Record<string, nu
       source?.value ??
       equipment.sizes?.[source?.size ?? '']?.value ??
       equipment.settings?.[source?.setting ?? '']?.value
-    if (typeof value === 'number') sizes[id] = value
+    if (typeof value === 'number') sizes[id] = value * (source?.times ?? 1)
   }
   return sizes
 }
