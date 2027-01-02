@@ -48,10 +48,10 @@ const FILM: Film = {
         },
       ],
     },
-    // The room has a label with its temperature.
-    still('Room', { x_m: 6, y_m: -24, z_m: 6 }, { x_m: 6, y_m: 4, z_m: 2 }),
+    // The room has a label with its temperature, which can be seen from the open side, in the north.
+    still('Room', { x_m: 6, y_m: 32, z_m: 6 }, { x_m: 6, y_m: 4, z_m: 2 }),
     // The corner of the room where the label belongs, in the north-east, is outside the picture.
-    still('Corner away', { x_m: 0, y_m: -9, z_m: 3 }, { x_m: 0, y_m: 4, z_m: 3 }),
+    still('Corner away', { x_m: 0, y_m: 17, z_m: 3 }, { x_m: 0, y_m: 4, z_m: 3 }),
   ],
 }
 /** 2 s with 30 frames in each. */
