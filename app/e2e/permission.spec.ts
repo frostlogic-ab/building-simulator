@@ -137,7 +137,8 @@ test('runs the building without a program that the user does not want', async ()
   await expect(question(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(question(page)).toBeHidden()
-  await showProgram(page)
+  // The message about it came while the building opened, and may be gone.
+  await listed(page, 'Stopped').click()
   const card = panel(page)
   await expect(card).toContainText('you did not allow it to start')
   // The BMS of another building must not run with this one.
