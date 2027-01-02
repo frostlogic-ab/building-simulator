@@ -49,7 +49,7 @@ These are the points of section 3 of the spec. Each was tried in the packaged ap
 | **10.** Pause, real time, and faster | Done, up to 600× | `time.spec.ts` |
 | **11.** Write software for new hardware, add it, and let the BMS control it | Done | `program.spec.ts`, `user-equipment.spec.ts`, `place.spec.ts` |
 | **12.** Connect other software over the protocols | Done | `network.spec.ts`, `bacnet.spec.ts`, `opcua.spec.ts` |
-| **13.** Save camera paths, hide the panels, and export a 4K video | Done | `film.spec.ts`, `export.spec.ts` |
+| **13.** Save camera paths, hide the panels, and export a 4K video | Done. A shot of 12 seconds in 4K at 60 frames per second took five and a half minutes to export, on a busy computer | `film.spec.ts`, `export.spec.ts` |
 
 | | |
 |---|---|
@@ -122,12 +122,14 @@ The template is data only. Nothing in the core, the BMS or the app may depend on
 
 ## The film
 
-The app made a film of one minute from a recorded run of the office. Every move in it is a camera path, and everything else comes from the recording. To make one yourself:
+The app made a film of one minute from a recorded run of the office: the building at dusk, the air handling unit, the heat from the city, the chiller, and the rooms after the heating was shut. Every move in it is a camera path, and everything else comes from the recording. To make one yourself:
 
 1. Start the office in winter, and let time run to a workday at about 16:30.
 2. Press **Record**. Do what the film is to show, such as shutting the heating, and let time run for some hours. Stop the recording.
 3. Under **Recordings**, play it, and open **Film view**.
 4. Press **X**, choose the shots and the size, and export.
+
+The shot **Heat** of the template goes through the ground and through a pipe, and the picture is black for a second. The film has another path there. Under **Edit shots**, you can give it one too.
 
 ---
 

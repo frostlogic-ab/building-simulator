@@ -20,7 +20,7 @@ const packed =
   join(import.meta.dirname, '../dist', onMac ? 'mac-arm64/Building Simulator.app' : 'win-unpacked')
 
 // One building for all. Each test goes on where the one before it has stopped.
-test.describe.configure({ mode: 'serial', timeout: 180_000 })
+test.describe.configure({ mode: 'serial', timeout: 400_000 })
 test.skip(!existsSync(packed), 'There is no package. Make one with `npm run package`.')
 const expect = usual.configure({ timeout: 30_000 })
 
@@ -153,8 +153,6 @@ test('3: a machine opens, and shows how it works with live values and its histor
 })
 
 test('4: with the heating off, the rooms cool', async () => {
-  // Ten hours to the evening, and some more until the rooms are cooler.
-  test.setTimeout(400_000)
   await lookAt('Whole building')
   await goToTime(page, '2026-01-19T20:00')
   const before = await number('room-unit-1/room-temperature')
