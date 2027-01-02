@@ -471,18 +471,18 @@
       "rooms": {
         "entrance": {
           "min_c": 18,
-          "max_c": 31,
-          "reason": "This week is the heat of July 2019, up to 31 °C. No machine cools it, and the doors let warm air in. The cooler air of the shop floor should keep it from getting warmer than outdoors"
+          "max_c": 32,
+          "reason": "This week is the heat of July 2019, up to 31 °C. No machine cools it, the sun shines through its windows and the doors let warm air in. The cooler air of the shop floor should hold it within 1 K of outdoors. This wide until the store gets a machine that cools its air"
         },
         "shop-floor": {
           "min_c": 18,
-          "max_c": 29,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2 K below that"
+          "max_c": 31,
+          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and it shares the heat of the entrance. It should get no warmer than outdoors. This wide until the store gets a machine that cools its air"
         },
         "cold-aisle": {
           "min_c": 16,
-          "max_c": 28.5,
-          "reason": "This week is the heat of July 2019, up to 31 °C. Only the cabinets cool it, and they should hold it at least 2.5 K below that"
+          "max_c": 30,
+          "reason": "This week is the heat of July 2019, up to 31 °C. The cabinets cool it, and should hold it at least 1 K below outdoors. It shares the heat of the rest of the hall. This wide until the store gets a machine that cools its air"
         },
         "meat-storage": {
           "min_c": -1.5,

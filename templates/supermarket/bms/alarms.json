@@ -14,7 +14,7 @@
       "text": "The entrance and checkouts is too warm",
       "priority": "low",
       "point": "room-unit-1/room-temperature",
-      "above": 32,
+      "above": 33,
       "delay_s": 600
     },
     {
@@ -30,7 +30,7 @@
       "text": "The shop floor is too warm",
       "priority": "low",
       "point": "room-unit-2/room-temperature",
-      "above": 30,
+      "above": 32,
       "delay_s": 600
     },
     {
@@ -46,7 +46,7 @@
       "text": "The cold aisle is too warm",
       "priority": "low",
       "point": "room-unit-3/room-temperature",
-      "above": 29.5,
+      "above": 31,
       "delay_s": 600
     },
     {

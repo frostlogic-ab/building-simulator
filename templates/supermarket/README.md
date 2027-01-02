@@ -39,11 +39,11 @@ In the week of each saved moment, without the BMS, the largest values were:
 
 | | Winter, down to −9 °C | Summer, up to 31 °C |
 |---|---|---|
-| Electricity of the store | 69 kW, 108 A | 95 kW, 151 A |
-| Pressure after the compressors | 53 bar | 97 bar |
-| Pressure of the chilled side | 29.7 bar | 27.5 bar |
-| Pressure of the frozen side | 15.0 bar | 14.8 bar |
-| Heat from the substation | 27 kW | 7 kW |
+| Electricity of the store | 74 kW, 118 A | 105 kW, 168 A |
+| Pressure after the compressors | 54 bar | 99 bar |
+| Pressure of the chilled side, for a minute at a time | 32.9 bar | 30.9 bar |
+| Pressure of the frozen side | 17.8 bar | 18.5 bar |
+| Heat from the substation | 30 kW | 32 kW, for a few minutes |
 
 ## The air of the store
 
@@ -52,7 +52,7 @@ In the week of each saved moment, without the BMS, the largest values were:
 | | Here | Compared with |
 |---|---|---|
 | **Outdoor air through the doors,** at −7 °C and 430 passages in an hour | 310 l/s, and 780 without the air curtain | The air curtain holds back 60%. The ASHRAE Handbook gives 60 to 80% |
-| **Frost in the cabinets** | 0.45 kg in an hour of January, and 6.9 in one of July | – |
+| **Frost in the cabinets** | 0.9 kg in an hour on a day in January, and 6.7 on one in July | – |
 | **The cold aisle** | 0.8 K cooler than the rest of the hall. 2.2 K when all doors of its cabinets stand open | At open cabinets: 2 K or more (Lindberg, 2009), and 6.5 K in the coldest aisle of a British survey |
 
 Those sources were read as quotations, not in the originals.
@@ -67,7 +67,7 @@ On very cold hours, the measured store uses **45 to 80 kW** to heat its ventilat
 
 ## What is still simple
 
-- **Only the cabinets cool the store.** On the hottest afternoon of that week, the shop floor reaches SHOPMAX °C, and the entrance ENTMAX °C.
+- **Only the cabinets cool the store.** On the hottest afternoon of that week, the shop floor reaches 30.7 °C, and the entrance 31.4 °C: as warm as it is outdoors. The parts of the hall share their heat. When no air moved between them, the shop floor got to 28 °C and the entrance to 37.
 - **The doors know no wind direction** and have no second pair behind them. The ventilation takes as much air out as it brings in, so it neither presses air out through the doors nor sucks any in.
 - **The ovens, the grill and the extract hood** are not there, and the signs and the car park use no electricity: group 8 of the main switchboard is spare.
 - **The heat of the refrigeration** goes out on the roof. The ports for heat recovery on `cr-1` are shut.
