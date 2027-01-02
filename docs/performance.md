@@ -94,15 +94,19 @@ Frames per second at 1920 × 1080 when the app does not wait for the screen: the
 | NVIDIA, at 60× from 12:00 | 40, and 27 | 1134 × 638 |
 | Intel UHD 770, time stands still at 12:00 | 33, and 30 | 1035 × 582 |
 
-**With the cabinets in 3D,** measured the same way later that day, at 60×, while other programs used nearly all of the processor. Before them, the whole store gave 49 to 51 frames per second on the NVIDIA card in the same conditions.
+**With the cabinets in 3D,** the same window at 60× from 12:00, later that day. Other programs used up to half of the processor.
 
-| View of the supermarket | NVIDIA | Intel UHD 770, drawn at 900 × 506 |
+| View of the supermarket | NVIDIA | Intel UHD 770, drawn at about 800 × 450 |
 |---|---|---|
-| The whole store | 45 to 62 | 32 to 33 |
-| Refrigeration | 67 | 48 |
-| The cold aisle with its cabinets, time stands still | 51 | not measured |
+| The whole store | 84, and 44 | 33, and 11 |
+| The cold aisle with its cabinets | 97 to 101, and 46 to 49 | 33 to 36, and 9 to 12 |
+| The same, with the page slowed down 1.6 to 1.8 times | 31 | 22 in one run, and 32 in the next |
 
-The goods and doors of cabinets further than 17 m away share a few meshes. Without that, the whole store needed 964 draw calls instead of 572, and gave 25 frames per second. `e2e/cabinet.spec.ts` checks that the cold aisle stays above 30.
+- **No laptop has been measured yet.** The last row comes nearest to one: a small chip, and a slower processor. It is close to 30 there. Without the cabinets it gave 34.
+- **While other programs use nearly all of the processor,** the cold aisle gave 32 to 46 on the NVIDIA card at 60×, and 56 while time stands still.
+- **The goods and doors of cabinets further than 17 m away** share a few meshes. Without that, the whole store needed 964 draw calls instead of 572.
+- **Forty cabinets cost 2 to 3 ms in each frame,** and did cost about 6. From afar their lamps, coils and mist follow the state ten times a second, and their places are not worked out again. All streams follow the core when it has news, and not in every frame.
+- **`e2e/cabinet.spec.ts` checks** that the cold aisle stays above 30, while time stands still and at 60×.
 
 From more than 17 to 20 m away, each package is a plain block, and those behind another one are left out.
 

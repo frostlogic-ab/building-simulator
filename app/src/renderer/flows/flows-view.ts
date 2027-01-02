@@ -49,6 +49,18 @@ const heatedBy = ({ risesIn, fallsIn, sinksIn }: Stream): string | undefined =>
 const flowsIn = ({ flow, medium, mixedWith }: Stream): readonly string[] =>
   medium === 'refrigerant' && mixedWith ? [flow, ...mixedWith] : [flow]
 
+/** How a stream should look, by what the core has sent last. */
+interface Wanted {
+  speed: number
+  strength: number
+  readonly start: Color
+  readonly end: Color
+  /** Whether the core has said anything of it. */
+  isThere: boolean
+  /** Whether it has a colour of its own. That of electricity never changes. */
+  hasColour: boolean
+}
+
 /** A stream with what is shown of it now. It follows the state within a moment. */
 interface Moving {
   stream: Stream
@@ -59,6 +71,7 @@ interface Moving {
   start: Color
   end: Color
   isNew: boolean
+  readonly wanted: Wanted
   /** Whether it belongs to what the user looks at. */
   isChosen: boolean
 }
@@ -82,8 +95,8 @@ export class FlowsView {
   private selected: string | null = null
   private lit: ReadonlySet<string> | null = null
   private built: EquipmentView['installation']['connections']
-  private readonly wantedStart = new Color()
-  private readonly wantedEnd = new Color()
+  /** What the streams follow now. */
+  private told: Building | undefined
 
   constructor(
     private readonly stage: Stage,
@@ -128,9 +141,18 @@ export class FlowsView {
         end: new Color(PULSES),
         isNew: true,
         isChosen: false,
+        wanted: {
+          speed: 0,
+          strength: 0,
+          start: new Color(),
+          end: new Color(),
+          isThere: false,
+          hasColour: false,
+        },
       }
     })
     this.choose()
+    this.told = undefined
     this.tick(0)
     this.stage.addOver(this.drawing.object)
   }
@@ -209,13 +231,39 @@ export class FlowsView {
   private tick(seconds: number): void {
     const { building } = this.store
     if (!building) return
-    const { flows, electricity, roomTemperatures } = building
-    const refrigerant = refrigerantIn(building)
     const isMoving = this.equipment.isMoving
     const moved = isMoving ? seconds * (this.stage.lessMotion ? LESS_MOTION : 1) : 0
     const share = 1 - Math.exp(-seconds * 6)
+    // A store has thousands of streams, and news only about 20 times a second.
+    if (this.told !== building) this.follow(building)
+    this.told = building
+    const { lit } = this
     this.moving.forEach((it, row) => {
-      const { stream } = it
+      const { stream, wanted } = it
+      const isLit = !lit || flowsIn(stream).some((id) => lit.has(id))
+      const full = isLit ? 1 : BESIDE_POINTED
+      const level = wanted.isThere && it.isChosen ? full : 0
+      const near = it.isNew ? 1 : share
+      it.speed += (wanted.speed - it.speed) * near
+      it.strength += (wanted.strength - it.strength) * near
+      it.level += (level - it.level) * near
+      if (wanted.hasColour) {
+        it.start.lerp(wanted.start, near)
+        it.end.lerp(wanted.end, near)
+      }
+      if (wanted.isThere) it.isNew = false
+      it.travel += it.speed * moved
+      this.drawing.show(row, it)
+    })
+    this.drawing.update()
+    if (this.pace.isDue(seconds)) this.describe(building, isMoving)
+  }
+
+  /** Works out how all streams should look from what the core has sent. */
+  private follow(building: Building): void {
+    const { flows, electricity, roomTemperatures } = building
+    const refrigerant = refrigerantIn(building)
+    for (const { stream, wanted } of this.moving) {
       const flow = stream.spills ? spillNow(stream, building) : flowOf(stream, flows)
       const heated = heatedBy(stream)
       const room = heated === undefined ? undefined : roomTemperatures.get(heated)
@@ -231,16 +279,11 @@ export class FlowsView {
           : flow && room !== undefined
             ? (stream.sinksIn === undefined ? lookOfRising : lookOfSinking)(flow, room)
             : lookOf(stream, flow?.flow ?? 0)
-      const { lit } = this
-      const isLit = !lit || flowsIn(stream).some((id) => lit.has(id))
-      const full = isLit ? 1 : BESIDE_POINTED
-      const level = (flow ?? power ?? passing) && it.isChosen ? full : 0
-      const near = it.isNew ? 1 : share
-      it.speed += (speed - it.speed) * near
-      it.strength += (strength - it.strength) * near
-      it.level += (level - it.level) * near
+      wanted.speed = speed
+      wanted.strength = strength
+      wanted.isThere = (flow ?? power ?? passing) !== undefined
+      wanted.hasColour = (flow ?? passing) !== undefined
       if (flow) {
-        const { wantedStart, wantedEnd } = this
         if (room !== undefined) {
           const colour =
             stream.sinksIn !== undefined
@@ -248,22 +291,15 @@ export class FlowsView {
               : stream.fallsIn === undefined
                 ? colourRising
                 : colourFalling
-          colour(flow, room, wantedStart, wantedEnd)
-        } else colourStream(stream, flow, flows, wantedStart, wantedEnd)
-        it.start.lerp(this.wantedStart, near)
-        it.end.lerp(this.wantedEnd, near)
+          colour(flow, room, wanted.start, wanted.end)
+        } else colourStream(stream, flow, flows, wanted.start, wanted.end)
       }
       if (passing) {
         const [from, to] = stream.done ?? [0, 1]
-        it.start.lerp(colourAt(passing, from, this.wantedStart), near)
-        it.end.lerp(colourAt(passing, to, this.wantedEnd), near)
+        colourAt(passing, from, wanted.start)
+        colourAt(passing, to, wanted.end)
       }
-      if (flow ?? power ?? passing) it.isNew = false
-      it.travel += it.speed * moved
-      this.drawing.show(row, it)
-    })
-    this.drawing.update()
-    if (this.pace.isDue(seconds)) this.describe(building, isMoving)
+    }
   }
 
   /** With `isMoving` false, time stands still, and so does what flows. */

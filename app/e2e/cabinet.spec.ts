@@ -54,6 +54,19 @@ const seen = async (name = NAME) =>
   )?.[0]
 const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 
+/** What the app draws in four seconds. */
+const framesPerSecond = () =>
+  page.evaluate<number>(`new Promise((resolve) => {
+    const start = performance.now()
+    let frames = 0
+    const next = (now) => {
+      frames += 1
+      if (now - start < 4000) requestAnimationFrame(next)
+      else resolve((frames * 1000) / (now - start))
+    }
+    requestAnimationFrame(next)
+  })`)
+
 /** What is true in the cabinet now, in °C. */
 async function inside(what: 'air' | 'goods'): Promise<number> {
   return Number((await readFromCore(page, `${CABINET}/${what}`))?.true_value)
@@ -84,22 +97,25 @@ test('draws 30 frames per second or more with forty cabinets in view', async () 
   })()`)
   const look = page.locator('.look-at')
   await look.getByRole('button', { name: 'Cold aisle', exact: true }).dispatchEvent('click')
-  await page.waitForTimeout(4000)
-  const rate = await page.evaluate<number>(`new Promise((resolve) => {
-    const start = performance.now()
-    let frames = 0
-    const next = (now) => {
-      frames += 1
-      if (now - start < 4000) requestAnimationFrame(next)
-      else resolve((frames * 1000) / (now - start))
-    }
-    requestAnimationFrame(next)
-  })`)
   const computer = `${card}, ${cpus()[0]?.model.trim() ?? ''}`
-  const description = `${rate.toFixed(0)} frames per second on ${computer}`
-  test.info().annotations.push({ type: 'frame rate', description })
-  await picture('forty-cabinets')
-  if (!NO_CARD.test(card)) expect(rate).toBeGreaterThanOrEqual(30)
+  const flows = page.locator('#flows-in-3d')
+  // In a store that runs, the air, the fans and the doors move, and the core has news all the time.
+  for (const [when, mode] of [
+    ['while time stands still', { type: 'paused' }],
+    ['at 60×', { type: 'fast', speed: 60 }],
+  ] as const) {
+    await sendToCore(page, { type: 'set-mode', mode })
+    const still = expect(flows)
+    await (mode.type === 'paused' ? still : still.not).toContainText('Time stands still')
+    await page.waitForTimeout(4000)
+    const rate = await framesPerSecond()
+    const description = `${rate.toFixed(0)} frames per second ${when} on ${computer}`
+    test.info().annotations.push({ type: 'frame rate', description })
+    console.log(description)
+    await picture(`forty-cabinets-${mode.type}`)
+    if (!NO_CARD.test(card)) expect(rate, when).toBeGreaterThanOrEqual(30)
+  }
+  await sendToCore(page, { type: 'set-mode', mode: { type: 'paused' } })
 
   await look.getByRole('button', { name: NAME, exact: true }).dispatchEvent('click')
   await expect(panel().getByRole('heading', { name: NAME })).toBeVisible()
@@ -112,7 +128,7 @@ test('switches the cabinet off, and sees the air warm before the goods', async (
   await expect(page.getByText('Refrigeration is off.')).toBeVisible()
   await expect.poll(() => seen()).toContain('lamp amber, off')
 
-  await goToTime(page, '2026-01-12T12:20')
+  await goToTime(page, '2026-01-12T12:30')
   const after = { air: await inside('air'), goods: await inside('goods') }
   expect(after.air - before.air).toBeGreaterThan(3)
   expect(after.goods - before.goods).toBeLessThan(1)
@@ -126,7 +142,7 @@ test('switches the cabinet off, and sees the air warm before the goods', async (
 test('finds the alarm of the BMS when the goods are too warm', async () => {
   // Doors that stand open let the warm air of the store in, and it goes faster.
   await setting('Doors held open').click()
-  let minutes = 30
+  let minutes = 40
   while ((await inside('goods')) < LIMIT + 0.3 && minutes < 180) {
     const time = `${String(12 + Math.floor(minutes / 60))}:${String(minutes % 60).padStart(2, '0')}`
     await goToTime(page, `2026-01-12T${time}`)

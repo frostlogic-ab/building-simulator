@@ -48,6 +48,8 @@ const MISTY = 9
 const [LEAST_COLOUR, MOST_COLOUR] = [0.16, 0.86]
 /** The goods take on more and more of it from so many K below their limit. */
 const NEARS = 3
+/** How often what cannot be made out from afar follows the state there, in seconds. */
+const FAR_PACE = 0.1
 /** How often a second the lamp blinks when goods are too warm. */
 const BLINKS = 1.2
 /** The drops under the coil, and how long one falls, in seconds. */
@@ -130,6 +132,10 @@ class Cabinet {
   private seen = ''
   private light = 0
   private isFar = false
+  /** Whether something that is seen from afar has another place than in the last picture. */
+  private hasMoved = true
+  /** The time since all of it has followed the state, in seconds. */
+  private waited = Infinity
   /** Whether there is no mist on the glass that is seen from afar. */
   private isClear = true
   /** What is too small to be seen from afar. */
@@ -180,6 +186,7 @@ class Cabinet {
       if (mesh.name === 'goods') mesh.userData['warmth'] = this.warmth
     })
     this.seenFrom(Infinity)
+    this.keepStillFromAfar(object)
 
     const place = (at: Point) => new Vector3(...at).applyMatrix4(object.matrixWorld)
     const { air, goods: food, door } = look.senses
@@ -231,13 +238,27 @@ class Cabinet {
   }
 
   private update(readings: Readings, seconds: number): void {
+    const { id } = this.equipment
+    this.stood = seconds > 0 ? 0 : this.stood + 1
+    // While time stands still nothing moves, so that what has changed is there at once.
+    const pace = this.stood > 2 ? Infinity : seconds
+    const open = readings.number(`${id}/door`) ?? 0
+    this.leaves.move(this.isFitted ? open : 0, pace)
+    this.fit(pace)
+    // All the rest cannot be made out from afar. A store has forty cabinets, and each costs time.
+    this.waited += seconds
+    if (this.isFar && seconds > 0 && this.waited < FAR_PACE) return
+    const passed = Number.isFinite(this.waited) ? this.waited : seconds
+    this.waited = 0
+    this.follow(readings, passed, pace === Infinity ? pace : passed)
+  }
+
+  /** Shows the state. `seconds` have passed since it did so last. */
+  private follow(readings: Readings, seconds: number, pace: number): void {
     const { base, type } = this
     const { id } = this.equipment
     base.update(readings, seconds)
     this.time += seconds
-    this.stood = seconds > 0 ? 0 : this.stood + 1
-    // While time stands still nothing moves, so that what has changed is there at once.
-    const pace = this.stood > 2 ? Infinity : seconds
     const numberAt = (name: string) => readings.number(`${id}/${name}`)
     const shareAt = (name: string) =>
       (numberAt(name) ?? (readings.isOn(`${id}/${name}`) ? 100 : 0)) / 100
@@ -256,12 +277,14 @@ class Cabinet {
     this.isClear = whiteOf(mist) < SEEN_MIST
 
     const open = numberAt('door') ?? 0
-    this.leaves.move(this.isFitted ? open : 0, pace)
-    this.fit(pace)
     const blind = this.isFitted ? 0 : shareAt(switchOf('night-blind'))
     if (this.blind) {
       this.blind.visible = blind > 0.01
-      this.blind.scale.y = Math.max(0.01, blind)
+      const high = Math.max(0.01, blind)
+      if (high !== this.blind.scale.y) {
+        this.blind.scale.y = high
+        this.hasMoved = true
+      }
     }
 
     const defrost = readings.status?.(`${id}/defrost`) ?? DEFROST.none
@@ -303,8 +326,19 @@ class Cabinet {
     const before = this.kept['fitted'] ?? to
     const left = to - before
     const share = Math.abs(left) <= step ? to : before + Math.sign(left) * step
+    if (share !== before) this.hasMoved = true
     this.kept['fitted'] = share
     this.leaves.fit(share)
+  }
+
+  /** Works out the places in it again only when it is near, or when something has moved that is seen from afar. */
+  private keepStillFromAfar(object: Object3D): void {
+    const update = object.updateMatrixWorld.bind(object)
+    object.updateMatrixWorld = (force) => {
+      if (this.isFar && !this.hasMoved && force !== true) return
+      this.hasMoved = false
+      update(force)
+    }
   }
 
   private seenFrom(metres: number): void {

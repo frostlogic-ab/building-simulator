@@ -24,7 +24,12 @@ import { spillNow, spillStreams } from '../../src/renderer/flows/cold-air'
 import { colourOfGoods } from '../../src/renderer/flows/scales'
 import { lookOf } from '../../src/renderer/flows/streams'
 import type { Materials, Warmth } from '../../src/renderer/scene/materials'
-import { type Building, firstMoment, type StateMessage } from '../../src/renderer/state/building'
+import {
+  type Building,
+  firstMoment,
+  nextMoment,
+  type StateMessage,
+} from '../../src/renderer/state/building'
 import {
   cabinetControls,
   cabinetFacts,
@@ -203,23 +208,80 @@ describe('frost', () => {
     expect(melting).toContain('blue, defrosting')
   })
 
-  it('runs off as water while it melts, and not while it grows', () => {
-    const cabinet = built().all.find(({ id }) => id === 'tall-freezer-1')
-    if (!cabinet) throw new Error('There is no freezer')
-    const melting = readingsOf(at('defrosting'))
-    const mass = at('defrosting').frost?.['tall-freezer-1/coil']?.mass ?? 0
-    const withMass = (kg: number): Readings => ({
-      ...melting,
-      frost: (part) => {
-        const now = melting.frost?.(part)
-        return now && { ...now, mass: kg }
-      },
+  describe('that leaves the coil', () => {
+    const WATER = 'water runs from the coil'
+    /** The freezer, with this much frost and water that runs off it. */
+    const coil = (moment: Moment, kg: number, drains: number): Readings => {
+      const readings = readingsOf(at(moment))
+      return {
+        ...readings,
+        frost: (part) => {
+          const now = readings.frost?.(part)
+          return now && { ...now, mass: kg, drains }
+        },
+      }
+    }
+    const freezer = (): EquipmentModel => {
+      const found = built().all.find(({ id }) => id === 'tall-freezer-1')
+      if (!found) throw new Error('There is no freezer')
+      return found
+    }
+
+    it('runs off as water while it melts, and is gone soon after', () => {
+      const cabinet = freezer()
+      cabinet.update(coil('defrosting', 0.2, 1.5), 0.1)
+      expect(cabinet.describe()).toContain(WATER)
+      for (let i = 0; i < 30; i++) cabinet.update(coil('running', 0, 0), 0.1)
+      expect(cabinet.describe()).not.toContain(WATER)
     })
-    cabinet.update(withMass(mass), 0.1)
-    cabinet.update(withMass(mass - 0.001), 0.1)
-    expect(cabinet.describe()).toContain('water runs from the coil')
-    const growing = shown('tall-freezer-1', 'running', {}, 0.1)
-    expect(growing.describe()).not.toContain('water')
+
+    it('is no water while it grows, or while dry air takes it back', () => {
+      for (const masses of [
+        [0.267, 0.268, 0.269],
+        [0.269, 0.268, 0.267],
+      ]) {
+        const cabinet = freezer()
+        for (const mass of masses) {
+          cabinet.update(coil('running', mass, 0), 0.1)
+          expect(cabinet.describe()).not.toContain(WATER)
+        }
+      }
+    })
+
+    it('is no water after a jump in a recording that stands still', () => {
+      const cabinet = freezer()
+      for (let i = 0; i < 4; i++) cabinet.update(coil('running', 0.27, 0), 0)
+      cabinet.update(coil('running', 0, 0), 0)
+      expect(cabinet.describe()).not.toContain(WATER)
+      // Into a defrost, and out of it again.
+      cabinet.update(coil('defrosting', 0.2, 1.5), 0)
+      expect(cabinet.describe()).toContain(WATER)
+      let drops: InstancedMesh | undefined
+      cabinet.object.traverse((it) => {
+        if (it instanceof InstancedMesh && it.parent?.name === 'melted-frost') drops = it
+      })
+      const places = new Set<number>()
+      const place = new Matrix4()
+      for (let i = 0; i < (drops?.count ?? 0); i++) {
+        drops?.getMatrixAt(i, place)
+        places.add(place.elements[12])
+      }
+      expect(places.size, 'the drops are not all in one place').toBeGreaterThan(5)
+      cabinet.update(coil('running', 0, 0), 0)
+      expect(cabinet.describe()).not.toContain(WATER)
+    })
+  })
+})
+
+describe('what the core tells of the cases', () => {
+  it('stays as it was when a message does not tell of them', () => {
+    const before = at('stopped')
+    expect(before.cases?.['freezer-island-1/case']?.mist).toBeGreaterThan(0)
+    const { cases: _cases, ...silent } = recorded.stopped
+    const after = nextMoment(before, { ...silent, points: {}, activity: [] })
+    expect(after.cases).toBe(before.cases)
+    const cases = { 'freezer-island-1/case': { spill: 3, mist: 0 } }
+    expect(nextMoment(after, { ...silent, points: {}, cases }).cases).toEqual(cases)
   })
 })
 

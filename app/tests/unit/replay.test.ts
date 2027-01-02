@@ -250,6 +250,21 @@ describe('the people in the rooms', () => {
   })
 })
 
+describe('the frost and the cases of cabinets', () => {
+  it('are those of each sample, also after a jump', async () => {
+    const at = (seconds: number) => ({
+      frost: { 'cabinet-1/coil': { mass: seconds / 1e5, filled: 0.1, drains: 0.5 } },
+      cases: { 'cabinet-1/case': { spill: seconds / 100, mist: 2 } },
+    })
+    file = { recording, samples: samples.map((it) => ({ ...it, ...at(it.seconds) })) }
+    await open()
+    for (const seconds of [FIRST, LAST, FIRST + 20]) {
+      await jump(seconds)
+      expect(building()).toMatchObject(at(seconds))
+    }
+  })
+})
+
 describe('a jump', () => {
   it('gives the same state as playing up to that time', async () => {
     await open()
