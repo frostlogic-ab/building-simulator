@@ -65,7 +65,7 @@ test('is turned on in the start page, and the store opens and runs with it', asy
   expect(await readFile(join(copy, 'equipment.json'), 'utf8')).toContain('"borehole-field"')
   expect(await readFile(join(copy, 'bms/devices/bf-1.json'), 'utf8')).toContain('BF-1')
 
-  await page.locator('.systems').getByRole('button', { name: 'Cooling' }).click()
+  await page.locator('.systems').getByRole('button', { name: 'Refrigeration' }).click()
   await sendToCore(page, { type: 'set-mode', mode: { type: 'fast', speed: 60 } })
   // The refrigerant is warmer than the rock, so the pump starts.
   await expect.poll(() => measured('bf-1/brine-flow'), { timeout: 90_000 }).toBeGreaterThan(3)
