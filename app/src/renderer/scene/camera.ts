@@ -35,6 +35,10 @@ export interface Flight {
 /** The user can go as far away as this, in metres, or a bit further than what a large building needs. */
 const MOST_AWAY = 130
 const FURTHER = 1.2
+/** What is closer than this to the camera is not drawn, in metres. */
+const NEAREST = 0.1
+/** The same as a share of the way to the target, for a camera that is further away than usual. */
+const NEAREST_SHARE = 0.004
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -180,7 +184,7 @@ export function spotOf(
 
 /** The camera: orbit, pan and zoom in the hands of the user, and flights to a view. */
 export class CameraRig {
-  readonly camera = new PerspectiveCamera(30, 1, 0.1, 900)
+  readonly camera = new PerspectiveCamera(30, 1, NEAREST, 900)
   private readonly controls: OrbitControls
   private flight: { from: View; to: View; seconds: number; done: number } | null = null
   private size = { width: 1, height: 1 }
@@ -320,6 +324,9 @@ export class CameraRig {
     }
     const { left, right, top, bottom } = this.shownInsets
     const { width, height } = size
+    // From far away, surfaces close to each other would flicker.
+    const away = controls.getDistance()
+    camera.near = away > MOST_AWAY ? away * NEAREST_SHARE : NEAREST
     camera.setViewOffset(width, height, (right - left) / 2, (bottom - top) / 2, width, height)
     // What is drawn over the picture is placed before the picture itself is drawn.
     camera.updateMatrixWorld()

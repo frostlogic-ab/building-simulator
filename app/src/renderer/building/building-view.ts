@@ -89,6 +89,8 @@ const [NEAR, FAR] = [17, 20]
 
 /** From where a room is seen, through its open side. */
 const INTO_ROOM: Point = [-0.12, 0.24, 1]
+/** The same for a part of a hall: from so low that one looks in under its beams. */
+const UNDER_BEAMS: Point = [-0.12, 0.12, 1]
 
 /** What is left of the light in the room when the lamps are off. From the 3D design. */
 const LAMPS_OFF = 0.07
@@ -105,6 +107,8 @@ export interface RoomTarget extends Target {
   readonly level: number
   /** Whether another room hides it from the front. */
   readonly isBehind: boolean
+  /** Whether it is a part of a larger room, with no wall on at least one side. */
+  readonly isInHall: boolean
 }
 
 const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new Vector3(...to))
@@ -340,7 +344,8 @@ export class BuildingView {
     const room = this.rooms.find((it) => it.id === id)
     if (!room) return
     // Only from above can one see into a room behind another one.
-    const from = room.isBehind && this.topFloor === room.level ? INTO_FLOOR : INTO_ROOM
+    const isCut = this.topFloor === room.level
+    const from = room.isBehind && isCut ? INTO_FLOOR : room.isInHall ? UNDER_BEAMS : INTO_ROOM
     this.stage.rig.flyTo(room.box, toStage(from, this.turns))
   }
 
@@ -412,6 +417,7 @@ export class BuildingView {
         box: onStage(inside),
         level,
         isBehind,
+        isInHall: openSides.length > 0,
         corner: new Vector3(...toStage(corner, plan.turns)),
         end: new Vector3(...toStage(end, plan.turns)),
       }

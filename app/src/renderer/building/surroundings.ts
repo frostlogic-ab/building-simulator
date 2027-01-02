@@ -22,6 +22,7 @@ import {
   awayFromLot,
   carParkLamps,
   carParkLot,
+  insideLot,
   type Lot,
   yardLot,
 } from './yard'
@@ -169,7 +170,15 @@ function landOf({ rooms, hollows, plant, outline, exterior }: Plan): Land {
     // What was cleared away lies along the edge.
     const ragged = 0.6 + 0.4 * Math.sin(x * 1.9 + z * 1.3)
     const bank = fromLots < 3 ? 0.4 * ragged * Math.exp(-(((fromLots - 0.7) / 0.4) ** 2)) : 0
-    return GROUND - STEP + (hills * 0.42 + 0.18) * share * level + bank * Math.min(1, share * 3)
+    // Under the asphalt it is lower, or the two would flicker when they are seen from far away.
+    const under = Math.max(0, ...lots.map((lot) => Math.min(1, insideLot(lot, x, z) - 0.2)))
+    return (
+      GROUND -
+      STEP -
+      (fromLots === 0 ? 0.15 * under : 0) +
+      (hills * 0.42 + 0.18) * share * level +
+      bank * Math.min(1, share * 3)
+    )
   }
   return {
     x0: building.x0 - beside('left', BESIDE),

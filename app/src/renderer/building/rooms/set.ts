@@ -30,7 +30,7 @@ export interface Space {
   ) => { readonly x: number; readonly z: number } | undefined
   /** Whether no equipment stands in this part of the floor. `x` and `z` are its middle, as in `put`. */
   readonly isFree: (x: number, z: number, width: number, depth: number) => boolean
-  /** The same, and whether whoever comes through a door can also pass it. */
+  /** The same, and whether it is in the room, and whoever comes through a door can also pass it. */
   readonly isClear: (x: number, z: number, width: number, depth: number) => boolean
   /** The middle of the doors into the building, if they are in one of the walls of this room. */
   readonly entrance: { readonly x: number; readonly z: number; readonly width: number } | null

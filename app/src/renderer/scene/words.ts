@@ -4,7 +4,7 @@ import { CanvasTexture, SRGBColorSpace, type Texture } from 'three/webgpu'
 const [WIDTH, HEIGHT] = [512, 128]
 const [COLUMNS, ROWS] = [4, 16]
 /** The size of the letters, when the words are short. */
-const LETTERS = 74
+const LETTERS = 104
 /** What a board and its letters look like. From the 3D design. */
 const [BOARD, INK] = ['#22313a', '#f6f2e8']
 const FONT = '"Familjen Grotesk", sans-serif'

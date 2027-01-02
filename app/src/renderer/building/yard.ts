@@ -41,7 +41,7 @@ function sideOf({ x0, x1, z0 }: Site, side: ViewSide): Side {
 }
 
 /** The asphalt lies so much above the ground around it, and below the floor of the building. */
-const ASPHALT = { from: -0.12, to: -0.022 }
+const ASPHALT = { from: -0.3, to: -0.022 }
 /** What is free between the asphalt and the edge of the ground. */
 export const MARGIN = 0.8
 
@@ -82,6 +82,10 @@ export function addAsphalt(parts: Parts, { x0, x1, z0, z1 }: Lot): void {
 /** How far a place is from a lot. It is 0 on it. */
 export const awayFromLot = ({ x0, x1, z0, z1 }: Lot, x: number, z: number): number =>
   Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, z0 - z, z - z1))
+
+/** How far a place on a lot is from its edges, apart from the one where the ground is cut. */
+export const insideLot = ({ x0, x1, z0 }: Lot, x: number, z: number): number =>
+  Math.min(x - x0, x1 - x, z - z0)
 
 const standing = ({ kind, make }: Furniture) => pieceOf(kind, make ?? (() => undefined))
 

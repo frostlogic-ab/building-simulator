@@ -54,7 +54,7 @@
         "position": {
           "x_m": 16.6,
           "y_m": 12,
-          "z_m": 3.5
+          "z_m": 3.85
         },
         "faces": "south",
         "width_m": 3
@@ -64,7 +64,7 @@
         "position": {
           "x_m": 20,
           "y_m": 33.9,
-          "z_m": 3.5
+          "z_m": 3.85
         },
         "faces": "south",
         "width_m": 2.8
@@ -74,7 +74,7 @@
         "position": {
           "x_m": 33,
           "y_m": 33.9,
-          "z_m": 3.5
+          "z_m": 3.85
         },
         "faces": "south",
         "width_m": 2.8
@@ -84,7 +84,7 @@
         "position": {
           "x_m": 46,
           "y_m": 33.9,
-          "z_m": 3.5
+          "z_m": 3.85
         },
         "faces": "south",
         "width_m": 2.8
@@ -94,7 +94,7 @@
         "position": {
           "x_m": 55.6,
           "y_m": 29,
-          "z_m": 3.5
+          "z_m": 3.85
         },
         "faces": "west",
         "width_m": 2.8
@@ -104,7 +104,7 @@
         "position": {
           "x_m": 50,
           "y_m": 24.6,
-          "z_m": 3.5
+          "z_m": 3.85
         },
         "faces": "south",
         "width_m": 2.8
@@ -114,7 +114,7 @@
         "position": {
           "x_m": 54.5,
           "y_m": 13,
-          "z_m": 3.5
+          "z_m": 3.85
         },
         "faces": "south",
         "width_m": 2.8

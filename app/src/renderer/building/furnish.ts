@@ -37,6 +37,8 @@ const GAP = 0.15
 const STEP = 0.25
 /** Free around the middle of a door, for whoever comes through it. */
 const AT_DOOR = 0.9
+/** So little may a piece be larger than the room that is left for it. */
+const SLACK = 0.05
 /** What hangs higher than this above the floor leaves room for furniture, in metres. */
 const STANDS_BELOW = 1
 
@@ -160,6 +162,8 @@ function spaceIn(
     },
     isFree,
     isClear: (x, z, width, depth) =>
+      Math.min(x - width / 2, to[0] - from[0] - x - width / 2) > -SLACK &&
+      Math.min(z - depth / 2, to[2] - from[2] - z - depth / 2) > -SLACK &&
       isFree(x, z, width, depth) &&
       doors.every(
         ([a, b]) => Math.abs(a - x) > width / 2 + AT_DOOR || Math.abs(b - z) > depth / 2 + AT_DOOR,
