@@ -40,7 +40,7 @@ export function createOptionsForm(
       'div',
       { class: 'field', ...(isGroup ? { role: 'group', 'aria-labelledby': name.id } : {}) },
       html('div', {}, name, ...about),
-      html('div', { class: 'controls' }, ...controls),
+      html('div', { class: 'controls' }, ...inPlace(option.kind, controls)),
       problem,
     )
   })
@@ -66,12 +66,26 @@ export function createOptionsForm(
   return { form, button }
 }
 
+/** A switch is drawn by what is around it. All other controls look as they are. */
+const inPlace = ({ type }: TemplateOptionKind, controls: readonly HTMLElement[]): HTMLElement[] =>
+  type === 'switch'
+    ? [html('label', { class: 'switch' }, ...controls, html('i', { 'aria-hidden': 'true' }))]
+    : [...controls]
+
 /** The controls for one option. `set` hears each change. */
 function createControls(
   { kind }: TemplateOption,
   set: (value: Chosen) => void,
 ): (HTMLInputElement | HTMLSelectElement)[] {
   switch (kind.type) {
+    case 'switch': {
+      const input = html('input', { type: 'checkbox', role: 'switch' })
+      input.checked = kind.default
+      input.addEventListener('change', () => {
+        set(input.checked)
+      })
+      return [input]
+    }
     case 'text': {
       const input = html('input', { type: 'text', maxlength: String(LONGEST_TEXT) })
       input.value = kind.default

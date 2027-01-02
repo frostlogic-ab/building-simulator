@@ -1,11 +1,12 @@
 import { Group, type Mesh, type Object3D } from 'three/webgpu'
 import type { Equipment, Model } from '../../shared/api'
 import { planOf } from '../building/plan'
-import { routeInGround } from '../building/routes'
+import { boreholesInGround, routeInGround } from '../building/routes'
 import { type Materials, setLight } from '../scene/materials'
 import { type Joined, joinPaint, mergePaint } from '../scene/paint'
 import { airStreams, createAhu } from './ahu'
 import { canAssemble, createAssembled } from './assembled'
+import { createBoreholeField } from './borehole-field'
 import { createBufferTank, isBufferTank } from './buffer-tank'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
 import { createChiller, isChiller } from './chiller'
@@ -25,7 +26,14 @@ import { createRoomCooler, isRoomCooler } from './room-cooler'
 import { createPlainBox, createShutOffValve } from './small'
 import { createSwitchboard, isSwitchboard } from './switchboard'
 import { createTaps, isTaps } from './taps'
-import { asWideAs, type EquipmentType, isDryCooler, isMovedByHand, typeIn } from './type'
+import {
+  asWideAs,
+  boreholesOf,
+  type EquipmentType,
+  isDryCooler,
+  isMovedByHand,
+  typeIn,
+} from './type'
 import { createWaterMain, isWaterMain } from './water-main'
 
 type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'> &
@@ -188,6 +196,12 @@ export class Installation {
     if (isDistrictHeating(type)) {
       return createDistrictHeating(equipment, type, this.materials, inGroundOf(model))
     }
+    if (boreholesOf(type)) {
+      const plan = planIn(model)
+      return createBoreholeField(equipment, type, this.materials, (ends, count, apart) =>
+        boreholesInGround(ends, plan, count, apart),
+      )
+    }
     if (isDuctDamper(type)) {
       return createDuctDamper(equipment, type, this.materials, ductAt(equipment, model))
     }
@@ -217,6 +231,7 @@ export function createEquipment(
   if (isColdRoomEvaporator(type)) return createColdRoomEvaporator(equipment, type, materials)
   if (isDryCooler(type)) return createDryCooler(equipment, type, materials)
   if (isRoomCooler(type)) return createRoomCooler(equipment, type, materials)
+  if (boreholesOf(type)) return createBoreholeField(equipment, type, materials)
   if (isBufferTank(type)) return createBufferTank(equipment, type, materials)
   if (isPiped(type)) return createPiped(equipment, type, materials)
   if (isDuctDamper(type)) return createDuctDamper(equipment, type, materials)
@@ -228,9 +243,11 @@ export function createEquipment(
   return createPlainBox(equipment, type, materials)
 }
 
+const planIn = (model: Built) => planOf({ constructions: [], window_types: [], ...model })
+
 /** Where pipes lie in the ground around a building. */
 function inGroundOf(model: Built): InGround {
-  const plan = planOf({ constructions: [], window_types: [], ...model })
+  const plan = planIn(model)
   return (end, under) => routeInGround(end, plan, under)
 }
 

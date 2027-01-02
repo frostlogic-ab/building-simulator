@@ -28,6 +28,8 @@ interface Placing {
   /** Turns the part around its middle, in radians. */
   readonly turn?: Point
   readonly scale?: number
+  /** It is made smaller when it would be higher than this, in metres. */
+  readonly highest?: number
 }
 
 type Pipe = Pick<Way, 'medium' | 'radius'>
@@ -67,7 +69,11 @@ export class Assembly {
   }
 
   /** Puts a part where `look` wants it, in a space of this size. */
-  put(shape: Shape, room: Extent, { turn = [0, 0, 0], scale = 1 }: Placing = {}): JoinedPart {
+  put(
+    shape: Shape,
+    room: Extent,
+    { turn = [0, 0, 0], scale = 1, highest = Infinity }: Placing = {},
+  ): JoinedPart {
     const body = this.type.body.find(({ id }) => id === shape.part)
     const made = partNamed(shape.shape)(
       {
@@ -83,7 +89,7 @@ export class Assembly {
     object.name = `${shape.shape}${shape.part ? ` ${shape.part}` : ''}`
     object.position.set(...this.placeOf(shape))
     object.rotation.set(...turn)
-    object.scale.setScalar(scale)
+    object.scale.setScalar(Math.min(scale, highest / made.extent.height))
     object.updateMatrix()
     this.object.add(object)
     const joints = Object.entries(made.ports).map(([id, at]): [string, Point] => [

@@ -2,8 +2,8 @@ import type { Position } from '../../shared/api'
 import type { Port } from '../equipment/model'
 import { clip } from '../equipment/parts/shapes'
 import { lengthOf, type Parts, pipe, type Point, roundCorners } from '../scene/geometry'
-import { fromStage, type Plan, siteOf, toStage } from './plan'
-import { BESIDE } from './surroundings'
+import { type Block, fromStage, type Plan, siteOf, toStage } from './plan'
+import { BESIDE, rockUnder } from './surroundings'
 
 /** How far from the middle a thin pipe bends, in metres, and a duct, in radii. */
 const [PIPE_BEND, DUCT_BEND] = [0.05, 1.75]
@@ -127,6 +127,129 @@ export function routeInGround(end: Point, plan: Plan, under: number): Point[] {
     [x, y, z],
   ]
   return tidyRoute(route.map((at) => toStage(at, plan.turns)))
+}
+
+/** The pipes to the boreholes lie this far above the rock, and the one back under the other. */
+const [ABOVE_ROCK, BACK_UNDER] = [0.7, 0.25]
+/** How far in front of the cut they are, or the soil would hide them. The one back is behind. */
+const [IN_FRONT, BEHIND] = [0.2, 0.06]
+/** From the middle of a borehole to each of its pipes, and to the next hole that fits at the end. */
+const [ASIDE, FROM_END] = [0.085, 1]
+/** Where the holes begin under the pipes, and how deep they are drawn. There the haze hides them. */
+const [UNDER_PIPES, DRAWN] = [0.2, 9]
+
+/** A piece of a pipe, and the share of the water in it. */
+export interface Share {
+  route: Point[]
+  share: number
+}
+
+/** The pipes of boreholes where the ground is cut open, on the stage. */
+export interface InRock {
+  /** From the building to the boreholes, and back to it. */
+  there: Share[]
+  back: Share[]
+  /** The middle of each hole, from its top down. */
+  holes: [Point, Point][]
+  /** The water in them: down on one side, and up on the other. */
+  down: Point[][]
+  up: Point[][]
+}
+
+/** How far from the ceiling and from the wall a pipe is that goes down through a room. */
+const [FROM_CEILING, FROM_WALL] = [0.2, 0.14]
+
+/**
+ * The way of a pipe from a place down into the room below it, in the directions of the plan. It goes
+ * along under the ceiling to the nearest wall, so that it does not stand in the middle of the room.
+ */
+function besideWall(at: Point, { rooms }: Plan): Point[] {
+  const [x, y, z] = at
+  const isBelow = ({ from, to }: Block) =>
+    x > from[0] && x < to[0] && z > from[2] && z < to[2] && to[1] < y
+  const [room] = rooms
+    .map(({ inside }) => inside)
+    .filter(isBelow)
+    .toSorted((a, b) => b.to[1] - a.to[1])
+  if (!room) return [at]
+  const { from, to } = room
+  const high = to[1] - FROM_CEILING
+  const walls: [away: number, end: Point][] = [
+    [x - from[0], [from[0] + FROM_WALL, high, z]],
+    [to[0] - x, [to[0] - FROM_WALL, high, z]],
+    [z - from[2], [x, high, from[2] + FROM_WALL]],
+    [to[2] - z, [x, high, to[2] - FROM_WALL]],
+  ]
+  const [nearest] = walls.toSorted(([a], [b]) => a - b)
+  return [at, [x, high, z], ...(nearest ? [nearest[1]] : [])]
+}
+
+/**
+ * Boreholes in a row under the front of a building, where the ground is cut open. There are `count` of
+ * them, each `apart` metres from the next one, or fewer when the ground that is drawn ends before
+ * that. The water leaves the building at `from` and comes back at `to`.
+ */
+export function boreholesInGround(
+  { from, to }: { from: Point; to: Point },
+  plan: Plan,
+  count: number,
+  apart: number,
+): InRock {
+  const site = siteOf(plan)
+  const front = site.to[2]
+  const length = site.to[0] - site.from[0] + 2 * (BESIDE - FROM_END)
+  const drawn = Math.max(1, Math.min(count, Math.floor(length / apart) + 1))
+  const middle = (site.from[0] + site.to[0]) / 2
+  const places = Array.from({ length: drawn }, (_, i) => middle + (i - (drawn - 1) / 2) * apart)
+  const rock = rockUnder(plan)
+  const high = rock + ABOVE_ROCK
+  const low = high - BACK_UNDER
+  const onStage = (route: readonly Point[]) => route.map((at) => toStage(at, plan.turns))
+
+  /** One pipe along the row, in pieces: each carries the water of all holes that are further on. */
+  const along = (end: Point, y: number, z: number, aside: number): Share[] => {
+    const [x, top, behind] = fromStage(end, plan.turns)
+    const down = besideWall([x, top, behind], plan)
+    const [inwards, , back] = down.at(-1) ?? [x, top, behind]
+    const riser: Point[] = [...down, [inwards, y, back], [inwards, y, z]]
+    const holes = places.map((at) => at + aside)
+    const sides = [
+      holes.filter((at) => at >= inwards),
+      holes.filter((at) => at < inwards).toReversed(),
+    ]
+    const pieces = sides.flatMap((side) =>
+      side.map((at, i): Share => ({
+        route: onStage([
+          [side[i - 1] ?? inwards, y, z],
+          [at, y, z],
+        ]),
+        share: (side.length - i) / drawn,
+      })),
+    )
+    return [{ route: tidyRoute(onStage(riser)), share: 1 }, ...pieces]
+  }
+  const top = low - UNDER_PIPES
+  const bottom = rock - DRAWN
+  const leg = (x: number, y: number, z: number): Point[] =>
+    onStage([
+      [x, y, z],
+      [x, top, z],
+      [x, top, front + BEHIND],
+      [x, bottom, front + BEHIND],
+    ])
+  return {
+    there: along(from, high, front + IN_FRONT, -ASIDE),
+    back: along(to, low, front + BEHIND, ASIDE).map(({ route, share }) => ({
+      route: route.toReversed(),
+      share,
+    })),
+    holes: places.map((x) => [
+      toStage([x, top, front], plan.turns),
+      toStage([x, bottom, front], plan.turns),
+    ]),
+    down: places.map((x) => tidyRoute(leg(x - ASIDE, high, front + IN_FRONT))),
+    up: places.map((x) => tidyRoute(leg(x + ASIDE, low, front + BEHIND)).toReversed()),
+  }
 }
 
 /** How thick the insulation of a pipe with this radius is, in metres. A thin pipe has none. */

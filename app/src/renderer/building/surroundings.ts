@@ -195,6 +195,9 @@ function landOf({ rooms, hollows, plant, outline, exterior }: Plan): Land {
   }
 }
 
+/** The height where the rock begins under a building. */
+export const rockUnder = (plan: Plan): number => landOf(plan).soil
+
 /** Places from one end to the other, with one of its own on both sides of each edge. */
 function placesBetween(from: number, to: number, edges: readonly number[]): number[] {
   const count = Math.ceil((to - from) / PIECE)

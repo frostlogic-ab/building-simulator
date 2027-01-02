@@ -81,14 +81,15 @@ export function keepUncut(group: Object3D): void {
 /** Counts the frames, so that the pattern of a fade is another one each time. */
 export const fadeFrame = uniform(0)
 
+/** A number from 0 to 1 for each pixel, which is another one in each frame. */
+export const stipple = interleavedGradientNoise(screenCoordinate.xy.add(fadeFrame.mul(5.588238)))
+
 /**
  * Leaves out more and more pixels as a thing fades. The smoothing over time turns that into an
  * even fade. Every solid material has this from the start, because a material that changes to
  * transparent needs a new shader, and making one freezes the picture.
  */
-export const solidMask = interleavedGradientNoise(screenCoordinate.xy.add(fadeFrame.mul(5.588238)))
-  .greaterThanEqual(faded)
-  .and(belowCut)
+export const solidMask = stipple.greaterThanEqual(faded).and(belowCut)
 
 /** Fading and cutting are only ways to look: the light inside stays as it is. */
 export const shadowMask = bool(true)

@@ -525,11 +525,43 @@
                       "source": "As the pipe from the gas cooler"
                     },
                     "length": {
-                      "value": 5,
+                      "value": 4.92,
                       "unit": "m",
                       "source": "Calculated: the length of the route"
                     }
-                  }
+                  },
+                  "route": [
+                    {
+                      "x_m": 63.66,
+                      "y_m": 27.6,
+                      "z_m": 5.65
+                    },
+                    {
+                      "x_m": 63.66,
+                      "y_m": 27.6,
+                      "z_m": 6.3
+                    },
+                    {
+                      "x_m": 63.66,
+                      "y_m": 28.15,
+                      "z_m": 6.3
+                    },
+                    {
+                      "x_m": 66.18,
+                      "y_m": 28.15,
+                      "z_m": 6.3
+                    },
+                    {
+                      "x_m": 66.18,
+                      "y_m": 28.45,
+                      "z_m": 6.3
+                    },
+                    {
+                      "x_m": 66.18,
+                      "y_m": 28.45,
+                      "z_m": 5.4
+                    }
+                  ]
                 },
                 {
                   "id": "extra-cooling-return-pipe",
@@ -549,11 +581,43 @@
                       "source": "As the pipe from the gas cooler"
                     },
                     "length": {
-                      "value": 5,
+                      "value": 6.24,
                       "unit": "m",
                       "source": "Calculated: the length of the route"
                     }
-                  }
+                  },
+                  "route": [
+                    {
+                      "x_m": 67.62,
+                      "y_m": 28.45,
+                      "z_m": 5.4
+                    },
+                    {
+                      "x_m": 67.62,
+                      "y_m": 28.45,
+                      "z_m": 6.45
+                    },
+                    {
+                      "x_m": 67.62,
+                      "y_m": 28.15,
+                      "z_m": 6.45
+                    },
+                    {
+                      "x_m": 64.08,
+                      "y_m": 28.15,
+                      "z_m": 6.45
+                    },
+                    {
+                      "x_m": 64.08,
+                      "y_m": 27.6,
+                      "z_m": 6.45
+                    },
+                    {
+                      "x_m": 64.08,
+                      "y_m": 27.6,
+                      "z_m": 5.65
+                    }
+                  ]
                 },
                 {
                   "id": "bf-1-cable",
@@ -573,11 +637,38 @@
                       "source": "Assumption: common for one group of 16 A"
                     },
                     "length": {
-                      "value": 11,
+                      "value": 12.27,
                       "unit": "m",
                       "source": "Calculated: the length of the route"
                     }
-                  }
+                  },
+                  "route": [
+                    {
+                      "x_m": 73.864,
+                      "y_m": 25.5,
+                      "z_m": 5.8
+                    },
+                    {
+                      "x_m": 73.864,
+                      "y_m": 25.5,
+                      "z_m": 6.78
+                    },
+                    {
+                      "x_m": 66.9,
+                      "y_m": 25.5,
+                      "z_m": 6.78
+                    },
+                    {
+                      "x_m": 66.9,
+                      "y_m": 28.45,
+                      "z_m": 6.78
+                    },
+                    {
+                      "x_m": 66.9,
+                      "y_m": 28.45,
+                      "z_m": 5.4
+                    }
+                  ]
                 }
               ]
             }

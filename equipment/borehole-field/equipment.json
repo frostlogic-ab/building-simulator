@@ -329,10 +329,10 @@
     "size": { "width_m": 1.8, "depth_m": 0.7, "height_m": 1.8 },
     "shapes": [
       { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 0.9 } },
-      { "shape": "plate-heat-exchanger", "part": "exchanger", "position": { "x_m": -0.3, "y_m": 0, "z_m": 0.85 } },
-      { "shape": "pump", "part": "pump", "position": { "x_m": 0.24, "y_m": 0, "z_m": 0.46 } },
-      { "shape": "expansion-vessel", "part": "vessel", "position": { "x_m": 0.55, "y_m": -0.19, "z_m": 0.32 } },
-      { "shape": "controller-box", "position": { "x_m": 0.46, "y_m": 0.24, "z_m": 1.35 } }
+      { "shape": "plate-heat-exchanger", "part": "exchanger", "position": { "x_m": -0.3, "y_m": 0, "z_m": 0.95 } },
+      { "shape": "pump", "part": "pump", "position": { "x_m": 0.24, "y_m": 0, "z_m": 0.42 } },
+      { "shape": "expansion-vessel", "part": "vessel", "position": { "x_m": 0.62, "y_m": 0.05, "z_m": 0.48 } },
+      { "shape": "controller-box", "position": { "x_m": 0.5, "y_m": 0.27, "z_m": 1.25 } }
     ]
   }
 }

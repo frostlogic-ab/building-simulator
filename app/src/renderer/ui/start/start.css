@@ -282,7 +282,11 @@
   background: #111c29;
 }
 
-.options input,
+.options .switch {
+  margin-left: auto;
+}
+
+.options input:not([type='checkbox']),
 .options select,
 .name-template input {
   width: 100%;

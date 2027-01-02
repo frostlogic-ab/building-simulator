@@ -3,6 +3,7 @@ import { breakersIn } from '../../equipment/electricity'
 import { litresIn, tapWaterOf } from '../../equipment/tap-water'
 import {
   type BodyPart,
+  boreholesOf,
   type EquipmentType,
   isDryCooler,
   isServerRack,
@@ -88,6 +89,8 @@ const PARTS: Partial<Record<string, string>> = {
   'refrigerant-pipe': 'Takes the refrigerant from one part to the next.',
   'gas-outlet': 'Lets out the gas that collects above the liquid.',
   'safety-valve': 'Lets refrigerant out before the pressure gets dangerous.',
+  boreholes:
+    'Brine runs down into the rock in long plastic pipes, and up again. The rock is as cold in summer as in winter, and takes up the heat. It gets a little warmer with the years.',
   custom: 'Your own program calculates what this part does.',
 }
 
@@ -102,6 +105,13 @@ const ROOM_DAMPERS = {
 /** The parts that cool with water, and what the valve before them does. */
 const COOLS: ReadonlySet<string> = new Set(['chilled-beam', 'cooling-coil'])
 const COLD_VALVE = 'A motor opens it for more cold water, and closes it for less.'
+
+/** A heat exchanger that gives the heat of a refrigerant to the rock. */
+const COOLS_FURTHER =
+  'The refrigerant comes from the plant, and gives the rest of its heat to cold brine here. Each kilogram of it then takes more heat from the goods, so the compressors have less to do.'
+/** What the pump before boreholes does. */
+const TO_THE_ROCK =
+  'Moves the brine through the heat exchanger and the boreholes. It stands still while the refrigerant is not warmer than the rock.'
 
 /** What is not a heater, but does the same with electricity. */
 const SERVERS =
@@ -176,6 +186,7 @@ const HEATS: ReadonlySet<string> = new Set([
   'water-condenser',
   'water-evaporator',
   'layered-tank',
+  'boreholes',
 ])
 
 const FROST: Omit<Step, 'live'> = {
@@ -255,6 +266,10 @@ function textOf({ id, type: kind }: BodyPart, type: EquipmentType): string {
   const { sensors, actuators, body } = type
   if (kind === 'electric-heater' && isServerRack(type)) return SERVERS
   if (getsRid({ type: kind }, type)) return GETS_RID
+  if (boreholesOf(type)) {
+    if (kind === 'water-condenser') return COOLS_FURTHER
+    if (kind === 'pump') return TO_THE_ROCK
+  }
   if (kind === 'control-valve' && body.some((it) => COOLS.has(it.type))) return COLD_VALVE
   if (kind === 'damper') {
     const mover = actuators.find(({ moves }) => moves.includes(id))
