@@ -405,6 +405,197 @@
           "value": "Chosen when the building was copied from its template"
         }
       ]
+    },
+    {
+      "id": "borehole-cooling",
+      "name": "Borehole cooling",
+      "description": "Ten boreholes cool the refrigerant further with the rock under the store, as in the store that was measured. The plant then uses less electricity",
+      "kind": {
+        "switch": {
+          "adds": [
+            {
+              "file": "equipment.json",
+              "list": "equipment",
+              "items": [
+                {
+                  "id": "bf-1",
+                  "name": "BF-1 Borehole field",
+                  "type": "borehole-field",
+                  "room": "plant-room",
+                  "position": {
+                    "x_m": 66.9,
+                    "y_m": 28.45,
+                    "z_m": 3.6
+                  },
+                  "rotation_deg": 0,
+                  "sizes": {
+                    "cooling-power": {
+                      "value": 60,
+                      "unit": "kW",
+                      "source": "Hand calculation: 0.7 kg/s of CO₂ at 90 bar from 37 to 15 °C gives about 50 kW on a warm day, and 20% more. Over a year, the measured store got 28 kW on average"
+                    },
+                    "boreholes": {
+                      "value": 10,
+                      "unit": "pcs",
+                      "source": "Assumption: nobody has written how many the measured store has. With 2,000 m in all, each metre takes up to 30 W, which is common in Sweden"
+                    },
+                    "rows": {
+                      "value": 1,
+                      "unit": "pcs",
+                      "source": "Assumption: a row along the building, where each has free rock on two sides"
+                    },
+                    "spacing": {
+                      "value": 7,
+                      "unit": "m",
+                      "source": "Assumption: a little more than the 6 m that are common between boreholes that only take heat or only give it"
+                    },
+                    "borehole-length": {
+                      "value": 200,
+                      "unit": "m",
+                      "source": "Assumption: common in Sweden, where the rock begins close to the ground"
+                    },
+                    "brine-flow": {
+                      "value": 3.5,
+                      "unit": "l/s",
+                      "source": "60 kW between 14 and 10 °C. It is 0.35 l/s in each borehole, so that the flow in the pipes is rough"
+                    },
+                    "pipe-water-volume": {
+                      "value": 4000,
+                      "unit": "l",
+                      "source": "Hand calculation: a pipe of 40 mm with a wall of 2.4 mm holds 0.97 l for each metre, down and up again in ten boreholes of 200 m, and 100 l in the pipes to them"
+                    },
+                    "pump-pressure": {
+                      "value": 80,
+                      "unit": "kPa",
+                      "source": "Hand calculation: 30 kPa for the heat exchanger, 40 kPa for the boreholes, and the rest for valves and bends"
+                    },
+                    "vessel-volume": {
+                      "value": 80,
+                      "unit": "l",
+                      "source": "Assumption: for 4,000 l of brine between 0 and 20 °C"
+                    },
+                    "rock-temperature": {
+                      "value": 8.5,
+                      "unit": "°C",
+                      "source": "Assumption: in Stockholm the rock is about 7 °C near the ground, and gets 1.5 K warmer for each 100 m. This is the mean over 200 m"
+                    },
+                    "rock-conductivity": {
+                      "value": 3.5,
+                      "unit": "W/(m·K)",
+                      "source": "Assumption: granite and gneiss, which are common in Sweden and have 3 to 4"
+                    },
+                    "rock-heat-capacity": {
+                      "value": 2.2,
+                      "unit": "MJ/(m³·K)",
+                      "source": "Assumption: granite, 2,700 kg/m³ and 815 J/(kg·K)"
+                    }
+                  },
+                  "settings": {
+                    "on": {
+                      "value": true
+                    },
+                    "pump-speed-setpoint": {
+                      "value": 100,
+                      "unit": "%",
+                      "source": "Assumption: as it is built for"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "file": "connections.json",
+              "list": "connections",
+              "items": [
+                {
+                  "id": "extra-cooling-supply-pipe",
+                  "medium": "refrigerant",
+                  "from": {
+                    "id": "cr-1",
+                    "port": "extra-cooling-out"
+                  },
+                  "to": {
+                    "id": "bf-1",
+                    "port": "refrigerant-in"
+                  },
+                  "sizes": {
+                    "diameter": {
+                      "value": 35,
+                      "unit": "mm",
+                      "source": "As the pipe from the gas cooler"
+                    },
+                    "length": {
+                      "value": 5,
+                      "unit": "m",
+                      "source": "Calculated: the length of the route"
+                    }
+                  }
+                },
+                {
+                  "id": "extra-cooling-return-pipe",
+                  "medium": "refrigerant",
+                  "from": {
+                    "id": "bf-1",
+                    "port": "refrigerant-out"
+                  },
+                  "to": {
+                    "id": "cr-1",
+                    "port": "extra-cooling-in"
+                  },
+                  "sizes": {
+                    "diameter": {
+                      "value": 35,
+                      "unit": "mm",
+                      "source": "As the pipe from the gas cooler"
+                    },
+                    "length": {
+                      "value": 5,
+                      "unit": "m",
+                      "source": "Calculated: the length of the route"
+                    }
+                  }
+                },
+                {
+                  "id": "bf-1-cable",
+                  "medium": "electricity",
+                  "from": {
+                    "id": "main-board-1",
+                    "port": "group-8"
+                  },
+                  "to": {
+                    "id": "bf-1",
+                    "port": "power"
+                  },
+                  "sizes": {
+                    "cross-section": {
+                      "value": 2.5,
+                      "unit": "mm²",
+                      "source": "Assumption: common for one group of 16 A"
+                    },
+                    "length": {
+                      "value": 11,
+                      "unit": "m",
+                      "source": "Calculated: the length of the route"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "changes": [
+            {
+              "file": "equipment.json",
+              "field": "equipment[cr-1].settings.extra-cooling-open.value",
+              "value": true
+            },
+            {
+              "file": "equipment.json",
+              "field": "equipment[cr-1].settings.extra-cooling-bypass-open.value",
+              "value": false
+            }
+          ]
+        }
+      }
     }
   ],
   "normal_temperatures": [

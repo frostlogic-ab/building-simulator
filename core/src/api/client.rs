@@ -171,7 +171,7 @@ async fn talk(
                         templates,
                         problems,
                     },
-                    Ok(Answer::Copied(Copied { folder, moment })) => {
+                    Ok(Answer::Copied(Copied { folder, moment, .. })) => {
                         let text = |it: PathBuf| it.to_string_lossy().into_owned();
                         let (folder, moment) = (text(folder), moment.map(text));
                         ServerMessage::TemplateCopied { id, folder, moment }

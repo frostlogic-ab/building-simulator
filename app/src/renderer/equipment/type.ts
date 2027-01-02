@@ -94,6 +94,8 @@ export interface EquipmentType {
   placeable?: boolean
   /** Whether it stands in a room. A weather station, for example, does not. */
   needs_room?: boolean
+  /** Whether it can also be put in a room when it does not need one. */
+  can_stand_in_room?: boolean
   sizes: {
     id: string
     kind: { number?: { unit: string; min: number; max: number; states?: string[] } }
@@ -191,6 +193,12 @@ export interface Described extends EquipmentType {
   versions?: Version[]
   defaults?: { sizes?: Partial<Record<string, { value: number | boolean; unit?: string }>> }
 }
+
+/** Whether a person can put it in a room. Only the floors of rooms can be chosen. */
+export const fitsRoom = ({
+  needs_room: needsRoom = false,
+  can_stand_in_room: canStand = false,
+}: Pick<EquipmentType, 'needs_room' | 'can_stand_in_room'>): boolean => needsRoom || canStand
 
 type OwnTypes = Pick<Model, 'own_equipment_types'>
 type Texts = NonNullable<Model['own_equipment_types']>

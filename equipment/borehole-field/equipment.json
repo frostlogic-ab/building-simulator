@@ -1,0 +1,338 @@
+{
+  "format_version": 1,
+  "name": "Borehole field",
+  "description": "Cools a refrigerant further with the rock under the ground. A pump moves brine through boreholes and through a heat exchanger that the refrigerant passes. It runs only while the refrigerant that enters is warmer than the rock. Connect it to the extra cooling of a refrigeration plant, and open the valves for that there. The brine counts as water here.",
+  "placeable": true,
+  "needs_room": true,
+  "sizes": [
+    {
+      "id": "cooling-power",
+      "kind": { "number": { "unit": "kW", "min": 1, "max": 1000 } }
+    },
+    {
+      "id": "boreholes",
+      "kind": { "number": { "unit": "pcs", "min": 1, "max": 60 } }
+    },
+    {
+      "id": "rows",
+      "kind": { "number": { "unit": "pcs", "min": 1, "max": 10 } }
+    },
+    {
+      "id": "spacing",
+      "kind": { "number": { "unit": "m", "min": 2, "max": 50 } }
+    },
+    {
+      "id": "borehole-length",
+      "kind": { "number": { "unit": "m", "min": 20, "max": 500 } }
+    },
+    {
+      "id": "brine-flow",
+      "kind": { "number": { "unit": "l/s", "min": 0.05, "max": 100 } }
+    },
+    {
+      "id": "pipe-water-volume",
+      "kind": { "number": { "unit": "l", "min": 10, "max": 200000 } }
+    },
+    {
+      "id": "pump-pressure",
+      "kind": { "number": { "unit": "kPa", "min": 5, "max": 500 } }
+    },
+    {
+      "id": "vessel-volume",
+      "kind": { "number": { "unit": "l", "min": 1, "max": 5000 } }
+    },
+    {
+      "id": "rock-temperature",
+      "kind": { "number": { "unit": "°C", "min": 0, "max": 30 } }
+    },
+    {
+      "id": "rock-conductivity",
+      "kind": { "number": { "unit": "W/(m·K)", "min": 0.5, "max": 8 } }
+    },
+    {
+      "id": "rock-heat-capacity",
+      "kind": { "number": { "unit": "MJ/(m³·K)", "min": 1, "max": 4 } }
+    }
+  ],
+  "settings": [
+    { "id": "on", "kind": "switch" },
+    {
+      "id": "pump-speed-setpoint",
+      "kind": { "number": { "unit": "%", "min": 10, "max": 100 } }
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "cooling-power": {
+        "value": 60,
+        "unit": "kW",
+        "source": "Hand calculation: 0.7 kg/s of CO₂ at 90 bar from 37 to 15 °C gives about 50 kW on a warm day, and 20% more. Over a year, the measured store got 28 kW on average"
+      },
+      "boreholes": {
+        "value": 10,
+        "unit": "pcs",
+        "source": "Assumption: nobody has written how many the measured store has. With 2,000 m in all, each metre takes up to 30 W, which is common in Sweden"
+      },
+      "rows": {
+        "value": 1,
+        "unit": "pcs",
+        "source": "Assumption: a row along the building, where each has free rock on two sides"
+      },
+      "spacing": {
+        "value": 7,
+        "unit": "m",
+        "source": "Assumption: a little more than the 6 m that are common between boreholes that only take heat or only give it"
+      },
+      "borehole-length": {
+        "value": 200,
+        "unit": "m",
+        "source": "Assumption: common in Sweden, where the rock begins close to the ground"
+      },
+      "brine-flow": {
+        "value": 3.5,
+        "unit": "l/s",
+        "source": "60 kW between 14 and 10 °C. It is 0.35 l/s in each borehole, so that the flow in the pipes is rough"
+      },
+      "pipe-water-volume": {
+        "value": 4000,
+        "unit": "l",
+        "source": "Hand calculation: a pipe of 40 mm with a wall of 2.4 mm holds 0.97 l for each metre, down and up again in ten boreholes of 200 m, and 100 l in the pipes to them"
+      },
+      "pump-pressure": {
+        "value": 80,
+        "unit": "kPa",
+        "source": "Hand calculation: 30 kPa for the heat exchanger, 40 kPa for the boreholes, and the rest for valves and bends"
+      },
+      "vessel-volume": {
+        "value": 80,
+        "unit": "l",
+        "source": "Assumption: for 4,000 l of brine between 0 and 20 °C"
+      },
+      "rock-temperature": {
+        "value": 8.5,
+        "unit": "°C",
+        "source": "Assumption: in Stockholm the rock is about 7 °C near the ground, and gets 1.5 K warmer for each 100 m. This is the mean over 200 m"
+      },
+      "rock-conductivity": {
+        "value": 3.5,
+        "unit": "W/(m·K)",
+        "source": "Assumption: granite and gneiss, which are common in Sweden and have 3 to 4"
+      },
+      "rock-heat-capacity": {
+        "value": 2.2,
+        "unit": "MJ/(m³·K)",
+        "source": "Assumption: granite, 2,700 kg/m³ and 815 J/(kg·K)"
+      }
+    },
+    "settings": {
+      "on": { "value": true },
+      "pump-speed-setpoint": {
+        "value": 100,
+        "unit": "%",
+        "source": "Assumption: as it is built for"
+      }
+    }
+  },
+  "connections": [
+    { "id": "refrigerant-in", "medium": "refrigerant", "direction": "in", "line": "extra-cooling-supply" },
+    { "id": "refrigerant-out", "medium": "refrigerant", "direction": "out", "line": "extra-cooling-return" },
+    { "id": "power", "medium": "electricity", "direction": "in", "required": false },
+    { "id": "network", "medium": "network", "direction": "both", "required": false }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "three",
+    "standby_w": 10,
+    "power_factor": 0.95,
+    "start_time_s": 10,
+    "source": "Assumption: the controller and its sensors. The pump has a motor with a drive in it"
+  },
+  "body": [
+    {
+      "id": "exchanger",
+      "type": "water-condenser",
+      "paths": {
+        "refrigerant": { "from": "refrigerant-in", "to": "refrigerant-out" },
+        "water": { "from": "after-pump", "to": "to-rock" }
+      },
+      "sizes": {
+        "power": { "size": "cooling-power" },
+        "water-flow": { "size": "brine-flow" },
+        "water-in": { "value": 10, "unit": "°C", "source": "Assumption: from the rock after some warm weeks" },
+        "water-pressure-drop": { "value": 30, "unit": "kPa", "source": "Assumption: a welded plate heat exchanger" },
+        "water-volume": { "value": 12, "unit": "l", "source": "Assumption: 0.2 l for each kW" },
+        "refrigerant-temperature": {
+          "value": 18,
+          "unit": "°C",
+          "source": "Assumption: 4 K above the brine that leaves, for a refrigerant that condenses"
+        },
+        "refrigerant-pressure-drop": { "value": 20, "unit": "kPa", "source": "Assumption" },
+        "refrigerant-volume": { "value": 10, "unit": "l", "source": "Assumption: a little less than on the side of the brine" },
+        "metal-mass": { "value": 90, "unit": "kg", "source": "Assumption: plates of steel for up to 130 bar, 1.5 kg for each kW" }
+      }
+    },
+    {
+      "id": "pump",
+      "type": "pump",
+      "paths": { "water": { "from": "from-rock", "to": "after-pump" } },
+      "sizes": {
+        "water-flow": { "size": "brine-flow" },
+        "pressure": { "size": "pump-pressure" },
+        "efficiency": { "value": 50, "unit": "%", "source": "Assumption: a pump of about 0.6 kW with its motor" }
+      }
+    },
+    {
+      "id": "vessel",
+      "type": "expansion-vessel",
+      "paths": { "water": { "from": "from-rock", "to": "inside-vessel" } },
+      "sizes": {
+        "volume": { "size": "vessel-volume" },
+        "pre-charge": { "value": 100, "unit": "kPa", "source": "Assumption: the weight of 10 m of brine, from the ground to an upper floor" },
+        "pressure": { "value": 150, "unit": "kPa", "source": "Assumption: 50 kPa above the pre-charge" }
+      }
+    },
+    {
+      "id": "boreholes",
+      "type": "boreholes",
+      "paths": { "water": { "from": "to-rock", "to": "from-rock" } },
+      "sizes": {
+        "boreholes": { "size": "boreholes" },
+        "rows": { "size": "rows" },
+        "spacing": { "size": "spacing" },
+        "length": { "size": "borehole-length" },
+        "top": { "value": 4, "unit": "m", "source": "Assumption: the ground water stands 4 m below the ground, and only what is below it conducts heat well" },
+        "diameter": { "value": 115, "unit": "mm", "source": "Common in Sweden for boreholes for heat pumps" },
+        "resistance": {
+          "value": 0.08,
+          "unit": "m·K/W",
+          "source": "Gustafsson (2010), Thermal response test, Luleå University of Technology: 0.06 to 0.09 for one pipe down and up in a borehole with ground water, which moves by itself while the pipe warms it"
+        },
+        "conductivity": { "size": "rock-conductivity" },
+        "heat-capacity": { "size": "rock-heat-capacity" },
+        "temperature": { "size": "rock-temperature" },
+        "water-volume": { "size": "pipe-water-volume" },
+        "water-flow": { "size": "brine-flow" },
+        "water-pressure-drop": {
+          "value": 40,
+          "unit": "kPa",
+          "source": "Hand calculation: water at 0.36 m/s through 400 m of pipe with 35 mm inside takes 23 kPa, and the pipes to the boreholes the rest"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "refrigerant-in",
+      "measures": { "temperature": { "place": "refrigerant-in" } },
+      "range": { "unit": "°C", "min": -60, "max": 200 },
+      "accuracy": { "delay_s": 15, "noise": 0.05, "offset": 0.2, "rounding": 0.1, "source": "Assumption: a sensor on the outside of the pipe, as in the plant" }
+    },
+    {
+      "id": "refrigerant-out",
+      "measures": { "temperature": { "place": "refrigerant-out" } },
+      "range": { "unit": "°C", "min": -60, "max": 200 },
+      "accuracy": { "delay_s": 15, "noise": 0.05, "offset": -0.2, "rounding": 0.1, "source": "As refrigerant-in" }
+    },
+    {
+      "id": "brine-to-rock",
+      "measures": { "temperature": { "place": "to-rock" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": { "delay_s": 5, "noise": 0.02, "offset": 0.05, "rounding": 0.01, "source": "Assumption: one of the pair of the heat meter, as in the substation" }
+    },
+    {
+      "id": "brine-from-rock",
+      "measures": { "temperature": { "place": "from-rock" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": { "delay_s": 5, "noise": 0.02, "offset": -0.05, "rounding": 0.01, "source": "As brine-to-rock" }
+    },
+    {
+      "id": "brine-flow",
+      "measures": { "water-flow": { "part": "pump", "path": "water" } },
+      "range": { "unit": "l/s", "min": 0, "max": 100 },
+      "accuracy": { "delay_s": 1, "noise": 0.002, "offset": 0, "rounding": 0.01, "source": "Assumption: a flow sensor of a heat meter" }
+    },
+    {
+      "id": "rock-temperature",
+      "measures": { "rock-temperature": { "part": "boreholes" } },
+      "range": { "unit": "°C", "min": -50, "max": 100 },
+      "accuracy": { "delay_s": 60, "noise": 0.02, "offset": 0.1, "rounding": 0.01, "source": "Assumption: sensors that hang at the walls of the boreholes, and show their mean" }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "pump",
+      "moves": ["pump"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": { "at": 0 },
+          "position_sensor": { "delay_s": 0, "noise": 0, "offset": 0, "rounding": 1, "source": "Assumption: what the motor itself reports" },
+          "source": "Assumption: the pump takes 10 s to full speed"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "when-it-helps",
+        "type": "temperature-difference",
+        "reads": { "warm": "refrigerant-in", "cold": "rock-temperature", "only-when": "on" },
+        "writes": { "running": "cooling" },
+        "values": {
+          "start-above": { "value": 4, "unit": "K", "source": "Assumption: the refrigerant then gives at least ten times as much heat as the pump uses electricity" },
+          "stop-below": { "value": 2, "unit": "K", "source": "Assumption: half of start-above, so that it does not start and stop all the time" },
+          "shortest-run": { "value": 300, "unit": "s", "source": "Assumption: until the brine has passed the boreholes some times" },
+          "shortest-rest": { "value": 300, "unit": "s", "source": "Assumption: as shortest-run" }
+        }
+      },
+      {
+        "id": "pump-speed",
+        "type": "follow",
+        "reads": { "setpoint": "pump-speed-setpoint", "only-when": "cooling" },
+        "writes": { "first": "pump" }
+      },
+      {
+        "id": "heat-meter",
+        "type": "heat-meter",
+        "reads": { "flow": "brine-flow", "supply": "brine-to-rock", "return": "brine-from-rock" },
+        "writes": { "heat": "heat", "energy": "energy" },
+        "values": {
+          "least-flow": { "value": 0.02, "unit": "l/s", "source": "Assumption: a flow sensor for 12 m³/h does not notice less" }
+        }
+      }
+    ]
+  },
+  "protocol": "bacnet-ip",
+  "points": [
+    { "sensor": { "id": "refrigerant-in" } },
+    { "sensor": { "id": "refrigerant-out" } },
+    { "sensor": { "id": "brine-to-rock" } },
+    { "sensor": { "id": "brine-from-rock" } },
+    { "sensor": { "id": "brine-flow" } },
+    { "sensor": { "id": "rock-temperature" } },
+    { "actuator": { "id": "pump" } },
+    { "status": { "id": "cooling", "kind": "switch" } },
+    { "status": { "id": "heat", "kind": { "number": { "unit": "kW", "min": 0, "max": 3000 } } } },
+    { "status": { "id": "energy", "kind": { "number": { "unit": "MWh", "min": 0, "max": 100000 } } } },
+    { "setpoint": { "id": "on", "kind": "switch", "start": { "setting": "on" } } },
+    {
+      "setpoint": {
+        "id": "pump-speed-setpoint",
+        "kind": { "number": { "unit": "%", "min": 10, "max": 100 } },
+        "start": { "setting": "pump-speed-setpoint" }
+      }
+    }
+  ],
+  "look": {
+    "size": { "width_m": 1.8, "depth_m": 0.7, "height_m": 1.8 },
+    "shapes": [
+      { "shape": "frame", "position": { "x_m": 0, "y_m": 0, "z_m": 0.9 } },
+      { "shape": "plate-heat-exchanger", "part": "exchanger", "position": { "x_m": -0.3, "y_m": 0, "z_m": 0.85 } },
+      { "shape": "pump", "part": "pump", "position": { "x_m": 0.24, "y_m": 0, "z_m": 0.46 } },
+      { "shape": "expansion-vessel", "part": "vessel", "position": { "x_m": 0.55, "y_m": -0.19, "z_m": 0.32 } },
+      { "shape": "controller-box", "position": { "x_m": 0.46, "y_m": 0.24, "z_m": 1.35 } }
+    ]
+  }
+}

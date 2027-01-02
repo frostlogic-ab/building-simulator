@@ -1,4 +1,4 @@
-import { typeOf } from '../../equipment/type'
+import { fitsRoom, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { html } from '../dom'
 import type { Placement } from '../placement'
@@ -52,11 +52,11 @@ export function createPlaceActions(
       const { model } = building
       connections.update(building)
       form.update(building)
-      const { placeable = false, needs_room: needsRoom = false } = typeOf(model, id) ?? {}
-      place.hidden = !placeable
+      const type = typeOf(model, id)
+      place.hidden = type?.placeable !== true
       move.disabled = remove.disabled = form.button.disabled = placement.isOff
       // Only the floors of rooms can be chosen, so nothing else can be moved or replaced yet.
-      move.hidden = form.button.hidden = !needsRoom
+      move.hidden = form.button.hidden = !type || !fitsRoom(type)
       note.hidden = placement.isKnownToBms(id) !== false
     },
   }
