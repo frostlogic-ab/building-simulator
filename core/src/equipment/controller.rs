@@ -43,6 +43,7 @@ mod start_stop;
 mod steering;
 mod superheat;
 mod supply_temperature;
+mod temperature_difference;
 mod thermostat;
 mod water_meter;
 
@@ -347,6 +348,13 @@ pub enum FunctionType {
     /// `warmer-by` in K, how close to the outdoor temperature it tries to come, `gain` in %/K,
     /// and `integral-time` in s.
     OutdoorCooler,
+    /// Says when it is worth to let something warm give its heat to something cold, such as a
+    /// refrigerant to the rock: from when the one is `start-above` warmer than the other until it
+    /// is less than `stop-below` warmer. Reads: `warm` and `cold` in °C; and `only-when`, a
+    /// switch without which it is not. Writes: `running`, a status that the `follow` of a pump
+    /// can wait for. Values: `start-above` and `stop-below` in K, and `shortest-run` and
+    /// `shortest-rest` in s.
+    TemperatureDifference,
 }
 
 /// What a function calls something that it reads, writes or is tuned with.
@@ -576,6 +584,11 @@ impl FunctionType {
                 must("outdoor", Number("°C")),
                 must("setpoint", Number("°C")),
             ],
+            Self::TemperatureDifference => vec![
+                must("warm", Number("°C")),
+                must("cold", Number("°C")),
+                may("only-when", Switch),
+            ],
         }
     }
 
@@ -660,6 +673,7 @@ impl FunctionType {
                 writes
             }
             Self::HighPressure => vec![must("valve", Command), must("wanted", ReportNumber("bar"))],
+            Self::TemperatureDifference => vec![must("running", Report)],
         }
     }
 
@@ -868,6 +882,12 @@ impl FunctionType {
                 must("gain", gain()),
                 must("integral-time", number("s", 1.0, 86400.0)),
             ],
+            Self::TemperatureDifference => vec![
+                must("start-above", number("K", 0.0, 50.0)),
+                must("stop-below", number("K", 0.0, 50.0)),
+                must("shortest-run", number("s", 0.0, 86400.0)),
+                must("shortest-rest", number("s", 0.0, 86400.0)),
+            ],
         }
     }
 }
@@ -944,6 +964,9 @@ fn logic(function: &Function, equipment: &Equipment, body: &[Part]) -> Box<dyn L
             Box::new(high_pressure::HighPressure::new(function, refrigerant))
         }
         FunctionType::OutdoorCooler => Box::new(outdoor_cooler::OutdoorCooler::new(function)),
+        FunctionType::TemperatureDifference => {
+            Box::new(temperature_difference::TemperatureDifference::new(function))
+        }
     }
 }
 

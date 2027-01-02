@@ -25,6 +25,11 @@
       "type": "boolean",
       "default": false
     },
+    "can_stand_in_room": {
+      "description": "Whether a person can put it in a room although it also works outside of one, such as a\nrefrigeration plant. What `needs_room` can always stand in one.",
+      "type": "boolean",
+      "default": false
+    },
     "placeable": {
       "description": "Whether a person can take it from the library and place it in a building. It\nthen has a default for each size and setting.",
       "type": "boolean",
@@ -708,6 +713,11 @@
           "const": "layered-tank"
         },
         {
+          "description": "Boreholes in rock, each with a pipe down and up again. The water in it gives its heat to\nthe rock, or takes heat from it, and the rock remembers that for years. Path: `water`.\nSizes: how many there are as `boreholes`, and in how many `rows`; the `spacing` in m from\none to the next; the `length` in m of each that gives heat, and how far below the\nground that begins as `top` in m; the `diameter` of the hole in mm; the `resistance` in\nm·K/W from the water to the wall of the hole; `conductivity` in W/(m·K),\n`heat-capacity` in MJ/(m³·K) and `temperature` in °C of the rock before it was drilled;\n`water-volume` in l, in all of them; and `water-pressure-drop` in kPa at `water-flow` in\nl/s.",
+          "type": "string",
+          "const": "boreholes"
+        },
+        {
           "description": "Physics of your own, which the program in the controller calculates: see\n`docs/new-equipment.md`. Paths: `air`, `water`, both or none. With `needs_room` it\ncan also give heat to the room. Sizes: `power` in kW, the most electricity that it can\nuse; `heat` in kW, the most heat that it can give to each of air, water and room, or\ntake from them; `coldest` and `warmest` in °C, the limits for the air and the water that\nleave it; `storage` in kWh, the most heat that it can hold, and `stored` in kWh, what it\nholds when it is new. With the path `air` also `air-flow` in l/s, the most that the\nprogram can ask for, and `air-pressure` in Pa, which the part can give for that. While\nthe program asks for no flow, the air loses that pressure at that flow. With the path\n`water` the same in `water-flow` in l/s and `water-pressure` in kPa.",
           "type": "string",
           "const": "custom"
@@ -1283,6 +1293,28 @@
           "additionalProperties": false
         },
         {
+          "description": "Of the rock at the walls of boreholes, as their mean, in °C. It is what the water in them\ngets as warm as when it stands still.",
+          "type": "object",
+          "properties": {
+            "rock-temperature": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "rock-temperature"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "Of the air outdoors, in °C, wherever the equipment is.",
           "type": "string",
           "const": "outdoor-temperature"
@@ -1776,6 +1808,11 @@
           "description": "Holds a temperature with outdoor air and the speed of fans, or as close to it as the air\nallows. Reads: `measured`, `outdoor` and `setpoint` in °C. Writes: `motor`. Values:\n`warmer-by` in K, how close to the outdoor temperature it tries to come, `gain` in %/K,\nand `integral-time` in s.",
           "type": "string",
           "const": "outdoor-cooler"
+        },
+        {
+          "description": "Says when it is worth to let something warm give its heat to something cold, such as a\nrefrigerant to the rock: from when the one is `start-above` warmer than the other until it\nis less than `stop-below` warmer. Reads: `warm` and `cold` in °C; and `only-when`, a\nswitch without which it is not. Writes: `running`, a status that the `follow` of a pump\ncan wait for. Values: `start-above` and `stop-below` in K, and `shortest-run` and\n`shortest-rest` in s.",
+          "type": "string",
+          "const": "temperature-difference"
         }
       ]
     },

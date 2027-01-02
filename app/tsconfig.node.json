@@ -18,6 +18,7 @@
   ],
   "exclude": [
     "tests/unit/ahu-model.test.ts",
+    "tests/unit/borehole.test.ts",
     "tests/unit/building.test.ts",
     "tests/unit/cabinet-model.test.ts",
     "tests/unit/co2-plant.test.ts",

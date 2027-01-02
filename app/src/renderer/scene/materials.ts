@@ -16,6 +16,7 @@ import {
 } from 'three/webgpu'
 import {
   attribute,
+  bool,
   bumpMap,
   cameraPosition,
   clamp,
@@ -69,7 +70,7 @@ import snowNormal from '../../../../assets/textures/snow-normal.jpg'
 import soilColour from '../../../../assets/textures/soil-colour.jpg'
 import soilNormal from '../../../../assets/textures/soil-normal.jpg'
 import { OUTFITS, PARTS } from '../people/outfits'
-import { belowCut, dimmable, dimmed, faded, shadowMask, solidMask } from './fade'
+import { belowCut, dimmable, dimmed, faded, shadowMask, solidMask, stipple } from './fade'
 import { daytime, farSun, skyBehind } from './sky'
 import { wordsTexture } from './words'
 
@@ -100,6 +101,8 @@ const SURFACES = {
   insulation: { color: 0xd3d7d8, roughness: 0.35, metalness: 0.6 },
   foam: { color: 0x1c1f22, roughness: 0.95 },
   red: { color: 0xb23a2b, roughness: 0.42 },
+  /** The water in a borehole that is cut open, around its pipes. */
+  borehole: { color: 0x0d1215, roughness: 0.35 },
   blue: { color: 0x2c5f96, roughness: 0.42 },
   green: { color: 0x3c6e5b, roughness: 0.5 },
   rust: { color: 0xa4563a, roughness: 0.92 },
@@ -378,6 +381,8 @@ export type MaterialName =
   | 'cutCopper'
   /** The insulation around such a pipe, cut open in the same way. */
   | 'cutInsulation'
+  /** A pipe of black plastic deep in the ground, cut open in the same way. */
+  | 'cutPlastic'
   /** Several plain surfaces in one mesh. Only for the shapes of `mergePaint`, which have what it needs. */
   | 'painted'
   /** The same for pipes that are cut open. */
@@ -411,7 +416,7 @@ export type Materials = Record<MaterialName, NodeMaterial>
 
 /** These look different outside: snow lies on them, or the haze is around them. */
 const OUTSIDE = ['spruce', 'bark', 'twig', 'roofing', 'sheetMetal'] as const
-const NOT_PLAIN: ReadonlySet<string> = new Set([...OUTSIDE, 'topsoil'])
+const NOT_PLAIN: ReadonlySet<string> = new Set([...OUTSIDE, 'topsoil', 'borehole'])
 
 const CUT: Readonly<Partial<Record<string, Surface>>> = {
   cutCopper: { ...SURFACES.copper, roughness: 0.34 },
@@ -490,11 +495,14 @@ const snowOnTop = Fn(() => {
   return smoothstep(0.5, 0.85, normalWorld.y.add(ragged.mul(0.13))).mul(snowCover)
 })
 
+/** How much of something deep in the ground the haze hides, from 0 to 1. */
+export const hiddenInDepth = smoothstep(0, HAZE_DEPTH, hazeFrom.sub(positionWorld.y))
+
 /** What is deep in the ground fades into the haze, as if there was no end to it. */
 function fadeInDepth(material: NodeMaterial): void {
   const { rgb, a } = dimmable
-  const share = smoothstep(0, HAZE_DEPTH, hazeFrom.sub(positionWorld.y))
-  material.outputNode = vec4(mix(rgb, skyBehind().mul(dimmed.oneMinus()), share), a)
+  const hidden = skyBehind().mul(dimmed.oneMinus())
+  material.outputNode = vec4(mix(rgb, hidden, hiddenInDepth), a)
 }
 
 const DEEP: ReadonlySet<string> = new Set(['topsoil', 'soil', 'rock'])
@@ -701,11 +709,11 @@ function createSign(isLit: boolean): NodeMaterial {
 const DARK = new Color(0)
 
 /** From wherever it is seen, only the far half of the pipe is there, with a bit of its sides. */
-function createCut(surface?: Surface): NodeMaterial {
+function createCut(surface?: Surface, isThere: Node<'bool'> = bool(true)): NodeMaterial {
   const plain = new MeshStandardNodeMaterial({ ...surface, side: DoubleSide })
   const material = canFade(surface ? plain : withPaint(plain))
   const facing = transformNormalToView(normalLocal).normalize().dot(positionViewDirection)
-  material.maskNode = solidMask.and(facing.lessThan(0.45))
+  material.maskNode = solidMask.and(facing.lessThan(0.45)).and(isThere)
   return material
 }
 
@@ -814,6 +822,11 @@ export async function loadMaterials(): Promise<Materials> {
   })
   const topsoil = canFade(new MeshStandardNodeMaterial(SURFACES.topsoil))
   fadeInDepth(topsoil)
+  // They lie in front of the rock, which has the right colour there already.
+  const isNear = stipple.greaterThan(hiddenInDepth)
+  const borehole = canFade(new MeshStandardNodeMaterial(SURFACES.borehole))
+  borehole.maskNode = solidMask.and(isNear)
+  const cutPlastic = createCut({ color: 0x1d2225, roughness: 0.5 }, isNear)
 
   const textured = await Promise.all(
     Object.entries(TEXTURED).map(async ([name, surface]) => [
@@ -842,6 +855,8 @@ export async function loadMaterials(): Promise<Materials> {
     ['signal', createSignal()],
     ...outside,
     ['topsoil', topsoil],
+    ['borehole', borehole],
+    ['cutPlastic', cutPlastic],
     ['birchLeaf', createBirchLeaf()],
     ['person', createPerson()],
     ['goods', createGoods()],

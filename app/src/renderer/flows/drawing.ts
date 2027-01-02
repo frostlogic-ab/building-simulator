@@ -46,6 +46,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Chosen, isSame } from '../scene/chosen'
 import { belowCut } from '../scene/fade'
 import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
+import { hiddenInDepth } from '../scene/materials'
 import type { Stream } from './streams'
 
 /**
@@ -385,6 +386,7 @@ function createSkin(values: TextureNode, depth: Node<'float'>): MeshBasicNodeMat
   material.opacityNode = mix(mix(air, water, isWater), cable, isCable)
     .mul(level)
     .mul(isInSight(depth, mix(0.02, 0.002, max(isWater, isCable))))
+    .mul(hiddenInDepth.oneMinus())
   return material
 }
 
@@ -458,6 +460,9 @@ function createStreak(
   const shape = smoothstep(1, 0.1, corner.y.abs())
     .mul(smoothstep(1, 0.5, corner.x.abs()))
     .mul(tail)
-  material.opacityNode = shape.mul(isThere).mul(isInSight(depth, 0.004))
+  material.opacityNode = shape
+    .mul(isThere)
+    .mul(isInSight(depth, 0.004))
+    .mul(hiddenInDepth.oneMinus())
   return material
 }

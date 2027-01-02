@@ -9,6 +9,7 @@ use super::super::Problem;
 use super::super::file::{FILES, Texts, parse, read_text, texts_in, to_text, write_text};
 
 /// The files of a template, with changes that are only in memory.
+#[derive(Clone)]
 pub(super) struct Contents {
     folder: PathBuf,
     /// Those that were read so far.

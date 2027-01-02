@@ -276,13 +276,23 @@
   bottom: 0;
   justify-content: flex-end;
   padding: 10px 0;
+  background: #0c1420;
 }
 
 #chooser .options .buttons {
   background: #111c29;
 }
 
-.options input,
+/* At the edge of the window, so that no text goes by under it. */
+#start .options .buttons {
+  bottom: -24px;
+}
+
+.options .switch {
+  margin-left: auto;
+}
+
+.options input:not([type='checkbox']),
 .options select,
 .name-template input {
   width: 100%;

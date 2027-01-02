@@ -23,6 +23,7 @@ use crate::model::{Building, Id, Location, OUTDOOR, Problem};
 use crate::physics::air_content::{Content, GivenOff, RoomAir};
 use crate::physics::air_network::{AirNetwork, LITRE_PER_SECOND, Part};
 use crate::physics::balance::{HeatReport, Side};
+use crate::physics::borehole::Boreholes;
 use crate::physics::chilled_beam::{Around, ChilledBeam};
 use crate::physics::custom::Stream;
 use crate::physics::display_case::{Aisle, Case, Cooled, Exchange};
@@ -87,6 +88,7 @@ pub struct Plant {
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
     layered_tanks: Vec<LayeredTankAtWork>,
+    boreholes: Vec<BoreholesAtWork>,
     taps: Vec<TapsAtWork>,
     /// Display cases, with the goods in them.
     cases: Vec<CaseAtWork>,
@@ -268,6 +270,13 @@ struct LayeredTankAtWork {
     room: Option<usize>,
 }
 
+struct BoreholesAtWork {
+    id: PartId,
+    boreholes: Boreholes,
+    /// Their way in the water network.
+    water: BranchId,
+}
+
 struct TapsAtWork {
     id: PartId,
     taps: Taps,
@@ -384,6 +393,8 @@ enum Feels {
     HeatToRoom(usize),
     /// By its place in the list of the tanks with layers, and the share of the height.
     TankTemperature(usize, f64),
+    /// By its place in the list of the fields of boreholes.
+    RockTemperature(usize),
     OutdoorTemperature,
     OutdoorHumidity,
     WindSpeed,
@@ -400,7 +411,8 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         Measures::Temperature { .. }
         | Measures::SurfaceTemperature { .. }
         | Measures::CaseGoodsTemperature { .. }
-        | Measures::TankTemperature { .. } => Some(START_TEMPERATURE),
+        | Measures::TankTemperature { .. }
+        | Measures::RockTemperature { .. } => Some(START_TEMPERATURE),
         Measures::RefrigerantPressure { .. }
         | Measures::AirFlow { .. }
         | Measures::WaterFlow { .. }
@@ -725,6 +737,9 @@ impl Plant {
         for it in &self.layered_tanks {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.tank);
         }
+        for it in &self.boreholes {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.boreholes);
+        }
         for it in &self.taps {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.taps);
         }
@@ -778,6 +793,9 @@ impl Plant {
         }
         for it in &mut self.layered_tanks {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.tank);
+        }
+        for it in &mut self.boreholes {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.boreholes);
         }
         for it in &mut self.taps {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.taps);
@@ -851,6 +869,7 @@ impl Plant {
             heaters,
             tanks,
             layered_tanks,
+            boreholes,
             taps,
             cases,
             custom,
@@ -893,6 +912,7 @@ impl Plant {
                 | InBody::Radiator
                 | InBody::Beam
                 | InBody::Tank
+                | InBody::Boreholes
                 | InBody::Taps(_)
                 | InBody::Heater(_)
                 | InBody::DefrostHeater
@@ -932,6 +952,7 @@ impl Plant {
             | InBody::Radiator
             | InBody::Beam
             | InBody::Tank
+            | InBody::Boreholes
             | InBody::Taps(_)
             | InBody::Exchanger(_)
             | InBody::CaseLighting
@@ -1029,6 +1050,7 @@ impl Plant {
             heaters,
             tanks,
             layered_tanks,
+            boreholes,
             taps,
             cases,
             custom,
@@ -1104,6 +1126,7 @@ impl Plant {
                         | InBody::PlateExchanger
                         | InBody::Exchanger(_)
                         | InBody::Tank
+                        | InBody::Boreholes
                         | InBody::Custom(_)
                         | InBody::Beam
                         | InBody::Radiator => {
@@ -1220,6 +1243,11 @@ impl Plant {
                 let tank = self.layered_tanks.iter().position(|it| it.id == id);
                 Feels::TankTemperature(tank.expect("checked"), height_percent / 100.0)
             }
+            Measures::RockTemperature { part } => {
+                let id = id(part);
+                let boreholes = self.boreholes.iter().position(|it| it.id == id);
+                Feels::RockTemperature(boreholes.expect("checked"))
+            }
             Measures::Power { part } => {
                 let id = id(part);
                 if let Some(custom) = self.custom.iter().position(|it| it.id == id) {
@@ -1319,6 +1347,9 @@ impl Plant {
             }
             Feels::TankTemperature(tank, height) => {
                 Some(self.layered_tanks[*tank].tank.temperature_at(*height))
+            }
+            Feels::RockTemperature(boreholes) => {
+                Some(self.boreholes[*boreholes].boreholes.rock_temperature())
             }
             Feels::OutdoorTemperature => Some(self.weather.temperature),
             Feels::OutdoorHumidity => Some(self.weather.humidity),
@@ -1642,6 +1673,13 @@ impl Plant {
             for ((id, _), Through { is_up, .. }) in it.water.iter().zip(entering) {
                 self.water.set_leaving(id, if is_up { top } else { bottom });
             }
+        }
+        for it in &mut self.boreholes {
+            let water = self.water.entering(&it.water);
+            let leaving = it
+                .boreholes
+                .step(water.expect("the water knows all boreholes"));
+            self.water.set_leaving(&it.water, leaving);
         }
         for it in &mut self.custom {
             if let Some(id) = &it.water {
@@ -2029,6 +2067,8 @@ impl Plant {
         reports.extend(tanks.map(|it| it.tank.heat_report(it.id.to_string())));
         let tanks = self.layered_tanks.iter();
         reports.extend(tanks.map(|it| it.tank.heat_report(it.id.to_string())));
+        let boreholes = self.boreholes.iter();
+        reports.extend(boreholes.map(|it| it.boreholes.heat_report(it.id.to_string())));
         let custom = self.custom.iter();
         reports.extend(custom.map(|it| it.part.heat_report(it.id.to_string())));
         reports.extend(self.electricity.iter().flat_map(Electricity::heat_reports));
@@ -2102,6 +2142,7 @@ enum InBody {
     Radiator,
     Beam,
     Tank,
+    Boreholes,
     Taps(usize),
     /// By its place in the list of the plant.
     Custom(usize),
@@ -2128,6 +2169,7 @@ struct Lists {
     heaters: Vec<HeaterAtWork>,
     tanks: Vec<TankAtWork>,
     layered_tanks: Vec<LayeredTankAtWork>,
+    boreholes: Vec<BoreholesAtWork>,
     taps: Vec<TapsAtWork>,
     cases: Vec<CaseAtWork>,
     /// The power of the lighting of display cases, in W, by the id of their equipment.
@@ -2244,6 +2286,14 @@ impl Lists {
                 });
                 InBody::Tank
             }
+            Works::Boreholes(boreholes) => {
+                self.boreholes.push(BoreholesAtWork {
+                    water: path_branch(&id, "water"),
+                    id,
+                    boreholes: *boreholes,
+                });
+                InBody::Boreholes
+            }
             Works::Taps(taps) => {
                 let ways = built.water.iter();
                 self.taps.push(TapsAtWork {
@@ -2333,6 +2383,11 @@ impl Lists {
             let mut old = before.layered_tanks.iter();
             if let Some(old) = old.find(|old| old.id == it.id) {
                 it.tank.replace(&old.tank);
+            }
+        }
+        for it in &mut self.boreholes {
+            if let Some(old) = before.boreholes.iter().find(|old| old.id == it.id) {
+                it.boreholes.replace(&old.boreholes);
             }
         }
         for it in &mut self.taps {

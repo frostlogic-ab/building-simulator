@@ -32,15 +32,19 @@ export function createOptionsForm(
     })
     for (const it of controls) it.setAttribute('aria-describedby', problem.id)
     const about = option.description ? [html('small', {}, option.description)] : []
-    const name = html('span', { id: `option-${option.id}` }, option.name)
     const [only, ...more] = controls
     const isGroup = more.length > 0
-    if (!isGroup) only?.setAttribute('aria-labelledby', name.id)
+    const id = `option-${option.id}`
+    // A click on the name of a single control goes to the control, and turns a switch on or off.
+    const name = isGroup
+      ? html('span', { id }, option.name)
+      : html('label', { for: id }, option.name)
+    if (!isGroup) only?.setAttribute('id', id)
     return html(
       'div',
-      { class: 'field', ...(isGroup ? { role: 'group', 'aria-labelledby': name.id } : {}) },
+      { class: 'field', ...(isGroup ? { role: 'group', 'aria-labelledby': id } : {}) },
       html('div', {}, name, ...about),
-      html('div', { class: 'controls' }, ...controls),
+      html('div', { class: 'controls' }, ...inPlace(option.kind, controls)),
       problem,
     )
   })
@@ -66,12 +70,26 @@ export function createOptionsForm(
   return { form, button }
 }
 
+/** A switch is drawn by what is around it. All other controls look as they are. */
+const inPlace = ({ type }: TemplateOptionKind, controls: readonly HTMLElement[]): HTMLElement[] =>
+  type === 'switch'
+    ? [html('label', { class: 'switch' }, ...controls, html('i', { 'aria-hidden': 'true' }))]
+    : [...controls]
+
 /** The controls for one option. `set` hears each change. */
 function createControls(
   { kind }: TemplateOption,
   set: (value: Chosen) => void,
 ): (HTMLInputElement | HTMLSelectElement)[] {
   switch (kind.type) {
+    case 'switch': {
+      const input = html('input', { type: 'checkbox', role: 'switch' })
+      input.checked = kind.default
+      input.addEventListener('change', () => {
+        set(input.checked)
+      })
+      return [input]
+    }
     case 'text': {
       const input = html('input', { type: 'text', maxlength: String(LONGEST_TEXT) })
       input.value = kind.default

@@ -70,6 +70,14 @@ pub enum OptionKind {
         default: Id,
         changes: Vec<PartOfWeather>,
     },
+    /// Something that a copy can have and the template does not, such as more equipment. It is
+    /// off at first. Switched on, it adds things and then changes fields, also of what it added.
+    Switch {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        adds: Vec<Add>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        changes: Vec<Set>,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
@@ -117,6 +125,18 @@ pub struct Set {
     pub value: Json,
 }
 
+/// What comes at the end of a list, for example more equipment with its connections.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Add {
+    /// As in the other changes.
+    pub file: String,
+    /// The path to one list, for example `equipment`.
+    pub list: String,
+    /// Written as in the file itself. None can have an id that is in the list already.
+    pub items: Vec<Json>,
+}
+
 /// Fields that get the start or the end of the hours.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -161,9 +181,11 @@ pub enum WeatherPart {
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq)]
 #[serde(
     untagged,
-    expecting = "expected a number, a text, or hours with a start and an end"
+    expecting = "expected a number, a text, true or false, or hours with a start and an end"
 )]
 pub enum Chosen {
+    /// Whether something is on.
+    Switch(bool),
     /// How many people.
     Number(f64),
     /// A text, or the id of a choice or of a year of weather.
@@ -203,6 +225,8 @@ pub(super) fn apply(
         if option.kind.is_default(value) {
             continue;
         }
+        // Before the rest, which can be about what it adds.
+        option.kind.add(contents).map_err(in_option)?;
         let mut writes = option.kind.writes(value, contents).map_err(in_option)?;
         writes.extend(sets(&option.also, contents).map_err(in_option)?);
         for Write { file, at, value } in writes {
@@ -307,6 +331,15 @@ impl TemplateOption {
                 sets(&choice.changes, contents)?;
             }
         }
+        if let OptionKind::Switch { adds, changes } = &self.kind {
+            // What it adds is only in a copy, so the files here stay as they are.
+            let mut changed = contents.clone();
+            self.kind.add(&mut changed)?;
+            sets(changes, &mut changed)?;
+            if adds.is_empty() && changes.is_empty() {
+                return Err("it does nothing when it is on".to_owned());
+            }
+        }
         if let OptionKind::People { min, max, .. } = &self.kind {
             for people in [min, max] {
                 self.kind
@@ -326,6 +359,7 @@ impl OptionKind {
             }
             Self::Hours { default, .. } => Chosen::Hours(*default),
             Self::People { default, .. } => Chosen::Number((*default).into()),
+            Self::Switch { .. } => Chosen::Switch(false),
         }
     }
 
@@ -353,6 +387,8 @@ impl OptionKind {
                 let why = || format!("must be a whole number from {min} to {max}");
                 fits.then_some(()).ok_or_else(why)
             }
+            (Self::Switch { .. }, Chosen::Switch(_)) => Ok(()),
+            (Self::Switch { .. }, _) => Err("must be true or false".to_owned()),
             (Self::Hours { .. }, _) => Err("must have a start and an end".to_owned()),
             (Self::People { .. }, _) => Err("must be a number".to_owned()),
             (Self::Text { .. } | Self::Choice { .. } | Self::Weather { .. }, _) => {
@@ -406,7 +442,31 @@ impl OptionKind {
         Ok(())
     }
 
-    /// What to write where for `chosen`, which was checked.
+    /// Adds what this has besides its changes, when it is on.
+    fn add(&self, contents: &mut Contents) -> Result<(), String> {
+        let Self::Switch { adds, .. } = self else {
+            return Ok(());
+        };
+        for Add { file, list, items } in adds {
+            let places = places(file, list, contents)?;
+            let json = contents.get(file).map_err(|it| it.to_string())?;
+            let found = match places.as_slice() {
+                [at] => json.pointer_mut(at).and_then(Json::as_array_mut),
+                _ => None,
+            };
+            let found = found.ok_or_else(|| format!("{list} in {file} is not one list"))?;
+            for item in items {
+                let id = item.get("id");
+                if id.is_some() && found.iter().any(|it| it.get("id") == id) {
+                    return Err(format!("{file} has {} already", item["id"]));
+                }
+                found.push(item.clone());
+            }
+        }
+        Ok(())
+    }
+
+    /// What to write where for `chosen`, which was checked. What it adds must be there.
     fn writes(&self, chosen: &Chosen, contents: &mut Contents) -> Result<Vec<Write<'_>>, String> {
         let mut writes = Vec::new();
         match (self, chosen) {
@@ -421,6 +481,11 @@ impl OptionKind {
             (Self::Choice { choices, .. }, Chosen::Text(id)) => {
                 let choice = choices.iter().find(|it| it.id.as_str() == id);
                 writes = sets(&choice.expect("it was checked").changes, contents)?;
+            }
+            (Self::Switch { changes, .. }, Chosen::Switch(is_on)) => {
+                if *is_on {
+                    writes = sets(changes, contents)?;
+                }
             }
             (Self::Hours { changes, .. }, Chosen::Hours(hours)) => {
                 let (start, end) = hours.as_texts();

@@ -30,6 +30,8 @@ interface Placing {
   readonly scale?: number
   /** Whether it is only in the picture while the equipment is open. */
   readonly isInside?: boolean
+  /** It is made smaller when it would be higher than this, in metres. */
+  readonly highest?: number
   /** The colour of a machine. */
   readonly paint?: 'blue' | 'navy'
 }
@@ -87,7 +89,7 @@ export class Assembly {
   put(
     shape: Shape,
     room: Extent,
-    { turn = [0, 0, 0], scale = 1, isInside = false, paint }: Placing = {},
+    { turn = [0, 0, 0], scale = 1, isInside = false, highest = Infinity, paint }: Placing = {},
   ): JoinedPart {
     const body = this.type.body.find(({ id }) => id === shape.part)
     const made = partNamed(shape.shape)(
@@ -105,7 +107,7 @@ export class Assembly {
     object.name = `${shape.shape}${shape.part ? ` ${shape.part}` : ''}`
     object.position.set(...this.placeOf(shape))
     object.rotation.set(...turn)
-    object.scale.setScalar(scale)
+    object.scale.setScalar(Math.min(scale, highest / made.extent.height))
     object.updateMatrix()
     ;(isInside ? this.inside : this.object).add(object)
     const joints = Object.entries(made.ports).map(([id, at]): [string, Point] => [
