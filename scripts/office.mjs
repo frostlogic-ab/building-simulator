@@ -21,6 +21,8 @@ const DEBUG = 'cargo build --package bsim-core --package bsim-bms'
 
 /** The tests that look at how fast many people are drawn. */
 const PEOPLE = 'life.spec.ts'
+/** The tests that only look at the supermarket. `npm run e2e` in `app/` runs them with all others. */
+const STORE = ['co2-plant.spec.ts', 'store.spec.ts']
 
 /** What a part has measured, from what it has printed. Empty when it did not get that far. */
 const found = (output, pattern, words) => {
@@ -66,7 +68,7 @@ const parts = {
     env: { BSIM_RELEASE: '1' },
     // Four copies of the app share the computer with each other, and with whatever else runs on it. A
     // test that fails gets a second try, and then the table has it as flaky, and not as passed.
-    command: `npx playwright test --reporter list --retries 1 --grep-invert ${PEOPLE}`,
+    command: `npx playwright test --reporter list --retries 1 --grep-invert "${[PEOPLE, ...STORE].join('|')}"`,
     cwd: app,
     measured: (output) =>
       ['passed', 'failed', 'flaky', 'skipped', 'did not run'].map((what) =>
