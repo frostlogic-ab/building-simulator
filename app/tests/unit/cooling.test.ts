@@ -36,6 +36,7 @@ import {
   nextMoment,
   type StateMessage,
 } from '../../src/renderer/state/building'
+import { buildingSwitches, equipmentControls } from '../../src/renderer/ui/details/controls'
 import { equipmentInWords } from '../../src/renderer/ui/details/equipment'
 import { howItWorks } from '../../src/renderer/ui/details/how'
 import { equipmentIn, systemsOf } from '../../src/renderer/ui/systems'
@@ -325,6 +326,38 @@ describe('the details of cooling equipment', () => {
     expect(facts(CHILLER)['Cooling']).toMatch(/kW$/)
     expect(Number(facts(CHILLER)['Cooling for each kW'])).toBeGreaterThan(1)
     expect(facts('evaporator-2')['Frost']).toMatch(/^0\.\d\d kg$/)
+  })
+
+  it('tell what the plant of the cold rooms does, from its own sensors', () => {
+    const plant = 'refrigeration-plant-1'
+    const keys = (moment: Moment) =>
+      Object.fromEntries(
+        (equipmentInWords(at(moment), plant)?.keys ?? []).map((it) => [it.name, it.value]),
+      )
+    const power = ['chilled-power', 'frozen-power'].reduce(
+      (sum, id) => sum + Number(at('running').points.get(`${plant}/${id}`)?.true_value),
+      0,
+    )
+    expect(power).toBeGreaterThan(0.5)
+    const running = keys('running')
+    expect(running['Electricity']).toBe(`${power.toFixed(1)} kW`)
+    expect(Number(running['Cooling for each kW'])).toBeGreaterThan(0)
+    // It has no cabinets.
+    expect(running['Heat out of cold rooms']).toMatch(/^\d+\.\d kW$/)
+    expect(Object.keys(running).join()).not.toContain('cabinet')
+  })
+
+  it('do not speak of cabinets at a plant without any, and keep its fine steps', () => {
+    const plant = 'refrigeration-plant-1'
+    const building = at('running')
+    const [onOff, ...others] = equipmentControls(building, plant)
+    expect(onOff).toMatchObject({ kind: 'switch', name: 'Switched on' })
+    expect(onOff?.hint).toBeUndefined()
+    const chilled = others.find(({ name }) => name === 'Chilled setpoint')
+    expect(chilled).toMatchObject({ kind: 'slider', step: 0.1 })
+    const inBuilding = buildingSwitches(building).find(({ id }) => id === `${plant}/on`)
+    expect(inBuilding?.note).toBe('Running')
+    expect(inBuilding?.hint).toBeUndefined()
   })
 
   it('have a text for each part of all equipment that cools', () => {

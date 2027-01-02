@@ -537,6 +537,33 @@ describe('pipes that share a part of their way', () => {
     ])
   })
 
+  it('part where one of them slants, also when both go nearly the same way', () => {
+    const shared = shareOf([
+      pipe('straight', [0, 0, 0], [0, 1, 0], [5, 1, 0]),
+      pipe('slanted', [0, 0, 0], [0, 1, 0], [5, 1, 0.5]),
+    ])
+    expect(shared.map(({ ids, route }) => [ids, route.at(-1)])).toEqual([
+      [
+        ['straight', 'slanted'],
+        [0, 1, 0],
+      ],
+      [['straight'], [5, 1, 0]],
+      [['slanted'], [5, 1, 0.5].map((it) => expect.closeTo(it, 9) as number)],
+    ])
+  })
+
+  it('come to an end for many that fan out from one place', () => {
+    const fan = Array.from({ length: 40 }, (_, i) =>
+      pipe(String(i), [0, 0, 0], [0, 1, 0], [9, 1, i * 0.004], [9, 0, i * 0.004]),
+    )
+    const shared = shareOf(fan)
+    for (const { id, route } of fan) {
+      const own = shared.filter(({ ids }) => ids.includes(id))
+      const ends = own.map((it) => it.route.at(-1)?.[1])
+      expect(ends, id).toContain(route.at(-1)?.[1])
+    }
+  })
+
   it('stay as they are when they begin in different places', () => {
     const shared = shareOf([pipe('a', [0, 0, 0], [5, 0, 0]), pipe('b', [1, 0, 0], [5, 0, 0])])
     expect(shared.map(({ ids }) => ids)).toEqual([['a'], ['b']])
@@ -619,6 +646,7 @@ describe('the panel of the plant', () => {
 
   it('has the controls of the design, and none for what is not connected', () => {
     const controls = equipmentControls(at('mild'), PLANT)
+    expect(controls[0]?.hint?.(false as never).text).toContain('cabinets')
     expect(controls.map(({ name }) => name)).toEqual([
       'Rack running',
       'Chilled setpoint',

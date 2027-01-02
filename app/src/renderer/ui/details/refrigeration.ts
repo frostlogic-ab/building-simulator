@@ -23,13 +23,23 @@ export const isCoolingOthers = ({ body, connections }: EquipmentType): boolean =
   body.some(({ type }) => type === 'compressor') &&
   connections.some(({ medium }) => medium === 'refrigerant')
 
-/** How much heat is taken up now by all that is connected to a plant, in kW. */
-export function plantCooling(building: Building, plant: string): number {
-  const joined = building.model.connections.filter(
+/** The equipment that a plant is joined to by its refrigerant. */
+function joinedTo({ model }: Building, plant: string): ReadonlySet<string> {
+  const joined = model.connections.filter(
     ({ medium, from, to }) => medium === 'refrigerant' && (from.id === plant || to.id === plant),
   )
-  const others = new Set(joined.map(({ from, to }) => (from.id === plant ? to.id : from.id)))
-  const all = [...others].map((id) => coolingPower(building, id) ?? 0)
+  return new Set(joined.map(({ from, to }) => (from.id === plant ? to.id : from.id)))
+}
+
+/** Whether a plant cools cabinets with food, as in a store. Others only cool rooms. */
+export const hasCabinets = (building: Building, plant: string): boolean =>
+  [...joinedTo(building, plant)].some((id) =>
+    typeOf(building.model, id)?.body.some(({ type }) => type === 'display-case'),
+  )
+
+/** How much heat is taken up now by all that is connected to a plant, in kW. */
+export function plantCooling(building: Building, plant: string): number {
+  const all = [...joinedTo(building, plant)].map((id) => coolingPower(building, id) ?? 0)
   return Math.max(
     0,
     all.reduce((sum, it) => sum + it, 0),
@@ -43,13 +53,21 @@ export function refrigerationFacts(building: Building, equipment: string): Fact[
   return type && isCoolingOthers(type) ? plantFacts(building, equipment, type) : []
 }
 
-function plantFacts(building: Building, equipment: string, { body }: EquipmentType): Fact[] {
+function plantFacts(
+  building: Building,
+  equipment: string,
+  { body, sensors }: EquipmentType,
+): Fact[] {
   const cycles = cyclesOf(building, equipment)
   const hot = cycles.flatMap(({ sides }) => sides).find(({ change }) => change === 'condensing')
     ?.places[0]
-  const compressors = body.filter(({ type }) => type === 'compressor').map(({ id }) => id)
-  const power = compressors.reduce((sum, id) => {
-    const value = building.points.get(`${equipment}/${id}-power`)?.true_value
+  // By what they measure, because each type names its sensors in its own way.
+  const meters = sensors.filter(({ measures }) => {
+    const measured = typeof measures === 'object' ? measures['power']?.part : undefined
+    return body.some(({ id, type }) => type === 'compressor' && id === measured)
+  })
+  const power = meters.reduce((sum, { id }) => {
+    const value = building.points.get(`${equipment}/${id}`)?.true_value
     return sum + (typeof value === 'number' ? value : 0)
   }, 0)
   const cooling = plantCooling(building, equipment)
@@ -72,7 +90,11 @@ function plantFacts(building: Building, equipment: string, { body }: EquipmentTy
         ? []
         : [fact(`${id} boils`, `${name} side boils at`, formatTemperature(celsius))]
     }),
-    fact('heat-out', 'Heat out of cabinets', formatPower(cooling)),
+    fact(
+      'heat-out',
+      hasCabinets(building, equipment) ? 'Heat out of cabinets' : 'Heat out of cold rooms',
+      formatPower(cooling),
+    ),
     ...(power > LEAST_POWER
       ? [
           fact('electricity', 'Electricity', formatPower(power)),

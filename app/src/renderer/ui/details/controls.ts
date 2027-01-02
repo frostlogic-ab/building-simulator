@@ -50,7 +50,7 @@ import {
 import { type Point, pointsOf, setpointsBySensor } from './points'
 import { isSwitch, statusOf } from './status'
 import { formatPower, formatTemperature } from '../format'
-import { ATMOSPHERE, isCoolingOthers, plantCooling } from './refrigeration'
+import { ATMOSPHERE, hasCabinets, isCoolingOthers, plantCooling } from './refrigeration'
 import { dayInWords, formatValue, shortList, words } from './words'
 
 interface Common<Asked> {
@@ -130,6 +130,7 @@ export function equipmentControls(building: Building, id: string): Control[] {
   if (!equipment) return []
   const type = typeOf(building.model, id)
   const isPlant = type !== undefined && isCoolingOthers(type)
+  const isOfStore = isPlant && hasCabinets(building, id)
   const loads = loadsOf(points, equipment)
   return [
     ...acknowledge(points),
@@ -137,9 +138,9 @@ export function equipmentControls(building: Building, id: string): Control[] {
       ...onOff(
         point,
         points,
-        hasRunning(points) ? 'Unit running' : isPlant ? 'Rack running' : 'Switched on',
+        hasRunning(points) ? 'Unit running' : isOfStore ? 'Rack running' : 'Switched on',
       ),
-      ...(isPlant && { hint: refrigerationHint }),
+      ...(isOfStore && { hint: refrigerationHint }),
     })),
     ...fanControls(building, id),
     ...(isPlant ? inDegrees(building, id, setpointsOf(points)) : setpointsOf(points)),
@@ -172,7 +173,7 @@ function inDegrees(building: Building, id: string, sliders: readonly Slider[]): 
     const place = measures['refrigerant-pressure']?.place
     const cycle = cyclesOf(building, id).find((it) => it.id === `${id}/${place ?? ''}`)
     if (place === undefined) return slider
-    const finer = { ...slider, step: 0.5 }
+    const finer = { ...slider, step: Math.min(slider.step, 0.5) }
     if (!cycle) return finer
     return {
       ...finer,
@@ -281,7 +282,7 @@ export function buildingSwitches(building: Building): Switch[] {
     return points.filter(isSwitch).map((point) => {
       const control = onOff(point, points, name)
       const type = typeOf(building.model, id)
-      if (type && isCoolingOthers(type)) {
+      if (type && isCoolingOthers(type) && hasCabinets(building, id)) {
         const taken = `${formatPower(plantCooling(building, id))} taken out of the cabinets`
         const note = control.isOn ? taken : statusOf(building, id).text
         return { ...control, note, hint: refrigerationHint }

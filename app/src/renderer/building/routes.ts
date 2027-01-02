@@ -272,6 +272,10 @@ export interface SharedPipe {
   readonly shares: readonly (readonly [from: number, to: number])[]
 }
 
+/** Whether two directions are so close to each other that two pipes lie in each other. */
+const isSameWay = (a: Point, b: Point): boolean =>
+  a.every((to, axis) => Math.abs(to - (b[axis] ?? 0)) < 1e-3)
+
 /**
  * Makes one thick pipe of the pipes that begin in the same place, as far as they go the same way, and
  * lets them branch off where they part. The building file has a route for each of them, all the way from
@@ -297,8 +301,7 @@ export function shareOf(pipes: readonly RoutedPipe[]): SharedPipe[] {
       const [lead] = nexts
       const steps = nexts.flatMap((it) => (it ? [it[1]] : []))
       const isTogether =
-        lead != null &&
-        nexts.every((it) => it?.[0].every((to, axis) => Math.abs(to - (lead[0][axis] ?? 0)) < 1e-3))
+        lead != null && nexts.every((it) => it !== null && isSameWay(it[0], lead[0]))
       if (!isTogether) break
       const step = Math.min(...steps)
       const at = add(route.at(-1) ?? start, lead[0], step)
@@ -321,14 +324,17 @@ export function shareOf(pipes: readonly RoutedPipe[]): SharedPipe[] {
         shares: going.map(({ done, length }, i) => [begun[i] ?? 0, Math.min(1, done / length)]),
       })
     }
-    const ways = new Map<string, Going[]>()
+    // By the same measure as above: pipes that are followed together must get further, or this never ends.
+    const ways: { towards: Point; pipes: Going[] }[] = []
     for (const it of going) {
       const [at, next] = it.left
       if (!at || !next) continue
-      const way = direction(at, next)[0].map(Math.round).join()
-      ways.set(way, [...(ways.get(way) ?? []), it])
+      const [towards] = direction(at, next)
+      const way = ways.find((other) => isSameWay(towards, other.towards))
+      if (way) way.pipes.push(it)
+      else ways.push({ towards, pipes: [it] })
     }
-    for (const way of ways.values()) follow(way)
+    for (const way of ways) follow(way.pipes)
   }
   const starts = new Map<string, Going[]>()
   for (const pipe of pipes) {
