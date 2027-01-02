@@ -22,7 +22,8 @@ use bsim_core::protocols::bacnet::{self, Bacnet};
 use bsim_core::protocols::modbus::{self, Modbus};
 use bsim_core::protocols::opcua::{self, Opcua};
 use bsim_core::protocols::{
-    AddressBook, AddressList, CannotServe, Device, Protocol, Servers, write_csv, write_json,
+    AddressBook, AddressList, CannotServe, Device, Protocol, Servers, lists_for_bms, write_csv,
+    write_json,
 };
 use bsim_core::recorder::{Channel, Interval, Recorder};
 use bsim_core::report::{Report, Reporter};
@@ -899,20 +900,9 @@ fn addresses(
     ExitCode::SUCCESS
 }
 
-/// Each device once, over its usual protocol. One that does not speak that has the first of its
-/// others.
+/// Each device once, over its usual protocol.
 fn addresses_for_bms(building: Building, folder: &Path, protocols: &[&dyn Protocol]) -> ExitCode {
-    let equipment = building.equipment().iter();
-    let usual = equipment.map(|it| (it.id.clone(), building.type_of(it).protocol));
-    let usual: BTreeMap<_, _> = usual.collect();
-    let devices = Device::all(Simulation::start(building).simulated());
-    let mut lists: BTreeMap<Id, AddressList> = BTreeMap::new();
-    for list in protocols.iter().flat_map(|it| it.address_lists(&devices)) {
-        let is_usual = usual.get(&list.device) == Some(&list.protocol);
-        if is_usual || !lists.contains_key(&list.device) {
-            lists.insert(list.device.clone(), list);
-        }
-    }
+    let lists = lists_for_bms(Simulation::start(building).simulated(), protocols);
     let written = fs::create_dir_all(folder).and_then(|()| {
         lists.values().try_for_each(|list| {
             write_json(

@@ -45,6 +45,7 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 | Source of heat | `heat-source`, `district-heating` |
 | Tap water | `water-main`, where it comes in from the street, and `tap`, where it runs out |
 | Refrigeration | `compressor`, `expansion-valve`, `receiver` and its `gas-outlet`, `refrigerant-pipe`, `safety-valve`, `air-evaporator`, `air-condenser`, `water-evaporator`, `water-condenser` |
+| Ground | `boreholes`, where water or brine gives heat to the rock or takes it |
 | Refrigerated cabinet | `display-case`, the inside with its goods and its front, and if it has them `case-lighting` and `night-blind` |
 | Physics of your own | `custom`: see [below](#physics-of-your-own) |
 
@@ -83,6 +84,8 @@ A path goes from one place to another. A place is a connection of the equipment,
   }
 ]
 ```
+
+**`boreholes` are outside the building,** whatever room the rest of the equipment stands in. The heat goes into the rock and not into the room. Their sizes say how many there are, how deep and how far apart, and what the rock is like.
 
 Air has one more place: `room` is the room that the equipment stands in. A fan that blows from `room` through a coil and back to `room` needs no ducts, as in `equipment/evaporator`. In a cabinet, the air goes round inside: from the `display-case` through an `air-evaporator` and a `fan` back to it, as in `equipment/chilled-cabinet`.
 
@@ -226,7 +229,7 @@ In each `step`, the program is told what truly reaches the part, and answers wha
 
 ## 3. Place it in the building
 
-In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. With `versions`, the library offers it several times, for example once for each length: each version has an `id`, a `name`, and the `sizes` and `settings` that differ from the defaults. If it needs ducts or pipes, choose what to connect it to under **Connections** and press **Connect**. It does nothing until then.
+In the app, choose **Add equipment**, pick yours, and click a floor. The type must have `placeable` set to true, and a default for each size and setting. Without `needs_room`, it also needs `can_stand_in_room`. With `versions`, the library offers it several times, for example once for each length: each version has an `id`, a `name`, and the `sizes` and `settings` that differ from the defaults. If it needs ducts or pipes, choose what to connect it to under **Connections** and press **Connect**. It does nothing until then.
 
 If it has a program, the app asks before it starts that. When the program or any other file in the folder changes, the app asks again. See [Permission](equipment-link.md#permission).
 

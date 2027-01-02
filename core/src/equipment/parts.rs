@@ -18,6 +18,7 @@ use crate::model::values::{Value, ValueKind, ValueSpec};
 use crate::physics::air_network::{
     ClothDuct, Damper, Drive, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
 };
+use crate::physics::borehole::{BoreholeSize, Boreholes, Field, Rock};
 use crate::physics::chilled_beam::{ChilledBeam, ChilledBeamSize};
 use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::custom::{CustomPart, CustomSize};
@@ -274,6 +275,16 @@ pub enum PartType {
     /// building the cold water with `down`. With heating water, it is the other way round.
     /// Sizes: `volume` in l and `height` in m of the water, and the others as for `tank`.
     LayeredTank,
+    /// Boreholes in rock, each with a pipe down and up again. The water in it gives its heat to
+    /// the rock, or takes heat from it, and the rock remembers that for years. Path: `water`.
+    /// Sizes: how many there are as `boreholes`, and in how many `rows`; the `spacing` in m from
+    /// one to the next; the `length` in m of each that gives heat, and how far below the
+    /// ground that begins as `top` in m; the `diameter` of the hole in mm; the `resistance` in
+    /// m·K/W from the water to the wall of the hole; `conductivity` in W/(m·K),
+    /// `heat-capacity` in MJ/(m³·K) and `temperature` in °C of the rock before it was drilled;
+    /// `water-volume` in l, in all of them; and `water-pressure-drop` in kPa at `water-flow` in
+    /// l/s.
+    Boreholes,
     /// Physics of your own, which the program in the controller calculates: see
     /// `docs/new-equipment.md`. Paths: `air`, `water`, both or none. With `needs_room` it
     /// can also give heat to the room. Sizes: `power` in kW, the most electricity that it can
@@ -332,6 +343,7 @@ pub enum Works {
     Heater(ElectricHeater),
     Tank(Tank),
     LayeredTank(Box<LayeredTank>),
+    Boreholes(Box<Boreholes>),
     Taps(Taps),
     Custom(CustomPart),
     /// Between refrigerant, and air or water.
@@ -389,7 +401,8 @@ impl PartType {
             | Self::WaterMain
             | Self::FlowMeter
             | Self::Radiator
-            | Self::CeilingPanel => &[("water", Medium::Water)],
+            | Self::CeilingPanel
+            | Self::Boreholes => &[("water", Medium::Water)],
             Self::PlateHeatExchanger => &[("primary", Medium::Water), ("secondary", Medium::Water)],
             Self::ElectricHeater
             | Self::DefrostHeater
@@ -662,6 +675,21 @@ impl PartType {
                 ValueSpec::number("water-flow", "l/s", 0.001, 10_000.0),
                 water_pressure_drop("water-pressure-drop"),
             ],
+            Self::Boreholes => vec![
+                ValueSpec::number("boreholes", "pcs", 1.0, 200.0),
+                ValueSpec::number("rows", "pcs", 1.0, 20.0),
+                ValueSpec::number("spacing", "m", 1.0, 100.0),
+                ValueSpec::number("length", "m", 5.0, 1000.0),
+                ValueSpec::number("top", "m", 0.1, 100.0),
+                ValueSpec::number("diameter", "mm", 50.0, 500.0),
+                ValueSpec::number("resistance", "m·K/W", 0.001, 1.0),
+                ValueSpec::number("conductivity", "W/(m·K)", 0.1, 10.0),
+                ValueSpec::number("heat-capacity", "MJ/(m³·K)", 0.5, 5.0),
+                ValueSpec::number("temperature", "°C", -10.0, 50.0),
+                ValueSpec::number("water-volume", "l", 0.1, 1_000_000.0),
+                ValueSpec::number("water-flow", "l/s", 0.001, 10_000.0),
+                water_pressure_drop("water-pressure-drop"),
+            ],
             Self::Custom => {
                 let mut sizes = vec![
                     ValueSpec::number("power", "kW", 0.0, 10_000.0),
@@ -751,6 +779,7 @@ impl PartType {
             | Self::SafetyValve
             | Self::Tank
             | Self::LayeredTank
+            | Self::Boreholes
             | Self::Custom
             | Self::ElectricitySupply
             | Self::ElectricityMeter
@@ -1131,6 +1160,38 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 water: water.collect(),
                 ..only(works)
+            }
+        }
+        PartType::Boreholes => {
+            let borehole_size = BoreholeSize {
+                field: Field {
+                    count: size("boreholes") as usize,
+                    rows: size("rows") as usize,
+                    spacing: size("spacing"),
+                    length: size("length"),
+                    top: size("top"),
+                    radius: size("diameter") / 2.0 / 1000.0,
+                },
+                rock: Rock {
+                    conductivity: size("conductivity"),
+                    heat_capacity: size("heat-capacity") * 1e6,
+                    temperature: size("temperature"),
+                },
+                resistance: size("resistance"),
+                water_mass: size("water-volume") / 1000.0 * WATER_DENSITY,
+            };
+            let flow = size("water-flow") * water_network::LITRE_PER_SECOND;
+            let path = FlowCoefficient::at(flow, size("water-pressure-drop") * 1000.0);
+            let boreholes = Boreholes::new(borehole_size);
+            // The water in them is as warm as the rock, wherever the building stands.
+            let pipes = Exchanger::new(
+                path,
+                borehole_size.water_mass,
+                borehole_size.rock.temperature,
+            );
+            Built {
+                water: vec![("water", WaterPart::Exchanger(pipes))],
+                ..only(Works::Boreholes(Box::new(boreholes)))
             }
         }
         PartType::Custom => {

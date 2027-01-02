@@ -65,6 +65,20 @@ On very cold hours, the measured store uses **45 to 80 kW** to heat its ventilat
 - **The dampers save air.** They follow the CO₂, and the people in the store need about half of what the unit can give.
 - **The ventilation does not heat the store here.** In the measured store, 68% of the recovered heat goes to the ventilation, so that it also warms the rooms. Here its air comes in at 19 °C, and the radiators do the rest.
 
+## With boreholes
+
+The measured store cools its refrigerant further with boreholes, and the paper calculates that this lowers what the plant uses in a year by 14%. The option **Borehole cooling** gives a copy the same. It is off at first, so the template has no boreholes.
+
+It adds `bf-1`, a `borehole-field` beside the compressor rack, between the two ports for extra cooling on `cr-1`. Its pump moves brine through ten boreholes of 200 m while the refrigerant is warmer than the rock. The sizes and where they come from are in `template.json`.
+
+`core/tests/borehole.rs` has what it does:
+
+- **On a day at 28 °C, the plant uses 19% less electricity** for the same cooling, once it has settled.
+- **The rooms and the goods stay within their limits** through a hot day in July, and the rock gets 0.3 K warmer.
+- **The rock gets as warm as in a published solution,** within 5%. `core/src/physics/borehole.rs` names it.
+
+A whole year with and without boreholes has not been compared yet.
+
 ## What is still simple
 
 - **Only the cabinets cool the store.** On the hottest afternoon of that week, the shop floor reaches 30.7 °C, and the entrance 31.4 °C: as warm as it is outdoors. The parts of the hall share their heat. When no air moved between them, the shop floor got to 28 °C and the entrance to 37.

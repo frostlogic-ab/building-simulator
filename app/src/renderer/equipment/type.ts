@@ -1,4 +1,5 @@
 import ahu from '../../../../equipment/ahu/equipment.json'
+import boreholeField from '../../../../equipment/borehole-field/equipment.json'
 import bufferTank from '../../../../equipment/buffer-tank/equipment.json'
 import ceilingPanel from '../../../../equipment/ceiling-panel/equipment.json'
 import ceilingCooler from '../../../../equipment/ceiling-cooler/equipment.json'
@@ -96,6 +97,8 @@ export interface EquipmentType {
   placeable?: boolean
   /** Whether it stands in a room. A weather station, for example, does not. */
   needs_room?: boolean
+  /** Whether it can also be put in a room when it does not need one. */
+  can_stand_in_room?: boolean
   sizes: {
     id: string
     kind: { number?: { unit: string; min: number; max: number; states?: string[] } }
@@ -139,6 +142,7 @@ export interface EquipmentType {
 /** The built-in types that the 3D view can show, by id. */
 export const TYPES: Partial<Record<string, EquipmentType>> = {
   ahu,
+  'borehole-field': boreholeField,
   'buffer-tank': bufferTank,
   'ceiling-cooler': ceilingCooler,
   'ceiling-panel': ceilingPanel,
@@ -196,6 +200,12 @@ export interface Described extends EquipmentType {
   versions?: Version[]
   defaults?: { sizes?: Partial<Record<string, { value: number | boolean; unit?: string }>> }
 }
+
+/** Whether a person can put it in a room. Only the floors of rooms can be chosen. */
+export const fitsRoom = ({
+  needs_room: needsRoom = false,
+  can_stand_in_room: canStand = false,
+}: Pick<EquipmentType, 'needs_room' | 'can_stand_in_room'>): boolean => needsRoom || canStand
 
 type OwnTypes = Pick<Model, 'own_equipment_types'>
 type Texts = NonNullable<Model['own_equipment_types']>
@@ -323,6 +333,10 @@ export function sizesOf(part: BodyPart, equipment: Equipment): Record<string, nu
   }
   return sizes
 }
+
+/** The boreholes of it, which are outside of the building. */
+export const boreholesOf = ({ body }: Pick<EquipmentType, 'body'>): BodyPart | undefined =>
+  body.find(({ type }) => type === 'boreholes')
 
 /** Whether it is full of servers, which turn all their electricity into heat. */
 export const isServerRack = ({ look }: Pick<EquipmentType, 'look'>): boolean =>

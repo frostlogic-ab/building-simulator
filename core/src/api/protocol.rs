@@ -437,6 +437,8 @@ pub enum TemplateOptionKind {
     Hours { default: Hours, within: Hours },
     /// A whole number of people.
     People { default: u32, min: u32, max: u32 },
+    /// Something that a copy can have besides, which is on or off. It is off at first.
+    Switch { default: bool },
 }
 
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize)]
@@ -491,6 +493,7 @@ impl From<&OptionKind> for TemplateOptionKind {
             &OptionKind::People {
                 default, min, max, ..
             } => Self::People { default, min, max },
+            OptionKind::Switch { .. } => Self::Switch { default: false },
             OptionKind::Weather { default, .. } => {
                 let choices = weather::years().iter().map(|(id, it)| TemplateChoice {
                     id: id.clone(),

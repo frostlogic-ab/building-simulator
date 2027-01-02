@@ -4,6 +4,7 @@
 //! copy what is in the two folders with templates.
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,8 +15,13 @@ use super::protocol::TemplateInfo;
 use crate::clock::Control;
 use crate::equipment::Library;
 use crate::model::Id;
+use crate::model::file;
 use crate::model::template::{Chosen, Copied, Template, all_in, save_as_template};
-use crate::simulation::Request;
+use crate::protocols::bacnet::{self, Bacnet};
+use crate::protocols::modbus::{self, Modbus};
+use crate::protocols::opcua::{self, Opcua};
+use crate::protocols::{Protocol, lists_for_bms, write_json};
+use crate::simulation::{Request, Simulation};
 
 /// Where the templates are.
 pub struct Templates {
@@ -88,7 +94,9 @@ impl Templates {
                 _ => of_this.join("\n"),
             }
         })?;
-        listed.template.copy(folder, options, library)
+        let copied = listed.template.copy(folder, options, library)?;
+        tell_bms(&copied, library)?;
+        Ok(copied)
     }
 
     /// Saves the building as a template of the user. `folder` is where the building is
@@ -147,6 +155,31 @@ impl Templates {
         }
         (templates, problems)
     }
+}
+
+/// Writes where the BMS of a copy finds the equipment that an option added, beside the devices
+/// that it has from the template.
+fn tell_bms(Copied { folder, added, .. }: &Copied, library: &Library) -> Result<(), String> {
+    let devices = folder.join("bms/devices");
+    if added.is_empty() || !devices.is_dir() {
+        return Ok(());
+    }
+    let building = file::load(folder, library).map_err(|problems| {
+        let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
+        problems.join("\n")
+    })?;
+    let usual: [&dyn Protocol; 3] = [
+        &Modbus::new(modbus::FIRST_PORT),
+        &Bacnet::new(bacnet::PORT),
+        &Opcua::new(opcua::FIRST_PORT, None),
+    ];
+    let lists = lists_for_bms(Simulation::start(building).simulated(), &usual);
+    for list in added.iter().filter_map(|it| lists.get(it)) {
+        let file = devices.join(format!("{}.json", list.device));
+        let written = File::create(&file).and_then(|it| write_json(list, it));
+        written.map_err(|error| format!("cannot write {}: {error}", file.display()))?;
+    }
+    Ok(())
 }
 
 /// Files can be slow, and other clients must not wait for them.

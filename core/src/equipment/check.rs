@@ -575,6 +575,15 @@ impl<'a> Check<'a> {
                         self.report(format!("{field}.height_percent"), message);
                     }
                 }
+                Measures::RockTemperature { part } => {
+                    let field = format!("{field}.measures.rock-temperature");
+                    self.measured_part(
+                        &field,
+                        part,
+                        &[PartType::Boreholes],
+                        "a field of boreholes",
+                    );
+                }
                 Measures::CaseGoodsTemperature { part } | Measures::CaseDoors { part } => {
                     let quantity = match &sensor.measures {
                         Measures::CaseDoors { .. } => "case-doors",
@@ -1142,6 +1151,7 @@ impl<'a> Check<'a> {
             | FunctionType::CompressorRack
             | FunctionType::HighPressure
             | FunctionType::OutdoorCooler => &[],
+            FunctionType::TemperatureDifference => &[("stop-below", "start-above")],
         };
         for (low, high) in pairs {
             match (function.values.get(*low), function.values.get(*high)) {

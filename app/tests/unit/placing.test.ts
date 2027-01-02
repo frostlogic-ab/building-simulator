@@ -224,8 +224,10 @@ describe('The library', () => {
   it('has the types that are marked as placeable', () => {
     const single = LIBRARY.filter(({ version }) => version === undefined)
     expect(single.map(({ id, name, summary }) => [id, name, summary])).toEqual([
+      ['borehole-field', 'Borehole field', '60 kW'],
       ['ceiling-panel', 'Ceiling heating panel', '4 m'],
       ['chilled-beam', 'Chilled beam', '2.4 m'],
+      ['co2-plant', 'CO₂ refrigeration plant', '23 m³/h'],
       ['electric-heater', 'Electric heater', '2 kW, thermostat'],
       ['entrance', 'Entrance with air curtain', '2.5 m'],
       ['radiator', 'Radiator', '1.5 kW'],
@@ -274,11 +276,13 @@ describe('The library', () => {
   it('says what each type must be connected to', () => {
     const needs = oneOfEach(LIBRARY).map(({ id, needs }) => [id, needs])
     expect(needs).toEqual([
+      ['borehole-field', ['refrigerant in', 'refrigerant out']],
       ['ceiling-cooler', ['liquid', 'gas']],
       ['ceiling-panel', ['heating supply', 'heating return']],
       ['chilled-beam', ['cold water supply', 'cold water return']],
       ['chilled-cabinet', ['liquid', 'gas']],
       ['cloth-duct', ['air in']],
+      ['co2-plant', ['chilled gas', 'frozen gas', 'liquid', 'hot gas', 'cooled gas']],
       ['deli-counter', ['liquid', 'gas']],
       ['electric-heater', []],
       ['entrance', ['heating supply', 'heating return']],
@@ -305,7 +309,10 @@ describe('The library', () => {
         'Refrigerated cabinets',
         ['chilled-cabinet', 'deli-counter', 'freezer-island', 'plug-in-cabinet', 'tall-freezer'],
       ],
-      ['Cooling and heat pumps', ['ceiling-cooler', 'chilled-beam', 'room-cooler']],
+      [
+        'Cooling and heat pumps',
+        ['borehole-field', 'ceiling-cooler', 'chilled-beam', 'co2-plant', 'room-cooler'],
+      ],
       ['Ventilation', ['cloth-duct', 'entrance']],
       ['Servers', ['server-rack']],
       ['Sensors', ['weather-station']],

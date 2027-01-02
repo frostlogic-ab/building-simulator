@@ -80,7 +80,7 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 
 ## Options
 
-`template.json` lists the options in the order in which people are asked. `buildings/schema/template.schema.json` has all of its fields. There are five kinds:
+`template.json` lists the options in the order in which people are asked. `buildings/schema/template.schema.json` has all of its fields. There are six kinds:
 
 | Kind | What people choose | What its fields get |
 |---|---|---|
@@ -89,9 +89,11 @@ The setpoint of a room is in `bms/control.json`, and the BMS writes it to the ro
 | `hours` | From when to when | The start or the end |
 | `people` | How many people work there | The `area-per-person` of each room, so that all of them together have that many. In `made_for`, also what is made for the people of a room, such as the size of its damper. With `and`, it is made for those of more rooms too |
 | `weather` | A year in `assets/weather/` | The year, the day in it, or the place |
+| `switch` | On or off. It is off in the template | What its `changes` say, such as another size. `adds` also puts new items at the end of a list in a file, such as equipment with its pipes and cables |
 
 - **Each change names a file and a field,** such as `rooms[open-office-2].in_use.*.start` in `rooms.json`. In brackets is an id, a number from 0, or a star for all. The file can also be one of the BMS, such as `bms/control.json`.
 - **The files have the defaults.** An option that is left at its default changes nothing, so change both together. The program refuses a template where they differ.
+- **A `switch` can add equipment** that the template does not have, such as the boreholes of the supermarket. Give each item everything that it would have in the file, with the lengths of its pipes. The copy is checked like any other building, and its BMS gets the new devices too. The saved moments do not know the new equipment: it begins as new, and the rest goes on from the moment.
 - **`also` is for fields that would no longer be true,** such as the `source` of a number that was chosen.
 - **The program knows the kinds, and no option or template by name.** A test in `core/tests/template.rs` fails when the name of a template is in the code.
 
