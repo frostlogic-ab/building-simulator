@@ -17,18 +17,21 @@
 //!   What the case gets, [`Exchange`] says, and the aisle loses the same.
 //! - **The goods** are several layers, from their outside to their middle. Only the outside
 //!   touches the air, and an open front lets the aisle warm it by radiation.
+//! - **Mist on the doors** comes while one is open: its inner pane is cold, and the air of the
+//!   aisle is humid. When the door is shut, the dry air inside takes it away again. See
+//!   [`Glass`].
 //!
 //! What cools it is somewhere else, and gives its air to [`Case::step`]:
 //! [`super::cabinet`] has a coil whose refrigerant always evaporates at the same temperature,
 //! and equipment has an evaporator in the refrigerant circuit of a plant.
 //!
 //! Not included: that the air is colder at the top of the front than at its bottom, that goods
-//! at the front are warmer than those behind them, dew on the glass, and warm goods that are
-//! put in.
+//! at the front are warmer than those behind them, dew on the outside of the glass, and warm
+//! goods that are put in.
 
 use serde_json::{Value as Json, json};
 
-use super::air_content::{Content, GivenOff, RoomAir};
+use super::air_content::{Content, GivenOff, RoomAir, water_over_ice};
 use super::balance::{HeatReport, Side};
 use super::goods::{Goods, GoodsKind, GoodsLimits, GoodsSize};
 use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY};
@@ -84,6 +87,14 @@ const GOODS_DENSITY: f64 = 900.0;
 /// "Thermal Properties of Foods": usual for meat and dairy).
 const FRESH_CONDUCTIVITY: f64 = 0.5;
 const FROZEN_CONDUCTIVITY: f64 = 1.5;
+
+/// Between air and the inner pane of a door, in W/(m²·K). Assumption: usual for slow air.
+const PANE_COEFFICIENT: f64 = 8.0;
+/// The heat that warms one m² of the inner pane by one degree, in J/(m²·K): glass of 4 mm.
+const PANE_HEAT_CAPACITY: f64 = 8400.0;
+/// The most water that stays on glass as mist, in kg/m². Assumption: with more, drops of about
+/// 0.1 mm grow together and run down.
+const MOST_MIST: f64 = 0.05;
 
 /// What a case is built for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,6 +184,65 @@ struct Flows {
     electricity: f64,
 }
 
+/// The inner panes of all doors together. They have one temperature, and the same mist on all.
+///
+/// A pane is between the air of the case and that of the aisle when its door is shut, and as
+/// warm as the aisle after some minutes when it is open. As much water settles on it or leaves
+/// it as follows from the heat between it and the air (Lewis), as on a coil. Its water is in
+/// the balance. Its heat is not: that is a few W while a door is open.
+#[derive(Clone, Copy, Debug)]
+struct Glass {
+    /// °C. `None` before the first step.
+    temperature: Option<f64>,
+    /// kg/m².
+    mist: f64,
+}
+
+/// What the glass took in a step, in kg/s. Below zero, it gave.
+#[derive(Clone, Copy, Debug, Default)]
+struct Misted {
+    from_aisle: f64,
+    from_case: f64,
+}
+
+impl Glass {
+    fn new() -> Self {
+        Self {
+            temperature: None,
+            mist: 0.0,
+        }
+    }
+
+    /// `air` is that of the case, and `open` the share of the doors that stand open.
+    fn step(&mut self, size: &CaseSize, air: Aisle, aisle: Aisle, open: f64) -> Misted {
+        let seconds = STEP.as_secs_f64();
+        let through = (size.glass / PANE_COEFFICIENT).min(1.0);
+        let shut = air.temperature + through * (aisle.temperature - air.temperature);
+        let goes_to = open * aisle.temperature + (1.0 - open) * shut;
+        let before = self.temperature.unwrap_or(shut);
+        let slow = PANE_HEAT_CAPACITY / PANE_COEFFICIENT;
+        let now = before + (goes_to - before) * seconds / (slow + seconds);
+        self.temperature = Some(now);
+
+        let passes = PANE_COEFFICIENT / AIR_HEAT_CAPACITY;
+        let at_pane = water_over_ice(now);
+        let from_aisle = passes * open * (aisle.content.water - at_pane);
+        let from_case = passes * (1.0 - open) * (air.content.water - at_pane);
+        let wanted = from_aisle + from_case;
+        // No more can leave than what is there, and no more stays than glass can hold.
+        let least = -self.mist / seconds;
+        let most = (MOST_MIST - self.mist) / seconds;
+        let settles = wanted.clamp(least, most);
+        let share = if wanted == 0.0 { 0.0 } else { settles / wanted };
+        self.mist = (self.mist + settles * seconds).max(0.0);
+        let area = size.length * size.front_height;
+        Misted {
+            from_aisle: from_aisle * share * area,
+            from_case: from_case * share * area,
+        }
+    }
+}
+
 /// A case with its air and its goods.
 #[derive(Clone, Debug)]
 pub struct Case {
@@ -193,6 +263,7 @@ pub struct Case {
     content: RoomAir,
     /// From their outside to their middle.
     goods: [Goods; LAYERS],
+    glass: Glass,
 
     // The last step.
     doors_open: usize,
@@ -207,6 +278,8 @@ impl Keep for Case {
             "settled": self.content.settled().store(),
             "goods": self.goods.iter().map(Keep::save).collect::<Vec<_>>(),
             "doors": self.doors.as_ref().map(Keep::save),
+            "glass": self.glass.temperature.map(|it| it.store()),
+            "mist": self.glass.mist.store(),
         })
     }
 
@@ -228,6 +301,11 @@ impl Keep for Case {
         {
             doors.restore(saved)?;
         }
+        // A moment from before there was mist has none.
+        new.glass = Glass {
+            temperature: field(saved, "glass"),
+            mist: field(saved, "mist").unwrap_or_default(),
+        };
         *self = new;
         Some(())
     }
@@ -253,6 +331,7 @@ impl Case {
             air: temperature,
             content: RoomAir::new(size.air, content).with_surfaces(size.goods_size.conductance),
             goods: std::array::from_fn(|_| Goods::new(layer, temperature)),
+            glass: Glass::new(),
             doors_open: 0,
             last: Flows::default(),
         }
@@ -272,6 +351,9 @@ impl Case {
             new.replace(old);
             self.doors_open = self.doors_open.min(new.number());
         }
+        if self.doors.is_some() && old.doors.is_some() {
+            self.glass = old.glass;
+        }
         self.last = old.last;
     }
 
@@ -280,6 +362,7 @@ impl Case {
         self.front = front;
         self.doors = front.doors();
         self.doors_open = 0;
+        self.glass = Glass::new();
     }
 
     /// Lets all doors stand open, or leaves them to the customers again.
@@ -349,6 +432,11 @@ impl Case {
         }
     }
 
+    /// The mist on the inside of its doors, in kg/m². `None` without doors.
+    pub fn mist(&self) -> Option<f64> {
+        self.doors.as_ref().map(|_| self.glass.mist)
+    }
+
     /// What it took from the aisle in the last step.
     pub fn exchange(&self) -> Exchange {
         self.last.exchange
@@ -360,9 +448,10 @@ impl Case {
         inside + outside
     }
 
-    /// All water in it, in kg: in the air, and on the goods and the shelves.
+    /// All water in it, in kg: in the air, on the goods and the shelves, and on its doors.
     pub fn water(&self) -> f64 {
-        self.content.water()
+        let glass = self.size.length * self.size.front_height;
+        self.content.water() + self.mist().unwrap_or_default() * glass
     }
 
     /// Moves it one step, with this air in front of it and so many customers in the aisle.
@@ -383,13 +472,25 @@ impl Case {
             + cooled.heat)
             / (store + from_aisle + goods);
 
+        let misted = match self.front {
+            Front::Doors(how) => {
+                let open = self.doors_open as f64 / how.number.max(1) as f64;
+                let inside = Aisle {
+                    temperature: self.air,
+                    content: self.content.content(),
+                };
+                self.glass.step(&self.size, inside, aisle, open)
+            }
+            Front::Open { .. } => Misted::default(),
+        };
         let given_off = GivenOff {
             co2: 0.0,
-            water: cooled.water,
+            water: cooled.water - misted.from_case,
         };
         self.content
             .step(front.air_flow, aisle.content, given_off, self.air);
-        let water = front.air_flow * (aisle.content.water - self.content.content().water);
+        let water = front.air_flow * (aisle.content.water - self.content.content().water)
+            + misted.from_aisle;
 
         let from_air_to_goods = goods * (self.air - outside);
         let radiation = front.radiation * (aisle.temperature - outside);
@@ -522,5 +623,98 @@ impl Electricity {
             inside: LIGHT_INSIDE * light + DOOR_HEAT_INSIDE * doors,
             outside: (1.0 - LIGHT_INSIDE) * light + (1.0 - DOOR_HEAT_INSIDE) * doors,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIZE: CaseSize = CaseSize {
+        length: 2.5,
+        front_height: 1.5,
+        spills: 1.0,
+        walls: 5.0,
+        glass: 2.0,
+        air: 2.0,
+        metal: 130.0,
+        lighting: 60.0,
+        door_heating: 100.0,
+        goods: GoodsKind::DairyAndColdCuts,
+        goods_size: GoodsSize {
+            mass: 530.0,
+            water: 0.8,
+            conductance: 130.0,
+        },
+    };
+
+    const DOORS: Front = Front::Doors(TapUse {
+        number: 3,
+        uses_per_hour: 0.0,
+        time: 12.0,
+    });
+
+    /// Air of 21 °C, with a humidity as a share.
+    fn aisle(humidity: f64) -> Aisle {
+        Aisle {
+            temperature: 21.0,
+            content: Content::outdoors(21.0, humidity),
+        }
+    }
+
+    /// Goes on for so many minutes while the coil holds about 3 °C.
+    fn run(case: &mut Case, aisle: Aisle, minutes: u32) {
+        let steps = f64::from(minutes) * 60.0 / STEP.as_secs_f64();
+        for _ in 0..steps as usize {
+            let cooled = Cooled {
+                curtain: 1.0,
+                heat: -5000.0 * (case.air_temperature() - 3.0).clamp(0.0, 1.0),
+                water: 0.0,
+            };
+            case.step(aisle, 0.0, cooled);
+        }
+    }
+
+    #[test]
+    fn mist_comes_on_open_doors_in_humid_air_and_goes_when_they_are_shut() {
+        let mut case = Case::new(SIZE, DOORS, 3.0);
+        run(&mut case, aisle(0.6), 20);
+        assert_eq!(case.mist(), Some(0.0), "shut doors are clear");
+        case.hold_doors_open(true);
+        run(&mut case, aisle(0.6), 3);
+        let misted = case.mist().unwrap();
+        assert!((0.0005..MOST_MIST).contains(&misted), "{misted} kg/m²");
+        case.hold_doors_open(false);
+        run(&mut case, aisle(0.6), 60);
+        assert_eq!(case.mist(), Some(0.0));
+    }
+
+    #[test]
+    fn dry_air_leaves_no_mist() {
+        let mut case = Case::new(SIZE, DOORS, 3.0);
+        run(&mut case, aisle(0.25), 20);
+        case.hold_doors_open(true);
+        run(&mut case, aisle(0.25), 3);
+        assert_eq!(case.mist(), Some(0.0));
+    }
+
+    #[test]
+    fn a_front_without_doors_has_no_glass() {
+        let front = Front::Open {
+            has_night_blind: true,
+        };
+        let mut case = Case::new(SIZE, front, 3.0);
+        run(&mut case, aisle(0.6), 3);
+        assert_eq!(case.mist(), None);
+    }
+
+    #[test]
+    fn the_mist_is_kept_with_the_moment() {
+        let mut case = Case::new(SIZE, DOORS, 3.0);
+        case.hold_doors_open(true);
+        run(&mut case, aisle(0.6), 3);
+        let mut other = Case::new(SIZE, DOORS, 8.0);
+        other.restore(&case.save()).unwrap();
+        assert_eq!(other.mist(), case.mist());
     }
 }

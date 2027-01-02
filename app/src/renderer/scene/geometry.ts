@@ -16,7 +16,14 @@ import {
 } from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { markSmall, mergeShapes } from './details'
-import { castsShadow, isSeeThrough, type MaterialName, type Materials, tileSize } from './materials'
+import {
+  castsShadow,
+  isSeeThrough,
+  type MaterialName,
+  type Materials,
+  paintOf,
+  tileSize,
+} from './materials'
 
 /** A place or a direction, in metres: x to the east, y up, z to the south. */
 export type Point = readonly [x: number, y: number, z: number]
@@ -66,7 +73,11 @@ export function spacedEvenly(line: readonly Point[], count: number): Point[] {
 const STEPS_PER_CORNER = 8
 
 /** Replaces every corner by a curve that starts at most `radius` metres before the corner. */
-export function roundCorners(route: readonly Point[], radius: number): Point[] {
+export function roundCorners(
+  route: readonly Point[],
+  radius: number,
+  steps = STEPS_PER_CORNER,
+): Point[] {
   const rounded = route.flatMap((corner, i) => {
     const before = route[i - 1]
     const after = route[i + 1]
@@ -76,8 +87,8 @@ export function roundCorners(route: readonly Point[], radius: number): Point[] {
     if (reach === 0) return [corner]
     const start = between(corner, before, reach / distance(before, corner))
     const end = between(corner, after, reach / distance(corner, after))
-    return Array.from({ length: STEPS_PER_CORNER + 1 }, (_, step) => {
-      const t = step / STEPS_PER_CORNER
+    return Array.from({ length: steps + 1 }, (_, step) => {
+      const t = step / steps
       return between(between(start, corner, t), between(corner, end, t), t)
     })
   })
@@ -248,6 +259,24 @@ export class Parts {
     }
   }
 
+  /** Takes out the materials of which there are fewer triangles than this, and gives them. */
+  takeSimple(triangles: number): Parts {
+    const simple = new Parts()
+    // Plain colours are drawn in one go anyway: see `mergePaint`.
+    const sharedBy = (name: MaterialName) => paintOf(name)?.into ?? name
+    const counts = new Map<string, number>()
+    for (const [name, shapes] of this.byMaterial) {
+      const all = shapes.reduce((sum, { index }) => sum + (index?.count ?? 0) / 3, 0)
+      counts.set(sharedBy(name), (counts.get(sharedBy(name)) ?? 0) + all)
+    }
+    for (const [name, shapes] of this.byMaterial) {
+      if ((counts.get(sharedBy(name)) ?? 0) >= triangles) continue
+      simple.byMaterial.set(name, shapes)
+      this.byMaterial.delete(name)
+    }
+    return simple
+  }
+
   /** One mesh for each material, that is drawn at all places in one go. */
   repeat(materials: Materials, places: readonly Matrix4[]): Mesh[] {
     // The meshes share their places, so that `mergePaint` knows which belong together.
@@ -283,6 +312,8 @@ export class Parts {
 
 /** Fewer than this are merged with the rest, because a mesh of their own would cost more. */
 const FEWEST_TO_REPEAT = 3
+/** So is what has fewer triangles than this in one piece, however many there are. */
+const FEWEST_TRIANGLES = 150
 
 /** Something that can stand in many places. Everything with the same `kind` looks the same. */
 export interface Piece {
@@ -292,7 +323,8 @@ export interface Piece {
 
 /**
  * Collects pieces, and draws all of one kind in one go, however many there are. It is for things
- * that repeat, such as chairs. Use one collector for each group that fades by itself.
+ * that repeat, such as chairs. What is simple in many kinds, such as the boards of shelves, is drawn in one
+ * go for all of them. Use one collector for each group that fades by itself.
  */
 export class Pieces {
   private readonly byKind = new Map<string, { piece: Piece; places: Matrix4[] }>()
@@ -306,16 +338,23 @@ export class Pieces {
   }
 
   build(materials: Materials): Group {
-    const merged = new Parts()
+    const [merged, simple] = [new Parts(), new Parts()]
     const repeated: Mesh[] = []
     for (const { piece, places } of this.byKind.values()) {
       const parts = new Parts()
       piece.make(parts)
-      if (places.length < FEWEST_TO_REPEAT) merged.addAll(parts, places)
-      else repeated.push(...parts.repeat(materials, places))
+      if (places.length < FEWEST_TO_REPEAT) {
+        merged.addAll(parts, places)
+        continue
+      }
+      simple.addAll(parts.takeSimple(FEWEST_TRIANGLES), places)
+      repeated.push(...parts.repeat(materials, places))
     }
     const group = merged.build(materials)
-    if (repeated.length > 0) group.add(...repeated)
+    const meshes = simple.build(materials).children
+    // As glass, so many bright edges would hide what is behind them.
+    for (const mesh of meshes) mesh.userData['edgeless'] = true
+    if (repeated.length + meshes.length > 0) group.add(...meshes, ...repeated)
     return group
   }
 }

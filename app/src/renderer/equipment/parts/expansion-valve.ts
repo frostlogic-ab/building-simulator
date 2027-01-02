@@ -1,5 +1,5 @@
 import { box, cylinder, Parts, roundedBox } from '../../scene/geometry'
-import { addMoving, type MakePart, openness } from './part'
+import { addTelling, type MakePart, openness } from './part'
 import { ALONG_X } from './shapes'
 
 /** How far the mark on the motor rises as the valve opens, in metres. */
@@ -20,7 +20,7 @@ export const makeExpansionValve: MakePart = (_request, materials) => {
   still.add('white', box(0.02, TRAVEL + 0.016, 0.002), [0, 0.14, 0.0385])
   still.add('black', cylinder(0.005, 0.04, 10), [0.02, 0.19, 0])
   const object = still.build(materials)
-  const mark = addMoving(
+  const mark = addTelling(
     object,
     'valve-mark',
     new Parts().add('red', box(0.018, 0.005, 0.003)),

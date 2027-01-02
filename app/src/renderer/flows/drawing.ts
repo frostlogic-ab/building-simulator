@@ -1,4 +1,5 @@
 import {
+  Box3,
   BufferAttribute,
   type BufferGeometry,
   type Color,
@@ -14,6 +15,7 @@ import {
   type Node,
   RGBAFormat,
   type TextureNode,
+  Vector3,
 } from 'three/webgpu'
 import {
   attribute,
@@ -44,13 +46,11 @@ import {
 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Chosen, isSame } from '../scene/chosen'
-import { belowCut } from '../scene/fade'
+import { belowCut, SEEN_FROM, SOLID_SEEN_FROM, TINY_BELOW, TINY_SOLID_BELOW } from '../scene/fade'
 import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
 import { hiddenInDepth } from '../scene/materials'
 import type { Stream } from './streams'
 
-/** The most streams that can be drawn at once. A supermarket has about 2,300. */
-export const MOST = 4096
 /** The points of the line of each. */
 const POINTS = 96
 /**
@@ -59,6 +59,13 @@ const POINTS = 96
  * pulses.
  */
 const VALUES = 4
+/** Every graphics card takes a texture of so many numbers each way, and some take no larger one. */
+export const LARGEST = 2048
+/**
+ * So many streams are beside each other in a row of the two textures: 2 to the power of these. A store
+ * has about 4,000 streams, and a row for each would be more than `LARGEST`.
+ */
+const [LINES_IN_ROW, VALUES_IN_ROW] = [4, 8]
 
 /** Streaks for each metre, by what the stream is. */
 const STREAKS = {
@@ -79,6 +86,11 @@ const PULSES_PER_METRE = 0.55
 const UNSEEN = 0.002
 /** For how many frames a stream that has gone is still drawn at least, so that few make a new list. */
 const LINGERS = 30
+
+/** A pipe is drawn with so many sides and steps in each bend where it is small in the picture. */
+const [FAR_SIDES, FAR_STEPS] = [5, 2]
+/** How often it is found out which streams are small in the picture, in frames. */
+const LOOKS = 10
 
 /** What the shader needs of a stream at one moment. */
 export interface Shown {
@@ -117,31 +129,65 @@ function numbers(width: number, height: number): DataTexture {
 
 const dataOf = (map: DataTexture) => map.image.data as Float32Array
 
+/** A texture for so many streams with `size` numbers of four parts each. It is no larger than it has to be. */
+const numbersFor = (streams: number, size: number, inRow: number): DataTexture =>
+  numbers(size * 2 ** inRow, Math.max(1, Math.ceil(streams / 2 ** inRow)))
+
+/** The textures for so many streams: the line of each, and what changes from frame to frame. */
+export const texturesFor = (streams: number): { lines: DataTexture; values: DataTexture } => ({
+  lines: numbersFor(streams, POINTS, LINES_IN_ROW),
+  values: numbersFor(streams, VALUES, VALUES_IN_ROW),
+})
+
+/** Where the number `index` of the stream with this row is in such a texture. */
+function placeIn(
+  row: Node<'int'>,
+  index: Node<'int'> | number,
+  size: number,
+  inRow: number,
+): Node<'ivec2'> {
+  const beside = row.bitAnd(int(2 ** inRow - 1)).mul(int(size))
+  return ivec2(
+    beside.add(typeof index === 'number' ? int(index) : index),
+    row.shiftRight(int(inRow)),
+  )
+}
+
 /**
  * Draws all streams with two meshes: a skin of colour in each duct and pipe and on each cable, and
  * streaks that move along. What changes from frame to frame is in one small texture, so more streams cost
  * little. Streams that cannot be seen, because they stand still or belong to another system, are left out.
+ * Pipes that are small in the picture are drawn with fewer corners, and without streaks when they are thin
+ * lines. Their skin has bands that move too.
  */
 export class StreamDrawing {
   readonly object = new Group()
   private meshes: Mesh[] = []
   /** Along the line of each stream: the place, and its whole length. */
-  private readonly lines = numbers(POINTS, MOST)
-  private readonly values = numbers(VALUES, MOST)
+  private textures = texturesFor(0)
+  private readonly linesNode: TextureNode
+  private readonly valuesNode: TextureNode
   private readonly skin: MeshBasicNodeMaterial
   private readonly streak: MeshBasicNodeMaterial
   private lengths: number[] = []
   private streams: readonly Stream[] = []
   private skins: Drawn | null = null
   private streaks: Drawn | null = null
+  /** The space around each stream. */
+  private around: Box3[] = []
+  /** Which streams are small in the picture, and which are so thin that their streaks cannot be made out. */
+  private isSmall: boolean[] = []
+  private isThin: boolean[] = []
+  private hasFar: boolean[] = []
+  private frames = 0
 
   /** `depth` is that of the scene, to hide what is behind something solid. */
   constructor(depth: Node<'float'>) {
     this.object.name = 'streams'
-    const linesNode = texture(this.lines)
-    const valuesNode = texture(this.values)
-    this.skin = createSkin(valuesNode, depth)
-    this.streak = createStreak(linesNode, valuesNode, depth)
+    this.linesNode = texture(this.textures.lines)
+    this.valuesNode = texture(this.textures.values)
+    this.skin = createSkin(this.valuesNode, depth)
+    this.streak = createStreak(this.linesNode, this.valuesNode, depth)
   }
 
   /** Draws these streams in place of those before. Gives how long each one is, in metres. */
@@ -149,26 +195,34 @@ export class StreamDrawing {
     for (const { geometry } of this.meshes) geometry.dispose()
     this.meshes = []
     this.object.clear()
-    if (streams.length > MOST) console.warn(`Only the first ${String(MOST)} streams are drawn`)
-    const drawn = streams.slice(0, MOST)
-    this.streams = drawn
-    const rounded = drawn.map(({ route, bend }) => roundCorners(route, bend))
+    this.streams = streams
+    const rounded = streams.map(({ route, bend }) => roundCorners(route, bend))
     this.lengths = rounded.map(lengthOf)
 
-    const lines = dataOf(this.lines)
-    const values = dataOf(this.values).fill(0)
+    this.textures.lines.dispose()
+    this.textures.values.dispose()
+    this.textures = texturesFor(streams.length)
+    this.linesNode.value = this.textures.lines
+    this.valuesNode.value = this.textures.values
+    const lines = dataOf(this.textures.lines)
+    const values = dataOf(this.textures.values)
     rounded.forEach((line, row) => {
       spacedEvenly(line, POINTS).forEach((at, i) => {
         lines.set([...at, this.lengths[row] ?? 0], (row * POINTS + i) * 4)
       })
-      const stream = drawn[row]
+      const stream = streams[row]
       if (stream) values.set(sizesOf(stream), (row * VALUES + 3) * 4)
     })
-    this.lines.needsUpdate = true
+    this.around = rounded.map((line) =>
+      new Box3().setFromPoints(line.map((point) => new Vector3(...point))),
+    )
+    this.isSmall = streams.map(() => false)
+    this.isThin = streams.map(() => false)
+    this.frames = 0
 
-    const skins = drawn.map((stream, row) => {
-      if (!stream.isFull) return null
-      const { medium, radius } = stream
+    const skinOf = (stream: Stream, row: number, isFar: boolean) => {
+      const { medium, radius, route, bend } = stream
+      if (!stream.isFull || (isFar && medium === 'air')) return null
       // Air is seen around its duct and pulses around their cable. Water is seen inside its pipe,
       // which is cut open.
       const [size, sides] = {
@@ -177,17 +231,40 @@ export class StreamDrawing {
         refrigerant: [radius * 0.84, 14] as const,
         electricity: [radius * 1.35, 8] as const,
       }[medium]
-      const skin = pipe(rounded[row] ?? [], size, 0, sides)
+      const skin = isFar
+        ? pipe(roundCorners(route, bend, FAR_STEPS), size, 0, FAR_SIDES)
+        : pipe(rounded[row] ?? [], size, 0, sides)
       const metres = skin.getAttribute('uv')
-      const length = this.lengths[row] ?? 1
+      const length = metres.getX(metres.count - 1) || 1
       const along = Array.from({ length: metres.count }, (_, i) => metres.getX(i) / length)
       return skin
         .setAttribute('along', new Float32BufferAttribute(along, 1))
         .setAttribute('stream', new Float32BufferAttribute(along.fill(row), 1))
-    })
-    this.skins = this.skinsOf(skins)
-    this.streaks = this.streaksOf(drawn)
+    }
+    const near = streams.map((stream, row) => skinOf(stream, row, false))
+    const far = streams.map((stream, row) => skinOf(stream, row, true))
+    this.hasFar = far.map((it) => it !== null)
+    this.skins = this.skinsOf([...near, ...far])
+    this.streaks = this.streaksOf(streams)
     return this.lengths
+  }
+
+  /**
+   * Finds out which streams are small in the picture, now and then. `pixels` is how large a metre looks from
+   * a metre away. With `null`, as in a film, all are drawn in full.
+   */
+  seenFrom(eye: Vector3, pixels: number | null): void {
+    if (pixels !== null && this.frames++ % LOOKS !== 0) return
+    this.around.forEach((around, row) => {
+      const { radius = 0 } = this.streams[row] ?? {}
+      const size =
+        pixels === null ? Infinity : (radius * pixels) / Math.max(0.01, around.distanceToPoint(eye))
+      this.isSmall[row] =
+        this.hasFar[row] === true && size < (this.isSmall[row] === true ? SEEN_FROM : TINY_BELOW)
+      this.isThin[row] =
+        this.hasFar[row] === true &&
+        size < (this.isThin[row] === true ? SOLID_SEEN_FROM : TINY_SOLID_BELOW)
+    })
   }
 
   /** Sets how the stream with this number looks now. */
@@ -195,20 +272,23 @@ export class StreamDrawing {
     if (row >= this.lengths.length) return
     const share = travel / (this.lengths[row] ?? 1)
     const at = row * VALUES * 4
-    const values = dataOf(this.values)
+    const values = dataOf(this.textures.values)
     // A pattern that starts anew after so many metres does so once in ten minutes or more.
     values.set([travel % 1000, share - Math.floor(share), strength, level], at)
     const medium = this.streams[row]?.medium
     const isWater = medium === 'water' || medium === 'refrigerant' ? 1 : 0
     const pulses = medium === 'electricity' ? (speed < 0 ? -1 : 1) : 0
-    this.skins?.set(row, level * (isWater === 1 ? 1 : strength) > UNSEEN)
-    this.streaks?.set(row, level * strength > UNSEEN)
+    const hasSkin = level * (isWater === 1 ? 1 : strength) > UNSEEN
+    const isSmall = this.isSmall[row] === true
+    this.skins?.set(row, hasSkin && !isSmall)
+    this.skins?.set(this.lengths.length + row, hasSkin && isSmall)
+    this.streaks?.set(row, level * strength > UNSEEN && this.isThin[row] !== true)
     values.set([start.r, start.g, start.b, isWater, end.r, end.g, end.b, pulses], at + 4)
   }
 
   /** Call this once when all streams have their look. */
   update(): void {
-    this.values.needsUpdate = true
+    this.textures.values.needsUpdate = true
     this.skins?.update()
     this.streaks?.update()
   }
@@ -289,7 +369,8 @@ class Drawn {
 
   update(): void {
     this.frames++
-    const rows = this.isSeen.flatMap((it, row) => (it ? [row] : []))
+    const rows: number[] = []
+    for (let row = 0; row < this.isSeen.length; row++) if (this.isSeen[row] === true) rows.push(row)
     if (isSame(rows, this.rows)) return
     const before = new Set(this.rows)
     if (this.frames < LINGERS && rows.every((row) => before.has(row))) return
@@ -324,7 +405,7 @@ type Read = (value: number) => Node<'vec4'>
 
 function readerOf(values: TextureNode): Read {
   const row = int(attribute<'float'>('stream', 'float').add(0.5))
-  return (value) => values.load(ivec2(value, row))
+  return (value) => values.load(placeIn(row, value, VALUES, VALUES_IN_ROW))
 }
 
 /** 1 where nothing solid is in front, and 0 where something is. `allowed` is in metres. */
@@ -398,7 +479,8 @@ function createStreak(
   const lineAt = (share: Node<'float'>): Node<'vec4'> => {
     const point = share.clamp(0, 1).mul(POINTS - 1)
     const before = int(point.floor().min(POINTS - 2))
-    const load = (index: Node<'int'>) => lines.load(ivec2(index, row)) as unknown as Node<'vec4'>
+    const load = (index: Node<'int'>) =>
+      lines.load(placeIn(row, index, POINTS, LINES_IN_ROW)) as unknown as Node<'vec4'>
     return mix(load(before), load(before.add(1)), point.sub(float(before)))
   }
 

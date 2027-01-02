@@ -3,7 +3,7 @@ import type { Equipment } from '../../shared/api'
 import { addPipe, bendOf, tidyRoute } from '../building/routes'
 import { cylinder, Parts, type Point } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
-import { keepApart } from '../scene/paint'
+import { keepApart, keepFading } from '../scene/paint'
 import type { JoinedPart } from './assembled'
 import { type Branch, type EquipmentModel, type Port, standInPlace, type Way } from './model'
 import { partNamed } from './parts'
@@ -28,6 +28,8 @@ interface Placing {
   /** Turns the part around its middle, in radians. */
   readonly turn?: Point
   readonly scale?: number
+  /** Whether it is only in the picture while the equipment is open. */
+  readonly isInside?: boolean
   /** It is made smaller when it would be higher than this, in metres. */
   readonly highest?: number
   /** The colour of a machine. */
@@ -49,6 +51,11 @@ export class Assembly {
   readonly still = new Parts()
   /** What turns to glass when the equipment is opened. */
   readonly doors = new Parts()
+  /**
+   * What is only in the picture while the equipment is open, because something solid hides it
+   * otherwise. Leaving it out saves time where there are many.
+   */
+  readonly within = new Parts()
   readonly size: EquipmentType['look']['size']
   readonly ports: Record<string, Port> = {}
   readonly ways: Record<string, Way> = {}
@@ -57,6 +64,7 @@ export class Assembly {
   /** Whether its labels stand beside all of it. A long machine would be hidden by them otherwise. */
   labelsBeside = false
   private readonly object = new Group()
+  private readonly inside = new Group()
   private readonly placed: JoinedPart[] = []
 
   constructor(
@@ -81,7 +89,7 @@ export class Assembly {
   put(
     shape: Shape,
     room: Extent,
-    { turn = [0, 0, 0], scale = 1, highest = Infinity, paint }: Placing = {},
+    { turn = [0, 0, 0], scale = 1, isInside = false, highest = Infinity, paint }: Placing = {},
   ): JoinedPart {
     const body = this.type.body.find(({ id }) => id === shape.part)
     const made = partNamed(shape.shape)(
@@ -101,7 +109,7 @@ export class Assembly {
     object.rotation.set(...turn)
     object.scale.setScalar(Math.min(scale, highest / made.extent.height))
     object.updateMatrix()
-    this.object.add(object)
+    ;(isInside ? this.inside : this.object).add(object)
     const joints = Object.entries(made.ports).map(([id, at]): [string, Point] => [
       id,
       new Vector3(...at).applyMatrix4(object.matrix).toArray(),
@@ -142,10 +150,10 @@ export class Assembly {
    * Lays a pipe along `route`, which belongs to a way such as `condenser/water`. What is in it is as
    * it is at the share `done` of that way: 0 where it enters the part, and 1 where it has left it.
    */
-  pipe(way: string, route: readonly Point[], pipe: Pipe, done: 0 | 1): void {
+  pipe(way: string, route: readonly Point[], pipe: Pipe, done: 0 | 1, to = this.still): void {
     const line = tidyRoute(route)
     // Refrigerant is seen best in bare copper. Most pipes with cold gas are only insulated outside.
-    addPipe(this.still, line, pipe.radius, null, pipe.foam ?? pipe.medium !== 'refrigerant')
+    addPipe(to, line, pipe.radius, null, pipe.foam ?? pipe.medium !== 'refrigerant')
     this.flow(way, line, pipe, [done, done])
   }
 
@@ -176,13 +184,17 @@ export class Assembly {
   }
 
   build(): EquipmentModel {
-    const { object, still, doors, materials } = this
+    const { object, inside, still, within, doors, materials } = this
     object.add(still.build(materials))
+    inside.add(within.build(materials))
+    const hasInside = inside.children.some(({ children }) => children.length > 0)
+    keepApart(inside)
+    if (hasInside) object.add(inside)
     const closed = doors.build(materials)
     closed.name = DOORS
-    keepApart(closed)
+    keepFading(closed)
     if (closed.children.length > 0) object.add(closed)
-    return standInPlace(
+    const model = standInPlace(
       this.equipment,
       this.type,
       object,
@@ -192,5 +204,6 @@ export class Assembly {
       this.measured,
       this.labelsBeside,
     )
+    return hasInside ? { ...model, inside } : model
   }
 }

@@ -15,9 +15,21 @@ import { type MaterialName, type Materials, paintOf } from './materials'
 /** The materials that several paints can share. */
 type Merged = Extract<MaterialName, 'painted' | 'paintedCut'>
 
+/** What `Fades` has to know of a mesh. Only those with the same flags are merged. */
+const FLAGS = ['edgeless', 'seenFromAfar'] as const
+
 /** Keeps a group whole in `mergePaint`, because it moves, fades or disappears by itself. */
 export function keepApart(group: Object3D): void {
   group.userData['apart'] = true
+}
+
+/**
+ * The same for a group that fades by itself but never moves. From afar it is drawn together with the fixed
+ * parts of other things: see `joinPaint`.
+ */
+export function keepFading(group: Object3D): void {
+  keepApart(group)
+  group.userData['still'] = true
 }
 
 /**
@@ -63,7 +75,8 @@ export function mergePaint(thing: Object3D, materials: Materials): void {
       const where = child instanceof InstancedMesh ? child.instanceMatrix : null
       if (!places.includes(where)) places.push(where)
       const { castShadow, receiveShadow } = child
-      const key = [paint.into, castShadow, receiveShadow, places.indexOf(where)].join(' ')
+      const flags = FLAGS.filter((flag) => child.userData[flag] === true)
+      const key = [paint.into, castShadow, receiveShadow, ...flags, places.indexOf(where)].join(' ')
       const found = alike.get(key) ?? { into: paint.into, meshes: [] }
       found.meshes.push(child as Mesh)
       alike.set(key, found)
@@ -100,6 +113,7 @@ function replace(
   mesh.name = into
   mesh.castShadow = first.castShadow
   mesh.receiveShadow = first.receiveShadow
+  for (const flag of FLAGS) if (first.userData[flag] === true) mesh.userData[flag] = true
   const parent = isRepeated ? first.parent : thing
   for (const it of meshes) {
     it.geometry.dispose()
@@ -134,7 +148,8 @@ const STOREY = 3.6
 export function joinPaint(things: readonly Object3D[], materials: Materials): Joined[] {
   const alike = new Map<string, { into: Merged; parts: Mesh[] }>()
   const collect = (object: Object3D, height: number) => {
-    if (object.userData['apart'] === true || !object.visible) return
+    const { apart, still } = object.userData
+    if ((apart === true && still !== true) || !object.visible) return
     // What hangs on a mesh would disappear with it.
     const isAlone = object.children.length === 0
     if (object instanceof Mesh && !(object instanceof InstancedMesh) && isAlone) {

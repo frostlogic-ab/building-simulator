@@ -1,5 +1,5 @@
 import type { Building } from '../../state/building'
-import { type Chart, createChart } from '../chart'
+import { type Chart, createChart, lookOfLine } from '../chart'
 import { html, setText } from '../dom'
 import { formatNumber } from '../format'
 import { createHoursChart, type HoursChart } from '../hours-chart'
@@ -54,12 +54,13 @@ const createBody = (role: 'region' | 'tabpanel') =>
   html('div', { class: 'body', role, tabindex: '0' })
 
 /**
- * `missed` has what the BMS looks for in vain, `access` lets other computers connect, and `tour` starts
+ * `missed` has what the BMS looks for in vain, `cabinets` all that keep goods cold, `access` lets other computers connect, and `tour` starts
  * the tour of the building.
  */
 export function createBuildingPage(
   changer: Changes,
   missed: Tab,
+  cabinets: Tab,
   access: Tab,
   tour: HTMLElement,
 ): Page {
@@ -82,6 +83,7 @@ export function createBuildingPage(
       html('div', {}, html('dt', {}, 'Outdoors'), outdoors),
     ),
     ...missed.elements,
+    ...cabinets.elements,
     switches.element,
     weather.element,
     ...access.elements,
@@ -123,6 +125,7 @@ export function createBuildingPage(
       setText(rooms, words.rooms)
       setText(outdoors, words.outdoors)
       missed.update(building)
+      cabinets.update(building)
       access.update(building)
       switches.update(building, buildingSwitches(building))
       weather.update(building, conditions(building))
@@ -279,22 +282,10 @@ function createLiveTab(
 ): Tab {
   const chart = createTrendBox(trends)
   const use = createUseBox(trends)
-  const lines = html('tbody')
-  const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
-  const table = html(
-    'table',
-    {},
-    html(
-      'thead',
-      {},
-      html('tr', {}, html('td', {}, html('span', { class: 'visually-hidden' }, 'Value')), ...heads),
-    ),
-    lines,
-  )
-  const rows = new Rows(lines, createRow)
+  const [main, table] = [createTable(), createTable()]
   const controls = createControls(changer)
   const keys = createValues()
-  const facts = createValues()
+  const [about, facts] = [createValues(), createValues()]
   const breakers = createControls(changer, 'Breakers')
   const nothing = html('p', { class: 'muted' }, 'It measures nothing, and has no controls.')
   let room: string | undefined
@@ -309,9 +300,11 @@ function createLiveTab(
       keys.element,
       chart.element,
       use.element,
+      main.element,
+      about.element,
       controls.element,
       ...actions.elements,
-      table,
+      table.element,
       facts.element,
       breakers.element,
       nothing,
@@ -320,15 +313,21 @@ function createLiveTab(
     update: (building) => {
       actions.update(building)
       diagram.update(building)
-      const words = equipmentInWords(building, id)
+      const trend = trendOf(building, id)
+      const ofGoods = trend?.lines.find(({ name }) => name === 'Goods')
+      const goods = ofGoods && trends.samplesOf(ofGoods)
+      // The goods matter most, also where the cabinet has a circuit of its own.
+      const [cycle] = diagram.elements
+      if (ofGoods && cycle?.previousElementSibling !== chart.element) cycle?.before(chart.element)
+      const words = equipmentInWords(building, id, goods)
       if (!words) return
       keys.update(words.keys)
-      chart.update(building, trendOf(building, id), words.name)
+      chart.update(building, trend, words.name)
       use.update(building, id, words.name)
-      rows.update(words.rows, (row, it) => {
-        row.update(it)
-      })
-      table.hidden = words.rows.length === 0
+      // How a cabinet keeps its goods cold comes before what can be changed on it.
+      const first = words.main ?? { rows: 0, facts: 0 }
+      main.update(words.rows.slice(0, first.rows))
+      table.update(words.rows.slice(first.rows))
       const changeable = equipmentControls(building, id)
       controls.update(building, changeable)
       const switches = breakerSwitches(building, id)
@@ -337,7 +336,8 @@ function createLiveTab(
       const shown = new Set<string>(
         [...changeable, ...switches].flatMap(({ points = [] }) => points),
       )
-      facts.update(words.facts.filter((it) => !shown.has(it.id)))
+      about.update(words.facts.slice(0, first.facts))
+      facts.update(words.facts.slice(first.facts).filter((it) => !shown.has(it.id)))
       nothing.hidden = words.rows.length + words.facts.length + changeable.length > 0
       room = building.model.equipment.find((it) => it.id === id)?.room
       const inRoom = room === undefined ? undefined : roomInWords(building, room)
@@ -392,6 +392,24 @@ function createRow(): Line & { update: (row: Row) => void } {
 }
 
 /** Names with one value each. */
+/** What was asked for, what is true and what is measured. It is not there without rows. */
+function createTable(): { element: HTMLElement; update: (rows: readonly Row[]) => void } {
+  const lines = html('tbody')
+  const heads = ['Commanded', 'True', 'Measured'].map((name) => html('th', { scope: 'col' }, name))
+  const corner = html('td', {}, html('span', { class: 'visually-hidden' }, 'Value'))
+  const element = html('table', {}, html('thead', {}, html('tr', {}, corner, ...heads)), lines)
+  const rows = new Rows(lines, createRow)
+  return {
+    element,
+    update: (all) => {
+      element.hidden = all.length === 0
+      rows.update(all, (row, it) => {
+        row.update(it)
+      })
+    },
+  }
+}
+
 function createValues(): { element: HTMLElement; update: (facts: readonly Fact[]) => void } {
   const element = html('dl', { class: 'values' })
   const rows = new Rows(element, () => {
@@ -506,10 +524,11 @@ function createTrendBox(trends: Trends) {
         name: line.name,
         samples: () => trends.samplesOf(line),
         dashed: line.name === 'Commanded',
+        isCold: line.name === 'Air',
       }))
       keys.replaceChildren(
         ...series.map((it) =>
-          html('span', {}, html('i', { class: it.dashed ? 'key dashed' : 'key' }), it.name),
+          html('span', {}, html('i', { class: `key ${lookOfLine(it)}` }), it.name),
         ),
       )
       chart = createChart(series, {

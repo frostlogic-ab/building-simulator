@@ -12,6 +12,7 @@ import {
   InstancedMesh,
   LatheGeometry,
   Matrix4,
+  type NodeMaterial,
   Quaternion,
   SphereGeometry,
   Vector2,
@@ -54,6 +55,35 @@ export const PRODUCTS = {
     ),
     product('bottle', 0.07, 0.23, '#b8dbe8', '#d5efe4', '#f1a63c'),
     product('can', 0.066, 0.12, '#c23a32', '#2f6fa8', '#d9dcdd', '#4a9a5a', '#e8a23a'),
+  ],
+  /** What is in the cabinets for milk, meat, vegetables and frozen goods. */
+  dairy: [
+    product('box', 0.075, 0.2, '#f3f6f7', '#dfeaf4', '#e5efe2'),
+    product('box', 0.075, 0.2, '#3c7fc0', '#4aa05a', '#e2b43a', '#d2503c'),
+    product('can', 0.09, 0.1, '#f2efe6', '#e9c9d4', '#f0d58c'),
+    product('box', 0.13, 0.07, '#f0d060', '#e9e2cf', '#c9d8e6'),
+    product('bottle', 0.08, 0.21, '#f7f4ea', '#eddcc0', '#e3b7bf'),
+  ],
+  meat: [
+    product('box', 0.19, 0.05, '#a63a34', '#c35a4c', '#b04a3e'),
+    product('box', 0.17, 0.045, '#d98a7a', '#e2a493', '#e5b8a4'),
+    product('box', 0.15, 0.06, '#22262a', '#e8e4da', '#7c2620'),
+    product('box', 0.12, 0.09, '#f1e6d2', '#c8b48c', '#d9d9d4'),
+  ],
+  fish: [
+    product('box', 0.19, 0.045, '#ef8a63', '#f3a27e', '#cfd6d8'),
+    product('box', 0.16, 0.05, '#2c5f96', '#dfeaf4', '#8fb4c4'),
+    product('can', 0.1, 0.07, '#e8ecec', '#3a6ea8', '#c9d8e6'),
+  ],
+  fresh: [
+    product('bag', 0.17, 0.14, '#5f9a3f', '#79b24a', '#4a8540'),
+    product('box', 0.16, 0.09, '#c8372d', '#7a2b58', '#d95a2a', '#4c7f3a'),
+    product('box', 0.13, 0.1, '#f0ead8', '#7fae50', '#e0b13f'),
+  ],
+  frozen: [
+    product('bag', 0.2, 0.22, '#3f8a4f', '#2e6fa6', '#d9e6ee', '#c9563e'),
+    product('box', 0.24, 0.05, '#c4432f', '#e6dcc6', '#2f7a5a', '#e2a336'),
+    product('box', 0.16, 0.12, '#eef2f4', '#3a6ea8', '#b14a6a', '#e7c35a'),
   ],
   dry: [
     product('box', 0.15, 0.24, '#d9a441', '#c4502f', '#3f7f5a', '#2f5f8f', '#e9e1cd'),
@@ -151,16 +181,52 @@ interface Item {
   readonly isInFront: boolean
 }
 
-/** The packages on a piece of the floor. Only one of the two groups is in the picture. */
+/** The packages on a piece of the floor. At most one of the two groups is in the picture. */
 export interface GoodsPiece {
   readonly around: Box3
   readonly near: Group
   readonly far: Group
 }
 
+/** What `Goods` makes. */
+export interface BuiltGoods {
+  readonly object: Group
+  readonly pieces: readonly GoodsPiece[]
+  /** The blocks of every piece together, for when none of them is near. */
+  readonly all: Group
+}
+
+/** A piece of the floor shows its packages when the camera comes so near, in metres, and not beyond. */
+const [NEARER, FURTHER] = [17, 20]
+
+/**
+ * Packages far from the camera `at` are only blocks. A hall is so long that this differs from one end
+ * to the other. With `near` all are packages, and with `both` everything is there at once.
+ */
+export function showGoods(
+  { pieces, all }: BuiltGoods,
+  at: Vector3,
+  show: 'byDistance' | 'near' | 'both' = 'byDistance',
+): void {
+  const isBoth = show === 'both'
+  for (const { around, near, far } of pieces) {
+    const isShown = near.visible && !far.visible
+    near.visible =
+      show !== 'byDistance' || around.distanceToPoint(at) < (isShown ? FURTHER : NEARER)
+    far.visible = isBoth || !near.visible
+  }
+  // When no piece is near, the blocks of all of them are drawn in one go.
+  const isFar = !pieces.some(({ near }) => near.visible)
+  all.visible = isBoth || isFar
+  if (isFar) for (const { far } of pieces) far.visible = false
+}
+
 /** All packages and all fruit of one storey. Those of one shape are drawn in one go. */
 export class Goods {
   private readonly pieces = new Map<string, Item[]>()
+
+  /** As `chilledGoods`, they stand in one cabinet, which changes as a whole. */
+  constructor(private readonly kind: 'goods' | 'chilledGoods' = 'goods') {}
 
   /** How many there are. */
   get count(): number {
@@ -170,25 +236,25 @@ export class Goods {
   /** `place` also says how large it is. */
   put(shape: PackageShape, place: Matrix4, colour: string | Color, isInFront = true): void {
     const at = new Vector3().setFromMatrixPosition(place)
-    const key = `${String(Math.floor(at.x / PIECE))} ${String(Math.floor(at.z / PIECE))}`
+    const key =
+      this.kind === 'goods'
+        ? `${String(Math.floor(at.x / PIECE))} ${String(Math.floor(at.z / PIECE))}`
+        : ''
     const items = this.pieces.get(key) ?? []
     items.push({ shape, place, colour: new Color(colour), isInFront })
     this.pieces.set(key, items)
   }
 
-  build(materials: Materials): { object: Group; pieces: GoodsPiece[] } {
+  build(materials: Materials): BuiltGoods {
     const object = new Group()
+    const material = materials[this.kind]
     const pieces = [...this.pieces.values()].map((items): GoodsPiece => {
       const [near, far] = [new Group(), new Group()]
       for (const shape of ['box', 'can', 'bottle', 'bag', 'ball'] as const) {
         const those = items.filter((item) => item.shape === shape)
-        add(near, NEAR[shape](), those, materials, shape !== 'ball' && shape !== 'bag')
+        add(near, NEAR[shape](), those, material, shape !== 'ball' && shape !== 'bag')
       }
-      const seen = items.filter(({ isInFront }) => isInFront)
-      const balls = seen.filter(({ shape }) => shape === 'ball')
-      add(far, FAR.ball(), balls, materials, false)
-      const blocks = seen.filter(({ shape }) => shape !== 'ball')
-      add(far, FAR.block(), blocks, materials, true)
+      addFar(far, items, material)
       const around = new Box3().setFromPoints(
         items.map(({ place }) => new Vector3().setFromMatrixPosition(place)),
       )
@@ -196,15 +262,33 @@ export class Goods {
       object.add(near, far)
       return { around, near, far }
     })
-    return { object, pieces }
+    const all = new Group()
+    if (this.kind === 'goods') addFar(all, [...this.pieces.values()].flat(), material)
+    all.visible = false
+    object.add(all)
+    return { object, pieces, all }
   }
+}
+
+/** The blocks that stand for these from far away. */
+function addFar(to: Group, items: readonly Item[], material: NodeMaterial): void {
+  const seen = items.filter(({ isInFront }) => isInFront)
+  const isBall = ({ shape }: Item) => shape === 'ball'
+  add(to, FAR.ball(), seen.filter(isBall), material, false)
+  add(
+    to,
+    FAR.block(),
+    seen.filter((item) => !isBall(item)),
+    material,
+    true,
+  )
 }
 
 function add(
   to: Group,
   shape: BufferGeometry,
   items: readonly Item[],
-  materials: Materials,
+  material: NodeMaterial,
   hasBand: boolean,
 ): void {
   if (items.length === 0) return
@@ -213,7 +297,7 @@ function add(
   const { count } = shape.getAttribute('position')
   shape.setAttribute('tint', new InstancedBufferAttribute(tints, 3))
   shape.setAttribute('band', new BufferAttribute(new Float32Array(count).fill(hasBand ? 1 : 0), 1))
-  const mesh = new InstancedMesh(shape, materials.goods, items.length)
+  const mesh = new InstancedMesh(shape, material, items.length)
   items.forEach(({ place }, i) => {
     mesh.setMatrixAt(i, place)
   })

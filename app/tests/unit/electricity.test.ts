@@ -196,6 +196,9 @@ describe('a breaker', () => {
     expect((angles[1] ?? 0) - (angles[0] ?? 0)).toBeGreaterThan(0.3)
     expect((angles[2] ?? 0) - (angles[1] ?? 0)).toBeGreaterThan(0.3)
     expect([atWork, floorOff, tripped].map(flag)).toEqual([false, false, true])
+    // It tells a state, so it is not left out as soon as other small things that move.
+    const marks = handle(tripped).parent?.getObjectByName('flag')?.children ?? []
+    expect(marks.map(({ userData }) => userData['seenFromAfar'] === true)).toEqual([true])
     expect(lamp(atWork)).not.toBe(lamp(floorOff))
     expect(lamp(floorOff)).not.toBe(lamp(tripped))
   })
@@ -407,9 +410,12 @@ describe('the fixed parts of the equipment that are drawn together', () => {
   const installation = installationOf(atWork)
   const joined = installation.join()
   const parts = joined.flatMap((it) => it.parts)
-  /** Whether it can move or disappear by itself, or stands in something that can. */
-  const isApart = (object: Object3D | null): boolean =>
-    object !== null && (object.userData['apart'] === true || isApart(object.parent))
+  /** Whether it can move or disappear by itself, or stands in something that can. A front only fades. */
+  const isApart = (object: Object3D | null): boolean => {
+    if (object === null) return false
+    const { apart, still } = object.userData
+    return (apart === true && still !== true) || isApart(object.parent)
+  }
 
   it('are none of those that move or disappear by themselves', () => {
     expect(parts.length).toBeGreaterThan(100)

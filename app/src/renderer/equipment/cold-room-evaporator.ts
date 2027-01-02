@@ -2,13 +2,18 @@ import type { Equipment } from '../../shared/api'
 import { box, type Point, roundedBox } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import { Assembly } from './assembly'
+import { DEFROST, type GoodsLimits, keepsGoods, stateOfCabinet } from './cold-goods'
+import { MeltWater } from './melt-water'
 import type { EquipmentModel } from './model'
+import { StateLamp } from './state-lamp'
 import type { EquipmentType } from './type'
 
 /** The radius of the pipes for liquid, for what boils and for gas, in metres. */
 const [LIQUID, MIXTURE, GAS] = [0.01, 0.012, 0.018]
 /** The sheet metal around it, in metres. */
 const SHEET = 0.012
+/** The radius of its lamp, which is seen from the floor, in metres. */
+const LAMP = 0.024
 /** From its side to the pipes there. */
 const BESIDE = 0.06
 
@@ -23,12 +28,13 @@ export const isColdRoomEvaporator = ({ body, connections, look }: EquipmentType)
 
 /**
  * A casing that hangs from the ceiling, with fans in front of the fins. The liquid comes to its valve
- * at the left end, and the gas leaves at the right one.
+ * at the left end, and the gas leaves at the right one. `limits` are those of the goods in the room.
  */
 export function createColdRoomEvaporator(
   equipment: Equipment,
   type: EquipmentType,
   materials: Materials,
+  limits?: GoodsLimits,
 ): EquipmentModel {
   const it = new Assembly(equipment, type, materials)
   const { width_m: width, height_m: height, depth_m: depth } = it.size
@@ -94,7 +100,8 @@ export function createColdRoomEvaporator(
   for (const edge of [back - 0.03, front + 0.03]) {
     still.add('galvanised', box(long + 0.02, 0.04, 0.006), [0, low - 0.03, edge])
   }
-  still.add('dark', box(0.03, 0.05, 0.03), [long * 0.44, low - 0.07, back + 0.04])
+  const drain = [long * 0.44, back + 0.04] as const
+  still.add('dark', box(0.03, 0.05, 0.03), [drain[0], low - 0.07, drain[1]])
 
   const paths = (kind: string) => type.body.find((part) => part.type === kind)
   const [evaporator, expansion, fan] = ['air-evaporator', 'expansion-valve', 'fan'].map(paths)
@@ -177,5 +184,53 @@ export function createColdRoomEvaporator(
       },
     }
   }
-  return it.build()
+  const tray = { y: low - 0.045, z, deep: deep + 0.06, drain }
+  const place = { at: it.placeOf(coil), room: coil.made.extent }
+  const water = new MeltWater(place, tray, materials)
+  const at: Point = [long / 2 - 0.065, low + 0.06, front + 0.016]
+  const lamp = keepsGoods(type) ? new StateLamp(at, materials, LAMP) : undefined
+  // On a dark plate, because the casing is nearly white
+  if (lamp) still.add('dark', box(0.09, 0.09, 0.01), [at[0], at[1], front + 0.01])
+  return withDefrost(it.build(), `${equipment.id}/${evaporator.id}`, water, lamp, limits)
+}
+
+/** Lets water run from the coil as it melts, and the lamp tell how the cooler is, if it has one. */
+function withDefrost(
+  base: EquipmentModel,
+  coil: string,
+  water: MeltWater,
+  lamp: StateLamp | undefined,
+  limits: GoodsLimits | undefined,
+): EquipmentModel {
+  const { id, object } = base
+  object.add(water.object)
+  if (lamp) object.add(lamp.object)
+  object.updateMatrixWorld(true)
+  // For how many pictures time has stood still
+  let stood = 0
+  return {
+    ...base,
+    update: (readings, seconds) => {
+      base.update(readings, seconds)
+      stood = seconds > 0 ? 0 : stood + 1
+      const defrost = readings.status?.(`${id}/defrost`) ?? DEFROST.none
+      water.run(
+        readings.frost?.(coil)?.drains ?? 0,
+        defrost,
+        seconds,
+        stood > 2 ? Infinity : seconds,
+      )
+      const [hasPower, isOn] = [readings.hasPower?.(id) !== false, readings.isOn(`${id}/on`)]
+      const goods = readings.number(`${id}/goods`)
+      lamp?.show(stateOfCabinet({ hasPower, isOn, defrost, goods }, limits), seconds)
+    },
+    describe: () => {
+      const seen = [
+        ...(lamp ? [lamp.inWords] : []),
+        ...(water.runs > 0.01 ? ['water runs from the coil'] : []),
+      ].join(', ')
+      const text = base.describe()
+      return seen ? `${text}${text.includes(':') ? ', ' : ': '}${seen}` : text
+    },
+  }
 }

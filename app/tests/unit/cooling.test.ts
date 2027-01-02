@@ -40,7 +40,7 @@ import { buildingSwitches, equipmentControls } from '../../src/renderer/ui/detai
 import { equipmentInWords } from '../../src/renderer/ui/details/equipment'
 import { howItWorks } from '../../src/renderer/ui/details/how'
 import { equipmentIn, systemsOf } from '../../src/renderer/ui/systems'
-import type { Equipment, Model, RefrigerantPlace } from '../../src/shared/api'
+import type { Equipment, FrostNow, Model, RefrigerantPlace } from '../../src/shared/api'
 // What the core calculated for the office. record-cooling.ts says how to record it again.
 import recording from '../fixtures/office-cooling.jsonl?raw'
 
@@ -199,10 +199,11 @@ describe('the circuit of the running chiller', () => {
 })
 
 describe('the frost', () => {
-  const frostIn = (moment: Moment) => at(moment).frost?.[COIL] ?? { mass: NaN, filled: NaN }
+  const frostIn = (moment: Moment) =>
+    at(moment).frost?.[COIL] ?? { mass: NaN, filled: NaN, drains: 0 }
 
   /** The thickness and the height of the frost on each fin, as it is drawn. */
-  function drawn(moment: Moment | { mass: number; filled: number }) {
+  function drawn(moment: Moment | FrostNow) {
     const building = typeof moment === 'string' ? at(moment) : at('running')
     const now = typeof moment === 'string' ? building : { ...building, frost: { [COIL]: moment } }
     const unit = installation.get('evaporator-2')
@@ -221,7 +222,7 @@ describe('the frost', () => {
   it('is as thick as the calculated mass makes it', () => {
     const { mass, filled } = frostIn('running')
     expect(mass).toBeGreaterThan(0.01)
-    const times = (n: number) => drawn({ mass: mass * n, filled: filled * n })
+    const times = (n: number) => drawn({ mass: mass * n, filled: filled * n, drains: 0 })
     const [one, two, four] = [times(1), times(2), times(4)]
     expect(one.isSeen).toBe(true)
     expect(two.thickness).toBeGreaterThan(one.thickness)
@@ -239,7 +240,7 @@ describe('the frost', () => {
   })
 
   it('is gone when nothing of it is left', () => {
-    expect(drawn({ mass: 0, filled: 0 }).isSeen).toBe(false)
+    expect(drawn({ mass: 0, filled: 0, drains: 0 }).isSeen).toBe(false)
     expect(lookOfFrost(0)).toEqual({ thickness: 0, reach: 0 })
   })
 
@@ -325,7 +326,7 @@ describe('the details of cooling equipment', () => {
       )
     expect(facts(CHILLER)['Cooling']).toMatch(/kW$/)
     expect(Number(facts(CHILLER)['Cooling for each kW'])).toBeGreaterThan(1)
-    expect(facts('evaporator-2')['Frost']).toMatch(/^0\.\d\d kg$/)
+    expect(facts('evaporator-2')['Ice on the coil']).toMatch(/^\d+(\.\d)? %, 0\.\d\d kg$/)
   })
 
   it('tell what the plant of the cold rooms does, from its own sensors', () => {
@@ -492,15 +493,16 @@ describe('a chilled beam without a chiller', () => {
 
 describe('the types that cool', () => {
   it.each([
-    ['chiller', isChiller],
-    ['refrigeration-plant', isRefrigerationPlant],
-    ['evaporator', isColdRoomEvaporator],
-    ['dry-cooler', isDryCooler],
-    ['room-cooler', isRoomCooler],
-    ['buffer-tank', isBufferTank],
-  ] as const)('look like a %s only when they are one', (id, isIt) => {
+    [['chiller'], isChiller],
+    [['refrigeration-plant'], isRefrigerationPlant],
+    // Both hang in a cold room.
+    [['ceiling-cooler', 'evaporator'], isColdRoomEvaporator],
+    [['dry-cooler'], isDryCooler],
+    [['room-cooler'], isRoomCooler],
+    [['buffer-tank'], isBufferTank],
+  ] as const)('look like a %s only when they are one', (ids, isIt) => {
     const alike = Object.entries(TYPES).filter(([, type]) => type && isIt(type))
-    expect(alike.map(([name]) => name)).toEqual([id])
+    expect(alike.map(([name]) => name)).toEqual([...ids])
   })
 })
 
@@ -527,7 +529,7 @@ describe('the meshes of the equipment', () => {
         isOn: () => value > 0,
         hasTripped: () => value > 50,
         flow: () => value / 100,
-        frost: () => ({ mass: value / 100, filled: value / 100 }),
+        frost: () => ({ mass: value / 100, filled: value / 100, drains: 0 }),
       }
       for (let i = 0; i < 5; i++) unit.update(readings, 0.05)
       return still(unit.object).filter((it) => !/^(frost|lamp) /.test(it))

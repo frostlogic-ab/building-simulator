@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::clock::{Mode, Speed};
-use crate::equipment::CoilState;
 use crate::equipment::description::{ProtocolName, Timing};
+use crate::equipment::{CaseState, CoilState};
 use crate::link::{self, LinkMessage, ProgramState, Status, Wrong};
 use crate::model::connection::{Connection, Direction, End, Medium};
 use crate::model::construction::{Construction, WindowType};
@@ -843,6 +843,11 @@ pub struct State {
     /// changed, and when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frost: Option<BTreeMap<String, FrostNow>>,
+    /// Every display case, if anything in them changed. Each is named by the equipment and the
+    /// part, for example `cabinet-1/case`. It is left out when nothing changed, and when there
+    /// are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cases: Option<BTreeMap<String, CaseNow>>,
     /// What was added to the activity list, the oldest first. The first state has
     /// the whole list.
     pub activity: Vec<ActivityEntry>,
@@ -958,6 +963,10 @@ pub struct Sample {
     /// in recordings from before the app showed it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frost: Option<BTreeMap<String, FrostNow>>,
+    /// Every display case, in every sample. It is left out when there are none, and in
+    /// recordings from before the app showed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cases: Option<BTreeMap<String, CaseNow>>,
     /// The true temperature of the air in each room, in °C. All of them in every sample.
     /// The first recordings do not have it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1051,6 +1060,9 @@ pub struct FrostNow {
     /// The share of the room between the fins that it takes, from 0 to 1. Twice the mass takes
     /// twice the room.
     pub filled: f64,
+    /// The water that runs off the coil, as dew or from frost that melts, in g/s. Frost that goes
+    /// back to the air does not run off.
+    pub drains: f64,
 }
 
 impl FrostNow {
@@ -1059,6 +1071,27 @@ impl FrostNow {
         Self {
             mass: (coil.frost * 1000.0).round() / 1000.0,
             filled: (coil.filled * 10_000.0).round() / 10_000.0,
+            drains: (coil.draining * 100_000.0).round() / 100.0,
+        }
+    }
+}
+
+/// The front of a display case, for the 3D view. It is what is true: no sensor measures it.
+#[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
+pub struct CaseNow {
+    /// The cold air that falls out through the front, in l/s. As much warm air comes in.
+    pub spill: f64,
+    /// The mist on the inside of its doors, in g/m². It is left out without doors.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mist: Option<f64>,
+}
+
+impl CaseNow {
+    /// Smaller changes cannot be seen.
+    pub fn new(case: &CaseState<'_>) -> Self {
+        Self {
+            spill: (case.taken.air / AIR_DENSITY * 10_000.0).round() / 10.0,
+            mist: case.mist.map(|it| (it * 10_000.0).round() / 10.0),
         }
     }
 }

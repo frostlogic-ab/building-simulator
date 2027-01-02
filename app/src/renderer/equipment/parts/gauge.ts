@@ -1,5 +1,5 @@
 import { box, cylinder, Parts } from '../../scene/geometry'
-import { addMoving, type MakePart } from './part'
+import { addTelling, type MakePart } from './part'
 import { ALONG_Z, count } from './shapes'
 
 const RADIUS = 0.045
@@ -26,7 +26,7 @@ export const makeGauge: MakePart = (_request, materials) => {
   needle.add('black', cylinder(0.005, 0.004, 16), undefined, ALONG_Z)
 
   const object = still.build(materials)
-  const moving = addMoving(object, 'needle', needle, materials, [0, 0, 0.017])
+  const moving = addTelling(object, 'needle', needle, materials, [0, 0, 0.017])
   let shown = 0
   const point = (position: number) => {
     shown = Math.min(1, Math.max(0, position))

@@ -3,6 +3,7 @@ import { breakersIn, breakerState } from '../../equipment/electricity'
 import { litresIn, tapsOf, tapWaterOf } from '../../equipment/tap-water'
 import { isCo2Plant, isGasCooler, typeOf, waitsFor } from '../../equipment/type'
 import type { Building } from '../../state/building'
+import { cabinetStatus } from './cabinets'
 import { type Point, pointsOf } from './points'
 
 /** One word on how the equipment is, with the colour of its mark. */
@@ -54,6 +55,8 @@ export function statusOf(building: Building, equipment: string): Status {
     if (hasAlarm) return { light: 'bad', text: 'Alarm of its protection' }
   } else if (decidedBy('protection')) return { light: 'bad', text: 'Held by its protection' }
 
+  const cold = cabinetStatus(building, equipment)
+  if (cold?.light === 'bad') return cold
   const onOff = points.find(isSwitch)
   if (onOff?.values.commanded === false) {
     return isOffBySchedule(building.activity, onOff.id)
@@ -76,6 +79,7 @@ export function statusOf(building: Building, equipment: string): Status {
   if (program?.state === 'needs-permission' || program?.state === 'waiting-to-connect') {
     return { light: 'idle', text: 'No program yet' }
   }
+  if (cold) return cold
   const running = isOn('running') ?? (onOff ? true : undefined)
   if (running !== undefined) {
     if (!running) return { light: 'idle', text: 'Not running' }

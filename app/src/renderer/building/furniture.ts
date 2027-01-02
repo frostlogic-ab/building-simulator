@@ -21,7 +21,7 @@ import {
   torus,
 } from '../scene/geometry'
 import type { Footprint } from '../people/floor'
-import { Goods, type GoodsPiece } from './goods'
+import { type BuiltGoods, Goods } from './goods'
 import type { MaterialName, Materials } from '../scene/materials'
 
 /** Where a piece of furniture stands. It looks along z, and `turn` turns it in radians. */
@@ -108,7 +108,7 @@ export class Furnishing {
     furniture: Group
     details: Group
     lights: ReadonlyMap<string, Lights>
-    goods: { object: Group; pieces: readonly GoodsPiece[] }
+    goods: BuiltGoods
   } {
     const lights = [...this.lights].map(([room, { lamps, screens }]): [string, Lights] => [
       room,

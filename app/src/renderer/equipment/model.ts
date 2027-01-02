@@ -1,6 +1,7 @@
 import { Box3, type Group, type Object3D, Vector3 } from 'three/webgpu'
-import type { ElectricFlow, Equipment, FrostNow, PointId } from '../../shared/api'
+import type { CaseNow, ElectricFlow, Equipment, FrostNow, PointId } from '../../shared/api'
 import type { Point } from '../scene/geometry'
+import type { FromAfar } from './crowd'
 import { DOORS } from './parts/casing'
 import type { Part, PartState, Status } from './parts/part'
 import { hasLabel, type Measured, sensorPlace } from './sensors'
@@ -22,8 +23,12 @@ export interface Readings {
   light?(equipment: string): number
   /** The calculated flow in l/s through a way, such as `taps-1/basin/cold`. It is 0 without one. */
   flow?(way: string): number
+  /** What a controller says it does, such as `cabinet-1/defrost`. Nothing measures whether it is true. */
+  status?(point: string): number | undefined
   /** The frost on an evaporator, such as `evaporator-1/coil`. It has none without one. */
   frost?(part: string): FrostNow | undefined
+  /** The mist on a display case and what spills from it, such as `cabinet-1/case`. */
+  case?(part: string): CaseNow | undefined
   /** How much of a receiver is liquid, such as `chiller-1/receiver`, from 0 to 1. */
   level?(part: string): number | undefined
 }
@@ -76,6 +81,8 @@ export interface Branch {
   done: readonly [number, number]
   /** How many such pieces lie beside each other and share the flow. */
   beside: number
+  /** The opening that all of them together leave for the flow, in m². It follows from `radius` without this. */
+  area?: number
   /** From the middle to the inside of a bend, where that is not the one of the whole way. */
   bend?: number
   /** Whether it is one pipe, along which the medium changes evenly. */
@@ -84,6 +91,17 @@ export interface Branch {
   falls?: boolean
   /** The other flows that are in it here, by their ids in the state of the core. */
   mixedWith?: readonly string[]
+}
+
+/** The way of cold air that falls out of something, from where it leaves to where it fades on the floor. */
+export interface Spill {
+  /** The part of the body that it falls out of. */
+  readonly part: string
+  /** In the middle of its width. */
+  readonly route: readonly Point[]
+  /** The direction of its width, and how wide it is. */
+  readonly along: Point
+  readonly wide: number
 }
 
 /** Where a sensor is in the building. */
@@ -112,8 +130,21 @@ export interface EquipmentModel {
   readonly parts: ReadonlyMap<string, Box3>
   /** What closes it, if it can be opened. Without that, its inside can be seen. */
   readonly doors: Object3D | undefined
+  /** What is only in the picture while it is open. */
+  readonly inside?: Object3D
+  /**
+   * How far something is that goes on moving when the equipment is built again, by its name and from 0 to
+   * 1. So the doors of a cabinet slide in when they are fitted.
+   */
+  readonly kept?: Record<string, number>
   /** Moves it on to the state in `readings`, so many seconds after the last time. */
   update(readings: Readings, seconds: number): void
+  /** Where the cold air of a cabinet falls out through its front. */
+  readonly spills?: Spill
+  /** What can be drawn together with that of other equipment while the camera is far away. */
+  readonly fromAfar?: readonly FromAfar[]
+  /** Shows what can be seen from so far away, in metres. */
+  seenFrom?(metres: number): void
   /** What can be seen of its state, in words. */
   describe(): string
 }

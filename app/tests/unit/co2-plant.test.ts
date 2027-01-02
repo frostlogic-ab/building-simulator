@@ -13,7 +13,7 @@ import { Installation } from '../../src/renderer/equipment/installation'
 import type { EquipmentModel, Readings } from '../../src/renderer/equipment/model'
 import { isCo2Plant, isGasCooler, TYPES } from '../../src/renderer/equipment/type'
 import { cyclesOf, stateAfter } from '../../src/renderer/flows/cycle'
-import { MOST } from '../../src/renderer/flows/drawing'
+import { LARGEST, texturesFor } from '../../src/renderer/flows/drawing'
 import {
   colourAt,
   liquidLevels,
@@ -188,6 +188,18 @@ describe('the plant in 3D', () => {
       return colour.g > 0.5
     }
     expect([...CHILLED, ...FROZEN].filter(isLit)).toEqual(['chilled-1', 'frozen-1', 'frozen-2'])
+  })
+
+  it('keeps the needles and the marks of its valves in the picture, however small they are', () => {
+    const marks: boolean[] = []
+    plant.object.traverse((it) => {
+      if (it.name !== 'needle' && it.name !== 'valve-mark') return
+      it.traverse((mesh) => {
+        if ('isMesh' in mesh) marks.push(mesh.userData['seenFromAfar'] === true)
+      })
+    })
+    expect(marks.length).toBeGreaterThan(4)
+    expect(marks).not.toContain(false)
   })
 
   it('has the calculated level of the liquid in the glass of its receiver', () => {
@@ -492,9 +504,15 @@ describe('the pipes to the cabinets', () => {
     expect(passingIn(all, 'gone', ['gone too'])).toBeUndefined()
   })
 
-  it('all fit into the drawing, with everything else that flows in the store', () => {
+  it('fit into the drawing on every graphics card, with everything else that flows in the store', () => {
     const streams = streamsOf(ways ?? new Map(), whole.waysThroughParts, store.rooms)
-    expect(streams.length).toBeLessThan(0.8 * MOST)
+    expect(streams.length).toBeGreaterThan(LARGEST)
+    // Also a store that is twice as large
+    for (const count of [streams.length, 2 * streams.length]) {
+      for (const { image } of Object.values(texturesFor(count))) {
+        expect(Math.max(image.width, image.height)).toBeLessThanOrEqual(LARGEST)
+      }
+    }
   })
 })
 

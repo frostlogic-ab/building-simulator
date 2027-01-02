@@ -193,6 +193,8 @@ pub struct CoilState<'a> {
     pub filled: f64,
     /// All water that has run off it so far, in kg.
     pub drained: f64,
+    /// The water that runs off it now, in kg/s.
+    pub draining: f64,
     /// The share of the way between its fins that is open, where it is narrowest.
     pub open: f64,
 }
@@ -222,6 +224,8 @@ pub struct CaseState<'a> {
     pub doors_open: usize,
     /// How far down its night blind is, from 0 to 1.
     pub blind: f64,
+    /// On the inside of its doors, in kg/m². `None` without doors.
+    pub mist: Option<f64>,
     /// The water in its air and on its surfaces, in kg.
     pub water: f64,
     /// What it took from its room in the last step.
@@ -2187,6 +2191,7 @@ impl Plant {
             frost: it.frost().mass(),
             filled: it.frost().filled(),
             drained: it.frost().drained(),
+            draining: it.frost().draining(),
             open: it.frost().open_share(),
         })
     }
@@ -2210,6 +2215,7 @@ impl Plant {
             limits: it.case.limits(),
             doors_open: it.case.doors_open(),
             blind: it.case.blind(),
+            mist: it.case.mist(),
             water: it.case.water(),
             taken: it.case.exchange(),
         })

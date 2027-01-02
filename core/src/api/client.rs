@@ -21,9 +21,9 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::files::{Files, save_moment};
 use super::protocol::{
-    ClientMessage, ClockMode, Command, ElectricFlow, EquipmentProblem, FileFormat, Flow, FrostNow,
-    Known, Model, ModelChanges, PointInfo, PortPoints, Program, RefrigerantCircuit, ServerMessage,
-    State, TemplateInfo, WeatherNow,
+    CaseNow, ClientMessage, ClockMode, Command, ElectricFlow, EquipmentProblem, FileFormat, Flow,
+    FrostNow, Known, Model, ModelChanges, PointInfo, PortPoints, Program, RefrigerantCircuit,
+    ServerMessage, State, TemplateInfo, WeatherNow,
 };
 use super::recordings::{Asked, Recordings};
 use super::templates::Templates;
@@ -480,6 +480,7 @@ struct Told {
     electricity: Vec<(electric_network::PartId, ElectricFlow)>,
     refrigerant_circuits: Vec<RefrigerantCircuit>,
     frost: BTreeMap<String, FrostNow>,
+    cases: BTreeMap<String, CaseNow>,
     /// How much of the activity list.
     activity: usize,
     /// How much each program has said.
@@ -517,6 +518,8 @@ pub(crate) struct Picture {
     pub refrigerant_circuits: Vec<RefrigerantCircuit>,
     /// By the evaporator.
     pub frost: BTreeMap<String, FrostNow>,
+    /// By the display case.
+    pub cases: BTreeMap<String, CaseNow>,
     pub programs: Vec<(Id, link::Status)>,
     pub equipment_problems: Vec<EquipmentProblem>,
     pub can_undo: bool,
@@ -575,6 +578,7 @@ impl Follower {
                         electricity: Vec::new(),
                         refrigerant_circuits: Vec::new(),
                         frost: BTreeMap::new(),
+                        cases: BTreeMap::new(),
                         activity: 0,
                         programs: BTreeMap::new(),
                         returns: picture.returns,
@@ -606,6 +610,7 @@ impl Follower {
             told.electricity.clear();
             told.refrigerant_circuits.clear();
             told.frost.clear();
+            told.cases.clear();
             told.activity = 0;
         }
         // A device gets its address a moment after it came to the building.
@@ -653,6 +658,10 @@ impl Follower {
             told.frost.clone_from(&picture.frost);
             picture.frost
         });
+        let cases = (picture.cases != told.cases).then(|| {
+            told.cases.clone_from(&picture.cases);
+            picture.cases
+        });
         told.activity += picture.activity.len();
         let programs = picture.programs.into_iter().map(|(equipment, status)| {
             let known = told.programs.entry(equipment.clone()).or_default();
@@ -690,6 +699,7 @@ impl Follower {
             without_power: picture.without_power,
             refrigerant_circuits: circuits,
             frost,
+            cases,
             activity: picture.activity.into_iter().map(Into::into).collect(),
             recording: self.recordings.now(),
         })));
@@ -796,6 +806,10 @@ impl Picture {
             frost: simulation
                 .coils()
                 .map(|it| (it.id.to_string(), FrostNow::new(&it)))
+                .collect(),
+            cases: simulation
+                .cases()
+                .map(|it| (it.id.to_string(), CaseNow::new(&it)))
                 .collect(),
             programs: programs.collect(),
             equipment_problems: simulation

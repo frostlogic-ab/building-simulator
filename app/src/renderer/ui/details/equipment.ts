@@ -3,7 +3,9 @@ import { coolingPower } from '../../equipment/cooling'
 import { isLighting, isSockets, powerInto } from '../../equipment/electricity'
 import { typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
+import type { Sample } from '../../state/history'
 import { formatNumber, formatPower } from '../format'
+import { cabinetFacts } from './cabinets'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
 import { refrigerationFacts } from './refrigeration'
 import { NO_POWER, NOT_CONNECTED, type Status, statusOf } from './status'
@@ -35,30 +37,41 @@ export interface EquipmentInWords {
   /** What says most about it, where no point has that alone. It comes before its points. */
   readonly keys: readonly Fact[]
   readonly rows: readonly Row[]
+  /** So many of the rows and of the facts come before what can be changed. */
+  readonly main?: { readonly rows: number; readonly facts: number }
   readonly facts: readonly Fact[]
 }
 
 const DECIDERS: Record<Decider, string> = { auto: '', hand: 'By hand', protection: 'Protection' }
 
-/** Built from the point list alone, so that a new type of equipment needs nothing here. */
+/**
+ * Built from the point list alone, so that a new type of equipment needs nothing here. Only what keeps goods
+ * cold has more to say: `goods` is how warm they were lately, which tells how long they last.
+ */
 export function equipmentInWords(
   building: Building,
   equipment: string,
+  goods: readonly Sample[] = [],
 ): EquipmentInWords | undefined {
   const { model } = building
   const found = model.equipment.find(({ id }) => id === equipment)
   if (!found) return undefined
   const points = pointsOf(building, equipment)
+  const cold = cabinetFacts(building, equipment, goods)
+  const told = new Set(cold?.map(({ id }) => id))
+  const rows = rowsOf(points).filter(({ id }) => !told.has(id))
   return {
     code: codeOf(equipment),
     name: found.name,
     place: model.rooms.find(({ id }) => id === found.room)?.name ?? 'Plant space',
     status: statusOf(building, equipment),
-    keys: refrigerationFacts(building, equipment),
-    rows: rowsOf(points),
+    keys: cold ? [] : refrigerationFacts(building, equipment),
+    rows: cold ? valveSecond(rows) : rows,
+    ...(cold && { main: { rows: 2, facts: cold.length } }),
     facts: [
+      ...(cold ?? []),
       ...electricFacts(building, equipment),
-      ...coolingFacts(building, equipment),
+      ...(cold ? [] : coolingFacts(building, equipment)),
       ...points.filter(isFact).map((point) => ({
         id: point.id,
         name: words(point.name),
@@ -128,6 +141,13 @@ const isFact = ({ kind, range }: Point): boolean =>
 
 const factValue = (point: Point): string =>
   formatValue(reported(point), point.range, point.kind === 'setpoint' ? undefined : ['No', 'Yes'])
+
+/** In a cabinet, the valve is what holds the air at its setpoint. */
+const valveSecond = (rows: readonly Row[]): Row[] => {
+  const isValve = ({ id }: Row) => id.endsWith('/expansion-valve')
+  const [first, ...others] = rows.filter((row) => !isValve(row))
+  return first ? [first, ...rows.filter(isValve), ...others] : [...rows]
+}
 
 /** What is asked for comes first, and then what is only measured. */
 function rowsOf(points: readonly Point[]): Row[] {

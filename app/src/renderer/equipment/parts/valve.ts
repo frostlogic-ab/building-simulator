@@ -1,5 +1,5 @@
 import { box, cylinder, Parts, roundedBox } from '../../scene/geometry'
-import { addMoving, type MakePart, openness, stillPart } from './part'
+import { addMoving, addTelling, type MakePart, openness, stillPart } from './part'
 import { ALONG_Z, count, QUARTER } from './shapes'
 
 /** The diameter of the pipe that fits a valve with this kvs in m³/h, in metres. */
@@ -101,7 +101,7 @@ export const makeValve: MakePart = ({ sizes, byHand }, materials) => {
 
   moving.add('red', box(0.018 * m, 0.0032 * m, 0.003), [0.004 * m, 0, 0])
   const object = still.build(materials)
-  const mark = addMoving(object, 'valve-mark', moving, materials)
+  const mark = addTelling(object, 'valve-mark', moving, materials)
   let shown = 0
   const rise = (position: number) => {
     shown = position

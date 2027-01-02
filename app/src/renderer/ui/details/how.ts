@@ -1,4 +1,5 @@
 import type { PointId } from '../../../shared/api'
+import { isCabinet } from '../../equipment/cold-goods'
 import { breakersIn } from '../../equipment/electricity'
 import { litresIn, tapWaterOf } from '../../equipment/tap-water'
 import {
@@ -12,6 +13,7 @@ import {
 } from '../../equipment/type'
 import { placeAt, REFRIGERANT, refrigerantIn, stateOf } from '../../flows/refrigerant'
 import type { Building } from '../../state/building'
+import { cabinetSteps } from './cabinets'
 import { type Point, pointsOf } from './points'
 import { formatNumber, formatTemperature } from '../format'
 import { formatValue, words } from './words'
@@ -90,6 +92,9 @@ const PARTS: Partial<Record<string, string>> = {
   'refrigerant-pipe': 'Takes the refrigerant from one part to the next.',
   'gas-outlet': 'Lets out the gas that collects above the liquid.',
   'safety-valve': 'Lets refrigerant out before the pressure gets dangerous.',
+  'display-case': 'The goods stand here in cold air. They warm up much more slowly than it does.',
+  'case-lighting': 'Lights the goods. All of its electricity becomes heat in the cabinet.',
+  'night-blind': 'Comes down in front of an open cabinet at night, so that the cold stays in.',
   boreholes:
     'Brine runs down into the rock in long plastic pipes, and up again. The rock is as cold in summer as in winter, and takes up the heat. It gets a little warmer with the years.',
   custom: 'Your own program calculates what this part does.',
@@ -229,6 +234,8 @@ const FROST: Omit<Step, 'live'> = {
 export function howItWorks(building: Building, equipment: string): Step[] {
   const points = pointsOf(building, equipment)
   const type = typeOf(building.model, equipment)
+  const cold = cabinetSteps(building, equipment)
+  if (cold && type && isCabinet(type)) return cold
   if (!type || type.body.length === 0) {
     const sensing = ({ name }: Point): string | undefined => {
       const measures = type?.sensors.find(({ id }) => id === name)?.measures
@@ -249,7 +256,7 @@ export function howItWorks(building: Building, equipment: string): Step[] {
     : []
   const parts = type.body.filter(({ id }) => !groups.includes(id) || id === groups[0])
   const { parts: ofTaps } = tapWaterOf(building.model)
-  const steps = parts.map((part): Step => {
+  const ofParts = parts.map((part): Step => {
     if (part.id === groups[0]) {
       const text =
         'Each one protects the cable of its group, and opens by itself like the main one.'
@@ -280,6 +287,7 @@ export function howItWorks(building: Building, equipment: string): Step[] {
       ],
     }
   })
+  const steps = [...(cold ?? []), ...ofParts]
   if (points.some(({ name }) => name === 'frost-alarm')) {
     const live = points.filter(({ name }) => name === 'frost-alarm').map(liveOf)
     steps.push({ ...FROST, live })

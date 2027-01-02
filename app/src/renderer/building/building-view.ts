@@ -24,6 +24,7 @@ import type { Selection } from '../ui/view'
 import { cityAwakeAt, peopleIn, seasonOf, weatherLook, type WeatherLook } from './conditions'
 import { lightIn, type RoomLight } from './light'
 import { type Furnished, furnish, inTheWay } from './furnish'
+import { showGoods } from './goods'
 import { mergedOf } from './hall'
 import {
   type Block,
@@ -155,6 +156,7 @@ export function createBuildingModel(
   const turned = new Group()
   turned.rotation.y = (plan.turns * Math.PI) / 2
   const surroundings = createSurroundings(plan, materials)
+  mergePaint(surroundings.object, materials)
   keepUncut(surroundings.object)
   turned.add(...storeys.flatMap(groupsOf), ...Object.values<Group>(plant), surroundings.object)
   return { object: new Group().add(turned), turned, storeys, plant, surroundings }
@@ -569,6 +571,8 @@ export class BuildingView {
   private setDetails(isAll: boolean): void {
     const { rig, isFilmQuality } = this.stage
     const { position } = rig.camera
+    const at = this.onPlan(position)
+    const goods = isAll ? 'both' : isFilmQuality ? 'near' : 'byDistance'
     this.shown?.model.storeys.forEach(({ base, cut, furnished }, i) => {
       if (!furnished) return
       const storey = this.whole.clone()
@@ -579,20 +583,8 @@ export class BuildingView {
       furnished.details.visible = isAll || isNear
       furnished.crowd.setDetail(isAll ? 'all' : isNear ? 'near' : 'far')
       this.detailed[i] = isNear
-      this.setGoods(furnished, isAll)
+      showGoods(furnished.goods, at, goods)
     })
-  }
-
-  /** Packages far away are only blocks. A hall is so long that this differs from one end to the other. */
-  private setGoods({ goods }: Furnished, isAll: boolean): void {
-    const { rig, isFilmQuality } = this.stage
-    const at = this.onPlan(rig.camera.position)
-    for (const { around, near, far } of goods.pieces) {
-      const isNear =
-        isFilmQuality || around.distanceToPoint(at) < (near.visible && !far.visible ? FAR : NEAR)
-      near.visible = isAll || isNear
-      far.visible = isAll || !isNear
-    }
   }
 
   /** A place on the stage, as the plan has it. */

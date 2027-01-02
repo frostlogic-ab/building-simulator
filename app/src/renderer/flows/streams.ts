@@ -3,6 +3,7 @@ import type { Flow, Room } from '../../shared/api'
 import type { ConnectionWay, Opening } from '../equipment/connections'
 import type { Branch, Way } from '../equipment/model'
 import { type Point, roundCorners, spacedEvenly } from '../scene/geometry'
+import type { Spills } from './cold-air'
 import { colourOf } from './scales'
 
 /** One line along which air, water or electricity moves on the stage. */
@@ -30,6 +31,8 @@ export interface Stream {
   fallsIn?: string
   /** The room that cold air sinks into here, from what the flow cools above it. */
   sinksIn?: string
+  /** The display case that cold air falls out of here, and the room that it falls into. */
+  spills?: Spills
   /** The flow whose start is as warm as the end of this one: the air that leaves the room. */
   endsAs?: string
   /** Other flows that are in it too, such as the hot water that falls from a tap with the cold. */
@@ -208,11 +211,11 @@ function ofWay(flow: string, way: Way): Stream[] {
   }
   if (!branches) return [whole]
   if (medium === 'refrigerant') return branches.flatMap((branch) => inPieces(whole, branch))
-  return branches.map(({ beside, falls, ...branch }) => ({
+  return branches.map(({ beside, falls, area, ...branch }) => ({
     ...whole,
     ...branch,
     isFull: whole.isFull && falls !== true,
-    area: circle(branch.radius) * beside,
+    area: area ?? circle(branch.radius) * beside,
   }))
 }
 

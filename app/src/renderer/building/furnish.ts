@@ -5,7 +5,7 @@ import type { RoomForPeople, RoomPlace } from '../people/room'
 import type { Place } from '../people/round'
 import type { Materials } from '../scene/materials'
 import { ANKLES, Furnishing, HEAD, lamp, type Lights, numbers } from './furniture'
-import type { GoodsPiece } from './goods'
+import type { BuiltGoods } from './goods'
 import { BELOW_BEAMS } from './hall'
 import { type Block, type ExteriorPlan, type RoomPlan, VIEW_SIDES, type WallPlan } from './plan'
 import { FURNITURE_SETS } from './rooms'
@@ -24,7 +24,7 @@ export interface Furnished {
   /** The same for each room, by its id. */
   lightsIn: ReadonlyMap<string, Lights>
   /** The packages on the shelves, with more and with fewer details. */
-  goods: { object: Group; pieces: readonly GoodsPiece[] }
+  goods: BuiltGoods
   /** Nobody is there until it is told how many. */
   crowd: Crowd
 }

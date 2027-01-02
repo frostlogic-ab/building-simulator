@@ -9,9 +9,12 @@ import { canAssemble, createAssembled } from './assembled'
 import { createBoreholeField } from './borehole-field'
 import { createBufferTank, isBufferTank } from './buffer-tank'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
+import { createCabinet } from './cabinet'
 import { createChiller, isChiller } from './chiller'
+import { Crowd } from './crowd'
 import { createCo2Plant } from './co2-plant'
 import { createColdRoomEvaporator, isColdRoomEvaporator } from './cold-room-evaporator'
+import { isCabinet, limitsOf } from './cold-goods'
 import { carriedBy, type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
 import { createDryCooler } from './dry-cooler'
@@ -64,6 +67,7 @@ export class Installation {
   private models: ReadonlyMap<string, EquipmentModel> = new Map()
   private built: Built | undefined
   private connected: Connections | undefined
+  private crowd: Crowd | undefined
   /** The equipment whose screens are dark, because it has no power. */
   private readonly dark = new Set<string>()
 
@@ -90,12 +94,15 @@ export class Installation {
       if ('isMesh' in object) (object as Mesh).geometry.dispose()
     })
     this.object.clear()
+    this.crowd = undefined
     this.dark.clear()
     const { equipment } = model
+    const before = this.models
     this.built = model
     this.models = new Map(
       equipment.flatMap((it) => {
         const made = this.create(it, model)
+        if (made?.kept) Object.assign(made.kept, before.get(it.id)?.kept)
         return made ? [[it.id, made]] : []
       }),
     )
@@ -118,6 +125,9 @@ export class Installation {
       joinPaint(it, this.materials),
     )
     for (const { one } of joined) this.object.add(one)
+    const parts = [...this.models.values()].flatMap(({ fromAfar = [] }) => fromAfar)
+    this.crowd = new Crowd(parts, this.object, this.materials)
+    this.object.add(this.crowd.object)
     // Only parts of a thing move, and never all of it: it is built again when it stands somewhere else.
     for (const it of [this.object, this.connected?.object, ...things]) {
       it?.updateMatrix()
@@ -176,6 +186,11 @@ export class Installation {
     }
   }
 
+  /** Draws what is far from the camera together. Call it after `update`, when `seenFrom` is done too. */
+  gather(): void {
+    this.crowd?.update()
+  }
+
   /** Turns everything that goes round back to where it began. */
   turnBack(): void {
     this.object.traverse(turnBack)
@@ -213,6 +228,13 @@ export class Installation {
     if (isWaterMain(type)) {
       return createWaterMain(equipment, type, this.materials, inGroundOf(model))
     }
+    if (isCabinet(type)) {
+      const isFromBelow = comesFromBelow(equipment, model)
+      return createCabinet(equipment, asWideAs(type, equipment), this.materials, isFromBelow)
+    }
+    if (isColdRoomEvaporator(type)) {
+      return createColdRoomEvaporator(equipment, type, this.materials, limitsOf(model, equipment))
+    }
     return createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
   }
 }
@@ -233,6 +255,7 @@ export function createEquipment(
   if (isCeilingPanel(type)) return createCeilingPanel(equipment, type, materials)
   if (isChiller(type)) return createChiller(equipment, type, materials)
   if (isRefrigerationPlant(type)) return createRefrigerationPlant(equipment, type, materials)
+  if (isCabinet(type)) return createCabinet(equipment, type, materials)
   if (isCo2Plant(type)) return createCo2Plant(equipment, type, materials)
   if (isGasCooler(type)) return createGasCooler(equipment, type, materials)
   if (isColdRoomEvaporator(type)) return createColdRoomEvaporator(equipment, type, materials)
@@ -281,6 +304,14 @@ function ductAt({ id }: Equipment, { connections }: Built): number | undefined {
   const diameter = duct?.sizes?.['diameter']?.value
   return typeof diameter === 'number' ? diameter : undefined
 }
+
+/** Whether the pipes with refrigerant come to this equipment out of the floor. */
+const comesFromBelow = ({ id }: Equipment, { connections }: Built): boolean =>
+  connections.some(({ medium, route, from, to }) => {
+    if (medium !== 'refrigerant' || !route || (from.id !== id && to.id !== id)) return false
+    const [end, next] = from.id === id ? route : route.toReversed()
+    return end !== undefined && next !== undefined && next.z_m < end.z_m
+  })
 
 /** On which side of a valve the equipment is that its water comes from. */
 function sideOfSource({ id, position }: Equipment, { connections, equipment }: Built): 1 | -1 {

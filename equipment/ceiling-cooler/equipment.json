@@ -856,38 +856,47 @@
     "below_ceiling_m": 0.15,
     "shapes": [
       {
-        "shape": "coil",
+        "shape": "evaporator",
         "part": "coil",
         "position": {
-          "x_m": 0.1,
-          "y_m": 0.05,
-          "z_m": 0.35
+          "x_m": 0,
+          "y_m": 0.1,
+          "z_m": 0.4
         }
       },
       {
-        "shape": "fan",
+        "shape": "axial-fan",
         "part": "fan",
         "position": {
-          "x_m": -0.35,
-          "y_m": -0.1,
-          "z_m": 0.35
+          "x_m": -0.36,
+          "y_m": -0.27,
+          "z_m": 0.4
         }
       },
       {
-        "shape": "fan",
+        "shape": "axial-fan",
         "part": "fan",
         "position": {
-          "x_m": 0.5,
-          "y_m": -0.1,
-          "z_m": 0.35
+          "x_m": 0.36,
+          "y_m": -0.27,
+          "z_m": 0.4
         }
       },
       {
-        "shape": "valve",
+        "shape": "heating-rods",
+        "part": "defrost-heater",
+        "position": {
+          "x_m": 0,
+          "y_m": 0.1,
+          "z_m": 0.16
+        }
+      },
+      {
+        "shape": "expansion-valve",
         "part": "expansion-valve",
         "position": {
-          "x_m": 0.75,
-          "y_m": 0.2,
+          "x_m": -0.79,
+          "y_m": 0,
           "z_m": 0.5
         }
       }

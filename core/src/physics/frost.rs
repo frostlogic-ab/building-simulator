@@ -94,6 +94,8 @@ pub struct Frost {
     drained: f64,
     /// What settled in the last step, less what the air took back, in kg/s.
     settling: f64,
+    /// The water that ran off in the last step, in kg/s.
+    draining: f64,
 }
 
 keep!(Frost: layers, drained);
@@ -106,6 +108,7 @@ impl Frost {
             layers: vec![0.0; sections],
             drained: 0.0,
             settling: 0.0,
+            draining: 0.0,
         }
     }
 
@@ -114,6 +117,7 @@ impl Frost {
         self.layers.clone_from(&old.layers);
         self.drained = old.drained;
         self.settling = old.settling;
+        self.draining = old.draining;
     }
 
     /// Of all frost, in kg.
@@ -131,6 +135,12 @@ impl Frost {
     /// All water that has run off the coil so far, as dew or melted, in kg.
     pub fn drained(&self) -> f64 {
         self.drained
+    }
+
+    /// The water that ran off the coil in the last step, as dew or melted, in kg/s. What the air
+    /// takes back does not run off.
+    pub fn draining(&self) -> f64 {
+        self.draining
     }
 
     /// How thick the frost in a section is, in m, if it is the same everywhere there.
@@ -176,6 +186,7 @@ impl Frost {
     ) -> f64 {
         let seconds = STEP.as_secs_f64();
         self.settling = 0.0;
+        let drained = self.drained;
         for (index, section) in sections {
             let had = self.layers[*index];
             let settles = self.settles(*index, section, flow, water);
@@ -197,6 +208,7 @@ impl Frost {
             self.drained += melts * seconds;
             heat[*index] -= melts * MELTING_HEAT;
         }
+        self.draining = ((self.drained - drained) / seconds).max(0.0);
         water
     }
 
@@ -331,6 +343,7 @@ mod tests {
         assert_eq!(frost.mass(), 0.0);
         let settled = (0.010 - water) * FLOW * STEP.as_secs_f64();
         assert!((frost.drained() / settled - 1.0).abs() < 1e-9);
+        assert!((frost.draining() * STEP.as_secs_f64() / settled - 1.0).abs() < 1e-9);
     }
 
     #[test]
@@ -342,7 +355,7 @@ mod tests {
         assert!(water > 0.001);
         assert!(frost.mass() < before);
         assert!(heat.iter().all(|it| *it < 0.0), "that takes heat: {heat:?}");
-        assert_eq!(frost.drained(), 0.0);
+        assert_eq!((frost.drained(), frost.draining()), (0.0, 0.0));
     }
 
     /// With warm metal and no air, all of it becomes water, for 333.5 kJ/kg.
@@ -355,7 +368,10 @@ mod tests {
             let mut heat = [0.0; 4];
             frost.step(0.0, WATER, &sections(5.0), &mut heat);
             given -= heat.iter().sum::<f64>() * STEP.as_secs_f64();
+            assert!(frost.draining() > 0.0);
         }
+        frost.step(0.0, WATER, &sections(5.0), &mut [0.0; 4]);
+        assert_eq!(frost.draining(), 0.0);
         assert!((frost.drained() / before - 1.0).abs() < 1e-9);
         assert!((given / (before * MELTING_HEAT) - 1.0).abs() < 1e-9);
     }

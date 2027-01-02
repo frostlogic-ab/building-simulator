@@ -22,6 +22,7 @@ import { type EquipmentType, isGasCooler, typeIn, typeOf } from '../../equipment
 import { cyclesOf } from '../../flows/cycle'
 import { boilsAt } from '../../flows/saturation'
 import type { Building } from '../../state/building'
+import { cabinetControls } from './cabinets'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
 import {
   acknowledgeHint,
@@ -128,6 +129,8 @@ export function equipmentControls(building: Building, id: string): Control[] {
   const points = pointsOf(building, id)
   const equipment = building.model.equipment.find((it) => it.id === id)
   if (!equipment) return []
+  const cold = cabinetControls(building, id)
+  if (cold) return cold
   const type = typeOf(building.model, id)
   const isPlant = type !== undefined && isCoolingOthers(type)
   const isOfStore = isPlant && hasCabinets(building, id)

@@ -9,7 +9,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { Chosen, isSame } from './chosen'
-import { countOf, detailsOf } from './details'
+import { clustersOf, countOf } from './details'
 
 /** Things on this layer are not in the picture, but still cast their shadow. */
 export const SHADOW_ONLY = 1
@@ -25,6 +25,8 @@ export class Together {
   private readonly glass: Mesh
   private readonly outline: LineSegments
   private readonly faces: Chosen
+  /** The first piece of each mesh, and the number of all pieces at the end: see `facesOf`. */
+  private readonly firsts: readonly number[]
   private readonly lines: Chosen
   private solids: readonly number[] = []
   /** The pieces of what is solid: see `facesOf`. */
@@ -42,7 +44,7 @@ export class Together {
     materials: { glass: Material; outline: Material },
   ) {
     const { geometry } = one
-    this.faces = facesOf(geometry, meshes)
+    ;[this.faces, this.firsts] = facesOf(geometry, meshes)
     geometry.setIndex(this.faces.attribute)
     geometry.computeBoundingSphere()
     const same = new BufferGeometry().setIndex(this.faces.attribute)
@@ -94,17 +96,21 @@ export class Together {
   }
 
   /**
-   * Draws the meshes with these numbers, and no others. The small details are left out of those that
-   * `lacksDetails`, except the edges of glass, which are as wide from everywhere.
+   * Draws the meshes with these numbers, and no others. The small details in a cluster of a mesh are left
+   * out if it `lacks` them, except the edges of glass, which are as wide from everywhere.
    */
   draw(
     solids: readonly number[],
     glasses: readonly number[],
-    lacksDetails: (mesh: number) => boolean,
+    lacks: (mesh: number, cluster: number) => boolean,
   ): void {
-    const { faces, lines, one, glass, outline } = this
+    const { faces, firsts, lines, one, glass, outline } = this
     const piecesOf = (meshes: readonly number[]) =>
-      meshes.flatMap((it) => (lacksDetails(it) ? [2 * it] : [2 * it, 2 * it + 1]))
+      meshes.flatMap((mesh) => {
+        const [first = 0, end = 0] = [firsts[mesh], firsts[mesh + 1]]
+        const clusters = Array.from({ length: end - first - 1 }, (_, i) => i)
+        return [first, ...clusters.filter((i) => !lacks(mesh, i)).map((i) => first + 1 + i)]
+      })
     const solid = piecesOf(solids)
     const hasSameSolids = isSame(solid, this.drawn)
     const start = hasSameSolids ? one.geometry.drawRange.count : faces.put(solid)
@@ -144,26 +150,36 @@ export class Together {
   }
 }
 
-/** Two pieces of each mesh, one after another: all but its details, and its details. */
-function facesOf({ index }: BufferGeometry, meshes: readonly Mesh[]): Chosen {
+/**
+ * The pieces of each mesh, one after another: all but its details, and then each cluster of its details.
+ * Gives also which piece is the first one of each mesh.
+ */
+function facesOf(
+  { index }: BufferGeometry,
+  meshes: readonly Mesh[],
+): [faces: Chosen, firsts: readonly number[]] {
   const all: number[] = []
   const counts: number[] = []
+  const firsts = [0]
   let begin = 0
   for (const { geometry } of meshes) {
     const count = countOf(geometry)
     const corners = Array.from({ length: count }, (_, i) => index?.getX(begin + i) ?? begin + i)
     const isDetail = new Uint8Array(count)
-    for (const [start, length] of detailsOf(geometry)?.pieces ?? []) {
-      isDetail.fill(1, start, start + length)
-    }
-    for (const which of [0, 1]) {
-      const own = corners.filter((_, i) => isDetail[i] === which)
+    const clusters = clustersOf(geometry).map(({ pieces }) =>
+      pieces.flatMap(([start, length]) => {
+        isDetail.fill(1, start, start + length)
+        return corners.slice(start, start + length)
+      }),
+    )
+    for (const own of [corners.filter((_, i) => isDetail[i] === 0), ...clusters]) {
       for (const it of own) all.push(it)
       counts.push(own.length)
     }
+    firsts.push(counts.length)
     begin += count
   }
-  return new Chosen(BufferAttribute, Uint32Array.from(all), counts)
+  return [new Chosen(BufferAttribute, Uint32Array.from(all), counts), firsts]
 }
 
 /** Both ends of all bright edges, where the meshes stand. */

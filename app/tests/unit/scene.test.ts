@@ -1,6 +1,7 @@
 import {
   Box3,
   BoxGeometry,
+  Color,
   Group,
   InstancedMesh,
   LineSegments,
@@ -16,11 +17,13 @@ import { describe, expect, it } from 'vitest'
 import { clip } from '../../src/renderer/equipment/parts/shapes'
 import { distanceToFit, type View, viewDuring } from '../../src/renderer/scene/camera'
 import {
+  ALONE_SEEN_FROM,
   Fades,
   SEEN_FROM,
   setFaint,
   SHADOW_ONLY,
   SOLID_SEEN_FROM,
+  TINY_ALONE_BELOW,
   TINY_BELOW,
   TINY_SOLID_BELOW,
 } from '../../src/renderer/scene/fade'
@@ -32,6 +35,7 @@ import {
   Pieces,
   pipe,
   roundCorners,
+  sphere,
 } from '../../src/renderer/scene/geometry'
 import { type Materials, paintOf, tileSize } from '../../src/renderer/scene/materials'
 import { joinPaint, keepApart, mergePaint } from '../../src/renderer/scene/paint'
@@ -292,7 +296,7 @@ describe('fading to glass', () => {
   })
 
   it('fades things that repeat all together', () => {
-    const chair = { kind: 'chair', make: (parts: Parts) => void parts.add('steel', box(1, 1, 1)) }
+    const chair = { kind: 'chair', make: (parts: Parts) => void parts.add('steel', sphere(1, 60)) }
     const group = new Pieces()
       .add(chair, [0, 0, 0])
       .add(chair, [2, 0, 0])
@@ -405,20 +409,77 @@ describe('the resolution', () => {
     const duration = (scale: number) => 70 * scale ** 2
     const resolution = new Resolution()
     const settled = run(resolution, duration, 20)
-    expect(duration(settled)).toBeLessThanOrEqual(34)
+    expect(duration(settled)).toBeLessThanOrEqual(28)
     expect(settled).toBeGreaterThan(0.6)
     let [slow, all] = [0, 0]
     while (all < 3_600_000) {
       const frame = duration(resolution.scale)
       resolution.add(frame)
       all += frame
-      if (frame > 34) slow += frame
+      if (frame > 28) slow += frame
     }
     expect(slow / all).toBeLessThan(0.01)
   })
 
+  it('keeps its pixels when every other picture of the screen is missed', () => {
+    const resolution = new Resolution()
+    for (let i = 0; i < 300; i++) resolution.add(i % 2 === 0 ? 1000 / 60 : 2000 / 60)
+    expect(resolution.scale).toBe(1)
+  })
+
+  it('keeps its pixels when fewer do not help, as on a screen that shows 30 pictures per second', () => {
+    const resolution = new Resolution()
+    let coarse = 0
+    for (let i = 0; i < 30 * 600; i++) {
+      resolution.add(1000 / 30)
+      if (resolution.scale < 1) coarse++
+    }
+    expect(coarse / (30 * 600)).toBeLessThan(0.02)
+    expect(run(resolution, () => 1000 / 30, 2)).toBe(1)
+    // When it becomes slower than that because of the pixels, fewer are drawn at once.
+    expect(run(resolution, (scale) => Math.max(1000 / 30, 70 * scale ** 2), 4)).toBeLessThan(0.75)
+  })
+
+  it.each([30, 40, 48])(
+    'gets them back after a slow moment on a screen with %i a second',
+    (hertz) => {
+      for (const slow of [60, 500]) {
+        const resolution = new Resolution()
+        expect(run(resolution, () => slow, 2)).toBeLessThan(1)
+        expect(run(resolution, () => 1000 / hertz, 300)).toBe(1)
+        // And it keeps them nearly all the time.
+        let coarse = 0
+        for (let i = 0; i < hertz * 600; i++) {
+          resolution.add(1000 / hertz)
+          if (resolution.scale < 1) coarse++
+        }
+        expect(coarse / (hertz * 600)).toBeLessThan(0.02)
+      }
+    },
+  )
+
+  it('hardly ever tries more where even the fewest pixels are slow', () => {
+    const resolution = new Resolution()
+    const duration = (scale: number) => 250 * scale ** 2
+    expect(run(resolution, duration, 20)).toBe(0.4)
+    let [sharper, all] = [0, 0]
+    while (all < 3_600_000) {
+      const frame = duration(resolution.scale)
+      resolution.add(frame)
+      all += frame
+      if (resolution.scale > 0.4) sharper += frame
+    }
+    expect(sharper / all).toBeLessThan(0.01)
+  })
+
+  it('goes back only to where fewer pixels still helped', () => {
+    const scale = run(new Resolution(), (now) => Math.max(40, 90 * now ** 2), 9)
+    expect(scale).toBeLessThan(0.75)
+    expect(scale).toBeGreaterThan(0.5)
+  })
+
   it('goes down within a few seconds on a very slow computer', () => {
-    expect(run(new Resolution(), () => 900, 8)).toBeLessThanOrEqual(0.5)
+    expect(run(new Resolution(), (scale) => 900 * scale ** 2, 8)).toBeLessThanOrEqual(0.5)
   })
 
   it('does not mind a single slow frame', () => {
@@ -429,8 +490,19 @@ describe('the resolution', () => {
 
   it('gets sharp again after something else made the computer slow for a while', () => {
     const resolution = new Resolution()
-    expect(run(resolution, () => 50, 3)).toBeLessThan(1)
+    expect(run(resolution, (scale) => 50 * scale ** 2, 3)).toBeLessThan(1)
     expect(run(resolution, () => 8, 120)).toBe(1)
+  })
+
+  it('waits no longer than the first time when it becomes slow again much later', () => {
+    const resolution = new Resolution()
+    const slowed = (scale: number) => 34 * scale ** 2
+    run(resolution, slowed, 3)
+    for (let again = 0; again < 3; again++) {
+      expect(run(resolution, () => 8, 60)).toBe(1)
+      expect(run(resolution, slowed, 3)).toBeLessThan(1)
+    }
+    expect(run(resolution, () => 8, 12)).toBe(1)
   })
 })
 
@@ -634,6 +706,66 @@ describe('the details of what is drawn together', () => {
   })
 })
 
+describe('the details of something long', () => {
+  it('are left out at its far end, while those close by are drawn', () => {
+    const material = new MeshStandardNodeMaterial()
+    const library = new Proxy({} as Materials, { get: () => material })
+    const at = (x: number): [number, number, number] => [x, 0, 0]
+    // Two pipes as long as a store, side by side, each with a clip on every second metre.
+    const clips = Array.from({ length: 30 }, (_, i) => 1 + 2 * i)
+    const things = [0, 1].map((z) => {
+      const parts = new Parts().add('steel', box(60, 0.1, 0.1), at(30))
+      for (const x of clips) parts.add('blue', box(0.02, 0.02, 0.02), at(x))
+      const object = parts.build(library)
+      object.position.z = z
+      mergePaint(object, library)
+      return object
+    })
+    const [joined] = joinPaint(things, library)
+    if (!joined) throw new Error('Nothing was joined')
+    const { one, parts } = joined
+    const group = new Group().add(...things, one)
+    const fades = new Fades(() => true)
+    fades.prepare(group)
+    fades.join(one, parts)
+    const camera = new PerspectiveCamera(40, 1.6)
+    /** Where the clips are that are drawn, for each pipe. */
+    const drawnFrom = (x: number): number[][] => {
+      camera.position.set(x, 0, 0.5)
+      for (let i = 0; i < 2; i++) {
+        fades.leaveOutTiny(camera, 1000)
+        fades.tick(1)
+      }
+      const { index, drawRange, attributes } = one.geometry
+      const drawn = [...(index?.array ?? [])].slice(0, drawRange.count)
+      return [0, 1].map((z) => {
+        const own = drawn.filter((corner) => {
+          const [side, along] = [
+            attributes['position']?.getZ(corner),
+            attributes['position']?.getX(corner),
+          ]
+          return Math.abs((side ?? 9) - z) < 0.02 && (along ?? 0) > 0.5 && (along ?? 60) < 59.5
+        })
+        return [
+          ...new Set(own.map((corner) => Math.round(attributes['position']?.getX(corner) ?? 0))),
+        ]
+      })
+    }
+    fades.tick(1)
+    for (const [x, isNear] of [
+      [0, (clip: number) => clip < 20],
+      [60, (clip: number) => clip > 40],
+    ] as const) {
+      const [first = [], second = []] = drawnFrom(x)
+      expect(second).toEqual(first)
+      expect(first.length).toBeGreaterThan(3)
+      expect(first.length).toBeLessThan(clips.length / 2)
+      expect(first.every(isNear)).toBe(true)
+    }
+    fades.forget(group)
+  })
+})
+
 describe('what is too small to be seen', () => {
   const HEIGHT = 1000
   const camera = new PerspectiveCamera(40, 1.6)
@@ -670,18 +802,18 @@ describe('what is too small to be seen', () => {
     expect([3.6, 2.6].map(isSeen)).toEqual([true, true])
   })
 
-  it('goes later when it is solid, below 1.5 pixels, and still throws its shadow', () => {
-    expect([TINY_SOLID_BELOW, SOLID_SEEN_FROM]).toEqual([1.5, 2])
+  it('goes too when it is solid and drawn by itself, and still throws its shadow', () => {
+    expect([TINY_ALONE_BELOW, ALONE_SEEN_FROM]).toEqual([5, 6])
     const { group, solid, fades, isSeen } = ball()
     fades.set(group, 'solid')
     const isThere = (pixels: number) => {
       isSeen(pixels)
       return solid.layers.isEnabled(0)
     }
-    expect([20, 2.4, 1.6].map(isThere)).toEqual([true, true, true])
-    expect([1.4, 1.9].map(isThere)).toEqual([false, false])
+    expect([20, 6.4, 5.1].map(isThere)).toEqual([true, true, true])
+    expect([4.9, 5.9].map(isThere)).toEqual([false, false])
     expect(solid.layers.isEnabled(SHADOW_ONLY)).toBe(true)
-    expect([2.1, 1.6].map(isThere)).toEqual([true, true])
+    expect([6.1, 5.1].map(isThere)).toEqual([true, true])
     // In a film, which can have many more pixels, all of it stays.
     expect(isThere(0.5)).toBe(false)
     fades.leaveOutTiny(seenAs(0.5), HEIGHT, true)
@@ -690,6 +822,21 @@ describe('what is too small to be seen', () => {
     isThere(0.5)
     fades.set(group, 'glass')
     expect(isSeen(20)).toBe(true)
+  })
+
+  it.each([
+    ['is marked, such as the sign that goods are too warm', { seenFromAfar: true }],
+    ['is a lamp', { signal: new Color() }],
+  ])('stays until 1.5 pixels when it %s', (_, marks) => {
+    expect([TINY_SOLID_BELOW, SOLID_SEEN_FROM]).toEqual([1.5, 2])
+    const { group, solid, fades, isSeen } = ball()
+    Object.assign(solid.userData, marks)
+    fades.set(group, 'solid')
+    const isThere = (pixels: number) => {
+      isSeen(pixels)
+      return solid.layers.isEnabled(0)
+    }
+    expect([20, 1.6, 1.4, 1.9, 2.1].map(isThere)).toEqual([true, true, false, false, true])
   })
 })
 
@@ -760,14 +907,41 @@ describe('merging the plain colours of a machine', () => {
     expect(own.sort()).toEqual(['oak', 'painted'])
   })
 
+  it('makes one mesh of what is simple in many kinds of pieces, and repeats the rest', () => {
+    const pieces = new Pieces()
+    for (const kind of ['shelf', 'rack']) {
+      const make = (parts: Parts) => {
+        parts
+          .add('oak', box(1, 1, 1))
+          .add('steel', box(1, 1, 1))
+          .add('red', sphere(1, 60))
+      }
+      for (const x of [0, 3, 6]) pieces.add({ kind, make }, [x, 0, 0])
+    }
+    const group = pieces.build(library)
+    const repeats = group.children.filter((it) => it instanceof InstancedMesh)
+    // Steel and red are both plain, so they stay together.
+    expect(repeats.map(({ name }) => name)).toEqual(['steel', 'red', 'steel', 'red'])
+    const others = group.children.filter(
+      (it): it is Mesh => it instanceof Mesh && !(it instanceof InstancedMesh),
+    )
+    expect(others.map(({ name }) => name)).toEqual(['oak'])
+    expect(others[0]?.geometry.index?.count).toBe(6 * 36)
+    expect(new Box3().setFromObject(others[0] ?? group).max.x).toBeCloseTo(6.5)
+    // Its many edges do not shine when it turns to glass.
+    const fades = new Fades(() => false)
+    fades.prepare(group)
+    expect(others[0]?.children.some((it) => it instanceof LineSegments)).toBe(false)
+  })
+
   it('makes one mesh of all plain colours of a piece that repeats, in the same places', () => {
     const piece = (kind: string) => ({
       kind,
       make: (parts: Parts) => {
         parts
           .add('steel', box(1, 1, 1))
-          .add('red', box(1, 2, 1))
-          .add('oak', box(2, 1, 1))
+          .add('red', sphere(1, 60))
+          .add('oak', sphere(1, 60))
       },
     })
     const pieces = new Pieces()
