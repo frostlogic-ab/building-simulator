@@ -71,6 +71,7 @@ import soilNormal from '../../../../assets/textures/soil-normal.jpg'
 import { OUTFITS, PARTS } from '../people/outfits'
 import { belowCut, dimmable, dimmed, faded, shadowMask, solidMask } from './fade'
 import { daytime, farSun, skyBehind } from './sky'
+import { wordsTexture } from './words'
 
 interface Surface {
   color: ColorRepresentation
@@ -114,6 +115,17 @@ const SURFACES = {
   navy: { color: 0x33475c, roughness: 0.92 },
   cream: { color: 0xe8dcc6, roughness: 0.95 },
   paper: { color: 0xeee7d8, roughness: 0.9 },
+  /** The thin wires of trolleys. */
+  chrome: { color: 0xe4e8ea, roughness: 0.14, metalness: 1 },
+  tyre: { color: 0x15171a, roughness: 0.9 },
+  /** The windows of cars, which nobody can look through. */
+  carGlass: { color: 0x0e151b, roughness: 0.06, metalness: 0.3 },
+  /** The paint of cars and lorries. */
+  redPaint: { color: 0x8f2f26, roughness: 0.24, metalness: 0.35 },
+  bluePaint: { color: 0x2f4f6b, roughness: 0.24, metalness: 0.45 },
+  silverPaint: { color: 0xd9dcdd, roughness: 0.24, metalness: 0.35 },
+  darkPaint: { color: 0x2b3033, roughness: 0.24, metalness: 0.5 },
+  cardboard: { color: 0xb98f63, roughness: 0.9 },
   /** Painted sheet metal outside. Snow stays on it. */
   roofing: { color: 0x2a2f34, roughness: 0.5, metalness: 0.4 },
   sheetMetal: { color: 0x59646a, roughness: 0.42, metalness: 0.45 },
@@ -165,6 +177,39 @@ const TEXTURED = {
     saturation: 0.2,
     roughness: 0.34,
     bump: 0.18,
+  },
+  /** A light floor of tiles, which shines a little. */
+  tile: {
+    map: concreteColour,
+    normal: concreteNormal,
+    metres: 6,
+    tint: 0xf1f0ea,
+    brightness: 1.95,
+    saturation: 0.12,
+    roughness: 0.2,
+    bump: 0.06,
+  },
+  /** A car park that is cleared of snow. */
+  asphalt: {
+    map: concreteColour,
+    normal: concreteNormal,
+    metres: 5,
+    tint: 0x6d7278,
+    brightness: 0.62,
+    saturation: 0.1,
+    roughness: 0.8,
+    bump: 0.9,
+  },
+  /** Beams of glued wood. */
+  glulam: {
+    map: plankColour,
+    normal: plankNormal,
+    metres: 3.1,
+    tint: 0xffe3bd,
+    brightness: 1.5,
+    saturation: 0.6,
+    roughness: 0.55,
+    bump: 0.25,
   },
   brick: {
     map: brickColour,
@@ -326,6 +371,12 @@ export type MaterialName =
   | 'birchLeaf'
   /** People in their clothes. Only for the shapes in `people/`, which have what it needs. */
   | 'person'
+  /** Packages and fruit. Each has a colour of its own. Only for the shapes of `Goods`. */
+  | 'goods'
+  /** The words of a sign. Only for the shapes of `wordsOn`, which know where their words are. */
+  | 'sign'
+  /** The same for a sign that gives light in the dark. */
+  | 'litSign'
   /** The houses far away. Only for the shapes of `createCity`, which has what it needs. */
   | 'city'
 
@@ -372,8 +423,10 @@ export const tileSize = (name: MaterialName): number | undefined =>
 
 export const isSeeThrough = (name: MaterialName): boolean => name === 'glass' || name === 'acrylic'
 
+const WITHOUT_SHADOW: ReadonlySet<MaterialName> = new Set(['signal', 'city', 'sign', 'litSign'])
+
 export const castsShadow = (name: MaterialName): boolean =>
-  !isSeeThrough(name) && !(name in LIGHTS) && name !== 'signal' && name !== 'city'
+  !isSeeThrough(name) && !(name in LIGHTS) && !WITHOUT_SHADOW.has(name)
 
 async function loadTile(url: string): Promise<Texture> {
   const tile = await new TextureLoader().loadAsync(url)
@@ -538,6 +591,35 @@ function createPerson(): NodeMaterial {
   return material
 }
 
+/**
+ * All packages have one material, so that those of one shape are drawn in one go. The colour of each
+ * comes with it, and `band` says whether it has a light band around it, where a name would be.
+ */
+function createGoods(): NodeMaterial {
+  const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.5 }))
+  const own = attribute<'vec3'>('tint', 'vec3')
+  const at = varying(positionGeometry) as unknown as Node<'vec3'>
+  const [tint, band] = [varying(own), varying(attribute<'float'>('band', 'float'))]
+  const isInBand = step(0.3, at.y)
+    .mul(step(at.y, 0.62))
+    .mul(band as unknown as Node<'float'>)
+  const plain = tint as unknown as Node<'vec3'>
+  material.colorNode = mix(plain, mix(plain, vec3(0.86, 0.83, 0.76), 0.55), isInBand)
+  return material
+}
+
+function createSign(isLit: boolean): NodeMaterial {
+  const words = texture(wordsTexture()).rgb
+  if (!isLit) {
+    const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.6 }))
+    material.colorNode = words
+    return material
+  }
+  const material = canFade(new MeshBasicNodeMaterial())
+  material.colorNode = words.mul(mix(0.55, 2.2, lightLevel))
+  return material
+}
+
 const DARK = new Color(0)
 
 /** From wherever it is seen, only the far half of the pipe is there, with a bit of its sides. */
@@ -683,6 +765,9 @@ export async function loadMaterials(): Promise<Materials> {
     ['topsoil', topsoil],
     ['birchLeaf', createBirchLeaf()],
     ['person', createPerson()],
+    ['goods', createGoods()],
+    ['sign', createSign(false)],
+    ['litSign', createSign(true)],
     ['city', createCity()],
   ]) as Materials
 }

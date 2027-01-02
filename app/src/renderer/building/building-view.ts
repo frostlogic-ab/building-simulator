@@ -23,20 +23,24 @@ import type { Selection } from '../ui/view'
 import { cityAwakeAt, peopleIn, seasonOf, weatherLook, type WeatherLook } from './conditions'
 import { lightIn, type RoomLight } from './light'
 import { type Furnished, furnish, inTheWay } from './furnish'
+import { mergedOf } from './hall'
 import {
   type Block,
   blockOnStage,
   footprintsOf,
+  fromStage,
   GROUND,
   levelAt,
   type Plan,
   planOf,
+  type RoomPlan,
   type SpacePlan,
   toStage,
   VIEW_SIDES,
 } from './plan'
 import { createShell, type Shell, type Storey } from './shell'
 import { FURNITURE_SETS } from './rooms'
+import { canSee, obstaclesIn } from './sight'
 import { createSurroundings, type Surroundings } from './surroundings'
 
 /** A storey with what is in its rooms. One that the building file does not describe is empty. */
@@ -61,6 +65,8 @@ export interface BuildingModel {
 const HOME: Point = [-0.3, 0.11, 1]
 /** The same for a building with more floors, whose roof does not hide them. */
 const HOME_WITH_FLOORS: Point = [-0.3, 0.27, 1]
+/** The same for one whose roof is partly taken away: from so high that one looks down between the beams. */
+const HOME_OVER_BEAMS: Point = [-0.34, 0.5, 1]
 /** From where it is seen when a floor is cut open: high above, to look into it. */
 const INTO_FLOOR: Point = [-0.25, 0.74, 1]
 
@@ -87,7 +93,10 @@ const INTO_ROOM: Point = [-0.12, 0.24, 1]
 /** What is left of the light in the room when the lamps are off. From the 3D design. */
 const LAMPS_OFF = 0.07
 
-/** A room, and where the tag with its name is: at its lower left corner in the picture. */
+/**
+ * A room, and where the tag with its name is: at its lower left corner in the picture. Where a wall is
+ * in front of that, it is at the upper left one.
+ */
 export interface RoomTarget extends Target {
   readonly corner: Vector3
   /** The lower right corner. */
@@ -102,12 +111,18 @@ const boxOf = ({ from, to }: Block): Box3 => new Box3(new Vector3(...from), new 
 
 const insideStorey = ({ furnished }: FurnishedStorey): Group[] =>
   furnished
-    ? [furnished.furniture, furnished.details, furnished.lights, furnished.crowd.object]
+    ? [
+        furnished.furniture,
+        furnished.details,
+        furnished.goods.object,
+        furnished.lights,
+        furnished.crowd.object,
+      ]
     : []
 
 const groupsOf = (storey: FurnishedStorey): Group[] => {
-  const { front, shell, lid, roofSnow } = storey
-  return [front, shell, lid, roofSnow, ...insideStorey(storey)]
+  const { front, shell, lid, roofSnow, frontSnow } = storey
+  return [front, shell, lid, roofSnow, frontSnow, ...insideStorey(storey)]
 }
 
 /**
@@ -121,10 +136,11 @@ export function createBuildingModel(
 ): BuildingModel {
   const { storeys: empty, ...plant } = createShell(plan, materials)
   const storeys = empty.map((storey): FurnishedStorey => {
-    const rooms = plan.rooms.filter(({ inside }) => inside.from[1] === storey.base)
+    const { rooms } = storey
     return {
       ...storey,
-      furnished: rooms.length > 0 ? furnish(rooms, plan.stairs, equipment, materials) : null,
+      furnished:
+        rooms.length > 0 ? furnish(rooms, plan.stairs, equipment, materials, plan.exterior) : null,
     }
   })
   const turned = new Group()
@@ -162,6 +178,8 @@ export class BuildingView {
   private system: SystemId = 'all'
   private dim = 0
   private whole = new Box3()
+  /** What can hide a room. */
+  private obstacles: ReturnType<typeof obstaclesIn> = []
   private turns = 0
   private model: Building['model'] | null = null
   /** Where equipment stands on the floors, as people know it. */
@@ -235,6 +253,7 @@ export class BuildingView {
     // From the top of the building, or the cut would first come down through the air.
     this.cut ??= this.whole.max.y
     this.topFloor = floor
+    this.fade()
     // What comes back into the picture must be there before the cut has passed it.
     this.hideAbove(Math.max(this.cut, this.wantedCut() ?? Infinity))
   }
@@ -247,6 +266,17 @@ export class BuildingView {
   /** Whether something on this floor is in the picture. */
   isShown(level: number): boolean {
     return this.topFloor === null || level <= this.topFloor
+  }
+
+  /** Whether no wall and no roof is between the camera and the place for the tag of a room. */
+  isInSight({ corner }: RoomTarget): boolean {
+    // One looks through walls of glass.
+    if (this.isThrough) return true
+    const [eye, at] = [this.onPlan(this.stage.rig.camera.position), this.onPlan(corner)]
+    return canSee(eye.toArray(), at.toArray(), this.obstacles, {
+      cut: this.wantedCut(),
+      isFrontClosed: this.isFrontClosed && this.open !== 'room',
+    })
   }
 
   /**
@@ -287,13 +317,17 @@ export class BuildingView {
       this.stage.rig.flyTo(box, toStage(INTO_FLOOR, this.turns), flight)
       return
     }
-    const from = this.floors.length > 1 ? HOME_WITH_FLOORS : HOME
-    this.stage.rig.flyTo(whole, toStage(from, this.turns), flight)
+    this.stage.rig.flyTo(whole, toStage(this.home, this.turns), flight)
+  }
+
+  private get home(): Point {
+    if ((this.plan?.exterior.roof.beams?.open ?? 0) > 0) return HOME_OVER_BEAMS
+    return this.floors.length > 1 ? HOME_WITH_FLOORS : HOME
   }
 
   /** Views of the whole building from its left to its right, for a camera that goes round it. */
   around(count: number): View[] {
-    const [, up] = HOME_WITH_FLOORS
+    const up = Math.max(this.home[1], HOME_WITH_FLOORS[1])
     return Array.from({ length: count }, (_, index) => {
       const angle = (index / Math.max(count - 1, 1) - 0.5) * 1.7
       const from: Point = [Math.sin(angle), up, Math.cos(angle)]
@@ -352,6 +386,7 @@ export class BuildingView {
       rooms: litRoomsOf(plan),
     })
     this.plan = plan
+    this.obstacles = obstaclesIn(plan)
     this.floors = plan.floors.map(({ name }) => name)
     this.fade()
     stage.fades.finish(model.object)
@@ -361,11 +396,13 @@ export class BuildingView {
     this.setDim(this.dim)
     this.turns = plan.turns
     this.whole = seen.clone().expandByScalar(0.5)
-    this.rooms = plan.rooms.map(({ id, name, inside, walls, level, isBehind }) => {
+    this.rooms = plan.rooms.map(({ id, name, inside, walls, level, isBehind, openSides }) => {
+      const isHidden = isBehind && !openSides.includes('front')
       const corner: Point = [
         inside.from[0] + 0.15,
-        inside.from[1] + 0.1,
-        inside.to[2] + (walls.front?.thickness ?? 0),
+        // Right under the ceiling, which hides it until the floor is cut open.
+        isHidden ? inside.to[1] + 0.04 : inside.from[1] + 0.1,
+        inside.to[2] + (isHidden ? 0 : (walls.front?.thickness ?? 0)),
       ]
       const end: Point = [inside.to[0], corner[1], corner[2]]
       return {
@@ -393,12 +430,16 @@ export class BuildingView {
     const front: Look = !this.isFrontClosed || open === 'room' ? 'gone' : isOne ? glass : 'solid'
     const inside: Look = isThrough || this.isCleared ? glass : 'solid'
     for (const storey of storeys) {
-      fades.fade(storey.front, front)
-      for (const group of [storey.shell, storey.lid, storey.roofSnow]) {
-        fades.fade(group, isThrough ? glass : 'solid')
-      }
+      for (const group of [storey.front, storey.frontSnow]) fades.fade(group, front)
+      fades.fade(storey.shell, isThrough ? glass : 'solid')
+      // The roof of a hall is higher than the floor beside it, so it is no part of any cut.
+      const isOpen = storey.isHall && this.topFloor !== null
+      const lid: Look = isOpen ? 'gone' : isThrough ? glass : 'solid'
+      for (const group of [storey.lid, storey.roofSnow]) fades.fade(group, lid)
       for (const group of insideStorey(storey)) {
-        fades.fade(group, inside)
+        // So many packages of glass would only be a mist.
+        const isGoods = group === storey.furnished?.goods.object
+        fades.fade(group, isGoods && inside === glass ? 'gone' : inside)
         setFaint(group, FURNITURE_FAINT)
       }
     }
@@ -407,11 +448,12 @@ export class BuildingView {
     for (const group of [plant.plant, plant.plantLamps]) fades.fade(group, isOne ? glass : 'solid')
     // On the way back to solid it stays as it was, or it would flash.
     if (!isThrough) return
-    const shells = storeys.flatMap(({ front, shell, lid, roofSnow }) => [
+    const shells = storeys.flatMap(({ front, shell, lid, roofSnow, frontSnow }) => [
       front,
       shell,
       lid,
       roofSnow,
+      frontSnow,
     ])
     const { plantFront, plantSnow, plantLamps } = plant
     for (const group of [...shells, plantFront, plantSnow, plant.plant, plantLamps]) {
@@ -424,7 +466,9 @@ export class BuildingView {
     const floor = this.topFloor === null ? undefined : this.plan?.floors[this.topFloor]
     if (!floor) return null
     const storeys = this.shown?.model.storeys ?? []
-    return Math.max(...storeys.filter(({ base }) => base < floor.top).map(({ cut }) => cut))
+    const isUpTo = ({ base, level }: Storey) =>
+      base < floor.top && (level === null || level <= (this.topFloor ?? Infinity))
+    return Math.max(...storeys.filter(isUpTo).map(({ cut }) => cut))
   }
 
   /** What lies above the cut costs no time. A ceiling right at the cut is in the way, too. */
@@ -438,7 +482,9 @@ export class BuildingView {
         fades.setHidden(group, isAbove)
       }
       const isOpen = storey.floorCut >= height
-      for (const group of [storey.lid, storey.roofSnow]) fades.setHidden(group, isOpen)
+      for (const group of [storey.lid, storey.roofSnow, storey.frontSnow]) {
+        fades.setHidden(group, isOpen)
+      }
     }
     // It can stand on the roof, or on the ground beside the building.
     const isPlantAbove = this.plantBase >= height
@@ -492,8 +538,7 @@ export class BuildingView {
     const places = JSON.stringify(equipment)
     if (!plan || places === this.equipmentAt) return
     this.equipmentAt = places
-    for (const { base, furnished } of this.shown?.model.storeys ?? []) {
-      const rooms = plan.rooms.filter(({ inside }) => inside.from[1] === base)
+    for (const { rooms, furnished } of this.shown?.model.storeys ?? []) {
       if (furnished?.crowd.setEquipment(inTheWay(rooms, equipment))) this.stage.refreshShadow()
     }
   }
@@ -512,7 +557,25 @@ export class BuildingView {
       furnished.details.visible = isAll || isNear
       furnished.crowd.setDetail(isAll ? 'all' : isNear ? 'near' : 'far')
       this.detailed[i] = isNear
+      this.setGoods(furnished, isAll)
     })
+  }
+
+  /** Packages far away are only blocks. A hall is so long that this differs from one end to the other. */
+  private setGoods({ goods }: Furnished, isAll: boolean): void {
+    const { rig, isFilmQuality } = this.stage
+    const at = this.onPlan(rig.camera.position)
+    for (const { around, near, far } of goods.pieces) {
+      const isNear =
+        isFilmQuality || around.distanceToPoint(at) < (near.visible && !far.visible ? FAR : NEAR)
+      near.visible = isAll || isNear
+      far.visible = isAll || !isNear
+    }
+  }
+
+  /** A place on the stage, as the plan has it. */
+  private onPlan({ x, y, z }: Vector3): Vector3 {
+    return new Vector3(...fromStage([x, y, z], this.turns))
   }
 
   private setLight(light: ReadonlyMap<string, RoomLight>): void {
@@ -523,8 +586,15 @@ export class BuildingView {
         setLight(screens, light.get(room)?.screens ?? 0)
       }
     }
-    const levels = (this.plan?.rooms ?? []).map(({ id }) => {
-      return LAMPS_OFF + (1 - LAMPS_OFF) * (light.get(id)?.lamps ?? 0)
+    // Rooms that are one hall have one light, which is that of most of its floor.
+    const levels = lightGroupsOf(this.plan?.rooms ?? []).map((rooms) => {
+      const areas = rooms.map(({ inside: { from, to } }) => (to[0] - from[0]) * (to[2] - from[2]))
+      const all = areas.reduce((sum, area) => sum + area, 0)
+      const lamps = rooms.reduce(
+        (sum, { id }, i) => sum + (light.get(id)?.lamps ?? 0) * ((areas[i] ?? 0) / all),
+        0,
+      )
+      return LAMPS_OFF + (1 - LAMPS_OFF) * lamps
     })
     this.stage.setLamps(levels)
   }
@@ -565,7 +635,8 @@ export class BuildingView {
     if (!this.shown) return
     snowCover.value = this.snow
     const { storeys, plant } = this.shown.model
-    for (const snow of [...storeys.map(({ roofSnow }) => roofSnow), plant.plantSnow]) {
+    const onRoofs = storeys.flatMap(({ roofSnow, frontSnow }) => [roofSnow, frontSnow])
+    for (const snow of [...onRoofs, plant.plantSnow]) {
       snow.visible = this.snow > 0.5
     }
   }
@@ -614,16 +685,45 @@ export class BuildingView {
   }
 }
 
+/**
+ * The rooms in groups that share their light: each by itself, and the parts of a hall together. There
+ * is no wall between those, so nobody must see where one ends. They are in the order of `rooms`.
+ */
+function lightGroupsOf(rooms: readonly RoomPlan[]): RoomPlan[][] {
+  const groups: RoomPlan[][] = []
+  const isInHall = ({ openSides }: RoomPlan) => openSides.length > 0
+  for (const room of rooms) {
+    const same = groups.find((group) => {
+      const isHall = group.every(isInHall) && isInHall(room)
+      return isHall && Math.abs((group[0]?.inside.from[1] ?? 0) - room.inside.from[1]) < 0.1
+    })
+    if (same) same.push(room)
+    else groups.push([room])
+  }
+  // Parts that do not make up one block are not lit as one.
+  return groups.flatMap((group) => {
+    const isBlock = mergedOf(group.map(({ inside }) => inside)).length === 1
+    return isBlock ? [group] : group.map((room) => [room])
+  })
+}
+
 /** What the daylight must know of each room, and of the storeys that nobody has described. */
 export function litRoomsOf({ rooms, hollows, turns }: Plan): LitRoom[] {
   const litRoom = (space: SpacePlan): LitRoom => ({
     inside: boxOf(blockOnStage(space.inside, turns)),
-    windows: windowsOf(space, turns),
+    windows: windowsOf([space], turns),
   })
   return [
-    ...rooms.map((room): LitRoom => {
-      const isAlwaysLit = FURNITURE_SETS[room.use]?.isAlwaysLit
-      return { ...litRoom(room), ...(isAlwaysLit && { lamps: 'always-on' }) }
+    ...lightGroupsOf(rooms).map((group): LitRoom => {
+      const [room] = group
+      const isAlwaysLit = group.every(({ use }) => FURNITURE_SETS[use]?.isAlwaysLit)
+      const [inside] = mergedOf(group.map((it) => it.inside))
+      if (!room || !inside) throw new Error('A group has no room')
+      return {
+        inside: boxOf(blockOnStage(inside, turns)),
+        windows: windowsOf(group, turns),
+        ...(isAlwaysLit && { lamps: 'always-on' }),
+      }
     }),
     ...hollows.map((hollow): LitRoom => ({ ...litRoom(hollow), lamps: 'dim' })),
   ]
@@ -631,13 +731,15 @@ export function litRoomsOf({ rooms, hollows, turns }: Plan): LitRoom[] {
 
 /**
  * How the window area of a room is shared between the south, east, north and west side. The glass
- * between two rooms is no window, because no daylight comes in there.
+ * between two rooms is no window, because no daylight comes in there. Parts of a hall count together.
  */
-function windowsOf({ walls }: SpacePlan, turns: number): [number, number, number, number] {
+function windowsOf(spaces: readonly SpacePlan[], turns: number): [number, number, number, number] {
   const shares: [number, number, number, number] = [0, 0, 0, 0]
   VIEW_SIDES.forEach((side, i) => {
-    const wall = walls[side]
-    const area = (wall?.isOuter ? wall.openings : []).reduce(
+    const openings = spaces.flatMap(({ walls }) =>
+      walls[side]?.isOuter ? walls[side].openings : [],
+    )
+    const area = openings.reduce(
       (sum, { from, to, sill, head }) => sum + (to - from) * (head - sill),
       0,
     )

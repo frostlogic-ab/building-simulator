@@ -32,6 +32,10 @@ export interface Flight {
   closest?: number
 }
 
+/** The user can go as far away as this, in metres, or a bit further than what a large building needs. */
+const MOST_AWAY = 130
+const FURTHER = 1.2
+
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 /** Starts and ends gently. */
@@ -197,7 +201,7 @@ export class CameraRig {
     controls.panSpeed = 0.7
     controls.zoomToCursor = true
     controls.minDistance = 0.8
-    controls.maxDistance = 130
+    controls.maxDistance = MOST_AWAY
     // A little below the horizon, to look up under a ceiling.
     controls.maxPolarAngle = 1.62
     // The hand of the user always wins from a flight.
@@ -252,6 +256,8 @@ export class CameraRig {
 
   /** Goes to a view: smoothly, or at once if the user wants less motion or `seconds` is 0. */
   fly(to: View, seconds = FLIGHT_SECONDS): void {
+    const away = new Vector3(...to.position).distanceTo(new Vector3(...to.target))
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, away * FURTHER)
     if (seconds > 0 && !this.lessMotion()) {
       this.flight = { from: this.view, to, seconds, done: 0 }
       return

@@ -30,6 +30,12 @@ export interface Space {
   ) => { readonly x: number; readonly z: number } | undefined
   /** Whether no equipment stands in this part of the floor. `x` and `z` are its middle, as in `put`. */
   readonly isFree: (x: number, z: number, width: number, depth: number) => boolean
+  /** The same, and whether whoever comes through a door can also pass it. */
+  readonly isClear: (x: number, z: number, width: number, depth: number) => boolean
+  /** The middle of the doors into the building, if they are in one of the walls of this room. */
+  readonly entrance: { readonly x: number; readonly z: number; readonly width: number } | null
+  /** How far from the back the door for the goods is, if it is in the right wall. */
+  readonly goodsDoor: number | null
   /** A place to sit or stand, in the coordinates of the plan. */
   readonly seat: (x: number, z: number, turn: number, pose: RoomPlace['pose']) => RoomPlace
   /**

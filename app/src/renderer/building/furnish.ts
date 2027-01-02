@@ -5,9 +5,14 @@ import type { RoomForPeople, RoomPlace } from '../people/room'
 import type { Place } from '../people/round'
 import type { Materials } from '../scene/materials'
 import { ANKLES, Furnishing, HEAD, lamp, type Lights, numbers } from './furniture'
-import type { Block, RoomPlan } from './plan'
+import type { GoodsPiece } from './goods'
+import { BELOW_BEAMS } from './hall'
+import { type Block, type ExteriorPlan, type RoomPlan, VIEW_SIDES, type WallPlan } from './plan'
 import { FURNITURE_SETS } from './rooms'
 import { besideOf, type Space } from './rooms/set'
+import { HALL_HEIGHT } from './shell'
+import { hangingSign, TOWARDS } from './signs'
+import { railLamp } from './store-furniture'
 
 /** What stands and hangs in the rooms of one floor. */
 export interface Furnished {
@@ -18,6 +23,8 @@ export interface Furnished {
   lights: Group
   /** The same for each room, by its id. */
   lightsIn: ReadonlyMap<string, Lights>
+  /** The packages on the shelves, with more and with fewer details. */
+  goods: { object: Group; pieces: readonly GoodsPiece[] }
   /** Nobody is there until it is told how many. */
   crowd: Crowd
 }
@@ -28,6 +35,8 @@ type Wall = 'left' | 'right'
 /** From furniture to a door or to equipment. */
 const GAP = 0.15
 const STEP = 0.25
+/** Free around the middle of a door, for whoever comes through it. */
+const AT_DOOR = 0.9
 /** What hangs higher than this above the floor leaves room for furniture, in metres. */
 const STANDS_BELOW = 1
 
@@ -41,22 +50,36 @@ export function furnish(
   stairs: readonly Block[],
   equipment: readonly Block[],
   materials: Materials,
+  exterior?: ExteriorPlan,
 ): Furnished {
   const furnishing = new Furnishing()
   const forPeople = rooms.map((room): RoomForPeople => {
     const set = FURNITURE_SETS[room.use]
     furnishing.begin(room.id, room.inside.from[1])
-    hangLamps(furnishing, room, stairs)
+    const isUnderBeams =
+      Boolean(exterior?.roof.beams) &&
+      room.below === null &&
+      room.inside.to[1] - room.inside.from[1] > HALL_HEIGHT
+    if (isUnderBeams) hangRails(furnishing, room)
+    else hangLamps(furnishing, room, stairs)
+    for (const sign of exterior?.signs ?? []) {
+      const { text, at, faces, width, ceiling } = sign
+      if (ceiling === null || !contains(room.inside, at)) continue
+      furnishing.put(hangingSign(text, width, ceiling - at[1]), { at, turn: TOWARDS[faces] })
+    }
     const visits: Place[] = []
     const places = set?.furnish(spaceIn(room, furnishing, stairs, equipment, visits)) ?? []
     return describeForPeople(room, stairs, furnishing.footprintsIn(room.id), places, visits)
   })
-  const { furniture, details, lights: lightsIn } = furnishing.build(materials)
+  const { furniture, details, lights: lightsIn, goods } = furnishing.build(materials)
   const lights = new Group()
   for (const { lamps, screens } of lightsIn.values()) lights.add(lamps, screens)
   const crowd = new Crowd(forPeople, inTheWay(rooms, equipment), materials)
-  return { furniture, details, lights, lightsIn, crowd }
+  return { furniture, details, lights, lightsIn, goods, crowd }
 }
+
+const contains = ({ from, to }: Block, at: Block['from']): boolean =>
+  ([0, 1, 2] as const).every((axis) => at[axis] > from[axis] && at[axis] < to[axis])
 
 function describeForPeople(
   { id, name, inside }: RoomPlan,
@@ -101,6 +124,14 @@ function spaceIn(
     left: takenAt(room, 'left', equipment),
     right: takenAt(room, 'right', equipment),
   }
+  const doors = doorsIn(room).map(([x, z]) => [x - from[0], z - from[2]] as const)
+  const isFree: Space['isFree'] = (x, z, width, depth) => {
+    const [left, back] = [from[0] + x - width / 2, from[2] + z - depth / 2]
+    return equipment
+      .filter((it) => it.from[1] < floor + STANDS_BELOW && it.to[1] > floor)
+      .filter((it) => it.from[0] < left + width && it.to[0] > left)
+      .every((it) => it.from[2] >= back + depth || it.to[2] <= back)
+  }
   const put: Space['put'] = (piece, x, z, turn = 0, size = 1) => {
     furnishing.put(piece, { at: [from[0] + x, floor, from[2] + z], turn, size })
   }
@@ -127,18 +158,47 @@ function spaceIn(
       put(piece, x, z, isLeft ? Math.PI / 2 : -Math.PI / 2)
       return { x, z }
     },
-    isFree: (x, z, width, depth) => {
-      const [left, back] = [from[0] + x - width / 2, from[2] + z - depth / 2]
-      return equipment
-        .filter((it) => it.from[1] < floor + STANDS_BELOW && it.to[1] > floor)
-        .filter((it) => it.from[0] < left + width && it.to[0] > left)
-        .every((it) => it.from[2] >= back + depth || it.to[2] <= back)
-    },
+    isFree,
+    isClear: (x, z, width, depth) =>
+      isFree(x, z, width, depth) &&
+      doors.every(
+        ([a, b]) => Math.abs(a - x) > width / 2 + AT_DOOR || Math.abs(b - z) > depth / 2 + AT_DOOR,
+      ),
+    entrance: entranceOf(room, from),
+    goodsDoor: goodsDoorOf(room, from),
     seat: (x, z, turn, pose) => ({ at: [from[0] + x, from[2] + z], turn, pose }),
     visit: (x, z, turn, pose = 'standing') => {
       visits.push({ at: [from[0] + x, from[2] + z], turn, pose })
     },
   }
+}
+
+/** The middle of each door of a room, on the floor. */
+const doorsIn = ({ inside, doors }: RoomPlan): [x: number, z: number][] =>
+  VIEW_SIDES.flatMap((side): [number, number][] => {
+    const door = doors[side]
+    if (!door) return []
+    const middle = (door.from + door.to) / 2
+    if (side === 'left') return [[inside.from[0], middle]]
+    if (side === 'right') return [[inside.to[0], middle]]
+    return [[middle, side === 'back' ? inside.from[2] : inside.to[2]]]
+  })
+
+/** The doors into the building in a side wall of this room, from its left and its back. */
+function entranceOf({ inside, walls }: RoomPlan, from: Block['from']): Space['entrance'] {
+  const opening = (wall: WallPlan | null) => wall?.openings.find((it) => it.isEntrance)
+  for (const side of ['left', 'right'] as const) {
+    const doors = opening(walls[side])
+    if (!doors) continue
+    const x = side === 'left' ? 0 : inside.to[0] - from[0]
+    return { x, z: (doors.from + doors.to) / 2 - from[2], width: doors.to - doors.from }
+  }
+  return null
+}
+
+function goodsDoorOf({ walls }: RoomPlan, from: Block['from']): number | null {
+  const door = walls.right?.openings.find((it) => it.isGoodsDoor)
+  return door ? (door.from + door.to) / 2 - from[2] : null
 }
 
 /** The parts of a wall that have a door or equipment close to them, along z. */
@@ -170,6 +230,20 @@ function freePlace(
     if (taken.every(([a, b]) => start + width + GAP <= a || start >= b + GAP)) return start
   }
   return undefined
+}
+
+/** Lamps on rails below the beams of a hall, in rows from left to right. */
+function hangRails(furnishing: Furnishing, { inside: { from, to } }: RoomPlan): void {
+  const [width, depth] = [to[0] - from[0], to[2] - from[2]]
+  const inRow = Math.max(1, Math.round(width / 4.6))
+  const rows = Math.max(1, Math.round(depth / 3))
+  const piece = railLamp(width / inRow - 0.2, BELOW_BEAMS)
+  for (let row = 0; row < rows; row++) {
+    for (let i = 0; i < inRow; i++) {
+      const x = from[0] + ((i + 0.5) * width) / inRow
+      furnishing.put(piece, { at: [x, to[1], from[2] + ((row + 0.5) * depth) / rows] })
+    }
+  }
 }
 
 /** Rows of long lamps from left to right, about three metres apart. */

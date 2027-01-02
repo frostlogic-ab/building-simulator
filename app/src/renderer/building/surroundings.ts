@@ -10,10 +10,21 @@ import {
   outlineOf,
   type Plan,
   PLANT_WALL,
+  type ViewSide,
 } from './plan'
 import { randomFrom } from './random'
 import { fill, grid } from './surfaces'
 import { birches, spruces } from './trees'
+import {
+  addAsphalt,
+  addCarPark,
+  addLorry,
+  awayFromLot,
+  carParkLamps,
+  carParkLot,
+  type Lot,
+  yardLot,
+} from './yard'
 
 /** What is around a building, in the directions of its plan. */
 export interface Surroundings {
@@ -54,13 +65,26 @@ export function createSurroundings(plan: Plan, materials: Materials): Surroundin
   addBoulders(ground, land)
   if (surroundings.services.length > 0) addServices(ground, land, surroundings.services)
   if (land.path) addPath(ground, land, land.path)
-  const lamps = surroundings.street_lamps ? lampsOf(land) : []
+  const { goodsDoor, carParkSide, entrance } = plan.exterior
+  const { car_park: carPark, lorry, street_lamps: hasLamps } = surroundings
+  const way = land.path && entrance?.side === carParkSide ? land.path : null
+  const lamps = !hasLamps
+    ? []
+    : carPark && land.parking
+      ? [...carParkLamps(land.building, land.parking, carPark.width_m, way), ...yardLamps(land)]
+      : lampsOf(land)
   for (const lamp of lamps) addStreetLamp(ground, lamp)
 
+  const vehicles = new Pieces()
+  for (const lot of land.lots) addAsphalt(ground, lot)
+  if (carPark && land.parking) {
+    addCarPark(ground, vehicles, land.building, land.parking, carPark, way)
+  }
+  if (lorry && goodsDoor) addLorry(vehicles, land.building, goodsDoor)
   const trees = new Pieces()
   addTrees(trees, land, surroundings.trees, lamps)
   const object = new Group()
-  object.add(ground.build(materials), trees.build(materials))
+  object.add(ground.build(materials), vehicles.build(materials), trees.build(materials))
   const middle: Point = [(x0 + x1) / 2, GROUND, (z0 + z1) / 2]
   if (surroundings.backdrop === 'city') {
     const reach = Math.hypot(x1 - x0, z1 - z0) / 2
@@ -89,10 +113,15 @@ interface Land {
   soil: number
   /** The way to the entrance, if there is one and it is not on the open side. */
   path: Path | null
+  /** Where cars and lorries stand and drive. */
+  lots: Lot[]
+  /** The side with the car park. Nothing can stand in front of the side that is cut open. */
+  parking: ViewSide | null
   heightAt: (x: number, z: number) => number
 }
 
-function landOf({ rooms, hollows, plant, outline, exterior: { entrance } }: Plan): Land {
+function landOf({ rooms, hollows, plant, outline, exterior }: Plan): Land {
+  const { entrance, goodsDoor, carParkSide, surroundings } = exterior
   const feet = [...rooms, ...hollows]
     .filter(({ inside }) => inside.from[1] < GROUND + 0.5)
     .map((space): Block => {
@@ -117,27 +146,43 @@ function landOf({ rooms, hollows, plant, outline, exterior: { entrance } }: Plan
   }
   const deepest = Math.min(...feet.map(({ from }) => from[1]))
   const path = entrance && entrance.side !== 'front' ? pathOf(entrance) : null
+  const parking = carParkSide === 'front' ? null : carParkSide
+  const width = surroundings.car_park?.width_m ?? 0
+  const lots = [
+    ...(parking ? [carParkLot(building, parking, width)] : []),
+    ...(surroundings.lorry && goodsDoor && goodsDoor.side !== 'front'
+      ? [yardLot(building, goodsDoor, BESIDE)]
+      : []),
+  ]
+  const beside = (side: ViewSide, usual: number) =>
+    parking === side ? Math.max(usual, width) : usual
   const heightAt = (x: number, z: number): number => {
     const away = Math.max(building.x0 - x, x - building.x1, building.z0 - z)
     // Flat along the building and along the path, and gentle hills further away.
     const share = Math.min(1, Math.max(0, away - 0.7) / 3)
-    const level = path ? Math.min(1, awayFromPath(path, x, z) / 1.6) : 1
+    const fromLots = Math.min(Infinity, ...lots.map((lot) => awayFromLot(lot, x, z)))
+    const level = Math.min(path ? awayFromPath(path, x, z) / 1.6 : 1, fromLots / 1.2, 1)
     const hills =
       Math.sin(x * 0.31 + 1.3) * Math.cos(z * 0.27) * 0.5 +
       Math.sin(x * 0.83 + z * 0.61) * 0.25 +
       Math.sin(x * 1.9 - z * 1.3) * 0.08
-    return GROUND - STEP + (hills * 0.42 + 0.18) * share * level
+    // What was cleared away lies along the edge.
+    const ragged = 0.6 + 0.4 * Math.sin(x * 1.9 + z * 1.3)
+    const bank = fromLots < 3 ? 0.4 * ragged * Math.exp(-(((fromLots - 0.7) / 0.4) ** 2)) : 0
+    return GROUND - STEP + (hills * 0.42 + 0.18) * share * level + bank * Math.min(1, share * 3)
   }
   return {
-    x0: building.x0 - BESIDE,
-    x1: building.x1 + BESIDE,
-    z0: building.z0 - BEHIND,
+    x0: building.x0 - beside('left', BESIDE),
+    x1: building.x1 + beside('right', BESIDE),
+    z0: building.z0 - beside('back', BEHIND),
     // Just behind the cut of the building, or the two would flicker.
     z1: building.z1 - 0.01,
     building,
     feet,
     soil: Math.min(deepest < GROUND - 1 ? deepest - SOIL_BELOW : SHALLOW, SHALLOW),
     path,
+    lots,
+    parking,
     heightAt,
   }
 }
@@ -407,6 +452,15 @@ function lampsOf(land: Land): Point[] {
   })
 }
 
+/** One more on the side without the car park, where lorries turn. */
+function yardLamps({ building, lots, parking, heightAt }: Land): Point[] {
+  const yard = parking ? lots[1] : lots[0]
+  if (!yard) return []
+  const x = yard.x0 < building.x0 ? yard.x0 - 0.4 : yard.x1 + 0.4
+  const z = yard.z0 + 1.5
+  return [[x, heightAt(x, z), z]]
+}
+
 function addStreetLamp(parts: Parts, [x, y, z]: Point): void {
   const { height, radius } = LAMP
   parts.add('frame', cylinder(0.055, height, 12, 0.04), [x, y + height / 2, z])
@@ -432,7 +486,8 @@ function addTrees(
   const plant = (isSpruce: boolean, x: number, z: number, size: number, clear: number) => {
     if (x < x0 + 1 || x > x1 - 1 || z < z0 + 1 || z > z1 - 1) return
     const isOnPath = land.path !== null && awayFromPath(land.path, x, z) < (isSpruce ? 1.6 : 0.9)
-    if (isOnPath || planted.some(([a, b]) => Math.hypot(a - x, b - z) < clear)) return
+    const isOnLot = land.lots.some((lot) => awayFromLot(lot, x, z) < (isSpruce ? 1.8 : 0.8))
+    if (isOnPath || isOnLot || planted.some(([a, b]) => Math.hypot(a - x, b - z) < clear)) return
     planted.push([x, z])
     const all = isSpruce ? spruces : birches
     const piece = all[planted.length % all.length]
