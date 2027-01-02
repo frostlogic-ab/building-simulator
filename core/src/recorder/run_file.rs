@@ -331,6 +331,7 @@ impl<W: Write> RunWriter<W> {
             without_power: picture.without_power,
             refrigerant_circuits: (!circuits.is_empty()).then_some(circuits),
             frost: (!picture.frost.is_empty()).then_some(picture.frost),
+            cases: (!picture.cases.is_empty()).then_some(picture.cases),
             room_temperatures: Some(picture.room_temperatures),
             people_in_rooms: Some(picture.people_in_rooms),
         };

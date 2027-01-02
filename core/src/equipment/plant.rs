@@ -195,6 +195,8 @@ pub struct CaseState<'a> {
     pub doors_open: usize,
     /// How far down its night blind is, from 0 to 1.
     pub blind: f64,
+    /// On the inside of its doors, in kg/m². `None` without doors.
+    pub mist: Option<f64>,
     /// The water in its air and on its surfaces, in kg.
     pub water: f64,
     /// What it took from its room in the last step.
@@ -1955,6 +1957,7 @@ impl Plant {
             limits: it.case.limits(),
             doors_open: it.case.doors_open(),
             blind: it.case.blind(),
+            mist: it.case.mist(),
             water: it.case.water(),
             taken: it.case.exchange(),
         })

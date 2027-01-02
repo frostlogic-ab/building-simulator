@@ -113,6 +113,7 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     people_in_rooms: people,
     refrigerant_circuits: circuits = before.refrigerant_circuits,
     frost = before.frost,
+    cases = before.cases,
     activity: added,
     programs,
     ...now
@@ -131,6 +132,7 @@ export function nextMoment(before: Building, message: StateMessage): Building {
     // The core tells of these only when something in them has changed.
     ...(circuits && { refrigerant_circuits: circuits }),
     ...(frost && { frost }),
+    ...(cases && { cases }),
     model: changes ? { ...before.model, ...changes } : before.model,
     points,
     priorities:
@@ -170,7 +172,7 @@ export function momentGoneBackTo(before: Building, message: StateMessage): Build
     peopleInRooms: new Map(),
     activity: [],
   }
-  const { refrigerant_circuits: _circuits, frost: _frost, ...others } = before
+  const { refrigerant_circuits: _circuits, frost: _frost, cases: _cases, ...others } = before
   return nextMoment({ ...others, ...nothing }, message)
 }
 
