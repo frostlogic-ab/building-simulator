@@ -322,6 +322,9 @@ pub struct ControlSettings {
     pub cold_water: Option<ColdWaterSettings>,
     /// `None` when the BMS leaves the setpoints of the rooms as they are.
     pub rooms: Option<RoomsSettings>,
+    /// Switches that are on while the building is open, as the unit is, such as that of an air
+    /// curtain at the entrance. Can be empty.
+    pub on_when_open: Vec<PointId>,
 }
 
 /// Which points the supply air follows, and how.
@@ -507,6 +510,8 @@ struct ControlInFile {
     duct_pressure: Option<DuctPressureInFile>,
     cold_water: Option<ColdWaterInFile>,
     rooms: Option<RoomsInFile>,
+    #[serde(default)]
+    on_when_open: Vec<PointId>,
 }
 
 #[derive(Deserialize)]
@@ -999,6 +1004,7 @@ impl ControlSettings {
         let mut own = curve
             .chain(rooms.map(|it| &it.setpoint))
             .chain(ducts)
+            .chain(&self.on_when_open)
             .chain([&self.supply_air.supply_air_setpoint]);
         own.any(|it| it == point)
     }
@@ -1331,6 +1337,10 @@ fn check_control(control: ControlInFile, devices: &[Device]) -> Result<ControlSe
     let heating_curve = control.heating_curve.map(|it| check_curve(it, devices));
     let duct_pressure = control.duct_pressure.map(|it| check_ducts(it, devices));
     let cold_water = control.cold_water.map(|it| check_cold_water(it, devices));
+    for switch in &control.on_when_open {
+        find(devices, switch, Kind::Switch, Access::ReadWrite)
+            .map_err(|problem| format!("on_when_open: {problem}"))?;
+    }
     Ok(ControlSettings {
         schedule: control.schedule,
         supply_air: check_supply_air(control.supply_air, rooms.as_ref(), devices)?,
@@ -1338,6 +1348,7 @@ fn check_control(control: ControlInFile, devices: &[Device]) -> Result<ControlSe
         duct_pressure: duct_pressure.transpose()?,
         cold_water: cold_water.transpose()?,
         rooms,
+        on_when_open: control.on_when_open,
     })
 }
 
