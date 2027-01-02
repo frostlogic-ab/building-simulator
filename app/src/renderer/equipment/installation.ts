@@ -10,6 +10,7 @@ import { createBufferTank, isBufferTank } from './buffer-tank'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
 import { createCabinet } from './cabinet'
 import { createChiller, isChiller } from './chiller'
+import { Crowd } from './crowd'
 import { createCo2Plant } from './co2-plant'
 import { createColdRoomEvaporator, isColdRoomEvaporator } from './cold-room-evaporator'
 import { isCabinet } from './cold-goods'
@@ -64,6 +65,7 @@ export class Installation {
   private models: ReadonlyMap<string, EquipmentModel> = new Map()
   private built: Built | undefined
   private connected: Connections | undefined
+  private crowd: Crowd | undefined
   /** The equipment whose screens are dark, because it has no power. */
   private readonly dark = new Set<string>()
 
@@ -90,6 +92,7 @@ export class Installation {
       if ('isMesh' in object) (object as Mesh).geometry.dispose()
     })
     this.object.clear()
+    this.crowd = undefined
     this.dark.clear()
     const { equipment } = model
     const before = this.models
@@ -120,6 +123,9 @@ export class Installation {
       joinPaint(it, this.materials),
     )
     for (const { one } of joined) this.object.add(one)
+    const parts = [...this.models.values()].flatMap(({ fromAfar = [] }) => fromAfar)
+    this.crowd = new Crowd(parts, this.object, this.materials)
+    this.object.add(this.crowd.object)
     // Only parts of a thing move, and never all of it: it is built again when it stands somewhere else.
     for (const it of [this.object, this.connected?.object, ...things]) {
       it?.updateMatrix()
@@ -176,6 +182,11 @@ export class Installation {
       }
       model.update(readings, seconds)
     }
+  }
+
+  /** Draws what is far from the camera together. Call it after `update`, when `seenFrom` is done too. */
+  gather(): void {
+    this.crowd?.update()
   }
 
   /** Turns everything that goes round back to where it began. */

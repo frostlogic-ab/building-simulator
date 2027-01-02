@@ -1,6 +1,7 @@
 import { Box3, type Group, type Object3D, Vector3 } from 'three/webgpu'
 import type { CaseNow, ElectricFlow, Equipment, FrostNow, PointId } from '../../shared/api'
 import type { Point } from '../scene/geometry'
+import type { FromAfar } from './crowd'
 import { DOORS } from './parts/casing'
 import type { Part, PartState, Status } from './parts/part'
 import { hasLabel, type Measured, sensorPlace } from './sensors'
@@ -138,6 +139,8 @@ export interface EquipmentModel {
   update(readings: Readings, seconds: number): void
   /** Where the cold air of a cabinet falls out through its front. */
   readonly spills?: Spill
+  /** What can be drawn together with that of other equipment while the camera is far away. */
+  readonly fromAfar?: readonly FromAfar[]
   /** Shows what can be seen from so far away, in metres. */
   seenFrom?(metres: number): void
   /** What can be seen of its state, in words. */

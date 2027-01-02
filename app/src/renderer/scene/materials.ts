@@ -398,6 +398,8 @@ export type MaterialName =
   | 'goods'
   /** The same in a cabinet, whose light is on them. They take on the colour of their `Warmth`. */
   | 'chilledGoods'
+  /** The same for many cabinets at once. Only for `Crowd`, which tells each package how warm it is. */
+  | 'goodsFromAfar'
   /** The words of a sign. Only for the shapes of `wordsOn`, which know where their words are. */
   | 'sign'
   /** The same for a sign that gives light in the dark. */
@@ -647,7 +649,7 @@ const LIT_BY_STRIPS = 0.12
  * All packages have one material, so that those of one shape are drawn in one go. The colour of each
  * comes with it, and `band` says whether it has a light band around it, where a name would be.
  */
-function createGoods(isChilled = false): NodeMaterial {
+function createGoods(chilled?: 'of one cabinet' | 'of many cabinets'): NodeMaterial {
   const material = canFade(new MeshStandardNodeMaterial({ roughness: 0.5 }))
   const own = attribute<'vec3'>('tint', 'vec3')
   const at = varying(positionGeometry) as unknown as Node<'vec3'>
@@ -657,8 +659,16 @@ function createGoods(isChilled = false): NodeMaterial {
     .mul(band as unknown as Node<'float'>)
   const plain = tint as unknown as Node<'vec3'>
   const packed = mix(plain, mix(plain, vec3(0.86, 0.83, 0.76), 0.55), isInBand)
-  if (!isChilled) {
+  if (!chilled) {
     material.colorNode = packed
+    return material
+  }
+  if (chilled === 'of many cabinets') {
+    const warmth = varying(attribute<'vec4'>('warmth', 'vec4')) as unknown as Node<'vec4'>
+    const lit = varying(attribute<'float'>('lit', 'float')) as unknown as Node<'float'>
+    const seen = mix(packed, warmth.xyz, warmth.w)
+    material.colorNode = seen
+    material.emissiveNode = seen.mul(lit).mul(LIT_BY_STRIPS)
     return material
   }
   const warmthOf = (object: Object3D | null | undefined) =>
@@ -835,7 +845,8 @@ export async function loadMaterials(): Promise<Materials> {
     ['birchLeaf', createBirchLeaf()],
     ['person', createPerson()],
     ['goods', createGoods()],
-    ['chilledGoods', createGoods(true)],
+    ['chilledGoods', createGoods('of one cabinet')],
+    ['goodsFromAfar', createGoods('of many cabinets')],
     ['sign', createSign(false)],
     ['litSign', createSign(true)],
     ['city', createCity()],

@@ -407,9 +407,12 @@ describe('the fixed parts of the equipment that are drawn together', () => {
   const installation = installationOf(atWork)
   const joined = installation.join()
   const parts = joined.flatMap((it) => it.parts)
-  /** Whether it can move or disappear by itself, or stands in something that can. */
-  const isApart = (object: Object3D | null): boolean =>
-    object !== null && (object.userData['apart'] === true || isApart(object.parent))
+  /** Whether it can move or disappear by itself, or stands in something that can. A front only fades. */
+  const isApart = (object: Object3D | null): boolean => {
+    if (object === null) return false
+    const { apart, still } = object.userData
+    return (apart === true && still !== true) || isApart(object.parent)
+  }
 
   it('are none of those that move or disappear by themselves', () => {
     expect(parts.length).toBeGreaterThan(100)

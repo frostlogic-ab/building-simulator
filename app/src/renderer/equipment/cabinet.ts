@@ -40,6 +40,8 @@ const [OPENS, TAKES] = [1.35, 0.7]
 const FITS = 1.2
 /** Closer than this, all goods are drawn in full, and further away than the other only as blocks. In metres. */
 const [NEAR, FAR] = [14, 17]
+/** With less white than this, the glass is not seen from afar. */
+const SEEN_MIST = 0.06
 /** So much mist in g/m² makes two thirds of the glass white. */
 const MISTY = 9
 /** How much of the colour of goods comes from their temperature: when they are cold, and when too warm. */
@@ -122,6 +124,12 @@ class Cabinet {
   /** For how many pictures time has stood still. */
   private stood = 0
   private seen = ''
+  private light = 0
+  private isFar = false
+  /** Whether there is no mist on the glass that is seen from afar. */
+  private isClear = true
+  /** What is too small to be seen from afar. */
+  private readonly small: Mesh[] = []
 
   constructor(
     private readonly equipment: Equipment,
@@ -164,6 +172,7 @@ class Cabinet {
       const mesh = child as Mesh
       if (mesh.name === 'strip' || mesh.name === 'goods') this.lit.push(mesh)
       if (mesh.name === 'caseGlass') this.glass.push(mesh)
+      if (['strip', 'screen', 'lamp'].includes(mesh.name)) this.small.push(mesh)
       if (mesh.name === 'goods') mesh.userData['warmth'] = this.warmth
     })
     this.seenFrom(Infinity)
@@ -200,6 +209,18 @@ class Cabinet {
       seenFrom: (metres) => {
         this.seenFrom(metres)
       },
+      fromAfar: [
+        ...(this.far
+          ? [
+              {
+                own: this.far,
+                canJoin: () => this.isFar,
+                look: { warmth: this.warmth, light: () => this.light },
+              },
+            ]
+          : []),
+        { own: this.leaves.object, canJoin: () => this.isFar && this.kept['fitted'] === 1 },
+      ],
       describe: () =>
         `${base.describe()}${base.describe().includes(':') ? ', ' : ': '}${this.seen}`,
     }
@@ -222,11 +243,13 @@ class Cabinet {
     const switchOf = (part: string | undefined) =>
       type.actuators.find(({ moves }) => part !== undefined && moves.includes(part))?.id ?? ''
     const light = hasPower ? shareAt(switchOf(lighting?.id)) : 0
+    this.light = light
     for (const mesh of this.lit) setLight(mesh, light)
 
     const now = readings.case?.(`${id}/${caseOf(type)?.id ?? ''}`)
     const mist = now?.mist ?? 0
     for (const mesh of this.glass) setMist(mesh, whiteOf(mist))
+    this.isClear = whiteOf(mist) < SEEN_MIST
 
     const open = numberAt('door') ?? 0
     this.leaves.move(this.isFitted ? open : 0, pace)
@@ -282,8 +305,12 @@ class Cabinet {
   private seenFrom(metres: number): void {
     const { near, far } = this
     if (!near || !far) return
-    near.visible = metres < (near.visible ? FAR : NEAR)
-    far.visible = !near.visible
+    this.isFar = metres >= (this.isFar ? NEAR : FAR)
+    near.visible = !this.isFar
+    far.visible = this.isFar
+    // Nobody sees the lamp and the strips behind the edge from there, and the glass only with mist on it.
+    for (const mesh of this.small) mesh.visible = !this.isFar
+    for (const mesh of this.glass) mesh.visible = !this.isFar || !this.isClear
   }
 }
 

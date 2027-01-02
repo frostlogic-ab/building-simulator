@@ -306,6 +306,7 @@ export class EquipmentView {
     for (const model of this.installation.all) {
       model.seenFrom?.(isFilmQuality ? 0 : model.bounds.distanceToPoint(rig.camera.position))
     }
+    this.installation.gather()
     if (this.pace.isDue(seconds)) setText(this.description, this.installation.describe())
   }
 }

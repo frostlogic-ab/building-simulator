@@ -1,5 +1,5 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { cpus, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { goToTime } from './core-clock'
@@ -8,6 +8,9 @@ import { launchApp } from './launch'
 
 // The core works out more than an hour of a whole store.
 test.describe.configure({ mode: 'serial', timeout: 240_000 })
+
+/** What draws when a computer, such as one that runs the tests on GitHub, has no graphics card. */
+const NO_CARD = /SwiftShader|Basic Render|llvmpipe|Paravirtual/i
 
 const SUPERMARKET = join(import.meta.dirname, '../../templates/supermarket')
 const CABINET = 'mc-14'
@@ -69,6 +72,35 @@ test('lists the cabinets, and goes to one', async () => {
   await expect(panel()).toContainText(`at most ${String(LIMIT)}.0 °C`)
   await expect.poll(seen).toMatch(/lamp green, cooling, .*(doors closed|doors? open), clear glass/)
   await picture('running')
+})
+
+test('draws 30 frames per second or more with forty cabinets in view', async () => {
+  const card = await page.evaluate<string>(`(() => {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    const names = gl?.getExtension('WEBGL_debug_renderer_info')
+    return names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : 'Basic Render'
+  })()`)
+  const look = page.locator('.look-at')
+  await look.getByRole('button', { name: 'Cold aisle', exact: true }).dispatchEvent('click')
+  await page.waitForTimeout(4000)
+  const rate = await page.evaluate<number>(`new Promise((resolve) => {
+    const start = performance.now()
+    let frames = 0
+    const next = (now) => {
+      frames += 1
+      if (now - start < 4000) requestAnimationFrame(next)
+      else resolve((frames * 1000) / (now - start))
+    }
+    requestAnimationFrame(next)
+  })`)
+  const computer = `${card}, ${cpus()[0]?.model.trim() ?? ''}`
+  const description = `${rate.toFixed(0)} frames per second on ${computer}`
+  test.info().annotations.push({ type: 'frame rate', description })
+  await picture('forty-cabinets')
+  if (!NO_CARD.test(card)) expect(rate).toBeGreaterThanOrEqual(30)
+
+  await look.getByRole('button', { name: NAME, exact: true }).dispatchEvent('click')
+  await expect(panel().getByRole('heading', { name: NAME })).toBeVisible()
 })
 
 test('switches the cabinet off, and sees the air warm before the goods', async () => {

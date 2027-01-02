@@ -21,6 +21,15 @@ export function keepApart(group: Object3D): void {
 }
 
 /**
+ * The same for a group that fades by itself but never moves. From afar it is drawn together with the fixed
+ * parts of other things: see `joinPaint`.
+ */
+export function keepFading(group: Object3D): void {
+  keepApart(group)
+  group.userData['still'] = true
+}
+
+/**
  * Says that nothing in the group moves by itself, so that nobody has to work out in every frame where
  * it is. Neither it nor what it stands in may move after it was drawn first, and nothing be added to it.
  */
@@ -134,7 +143,8 @@ const STOREY = 3.6
 export function joinPaint(things: readonly Object3D[], materials: Materials): Joined[] {
   const alike = new Map<string, { into: Merged; parts: Mesh[] }>()
   const collect = (object: Object3D, height: number) => {
-    if (object.userData['apart'] === true || !object.visible) return
+    const { apart, still } = object.userData
+    if ((apart === true && still !== true) || !object.visible) return
     // What hangs on a mesh would disappear with it.
     const isAlone = object.children.length === 0
     if (object instanceof Mesh && !(object instanceof InstancedMesh) && isAlone) {

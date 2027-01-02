@@ -1,4 +1,5 @@
 import {
+  type BufferGeometry,
   Color,
   InstancedMesh,
   Matrix4,
@@ -122,6 +123,10 @@ const one = (object: Object3D, name: string): Object3D => {
   const [first] = named(object, name)
   if (!first) throw new Error(`There is no ${name}`)
   return first
+}
+/** Whether it is in the picture, with everything that it stands in. */
+function isSeen(object: Object3D): boolean {
+  return object.visible && (object.parent === null || isSeen(object.parent))
 }
 const warmthOf = (cabinet: EquipmentModel): Warmth =>
   named(cabinet.object, 'goods')[0]?.userData['warmth'] as Warmth
@@ -299,6 +304,74 @@ describe('the night blind', () => {
     expect(night.describe()).toContain('night blind down')
     const fitted = shown('dairy-cabinet', 'stopped', { 'night-blind': 100 })
     expect(named(fitted.object, 'night-blind').some(({ visible }) => visible)).toBe(false)
+  })
+})
+
+describe('many cabinets from afar', () => {
+  const building = at('tooWarm')
+  const installation = built()
+  installation.join()
+  const crowd = one(installation.object, 'crowd')
+  const warm = installation.all.find(({ id }) => id === 'meat-cabinet')
+  if (!warm) throw new Error('There is no meat')
+  const look = (metres: number) => {
+    for (let i = 0; i < 5; i++) {
+      installation.update(readingsOf(building), 0)
+      for (const model of installation.all) model.seenFrom?.(metres)
+      installation.gather()
+    }
+  }
+  /** How many packages and doors the meshes for all of them show. */
+  const drawn = (name: string): number =>
+    named(crowd, name).reduce((sum, mesh) => {
+      if (!(mesh instanceof InstancedMesh)) return sum
+      const place = new Matrix4()
+      const all = Array.from({ length: mesh.count }, (_, i) => {
+        mesh.getMatrixAt(i, place)
+        return place.determinant() === 0 ? 0 : 1
+      })
+      return sum + all.reduce<number>((some, it) => some + it, 0)
+    }, 0)
+  const ownGoods = () => named(warm.object, 'goods').filter(isSeen)
+
+  it('are drawn together, and by themselves when the camera comes near', () => {
+    look(40)
+    const together = drawn('goods')
+    expect(together).toBeGreaterThan(300)
+    expect(ownGoods()).toEqual([])
+    look(5)
+    expect(drawn('goods')).toBe(0)
+    expect(ownGoods().length).toBeGreaterThan(0)
+    look(40)
+    expect(drawn('goods')).toBe(together)
+  })
+
+  it('still show how warm the goods of each one are', () => {
+    look(40)
+    const colours = new Set<string>()
+    for (const mesh of named(crowd, 'goods')) {
+      if (!(mesh instanceof InstancedMesh)) continue
+      const warmth = (mesh.geometry as BufferGeometry).getAttribute('warmth')
+      for (let i = 0; i < warmth.count; i++) {
+        const colour = new Color(warmth.getX(i), warmth.getY(i), warmth.getZ(i))
+        colours.add(`${hex(colour)} ${warmth.getW(i).toFixed(2)}`)
+      }
+    }
+    for (const { id } of CABINETS) {
+      const cabinet = installation.all.find((it) => it.id === id)
+      const warmth = cabinet && warmthOf(cabinet)
+      if (!warmth) throw new Error(`There are no goods in ${id}`)
+      expect(colours, id).toContain(`${hex(warmth.colour)} ${warmth.share.toFixed(2)}`)
+    }
+  })
+
+  it('leave a cabinet by itself while it fades', () => {
+    look(40)
+    const meshes = named(warm.object, 'goods')
+    for (const mesh of meshes) mesh.userData['fade'] = 0.5
+    look(40)
+    expect(ownGoods().length).toBeGreaterThan(0)
+    for (const mesh of meshes) mesh.userData['fade'] = 0
   })
 })
 
