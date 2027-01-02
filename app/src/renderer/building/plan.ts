@@ -10,6 +10,7 @@ import type {
   Shell,
   Side,
   Sides,
+  Sign,
   Surroundings,
   WallCover,
 } from '../../shared/api'
@@ -37,8 +38,9 @@ export interface Opening {
   head: number
   /** The share of the window that is frame. */
   frameShare: number
-  /** Whether it is the doors into the building. */
+  /** Whether it is the doors into the building, or the door where the goods come in. */
   isEntrance?: boolean
+  isGoodsDoor?: boolean
 }
 
 /** `from` and `to` are along the wall, and `head` is a height. It begins at the floor. */
@@ -61,6 +63,12 @@ export interface WallPlan {
   outside: MaterialName
   openings: Opening[]
   door: Door | null
+  /** Whether there is only air between the two rooms, so that no wall is drawn. */
+  isOpen?: true
+  /** Where the outside of it begins to be seen, above the roof of a lower room behind it. */
+  seenAbove?: number
+  /** What is on it there. */
+  cover?: MaterialName
 }
 
 /** A floor or a ceiling. */
@@ -90,6 +98,8 @@ export interface RoomPlan extends SpacePlan {
   level: number
   /** Whether another room on its floor hides it from the front. */
   isBehind: boolean
+  /** The sides without a wall, where it is a part of a hall. */
+  openSides: ViewSide[]
   /** The doors in its walls, also in those that the room behind draws. */
   doors: Partial<Record<ViewSide, Door>>
 }
@@ -102,14 +112,41 @@ export interface EntrancePlan {
   at: number
 }
 
+/** A word on a board. It is four times as wide as it is high. */
+export interface SignPlan {
+  text: string
+  /** Its middle. */
+  at: Point
+  faces: ViewSide
+  width: number
+  /** The ceiling of the room in which it hangs. `null` for one outside, which gives light. */
+  ceiling: number | null
+}
+
 /** How the building looks from outside, and what is around it. */
 export interface ExteriorPlan {
   /** Whether the open side is closed with glass, in place of its walls. */
   isFrontGlazed: boolean
-  roof: { shape: RoofShape; cover: MaterialName; parapet: number }
+  /** Whether only the rooms with windows there have such a front, from the floor up. */
+  hasShopWindow: boolean
+  roof: {
+    shape: RoofShape
+    cover: MaterialName
+    parapet: number
+    /** The wood that carries the roof of a high room. `open` is how far the roof is taken away. */
+    beams: { spacing: number; open: number } | null
+  }
   entrance: EntrancePlan | null
+  goodsDoor: EntrancePlan | null
+  signs: SignPlan[]
+  /** On which side of the picture the car park of the surroundings is. */
+  carParkSide: ViewSide | null
   surroundings: Surroundings
 }
+
+/** Whether a lorry stands at the goods door. Nothing can stand in front of the side that is cut open. */
+export const hasLorry = ({ goodsDoor, surroundings }: ExteriorPlan): boolean =>
+  surroundings.lorry === true && goodsDoor !== null && goodsDoor.side !== 'front'
 
 /** One floor of the building, with all rooms on it. */
 export interface FloorPlan {
@@ -206,6 +243,12 @@ const LOOKS: readonly [name: RegExp, look: MaterialName][] = [
   [/sheet steel/i, 'coldPanel'],
 ]
 
+/** A side of nothing but air is no wall: two rooms are parts of one hall. */
+const IS_AIR = /^air$/i
+
+/** A thin layer of tiles is only in the name of a floor. */
+const IS_TILED = /tile/i
+
 /** The ground is no part of a wall, even where the file has it as a layer. */
 const IS_GROUND = /soil|ground|earth/i
 
@@ -266,6 +309,7 @@ export function planOf(model: Planned): Plan {
     const coverOf = (side: Compass) => (isInFront(room, side, model.rooms) ? cover : undefined)
     return planRoom(room, turns, before, constructions, frames, floors, coverOf)
   })
+  coverAbove(planned, shell.wall && WALL_COVERS[shell.wall])
   addDoors(planned, model, turns)
   const front = COMPASS[turns] ?? 'south'
   const rooms = planned.map((room, i) => ({
@@ -278,23 +322,70 @@ export function planOf(model: Planned): Plan {
   const outline = around([...rooms, ...hollows].flatMap(outlineOf))
   const plant = plantSpace(model, turns, outline)
   const masts = mastsOf(model, turns, rooms)
-  const entrance = shell.entrance
-    ? addEntrance(shell.entrance, model.rooms, turns, [...rooms, ...hollows])
-    : null
+  const doorsIn = (it: Entrance | null | undefined, kind: 'isEntrance' | 'isGoodsDoor') =>
+    it ? addEntrance(it, kind, model.rooms, turns, [...rooms, ...hollows]) : null
+  const entrance = doorsIn(shell.entrance, 'isEntrance')
+  const goodsDoor = doorsIn(shell.goods_door, 'isGoodsDoor')
+  const { beams } = shell.roof
   // Equipment can only stand on a flat roof.
   const isInUse =
     masts.some(({ from }) => from[1] > GROUND) || (plant?.from[1] ?? GROUND) > GROUND + 1
   const exterior: ExteriorPlan = {
     isFrontGlazed: shell.front === 'glazed',
+    hasShopWindow: shell.front === 'shop-window',
     roof: {
       shape: isInUse ? 'flat' : shell.roof.shape,
       cover: ROOF_COVERS[shell.roof.cover],
       parapet: shell.roof.parapet_m,
+      beams: beams ? { spacing: beams.spacing_m, open: beams.open_m } : null,
     },
     entrance,
+    goodsDoor,
+    signs: (shell.signs ?? []).map((sign) => planSign(sign, turns, rooms)),
+    carParkSide: surroundings.car_park ? viewOf(surroundings.car_park.side, turns) : null,
     surroundings: { ...surroundings, services: servicesOf(surroundings, model) },
   }
   return { turns, floors, rooms, hollows, stairs, masts, plant, outline, exterior }
+}
+
+function planSign(
+  { text, position, faces, width_m: width }: Sign,
+  turns: number,
+  rooms: readonly RoomPlan[],
+): SignPlan {
+  const at = toPlan(position, turns)
+  const isIn = ({ from, to }: Block) =>
+    ([0, 1, 2] as const).every((i) => at[i] > from[i] && at[i] < to[i])
+  const room = rooms.find(({ inside }) => isIn(inside))
+  return { text, at, faces: viewOf(faces, turns), width, ceiling: room?.inside.to[1] ?? null }
+}
+
+/** The walls of a high room are seen from outside above the roof of a lower one beside it. */
+function coverAbove(rooms: readonly RoomPlan[], cover: MaterialName | undefined): void {
+  for (const { inside, walls } of rooms) {
+    for (const side of VIEW_SIDES) {
+      const wall = walls[side]
+      if (!wall || wall.isFacade || wall.isOpen) continue
+      const beside = rooms.filter((it) => isBeside(it.inside, inside, side))
+      const reached = Math.max(...beside.map((it) => it.inside.to[1] + it.ceiling.thickness))
+      if (beside.length === 0 || reached > inside.to[1] - SAME_FLOOR / 2) continue
+      wall.seenAbove = reached
+      wall.cover = cover ?? wall.outside
+    }
+  }
+}
+
+/** Whether a room begins on the same floor where the other one ends on this side. */
+function isBeside(room: Block, other: Block, side: ViewSide): boolean {
+  const axis = axisOf(side)
+  const across = axis === 0 ? 2 : 0
+  const isFar = side === 'front' || side === 'right'
+  const gap = isFar ? room.from[across] - other.to[across] : other.from[across] - room.to[across]
+  const shared =
+    Math.min(room.to[axis], other.to[axis]) - Math.max(room.from[axis], other.from[axis])
+  return (
+    Math.abs(room.from[1] - other.from[1]) < SAME_FLOOR && gap > -0.1 && gap < 0.5 && shared > 0.1
+  )
 }
 
 /** What has a part with another name in equipment.json, where it comes in from the street. */
@@ -312,10 +403,13 @@ const servicesOf = ({ services }: Surroundings, model: Planned): Surroundings['s
 export const isOnGround = (base: number): boolean => Math.abs(base - GROUND) < SAME_FLOOR / 2
 
 const ENTRANCE_HEIGHT = 2.9
+/** The glass over the doors goes up to here in a high hall, or so far below its ceiling. */
+const [HALL_GLASS, BELOW_CEILING] = [4.5, 0.7]
 
 /** Puts the doors into the building in the walls on the ground, in place of the windows there. */
 function addEntrance(
   { side, offset_m: offset, width_m: width }: Entrance,
+  kind: 'isEntrance' | 'isGoodsDoor',
   rooms: readonly Room[],
   turns: number,
   spaces: readonly SpacePlan[],
@@ -324,7 +418,7 @@ function addEntrance(
   const above = rooms.filter(({ position, size }) => position.z_m + size.height_m > GROUND)
   const isAlongNorth = side === 'east' || side === 'west'
   const start = Math.min(...above.map(({ position: at }) => (isAlongNorth ? at.y_m : at.x_m)))
-  const view = VIEW_SIDES[(COMPASS.indexOf(side) - turns + 4) % 4] ?? 'left'
+  const view = viewOf(side, turns)
   const axis = axisOf(view)
   const ends = [offset, offset + width].map((it) => {
     const along = start + it
@@ -350,15 +444,22 @@ function addEntrance(
     const isBeside = (it: { from: number; to: number }) =>
       it.to < low - 0.05 || it.from > high + 0.05
     if (wall.door && !isBeside(wall.door)) wall.door = null
+    const height =
+      kind === 'isEntrance'
+        ? Math.max(
+            ENTRANCE_HEIGHT,
+            Math.min(HALL_GLASS, inside.to[1] - inside.from[1] - BELOW_CEILING),
+          )
+        : ENTRANCE_HEIGHT
     wall.openings = [
       ...wall.openings.filter(isBeside),
       {
         from: low,
         to: high,
         sill: inside.from[1],
-        head: Math.min(inside.from[1] + ENTRANCE_HEIGHT, inside.to[1] - 0.1),
+        head: Math.min(inside.from[1] + height, inside.to[1] - 0.1),
         frameShare: 0.1,
-        isEntrance: true,
+        [kind]: true,
       },
     ]
   }
@@ -527,6 +628,7 @@ function addDoors(rooms: readonly RoomPlan[], model: Planned, turns: number): vo
     const sides = VIEW_SIDES.flatMap((view) => {
       const faces = room.sides[compassOf(view, turns)].faces
       const wall = planned.walls[view]
+      if (wall?.isOpen) return []
       const canHaveDoor = wall?.isBetweenRooms ?? false
       const isWayOut = wall && !wall.isOuter && view !== 'front'
       return wall && (canHaveDoor || isWayOut) ? [{ view, wall, faces }] : []
@@ -550,6 +652,10 @@ function addDoors(rooms: readonly RoomPlan[], model: Planned, turns: number): vo
     if (first) put(planned, first.view, first.wall)
   })
 }
+
+/** The side of the picture that looks this way. */
+const viewOf = (side: Compass, turns: number): ViewSide =>
+  VIEW_SIDES[(COMPASS.indexOf(side) - turns + 4) % 4] ?? 'left'
 
 /** The room on the other side, if there is one in the file. */
 const nextRoom = (faces: Side['faces']): string | undefined =>
@@ -696,6 +802,11 @@ function planRoom(
   const thicknessOf = (side: Side) =>
     layersOf(side).reduce((sum, layer) => sum + layer.thickness_m, 0) || DEFAULT_THICKNESS
 
+  const isAir = (side: Side) => {
+    const layers = layersOf(side)
+    return layers.length > 0 && layers.every(({ material }) => IS_AIR.test(material))
+  }
+
   const isAboveGround = at.z_m > GROUND - SAME_FLOOR / 2
   const wall = (view: ViewSide): WallPlan | null => {
     const compass = compassOf(view, turns)
@@ -705,7 +816,9 @@ function planRoom(
     const layers = layersOf(side)
     // The file can say of an outer wall that it is as warm behind it, to leave it out of the sums.
     const cover = isAboveGround ? coverOf(compass) : undefined
+    const isOpen = isAir(side)
     return {
+      ...(isOpen && { isOpen }),
       thickness: thicknessOf(side),
       isOuter: side.faces === 'outdoor',
       isFacade: side.faces === 'outdoor' || cover !== undefined,
@@ -713,7 +826,7 @@ function planRoom(
       inside: lookOf(layers.at(0)?.material, 'wall'),
       outside:
         cover ?? lookOf(layers.at(-1)?.material, side.faces === 'outdoor' ? 'concrete' : 'wall'),
-      openings: openings(room, compass, view, turns, frames),
+      openings: isOpen ? [] : openings(room, compass, view, turns, frames),
       door: null,
     }
   }
@@ -722,7 +835,8 @@ function planRoom(
     surface: lookOf(layersOf(sides[name])[0]?.material, other),
   })
 
-  const floor = slab('floor', 'screed')
+  const isTiled = IS_TILED.test(constructions.get(sides.floor.construction)?.name ?? '')
+  const floor: SlabPlan = { ...slab('floor', 'screed'), ...(isTiled && { surface: 'tile' }) }
   // A cold room is lined with steel, and its floor looks like its walls whatever is under that.
   const isLined = lookOf(layersOf(sides.north)[0]?.material, 'wall') === 'coldPanel'
   return {
@@ -741,6 +855,7 @@ function planRoom(
     use: room.use ?? 'office',
     level: levelAt(floors, at.z_m),
     isBehind: false,
+    openSides: VIEW_SIDES.filter((view) => isAir(sides[compassOf(view, turns)])),
     doors: {},
   }
 }

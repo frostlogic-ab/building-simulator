@@ -21,6 +21,7 @@ import {
   torus,
 } from '../scene/geometry'
 import type { Footprint } from '../people/floor'
+import { Goods, type GoodsPiece } from './goods'
 import type { MaterialName, Materials } from '../scene/materials'
 
 /** Where a piece of furniture stands. It looks along z, and `turn` turns it in radians. */
@@ -51,6 +52,8 @@ export interface Lights {
 
 /** All furniture of some rooms. However often a piece stands there, it is drawn in one go. */
 export class Furnishing {
+  /** The packages on the shelves, which are far too many to be furniture. */
+  readonly goods = new Goods()
   private readonly solids = new Pieces()
   private readonly details = new Pieces()
   /** What stands in the way of people, by the kind of the piece, around its middle. */
@@ -105,6 +108,7 @@ export class Furnishing {
     furniture: Group
     details: Group
     lights: ReadonlyMap<string, Lights>
+    goods: { object: Group; pieces: readonly GoodsPiece[] }
   } {
     const lights = [...this.lights].map(([room, { lamps, screens }]): [string, Lights] => [
       room,
@@ -113,7 +117,12 @@ export class Furnishing {
     const details = this.details.build(materials)
     // It is not worth a shadow, which would come and go with it.
     for (const it of details.children) it.castShadow = false
-    return { furniture: this.solids.build(materials), details, lights: new Map(lights) }
+    return {
+      furniture: this.solids.build(materials),
+      details,
+      lights: new Map(lights),
+      goods: this.goods.build(materials),
+    }
   }
 }
 

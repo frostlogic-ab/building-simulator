@@ -269,6 +269,25 @@
               "type": "null"
             }
           ]
+        },
+        "goods_door": {
+          "description": "Where lorries bring the goods: a door that rolls up.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Entrance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signs": {
+          "description": "Signs that hang from a ceiling, and those on the outside, which give light.\nThe app has room for the words of these and of the sign pillar.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sign"
+          },
+          "maxItems": 60
         }
       },
       "additionalProperties": false
@@ -295,6 +314,11 @@
           "description": "Glass from floor to ceiling, with wood panels between.",
           "type": "string",
           "const": "glazed"
+        },
+        {
+          "description": "Glass from the floor up where the rooms have windows, as in a shop, and walls elsewhere.",
+          "type": "string",
+          "const": "shop-window"
         }
       ]
     },
@@ -317,6 +341,17 @@
           "minimum": 0,
           "maximum": 3,
           "default": 0.3
+        },
+        "beams": {
+          "description": "Wooden beams that can be seen in each room that is higher than one floor.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Beams"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -347,6 +382,31 @@
         "gravel",
         "sedum",
         "sheet-metal"
+      ]
+    },
+    "Beams": {
+      "description": "Beams of glued wood that carry the roof, from the front to the back.",
+      "type": "object",
+      "properties": {
+        "spacing_m": {
+          "description": "From one beam to the next.",
+          "type": "number",
+          "format": "double",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "open_m": {
+          "description": "So much of the roof over them is taken away together with the front, to look down into\nthe room between the beams.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 500,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "spacing_m"
       ]
     },
     "Entrance": {
@@ -386,6 +446,69 @@
         "west"
       ]
     },
+    "Sign": {
+      "description": "A few words on a board.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "position": {
+          "description": "Its middle. In a room it hangs from the ceiling.",
+          "$ref": "#/$defs/Position"
+        },
+        "faces": {
+          "description": "The side that it can be read from.",
+          "$ref": "#/$defs/Facade"
+        },
+        "width_m": {
+          "description": "Its height is a quarter of that.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.2,
+          "maximum": 20
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "position",
+        "faces",
+        "width_m"
+      ]
+    },
+    "Position": {
+      "description": "A point in the building.",
+      "type": "object",
+      "properties": {
+        "x_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "y_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "z_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": -10000,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x_m",
+        "y_m",
+        "z_m"
+      ]
+    },
     "Surroundings": {
       "description": "What is around the building.",
       "type": "object",
@@ -410,6 +533,21 @@
             "$ref": "#/$defs/Service"
           },
           "default": []
+        },
+        "car_park": {
+          "description": "On the side of the building that it says. The path to the entrance goes across it.\nIt is not drawn on the side that the app opens to look into the building: the one from\nwhich the most rooms can be seen, and of those the one with the least glass.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CarPark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lorry": {
+          "description": "Whether a lorry stands at the goods door, in a yard of asphalt. It is not drawn on the\nside that the app opens, either.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -461,6 +599,71 @@
           "type": "string",
           "const": "district-heating"
         }
+      ]
+    },
+    "CarPark": {
+      "description": "Places for cars beside the building. What shines there is on when it is dark.",
+      "type": "object",
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/Facade"
+        },
+        "width_m": {
+          "description": "From the building outwards.",
+          "type": "number",
+          "format": "double",
+          "minimum": 9,
+          "maximum": 60
+        },
+        "cars": {
+          "description": "How many cars stand there. No more than there is room for are drawn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "maximum": 200,
+          "default": 0
+        },
+        "trolley_shelter": {
+          "description": "A roof with trolleys under it.",
+          "type": "boolean",
+          "default": false
+        },
+        "sign_pillar": {
+          "description": "What a high sign at the street says: a name, and below it the hours.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SignPillar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "side",
+        "width_m"
+      ]
+    },
+    "SignPillar": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "hours": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
       ]
     }
   }

@@ -37,6 +37,7 @@
     "tests/unit/placing.test.ts",
     "tests/unit/routes.test.ts",
     "tests/unit/scene.test.ts",
+    "tests/unit/store.test.ts",
     "tests/unit/water.test.ts"
   ]
 }

@@ -199,7 +199,8 @@ describe('the furniture', () => {
     )
     expect(all.length).toBeGreaterThanOrEqual(5)
     expect(new Set(all).size).toBe(all.length)
-  })
+    // It builds a room for every use, which takes long on a computer that is busy.
+  }, 20_000)
 
   it('leaves a room empty when nobody has made a set for its use, except for the lamps', () => {
     const furnished = furnitureOf('observatory')

@@ -313,6 +313,7 @@ export class Stage {
   private draw(seconds: number): void {
     this.renderer.updateFrame(seconds)
     this.rig.tick(seconds)
+    this.daylight.sky.follow(this.rig.camera.position)
     this.fades.tick(seconds)
     // While shaders are made, all of it must be in the picture.
     if (!this.isPreparing) {

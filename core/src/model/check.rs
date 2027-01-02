@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::connection::{Connection, Direction, End, Port};
 use super::construction::Layer;
-use super::exterior::Facade;
+use super::exterior::{Entrance, Facade};
 use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
 use super::room::{self, Door, Faces, Opening, Position, Room, Side, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
@@ -39,7 +39,9 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
     problems.extend(
         problem.map(|(field, text)| Problem::new(BUILDING, format!("weather.{field}"), text)),
     );
-    check_entrance(building, &mut problems);
+    let shell = &building.shell;
+    check_entrance(building, "entrance", &shell.entrance, &mut problems);
+    check_entrance(building, "goods_door", &shell.goods_door, &mut problems);
     check_ids(building, &mut problems);
     check_window_types(building, &mut problems);
     check_rooms(building, &mut problems);
@@ -50,9 +52,14 @@ fn check(building: &Building, library: &Library) -> Vec<Problem> {
     problems
 }
 
-/// The entrance must be in the side it is on, as it is above the ground.
-fn check_entrance(building: &Building, problems: &mut Vec<Problem>) {
-    let Some(entrance) = &building.shell.entrance else {
+/// A door into the building must be in the side it is on, as it is above the ground.
+fn check_entrance(
+    building: &Building,
+    field: &str,
+    entrance: &Option<Entrance>,
+    problems: &mut Vec<Problem>,
+) {
+    let Some(entrance) = entrance else {
         return;
     };
     let above = |it: &&Room| it.position.z_m + it.size.height_m > TOLERANCE_M;
@@ -69,7 +76,7 @@ fn check_entrance(building: &Building, problems: &mut Vec<Problem>) {
     let length = (to - from).max(0.0);
     if entrance.offset_m + entrance.width_m > length + TOLERANCE_M {
         let message = format!("must end within the side, which is {length} m long");
-        problems.push(Problem::new(BUILDING, "shell.entrance", message));
+        problems.push(Problem::new(BUILDING, format!("shell.{field}"), message));
     }
 }
 
