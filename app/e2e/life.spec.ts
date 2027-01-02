@@ -213,15 +213,11 @@ test.describe('72 people', () => {
 
     const session = await page.context().newCDPSession(page)
     const usual = await calculation()
+    const choosing = (name: string) => () =>
+      page.locator('#stage-panel').getByRole('button', { name, exact: true }).click()
     const views = [
-      ['the whole building', () => Promise.resolve()],
-      [
-        'open office 2',
-        () => {
-          const list = page.locator('#stage-panel')
-          return list.getByRole('button', { name: 'Open office 2', exact: true }).click()
-        },
-      ],
+      ['the whole building', choosing('Whole building')],
+      ['open office 2', choosing('Open office 2')],
     ] as const
     for (const [what, look] of views) {
       await look()
@@ -230,19 +226,22 @@ test.describe('72 people', () => {
       const { drawn, full, text } = await pixelsAcross(page)
       tell(`${rate.toFixed(0)} frames per second with ${what} in view, ${text}, ${computer}`)
       measured.push({ what, rate, drawn, full })
-      // As on a slower processor. How much slower it truly is differs, so it is measured.
-      await session.send('Emulation.setCPUThrottlingRate', { rate: 1.5 })
-      await page.waitForTimeout(500)
+    }
+    // As on a slower processor. How much slower it truly is differs, so it is measured. This comes last,
+    // because it can cost pixels, and they only come back after a while.
+    await session.send('Emulation.setCPUThrottlingRate', { rate: 1.5 })
+    for (const [what, look] of views) {
+      await look()
+      await page.waitForTimeout(3000)
       const slower = (await calculation()) / usual
-      const slowRate = await framesPerSecond()
-      const { text: slowText } = await pixelsAcross(page)
-      await session.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+      const rate = await framesPerSecond()
+      const { text } = await pixelsAcross(page)
       tell(
-        `${slowRate.toFixed(0)} frames per second with ${what} in view, ${slowText}, ` +
+        `${rate.toFixed(0)} frames per second with ${what} in view, ${text}, ` +
           `with the page slowed down ${slower.toFixed(1)} times`,
       )
-      await page.waitForTimeout(500)
     }
+    await session.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     if (!hasCard) {
       // scripts/office.mjs looks for these words.
       tell('The frame rate was not judged, because this computer has no graphics card.')

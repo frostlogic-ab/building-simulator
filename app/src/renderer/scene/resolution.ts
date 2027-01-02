@@ -32,7 +32,7 @@ export class Resolution {
   private patience = FIRST_PATIENCE
   private isTrying = false
   /** The step down that was made last, until it is known whether it helped. */
-  private step: { scale: number; typical: number } | null = null
+  private step: { scale: number; typical: number; patience: number } | null = null
   /** How long a frame took when fewer pixels did not help, and how long that counts. */
   private useless = { typical: 0, left: 0 }
   private patienceToLower = FIRST_PATIENCE
@@ -58,6 +58,7 @@ export class Resolution {
     this.step = null
     if (last && typical > SLOW && typical > WORTHWHILE * last.typical) {
       this.scale = last.scale
+      this.patience = last.patience
       this.useless = { typical, left: this.patienceToLower }
       this.patienceToLower *= 2
       return true
@@ -66,15 +67,17 @@ export class Resolution {
     const isUseless = this.useless.left > 0 && typical < WORSE * this.useless.typical
     if (typical > SLOW && isUseless) return false
     if (typical > SLOW && this.scale > SMALLEST) {
-      this.step = { scale: this.scale, typical }
+      this.step = { scale: this.scale, typical, patience: this.patience }
       if (this.isTrying) this.patience *= 2
       this.isTrying = false
       // The time follows the number of pixels, so its root follows the scale.
       const step = Math.min(0.9, Math.max(0.5, Math.sqrt(SLOW / typical)))
       this.scale = Math.max(SMALLEST, this.scale * step)
-    } else if (this.scale < 1 && this.smoothFor >= this.patience) {
+    } else if (this.smoothFor >= this.patience) {
       this.smoothFor = 0
-      this.isTrying = true
+      // Smooth for so long with all pixels: a slow moment after this says nothing about the last try.
+      this.isTrying = this.scale < 1
+      if (!this.isTrying) this.patience = FIRST_PATIENCE
       this.scale = Math.min(1, this.scale / 0.85)
     }
     return this.scale !== before

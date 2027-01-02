@@ -460,6 +460,17 @@ describe('the resolution', () => {
     expect(run(resolution, (scale) => 50 * scale ** 2, 3)).toBeLessThan(1)
     expect(run(resolution, () => 8, 120)).toBe(1)
   })
+
+  it('waits no longer than the first time when it becomes slow again much later', () => {
+    const resolution = new Resolution()
+    const slowed = (scale: number) => 34 * scale ** 2
+    run(resolution, slowed, 3)
+    for (let again = 0; again < 3; again++) {
+      expect(run(resolution, () => 8, 60)).toBe(1)
+      expect(run(resolution, slowed, 3)).toBeLessThan(1)
+    }
+    expect(run(resolution, () => 8, 12)).toBe(1)
+  })
 })
 
 describe('meshes that are drawn together', () => {
