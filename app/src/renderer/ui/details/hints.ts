@@ -38,6 +38,16 @@ export const ventilationHint = (isOn: boolean): Hint =>
     ? { text: 'The unit starts. The dampers open first, then the fans turn.' }
     : { text: 'The unit stops. Without its warm air, the rooms cool slowly.', watch: HOURS }
 
+export const refrigerationHint = (isOn: boolean): Hint =>
+  isOn
+    ? {
+        text: 'The compressors start again, one after the other. The cabinets get cold first, then the food.',
+      }
+    : {
+        text: 'The refrigeration is off. The air in the cabinets warms at once, and the food over hours.',
+        watch: { speed: 600, system: 'cool' },
+      }
+
 export const wheelHint = (isOn: boolean): Hint =>
   isOn
     ? { text: 'The wheel takes heat from the used air again. The coil needs to add less.' }

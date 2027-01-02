@@ -42,7 +42,11 @@ export function systemsOf(building: Building): System[] {
   if (cooling !== undefined) {
     // Less than nothing is what little heat leaks out of a machine that stands still.
     const value = `${formatNumber(Math.max(0, cooling), 1)} kW`
-    systems.push({ id: 'cool', name: 'Cooling', value })
+    systems.push({
+      id: 'cool',
+      name: isOnlyRefrigeration(building) ? 'Refrigeration' : 'Cooling',
+      value,
+    })
   }
   if (power !== undefined) {
     systems.push({ id: 'el', name: 'Electricity', value: `${formatNumber(power, 1)} kW` })
@@ -61,6 +65,13 @@ export function systemsOf(building: Building): System[] {
   }
   systems.push({ id: 'none', name: 'Building only', value: '' })
   return systems
+}
+
+/** Whether the cooling is all for food, with refrigerant, as in a store. No cold water cools a room then. */
+function isOnlyRefrigeration({ model }: Pick<Building, 'model'>): boolean {
+  const { connections } = coolingOf(model)
+  const media = model.connections.filter(({ id }) => connections.has(id)).map((it) => it.medium)
+  return media.includes('refrigerant') && !media.includes('water')
 }
 
 /** The equipment that belongs to a system, by id. The two choices that are not one have none. */

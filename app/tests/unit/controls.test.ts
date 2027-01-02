@@ -336,7 +336,7 @@ describe('the controls of a room and the building', () => {
     })
     expect(names(buildingSwitches(now))).toEqual(['Heating water', 'Air handling unit'])
     const outdoor = control(conditions(now), 'slider', 'Outdoor temperature')
-    expect(outdoor).toMatchObject({ value: -10, min: -25, max: 30 })
+    expect(outdoor).toMatchObject({ value: -10, min: -25, max: 35 })
     expect(outdoor.command(-20)).toEqual({
       type: 'change-physically',
       point: 'outdoor/temperature',

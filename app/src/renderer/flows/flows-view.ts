@@ -12,6 +12,7 @@ import { StreamDrawing } from './drawing'
 import {
   colourAt,
   lookOfRefrigerant,
+  passingIn,
   placeAt,
   REFRIGERANT,
   refrigerantIn,
@@ -42,6 +43,10 @@ const BESIDE_POINTED = 0.15
 /** The room that a stream heats or cools, from above or from below. */
 const heatedBy = ({ risesIn, fallsIn, sinksIn }: Stream): string | undefined =>
   risesIn ?? fallsIn ?? sinksIn
+
+/** The flows that are in a stream. Several share the long pipes to the cabinets of a store. */
+const flowsIn = ({ flow, medium, mixedWith }: Stream): readonly string[] =>
+  medium === 'refrigerant' && mixedWith ? [flow, ...mixedWith] : [flow]
 
 /** A stream with what is shown of it now. It follows the state within a moment. */
 interface Moving {
@@ -143,12 +148,15 @@ export class FlowsView {
     const { installation } = this.equipment
     const joined = selected === null ? [] : installation.connectedTo(selected)
     const names = new Set(joined.map(({ name }) => name))
+    // The air that a machine takes in and blows out in the open has no duct that is drawn.
+    for (const { id, from, to } of this.store.building?.model.connections ?? []) {
+      if (selected !== null && (from.id === selected || to.id === selected)) names.add(id)
+    }
     const isInSystem = this.shownIn(system)
     for (const it of this.moving) {
-      const { flow } = it.stream
       // Either the id of a connection, or it begins with that of the equipment.
-      const [owner = ''] = flow.split('/')
-      it.isChosen = selected === null ? isInSystem(it.stream) : names.has(owner)
+      const isJoined = flowsIn(it.stream).some((flow) => names.has(flow.split('/')[0] ?? ''))
+      it.isChosen = selected === null ? isInSystem(it.stream) : isJoined
     }
   }
 
@@ -208,7 +216,10 @@ export class FlowsView {
       const heated = heatedBy(stream)
       const room = heated === undefined ? undefined : roomTemperatures.get(heated)
       const power = stream.medium === 'electricity' ? electricity.get(stream.flow) : undefined
-      const passing = stream.medium === 'refrigerant' ? refrigerant.get(stream.flow) : undefined
+      const passing =
+        stream.medium === 'refrigerant'
+          ? passingIn(refrigerant, stream.flow, stream.mixedWith)
+          : undefined
       const { speed, strength } = power
         ? lookOfPower(power.power)
         : passing
@@ -216,7 +227,9 @@ export class FlowsView {
           : flow && room !== undefined
             ? (stream.sinksIn === undefined ? lookOfRising : lookOfSinking)(flow, room)
             : lookOf(stream, flow?.flow ?? 0)
-      const full = !this.lit || this.lit.has(stream.flow) ? 1 : BESIDE_POINTED
+      const { lit } = this
+      const isLit = !lit || flowsIn(stream).some((id) => lit.has(id))
+      const full = isLit ? 1 : BESIDE_POINTED
       const level = (flow ?? power ?? passing) && it.isChosen ? full : 0
       const near = it.isNew ? 1 : share
       it.speed += (speed - it.speed) * near

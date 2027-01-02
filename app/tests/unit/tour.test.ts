@@ -70,6 +70,8 @@ describe('the tours of the equipment', () => {
       'hot-water-station',
       'chiller',
       'refrigeration-plant',
+      'co2-plant',
+      'gas-cooler',
       'main-switchboard',
     ]) {
       expect(WITH_TOUR, type).toContain(type)

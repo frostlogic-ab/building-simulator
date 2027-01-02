@@ -45,6 +45,7 @@ const shape = (name: string, x: number, y: number, z: number, part?: string) => 
 const ALONE = [
   'casing',
   'ceiling-panel',
+  'control-cabinet',
   'controller-box',
   'frame',
   'mast',
