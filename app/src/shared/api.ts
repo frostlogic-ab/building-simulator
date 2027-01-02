@@ -67,6 +67,17 @@ export type Backdrop =
   /** Nothing but the sky. */
   | 'open'
 
+/** Beams of glued wood that carry the roof, from the front to the back. */
+export type Beams = {
+  /** From one beam to the next. */
+  spacing_m: number
+  /**
+   * So much of the roof over them is taken away together with the front, to look down into
+   * the room between the beams.
+   */
+  open_m: number
+}
+
 /** What a change of the building did, for the activity list. */
 export type BuildingChange =
   /** Equipment got another size. */
@@ -156,6 +167,19 @@ export type Caption = {
   title?: string
   /** The smaller text below it. */
   text?: string
+}
+
+/** Places for cars beside the building. What shines there is on when it is dark. */
+export type CarPark = {
+  side: Facade
+  /** From the building outwards. */
+  width_m: number
+  /** How many cars stand there. No more than there is room for are drawn. */
+  cars: number
+  /** A roof with trolleys under it. */
+  trolley_shelter: boolean
+  /** What a high sign at the street says: a name, and below it the hours. */
+  sign_pillar?: SignPillar
 }
 
 /** What kind of change it was. */
@@ -835,6 +859,8 @@ export type Front =
   | 'walls'
   /** Glass from floor to ceiling, with wood panels between. */
   | 'glazed'
+  /** Glass from the floor up where the rooms have windows, as in a shop, and walls elsewhere. */
+  | 'shop-window'
 
 /** The frost on an evaporator, for the 3D view. It is what is true: no sensor measures it. */
 export type FrostNow = {
@@ -1411,6 +1437,8 @@ export type Roof = {
   cover: RoofCover
   /** How high the wall goes on above the roof. Only for a flat one. */
   parapet_m: number
+  /** Wooden beams that can be seen in each room that is higher than one floor. */
+  beams?: Beams
 }
 
 export type RoofCover = 'gravel' | 'sedum' | 'sheet-metal'
@@ -1608,6 +1636,13 @@ export type Shell = {
   front: Front
   roof: Roof
   entrance?: Entrance
+  /** Where lorries bring the goods: a door that rolls up. */
+  goods_door?: Entrance
+  /**
+   * Signs that hang from a ceiling, and those on the outside, which give light.
+   * The app has room for the words of these and of the sign pillar.
+   */
+  signs?: Sign[]
 }
 
 /** One shot. The building goes back to how it was before each of them. */
@@ -1707,6 +1742,22 @@ export type Sides = {
   east: Side
   south: Side
   west: Side
+}
+
+/** A few words on a board. */
+export type Sign = {
+  text: string
+  /** Its middle. In a room it hangs from the ceiling. */
+  position: Position
+  /** The side that it can be read from. */
+  faces: Facade
+  /** Its height is a quarter of that. */
+  width_m: number
+}
+
+export type SignPillar = {
+  name: string
+  hours?: string
 }
 
 export type Size = {
@@ -1869,6 +1920,17 @@ export type Surroundings = {
   backdrop: Backdrop
   /** What comes into the building through the ground. */
   services: Service[]
+  /**
+   * On the side of the building that it says. The path to the entrance goes across it.
+   * It is not drawn on the side that the app opens to look into the building: the one from
+   * which the most rooms can be seen, and of those the one with the least glass.
+   */
+  car_park?: CarPark
+  /**
+   * Whether a lorry stands at the goods door, in a yard of asphalt. It is not drawn on the
+   * side that the app opens, either.
+   */
+  lorry?: boolean
 }
 
 /** A table of Modbus registers. Each has addresses of its own. */

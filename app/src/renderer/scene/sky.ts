@@ -83,6 +83,8 @@ export function skyColours(altitude: number): SkyColours {
 
 /** Closer than what the camera sees, so that the sky is always there. */
 const RADIUS = 700
+/** Until the camera is this far away the sky stays where it is. From there on it comes along. */
+const STAYS = 150
 
 /** What the sky is like now. Materials outside use it too, for what fades into the distance. */
 const now = {
@@ -152,6 +154,12 @@ export class Sky {
     const ground = now.ground.value.copy(colours.top).lerp(colours.middle, 0.3)
     const grey = ground.r * 0.3 + ground.g * 0.5 + ground.b * 0.2
     ground.lerp(new Color(grey * 0.92, grey, grey * 1.16), 0.5).multiplyScalar(0.42)
+  }
+
+  /** Keeps the sky around the camera, also when that is far away from a large building. */
+  follow(camera: Vector3): void {
+    const away = camera.length()
+    this.mesh.position.copy(camera).multiplyScalar(Math.max(0, 1 - STAYS / Math.max(away, 1)))
   }
 
   private createMesh(asLight: boolean): Mesh {
