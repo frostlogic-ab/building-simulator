@@ -35,6 +35,9 @@ async function open(): Promise<Page> {
   })
   const page = await app.firstWindow()
   await expect(page.locator('.building-name')).toHaveText('Heated room')
+  // Until the building can be seen, a cover takes each click, and a message may be gone before it is.
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', /./, { timeout: 100_000 })
+  await expect(page.locator('#opening')).toBeHidden()
   return page
 }
 
