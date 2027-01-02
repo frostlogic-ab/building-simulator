@@ -17,10 +17,12 @@ const DRAWINGS: Partial<Record<string, string>> = {
   'ceiling-cooler':
     'M4 5h24v12H4zM10 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M22 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M10 21v5M16 21v5M22 21v5',
   'chilled-cabinet': 'M5 3h22v26H5zM5 7h22M12.3 7v19M19.6 7v19M5 26h22M7 13h18M7 19h18',
+  'cloth-duct': 'M3 11h26M3 21h26M3 11c-2 3-2 7 0 10M29 11c2 3 2 7 0 10M9 24v4M16 24v4M23 24v4',
   'co2-plant':
     'M3 5h26v22H3zM9 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M16 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M23 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M7 18h18v5H7z',
   'deli-counter': 'M4 17h24v11H4zM6 17c0-6 4-9 10-9h10v9M10 21h12',
   'electric-heater': 'M4 9h24v13H4zM8 12v7M12 12v7M16 12v7M20 12v7M24 12v7M8 22v3M24 22v3',
+  entrance: 'M5 4h22v5H5zM7 9v20M25 9v20M16 12v17M10 12v4M13 12v4M19 12v4M22 12v4',
   'freezer-island': 'M3 14h26v13H3zM3 14l4-4h18l4 4M11 14l1-4M21 14l-1-4',
   'plug-in-cabinet': 'M9 3h14v26H9zM9 23h14M9 7h14M12 11h8M12 15h8M12 19h8M12 26h8',
   radiator: 'M4 8h24v14H4zM9 8v14M14 8v14M19 8v14M24 8v14M4 12H1M28 18h3',

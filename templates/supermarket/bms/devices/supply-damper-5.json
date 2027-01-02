@@ -1,10 +1,10 @@
 {
   "device": "supply-damper-5",
-  "name": "Supply air damper, staff room",
+  "name": "Supply air damper, goods reception",
   "protocol": "bacnet-ip",
   "host": "127.0.0.1",
   "port": 47808,
-  "device_number": 1067,
+  "device_number": 1065,
   "points": [
     {
       "point": "air-flow",

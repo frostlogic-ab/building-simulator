@@ -3,7 +3,7 @@
   "name": "Main switchboard",
   "protocol": "opc-ua",
   "host": "127.0.0.1",
-  "port": 4909,
+  "port": 4905,
   "points": [
     {
       "point": "power",

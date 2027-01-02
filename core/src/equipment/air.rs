@@ -4,8 +4,8 @@
 //! In each step the air is followed from the rooms and the outdoors, in the
 //! direction that it flows. Where flows meet, they mix. Fans, wheels, coils,
 //! evaporators and condensers change its temperature, and everything else leaves it as it is.
-//! Nothing but the mixing and cold evaporators change its moisture, and only the mixing its
-//! CO₂.
+//! Nothing but the mixing and cold metal in wheels, coils and evaporators change its moisture,
+//! and only the mixing its CO₂.
 //!
 //! Air that stands still in a duct takes the temperature of the room or the
 //! outdoors at its end. Inside the equipment it keeps the temperature it had.
@@ -235,6 +235,9 @@ impl AirHeat {
     /// Equipment that takes air from the room gives as much back.
     pub fn through_ducts(&self, junction: usize) -> f64 {
         let flows = self.routes.iter().map(|it| {
+            if matches!(it.id, BranchId::Opening { .. }) {
+                return 0.0;
+            }
             let is_duct = matches!(it.id, BranchId::Connection(_));
             let (enters, leaves) = (it.outlet() == junction, it.inlet() == junction);
             let taken = if leaves && !is_duct {
@@ -370,6 +373,7 @@ impl AirHeat {
                 } = &mut coils[coil];
                 let (air, water) = coil.step(air, *water_in);
                 *water_out = water;
+                content.water = coil.dry(content.water);
                 air
             }
             Passes::Refrigerant(exchanger) => {
@@ -395,16 +399,20 @@ impl AirHeat {
                 let Some(other_air) = self.entering(other) else {
                     return false;
                 };
+                let mut other_content = self.content_entering(other);
                 let WheelAtWork { wheel, speed, .. } = &mut wheels[wheel];
+                let (leaving, other_leaving);
                 if matches!(route.passes, Passes::WheelSupply(_)) {
-                    let (supply, exhaust) = wheel.step(*speed, air, other_air);
-                    self.arrive(other, exhaust, self.content_entering(other));
-                    supply
+                    (leaving, other_leaving) = wheel.step(*speed, air, other_air);
+                    (content.water, other_content.water) =
+                        wheel.pass_water(*speed, content.water, other_content.water);
                 } else {
-                    let (supply, exhaust) = wheel.step(*speed, other_air, air);
-                    self.arrive(other, supply, self.content_entering(other));
-                    exhaust
+                    (other_leaving, leaving) = wheel.step(*speed, other_air, air);
+                    (other_content.water, content.water) =
+                        wheel.pass_water(*speed, other_content.water, content.water);
                 }
+                self.arrive(other, other_leaving, other_content);
+                leaving
             }
         };
         self.arrive(index, leaving, content);

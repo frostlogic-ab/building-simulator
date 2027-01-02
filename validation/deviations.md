@@ -101,8 +101,8 @@ Written by `cargo run --release -p bsim-core --example deviations`. Do not edit 
 |---|---|---|---|---|---|---|
 | [Its water and its fan change in steps, in dry air](reference/cooling-coil-dry.csv) | Supply air | 0.09 °C | 10.3 min | 0.03 °C | 0.5 °C | Pass |
 | [Its water and its fan change in steps, in dry air](reference/cooling-coil-dry.csv) | Return water | 0.12 °C | 10.3 min | 0.02 °C | 0.5 °C | Pass |
-| [The same in air with 70% relative humidity](reference/cooling-coil-humid.csv) | Supply air | 0.63 °C | 111.5 min | 0.28 °C | 1.0 °C (7) | Pass |
-| [The same in air with 70% relative humidity](reference/cooling-coil-humid.csv) | Return water | 0.39 °C | 111.7 min | 0.14 °C | 1.0 °C (7) | Pass |
+| [The same in air with 70% relative humidity](reference/cooling-coil-humid.csv) | Supply air | 0.13 °C | 110.5 min | 0.07 °C | 0.5 °C | Pass |
+| [The same in air with 70% relative humidity](reference/cooling-coil-humid.csv) | Return water | 0.12 °C | 10.3 min | 0.01 °C | 0.5 °C | Pass |
 
 ### Dry cooler
 
@@ -118,7 +118,7 @@ Written by `cargo run --release -p bsim-core --example deviations`. Do not edit 
 | [The chiller cools it, and the building takes the cold](reference/cold-water-tank-loads.csv) | Water at the top | 0.01 °C | 19.5 min | 0.00 °C | 0.5 °C | Pass |
 | [The chiller cools it, and the building takes the cold](reference/cold-water-tank-loads.csv) | Water at the bottom | 0.02 °C | 15.5 min | 0.00 °C | 0.5 °C | Pass |
 | [The chiller cools it, and the building takes the cold](reference/cold-water-tank-loads.csv) | Its water on average | 0.00 °C | 15.5 min | 0.00 °C | 0.5 °C | Pass |
-| [It stands still for 48 h in a room that is 10 °C warmer](reference/cold-water-tank-standing.csv) | Water at the top | 0.63 °C | 48.0 h | 0.39 °C | 1.0 °C (8) | Pass |
+| [It stands still for 48 h in a room that is 10 °C warmer](reference/cold-water-tank-standing.csv) | Water at the top | 0.63 °C | 48.0 h | 0.39 °C | 1.0 °C (7) | Pass |
 | [It stands still for 48 h in a room that is 10 °C warmer](reference/cold-water-tank-standing.csv) | Water at the bottom | 0.08 °C | 48.0 h | 0.04 °C | 0.5 °C | Pass |
 | [It stands still for 48 h in a room that is 10 °C warmer](reference/cold-water-tank-standing.csv) | Its water on average | 0.00 °C | 47.5 h | 0.00 °C | 0.5 °C | Pass |
 
@@ -130,8 +130,7 @@ Written by `cargo run --release -p bsim-core --example deviations`. Do not edit 
 4. How still water between the plates passes heat on is an assumption in both models: 5% of what it does at full flow in the engine, and 7.6% in the library. The water gets 30 °C warmer within a minute, so on the way the two can be some degrees apart. Later the library lets heat creep along the plates from the warm end to the cold one, which the engine leaves out.
 5. The limit was 0.5 °C, and was widened after the first comparison. The curve begins 0.4 °C warmer, because the exchanger of the library is cut into 40 parts and so passes a little less heat than it is built for. In the hour after, heat creeps along its plates to the cold end, and its shut valve leaks a little.
 6. The limit was 1.5 °C, and was widened after the first comparison. The engine spreads the light from the sky evenly. In the library it is brighter around the sun, so that the office gets 8% more heat from the sun at noon, and it stays warmer into the evening. Tried with that sky in the engine, the rooms stay within 0.9 °C. That change is not in the engine.
-7. The engine leaves out the water that settles on a coil with cold water, and its heat. The reference has it. In a server room or an office the air is seldom as humid as here.
-8. The limit was 0.5 °C, and was widened after the first comparison. In the engine each layer of the tank loses the same. In the library the top and the bottom layer also lose through the lid and the floor, so in a warm room the top gets warmer than the rest. A calculation with the lids gives the library's temperatures, and without them those of the engine. The heat in the whole tank is the same.
+7. The limit was 0.5 °C, and was widened after the first comparison. In the engine each layer of the tank loses the same. In the library the top and the bottom layer also lose through the lid and the floor, so in a warm room the top gets warmer than the rest. A calculation with the lids gives the library's temperatures, and without them those of the engine. The heat in the whole tank is the same.
 
 ## Refrigeration against published data
 
@@ -238,7 +237,7 @@ A cooler for cold rooms at 3 °C and 77.5% relative humidity, with its surface a
 
 ## What is checked of the cooling
 
-Every part that slice 6 brought. In all of them, heat in, heat out and heat stored add up, which the automatic tests check. That does not say that the heat is right.
+Every part that slice 6 brought, and those of the store ventilation. In all of them, heat in, heat out and heat stored add up, which the automatic tests check. That does not say that the heat is right.
 
 | Part | Compared with | How far off |
 |---|---|---|
@@ -254,11 +253,15 @@ Every part that slice 6 brought. In all of them, heat in, heat out and heat stor
 | Goods, and the doors of cold rooms | – | **Not validated**. The walls are those of every room, which are compared |
 | Chilled beam | The Modelica library with the data of TROX DID 632A, from 71% to 129% of its supply air | 0.37 °C in the water back |
 | Chilled beam without supply air, and water that settles on it | – | **Not validated**. The share that is left without supply air is an assumption of 35% |
-| Room cooler | Its coil with the Modelica library. Its fan and its control are not validated | 0.12 °C in dry air, and 0.63 °C in air with 70% relative humidity |
+| Room cooler | Its coil with the Modelica library. Its fan and its control are not validated | 0.12 °C in dry air, and 0.13 °C in air with 70% relative humidity |
 | Server rack | – | **Not validated**. It gives all of its electricity to the room as heat |
 | Cold water tank | The Modelica library | 0.63 °C in the top layer of a tank that stands still for 48 h |
 | Dry cooler | Its coil with the Modelica library. Its fans and their control are not validated | 0.31 °C |
 | Cold water pump | – | **Not validated**. It is made of the pump and the valves of the heating, whose power has no reference |
+| Water that settles on a heat recovery wheel | – | **Not validated**. It follows the same law as on the coil of the room cooler, which is compared |
+| Doors of an entrance | – | **Not validated**. They follow the equation of de Gids and Phaff (1982), which comes from measurements at 33 buildings. Others have found it 30% off on average |
+| Air curtain | – | **Not validated**. What it holds back is a number from the linked design, at the lower end of what the ASHRAE Handbook gives |
+| Air between the areas of one hall | – | **Not validated**. How much shelves hold back is an assumption. With open cabinets, the aisle is as cool as the lower end of what has been published: see core/tests/entrance.rs |
 | Supply air damper | – | **Not validated**. Its pressure follows the equation of the library, but there is no curve |
 | Extract air damper | – | **Not validated**. As the supply air damper |
 | CO₂ in the rooms | – | **Not validated**. It follows from the people and the air that passes |
@@ -376,7 +379,7 @@ The whole building of a BOPTEST test case, with district heating, radiators, an 
 | Peak heating days | Room air, largest difference | – | – | 1.17 °C | 2 °C | Pass |
 | Peak heating days | Heating, energy | 26.57 MWh | 27.37 MWh | -2.9% | 10% | Pass |
 | Peak heating days | Heating, power, average difference of the hours | – | – | 16.6% of the mean | 20% | Pass |
-| Peak heating days | Heating, power, highest hour | 310.31 kW | 286.40 kW | +8.4% | 15% | Pass |
+| Peak heating days | Heating, power, highest hour | 310.29 kW | 286.40 kW | +8.3% | 15% | Pass |
 | Peak heating days | Fans, energy | 0.90 MWh | 0.80 MWh | +13.0% | 15% | Pass |
 | Peak heating days | Fans, power, average difference of the hours | – | – | 15.0% of the mean | 20% | Pass |
 | Peak heating days | Fans, power, highest hour | 26.03 kW | 23.64 kW | +10.1% | 15% | Pass |

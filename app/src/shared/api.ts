@@ -1054,6 +1054,31 @@ export type NotServed = {
   reason: string
 }
 
+/**
+ * A place without any wall between two rooms, as where one large hall is described as several
+ * rooms so that each can have its own temperature. It is always open.
+ *
+ * Air that enters one room and leaves from the other passes here. Besides that, cold air flows
+ * out below and as much warm air flows back above it, with the moisture that they carry.
+ */
+export type Opening = {
+  /**
+   * The id of the other room, which touches this one. Their sides there need not have the same
+   * size, and do not have to name each other.
+   */
+  to: Id
+  width_m: number
+  /**
+   * How high the two layers of cold and warm air are together. Cold air that comes from
+   * cabinets lies no higher than those, also in a higher hall.
+   */
+  height_m: number
+  /** The share of the two flows that shelves and other things in the way hold back. */
+  held_back: number
+  /** Where the values come from. */
+  source?: string
+}
+
 /** A pane of glass. */
 export type Pane = {
   thickness_m: number
@@ -1479,6 +1504,11 @@ export type Room = {
   in_use?: Week
   /** What lies in the room and takes long to warm. */
   goods?: Goods
+  /**
+   * Where it is open to another room, as between two parts of one hall. Only one of the two
+   * rooms says that.
+   */
+  openings?: Opening[]
 }
 
 /**

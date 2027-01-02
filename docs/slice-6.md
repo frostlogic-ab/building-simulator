@@ -72,7 +72,7 @@ Both causes are known, and have cards of their own on the board.
 | Section 4: chiller in the office | It cools a circuit of brine, with a dry cooler on the roof. The brine counts as water | The propane stays in the plant room. The program has no properties of glycol yet |
 | Section 4: 14–15 °C to the beams, 17–18 °C back | 14.5 and 17.5 °C | In the middle of both |
 | Section 4: refrigerant of the office | Propane in both circuits, as in assumption 6 | |
-| Section 4: moisture that becomes frost | On the evaporators. On a coil with cold water, the engine leaves out the water that settles | It changes the water and the air by up to 0.63 °C at 70% relative humidity |
+| Section 4: moisture that becomes frost | On the evaporators. On a coil with cold water, the engine leaves out the water that settles | It changes the water and the air by up to 0.63 °C at 70% relative humidity. Since the store got its ventilation in slice 10, water settles there too, and the difference is 0.13 °C |
 
 ## What the supermarket needs from these parts
 

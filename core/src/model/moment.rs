@@ -255,6 +255,7 @@ impl<'a> From<&'a BranchId> for Owner<'a> {
         match id {
             BranchId::Connection(id) => Self::Connection(id),
             BranchId::Inside { equipment, .. } => Self::Place(equipment),
+            BranchId::Opening { from, .. } => Self::Place(from),
         }
     }
 }

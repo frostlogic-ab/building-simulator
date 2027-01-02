@@ -46,6 +46,7 @@ const COLD_AND_STILL: Inputs = Inputs {
         sun: 0.0,
         goods: 0.0,
         doors: 0.0,
+        entrances: 0.0,
     },
 };
 
@@ -66,6 +67,7 @@ const IN_USE: Inputs = Inputs {
         sun: 0.0,
         goods: 0.0,
         doors: 0.0,
+        entrances: 0.0,
     },
     ..COLD_AND_STILL
 };

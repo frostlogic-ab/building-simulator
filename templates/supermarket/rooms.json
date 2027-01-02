@@ -194,7 +194,16 @@
           "start": "08:00",
           "end": "22:00"
         }
-      }
+      },
+      "openings": [
+        {
+          "to": "shop-floor",
+          "width_m": 23.9,
+          "height_m": 2.2,
+          "held_back": 0.5,
+          "source": "The hall has no wall here. Cold air from the cabinets lies below their top, at about 2.2 m. Assumption: checkouts and shelves take half of the way"
+        }
+      ]
     },
     {
       "id": "shop-floor",
@@ -455,36 +464,7 @@
           "construction": "open-side",
           "faces": {
             "room": "shop-floor"
-          },
-          "doors": [
-            {
-              "offset_m": 0,
-              "width_m": 20,
-              "height_m": 5,
-              "openings_per_h": 1,
-              "open_s": 3600,
-              "held_back": 0,
-              "source": "The hall has no wall here: open over the whole width, and 5 m high. Three openings, because one can be 20 m at most. The air passes while the store is open. Slice 10 moves the air of the hall in more detail"
-            },
-            {
-              "offset_m": 20,
-              "width_m": 20,
-              "height_m": 5,
-              "openings_per_h": 1,
-              "open_s": 3600,
-              "held_back": 0,
-              "source": "The hall has no wall here: open over the whole width, and 5 m high. Three openings, because one can be 20 m at most. The air passes while the store is open. Slice 10 moves the air of the hall in more detail"
-            },
-            {
-              "offset_m": 40,
-              "width_m": 6.5,
-              "height_m": 5,
-              "openings_per_h": 1,
-              "open_s": 3600,
-              "held_back": 0,
-              "source": "The hall has no wall here: open over the whole width, and 5 m high. Three openings, because one can be 20 m at most. The air passes while the store is open. Slice 10 moves the air of the hall in more detail"
-            }
-          ]
+          }
         },
         "west": {
           "construction": "open-side",
@@ -503,9 +483,9 @@
           "source": "Sveby and SBUF, user data for energy calculations in offices, 2010"
         },
         "heat-to": {
-          "value": 20,
+          "value": 19,
           "unit": "°C",
-          "source": "Spec, section 4: sales floor temperature"
+          "source": "The linked design (js/store-sim.js)"
         },
         "lighting-and-equipment-in-use": {
           "value": 15,
@@ -557,7 +537,23 @@
           "start": "08:00",
           "end": "22:00"
         }
-      }
+      },
+      "openings": [
+        {
+          "to": "shop-floor",
+          "width_m": 46.5,
+          "height_m": 2.2,
+          "held_back": 0.75,
+          "source": "The hall has no wall here. Cold air from the cabinets lies below their top, at about 2.2 m. Assumption: shelves and cabinets stand along three quarters of the way, and people walk through the rest. With open cabinets, the aisle is then as cool as such aisles have been measured: see core/tests/entrance.rs"
+        },
+        {
+          "to": "entrance",
+          "width_m": 12,
+          "height_m": 2.2,
+          "held_back": 0.5,
+          "source": "The hall has no wall here. Cold air from the cabinets lies below their top, at about 2.2 m. Assumption: checkouts and shelves take half of the way"
+        }
+      ]
     },
     {
       "id": "meat-storage",

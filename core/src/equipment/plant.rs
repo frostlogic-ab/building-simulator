@@ -29,6 +29,7 @@ use crate::physics::custom::Stream;
 use crate::physics::display_case::{Aisle, Case, Cooled, Exchange};
 use crate::physics::domain::Domain;
 use crate::physics::electric_network;
+use crate::physics::entrance::{Entrance, Sides};
 use crate::physics::goods::{Goods, GoodsLimits, GoodsSize};
 use crate::physics::heat_source::SupplyCurve;
 use crate::physics::heater::ElectricHeater;
@@ -62,6 +63,9 @@ const ROOM_CONTENT: &str = "room content";
 const GOODS: &str = "goods";
 /// The same for the water on its surfaces, in kg. A room without any does not have it.
 const SETTLED: &str = "water on surfaces";
+/// The same for the water on a heat recovery wheel, in kg, and all that has run off a coil.
+const ON_WHEEL: &str = "water on";
+const OFF_COIL: &str = "water off";
 
 /// Everything in a building that the physics moves.
 pub struct Plant {
@@ -92,6 +96,8 @@ pub struct Plant {
     taps: Vec<TapsAtWork>,
     /// Display cases, with the goods in them.
     cases: Vec<CaseAtWork>,
+    /// The doors to the outdoors.
+    entrances: Vec<EntranceAtWork>,
     /// Parts whose physics a program calculates.
     custom: Vec<CustomAtWork>,
     lamps: Vec<LampsAtWork>,
@@ -106,6 +112,25 @@ pub struct Plant {
     sensors: Vec<(PointId, Feels)>,
     /// In the last step.
     weather: Weather,
+    exchange: OutdoorExchange,
+    /// All water that had run off cold coils before, in kg.
+    drained_before: f64,
+}
+
+/// The air and the water that the building exchanged with what is outside it in the last step, all
+/// in kg/s. The water in its air does not count as air.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OutdoorExchange {
+    /// Through ducts, also those of a cooler on the roof, and through the doors of entrances.
+    pub air_in: f64,
+    pub air_out: f64,
+    /// What that air carried.
+    pub water_in: f64,
+    pub water_out: f64,
+    /// From people, cooking and washing.
+    pub water_given_off: f64,
+    /// From cold coils and wheels, as dew or melted frost.
+    pub water_drained: f64,
 }
 
 struct RoomAtWork {
@@ -213,6 +238,60 @@ pub struct DoorState<'a> {
     pub air_flow: f64,
     /// The water that it brought into the first room, less what it took away, in kg/s.
     pub water: f64,
+}
+
+/// An opening between two rooms of one hall, as it was in the last step.
+#[derive(Clone, Copy, Debug)]
+pub struct OpeningState<'a> {
+    /// The room that says it, and the other one.
+    pub rooms: [&'a Id; 2],
+    /// The air that passed in each direction at once, in kg/s.
+    pub air_flow: f64,
+    /// The air that passed from the first room to the second besides that, in kg/s. Below zero, it
+    /// went the other way.
+    pub through: f64,
+}
+
+/// The doors of an entrance, as they were in the last step.
+#[derive(Clone, Copy, Debug)]
+pub struct EntranceState<'a> {
+    pub id: &'a PartId,
+    pub is_open: bool,
+    /// How many people have passed so far.
+    pub passed: f64,
+    /// The outdoor air that came in, in kg/s. As much left.
+    pub air_flow: f64,
+    /// The heat that it brought into the room, in W. In winter it is below zero.
+    pub heat: f64,
+    /// The water that it brought, less what left, in kg/s.
+    pub water: f64,
+}
+
+struct EntranceAtWork {
+    id: PartId,
+    entrance: Entrance,
+    /// Its room, by its place in the list of the plant.
+    room: usize,
+    /// That room and all that are open to it, straight or through others. The people there use
+    /// the doors.
+    hall: Vec<usize>,
+    /// How much of those people use this one, when the hall has several.
+    share: f64,
+    curtain: Option<CurtainAtWork>,
+    /// In the last step, in W and kg/s.
+    heat: f64,
+    water: f64,
+}
+
+/// The air curtain before the doors of an entrance.
+#[derive(Clone)]
+struct CurtainAtWork {
+    /// Its nozzle in the air network.
+    air: BranchId,
+    /// kg/s.
+    air_flow: f64,
+    /// The share of the air that it holds back with that flow.
+    holds_back: f64,
 }
 
 struct PlateExchangerAtWork {
@@ -345,6 +424,7 @@ enum Moves {
     CaseDoors(usize),
     CaseLighting(usize),
     NightBlind(usize),
+    Entrance(usize),
 }
 
 /// What a sensor feels, by its place in the lists of the plant.
@@ -369,6 +449,8 @@ enum Feels {
     CaseGoodsTemperature(usize),
     CaseDoors(usize),
     RoomDoors(usize),
+    /// By its place in the list of the entrances.
+    EntranceDoors(usize),
     HeaterPower(usize),
     RefrigerantTemperature(End),
     RefrigerantPressure(End),
@@ -417,6 +499,7 @@ fn nothing_of(sensor: &Sensor, equipment_type: &EquipmentType) -> Option<f64> {
         | Measures::AirPressure { .. }
         | Measures::HeatToRoom { .. }
         | Measures::CaseDoors { .. }
+        | Measures::EntranceDoors { .. }
         | Measures::Power { .. } => Some(0.0),
         Measures::RoomTemperature
         | Measures::RoomCo2
@@ -610,7 +693,7 @@ fn branches<P: Clone>(
             Some(room)
                 if place.as_str() == IN_ROOM && types.contains(&(path.as_str(), Medium::Air)) =>
             {
-                air_of_room(room)
+                End::air_of(room)
             }
             _ => end(&id.equipment, place),
         };
@@ -663,14 +746,6 @@ fn branch_id(id: &PartId, path: &Id) -> BranchId {
     }
 }
 
-/// Where air enters and leaves a room.
-fn air_of_room(room: &Id) -> End {
-    End {
-        id: room.clone(),
-        port: Id::try_from("air".to_owned()).expect("a valid id"),
-    }
-}
-
 fn end(equipment: &Id, place: &Id) -> End {
     End {
         id: equipment.clone(),
@@ -714,9 +789,17 @@ impl Plant {
         }
         for it in &self.wheels {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.wheel);
+            if it.wheel.water() > 0.0 {
+                let name = format!("{ON_WHEEL} {}", it.id.part);
+                moment.put_value((&it.id).into(), name, &it.wheel.wet());
+            }
         }
         for it in &self.coils {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.coil);
+            if it.coil.drained() > 0.0 {
+                let name = format!("{OFF_COIL} {}", it.id.part);
+                moment.put_value((&it.id).into(), name, &it.coil.drained());
+            }
         }
         for it in &self.plate_exchangers {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.exchanger);
@@ -741,6 +824,9 @@ impl Plant {
         }
         for it in &self.cases {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.case);
+        }
+        for it in &self.entrances {
+            moment.put((&it.id).into(), it.id.part.to_string(), &it.entrance);
         }
         for it in &self.custom {
             moment.put((&it.id).into(), it.id.part.to_string(), &it.part);
@@ -771,9 +857,21 @@ impl Plant {
         }
         for it in &mut self.wheels {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.wheel);
+            let name = format!("{ON_WHEEL} {}", it.id.part);
+            if saved.has((&it.id).into(), &name)
+                && let Some(wet) = saved.read::<Vec<_>>((&it.id).into(), &name)
+            {
+                it.wheel.set_wet(&wet);
+            }
         }
         for it in &mut self.coils {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.coil);
+            let name = format!("{OFF_COIL} {}", it.id.part);
+            if saved.has((&it.id).into(), &name)
+                && let Some(drained) = saved.read((&it.id).into(), &name)
+            {
+                it.coil.set_drained(drained);
+            }
         }
         for it in &mut self.plate_exchangers {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.exchanger);
@@ -799,12 +897,16 @@ impl Plant {
         for it in &mut self.cases {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.case);
         }
+        for it in &mut self.entrances {
+            saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.entrance);
+        }
         for it in &mut self.custom {
             saved.restore((&it.id).into(), it.id.part.as_str(), &mut it.part);
         }
         if let Some(electricity) = &mut self.electricity {
             electricity.restore_from(saved);
         }
+        self.drained_before = self.drained();
         self.feel_the_rooms();
     }
 
@@ -852,6 +954,7 @@ impl Plant {
             moved.push((id, moves));
         }
         lists.light_cases();
+        lists.join_entrances(&halls(building));
         if let Some(before) = before {
             lists.continue_from(before);
         }
@@ -868,6 +971,7 @@ impl Plant {
             boreholes,
             taps,
             cases,
+            entrances,
             custom,
             lamps,
             ..
@@ -916,6 +1020,7 @@ impl Plant {
                 | InBody::Case(_)
                 | InBody::CaseLighting
                 | InBody::NightBlind
+                | InBody::Entrance(_)
                 | InBody::InElectricity,
             )
             | None => Passes::Nothing,
@@ -953,6 +1058,7 @@ impl Plant {
             | InBody::Exchanger(_)
             | InBody::CaseLighting
             | InBody::NightBlind
+            | InBody::Entrance(_)
             | InBody::InElectricity => None,
         };
         let consumers = electricity.iter().flat_map(Electricity::consumers);
@@ -1049,6 +1155,7 @@ impl Plant {
             boreholes,
             taps,
             cases,
+            entrances,
             custom,
             lamps,
             electricity,
@@ -1057,7 +1164,10 @@ impl Plant {
             actuators: Vec::new(),
             sensors: Vec::new(),
             weather: *weather,
+            exchange: before.map_or_else(OutdoorExchange::default, |it| it.exchange),
+            drained_before: 0.0,
         };
+        plant.drained_before = plant.drained();
         plant.feel_the_rooms();
         plant.add_points(building, &joined, &moved, points);
         plant
@@ -1110,6 +1220,7 @@ impl Plant {
                         InBody::Case(case) => Moves::CaseDoors(*case),
                         InBody::CaseLighting => Moves::CaseLighting(case()),
                         InBody::NightBlind => Moves::NightBlind(case()),
+                        InBody::Entrance(entrance) => Moves::Entrance(*entrance),
                         InBody::InAir => Moves::InAir(path_branch(&id, "air")),
                         InBody::InWater => Moves::InWater(path_branch(&id, "water")),
                         InBody::InRefrigerant => {
@@ -1203,6 +1314,11 @@ impl Plant {
             }
             Measures::CaseDoors { part } => Feels::CaseDoors(self.case(&id(part))),
             Measures::RoomDoors => Feels::RoomDoors(room_of(building, equipment).expect("checked")),
+            Measures::EntranceDoors { part } => {
+                let id = id(part);
+                let mut all = self.entrances.iter();
+                Feels::EntranceDoors(all.position(|it| it.id == id).expect("checked"))
+            }
             Measures::OutdoorTemperature => Feels::OutdoorTemperature,
             Measures::OutdoorHumidity => Feels::OutdoorHumidity,
             Measures::WindSpeed => Feels::WindSpeed,
@@ -1318,7 +1434,12 @@ impl Plant {
             Feels::CaseDoors(case) => Some(self.cases[*case].case.doors_open() as f64),
             Feels::RoomDoors(room) => {
                 let doors = self.doorways.iter().filter(|it| it.rooms.contains(room));
+                let doors = doors.filter(|it| it.has_door());
                 Some(doors.filter(|it| it.is_open()).count() as f64)
+            }
+            Feels::EntranceDoors(entrance) => {
+                let is_open = self.entrances[*entrance].entrance.is_open();
+                Some(if is_open { 100.0 } else { 0.0 })
             }
             Feels::CoilTemperature(coil) => self.refrigeration.coldest_metal(coil),
             Feels::HeaterPower(heater) => Some(self.heaters[*heater].heater.power() / 1000.0),
@@ -1730,6 +1851,7 @@ impl Plant {
                 given_off.water += sign * brought.water;
             }
         }
+        let from_entrances = self.step_entrances(&in_rooms, &mut through_doors);
         let to_cases = self.step_cases(&in_rooms);
         let location = self.location.as_ref();
         let sunshine = location.map_or(Sunshine::NONE, |it| Sunshine::of(it, weather));
@@ -1780,6 +1902,7 @@ impl Plant {
                     sun: it.heat_from_sun,
                     goods: -to_goods.unwrap_or_default() - to_cases.heat,
                     doors: from_doors,
+                    entrances: from_entrances[index],
                     heaters: heaters.map(|it| it.heater.power()).sum::<f64>()
                         + from_water
                         + from_tanks
@@ -1812,12 +1935,105 @@ impl Plant {
             }
         }
         self.feel_the_rooms();
+        self.count_exchange(&in_rooms);
         done(Domain::Rooms);
         for (point, feels) in &self.sensors {
             if let Some(value) = self.felt(feels) {
                 points.set_true(point, Value::Number(value));
             }
         }
+    }
+
+    /// Lets the people in each hall pass its doors to the outdoors. Adds the water and the CO₂ that
+    /// the air brings to `given_off`, and returns the heat for each room, in W.
+    fn step_entrances(
+        &mut self,
+        in_rooms: &[InRoom],
+        given_off: &mut [(f64, GivenOff)],
+    ) -> Vec<f64> {
+        let mut heat = vec![0.0; self.rooms.len()];
+        let Weather {
+            temperature: outdoor,
+            humidity,
+            wind_speed: wind,
+            ..
+        } = self.weather;
+        for it in &mut self.entrances {
+            let held_back = it.curtain.as_ref().map_or(0.0, |curtain| {
+                let flow = self.air.flow(&curtain.air).unwrap_or_default();
+                curtain.holds_back * (flow / curtain.air_flow).clamp(0.0, 1.0)
+            });
+            it.entrance.hold_back(held_back);
+            let people: f64 = it.hall.iter().map(|it| in_rooms[*it].people).sum();
+            let RoomAtWork { room, content, .. } = &self.rooms[it.room];
+            let inside = room.air_temperature();
+            let sides = Sides {
+                room: inside,
+                outdoor,
+                wind,
+            };
+            let flow = it.entrance.step(people * it.share, sides);
+            let air = Content::outdoors(outdoor, humidity / 100.0);
+            let brought = air.brought_by(flow, content.content());
+            it.heat = Doorway::heat(flow, [inside, outdoor]);
+            it.water = brought.water;
+            heat[it.room] += it.heat;
+            let (_, all) = &mut given_off[it.room];
+            all.water += brought.water;
+            all.co2 += brought.co2;
+        }
+        heat
+    }
+
+    /// Finds what the building exchanged with the outdoors in this step.
+    fn count_exchange(&mut self, in_rooms: &[InRoom]) {
+        let drained = self.drained();
+        let mut exchange = OutdoorExchange {
+            water_given_off: in_rooms.iter().map(|it| it.moisture).sum(),
+            water_drained: (drained - self.drained_before) / STEP.as_secs_f64(),
+            ..OutdoorExchange::default()
+        };
+        self.drained_before = drained;
+        let humidity = self.weather.humidity / 100.0;
+        let outdoor = Content::outdoors(self.weather.temperature, humidity).water;
+        if let Some(outdoors) = self.outdoors {
+            exchange.air_in = self.air_heat.left(outdoors).flow;
+            exchange.air_out = self.air_heat.arrived(outdoors).flow;
+            exchange.water_in = exchange.air_in * outdoor;
+            let left = self.air_heat.content_arrived(outdoors).water;
+            exchange.water_out = exchange.air_out * left;
+        }
+        for it in &self.entrances {
+            let flow = it.entrance.flow();
+            exchange.air_in += flow;
+            exchange.air_out += flow;
+            exchange.water_in += flow * outdoor;
+            exchange.water_out += flow * outdoor - it.water;
+        }
+        self.exchange = exchange;
+    }
+
+    /// All water that has run off cold coils and wheels so far, in kg.
+    fn drained(&self) -> f64 {
+        let evaporators = self.refrigeration.coils().map(|it| it.frost().drained());
+        let coils = self.coils.iter().map(|it| it.coil.drained());
+        let wheels = self.wheels.iter().map(|it| it.wheel.drained());
+        evaporators.chain(coils).chain(wheels).sum()
+    }
+
+    /// What the building exchanged with the outdoors in the last step.
+    pub fn outdoor_exchange(&self) -> OutdoorExchange {
+        self.exchange
+    }
+
+    /// All water from the air that is in the building now, in kg: in the air and on the surfaces
+    /// of rooms and display cases, as frost, and on heat recovery wheels.
+    pub fn water(&self) -> f64 {
+        let rooms = self.rooms.iter().map(|it| it.content.water());
+        let cases = self.cases.iter().map(|it| it.case.water());
+        let frost = self.refrigeration.coils().map(|it| it.frost().mass());
+        let wheels = self.wheels.iter().map(|it| it.wheel.water());
+        rooms.chain(cases).chain(frost).chain(wheels).sum()
     }
 
     /// Moves every display case, with the people in front of it who open its doors. Returns what
@@ -1910,6 +2126,7 @@ impl Plant {
                         None => unreachable!("{id} melts no frost"),
                     },
                     Moves::Taps(taps) => self.taps[*taps].taps.hold_open(share > 0.0),
+                    Moves::Entrance(it) => self.entrances[*it].entrance.hold_open(share > 0.0),
                     Moves::CaseDoors(case) => self.cases[*case].case.hold_doors_open(share > 0.0),
                     Moves::CaseLighting(case) => self.cases[*case].case.set_lights_on(share > 0.5),
                     Moves::NightBlind(case) => self.cases[*case].case.set_blind(share),
@@ -2000,11 +2217,41 @@ impl Plant {
 
     /// Every door that lets air through, in the order of the building.
     pub fn doors(&self) -> impl Iterator<Item = DoorState<'_>> {
-        self.doorways.iter().map(|it| DoorState {
+        let doors = self.doorways.iter().filter(|it| it.has_door());
+        doors.map(|it| DoorState {
             rooms: it.rooms.map(|room| &self.rooms[room].id),
             is_open: it.is_open(),
             air_flow: it.flow(),
             water: it.water(),
+        })
+    }
+
+    /// Every place where a room is open to another one, in the order of the building.
+    pub fn openings(&self) -> impl Iterator<Item = OpeningState<'_>> {
+        let openings = self.doorways.iter().filter(|it| !it.has_door());
+        openings.map(|it| {
+            let rooms = it.rooms.map(|room| &self.rooms[room].id);
+            let branch = BranchId::Opening {
+                from: rooms[0].clone(),
+                to: rooms[1].clone(),
+            };
+            OpeningState {
+                rooms,
+                air_flow: it.flow(),
+                through: self.air.flow(&branch).unwrap_or_default(),
+            }
+        })
+    }
+
+    /// The doors of every entrance.
+    pub fn entrances(&self) -> impl Iterator<Item = EntranceState<'_>> {
+        self.entrances.iter().map(|it| EntranceState {
+            id: &it.id,
+            is_open: it.entrance.is_open(),
+            passed: it.entrance.passed(),
+            air_flow: it.entrance.flow(),
+            heat: it.heat,
+            water: it.water,
         })
     }
 
@@ -2015,7 +2262,9 @@ impl Plant {
 
     /// What passed through every duct, and every way of air through a part.
     pub fn air_passing(&self) -> impl Iterator<Item = (&BranchId, Passing)> {
-        self.air_heat.passing()
+        // Where a room is open to another one there is nothing to show it in: see `openings`.
+        let passing = self.air_heat.passing();
+        passing.filter(|(id, _)| !matches!(id, BranchId::Opening { .. }))
     }
 
     /// What passed through every pipe, and every way of water through a part.
@@ -2113,6 +2362,27 @@ fn start_temperature(room: &model::Room) -> f64 {
     }
 }
 
+/// For each room, in the order of the building, itself and all rooms that are open to it, straight
+/// or through others.
+fn halls(building: &Building) -> Vec<Vec<usize>> {
+    let rooms = building.rooms();
+    let place = |id: &Id| rooms.iter().position(|it| it.id == *id).expect("checked");
+    // The first room of the hall that each one belongs to.
+    let mut first: Vec<_> = (0..rooms.len()).collect();
+    for (here, room) in rooms.iter().enumerate() {
+        for opening in &room.openings {
+            let (one, other) = (first[here], first[place(&opening.to)]);
+            for it in &mut first {
+                if *it == one.max(other) {
+                    *it = one.min(other);
+                }
+            }
+        }
+    }
+    let all = |hall: &usize| (0..rooms.len()).filter(|it| first[*it] == *hall).collect();
+    first.iter().map(all).collect()
+}
+
 /// What a tank in this room, or outside the modelled rooms, loses heat to.
 fn around_tank(rooms: &[RoomAtWork], room: Option<usize>) -> Surroundings {
     room.map_or_else(Surroundings::default, |room| Surroundings {
@@ -2148,6 +2418,7 @@ enum InBody {
     /// Of the display case in the same equipment, as the next one.
     CaseLighting,
     NightBlind,
+    Entrance(usize),
     /// By its place in the list of the refrigeration.
     Exchanger(usize),
 }
@@ -2168,6 +2439,9 @@ struct Lists {
     cases: Vec<CaseAtWork>,
     /// The power of the lighting of display cases, in W, by the id of their equipment.
     case_lighting: Vec<(Id, f64)>,
+    entrances: Vec<EntranceAtWork>,
+    /// By the id of their equipment.
+    curtains: Vec<(Id, CurtainAtWork)>,
     custom: Vec<CustomAtWork>,
     lamps: Vec<LampsAtWork>,
     /// How many evaporators and condensers there are. The refrigeration has the list, in
@@ -2186,6 +2460,32 @@ impl Lists {
             Works::Nothing => InBody::InRefrigerant,
             Works::DefrostHeater(_) => InBody::DefrostHeater,
             Works::NightBlind => InBody::NightBlind,
+            Works::EntranceDoors(entrance) => {
+                let room = room.expect("the building is checked");
+                self.entrances.push(EntranceAtWork {
+                    id,
+                    entrance,
+                    room,
+                    hall: vec![room],
+                    share: 1.0,
+                    curtain: None,
+                    heat: 0.0,
+                    water: 0.0,
+                });
+                InBody::Entrance(self.entrances.len() - 1)
+            }
+            Works::AirCurtain {
+                air_flow,
+                holds_back,
+            } => {
+                let curtain = CurtainAtWork {
+                    air: path_branch(&id, "air"),
+                    air_flow,
+                    holds_back,
+                };
+                self.curtains.push((id.equipment, curtain));
+                InBody::InAir
+            }
             Works::CaseLighting(power) => {
                 self.case_lighting.push((id.equipment, power));
                 InBody::CaseLighting
@@ -2207,7 +2507,7 @@ impl Lists {
             Works::Wheel(wheel) => {
                 self.wheels.push(WheelAtWork {
                     id,
-                    wheel,
+                    wheel: *wheel,
                     speed: 0.0,
                 });
                 InBody::Wheel(self.wheels.len() - 1)
@@ -2220,7 +2520,7 @@ impl Lists {
                 self.coils.push(CoilAtWork {
                     water: path_branch(&id, "water"),
                     id,
-                    coil,
+                    coil: *coil,
                     water_in: still,
                     water_out: still,
                 });
@@ -2338,6 +2638,20 @@ impl Lists {
         }
     }
 
+    /// Gives every entrance its air curtain and the hall whose people use it. `halls` has for each
+    /// room all that are open to it.
+    fn join_entrances(&mut self, halls: &[Vec<usize>]) {
+        let rooms: Vec<_> = self.entrances.iter().map(|it| it.room).collect();
+        for it in &mut self.entrances {
+            it.hall.clone_from(&halls[it.room]);
+            let in_hall = rooms.iter().filter(|room| it.hall.contains(room));
+            it.share = 1.0 / in_hall.count() as f64;
+            let mut curtains = self.curtains.iter();
+            let curtain = curtains.find(|(equipment, _)| *equipment == it.id.equipment);
+            it.curtain = curtain.map(|(_, curtain)| curtain.clone());
+        }
+    }
+
     /// Gives each part the temperatures that it had in `before`.
     fn continue_from(&mut self, before: &Plant) {
         for it in &mut self.wheels {
@@ -2392,6 +2706,12 @@ impl Lists {
         for it in &mut self.cases {
             if let Some(old) = before.cases.iter().find(|old| old.id == it.id) {
                 it.case.replace(&old.case);
+            }
+        }
+        for it in &mut self.entrances {
+            if let Some(old) = before.entrances.iter().find(|old| old.id == it.id) {
+                it.entrance.replace(&old.entrance);
+                (it.heat, it.water) = (old.heat, old.water);
             }
         }
         for it in &mut self.custom {

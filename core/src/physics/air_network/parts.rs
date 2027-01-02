@@ -19,6 +19,7 @@ pub enum Part {
     Damper(Damper),
     Filter(Filter),
     Duct(Duct),
+    ClothDuct(ClothDuct),
     AirTerminal(AirTerminal),
     /// Anything else that is in the way, such as a coil or a wheel.
     Resistance(Resistance),
@@ -33,6 +34,7 @@ impl Part {
             Self::Damper(it) => it.loss(flow),
             Self::Filter(it) => it.loss(flow),
             Self::Duct(it) => it.loss(flow),
+            Self::ClothDuct(it) => it.loss(flow),
             Self::AirTerminal(it) => it.loss(flow),
             Self::Resistance(it) => it.loss(flow),
             Self::Drive(it) => it.loss(&AIR, flow),
@@ -404,6 +406,45 @@ impl Duct {
             sum.pressure += loss.pressure;
             sum.slope += loss.slope;
         }
+        sum
+    }
+}
+
+/// A duct of cloth that hangs in a room, closed at its far end. The air leaves it through small
+/// holes along its whole length.
+///
+/// Less and less air is left on the way, so friction takes a third of what it takes when all the
+/// air goes to the end. The pressure that the slower air gets back towards the end is left out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClothDuct {
+    length: f64,
+    diameter: f64,
+    cloth: Resistance,
+}
+
+impl ClothDuct {
+    /// Of coated polyester, in m. Assumption: about as rough as galvanised steel.
+    const ROUGHNESS: f64 = 9e-5;
+
+    /// `length` and `diameter` are in m. It takes `pressure` (Pa) to press `flow` (kg/s) through
+    /// all of its holes.
+    ///
+    /// # Panics
+    /// If one of them is not above zero.
+    pub fn new(length: f64, diameter: f64, flow: f64, pressure: f64) -> Self {
+        Self {
+            length: above_zero(length),
+            diameter: above_zero(diameter),
+            cloth: Resistance::new(flow, pressure),
+        }
+    }
+
+    fn loss(&self, flow: f64) -> Loss {
+        let mut sum = self.cloth.loss(flow);
+        // The mean of the square of a flow that falls evenly to zero.
+        let friction = AIR.friction(self.length / 3.0, self.diameter, Self::ROUGHNESS, flow);
+        sum.pressure += friction.pressure;
+        sum.slope += friction.slope;
         sum
     }
 }

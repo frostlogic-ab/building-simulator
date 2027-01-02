@@ -18,7 +18,7 @@ use bsim_core::model::file::load;
 use bsim_core::model::values::{Value, ValueSpec};
 use bsim_core::model::{Building, Id};
 use bsim_core::physics::air_network::{
-    AirNetwork, AirTerminal, Branch, BranchId, Damper, Duct, Fan, FanSize, Filter,
+    AirNetwork, AirTerminal, Branch, BranchId, ClothDuct, Damper, Duct, Fan, FanSize, Filter,
     LITRE_PER_SECOND, Part, Resistance,
 };
 use bsim_core::physics::balance::{Balanced, HeatReport, Side};
@@ -661,6 +661,21 @@ fn a_duct_takes_the_pressure_that_the_charts_give() {
     let duct = Part::Duct(Duct::new(100.0, diameter));
     let found = loss(duct, speed * PI * diameter * diameter / 4.0 * 1.2);
     assert_close(found / (32.0 * 1.8e-5 * 100.0 * speed / 0.01), 1.0, 0.01);
+}
+
+/// Its cloth takes what it is built for. Friction takes a third of that in a duct with an end, since
+/// less and less air is left on the way.
+#[test]
+fn a_duct_of_cloth_takes_the_pressure_of_its_holes_and_some_friction() {
+    let flow = 0.6;
+    let end = |it: f64| loss(Part::Duct(Duct::new(it, 0.4)), flow);
+    let cloth = loss(Part::ClothDuct(ClothDuct::new(30.0, 0.4, flow, 80.0)), flow);
+    assert_close(cloth, 80.0 + end(30.0) / 3.0, 0.01);
+    let half = loss(
+        Part::ClothDuct(ClothDuct::new(30.0, 0.4, flow, 80.0)),
+        flow / 2.0,
+    );
+    assert!(half < 0.3 * cloth, "{half} and {cloth} Pa");
 }
 
 #[test]

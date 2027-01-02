@@ -10,14 +10,16 @@
 //! ```
 //!
 //! They change no temperature here: the heat in the moisture is left out, and so is
-//! the moisture that walls and furniture take up and give back. Heating coils and wheels
-//! leave both as they are. A cold coil takes water out of the air: see
-//! [`super::frost`].
+//! the moisture that walls and furniture take up and give back. Metal that is colder than the
+//! dew point of the air takes water out of it: a coil with cold water ([`super::coil`]), an
+//! evaporator ([`super::frost`]), and a heat recovery wheel, which gives most of it back to the
+//! air on its other side ([`super::wheel`]).
 //!
 //! Water that the air of a room cannot carry settles on its surfaces, as dew or as frost
 //! on the floor and the goods. It goes back when the air is drier. All water is thus
 //! somewhere.
 
+use super::frost::CONDENSING_HEAT;
 use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY};
 use crate::clock::STEP;
 use crate::model::moment::{keep, stored};
@@ -128,6 +130,36 @@ fn saturated_over_ice(temperature: f64) -> f64 {
 /// each kg of dry air.
 pub fn water_over_ice(temperature: f64) -> f64 {
     water_at(saturated_over_ice(temperature))
+}
+
+/// Metal while air passes it, which water settles on or goes away from.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct WetMetal {
+    /// In °C.
+    pub temperature: f64,
+    /// J/K.
+    pub heat_capacity: f64,
+    /// The water on it, in kg.
+    pub water: f64,
+}
+
+/// The water that settles on metal in `seconds` while `flow` kg/s of air passes with `water` in
+/// each kg, in kg/s. Below zero, the air takes back what is there.
+///
+/// It follows the heat: the air evens out the same `share` of the difference in water as of the
+/// difference in temperature (Lewis). The heat of the water warms the metal meanwhile, which then
+/// takes less. That is included, so that it is stable also for thin metal.
+pub(super) fn settles(metal: WetMetal, flow: f64, water: f64, share: f64, seconds: f64) -> f64 {
+    let at_metal = water_over_ice(metal.temperature);
+    let difference = water - at_metal;
+    if flow <= 0.0 || (difference <= 0.0 && metal.water <= 0.0) {
+        return 0.0;
+    }
+    // How much more the air at the metal carries when that is one degree warmer.
+    let rises = water_over_ice(metal.temperature + 0.5) - water_over_ice(metal.temperature - 0.5);
+    let warms = CONDENSING_HEAT * seconds / metal.heat_capacity;
+    let settles = share * flow * difference / (1.0 + share * flow * rises * warms);
+    settles.max(-metal.water / seconds)
 }
 
 /// kg of water for each kg of dry air, when its vapour has this pressure in Pa.

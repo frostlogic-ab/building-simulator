@@ -12,6 +12,7 @@ pub mod custom;
 pub mod display_case;
 pub mod domain;
 pub mod electric_network;
+pub mod entrance;
 pub mod frost;
 pub mod goods;
 pub mod heat_source;

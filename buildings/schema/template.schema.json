@@ -444,6 +444,13 @@
         "room": {
           "description": "One of the rooms that the people are shared between.",
           "$ref": "#/$defs/Id"
+        },
+        "and": {
+          "description": "More of those rooms, when it is made for the people of several. Theirs are added.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
         }
       },
       "additionalProperties": false,

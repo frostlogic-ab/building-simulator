@@ -233,6 +233,27 @@ impl<'a> Check<'a> {
                     self.report(format!("body[{index}].type"), message);
                 }
             }
+            if matches!(
+                part.part_type,
+                PartType::EntranceDoors | PartType::AirCurtain
+            ) {
+                let count = |wanted: PartType| {
+                    let parts = self.it.body.iter();
+                    parts.filter(|it| it.part_type == wanted).count()
+                };
+                if (count(PartType::EntranceDoors), count(part.part_type)) != (1, 1) {
+                    let message = "belongs to the \"entrance-doors\" in the same equipment, so \
+                                   there must be exactly one of each";
+                    self.report(format!("body[{index}].type"), message);
+                }
+            }
+            // Both blow into the room, and nothing else can go on from there.
+            if matches!(part.part_type, PartType::ClothDuct | PartType::AirCurtain)
+                && let Some(path) = part.paths.get("air").filter(|it| it.to.as_str() != IN_ROOM)
+            {
+                let message = format!("must be \"{IN_ROOM}\", and not \"{}\"", path.to);
+                self.report(format!("body[{index}].paths.air.to"), message);
+            }
             let of_case = matches!(
                 part.part_type,
                 PartType::DisplayCase | PartType::CaseLighting | PartType::NightBlind
@@ -570,6 +591,11 @@ impl<'a> Check<'a> {
                     };
                     let field = format!("{field}.measures.{quantity}");
                     self.measured_part(&field, part, &[PartType::DisplayCase], "a display case");
+                }
+                Measures::EntranceDoors { part } => {
+                    let field = format!("{field}.measures.entrance-doors");
+                    let fit = [PartType::EntranceDoors];
+                    self.measured_part(&field, part, &fit, "the doors of an entrance");
                 }
                 Measures::Power { part } => {
                     const FIT: [PartType; 5] = [
@@ -1104,6 +1130,7 @@ impl<'a> Check<'a> {
             | FunctionType::Follow
             | FunctionType::FanControl
             | FunctionType::AirDemand
+            | FunctionType::AirCurtain
             | FunctionType::FlowControl
             | FunctionType::Sequence
             | FunctionType::Thermostat

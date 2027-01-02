@@ -32,6 +32,8 @@ pub enum BranchId {
     Connection(Id),
     /// One of the ways that air or water takes through a part. A wheel has two.
     Inside { equipment: Id, part: Id, path: Id },
+    /// Where a room is open to another one, by the ids of both.
+    Opening { from: Id, to: Id },
 }
 
 /// The id of the connection, or the equipment, its part and the way through that,
@@ -45,6 +47,7 @@ impl fmt::Display for BranchId {
                 part,
                 path,
             } => write!(f, "{equipment}/{part}/{path}"),
+            Self::Opening { from, to } => write!(f, "{from} to {to}"),
         }
     }
 }
@@ -54,6 +57,7 @@ pub(super) fn state_name(id: &BranchId) -> String {
     match id {
         BranchId::Connection(_) => "inside".to_owned(),
         BranchId::Inside { part, path, .. } => format!("{part}/{path}"),
+        BranchId::Opening { to, .. } => format!("opening to {to}"),
     }
 }
 
