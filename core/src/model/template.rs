@@ -24,7 +24,7 @@ use garde::Validate;
 use schemars::{JsonSchema, Schema, schema_for};
 use serde::{Deserialize, Serialize};
 
-use super::file::{self, FILES, check_version, parse_and_validate, read_text, to_text};
+use super::file::{self, EQUIPMENT, FILES, check_version, parse_and_validate, read_text, to_text};
 use super::moment::SavedMoment;
 use super::upgrade::UPGRADES;
 use super::{Building, Id, OUTDOOR, Problem};
@@ -36,7 +36,7 @@ use crate::simulation::Simulation;
 use fields::Contents;
 pub use limits::{Limits, NormalTemperatures};
 pub use options::{
-    Choice, Chosen, HoursPart, OptionKind, PartOfHours, PartOfWeather, Set, TemplateOption,
+    Add, Choice, Chosen, HoursPart, OptionKind, PartOfHours, PartOfWeather, Set, TemplateOption,
     WeatherPart,
 };
 
@@ -119,6 +119,8 @@ pub struct Copied {
     pub folder: PathBuf,
     /// The saved moment to run it from.
     pub moment: Option<PathBuf>,
+    /// The equipment that an option added, which the setup of the BMS does not know yet.
+    pub added: Vec<Id>,
 }
 
 /// Where the user of this computer keeps own templates. It may not be there yet.
@@ -245,6 +247,7 @@ impl Template {
             return Err("a copy cannot be inside its template. Choose another folder".to_owned());
         }
         let (contents, mut building) = self.with(chosen, library)?;
+        let added = self.added_to(&building);
         building.template = Some(TemplateVersion {
             id: self.id.clone(),
             version: self.file.version,
@@ -264,7 +267,18 @@ impl Template {
         Ok(Copied {
             folder: to,
             moment: start,
+            added,
         })
+    }
+
+    /// The equipment of `building` that the template does not have.
+    fn added_to(&self, building: &Building) -> Vec<Id> {
+        let mut contents = Contents::of(&self.folder);
+        let own = contents.get(EQUIPMENT).ok();
+        let own = own.and_then(|it| it["equipment"].as_array());
+        let is_own = |id: &Id| own.is_some_and(|all| all.iter().any(|it| it["id"] == id.as_str()));
+        let ids = building.equipment().iter().map(|it| it.id.clone());
+        ids.filter(|id| !is_own(id)).collect()
     }
 
     /// The files and the building, with these options.

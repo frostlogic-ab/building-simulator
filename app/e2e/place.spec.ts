@@ -148,10 +148,12 @@ test('offers what is marked as placeable, and Escape cancels', async () => {
     ...['2 doors, 1.56 m', '3 doors, 2.34 m', '5 doors, 3.9 m'].map(
       (it) => `Tall freezer ${it} Connect to liquid and gas`,
     ),
+    /^Borehole field 60 kW Connect to refrigerant in and refrigerant out$/,
     ...['Cold room, 3 kW', 'Cold room, 6 kW', 'Meat storage, 3 kW']
       .concat('Freezer room, 3 kW', 'Freezer room, 5 kW')
       .map((it) => `Ceiling cooler ${it} Connect to liquid and gas`),
     /^Chilled beam 2.4 m Connect to cold water supply and cold water return$/,
+    /^CO₂ refrigeration plant 23 m³\/h Connect to chilled gas, frozen gas, liquid, hot gas and cooled gas$/,
     /^Room cooler 8 kW Connect to cold water supply and cold water return$/,
     /^Server rack 12 kW$/,
     /^Weather station\s+Stands outside the rooms/,

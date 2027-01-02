@@ -42,6 +42,20 @@ In the week of each saved moment, without the BMS, the largest values were:
 | Pressure of the frozen side | 15.0 bar | 14.8 bar |
 | Heat from the substation | 27 kW | 7 kW |
 
+## With boreholes
+
+The measured store cools its refrigerant further with boreholes, and the paper calculates that this lowers what the plant uses in a year by 14%. The option **Borehole cooling** gives a copy the same. It is off at first, so the template has no boreholes.
+
+It adds `bf-1`, a `borehole-field` beside the compressor rack, between the two ports for extra cooling on `cr-1`. Its pump moves brine through ten boreholes of 200 m while the refrigerant is warmer than the rock. The sizes and where they come from are in `template.json`.
+
+`core/tests/borehole.rs` has what it does:
+
+- **On a day at 28 °C, the plant uses 19% less electricity** for the same cooling, once it has settled.
+- **The rooms and the goods stay within their limits** through a hot day in July, and the rock gets 0.3 K warmer.
+- **The rock gets as warm as in a published solution,** within 5%. `core/src/physics/borehole.rs` names it.
+
+A whole year with and without boreholes has not been compared yet.
+
 ## What is still simple
 
 - **No air moves between the entrance and the rest of the hall.** The entrance is therefore warmer than the rest on a summer day: up to 37 °C at the end of the hot week of the summer moment, with 31 °C outdoors. Its limits in `template.json` are wider for that.

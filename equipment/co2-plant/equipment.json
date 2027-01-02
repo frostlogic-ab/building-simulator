@@ -2,7 +2,9 @@
   "format_version": 1,
   "name": "CO₂ refrigeration plant",
   "description": "Four compressors for chilled goods and three for frozen goods, with a receiver and the valves that hold its pressures. Any number of cabinets and cold rooms can get liquid from it, on two suction lines. It gives its heat to a gas cooler outdoors. Heat recovery and extra cooling can be connected, and are shut. The oil and the motor temperature of each compressor are not calculated: set them to see what the protection does.",
+  "placeable": true,
   "needs_room": false,
+  "can_stand_in_room": true,
   "sizes": [
     {
       "id": "chilled-lead-displacement",
@@ -475,13 +477,15 @@
       "id": "extra-cooling-out",
       "medium": "refrigerant",
       "direction": "out",
-      "required": false
+      "required": false,
+      "line": "extra-cooling-supply"
     },
     {
       "id": "extra-cooling-in",
       "medium": "refrigerant",
       "direction": "in",
-      "required": false
+      "required": false,
+      "line": "extra-cooling-return"
     },
     {
       "id": "power",

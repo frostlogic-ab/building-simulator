@@ -46,6 +46,7 @@ export function problemWith(kind: TemplateOptionKind, value: Chosen): string {
         ? ''
         : 'The end must be after the start.'
     case 'choice':
+    case 'switch':
       return ''
   }
 }

@@ -85,6 +85,27 @@ pub trait Protocol {
     ) -> Result<Box<dyn Serving>, CannotServe>;
 }
 
+/// One list for each device, over its usual protocol, as the setup of a BMS has them. A device
+/// that does not speak that has the first of its others.
+pub fn lists_for_bms(
+    simulation: &Simulation,
+    protocols: &[&dyn Protocol],
+) -> BTreeMap<Id, AddressList> {
+    let building = simulation.building();
+    let equipment = building.equipment().iter();
+    let usual = equipment.map(|it| (&it.id, building.type_of(it).protocol));
+    let usual: BTreeMap<_, _> = usual.collect();
+    let devices = Device::all(simulation);
+    let mut lists: BTreeMap<Id, AddressList> = BTreeMap::new();
+    for list in protocols.iter().flat_map(|it| it.address_lists(&devices)) {
+        let is_usual = usual.get(&list.device) == Some(&list.protocol);
+        if is_usual || !lists.contains_key(&list.device) {
+            lists.insert(list.device.clone(), list);
+        }
+    }
+    lists
+}
+
 /// The devices that are served over one protocol.
 pub trait Serving: Send {
     /// Serves these devices, those that speak this protocol, and no others. One that cannot be

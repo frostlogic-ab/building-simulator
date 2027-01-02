@@ -28,6 +28,8 @@ interface Placing {
   /** Turns the part around its middle, in radians. */
   readonly turn?: Point
   readonly scale?: number
+  /** It is made smaller when it would be higher than this, in metres. */
+  readonly highest?: number
   /** The colour of a machine. */
   readonly paint?: 'blue' | 'navy'
 }
@@ -79,7 +81,7 @@ export class Assembly {
   put(
     shape: Shape,
     room: Extent,
-    { turn = [0, 0, 0], scale = 1, paint }: Placing = {},
+    { turn = [0, 0, 0], scale = 1, highest = Infinity, paint }: Placing = {},
   ): JoinedPart {
     const body = this.type.body.find(({ id }) => id === shape.part)
     const made = partNamed(shape.shape)(
@@ -97,7 +99,7 @@ export class Assembly {
     object.name = `${shape.shape}${shape.part ? ` ${shape.part}` : ''}`
     object.position.set(...this.placeOf(shape))
     object.rotation.set(...turn)
-    object.scale.setScalar(scale)
+    object.scale.setScalar(Math.min(scale, highest / made.extent.height))
     object.updateMatrix()
     this.object.add(object)
     const joints = Object.entries(made.ports).map(([id, at]): [string, Point] => [

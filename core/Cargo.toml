@@ -64,6 +64,10 @@ harness = false
 
 # These run in tests/whole_office.rs, side by side. `--test` with the name still runs one alone.
 [[test]]
+name = "borehole"
+test = false
+
+[[test]]
 name = "chilled_water"
 test = false
 

@@ -40,6 +40,10 @@ pub struct EquipmentType {
     /// Whether it only works inside a room.
     #[serde(default)]
     pub needs_room: bool,
+    /// Whether a person can put it in a room although it also works outside of one, such as a
+    /// refrigeration plant. What `needs_room` can always stand in one.
+    #[serde(default)]
+    pub can_stand_in_room: bool,
     /// Whether a person can take it from the library and place it in a building. It
     /// then has a default for each size and setting.
     #[serde(default)]
@@ -119,6 +123,7 @@ impl EquipmentType {
             name: String::new(),
             description: None,
             placeable: false,
+            can_stand_in_room: false,
             defaults: Defaults::default(),
             versions: Vec::new(),
             protocol: ProtocolName::default(),
@@ -467,6 +472,9 @@ pub enum Measures {
     /// Of the water in a tank with layers, in °C. `height_percent` says how far up: 0 is the
     /// bottom and 100 the top.
     TankTemperature { part: Id, height_percent: f64 },
+    /// Of the rock at the walls of boreholes, as their mean, in °C. It is what the water in them
+    /// gets as warm as when it stands still.
+    RockTemperature { part: Id },
     /// Of the air outdoors, in °C, wherever the equipment is.
     OutdoorTemperature,
     /// The relative humidity of the air outdoors, in %.
@@ -491,6 +499,7 @@ impl Measures {
             Self::Temperature { .. }
             | Self::SurfaceTemperature { .. }
             | Self::TankTemperature { .. }
+            | Self::RockTemperature { .. }
             | Self::RoomTemperature
             | Self::ChilledSurfaceTemperature
             | Self::GoodsTemperature
