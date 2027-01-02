@@ -35,6 +35,8 @@ The `body` is a list of parts. Each has an `id`, a `type`, `paths` for what pass
 | Part | Types |
 |---|---|
 | Fan, damper, filter | `fan`, `damper`, `filter` |
+| Duct of cloth in a room | `cloth-duct`, which lets its air out along its whole length |
+| Entrance | `entrance-doors`, which open for everyone who passes, and if it has one the `air-curtain` that blows across them |
 | Pump | `pump` |
 | Coil and other heat exchangers | `heating-coil`, `cooling-coil`, `plate-heat-exchanger`, `heat-recovery-wheel`, `radiator`, `ceiling-panel`, `chilled-beam` |
 | Valve | `control-valve`, `shut-off-valve`, `balancing-valve`, `check-valve` |
@@ -118,7 +120,7 @@ Your equipment runs as if it always had power, unless it says what it needs:
 
 ### Sensors and actuators
 
-`sensors` measure a temperature at a place, a flow through a part, the pressure of water, the air pressure at a place, the power of a part, how warm the surface of a radiator, a ceiling panel or a chilled beam is and what heat it gives the room, the temperature of the goods in a display case and how many of its doors are open, or the temperature, the CO₂ and the humidity of the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
+`sensors` measure a temperature at a place, a flow through a part, the pressure of water, the air pressure at a place, the power of a part, how warm the surface of a radiator, a ceiling panel or a chilled beam is and what heat it gives the room, the temperature of the goods in a display case and how many of its doors are open, whether the doors of an entrance are open, or the temperature, the CO₂ and the humidity of the air of the room. `accuracy` says how a real one differs from the truth. `actuators` move parts: the speed of a fan or a pump, the opening of a valve, or the power of a heater. `points` lists what the network can see. Your program can also [answer on the network itself](equipment-link.md#answer-on-the-network-yourself).
 
 - **`"broken_when": "SETTING"`** on a sensor lets a person break its wire with a setting that is a switch. It then shows the smallest value of its range, and you can see what your controller does.
 - **`"protocol": "bacnet-ip"` or `"protocol": "opc-ua"`** lets the equipment speak BACnet/IP or [OPC UA](connect.md#over-opc-ua). Without it, it speaks Modbus TCP.

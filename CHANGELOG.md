@@ -8,6 +8,7 @@ The first version with an installer.
 
 - **Start your own office** from a template, with its weather and season. Your copy is saved in your documents, and the template never changes.
 - **Or start a supermarket:** 40 refrigerated cabinets and coolers on one CO₂ plant. Each keeps its food cold by itself, also when the BMS stands still.
+- **Let customers in through the doors of the store:** each of them brings outdoor air, and an air curtain holds most of it back. On a humid day it becomes frost in the cabinets. Turn the air curtain off, or hold the doors open, and see what it costs.
 - **See the building work in 3D:** the air and the heating water flow as they are calculated, and each piece of equipment opens to show what is inside.
 - **Watch the people work, meet and eat:** the 3D view shows as many in each room as the simulation reckons with, at every hour of the day.
 - **Follow the tap water** from the street, through the meter and the heat exchanger, to every tap. Shut the water supply and see it stop, or look at how much was used in each hour.

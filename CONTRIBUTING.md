@@ -204,10 +204,13 @@ Heat in, heat out and heat stored must agree within 0.5% in every test of the ph
 `buildings/four-rooms` has several rooms, with a hand calculation for each part in `core/tests/rooms.rs`. `buildings/one-room` keeps equal neighbours, no sun and no hours of use, because the reference curves are made for it.
 
 - **Heat goes through a side to the next room** when the side names that room, and the next room names this one on its opposite side. Both sides need the same size, and the same construction with its layers the other way round. A side has one room behind it.
+- **One open hall can be several rooms,** so that each part has its own temperature. `openings` of a room says to which others it is open. Air that is blown into one part can then leave from another, and warm and cold air flow past each other as through an open door. The sides there face `same-temperature`, because air and not a wall carries the heat.
 - **The sun shines only on a building with a `location`.** It comes from the real weather, or from a clear sky when the building has none. Each window needs a `g_value`, and a side can have an overhang or a blind in front.
 - **People, lighting and equipment follow the hours in `in_use` of a room.** A room without them starts empty. `core/src/model/occupancy.rs` has the numbers and where they come from.
 - **The number of people is the point `<room>/people`.** It is changed as a physical part is, and the network cannot see it. In a room with hours, they are there only in those hours.
 - **CO₂ and moisture go with the air,** in `core/src/physics/air_content.rs`. The air of several rooms mixes where their ducts meet. The room unit measures the CO₂.
+- **Water settles on cold metal:** on a coil with cold water, on an evaporator as frost, and on a heat recovery wheel, which gives most of it back to the other air. `Simulation::water` and `Simulation::outdoor_exchange` have all water in the building and what comes and goes, and `core/tests/entrance.rs` checks that nothing is lost. A new part that takes water from the air must be in both.
+- **The doors of an entrance** are in `core/src/physics/entrance.rs`. Everyone in the rooms that are open to each other uses them, so more people bring in more outdoor air.
 - **A new point of the equipment comes last,** so that the addresses of the others stay the same. A sensor with noise takes random numbers and so changes the run of every building that has it.
 
 ### Equipment
@@ -386,6 +389,7 @@ With `heating_curve` and `rooms` in `control.json`, as in `templates/office/bms/
 - **The BMS writes these setpoints to the room units,** so the ones in `equipment.json` only count until its first reading. `bms/tests/office.rs` checks that they are the same.
 - **The supply air follows the room that is most too warm.** It is therefore cooler than the rooms when the sun shines, but it cannot replace a cooling machine: the office gets too warm on sunny days until it has one.
 - **The pressure in the ducts** is in `bms/src/control/duct_pressure.rs`. The BMS asks for a little less while no damper is nearly open, and for a little more when one is wide open. A damper that is silent counts as wide open, so that its room does not lose its air. This works with a unit whose setting `pressure-control` is on. Without it, as in `buildings/one-room`, the fans keep the speed that they are asked for.
+- **`on_when_open` in `control.json`** lists switches that are on while the unit runs, such as that of the air curtain at an entrance.
 - **An alarm limit can be `compared_to` another point.** The water of the substation has no fixed lowest temperature when its setpoint moves with the weather.
 - **`every_occupied_room_of_the_office` in `bms/tests/with_core.rs`** runs the office through two cloudy winter workdays. It takes about three minutes, and is ignored unless you ask for it.
 
