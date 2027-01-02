@@ -542,9 +542,9 @@ fn the_air_of_the_store_adds_up() {
         assert!(enters > 0.01, "{room} gets no air");
         assert!((enters - leaves).abs() <= AIR_TOLERANCE * enters, "{room}");
     }
-    // What the customers and the unit bring in, and what leaves.
+    // What the unit brings in, and the customers if the doors are open now, and what leaves.
     let exchange = simulation.outdoor_exchange();
-    assert!(exchange.air_in > 3.0, "{exchange:?}");
+    assert!(exchange.air_in > 2.0, "{exchange:?}");
     let missing = (exchange.air_in - exchange.air_out).abs();
     assert!(missing <= AIR_TOLERANCE * exchange.air_in, "{exchange:?}");
 }

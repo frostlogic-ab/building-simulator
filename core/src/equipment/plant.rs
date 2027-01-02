@@ -119,7 +119,7 @@ pub struct Plant {
 /// in kg/s. The water in its air does not count as air.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OutdoorExchange {
-    /// Through ducts and through the doors of entrances.
+    /// Through ducts, also those of a cooler on the roof, and through the doors of entrances.
     pub air_in: f64,
     pub air_out: f64,
     /// What that air carried.
