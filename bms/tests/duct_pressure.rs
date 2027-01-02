@@ -83,6 +83,7 @@ const RUNNING: u16 = 0;
 const AUTO: u16 = 0;
 const SUPPLY_AIR: u16 = 1;
 const PRESSURE: u16 = 2;
+const CURTAIN: u16 = 3;
 const POSITION: u16 = 0;
 const IN_USE: u16 = 0;
 const ROOM: u16 = 1;
@@ -109,6 +110,7 @@ fn control_json() -> Json {
             "min_pa": 20, "max_pa": 50, "step_pa": 2,
             "more_above_percent": 90, "less_below_percent": 80, "interval_s": 60,
         },
+        "on_when_open": ["unit/curtain"],
     })
 }
 
@@ -127,7 +129,7 @@ impl Building {
     fn new(hour: u64) -> Self {
         let unit = TestDevice::start(
             &[(RUNNING, 1)],
-            &[(AUTO, 0), (SUPPLY_AIR, 190), (PRESSURE, 400)],
+            &[(AUTO, 0), (SUPPLY_AIR, 190), (PRESSURE, 400), (CURTAIN, 0)],
         );
         let rooms = [(); 2].map(|()| {
             TestDevice::start(
@@ -154,6 +156,7 @@ impl Building {
                         switch("auto", "holding", AUTO),
                         number("supply-air-setpoint", "holding", SUPPLY_AIR, 0.1, "°C"),
                         number("duct-pressure-setpoint", "holding", PRESSURE, 0.1, "Pa"),
+                        switch("curtain", "holding", CURTAIN),
                     ],
                 ),
                 ("office", rooms[0].address, room_points()),
@@ -229,6 +232,18 @@ async fn the_dampers_are_in_use_while_the_unit_runs_for_people() {
     assert_eq!(it.in_use(), [1, 1]);
     it.run(12 * 60 * MINUTE).await;
     assert_eq!(it.in_use(), [0, 0]);
+}
+
+/// Such as the air curtain at the entrance of a store.
+#[tokio::test]
+async fn what_runs_in_the_opening_hours_goes_on_and_off_with_the_unit() {
+    let mut it = Building::new(6);
+    it.run(30 * MINUTE).await;
+    assert_eq!(it.unit.holding(CURTAIN), 0);
+    it.run(40 * MINUTE).await;
+    assert_eq!(it.unit.holding(CURTAIN), 1);
+    it.run(12 * 60 * MINUTE).await;
+    assert_eq!(it.unit.holding(CURTAIN), 0);
 }
 
 #[tokio::test]

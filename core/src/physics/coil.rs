@@ -13,14 +13,19 @@
 //! With cold water it cools. It is then the same coil, with all differences the other way
 //! round: see [`CoilSize::mirrored`].
 //!
+//! Where the metal is colder than the dew point of the air, water settles on it and runs off at
+//! once. Its heat goes into the metal. The heat in the moisture of the air is not counted anywhere
+//! else in the building, so it comes from outside in the heat report, as in [`super::frost`].
+//!
 //! Not included: ice. Below 0 °C the water goes on cooling as if it were liquid.
-//! A real coil bursts there, so its protection has to act before. Nor is the water that settles
-//! on a coil which is colder than the dew point of the air.
+//! A real coil bursts there, so its protection has to act before.
 
 use std::fmt;
 
+use super::air_content::{WetMetal, settles, water_over_ice};
 use super::balance::{HeatReport, Side};
 use super::counterflow::{self, Body, Layer, Stream, efficiency};
+use super::frost::CONDENSING_HEAT;
 use super::media::{AIR_HEAT_CAPACITY, Air, WATER_HEAT_CAPACITY, Water};
 use crate::clock::STEP;
 use crate::model::moment::keep;
@@ -108,6 +113,8 @@ pub struct Coil {
     layers: [Layer; LAYERS],
     /// The heat that came with new water and metal since the last step, in J.
     brought: f64,
+    /// All water from the air that has settled on it and run off so far, in kg.
+    drained: f64,
     last: Flows,
 }
 
@@ -133,6 +140,8 @@ struct Flows {
     water_out: Water,
     /// W on average.
     brought: f64,
+    /// The water from the air that settled, in kg/s.
+    settling: f64,
 }
 
 keep!(Coil: layers);
@@ -147,6 +156,7 @@ impl Coil {
                 second: temperature,
             }; LAYERS],
             brought: 0.0,
+            drained: 0.0,
             last: Flows::default(),
         })
     }
@@ -167,6 +177,7 @@ impl Coil {
     pub fn replace(&mut self, old: &Self) {
         self.layers = old.layers;
         self.last = old.last;
+        self.drained = old.drained;
         self.brought = old.brought + (self.stored() - old.stored());
     }
 
@@ -179,9 +190,47 @@ impl Coil {
             water_in: water,
             water_out,
             brought: self.brought / STEP.as_secs_f64(),
+            settling: 0.0,
         };
         self.brought = 0.0;
         (air_out, water_out)
+    }
+
+    /// Lets water settle from the air that has just passed in [`Self::step`]. `water` is what each
+    /// kg of it carried when it came, and the result is what it carries when it leaves.
+    pub fn dry(&mut self, mut water: f64) -> f64 {
+        let air = self.last.air_in;
+        let coldest = self.layers.iter().map(|it| it.second);
+        let coldest = coldest.fold(f64::INFINITY, f64::min);
+        if air.flow <= 0.0 || water <= water_over_ice(coldest) {
+            return water;
+        }
+        let seconds = STEP.as_secs_f64();
+        let share = self.body.air_efficiency(air);
+        // The air enters where the water leaves.
+        for layer in self.layers.iter_mut().rev() {
+            let metal = WetMetal {
+                temperature: layer.second,
+                heat_capacity: self.body.metal_capacity,
+                water: 0.0,
+            };
+            let settling = settles(metal, air.flow, water, share, seconds);
+            water -= settling / air.flow;
+            layer.second += settling * CONDENSING_HEAT * seconds / self.body.metal_capacity;
+            self.last.settling += settling;
+        }
+        self.drained += self.last.settling * seconds;
+        water
+    }
+
+    /// All water from the air that has settled on it and run off so far, in kg.
+    pub fn drained(&self) -> f64 {
+        self.drained
+    }
+
+    /// For a saved moment.
+    pub fn set_drained(&mut self, kilograms: f64) {
+        self.drained = kilograms;
     }
 
     /// Air and water come from other parts and go to other parts.
@@ -192,6 +241,7 @@ impl Coil {
             .heat_in(Side::Part, self.last.water_in.heat())
             .heat_out(Side::Part, self.last.water_out.heat())
             .heat_in(Side::Outside, self.last.brought)
+            .heat_in(Side::Outside, self.last.settling * CONDENSING_HEAT)
     }
 
     /// Counted from 0 °C, in J.
@@ -271,11 +321,16 @@ impl CoilBody {
         Ok(with(high))
     }
 
+    /// The share of the way to the temperature of the metal that the air covers in one layer.
+    fn air_efficiency(&self, air: Air) -> f64 {
+        let air_share = (air.flow / self.air_flow).powf(AIR_EXPONENT);
+        efficiency(self.air_conductance * air_share, air.capacity_flow())
+    }
+
     /// Returns the air and the water that leave, on average over the step.
     fn step(&self, layers: &mut [Layer; LAYERS], air: Air, water: Water) -> (Air, Water) {
         debug_assert!(air.flow >= 0.0 && water.flow >= 0.0);
         let water_share = (water.flow / self.water_flow).powf(WATER_EXPONENT);
-        let air_share = (air.flow / self.air_flow).powf(AIR_EXPONENT);
         let body = Body {
             conductance: self.water_conductance * water_share.max(STILL_WATER),
             first_capacity: self.water_capacity,
@@ -290,7 +345,7 @@ impl CoilBody {
         let air_stream = Stream {
             capacity_flow: air.capacity_flow(),
             temperature: air.temperature,
-            efficiency: efficiency(self.air_conductance * air_share, air.capacity_flow()),
+            efficiency: self.air_efficiency(air),
         };
         let parts = f64::from(PARTS_OF_STEP);
         let seconds = STEP.as_secs_f64() / parts;

@@ -538,7 +538,22 @@
           "const": "filter"
         },
         {
-          "description": "Turns between two air streams and moves heat from the warm to the cold one.\nPaths: `supply` and `extract`. Sizes: `air-flow` in l/s, and with that in\nboth paths `heat-recovery` in % and `pressure-drop` in Pa.",
+          "description": "A duct of cloth that hangs in the room and lets the air out along its whole length. Path:\n`air`, from where it begins to the place `room`. Sizes: `length` in m and `diameter` in mm;\nand the `pressure` in Pa inside it that presses `air-flow` in l/s out through the cloth.",
+          "type": "string",
+          "const": "cloth-duct"
+        },
+        {
+          "description": "Doors to the outdoors that open by themselves for everyone who passes, and let outdoor air\nin by wind and temperature. The people in the room use them, with those in all rooms that\nare open to it. No paths. Sizes: `width` and `height` in m of the opening; `uses` in 1/h,\nhow often each of those people passes, for each hour that they are there; and `time` in s,\nhow long the doors are open for each of them. An actuator can hold them open.",
+          "type": "string",
+          "const": "entrance-doors"
+        },
+        {
+          "description": "The nozzle over the `entrance-doors` in the same equipment that blows air down across them.\nA fan must bring the air. Path: `air`, to the place `room`. Sizes: `air-flow` in l/s and\n`air-pressure-drop` in Pa at it; and `holds-back` in %, how much of the air through the\ndoors it holds back with that flow. With less, it holds back as much less.",
+          "type": "string",
+          "const": "air-curtain"
+        },
+        {
+          "description": "Turns between two air streams and moves heat from the warm to the cold one. Water from the\nwarm one that settles on it goes over to the other one too.\nPaths: `supply` and `extract`. Sizes: `air-flow` in l/s, and with that in\nboth paths `heat-recovery` in % and `pressure-drop` in Pa.",
           "type": "string",
           "const": "heat-recovery-wheel"
         },
@@ -548,7 +563,7 @@
           "const": "heating-coil"
         },
         {
-          "description": "Cools air with water. Paths and sizes as for `heating-coil`, with water that enters\ncolder than it leaves. Water from the air that settles on it is not included, so it is\nfor dry rooms.",
+          "description": "Cools air with water. Paths and sizes as for `heating-coil`, with water that enters\ncolder than it leaves. Water from the air settles on it when it is colder than the dew\npoint, and runs off.",
           "type": "string",
           "const": "cooling-coil"
         },
@@ -1102,6 +1117,28 @@
           "description": "How many doors of the room that the equipment stands in are open.",
           "type": "string",
           "const": "room-doors"
+        },
+        {
+          "description": "How far the doors of an entrance are open, in %: 0 or 100.",
+          "type": "object",
+          "properties": {
+            "entrance-doors": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "part"
+              ]
+            }
+          },
+          "required": [
+            "entrance-doors"
+          ],
+          "additionalProperties": false
         },
         {
           "description": "Of the refrigerant at a place, in bar above the air outside the pipe.",
@@ -1683,6 +1720,11 @@
           "description": "Works out how much air a room needs: a smallest flow by its people and its floor while\nit is in use, and more by its CO₂ and by its temperature. Reads: `co2` and\n`co2-setpoint` in ppm; `temperature`, `cooling-setpoint` and `supply-air` in °C, for\nsupply air that is warmer than the room cannot cool it; and `in-use`, a switch without\nwhich there is no smallest flow. Writes: `flow-setpoint`, a status in l/s. Values:\n`people`, `flow-per-person` in l/s, `floor-area` in m², `flow-per-area` in l/s per m²,\n`largest-flow` in l/s, and `co2-band` in ppm and `temperature-band` in K, how far above\nits setpoint each one asks for the largest flow.",
           "type": "string",
           "const": "air-demand"
+        },
+        {
+          "description": "Runs the air curtain over a door. Its fan goes at full speed while the door is open and for\n`run-on` after that, and else at `idle-speed`, because it cannot start as fast as someone\nwalks in. Its air is as warm as `warmest` while the room is no warmer than its setpoint,\nand then less and less warm, until it is not heated at all when the room is `band` warmer.\nWhile it stands still, it asks for air as warm as the room.\nReads: `on`, a switch without which it stands still; `door` in %, how far that is open; and\n`temperature` and `setpoint` in °C, those of the room. Writes: `fan`, and `air-setpoint`, a\nstatus in °C that a `supply-temperature` can follow. Values: `idle-speed` in %, `run-on` in\ns, `warmest` in °C, and `band` in K.",
+          "type": "string",
+          "const": "air-curtain"
         },
         {
           "description": "Holds a flow of air with a damper. When no air is asked for, the damper is shut. Reads:\n`measured` and `setpoint` in l/s, and `position`, that of the damper in %. Writes:\n`damper`, and `signal` if there is one, a status in % that tells where the damper\nstands, for motors of other equipment that follow it. Values: `largest-flow` in l/s,\n`gain` in % of the way for each % of the largest flow, and `integral-time` in s.",

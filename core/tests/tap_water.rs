@@ -122,7 +122,7 @@ impl Run {
         let passing = self.clock.simulated().water_passing();
         let taps = passing.filter(|(id, _)| match id {
             BranchId::Inside { equipment, .. } => equipment.as_str().starts_with("taps-"),
-            BranchId::Connection(_) => false,
+            BranchId::Connection(_) | BranchId::Opening { .. } => false,
         });
         taps.map(|(_, it)| it.flow / LITRE_PER_SECOND).sum()
     }

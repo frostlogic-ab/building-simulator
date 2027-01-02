@@ -142,3 +142,13 @@ pub struct End {
     /// The port there. A room and the outdoors have `air`, `heat` and `drain`.
     pub port: Id,
 }
+
+impl End {
+    /// Where air enters and leaves a room.
+    pub(crate) fn air_of(room: &Id) -> Self {
+        Self {
+            id: room.clone(),
+            port: Id::try_from("air".to_owned()).expect("a valid id"),
+        }
+    }
+}

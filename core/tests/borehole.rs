@@ -250,7 +250,7 @@ impl Store {
             BranchId::Inside { equipment, .. } => {
                 !["cr-1", "gc-1", FIELD].contains(&equipment.as_str())
             }
-            BranchId::Connection(_) => false,
+            BranchId::Connection(_) | BranchId::Opening { .. } => false,
         });
         let heat = coils.map(|it| {
             let enthalpy = |end: &_| {

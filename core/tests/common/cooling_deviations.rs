@@ -12,8 +12,6 @@ use bsim_core::physics::water_network::Surroundings;
 use super::heating::{read, typical};
 use super::*;
 
-const NO_CONDENSATION: &str = "The engine leaves out the water that settles on a coil with cold water, and its heat. The reference has it. In a server room or an office the air is seldom as humid as here.";
-
 const LIDS: &str = "The limit was 0.5 °C, and was widened after the first comparison. In the engine each layer of the tank loses the same. In the library the top and the bottom layer also lose through the lid and the floor, so in a warm room the top gets warmer than the rest. A calculation with the lids gives the library's temperatures, and without them those of the engine. The heat in the whole tank is the same.";
 
 /// Everything has this at the start of a curve, in °C.
@@ -51,11 +49,16 @@ struct Leaves {
     column: &'static str,
 }
 
+/// The water in each kg of dry air in the humid curve, in kg. The library counts it for each kg of
+/// humid air: 13 g.
+const HUMID: f64 = 0.013 / (1.0 - 0.013);
+
 /// A coil whose air and water are given in `inputs`: the temperature and the flow of the air,
-/// and then those of the water.
+/// and then those of the water. Each kg of the air carries `moisture` kg of water.
 fn coil(
     curve: &'static str,
     size: CoilSize,
+    moisture: f64,
     inputs: [&str; 4],
     leaves: [Leaves; 2],
     about: &About,
@@ -72,6 +75,7 @@ fn coil(
                 temperature: water_in,
             };
             let (air, water) = coil.step(air(air_flow, air_in), water);
+            coil.dry(moisture);
             [air.temperature, water.temperature]
         },
         |row, out| {
@@ -92,7 +96,7 @@ fn coil(
     deviations.collect()
 }
 
-fn room_cooler(curve: &'static str, about: &About) -> Vec<Deviation> {
+fn room_cooler(curve: &'static str, moisture: f64, about: &About) -> Vec<Deviation> {
     let leaves = [
         Leaves {
             value: "Supply air",
@@ -112,6 +116,7 @@ fn room_cooler(curve: &'static str, about: &About) -> Vec<Deviation> {
     coil(
         curve,
         coil_of("room-cooler").mirrored(),
+        moisture,
         inputs,
         leaves,
         about,
@@ -121,6 +126,7 @@ fn room_cooler(curve: &'static str, about: &About) -> Vec<Deviation> {
 pub fn cooling_coil_dry() -> Vec<Deviation> {
     room_cooler(
         "cooling-coil-dry.csv",
+        0.0,
         &About {
             part: "Cooling coil",
             case: "Its water and its fan change in steps, in dry air",
@@ -134,12 +140,13 @@ pub fn cooling_coil_dry() -> Vec<Deviation> {
 pub fn cooling_coil_humid() -> Vec<Deviation> {
     room_cooler(
         "cooling-coil-humid.csv",
+        HUMID,
         &About {
             part: "Cooling coil",
             case: "The same in air with 70% relative humidity",
             value: "",
-            limit: 1.0,
-            reason: Some(NO_CONDENSATION),
+            limit: LIMIT,
+            reason: None,
         },
     )
 }
@@ -164,6 +171,7 @@ pub fn dry_cooler() -> Vec<Deviation> {
     coil(
         "dry-cooler-steps.csv",
         coil_of("dry-cooler"),
+        0.0,
         inputs,
         leaves,
         &About {

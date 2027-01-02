@@ -1,0 +1,622 @@
+{
+  "format_version": 1,
+  "name": "Entrance with air curtain",
+  "description": "Automatic doors to the outdoors that open for everyone who passes, and a nozzle over them that blows warm air down across the opening. The air curtain holds back most of the outdoor air that wind and cold would press in.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    {
+      "id": "door-width",
+      "kind": {
+        "number": {
+          "unit": "m",
+          "min": 0.8,
+          "max": 8
+        }
+      }
+    },
+    {
+      "id": "door-height",
+      "kind": {
+        "number": {
+          "unit": "m",
+          "min": 1.8,
+          "max": 5
+        }
+      }
+    },
+    {
+      "id": "passages-per-person",
+      "kind": {
+        "number": {
+          "unit": "1/h",
+          "min": 0,
+          "max": 60
+        }
+      }
+    },
+    {
+      "id": "air-flow",
+      "kind": {
+        "number": {
+          "unit": "l/s",
+          "min": 100,
+          "max": 5000
+        }
+      }
+    },
+    {
+      "id": "coil-power",
+      "kind": {
+        "number": {
+          "unit": "kW",
+          "min": 1,
+          "max": 100
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "room-setpoint",
+      "kind": {
+        "number": {
+          "unit": "°C",
+          "min": 5,
+          "max": 30
+        }
+      }
+    },
+    {
+      "id": "doors-held-open",
+      "kind": "switch"
+    }
+  ],
+  "defaults": {
+    "sizes": {
+      "door-width": {
+        "value": 2.5,
+        "unit": "m",
+        "source": "Assumption: two sliding doors that leave room for two trolleys"
+      },
+      "door-height": {
+        "value": 2.2,
+        "unit": "m",
+        "source": "Assumption: common for automatic doors"
+      },
+      "passages-per-person": {
+        "value": 4,
+        "unit": "1/h",
+        "source": "Assumption: a customer stays for half an hour, and passes the doors once on the way in and once on the way out"
+      },
+      "air-flow": {
+        "value": 900,
+        "unit": "l/s",
+        "source": "Assumption: 360 l/s for each metre of the doors, common for an air curtain of this height"
+      },
+      "coil-power": {
+        "value": 13,
+        "unit": "kW",
+        "source": "Warms 900 l/s from 20 to 32 °C. About what the outdoor air takes that still gets in at −10 °C"
+      }
+    },
+    "settings": {
+      "room-setpoint": {
+        "value": 20,
+        "unit": "°C",
+        "source": "Assumption: as the room behind the doors"
+      },
+      "doors-held-open": {
+        "value": false,
+        "source": "They open by themselves for everyone who passes"
+      }
+    }
+  },
+  "connections": [
+    {
+      "id": "heating-supply",
+      "medium": "water",
+      "direction": "in",
+      "line": "heating-supply"
+    },
+    {
+      "id": "heating-return",
+      "medium": "water",
+      "direction": "out",
+      "line": "heating-return"
+    },
+    {
+      "id": "power",
+      "medium": "electricity",
+      "direction": "in",
+      "required": false
+    },
+    {
+      "id": "network",
+      "medium": "network",
+      "direction": "both",
+      "required": false
+    }
+  ],
+  "power": {
+    "from": "power",
+    "phases": "one",
+    "standby_w": 15,
+    "power_factor": 0.9,
+    "start_time_s": 10,
+    "source": "Assumption: the controller, the sensors and the motor of the valve. The motors of the doors use so little that they are left out"
+  },
+  "body": [
+    {
+      "id": "doors",
+      "type": "entrance-doors",
+      "paths": {},
+      "sizes": {
+        "width": {
+          "size": "door-width"
+        },
+        "height": {
+          "size": "door-height"
+        },
+        "uses": {
+          "size": "passages-per-person"
+        },
+        "time": {
+          "value": 8,
+          "unit": "s",
+          "source": "Assumption: they open, let one person with a trolley through, and shut"
+        }
+      }
+    },
+    {
+      "id": "fan",
+      "type": "fan",
+      "paths": {
+        "air": {
+          "from": "room",
+          "to": "before-coil"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "size": "air-flow"
+        },
+        "pressure": {
+          "value": 150,
+          "unit": "Pa",
+          "source": "The coil and the nozzle below, with a little more for the grille where the air comes in"
+        },
+        "efficiency": {
+          "value": 40,
+          "unit": "%",
+          "source": "Assumption: small fans with motors. About 340 W, and the linked design (js/store-sim.js) has 380 W"
+        }
+      }
+    },
+    {
+      "id": "coil",
+      "type": "heating-coil",
+      "paths": {
+        "air": {
+          "from": "before-coil",
+          "to": "before-nozzle"
+        },
+        "water": {
+          "from": "after-heating-valve",
+          "to": "heating-return"
+        }
+      },
+      "sizes": {
+        "power": {
+          "size": "coil-power"
+        },
+        "air-flow": {
+          "size": "air-flow"
+        },
+        "air-in": {
+          "value": 20,
+          "unit": "°C",
+          "source": "The air of the room"
+        },
+        "water-in": {
+          "value": 45,
+          "unit": "°C",
+          "source": "Assumption: the heating water of a mild winter day, so that it also works with recovered heat"
+        },
+        "water-out": {
+          "value": 30,
+          "unit": "°C",
+          "source": "Assumption: as cold as the air allows, so that the heating water comes back cold"
+        },
+        "air-pressure-drop": {
+          "value": 40,
+          "unit": "Pa",
+          "source": "Assumption: a coil with two rows of tubes"
+        },
+        "water-pressure-drop": {
+          "value": 5,
+          "unit": "kPa",
+          "source": "Assumption: as the coil of an air handling unit"
+        },
+        "water-volume": {
+          "value": 4,
+          "unit": "l",
+          "source": "Assumption: 0.3 l/kW, as the coil of an air handling unit"
+        },
+        "metal-mass": {
+          "value": 15,
+          "unit": "kg",
+          "source": "Assumption: 1.2 kg/kW, as the coil of an air handling unit"
+        }
+      }
+    },
+    {
+      "id": "heating-valve",
+      "type": "control-valve",
+      "paths": {
+        "water": {
+          "from": "heating-supply",
+          "to": "after-heating-valve"
+        }
+      },
+      "sizes": {
+        "kvs": {
+          "value": 2.5,
+          "unit": "m³/h",
+          "source": "The flow that the coil is built for, 0.75 m³/h, then takes 9 kPa: enough to steer it"
+        }
+      }
+    },
+    {
+      "id": "nozzle",
+      "type": "air-curtain",
+      "paths": {
+        "air": {
+          "from": "before-nozzle",
+          "to": "room"
+        }
+      },
+      "sizes": {
+        "air-flow": {
+          "size": "air-flow"
+        },
+        "air-pressure-drop": {
+          "value": 100,
+          "unit": "Pa",
+          "source": "Assumption: the air leaves a slot at about 10 m/s"
+        },
+        "holds-back": {
+          "value": 62,
+          "unit": "%",
+          "source": "The linked design (js/store-sim.js). The ASHRAE Handbook (HVAC Systems and Equipment) gives 60 to 80% for air curtains, read as a quotation"
+        }
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "id": "curtain-air",
+      "measures": {
+        "temperature": {
+          "place": "before-nozzle"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -50,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 20,
+        "noise": 0,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the air behind the coil, as the mean of many readings"
+      }
+    },
+    {
+      "id": "coil-return-water",
+      "measures": {
+        "temperature": {
+          "place": "heating-return"
+        }
+      },
+      "range": {
+        "unit": "°C",
+        "min": -20,
+        "max": 130
+      },
+      "accuracy": {
+        "delay_s": 10,
+        "noise": 0,
+        "offset": 0.2,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor in the pipe"
+      }
+    },
+    {
+      "id": "room-temperature",
+      "measures": "room-temperature",
+      "range": {
+        "unit": "°C",
+        "min": -20,
+        "max": 50
+      },
+      "accuracy": {
+        "delay_s": 120,
+        "noise": 0,
+        "offset": 0.1,
+        "rounding": 0.1,
+        "source": "Assumption: a sensor where the air comes in"
+      }
+    },
+    {
+      "id": "doors",
+      "measures": {
+        "entrance-doors": {
+          "part": "doors"
+        }
+      },
+      "range": {
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      },
+      "accuracy": {
+        "delay_s": 0,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: a contact at the doors"
+      }
+    },
+    {
+      "id": "air-flow",
+      "measures": {
+        "air-flow": {
+          "part": "fan",
+          "path": "air"
+        }
+      },
+      "range": {
+        "unit": "l/s",
+        "min": 0,
+        "max": 10000
+      },
+      "accuracy": {
+        "delay_s": 3,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: from the speed of the fans, as the mean of many readings"
+      }
+    },
+    {
+      "id": "fan-power",
+      "measures": {
+        "power": {
+          "part": "fan"
+        }
+      },
+      "range": {
+        "unit": "W",
+        "min": 0,
+        "max": 10000
+      },
+      "accuracy": {
+        "delay_s": 1,
+        "noise": 0,
+        "offset": 0,
+        "rounding": 1,
+        "source": "Assumption: what the drive of the fans reports"
+      }
+    }
+  ],
+  "actuators": [
+    {
+      "id": "fan",
+      "moves": ["fan"],
+      "by": {
+        "motor": {
+          "travel_time_s": 10,
+          "safe_position": {
+            "at": 0
+          },
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "The linked design (js/store-sim.js): 10 s"
+        }
+      }
+    },
+    {
+      "id": "heating-valve",
+      "moves": ["heating-valve"],
+      "by": {
+        "motor": {
+          "travel_time_s": 60,
+          "safe_position": "stay",
+          "position_sensor": {
+            "delay_s": 0,
+            "noise": 0,
+            "offset": 0,
+            "rounding": 1,
+            "source": "Assumption: what the motor itself reports"
+          },
+          "source": "Assumption: a common motor for a small valve"
+        }
+      }
+    },
+    {
+      "id": "doors-held-open",
+      "moves": ["doors"],
+      "by": {
+        "hand": {
+          "setting": "doors-held-open"
+        }
+      }
+    }
+  ],
+  "controller": {
+    "interval_s": 1,
+    "functions": [
+      {
+        "id": "curtain",
+        "type": "air-curtain",
+        "reads": {
+          "on": "on",
+          "door": "doors",
+          "temperature": "room-temperature",
+          "setpoint": "room-setpoint"
+        },
+        "writes": {
+          "fan": "fan",
+          "air-setpoint": "air-setpoint"
+        },
+        "values": {
+          "idle-speed": {
+            "value": 35,
+            "unit": "%",
+            "source": "The linked design (js/store-sim.js)"
+          },
+          "run-on": {
+            "value": 30,
+            "unit": "s",
+            "source": "Assumption: the fans do not slow down between two people who come right after each other"
+          },
+          "warmest": {
+            "value": 32,
+            "unit": "°C",
+            "source": "Assumption: below 30 °C the moving air feels cold"
+          },
+          "band": {
+            "value": 2,
+            "unit": "K",
+            "source": "Assumption: wide enough that the valve follows without swinging, and not heated in summer"
+          }
+        }
+      },
+      {
+        "id": "air-temperature",
+        "type": "supply-temperature",
+        "reads": {
+          "measured": "curtain-air",
+          "setpoint": "air-setpoint",
+          "pump": "fan"
+        },
+        "writes": {
+          "valve": "heating-valve"
+        },
+        "values": {
+          "gain": {
+            "value": 2,
+            "unit": "%/K",
+            "source": "Tuned on core/tests/entrance.rs: the air settles without swinging while the doors open and shut"
+          },
+          "integral-time": {
+            "value": 60,
+            "unit": "s",
+            "source": "Tuned together with the gain"
+          },
+          "stopped-below": {
+            "value": 10,
+            "unit": "%",
+            "source": "Assumption: moves almost no air"
+          }
+        }
+      }
+    ]
+  },
+  "protocol": "modbus-tcp",
+  "points": [
+    {
+      "sensor": {
+        "id": "curtain-air"
+      }
+    },
+    {
+      "status": {
+        "id": "air-setpoint",
+        "kind": {
+          "number": {
+            "unit": "°C",
+            "min": -20,
+            "max": 80
+          }
+        }
+      }
+    },
+    {
+      "sensor": {
+        "id": "coil-return-water"
+      }
+    },
+    {
+      "sensor": {
+        "id": "room-temperature"
+      }
+    },
+    {
+      "sensor": {
+        "id": "doors"
+      }
+    },
+    {
+      "sensor": {
+        "id": "air-flow"
+      }
+    },
+    {
+      "sensor": {
+        "id": "fan-power"
+      }
+    },
+    {
+      "actuator": {
+        "id": "fan"
+      }
+    },
+    {
+      "actuator": {
+        "id": "heating-valve"
+      }
+    },
+    {
+      "setpoint": {
+        "id": "on",
+        "kind": "switch",
+        "start": {
+          "value": true
+        }
+      }
+    },
+    {
+      "setpoint": {
+        "id": "room-setpoint",
+        "kind": {
+          "number": {
+            "unit": "°C",
+            "min": 5,
+            "max": 30
+          }
+        },
+        "start": {
+          "setting": "room-setpoint"
+        }
+      }
+    }
+  ],
+  "look": {
+    "size": {
+      "width_m": 3.2,
+      "depth_m": 0.6,
+      "height_m": 0.46
+    },
+    "above_floor_m": 2.4,
+    "shapes": []
+  }
+}

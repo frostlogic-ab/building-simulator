@@ -3,7 +3,7 @@
   "name": "Board of the store",
   "protocol": "opc-ua",
   "host": "127.0.0.1",
-  "port": 4912,
+  "port": 4908,
   "points": [
     {
       "point": "power",

@@ -1,0 +1,118 @@
+{
+  "format_version": 1,
+  "name": "Cloth duct",
+  "description": "A long tube of cloth that hangs under the ceiling and lets supply air out through small holes along its whole length. The air comes into the room slowly and everywhere, so that nobody feels a draught.",
+  "needs_room": true,
+  "placeable": true,
+  "sizes": [
+    {
+      "id": "length",
+      "kind": { "number": { "unit": "m", "min": 1, "max": 100 } }
+    },
+    {
+      "id": "diameter",
+      "kind": { "number": { "unit": "mm", "min": 160, "max": 2000 } }
+    },
+    {
+      "id": "air-flow",
+      "kind": { "number": { "unit": "l/s", "min": 20, "max": 10000 } }
+    },
+    {
+      "id": "pressure",
+      "kind": { "number": { "unit": "Pa", "min": 20, "max": 300 } }
+    }
+  ],
+  "settings": [],
+  "defaults": {
+    "sizes": {
+      "length": {
+        "value": 10,
+        "unit": "m",
+        "source": "Assumption: along a room of medium size"
+      },
+      "diameter": {
+        "value": 400,
+        "unit": "mm",
+        "source": "Assumption: 4 m/s where the air comes in, which is still quiet"
+      },
+      "air-flow": {
+        "value": 500,
+        "unit": "l/s",
+        "source": "Assumption: 50 l/s for each metre"
+      },
+      "pressure": {
+        "value": 100,
+        "unit": "Pa",
+        "source": "Assumption: common for ducts of cloth, which need about that much to stay round"
+      }
+    }
+  },
+  "versions": [
+    {
+      "id": "short",
+      "name": "5 m, 200 l/s",
+      "sizes": {
+        "length": {
+          "value": 5,
+          "unit": "m",
+          "source": "Assumption: for a small room"
+        },
+        "diameter": {
+          "value": 250,
+          "unit": "mm",
+          "source": "Assumption: 4 m/s where the air comes in"
+        },
+        "air-flow": {
+          "value": 200,
+          "unit": "l/s",
+          "source": "Assumption: 40 l/s for each metre"
+        }
+      }
+    },
+    { "id": "medium", "name": "10 m, 500 l/s" },
+    {
+      "id": "long",
+      "name": "20 m, 1,000 l/s",
+      "sizes": {
+        "length": {
+          "value": 20,
+          "unit": "m",
+          "source": "Assumption: for a hall"
+        },
+        "diameter": {
+          "value": 560,
+          "unit": "mm",
+          "source": "Assumption: 4 m/s where the air comes in"
+        },
+        "air-flow": {
+          "value": 1000,
+          "unit": "l/s",
+          "source": "Assumption: 50 l/s for each metre"
+        }
+      }
+    }
+  ],
+  "connections": [{ "id": "air-in", "medium": "air", "direction": "in" }],
+  "body": [
+    {
+      "id": "cloth",
+      "type": "cloth-duct",
+      "paths": { "air": { "from": "air-in", "to": "room" } },
+      "sizes": {
+        "length": { "size": "length" },
+        "diameter": { "size": "diameter" },
+        "air-flow": { "size": "air-flow" },
+        "pressure": { "size": "pressure" }
+      }
+    }
+  ],
+  "sensors": [],
+  "actuators": [],
+  "points": [],
+  "look": {
+    "size": { "width_m": 10, "depth_m": 0.9, "height_m": 0.9 },
+    "width_from": "length",
+    "below_ceiling_m": 0.4,
+    "shapes": []
+  }
+}

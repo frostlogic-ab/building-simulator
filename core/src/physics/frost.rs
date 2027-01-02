@@ -28,7 +28,7 @@ use crate::model::moment::keep;
 /// J/kg of water.
 const MELTING_HEAT: f64 = 333_500.0;
 /// From gas to liquid at 0 °C, in J/kg.
-const CONDENSING_HEAT: f64 = 2_501_000.0;
+pub(super) const CONDENSING_HEAT: f64 = 2_501_000.0;
 
 /// kg/m³. Assumption: between fresh frost, with about 100, and old frost, with about 400.
 const DENSITY: f64 = 250.0;

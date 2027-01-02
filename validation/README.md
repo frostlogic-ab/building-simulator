@@ -136,7 +136,7 @@ Those for the cooling were chosen on 2026-12-30, also **before the first compari
 |---|---|---|---|
 | Chilled beam, settled | Water back | 0.5 °C | The reference has the table of a maker for the water, for the supply air and for the temperature. The engine has assumptions for all three |
 | Cooling coil in dry air, dry cooler | Air and water that leave | 0.5 °C | The same equations as the heating coil, with the temperatures the other way round |
-| Cooling coil in humid air | Air and water that leave | 1.0 °C | The engine leaves out the water that settles on it. In the library that warms the water and the air by up to 0.6 °C |
+| Cooling coil in humid air | Air and water that leave | 0.5 °C | As in dry air. It was 1.0 °C until the engine let water settle on the coil (2027-01-02) |
 | Cold water tank | Top, bottom and mean | 0.5 °C | Both have ten layers |
 
 The limits for the refrigeration are in [refrigeration/README.md](refrigeration/README.md#the-limits).
