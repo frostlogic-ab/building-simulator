@@ -225,13 +225,14 @@ test('stops all flow when the plant is stopped, and the cabinets get warm', asyn
   async function temperatures() {
     await choose(cabinet)
     const found = { air: NaN, goods: NaN }
-    for (const [key, name] of [
-      ['air', 'Air'],
-      ['goods', 'Goods'],
+    // The air is in the table with the other values of the control, and the goods are below it.
+    for (const [key, shown] of [
+      ['air', row('Air')],
+      ['goods', value('Goods')],
     ] as const) {
       const calculated = await truth(`mc-1/${key}`)
-      await expect.poll(() => numberIn(row(name))).toBeCloseTo(calculated, 0)
-      expect(Math.abs((await numberIn(row(name))) - calculated)).toBeLessThan(0.06)
+      await expect.poll(() => numberIn(shown)).toBeCloseTo(calculated, 0)
+      expect(Math.abs((await numberIn(shown)) - calculated)).toBeLessThan(0.06)
       found[key] = calculated
     }
     return found
