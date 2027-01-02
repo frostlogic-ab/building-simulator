@@ -101,27 +101,35 @@ async function flows(): Promise<Flow[]> {
 }
 const flow = async (name: string) => (await flows()).find((it) => it.name === name)
 
-/** Lets the plant follow the weather, until its hot side is as wanted, and stops the clock there. */
+/** Whether both temperature levels are cooled, and the gas leaves the roof as it does in this weather. */
+async function isSettled(isAbove: boolean): Promise<boolean> {
+  const { points, refrigerant_circuits: circuits = [] } = await stateOfCore(page)
+  const number = (point: string) => Number(points[point]?.true_value)
+  const cooled = circuits
+    .flatMap(({ places }) => places)
+    .find(({ at }) => at.type === 'between' && at.equipment === 'cr-1' && at.place === 'cooled-gas')
+  const [pressure, outdoors] = [number('cr-1/high-pressure'), number('outdoor/temperature')]
+  const isThere = isAbove
+    ? cooled?.phase === 'supercritical' && pressure > CRITICAL + 5 && outdoors > 31.9
+    : cooled?.phase === 'liquid' && pressure < CRITICAL - 5 && outdoors < 12
+  const states = await attributes(coolerLine(), 'data-state')
+  const wanted = isAbove ? 'supercritical' : 'liquid'
+  return isThere && states.length === 2 && states.every((it) => it === wanted)
+}
+
+/**
+ * Lets the plant follow the weather until it has settled, and stops the clock there. Its compressors start
+ * and stop, and after the start of a building the cooler still has gas in it. So it looks again when the
+ * clock stands still, and goes on if that was only for a moment.
+ */
 async function until(isAbove: boolean) {
-  await run(120)
-  const state = isAbove ? 'supercritical' : 'liquid'
-  await expect
-    .poll(
-      async () => {
-        const [pressure, outdoors, lines] = [
-          await truth('cr-1/high-pressure'),
-          await truth('outdoor/temperature'),
-          await attributes(coolerLine(), 'data-state'),
-        ]
-        const isThere = isAbove
-          ? pressure > CRITICAL + 5 && outdoors > 31.9
-          : pressure < CRITICAL - 5 && outdoors < 12
-        return isThere && lines.length === 2 && lines.every((it) => it === state)
-      },
-      { timeout: 120_000, intervals: [250] },
-    )
-    .toBe(true)
-  await pause()
+  await expect(async () => {
+    await run(120)
+    await expect.poll(() => isSettled(isAbove), { timeout: 60_000, intervals: [250] }).toBe(true)
+    await pause()
+    await page.waitForTimeout(300)
+    expect(await isSettled(isAbove)).toBe(true)
+  }).toPass({ timeout: 120_000, intervals: [0] })
 }
 
 test('turns the gas to liquid on the roof in cool weather', async () => {
