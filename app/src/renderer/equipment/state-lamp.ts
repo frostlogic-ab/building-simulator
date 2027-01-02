@@ -13,8 +13,8 @@ export class StateLamp {
   private state: CabinetState = 'no-power'
   private time = 0
 
-  constructor(at: Point, materials: Materials) {
-    this.object = new Mesh(sphere(0.017, 12), materials.signal)
+  constructor(at: Point, materials: Materials, radius = 0.017) {
+    this.object = new Mesh(sphere(radius, 12), materials.signal)
     this.object.name = 'lamp'
     this.object.position.set(...at)
     this.object.userData['signal'] = this.colour

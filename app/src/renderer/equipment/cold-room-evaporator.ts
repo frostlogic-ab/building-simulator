@@ -12,6 +12,8 @@ import type { EquipmentType } from './type'
 const [LIQUID, MIXTURE, GAS] = [0.01, 0.012, 0.018]
 /** The sheet metal around it, in metres. */
 const SHEET = 0.012
+/** The radius of its lamp, which is seen from the floor, in metres. */
+const LAMP = 0.024
 /** From its side to the pipes there. */
 const BESIDE = 0.06
 
@@ -185,9 +187,10 @@ export function createColdRoomEvaporator(
   const tray = { y: low - 0.045, z, deep: deep + 0.06, drain }
   const place = { at: it.placeOf(coil), room: coil.made.extent }
   const water = new MeltWater(place, tray, materials)
-  const lamp = keepsGoods(type)
-    ? new StateLamp([long / 2 - 0.07, low + 0.05, front + SHEET], materials)
-    : undefined
+  const at: Point = [long / 2 - 0.065, low + 0.06, front + 0.016]
+  const lamp = keepsGoods(type) ? new StateLamp(at, materials, LAMP) : undefined
+  // On a dark plate, because the casing is nearly white
+  if (lamp) still.add('dark', box(0.09, 0.09, 0.01), [at[0], at[1], front + 0.01])
   return withDefrost(it.build(), `${equipment.id}/${evaporator.id}`, water, lamp, limits)
 }
 

@@ -94,16 +94,18 @@ Frames per second at 1920 × 1080 when the app does not wait for the screen: the
 | NVIDIA, at 60× from 12:00 | 40, and 27 | 1134 × 638 |
 | Intel UHD 770, time stands still at 12:00 | 33, and 30 | 1035 × 582 |
 
-**With the cabinets in 3D,** the same window at 60× from 12:00, later that day. Other programs used up to half of the processor.
+**With the cabinets in 3D,** the cold aisle with its cabinets in the same window, on 2027-01-02. Other programs used 56 to 64% of the processor. "Before" is the same branch before thin pipes, dampers, streams and the resolution were changed (see below).
 
-| View of the supermarket | NVIDIA | Intel UHD 770, drawn at about 800 × 450 |
+| The cold aisle on the Intel UHD 770 | Before | Now, in two runs |
 |---|---|---|
-| The whole store | 84, and 44 | 33, and 11 |
-| The cold aisle with its cabinets | 97 to 101, and 46 to 49 | 33 to 36, and 9 to 12 |
-| The same, with the page slowed down 1.6 to 1.8 times | 31 | 22 in one run, and 32 in the next |
+| Time stands still at 12:00 | 31, drawn 918 wide | 40 and 38, drawn 807 and 864 wide |
+| At 60× from 12:00 | 31, drawn 826 wide | 38 and 37, drawn 768 and 778 wide |
+| At 60×, with the page slowed down about 1.6 times | 19 | 21 and 21 |
 
-- **No laptop has been measured yet.** The last row comes nearest to one: a small chip, and a slower processor. It is close to 30 there. Without the cabinets it gave 34.
-- **While other programs use nearly all of the processor,** the cold aisle gave 32 to 46 on the NVIDIA card at 60×, and 56 while time stands still.
+- **A part of the gain is fewer pixels.** The resolution now goes down sooner. The rest is less work: 3.6 million triangles in a frame instead of 4.4 million, and about 40 fewer draw calls.
+- **The slowest 1% of the frames** still gives 8 to 9 per second at 60×, when the shadow of the sun and the light in the rooms are worked out again.
+- **No laptop has been measured yet, and the last row is below 30.** It is harder than a laptop: the browser also slows down the time that the page waits for the graphics card, and the other programs run on. On a quieter computer, an earlier version gave 22 and 32 there. Only a laptop can tell. To measure one, run `npx electron-vite build` and then `npx playwright test e2e/cabinet.spec.ts` in `app/`. It prints the frames per second with the names of the card and the processor, and fails below 30.
+- **On the NVIDIA card,** the cold aisle gave 97 to 101 at 60× while the computer was quieter, and 58 while other programs used most of the processor. The whole store gave 84, and 33 on the Intel chip, before these changes.
 - **The goods and doors of cabinets further than 17 m away** share a few meshes. Without that, the whole store needed 964 draw calls instead of 572.
 - **Forty cabinets cost 2 to 3 ms in each frame,** and did cost about 6. From afar their lamps, coils and mist follow the state ten times a second, and their places are not worked out again. All streams follow the core when it has news, and not in every frame.
 - **`e2e/cabinet.spec.ts` checks** that the cold aisle stays above 30, while time stands still and at 60×.
@@ -113,7 +115,9 @@ From more than 17 to 20 m away, each package is a plain block, and those behind 
 What made it faster:
 
 - **One system of the building** needs 420 to 480 draw calls in the pass with the light, and needed 1,440 to 1,600. All fixed parts are drawn together, also while some of them are faded.
-- **Small details** are left out from far away, and so are pipes and flows that are out of the picture.
+- **Small details** are left out from far away, and so are pipes and flows that are out of the picture. A pipe can be as long as the building, so that goes for each piece of 6 m by itself.
+- **Thin pipes** have fewer corners. Where a pipe is a thin line in the picture, what flows in it has no streaks, only bands that move.
+- **The resolution** goes down when there are fewer than 36 pictures per second. It used to wait until there were fewer than 30, so a small chip always ended up close to 30.
 - **The light in the rooms** comes from photos of the building, which are taken again as the sun moves. All sides of a photo used to be taken in one frame, about once a second at 60×. That was 1,080 extra draw calls, and the picture halted. Now it is one side in each frame.
 - **The depth of the picture** is kept from the first pass, so that the light is not worked out for what is hidden.
 
