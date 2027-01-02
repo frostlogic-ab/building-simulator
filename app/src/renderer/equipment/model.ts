@@ -315,7 +315,8 @@ export function standInPlace(
 function spacesOf(parts: readonly PlacedPart[]): ReadonlyMap<string, Box3> {
   const spaces = new Map<string, Box3>()
   for (const { part, shape, made } of parts) {
-    if (part === undefined || shape === 'gauge') continue
+    // A gauge or a lamp shows something of a part, but is not where that is.
+    if (part === undefined || shape === 'gauge' || shape === 'lamp') continue
     const space = new Box3().setFromObject(made.object)
     if (!space.isEmpty()) spaces.set(part, space.union(spaces.get(part) ?? space))
   }

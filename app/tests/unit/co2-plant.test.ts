@@ -41,7 +41,7 @@ import { statusOf } from '../../src/renderer/ui/details/status'
 import { sensorLabels } from '../../src/renderer/ui/labels'
 import { cornersOf, pictureOf } from '../../src/renderer/ui/ph-diagram'
 import { systemsOf } from '../../src/renderer/ui/systems'
-import type { Model } from '../../src/shared/api'
+import type { Model, PointValues } from '../../src/shared/api'
 // What the core calculated for the supermarket. record-co2-plant.ts says how to record it again.
 import recording from '../fixtures/store-cooling.jsonl?raw'
 import connectionsFile from '../../../templates/supermarket/connections.json'
@@ -202,6 +202,14 @@ describe('the plant in 3D', () => {
     plant.update(readingsOf(building), 0)
     const liquid = named(named(plant.object, 'receiver receiver'), 'liquid')
     expect(liquid.scale.y).toBeCloseTo(level ?? NaN, 6)
+  })
+
+  it('lets the camera of its tour go to a compressor, and not to the lamp for it', () => {
+    const space = plant.parts.get('frozen-3')
+    const cabinet = plant.object.getObjectByName('control-cabinet')
+    expect(space?.max.x).toBeLessThan(
+      plant.object.position.x + (cabinet?.position.x ?? NaN) - 0.475,
+    )
   })
 
   it('has a way for the refrigerant through every part that it passes', () => {
@@ -560,6 +568,25 @@ describe('the labels on the plant', () => {
       const ray = new Raycaster(camera, towards.clone().negate(), 0, 4 - 0.1)
       expect(ray.intersectObject(plant.object, true).length, id).toBe(0)
     }
+  })
+})
+
+describe('the status of the plant', () => {
+  const withPoints = (values: Record<string, PointValues>): Building => {
+    const building = at('mild')
+    return { ...building, points: new Map([...building.points, ...Object.entries(values)]) }
+  }
+
+  it('is running while one compressor waits before it may start again', () => {
+    const waits = withPoints({
+      'cr-1/chilled-2': { commanded: 0, true_value: 0, measured: 0, decider: 'protection' },
+    })
+    expect(statusOf(waits, PLANT)).toEqual({ light: 'good', text: 'Running' })
+  })
+
+  it('is an alarm when its protection has stopped something', () => {
+    const tripped = withPoints({ 'cr-1/chilled-high-pressure-alarm': { measured: true } })
+    expect(statusOf(tripped, PLANT)).toEqual({ light: 'bad', text: 'Alarm of its protection' })
   })
 })
 
