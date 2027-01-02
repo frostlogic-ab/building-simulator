@@ -5,6 +5,8 @@ import {
   Matrix4,
   MeshStandardNodeMaterial,
   type Object3D,
+  PerspectiveCamera,
+  Vector3,
 } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { shareOfWarmth, whiteOf } from '../../src/renderer/equipment/cabinet'
@@ -23,6 +25,8 @@ import { typeIn } from '../../src/renderer/equipment/type'
 import { spillNow, spillStreams } from '../../src/renderer/flows/cold-air'
 import { colourOfGoods } from '../../src/renderer/flows/scales'
 import { lookOf } from '../../src/renderer/flows/streams'
+import { distanceToFit } from '../../src/renderer/scene/camera'
+import { Fades } from '../../src/renderer/scene/fade'
 import type { Materials, Warmth } from '../../src/renderer/scene/materials'
 import {
   type Building,
@@ -158,6 +162,26 @@ function leavesOf(cabinet: EquipmentModel): number[][] {
 const CABINETS = model.equipment.filter(({ type }) => {
   const found = typeIn(model, type)
   return found && isCabinet(found)
+})
+
+describe('the lamp of a cabinet', () => {
+  // A window of 1440 x 900, with its panels beside the picture.
+  const SIZE = { width: 1440, height: 900 }
+  const INSETS = { left: 211 + 150, right: 336 + 150, top: 48, bottom: 80 }
+
+  const WITH_LAMP = model.equipment.filter(({ type }) => type !== 'gas-cooler').map(({ id }) => id)
+
+  it.each(WITH_LAMP)('of %s is in the picture of its close-up', (id) => {
+    const { object, bounds } = shown(id, 'running')
+    const fades = new Fades(() => true)
+    fades.prepare(object)
+    const direction = new Vector3(-0.22, 0.27, 1).transformDirection(object.matrixWorld)
+    const camera = new PerspectiveCamera(30, SIZE.width / SIZE.height)
+    const away = distanceToFit(bounds, direction.toArray(), camera.fov, SIZE, INSETS)
+    bounds.getCenter(camera.position).addScaledVector(direction, away)
+    fades.leaveOutTiny(camera, SIZE.height)
+    expect(one(object, 'lamp').layers.isEnabled(0)).toBe(true)
+  })
 })
 
 describe('the cabinets of the library', () => {

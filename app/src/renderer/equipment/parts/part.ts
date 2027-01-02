@@ -83,6 +83,13 @@ export function addMoving(
   return moving
 }
 
+/** The same for what tells a state, such as the needle of a gauge. It is seen for as long as what stands still. */
+export function addTelling(...given: Parameters<typeof addMoving>): Group {
+  const moving = addMoving(...given)
+  for (const mesh of moving.children) mesh.userData['seenFromAfar'] = true
+  return moving
+}
+
 /** `open`, `closed` or how far, for something that opens and closes. */
 export function openness(position: number): string {
   if (position < 0.01) return 'closed'

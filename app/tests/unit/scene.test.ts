@@ -1,6 +1,7 @@
 import {
   Box3,
   BoxGeometry,
+  Color,
   Group,
   InstancedMesh,
   LineSegments,
@@ -439,6 +440,38 @@ describe('the resolution', () => {
     expect(run(resolution, (scale) => Math.max(1000 / 30, 70 * scale ** 2), 4)).toBeLessThan(0.75)
   })
 
+  it.each([30, 40, 48])(
+    'gets them back after a slow moment on a screen with %i a second',
+    (hertz) => {
+      for (const slow of [60, 500]) {
+        const resolution = new Resolution()
+        expect(run(resolution, () => slow, 2)).toBeLessThan(1)
+        expect(run(resolution, () => 1000 / hertz, 300)).toBe(1)
+        // And it keeps them nearly all the time.
+        let coarse = 0
+        for (let i = 0; i < hertz * 600; i++) {
+          resolution.add(1000 / hertz)
+          if (resolution.scale < 1) coarse++
+        }
+        expect(coarse / (hertz * 600)).toBeLessThan(0.02)
+      }
+    },
+  )
+
+  it('hardly ever tries more where even the fewest pixels are slow', () => {
+    const resolution = new Resolution()
+    const duration = (scale: number) => 250 * scale ** 2
+    expect(run(resolution, duration, 20)).toBe(0.4)
+    let [sharper, all] = [0, 0]
+    while (all < 3_600_000) {
+      const frame = duration(resolution.scale)
+      resolution.add(frame)
+      all += frame
+      if (resolution.scale > 0.4) sharper += frame
+    }
+    expect(sharper / all).toBeLessThan(0.01)
+  })
+
   it('goes back only to where fewer pixels still helped', () => {
     const scale = run(new Resolution(), (now) => Math.max(40, 90 * now ** 2), 9)
     expect(scale).toBeLessThan(0.75)
@@ -791,10 +824,13 @@ describe('what is too small to be seen', () => {
     expect(isSeen(20)).toBe(true)
   })
 
-  it('stays until 1.5 pixels when it tells something, such as that goods are too warm', () => {
+  it.each([
+    ['is marked, such as the sign that goods are too warm', { seenFromAfar: true }],
+    ['is a lamp', { signal: new Color() }],
+  ])('stays until 1.5 pixels when it %s', (_, marks) => {
     expect([TINY_SOLID_BELOW, SOLID_SEEN_FROM]).toEqual([1.5, 2])
     const { group, solid, fades, isSeen } = ball()
-    solid.userData['seenFromAfar'] = true
+    Object.assign(solid.userData, marks)
     fades.set(group, 'solid')
     const isThere = (pixels: number) => {
       isSeen(pixels)

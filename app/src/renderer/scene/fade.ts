@@ -312,7 +312,7 @@ export class Fades {
       const [below, from] =
         part.amount > 0
           ? [TINY_BELOW, SEEN_FROM]
-          : part.solid.userData['seenFromAfar'] === true
+          : tellsState(part.solid)
             ? [TINY_SOLID_BELOW, SOLID_SEEN_FROM]
             : [TINY_ALONE_BELOW, ALONE_SEEN_FROM]
       const isKept = keepsSolid && part.amount === 0
@@ -460,9 +460,16 @@ export const [TINY_BELOW, SEEN_FROM] = [2.5, 3.5] as const
 export const [TINY_SOLID_BELOW, SOLID_SEEN_FROM] = [1.5, 2] as const
 /**
  * The same for what is drawn by itself, mostly because it moves, such as a fan. Each of these costs as much time
- * as a whole floor that is drawn together. What tells something from afar is marked as `seenFromAfar`.
+ * as a whole floor that is drawn together. What tells a state stays: see `tellsState`.
  */
 export const [TINY_ALONE_BELOW, ALONE_SEEN_FROM] = [5, 6] as const
+
+/**
+ * Lamps and all else with a colour in `userData.signal` tell how something is. They are seen for as long as
+ * what stands still, and so is what is marked as `seenFromAfar`, such as the flag of a breaker.
+ */
+const tellsState = ({ userData }: Mesh): boolean =>
+  userData['seenFromAfar'] === true || userData['signal'] !== undefined
 
 function clustersAround(solid: Mesh): Box3[] {
   solid.updateWorldMatrix(true, false)

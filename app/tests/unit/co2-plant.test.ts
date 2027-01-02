@@ -190,6 +190,18 @@ describe('the plant in 3D', () => {
     expect([...CHILLED, ...FROZEN].filter(isLit)).toEqual(['chilled-1', 'frozen-1', 'frozen-2'])
   })
 
+  it('keeps the needles and the marks of its valves in the picture, however small they are', () => {
+    const marks: boolean[] = []
+    plant.object.traverse((it) => {
+      if (it.name !== 'needle' && it.name !== 'valve-mark') return
+      it.traverse((mesh) => {
+        if ('isMesh' in mesh) marks.push(mesh.userData['seenFromAfar'] === true)
+      })
+    })
+    expect(marks.length).toBeGreaterThan(4)
+    expect(marks).not.toContain(false)
+  })
+
   it('has the calculated level of the liquid in the glass of its receiver', () => {
     const building = at('hot')
     const inside = (building.refrigerant_circuits ?? [])

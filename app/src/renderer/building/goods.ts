@@ -181,11 +181,44 @@ interface Item {
   readonly isInFront: boolean
 }
 
-/** The packages on a piece of the floor. Only one of the two groups is in the picture. */
+/** The packages on a piece of the floor. At most one of the two groups is in the picture. */
 export interface GoodsPiece {
   readonly around: Box3
   readonly near: Group
   readonly far: Group
+}
+
+/** What `Goods` makes. */
+export interface BuiltGoods {
+  readonly object: Group
+  readonly pieces: readonly GoodsPiece[]
+  /** The blocks of every piece together, for when none of them is near. */
+  readonly all: Group
+}
+
+/** A piece of the floor shows its packages when the camera comes so near, in metres, and not beyond. */
+const [NEARER, FURTHER] = [17, 20]
+
+/**
+ * Packages far from the camera `at` are only blocks. A hall is so long that this differs from one end
+ * to the other. With `near` all are packages, and with `both` everything is there at once.
+ */
+export function showGoods(
+  { pieces, all }: BuiltGoods,
+  at: Vector3,
+  show: 'byDistance' | 'near' | 'both' = 'byDistance',
+): void {
+  const isBoth = show === 'both'
+  for (const { around, near, far } of pieces) {
+    const isShown = near.visible && !far.visible
+    near.visible =
+      show !== 'byDistance' || around.distanceToPoint(at) < (isShown ? FURTHER : NEARER)
+    far.visible = isBoth || !near.visible
+  }
+  // When no piece is near, the blocks of all of them are drawn in one go.
+  const isFar = !pieces.some(({ near }) => near.visible)
+  all.visible = isBoth || isFar
+  if (isFar) for (const { far } of pieces) far.visible = false
 }
 
 /** All packages and all fruit of one storey. Those of one shape are drawn in one go. */
@@ -212,8 +245,7 @@ export class Goods {
     this.pieces.set(key, items)
   }
 
-  /** Gives the pieces, and `all`: the blocks of every piece together, for when none of them is near. */
-  build(materials: Materials): { object: Group; pieces: GoodsPiece[]; all: Group } {
+  build(materials: Materials): BuiltGoods {
     const object = new Group()
     const material = materials[this.kind]
     const pieces = [...this.pieces.values()].map((items): GoodsPiece => {

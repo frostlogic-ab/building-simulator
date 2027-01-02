@@ -18,7 +18,7 @@ import {
   createBuildingModel,
   litRoomsOf,
 } from '../../src/renderer/building/building-view'
-import { fillShelf, Goods, placeAt, PRODUCTS } from '../../src/renderer/building/goods'
+import { fillShelf, Goods, placeAt, PRODUCTS, showGoods } from '../../src/renderer/building/goods'
 import { footprintsOf, type Plan, planOf, type RoomPlan } from '../../src/renderer/building/plan'
 import { FURNITURE_SETS } from '../../src/renderer/building/rooms'
 import { HALL_HEIGHT } from '../../src/renderer/building/shell'
@@ -257,6 +257,56 @@ describe('packages', () => {
     expect(triangles(first.far)).toBeLessThan(triangles(first.near) / 5)
     const inFront = meshesIn(first.far).map(countOf)
     expect(inFront).toEqual([1])
+  })
+
+  describe('from each distance', () => {
+    const built = goods.build(materials)
+    const placesIn = (group: Object3D) =>
+      meshesIn(group).flatMap((mesh) => {
+        if (!(mesh instanceof InstancedMesh)) throw new Error('It is not drawn many times')
+        const { array } = mesh.instanceMatrix
+        return Array.from({ length: mesh.count }, (_, i) =>
+          [...array.slice(i * 16, i * 16 + 16)].map((it) => it.toFixed(3)).join(' '),
+        )
+      })
+    const seenFrom = (x: number, show?: 'near' | 'both') => {
+      showGoods(built, new Vector3(x, 1, 1), show)
+      const seen = ({ visible }: Object3D) => visible
+      const { pieces, all } = built
+      return [
+        pieces.map(({ near }) => near).map(seen),
+        pieces.map(({ far }) => far).map(seen),
+        all.visible,
+      ]
+    }
+
+    it('have as many blocks in one go as in all pieces, in the same places', () => {
+      const ofPieces = built.pieces.flatMap(({ far }) => placesIn(far))
+      expect(ofPieces).toHaveLength(2)
+      expect(placesIn(built.all).toSorted()).toEqual(ofPieces.toSorted())
+    })
+
+    it('are there once: as packages, as the blocks of a piece, or as those of all pieces', () => {
+      expect(seenFrom(200)).toEqual([[false, false], [false, false], true])
+      expect(seenFrom(1)).toEqual([[true, false], [false, true], false])
+      expect(seenFrom(40)).toEqual([[false, true], [true, false], false])
+      expect(seenFrom(20)).toEqual([[false, false], [false, false], true])
+      expect(seenFrom(200, 'near')).toEqual([[true, true], [false, false], false])
+      // While shaders are made, all of it must be in the picture.
+      expect(seenFrom(200, 'both')).toEqual([[true, true], [true, true], true])
+      expect(seenFrom(200)).toEqual([[false, false], [false, false], true])
+    })
+
+    it('do not change to and fro where the camera stands still', () => {
+      const first = ([near]: ReturnType<typeof seenFrom>) => (near as boolean[])[0]
+      expect([-15, -18, -20, -18, -15].map((x) => first(seenFrom(x)))).toEqual([
+        true,
+        true,
+        false,
+        false,
+        true,
+      ])
+    })
   })
 
   it('on the highest board are all seen from far away, and only the first row on the others', () => {

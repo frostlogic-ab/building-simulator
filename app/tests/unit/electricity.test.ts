@@ -196,6 +196,9 @@ describe('a breaker', () => {
     expect((angles[1] ?? 0) - (angles[0] ?? 0)).toBeGreaterThan(0.3)
     expect((angles[2] ?? 0) - (angles[1] ?? 0)).toBeGreaterThan(0.3)
     expect([atWork, floorOff, tripped].map(flag)).toEqual([false, false, true])
+    // It tells a state, so it is not left out as soon as other small things that move.
+    const marks = handle(tripped).parent?.getObjectByName('flag')?.children ?? []
+    expect(marks.map(({ userData }) => userData['seenFromAfar'] === true)).toEqual([true])
     expect(lamp(atWork)).not.toBe(lamp(floorOff))
     expect(lamp(floorOff)).not.toBe(lamp(tripped))
   })

@@ -10,7 +10,7 @@ import {
   hasVoltage,
 } from './electricity'
 import { type EquipmentModel, type Readings, standInPlace } from './model'
-import { addMoving } from './parts/part'
+import { addMoving, addTelling } from './parts/part'
 import { count } from './parts/shapes'
 import type { EquipmentType } from './type'
 
@@ -98,7 +98,7 @@ export function createSwitchboard(
       (isNarrow ? -0.085 : -0.055) * size,
       -0.012 * size,
     ])
-    const flag = addMoving(holder, 'flag', mark, materials)
+    const flag = addTelling(holder, 'flag', mark, materials)
     flag.visible = false
     const lamp = new Mesh(sphere((isNarrow ? 0.014 : 0.02) * size, 14), materials.signal)
     lamp.name = 'lamp'

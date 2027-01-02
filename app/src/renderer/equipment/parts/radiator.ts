@@ -1,5 +1,5 @@
 import { box, cylinder, Parts, roundedBox } from '../../scene/geometry'
-import { addMoving, type MakePart, openness, stillPart } from './part'
+import { addTelling, type MakePart, openness, stillPart } from './part'
 import { ALONG_X, count } from './shapes'
 
 /** The shortest and the longest one, in metres, and how much each kW adds. */
@@ -77,7 +77,7 @@ export const makeRadiatorValve: MakePart = (_request, materials) => {
   still.add('black', cylinder(0.0035, 0.03, 10), [-0.066, -0.03, 0])
   const moving = new Parts().add('red', cylinder(0.0165, 0.005, 32), undefined, ALONG_X)
   const object = still.build(materials)
-  const mark = addMoving(object, 'valve-mark', moving, materials)
+  const mark = addTelling(object, 'valve-mark', moving, materials)
   let shown = 0
   const move = (position: number) => {
     shown = position
