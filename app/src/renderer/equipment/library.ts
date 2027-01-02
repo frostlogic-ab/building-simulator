@@ -1,5 +1,5 @@
 import type { Model } from '../../shared/api'
-import { type Described, ownTypesIn, type Version } from './type'
+import { type Described, fitsRoom, ownTypesIn, type Version } from './type'
 
 /** What the panel to add equipment says of a type in the `equipment/` folder. */
 export interface LibraryItem {
@@ -103,9 +103,8 @@ function summaryOf({ sizes, settings, defaults }: Described): string {
   return [large, hasThermostat ? 'thermostat' : ''].filter(Boolean).join(', ')
 }
 
-/** Only the floors of rooms can be chosen. */
-const obstacleOf = ({ needs_room: needsRoom }: Described): string =>
-  needsRoom ? '' : 'Stands outside the rooms, where nothing can be placed yet'
+const obstacleOf = (type: Described): string =>
+  fitsRoom(type) ? '' : 'Stands outside the rooms, where nothing can be placed yet'
 
 function groupOf({ body, look, sensors }: Described): string {
   const group =

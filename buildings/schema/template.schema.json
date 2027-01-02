@@ -277,6 +277,34 @@
             "weather"
           ],
           "additionalProperties": false
+        },
+        {
+          "description": "Something that a copy can have and the template does not, such as more equipment. It is\noff at first. Switched on, it adds things and then changes fields, also of what it added.",
+          "type": "object",
+          "properties": {
+            "switch": {
+              "type": "object",
+              "properties": {
+                "adds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Add"
+                  }
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Set"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "switch"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -471,6 +499,31 @@
           "type": "string",
           "const": "place"
         }
+      ]
+    },
+    "Add": {
+      "description": "What comes at the end of a list, for example more equipment with its connections.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "As in the other changes.",
+          "type": "string"
+        },
+        "list": {
+          "description": "The path to one list, for example `equipment`.",
+          "type": "string"
+        },
+        "items": {
+          "description": "Written as in the file itself. None can have an id that is in the list already.",
+          "type": "array",
+          "items": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "list",
+        "items"
       ]
     },
     "NormalTemperatures": {

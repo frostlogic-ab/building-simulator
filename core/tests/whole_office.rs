@@ -1,4 +1,4 @@
-//! The tests that run the whole office for hours or days, in one program.
+//! The tests that run a whole building for hours or days, in one program.
 //!
 //! `cargo test` runs one program after another, and the tests inside a program side by side.
 //! Each of these files has a test that takes a minute or more, so as programs of their own they
@@ -8,6 +8,8 @@
 
 #![allow(clippy::duplicate_mod, reason = "each file also runs alone")]
 
+#[path = "borehole.rs"]
+mod borehole;
 #[path = "chilled_water.rs"]
 mod chilled_water;
 #[path = "cold_rooms.rs"]

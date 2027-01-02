@@ -3,6 +3,7 @@
 pub mod air_content;
 pub mod air_network;
 pub mod balance;
+pub mod borehole;
 pub mod cabinet;
 pub mod chilled_beam;
 pub mod coil;

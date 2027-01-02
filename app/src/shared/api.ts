@@ -213,6 +213,8 @@ export type Change =
 
 /** What someone has chosen for an option. */
 export type Chosen =
+  /** Whether something is on. */
+  | boolean
   /** How many people. */
   | number
   /** A text, or the id of a choice or of a year of weather. */
@@ -1992,6 +1994,11 @@ export type TemplateOptionKind =
     default: number
     min: number
     max: number
+  }
+  /** Something that a copy can have besides, which is on or off. It is off at first. */
+  | {
+    type: 'switch'
+    default: boolean
   }
 
 /** What a clock on the wall shows, from `00:00` to `24:00`. */

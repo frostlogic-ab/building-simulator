@@ -10,12 +10,15 @@ const CLOSE = 'M4 4l8 8M12 4l-8 8'
 
 /** A drawing of each type, in a square of 32 by 32. From the 3D design. */
 const DRAWINGS: Partial<Record<string, string>> = {
+  'borehole-field': 'M3 7h26M7 7v21M12 7v21M7 28h5M20 7v21M25 7v21M20 28h5',
   'ceiling-panel': 'M3 4h26M8 4v6M24 4v6M3 10h26v4H3zM9 18v5M16 18v8M23 18v5',
   'chilled-beam':
     'M3 5h26v5H3zM7 10v3M12 10v3M17 10v3M22 10v3M10 17c-3 2-5 4-5 8M22 17c3 2 5 4 5 8',
   'ceiling-cooler':
     'M4 5h24v12H4zM10 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M22 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M10 21v5M16 21v5M22 21v5',
   'chilled-cabinet': 'M5 3h22v26H5zM5 7h22M12.3 7v19M19.6 7v19M5 26h22M7 13h18M7 19h18',
+  'co2-plant':
+    'M3 5h26v22H3zM9 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M16 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M23 11m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M7 18h18v5H7z',
   'deli-counter': 'M4 17h24v11H4zM6 17c0-6 4-9 10-9h10v9M10 21h12',
   'electric-heater': 'M4 9h24v13H4zM8 12v7M12 12v7M16 12v7M20 12v7M24 12v7M8 22v3M24 22v3',
   'freezer-island': 'M3 14h26v13H3zM3 14l4-4h18l4 4M11 14l1-4M21 14l-1-4',
