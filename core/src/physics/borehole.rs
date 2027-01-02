@@ -37,7 +37,7 @@
 //! while in a real field the water sees the same wall everywhere. After some decades a large
 //! field therefore gets a little too warm here: 8% for two rows of five after 80 years.
 
-use std::f64::consts::{FRAC_PI_2, PI};
+use std::f64::consts::{EULER_GAMMA, FRAC_PI_2, PI};
 
 use super::balance::{HeatReport, Side};
 use super::media::{WATER_HEAT_CAPACITY, Water};
@@ -245,7 +245,6 @@ impl Cylinder {
 /// `J₁² + Y₁²`, of the Bessel functions of the first order: for small `x` from their power
 /// series, and for large `x` as in formula 9.2.28 of Abramowitz and Stegun.
 fn bessel_squares(x: f64) -> f64 {
-    const EULER: f64 = 0.577_215_664_901_532_9;
     if x > 8.0 {
         let t = (2.0 * x).powi(-2);
         return 2.0 / (PI * x) * (1.0 + 1.5 * t - 5.625 * t * t);
@@ -265,7 +264,7 @@ fn bessel_squares(x: f64) -> f64 {
             break;
         }
     }
-    let y = 2.0 / PI * (half.ln() + EULER) * first - 2.0 / (PI * x) - second / PI;
+    let y = 2.0 / PI * (half.ln() + EULER_GAMMA) * first - 2.0 / (PI * x) - second / PI;
     first * first + y * y
 }
 
@@ -529,7 +528,7 @@ mod tests {
     fn the_bessel_functions_are_those_of_a_table() {
         // From SciPy 1.16, j1(x)**2 + y1(x)**2
         for (x, squares) in [
-            (0.01, 4054.963_649_453),
+            (0.01, 4_054.963_649_453),
             (1.0, 0.803_937_990_178),
             (5.0, 0.129_171_600_559),
             (7.9, 0.081_062_159_278),

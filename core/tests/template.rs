@@ -443,6 +443,89 @@ fn as_many_people_work_there_as_were_chosen() {
     }
 }
 
+/// The supermarket has a switch for boreholes, which adds equipment with its connections.
+#[test]
+fn a_switch_adds_things_to_a_copy_and_then_changes_fields() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let store = load(&templates().join("supermarket"));
+    let make = |name: &str, options: Json| {
+        let to = folder.path().join(name);
+        (copy(&store, &to, options), to)
+    };
+    let (off, without) = make("off", json!({ "borehole-cooling": false }));
+    let (on, with) = make("on", json!({ "borehole-cooling": true }));
+    assert_eq!(off.added, []);
+    assert_eq!(on.added, [id("bf-1")]);
+    let options = json!({ "borehole-cooling": "yes" });
+    let refused = store.copy(&folder.path().join("other"), &choose(options), &library());
+    let problem = refused.expect_err("a text is no switch");
+    assert!(problem.contains("must be true or false"), "{problem}");
+
+    let found = differences(&without, &with);
+    let lists = ["connections.json/connections", "equipment.json/equipment"];
+    assert_eq!(found, lists.map(str::to_owned).into());
+    let list = |folder: &Path, file: &str, list: &str| {
+        let json = json_in(folder, file);
+        json[list].as_array().expect("a list").clone()
+    };
+    let before = list(&without, "connections.json", "connections");
+    let after = list(&with, "connections.json", "connections");
+    assert_eq!(after[..before.len()], before);
+    let added: Vec<_> = after[before.len()..].iter().map(|it| &it["id"]).collect();
+    let expected = [
+        "extra-cooling-supply-pipe",
+        "extra-cooling-return-pipe",
+        "bf-1-cable",
+    ];
+    assert_eq!(added, expected);
+
+    // What was there stays as it was, except for two valves of the plant.
+    let before = list(&without, "equipment.json", "equipment");
+    let after = list(&with, "equipment.json", "equipment");
+    assert_eq!(after.len(), before.len() + 1);
+    for (before, after) in before.iter().zip(&after) {
+        if before["id"] != "cr-1" {
+            assert_eq!(before, after);
+            continue;
+        }
+        let mut expected = before.clone();
+        expected["settings"]["extra-cooling-open"]["value"] = json!(true);
+        expected["settings"]["extra-cooling-bypass-open"]["value"] = json!(false);
+        assert_eq!(after, &expected);
+    }
+}
+
+#[test]
+fn mistakes_in_a_switch_are_found() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let shop = folder.path().join("shop");
+    copy_files(&templates().join("office"), &shop);
+    let radiator = &json_in(&shop, "equipment.json")["equipment"][0];
+    let add = |list: &str, items: Json| json!({ "adds": [{ "file": "equipment.json", "list": list, "items": items }] });
+    let nowhere = json!({ "changes": [{ "file": "equipment.json", "field": "equipment[bf-9].name", "value": "A" }] });
+    let right = fs::read(shop.join("template.json")).expect("a file");
+    for (switch, expected) in [
+        (json!({}), "it does nothing when it is on"),
+        (add("equipment", json!([radiator])), "already"),
+        (add("machines", json!([{}])), "has no field machines"),
+        (add("equipment[0].name", json!([{}])), "is not one list"),
+        (nowhere, "bf-9"),
+    ] {
+        change(&shop, "template.json", |it| {
+            let options = it["options"].as_array_mut().expect("a list");
+            let kind = json!({ "switch": switch });
+            options.push(json!({ "id": "more", "name": "More", "kind": kind }));
+        });
+        let found = all_in(folder.path());
+        let [problem] = found.problems.as_slice() else {
+            panic!("{expected}: {:#?}", found.problems);
+        };
+        let problem = problem.to_string();
+        assert!(problem.contains(expected), "{problem}");
+        fs::write(shop.join("template.json"), &right).expect("a file");
+    }
+}
+
 #[test]
 fn a_later_change_of_the_template_leaves_the_copy_as_it_is() {
     let folder = TempDir::new().expect("a temporary folder");
