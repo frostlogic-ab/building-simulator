@@ -101,14 +101,14 @@ Frames per second at 1920 × 1080 when the app does not wait for the screen: the
 | The cold aisle, on eight efficiency cores | Time stands still at 12:00 | At 60× from 12:00 | The page, per frame |
 |---|---|---|---|
 | Intel UHD 770, before | 39 | 35 | |
-| Intel UHD 770, now | 40, drawn 864 wide | 37, drawn 778 wide | |
+| Intel UHD 770, now, in two runs | 38 and 39, drawn 864 wide | 36 and 38, drawn 778 wide | |
 | NVIDIA, before | 48 | 35 | about 22 ms |
-| NVIDIA, now | 68 | 59 | 13 to 14 ms |
+| NVIDIA, now, in three runs | 54 to 65 | 43 to 56 | 14 to 18 ms |
 
-- **"Before"** is the same branch before simple furniture, far goods and cars were drawn together (see below). The processor had more to do for other programs then, 72 to 100% instead of 39 to 44%, so a part of the gain can come from that.
-- **Now the small chip is the limit, and not the page.** The NVIDIA card with the same slow cores gives 59.
+- **"Before"** is the same branch before simple furniture, far goods and cars were drawn together (see below). The processor was 72 to 100% busy then, and 51 to 70% in the runs of now, so a part of the gain can come from that. In a quieter moment, an earlier build gave 68 and 59 on the NVIDIA card.
+- **Now the small chip is the limit, and not the page.** The NVIDIA card with the same slow cores gives 43 to 59 at 60×.
 - **No ordinary laptop has been measured yet.** The stand-in has the chip of a small desktop and no battery or heat to save. Only a laptop can tell. To measure one, run `npx electron-vite build` and then `npx playwright test e2e/cabinet.spec.ts` in `app/`. It prints the frames per second with the names of the card and the processor, and fails below 30. Write the numbers and the computer here.
-- **The slowest 1% of the frames** gives 8 per second at 60× on the Intel chip, and 38 on the NVIDIA card. The shadow of the sun and the light in the rooms are worked out again then.
+- **The slowest 1% of the frames** gives 10 per second at 60× on the Intel chip, and 26 to 38 on the NVIDIA card. The shadow of the sun and the light in the rooms are worked out again then.
 - **On the NVIDIA card,** the cold aisle gave 97 to 101 at 60× while the computer was quieter, and 58 while other programs used most of the processor. The whole store gave 84, and 33 on the Intel chip, before these changes.
 - **The goods and doors of cabinets further than 17 m away** share a few meshes. Without that, the whole store needed 964 draw calls instead of 572.
 - **Forty cabinets cost 2 to 3 ms in each frame,** and did cost about 6. From afar their lamps, coils and mist follow the state ten times a second, and their places are not worked out again. All streams follow the core when it has news, and not in every frame.
@@ -122,8 +122,8 @@ What made it faster:
 - **Small details** are left out from far away, and so are pipes and flows that are out of the picture. A pipe can be as long as the building, so that goes for each piece of 6 m by itself.
 - **Thin pipes** have fewer corners. Where a pipe is a thin line in the picture, what flows in it has no streaks, only bands that move.
 - **Simple furniture** of all kinds is one mesh for each colour, and so are the goods of all shelves when none is near, and the cars outside. Each mesh costs about 0.03 ms in each of the two passes, whatever its size.
-- **Small things that move,** such as fans, are left out when they are smaller than 5 pixels.
-- **The resolution** goes down when there are fewer than 36 pictures per second. It used to wait until there were fewer than 30, so a small chip always ended up close to 30. When fewer pixels do not help, they come back: the page is the limit then, or the screen itself shows only 30 pictures per second.
+- **Small things that move,** such as fans, are left out when they are smaller than 5 pixels. What tells a state stays: lamps, needles, flags and the marks of valves. That costs nothing that can be measured.
+- **The resolution** goes down when there are fewer than 36 pictures per second. It used to wait until there were fewer than 30, so a small chip always ended up close to 30. When fewer pixels do not help, they come back: the page is the limit then, or the screen itself shows only 30 pictures per second. Also after a slow moment, a sharper picture is tried again and again, but less often each time that was too much.
 - **The light in the rooms** comes from photos of the building, which are taken again as the sun moves. All sides of a photo used to be taken in one frame, about once a second at 60×. That was 1,080 extra draw calls, and the picture halted. Now it is one side in each frame.
 - **The depth of the picture** is kept from the first pass, so that the light is not worked out for what is hidden.
 
