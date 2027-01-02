@@ -1,4 +1,4 @@
-import { Group } from 'three/webgpu'
+import { Group, type Object3D } from 'three/webgpu'
 import type { Connection, End, Model, Room } from '../../shared/api'
 import {
   addDuct,
@@ -6,7 +6,10 @@ import {
   bendOf,
   direction,
   ductBend,
+  FOAM,
+  type RoutedPipe,
   routeOnStage,
+  shareOf,
   tidyRoute,
 } from '../building/routes'
 import {
@@ -21,9 +24,10 @@ import {
 } from '../scene/geometry'
 import type { Materials } from '../scene/materials'
 import { coolingOf } from './cooling'
-import type { EquipmentModel, Port, Way } from './model'
+import type { Branch, EquipmentModel, Port, Way } from './model'
 import { tapWaterOf } from './tap-water'
 import { ring } from './parts/shapes'
+import { typeOf } from './type'
 
 /** How far from the unit a duct turns: the first one, and one that has to go around it. */
 const [NEAR, FAR] = [0.42, 0.92]
@@ -37,8 +41,8 @@ export const CABLE = { radius: 0.017, bend: 0.08 }
 
 /** Thin pipes with refrigerant are drawn a little wider than they are, or nobody would see them, in metres. */
 const [THINNEST, DRAWN_WIDER] = [0.0115, 1.2]
-/** From this diameter in mm on, a pipe with refrigerant takes the cold gas back, and is insulated. */
-const COLD_FROM = 15
+/** How thick a pipe with refrigerant is drawn, for its real radius in metres. */
+const drawnAs = (radius: number): number => Math.max(THINNEST, radius * DRAWN_WIDER)
 
 type Vector = [number, number, number]
 
@@ -87,7 +91,8 @@ export interface Connections {
 
 /**
  * Draws the ducts, the water pipes and the cables between the equipment, the rooms and the outdoors. Each
- * connection is a group with its id as its name, so that it can fade by itself.
+ * connection is a group with its id as its name, so that it can fade by itself. What several pipes with
+ * refrigerant share is a group too: `carriedBy` says which ones are in it.
  */
 export function createConnections(
   model: Pick<Model, 'connections' | 'rooms' | 'equipment' | 'own_equipment_types'>,
@@ -102,8 +107,23 @@ export function createConnections(
   const ways = new Map<string, ConnectionWay>()
   const portAt = ({ id, port }: End): Port | undefined => equipment.get(id)?.ports[port]
 
+  const shared = sharedRefrigerant(model, portAt)
+  for (const { ids, route, radius, foam } of shared.pieces) {
+    const parts = new Parts()
+    addPipe(parts, route, radius, null, foam)
+    const drawn = parts.build(materials)
+    drawn.name = ids.length === 1 ? (ids[0] ?? '') : `${ids.join(' ')} together`
+    drawn.userData['carries'] = ids
+    group.add(drawn)
+  }
+
   for (const connection of connections) {
     const { id, medium, from, to } = connection
+    const way = shared.ways.get(id)
+    if (way) {
+      ways.set(id, way)
+      continue
+    }
     const parts = new Parts()
     const [start, end] = [portAt(from), portAt(to)]
     const given = connection.route && routeOnStage(connection.route, start, end)
@@ -125,14 +145,13 @@ export function createConnections(
       if (route) ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
     }
     if (medium === 'refrigerant') {
-      const diameter = sizeOf(connection, 'diameter', 12)
-      const radius = Math.max(THINNEST, (diameter / 2000) * DRAWN_WIDER)
+      const radius = drawnAs(sizeOf(connection, 'diameter', 12) / 2000)
       const [a, b] = [equipment.get(from.id), equipment.get(to.id)]
       const route = given ?? cableBetween(a, b)
       if (route.length > 1) {
-        // The pipes with cold gas are the wide ones. Without insulation, water would drip from them.
-        addPipe(parts, route, radius, null, diameter >= COLD_FROM)
-        ways.set(id, { medium, route, radius, bend: bendOf(radius), isOpen: false })
+        const foam = hasColdGas(model, connection) ? FOAM : 0
+        addPipe(parts, route, radius, null, foam)
+        ways.set(id, { medium, route, radius, bend: bendOf(radius, foam), isOpen: false })
       }
     }
     // A duct from one piece of equipment to another, such as from a unit to a damper
@@ -205,6 +224,87 @@ export function createConnections(
     group.add(drawn)
   }
   return { object: group, ways }
+}
+
+/** The connections that a drawn pipe, duct or cable belongs to, by their ids. */
+export const carriedBy = ({ name, userData }: Object3D): readonly string[] =>
+  (userData['carries'] as readonly string[] | undefined) ?? [name]
+
+type Joined = Pick<Model, 'connections' | 'equipment' | 'own_equipment_types'>
+
+/**
+ * Whether a pipe takes cold gas back to a compressor. It is then insulated, or the water in the air would
+ * drip from it. All other pipes with refrigerant are bare copper.
+ */
+function hasColdGas(model: Joined, { to }: Pick<Connection, 'to'>): boolean {
+  const body = typeOf(model, to.id)?.body ?? []
+  return body.some(
+    ({ type, paths }) => type === 'compressor' && paths['refrigerant']?.from === to.port,
+  )
+}
+
+/**
+ * The pipes with refrigerant that have a route and share one end with others, such as those to all
+ * cabinets of a store. They are one thick pipe as far as they go the same way.
+ */
+function sharedRefrigerant(model: Joined, portAt: (end: End) => Port | undefined) {
+  const pipes = model.connections.filter((it) => it.medium === 'refrigerant' && it.route)
+  const keyOf = ({ id, port }: End) => `${id}/${port}`
+  const counts = new Map<string, number>()
+  for (const end of pipes.flatMap(({ from, to }) => [from, to])) {
+    counts.set(keyOf(end), (counts.get(keyOf(end)) ?? 0) + 1)
+  }
+  const pieces: {
+    ids: readonly string[]
+    route: readonly Point[]
+    radius: number
+    foam: number
+  }[] = []
+  const ways = new Map<string, ConnectionWay>()
+  for (const [end, count] of counts) {
+    if (count < 2) continue
+    const here = pipes.filter(({ from, to }) => keyOf(from) === end || keyOf(to) === end)
+    const routes = new Map<string, Point[]>()
+    const routed = here.map((it): RoutedPipe => {
+      const route = routeOnStage(it.route ?? [], portAt(it.from), portAt(it.to))
+      routes.set(it.id, route)
+      const isForwards = keyOf(it.from) === end
+      const radius = sizeOf(it, 'diameter', 12) / 2000
+      return { id: it.id, route: isForwards ? route : route.toReversed(), radius }
+    })
+    const [first] = here
+    const foam = first && hasColdGas(model, first) ? FOAM : 0
+    const isForwards = first !== undefined && keyOf(first.from) === end
+    const branches = new Map<string, Branch[]>()
+    for (const { ids, route, radius: real, shares } of shareOf(routed)) {
+      const [owner = '', ...others] = ids
+      const [from, to] = shares[0] ?? [0, 1]
+      const radius = drawnAs(real)
+      const line = isForwards ? route : route.toReversed()
+      pieces.push({ ids, route: line, radius, foam })
+      const branch: Branch = {
+        route: line,
+        radius,
+        done: isForwards ? [from, to] : [1 - to, 1 - from],
+        beside: 1,
+        bend: bendOf(radius, foam),
+        isPipe: true,
+        ...(others.length > 0 && { mixedWith: others }),
+      }
+      branches.set(owner, [...(branches.get(owner) ?? []), branch])
+    }
+    for (const { id, radius } of routed) {
+      ways.set(id, {
+        medium: 'refrigerant',
+        route: routes.get(id) ?? [],
+        radius: drawnAs(radius),
+        bend: bendOf(drawnAs(radius), foam),
+        isOpen: false,
+        branches: branches.get(id) ?? [],
+      })
+    }
+  }
+  return { pieces, ways }
 }
 
 /** Whether it is as long as a unit with fans in it. A valve or a damper is much shorter. */

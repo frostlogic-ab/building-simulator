@@ -30,9 +30,14 @@ interface Placing {
   readonly scale?: number
   /** It is made smaller when it would be higher than this, in metres. */
   readonly highest?: number
+  /** The colour of a machine. */
+  readonly paint?: 'blue' | 'navy'
 }
 
-type Pipe = Pick<Way, 'medium' | 'radius'>
+interface Pipe extends Pick<Way, 'medium' | 'radius'> {
+  /** How thick the foam around a pipe with cold gas is, in metres. */
+  readonly foam?: number
+}
 
 /**
  * Puts equipment together from the parts that `look` in its equipment.json names, with pipes that
@@ -47,6 +52,10 @@ export class Assembly {
   readonly size: EquipmentType['look']['size']
   readonly ports: Record<string, Port> = {}
   readonly ways: Record<string, Way> = {}
+  /** The pipes where sensors are, by the place that they measure, where it cannot be worked out. */
+  readonly measured: Record<string, readonly Point[]> = {}
+  /** Whether its labels stand beside all of it. A long machine would be hidden by them otherwise. */
+  labelsBeside = false
   private readonly object = new Group()
   private readonly placed: JoinedPart[] = []
 
@@ -72,7 +81,7 @@ export class Assembly {
   put(
     shape: Shape,
     room: Extent,
-    { turn = [0, 0, 0], scale = 1, highest = Infinity }: Placing = {},
+    { turn = [0, 0, 0], scale = 1, highest = Infinity, paint }: Placing = {},
   ): JoinedPart {
     const body = this.type.body.find(({ id }) => id === shape.part)
     const made = partNamed(shape.shape)(
@@ -82,6 +91,7 @@ export class Assembly {
         flow: 1,
         byHand: isMovedByHand(this.type, shape.part),
         doors: [],
+        ...(paint && { paint }),
       },
       this.materials,
     )
@@ -134,20 +144,26 @@ export class Assembly {
    */
   pipe(way: string, route: readonly Point[], pipe: Pipe, done: 0 | 1): void {
     const line = tidyRoute(route)
-    // Refrigerant is seen best in bare copper. Only the long pipes outside are insulated.
-    addPipe(this.still, line, pipe.radius, null, pipe.medium !== 'refrigerant')
+    // Refrigerant is seen best in bare copper. Most pipes with cold gas are only insulated outside.
+    addPipe(this.still, line, pipe.radius, null, pipe.foam ?? pipe.medium !== 'refrigerant')
     this.flow(way, line, pipe, [done, done])
   }
 
   /** Lets something flow along `route` where no pipe is drawn, such as between the plates of an exchanger. */
-  flow(way: string, route: readonly Point[], { medium, radius }: Pipe, done: Branch['done']): void {
+  flow(
+    way: string,
+    route: readonly Point[],
+    { medium, radius, foam }: Pipe,
+    done: Branch['done'],
+  ): void {
     const before = this.ways[way]
-    const branches = [...(before?.branches ?? []), { route, radius, done, beside: 1 }]
+    const bend = bendOf(radius, foam)
+    const branches = [...(before?.branches ?? []), { route, radius, done, beside: 1, bend }]
     this.ways[way] = {
       medium,
       route: before?.route ?? route,
       radius: before?.radius ?? radius,
-      bend: bendOf(radius),
+      bend,
       isOpen: false,
       branches,
     }
@@ -166,6 +182,15 @@ export class Assembly {
     closed.name = DOORS
     keepApart(closed)
     if (closed.children.length > 0) object.add(closed)
-    return standInPlace(this.equipment, this.type, object, this.placed, this.ports, this.ways)
+    return standInPlace(
+      this.equipment,
+      this.type,
+      object,
+      this.placed,
+      this.ports,
+      this.ways,
+      this.measured,
+      this.labelsBeside,
+    )
   }
 }

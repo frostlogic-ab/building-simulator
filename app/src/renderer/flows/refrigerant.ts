@@ -2,13 +2,18 @@ import { Color } from 'three/webgpu'
 import type { RefrigerantCircuit, RefrigerantPhase, RefrigerantPlace } from '../../shared/api'
 import { typeIn } from '../equipment/type'
 import type { Building } from '../state/building'
+import { liquidShareOf } from './saturation'
 
 /** What the refrigerant is where it is looked at. A gas is hot behind a compressor, and cold before it. */
-export type RefrigerantState = 'hot-gas' | 'liquid' | 'mixture' | 'cold-gas'
+export type RefrigerantState = 'hot-gas' | 'supercritical' | 'liquid' | 'mixture' | 'cold-gas'
 
-/** The colours of the 3D design, and what the legend calls them. */
+/**
+ * The colours of the 3D design, and what the legend calls them. The design has none for a refrigerant
+ * above its critical point. This one can be told from the others with every form of colour blindness.
+ */
 export const REFRIGERANT: Readonly<Record<RefrigerantState, { name: string; colour: Color }>> = {
   'hot-gas': { name: 'Hot gas', colour: new Color('#ff5136') },
+  supercritical: { name: 'Above critical', colour: new Color('#e678b4') },
   liquid: { name: 'Liquid', colour: new Color('#ffc247') },
   mixture: { name: 'Mixture', colour: new Color('#58d2ff') },
   'cold-gas': { name: 'Cold gas', colour: new Color('#6f86ff') },
@@ -45,8 +50,8 @@ export function stateOf(seen: Seen): RefrigerantState {
     liquid: 'liquid',
     mixture: 'mixture',
     gas: isHot ? 'hot-gas' : 'cold-gas',
-    // Neither of both. It flows as a gas while it is hot, and as a liquid when it has cooled down.
-    supercritical: isHot ? 'hot-gas' : 'liquid',
+    // Neither of both, however warm it is: it only gets denser as it cools down.
+    supercritical: 'supercritical',
   }
   return states[phaseOf(seen)]
 }
@@ -54,8 +59,8 @@ export function stateOf(seen: Seen): RefrigerantState {
 /** The colour of the refrigerant in a place. It is written to `out`. */
 export function colourOfRefrigerant(seen: Seen, out = new Color()): Color {
   const phase = phaseOf(seen)
-  if (phase === 'liquid' || phase === 'mixture') return out.copy(REFRIGERANT[phase].colour)
-  const cold = REFRIGERANT[phase === 'gas' ? 'cold-gas' : 'liquid'].colour
+  if (phase !== 'gas') return out.copy(REFRIGERANT[phase].colour)
+  const cold = REFRIGERANT['cold-gas'].colour
   const share = (seen.temperature - HOT_FROM + AROUND) / (2 * AROUND)
   return out.lerpColors(cold, REFRIGERANT['hot-gas'].colour, Math.min(1, Math.max(0, share)))
 }
@@ -132,6 +137,25 @@ export function refrigerantIn({
   return found
 }
 
+/**
+ * What passes a pipe that several others share: all of it together, in the state of the one that takes
+ * most. `undefined` when the core has none of them.
+ */
+export function passingIn(
+  all: ReadonlyMap<string, Passing>,
+  flow: string,
+  mixedWith: readonly string[] = [],
+): Passing | undefined {
+  const first = all.get(flow)
+  if (mixedWith.length === 0) return first
+  const found = [flow, ...mixedWith].flatMap((id) => all.get(id) ?? [])
+  const most = found.reduce<Passing | undefined>(
+    (best, it) => (best && Math.abs(best.flow) >= Math.abs(it.flow) ? best : it),
+    undefined,
+  )
+  return most && { ...most, flow: found.reduce((sum, it) => sum + it.flow, 0) }
+}
+
 /** The place that is nearest to a share of the way. */
 export function placeAt({ places }: Passing, share: number): RefrigerantPlace {
   const [first] = places
@@ -139,6 +163,35 @@ export function placeAt({ places }: Passing, share: number): RefrigerantPlace {
   return places.reduce((best, it) =>
     Math.abs(it.share - share) < Math.abs(best.share - share) ? it : best,
   ).place
+}
+
+const knownLevels = new WeakMap<Circuits, ReadonlyMap<string, number>>()
+const NO_LEVELS: ReadonlyMap<string, number> = new Map()
+
+/**
+ * How high the liquid stands in each receiver, from 0 to 1, by its part, such as `chiller-1/receiver`.
+ * It follows from the calculated pressure and the share of gas, as in the core.
+ */
+export function liquidLevels({
+  model,
+  refrigerant_circuits: circuits,
+}: Pick<Building, 'model' | 'refrigerant_circuits'>): ReadonlyMap<string, number> {
+  if (!circuits) return NO_LEVELS
+  const before = knownLevels.get(circuits)
+  if (before) return before
+  const types = new Map(model.equipment.map(({ id, type }) => [id, typeIn(model, type)]))
+  const levels = new Map<string, number>()
+  for (const { designation, places } of circuits) {
+    for (const { at, pressure, gas_share: gas } of places) {
+      if (at.type !== 'inside') continue
+      const part = types.get(at.equipment)?.body.find(({ id }) => id === at.part)
+      if (part?.type !== 'receiver') continue
+      const level = liquidShareOf(designation, pressure, gas)
+      if (level !== undefined) levels.set(`${at.equipment}/${at.part}`, level)
+    }
+  }
+  knownLevels.set(circuits, levels)
+  return levels
 }
 
 const [before, after] = [new Color(), new Color()]
@@ -155,8 +208,11 @@ export function colourAt({ places }: Passing, share: number, out: Color): Color 
   return out.lerpColors(before, after, (share - from.share) / (to.share - from.share))
 }
 
-/** With so many g/s it moves as fast as it gets in the picture, and with fewer than the least it stands still. */
-const [FULL, LEAST] = [100, 0.05]
+/**
+ * With so many g/s it moves as fast as it gets in the picture, and with fewer than the least it stands
+ * still. Less than that creeps through the pipes for hours after a plant has stopped, and cools nothing.
+ */
+const [FULL, LEAST] = [100, 0.5]
 /** The speeds in the picture, in m/s. */
 const [SLOWEST, FASTEST] = [0.15, 1.2]
 

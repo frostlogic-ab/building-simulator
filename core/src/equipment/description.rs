@@ -1050,6 +1050,15 @@ pub enum ShapeName {
     /// A closed steel shell with the compressor and its motor in it. It lies when it is wider
     /// than high.
     Compressor,
+    /// A compressor that is bolted together, with two heads in front and its motor behind them. A
+    /// bar on it shows how fast it runs.
+    PistonCompressor,
+    /// A steel bottle that takes the oil out of the hot gas.
+    OilSeparator,
+    /// A cabinet on the floor with the controller of a large machine, and its screen.
+    ControlCabinet,
+    /// A small green lamp that is lit while its part runs.
+    Lamp,
     /// A small brass valve that drops the pressure of a refrigerant, with a motor on top.
     ExpansionValve,
     /// A steel tank that lies, where liquid refrigerant waits.
