@@ -6,6 +6,7 @@ import type { NetworkAccess } from '../network-access'
 import { createPhDiagram } from '../ph-diagram'
 import type { Placement } from '../placement'
 import { isSame, type Selection, type View } from '../view'
+import { createCabinetsList } from './cabinets-list'
 import { createConnectionChoices } from './connection-choices'
 import { createMissedDevices } from './missed-devices'
 import { createNetworkTab } from './network-tab'
@@ -90,7 +91,9 @@ export function createDetails(
       )
     }
     if (selection) return createRoomPage(selection.id, trends, select, changes)
-    return createBuildingPage(changes, createMissedDevices(placement), access.createSetting(), tour)
+    const missed = createMissedDevices(placement)
+    const cabinets = createCabinetsList(select)
+    return createBuildingPage(changes, missed, cabinets, access.createSetting(), tour)
   }
 
   function show(building: Building): void {

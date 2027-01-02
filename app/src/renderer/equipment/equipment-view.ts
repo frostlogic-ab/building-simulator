@@ -228,8 +228,8 @@ export class EquipmentView {
     }
     this.installation.update(readings, this.isMoving ? seconds : 0)
     const { rig, isFilmQuality } = this.stage
-    for (const { bounds, seenFrom } of this.installation.all) {
-      seenFrom?.(isFilmQuality ? 0 : bounds.distanceToPoint(rig.camera.position))
+    for (const model of this.installation.all) {
+      model.seenFrom?.(isFilmQuality ? 0 : model.bounds.distanceToPoint(rig.camera.position))
     }
     if (this.pace.isDue(seconds)) setText(this.description, this.installation.describe())
   }

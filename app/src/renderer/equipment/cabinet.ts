@@ -289,7 +289,7 @@ class Cabinet {
 
 /** Another number for each name, so that no two cabinets have the same goods in the same places. */
 const seedOf = (id: string): number =>
-  [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 2147483646, 7) + 1
+  Array.from(id).reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 2147483646, 7) + 1
 
 function openInWords(open: number): string {
   const doors = Math.round(open)
@@ -370,18 +370,15 @@ class MovingLeaves {
 
   /** Opens so many of them. The last one may be open only a part of the way. */
   move(open: number, seconds: number): void {
-    let isMoved = false
+    const before = [...this.amounts]
+    const step = seconds / TAKES
     this.order.forEach((leaf, i) => {
       const wanted = Math.min(1, Math.max(0, open - i))
-      const before = this.amounts[leaf] ?? 0
-      const left = wanted - before
-      if (left === 0) return
-      const step = seconds / TAKES
-      const amount = Math.abs(left) <= step ? wanted : before + Math.sign(left) * step
-      this.amounts[leaf] = amount
-      isMoved ||= amount !== before
+      const now = this.amounts[leaf] ?? 0
+      const left = wanted - now
+      this.amounts[leaf] = Math.abs(left) <= step ? wanted : now + Math.sign(left) * step
     })
-    if (!isMoved) return
+    if (this.amounts.every((amount, i) => amount === before[i])) return
     const meshes = this.object.children.filter((child) => child instanceof InstancedMesh)
     // All of them share their places.
     const [first] = meshes

@@ -40,6 +40,15 @@ export const keepsGoods = (type: EquipmentType | undefined): boolean =>
       (typeof measures === 'object' && measures['case-goods-temperature'] !== undefined),
   ) === true && type.body.some((part) => part.type === 'air-evaporator')
 
+/** Lower than this, one looks into a cabinet from above, and lower than the other, over it. In metres. */
+const [ISLAND, COUNTER] = [1.05, 1.7]
+
+/** What kind of cabinet it is. Its height tells, and no name does. */
+export function formOf(height: number): 'island' | 'counter' | 'tall' {
+  if (height < ISLAND) return 'island'
+  return height < COUNTER ? 'counter' : 'tall'
+}
+
 /** A front without doors or lids has this number in the size `front`. */
 const WITHOUT_DOORS = 2
 

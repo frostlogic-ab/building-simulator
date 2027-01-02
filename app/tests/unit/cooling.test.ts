@@ -323,7 +323,7 @@ describe('the details of cooling equipment', () => {
       )
     expect(facts(CHILLER)['Cooling']).toMatch(/kW$/)
     expect(Number(facts(CHILLER)['Cooling for each kW'])).toBeGreaterThan(1)
-    expect(facts('evaporator-2')['Frost']).toMatch(/^0\.\d\d kg$/)
+    expect(facts('evaporator-2')['Ice on the coil']).toMatch(/^\d+(\.\d)? %, 0\.\d\d kg$/)
   })
 
   it('have a text for each part of all equipment that cools', () => {
@@ -458,15 +458,16 @@ describe('a chilled beam without a chiller', () => {
 
 describe('the types that cool', () => {
   it.each([
-    ['chiller', isChiller],
-    ['refrigeration-plant', isRefrigerationPlant],
-    ['evaporator', isColdRoomEvaporator],
-    ['dry-cooler', isDryCooler],
-    ['room-cooler', isRoomCooler],
-    ['buffer-tank', isBufferTank],
-  ] as const)('look like a %s only when they are one', (id, isIt) => {
+    [['chiller'], isChiller],
+    [['refrigeration-plant'], isRefrigerationPlant],
+    // Both hang in a cold room.
+    [['ceiling-cooler', 'evaporator'], isColdRoomEvaporator],
+    [['dry-cooler'], isDryCooler],
+    [['room-cooler'], isRoomCooler],
+    [['buffer-tank'], isBufferTank],
+  ] as const)('look like a %s only when they are one', (ids, isIt) => {
     const alike = Object.entries(TYPES).filter(([, type]) => type && isIt(type))
-    expect(alike.map(([name]) => name)).toEqual([id])
+    expect(alike.map(([name]) => name)).toEqual([...ids])
   })
 })
 

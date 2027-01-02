@@ -20,6 +20,7 @@ import {
 import { litresIn, tapWaterOf } from '../../equipment/tap-water'
 import { type EquipmentType, typeIn, typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
+import { cabinetControls } from './cabinets'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
 import {
   acknowledgeHint,
@@ -124,6 +125,8 @@ export function equipmentControls(building: Building, id: string): Control[] {
   const points = pointsOf(building, id)
   const equipment = building.model.equipment.find((it) => it.id === id)
   if (!equipment) return []
+  const cold = cabinetControls(building, id)
+  if (cold) return cold
   const loads = loadsOf(points, equipment)
   return [
     ...acknowledge(points),

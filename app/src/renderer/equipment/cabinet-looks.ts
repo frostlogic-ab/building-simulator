@@ -2,7 +2,7 @@ import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry } from 'three/w
 import { fillShelf, type Goods, placeAt, type Product, PRODUCTS } from '../building/goods'
 import { box, cylinder, type Parts, type Point, roundedBox } from '../scene/geometry'
 import type { Assembly } from './assembly'
-import { KINDS } from './cold-goods'
+import { formOf, KINDS } from './cold-goods'
 import type { Extent } from './parts/part'
 import { ALONG_Z, count, QUARTER } from './parts/shapes'
 
@@ -15,7 +15,7 @@ export interface Leaves {
   readonly moves: 'turn' | 'slide'
   readonly count: number
   /** Where the left edge of a leaf is. */
-  at(i: number): Point
+  readonly at: (i: number) => Point
   /** How far one slides, in metres. */
   readonly wide: number
   /** Draws one of them, from its left edge. */
@@ -66,15 +66,9 @@ export interface CabinetSizes {
   readonly hasCompressor: boolean
 }
 
-/** Lower than this, one looks into it from above, and lower than the other, over it. */
-const [ISLAND, COUNTER] = [1.05, 1.7]
-
-/** How a cabinet of this size looks. Its height tells what it is, and no name does. */
-export function lookFor(sizes: CabinetSizes): CabinetLook {
-  if (sizes.height < ISLAND) return island(sizes)
-  if (sizes.height < COUNTER) return counter(sizes)
-  return tall(sizes)
-}
+/** How a cabinet of this size looks. */
+export const lookFor = (sizes: CabinetSizes): CabinetLook =>
+  ({ island, counter, tall })[formOf(sizes.height)](sizes)
 
 const STANDS: Readonly<Record<number, readonly Product[]>> = {
   [KINDS.fish]: PRODUCTS.fish,

@@ -1,6 +1,7 @@
 import type { Model, PointId, PointValues } from '../../../shared/api'
 import type { Building } from '../../state/building'
 import { History, type Sample } from '../../state/history'
+import { cabinetTrend } from './cabinets'
 import { mainPoint } from './equipment'
 import { type Point, pointsOf, setpointsBySensor } from './points'
 import { waterCounterOf } from './water-use'
@@ -8,7 +9,7 @@ import { decimalsOf, words } from './words'
 
 /** One line of a chart: one version of the value of a point. */
 export interface Line {
-  readonly name: 'Commanded' | 'True' | 'Measured'
+  readonly name: 'Commanded' | 'True' | 'Measured' | 'Goods' | 'Air'
   readonly point: PointId
   readonly version: keyof Omit<PointValues, 'decider'>
 }
@@ -23,6 +24,8 @@ export interface Trend {
 
 /** The chart of the number that says most about a piece of equipment. Some have none. */
 export function trendOf(building: Building, equipment: string): Trend | undefined {
+  const cold = cabinetTrend(building, equipment)
+  if (cold) return cold
   const points = pointsOf(building, equipment)
   const main = mainPoint(points)
   return main && trendOfPoint(main, points)

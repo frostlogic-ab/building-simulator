@@ -298,6 +298,70 @@
   font-weight: 600;
 }
 
+/* All cabinets */
+
+#right .cabinets h3 small {
+  margin-left: 4px;
+  color: #ff8f88;
+}
+
+#right .goods-scale {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 6px 0 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+#right .goods-scale i {
+  width: 100%;
+  height: 6px;
+  margin-bottom: 2px;
+  border-radius: 3px;
+}
+
+#right .cabinets .list button {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+}
+
+#right .cabinets .list i {
+  grid-row: 1 / 3;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--idle);
+}
+
+#right .cabinets .list .good {
+  background: var(--good);
+}
+
+#right .cabinets .list .warn {
+  border-radius: 2px;
+  background: var(--warning);
+}
+
+#right .cabinets .list .bad {
+  border-radius: 1px;
+  background: var(--bad);
+  rotate: 45deg;
+}
+
+#right .cabinets .list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#right .cabinets .list small {
+  grid-column: 2;
+}
+
+#right .cabinets .list b {
+  grid-column: 3;
+}
+
 /* How it works */
 
 #right .how {

@@ -165,6 +165,41 @@ function whatStops(behind: Behind, hadPower: boolean): string {
   return stops.filter(Boolean).join(' ')
 }
 
+export const coolingHint = (isOn: boolean): Hint =>
+  isOn
+    ? { text: 'Refrigeration is on again. The air gets cold first, and the goods over hours.' }
+    : {
+        text: 'Refrigeration is off. The air in the cabinet warms at once, the goods over hours.',
+        watch: { speed: 600, system: 'cool' },
+      }
+
+export const defrostHint = (): Hint => ({
+  text: 'Defrost has started. The air warms for some minutes, the goods hardly at all.',
+  watch: { speed: 60, system: 'cool' },
+})
+
+export const doorsFittedHint = (isOn: boolean): Hint => ({
+  text: isOn
+    ? 'Doors on. The cabinet needs much less cooling, and the aisle gets warmer.'
+    : 'Doors off. Cold air spills into the aisle.',
+  watch: { speed: 60, system: 'cool' },
+})
+
+/** `what` is doors or lids. */
+export const doorsHeldHint = (isOpen: boolean, what: string): Hint => ({
+  text: isOpen
+    ? `All ${what} stand open. Cold air falls out, and the moist air of the store leaves mist and frost.`
+    : `The ${what} are closed. Customers still open one now and then.`,
+  ...(isOpen && { watch: { speed: 60, system: 'cool' } }),
+})
+
+/** The night blind of a cabinet without doors comes down when its lights go off. */
+export const nightBlindHint = (isOn: boolean, hasBlind: boolean): Hint => ({
+  text: isOn
+    ? `The lights are on.${hasBlind ? ' The night blind goes up.' : ''} They warm the cabinet a little.`
+    : `The lights are off.${hasBlind ? ' The night blind comes down and keeps the cold in.' : ''}`,
+})
+
 export const acknowledgeHint = (): Hint => ({
   text: 'Acknowledged. The unit starts again when the water in the coil is warm, so the heating must be open.',
 })

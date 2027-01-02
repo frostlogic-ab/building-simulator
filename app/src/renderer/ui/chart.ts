@@ -20,7 +20,13 @@ export interface Series {
   readonly samples: () => readonly Sample[]
   /** A dashed line is for what is asked for. */
   readonly dashed: boolean
+  /** The air beside the goods in it has a cold colour. */
+  readonly isCold?: boolean
 }
+
+/** The class of a line, in the chart and beside its name. */
+export const lookOfLine = ({ dashed, isCold }: Pick<Series, 'dashed' | 'isCold'>): string =>
+  dashed ? 'dashed' : isCold ? 'cold' : 'solid'
 
 export interface ChartOptions {
   /** What the chart shows, for those who cannot see it. */
@@ -45,8 +51,8 @@ export function createChart(series: readonly Series[], options: ChartOptions): C
   const { label, unit, decimals, startOfDay } = options
   const grid = svg('g', { class: 'grid' })
   const cross = svg('line', { class: 'cross' })
-  const lines = series.map(({ name, samples, dashed }) => {
-    const look = dashed ? 'dashed' : 'solid'
+  const lines = series.map(({ name, samples, ...it }) => {
+    const look = lookOfLine(it)
     return {
       name,
       samples,
