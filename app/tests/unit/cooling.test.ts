@@ -36,6 +36,7 @@ import {
   nextMoment,
   type StateMessage,
 } from '../../src/renderer/state/building'
+import { buildingSwitches, equipmentControls } from '../../src/renderer/ui/details/controls'
 import { equipmentInWords } from '../../src/renderer/ui/details/equipment'
 import { howItWorks } from '../../src/renderer/ui/details/how'
 import { equipmentIn, systemsOf } from '../../src/renderer/ui/systems'
@@ -87,9 +88,10 @@ describe('the state of the refrigerant', () => {
     gas_share,
   })
 
-  it('has the four names and colours of the design', () => {
+  it('has the names and colours of the design, and one for above the critical point', () => {
     expect(Object.values(REFRIGERANT).map(({ name, colour }) => [name, hex(colour)])).toEqual([
       ['Hot gas', '#ff5136'],
+      ['Above critical', '#e678b4'],
       ['Liquid', '#ffc247'],
       ['Mixture', '#58d2ff'],
       ['Cold gas', '#6f86ff'],
@@ -104,8 +106,8 @@ describe('the state of the refrigerant', () => {
     // A receiver has a little gas above its liquid.
     ['liquid', seen('mixture', 27, 0.04)],
     ['hot-gas', seen('mixture', 45, 0.999)],
-    ['hot-gas', seen('supercritical', 90, 1)],
-    ['liquid', seen('supercritical', 20, 0)],
+    ['supercritical', seen('supercritical', 90, 1)],
+    ['supercritical', seen('supercritical', 20, 0)],
   ] as const)('is %s for what the core has calculated', (state, place) => {
     expect(stateOf(place)).toBe(state)
     expect(hex(colourOfRefrigerant(place))).toBe(hex(REFRIGERANT[state].colour))
@@ -324,6 +326,38 @@ describe('the details of cooling equipment', () => {
     expect(facts(CHILLER)['Cooling']).toMatch(/kW$/)
     expect(Number(facts(CHILLER)['Cooling for each kW'])).toBeGreaterThan(1)
     expect(facts('evaporator-2')['Ice on the coil']).toMatch(/^\d+(\.\d)? %, 0\.\d\d kg$/)
+  })
+
+  it('tell what the plant of the cold rooms does, from its own sensors', () => {
+    const plant = 'refrigeration-plant-1'
+    const keys = (moment: Moment) =>
+      Object.fromEntries(
+        (equipmentInWords(at(moment), plant)?.keys ?? []).map((it) => [it.name, it.value]),
+      )
+    const power = ['chilled-power', 'frozen-power'].reduce(
+      (sum, id) => sum + Number(at('running').points.get(`${plant}/${id}`)?.true_value),
+      0,
+    )
+    expect(power).toBeGreaterThan(0.5)
+    const running = keys('running')
+    expect(running['Electricity']).toBe(`${power.toFixed(1)} kW`)
+    expect(Number(running['Cooling for each kW'])).toBeGreaterThan(0)
+    // It has no cabinets.
+    expect(running['Heat out of cold rooms']).toMatch(/^\d+\.\d kW$/)
+    expect(Object.keys(running).join()).not.toContain('cabinet')
+  })
+
+  it('do not speak of cabinets at a plant without any, and keep its fine steps', () => {
+    const plant = 'refrigeration-plant-1'
+    const building = at('running')
+    const [onOff, ...others] = equipmentControls(building, plant)
+    expect(onOff).toMatchObject({ kind: 'switch', name: 'Switched on' })
+    expect(onOff?.hint).toBeUndefined()
+    const chilled = others.find(({ name }) => name === 'Chilled setpoint')
+    expect(chilled).toMatchObject({ kind: 'slider', step: 0.1 })
+    const inBuilding = buildingSwitches(building).find(({ id }) => id === `${plant}/on`)
+    expect(inBuilding?.note).toBe('Running')
+    expect(inBuilding?.hint).toBeUndefined()
   })
 
   it('have a text for each part of all equipment that cools', () => {

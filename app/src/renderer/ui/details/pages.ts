@@ -284,6 +284,7 @@ function createLiveTab(
   const use = createUseBox(trends)
   const [main, table] = [createTable(), createTable()]
   const controls = createControls(changer)
+  const keys = createValues()
   const [about, facts] = [createValues(), createValues()]
   const breakers = createControls(changer, 'Breakers')
   const nothing = html('p', { class: 'muted' }, 'It measures nothing, and has no controls.')
@@ -296,6 +297,7 @@ function createLiveTab(
   return {
     elements: [
       ...diagram.elements,
+      keys.element,
       chart.element,
       use.element,
       main.element,
@@ -319,6 +321,7 @@ function createLiveTab(
       if (ofGoods && cycle?.previousElementSibling !== chart.element) cycle?.before(chart.element)
       const words = equipmentInWords(building, id, goods)
       if (!words) return
+      keys.update(words.keys)
       chart.update(building, trend, words.name)
       use.update(building, id, words.name)
       // How a cabinet keeps its goods cold comes before what can be changed on it.

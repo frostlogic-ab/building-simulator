@@ -1,7 +1,7 @@
 import type { ActivityEntry, PointId } from '../../../shared/api'
 import { breakersIn, breakerState } from '../../equipment/electricity'
 import { litresIn, tapsOf, tapWaterOf } from '../../equipment/tap-water'
-import { typeOf, waitsFor } from '../../equipment/type'
+import { isCo2Plant, isGasCooler, typeOf, waitsFor } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { cabinetStatus } from './cabinets'
 import { type Point, pointsOf } from './points'
@@ -46,7 +46,14 @@ export function statusOf(building: Building, equipment: string): Status {
 
   // Its own protection wins over everything else, also over a switch.
   if (isOn('frost-alarm')) return { light: 'bad', text: 'Frost protection' }
-  if (decidedBy('protection')) return { light: 'bad', text: 'Held by its protection' }
+  const type = typeOf(building.model, equipment)
+  if (type && isCo2Plant(type)) {
+    // To keep a compressor from starting too often is a part of the usual work of a rack.
+    const hasAlarm = points.some(
+      ({ kind, name }) => kind === 'status' && name.endsWith('-alarm') && isOn(name),
+    )
+    if (hasAlarm) return { light: 'bad', text: 'Alarm of its protection' }
+  } else if (decidedBy('protection')) return { light: 'bad', text: 'Held by its protection' }
 
   const cold = cabinetStatus(building, equipment)
   if (cold?.light === 'bad') return cold
@@ -55,6 +62,12 @@ export function statusOf(building: Building, equipment: string): Status {
     return isOffBySchedule(building.activity, onOff.id)
       ? { light: 'idle', text: 'Off by schedule' }
       : { light: 'warn', text: 'Off' }
+  }
+  if (type && isGasCooler(type) && !decidedBy('hand')) {
+    const fans = points.find((it) => it.kind === 'actuator')?.values.true_value
+    return typeof fans === 'number' && fans >= 1
+      ? { light: 'good', text: 'Running' }
+      : { light: 'idle', text: 'Resting' }
   }
   const program = building.programs.find((it) => it.equipment === equipment)
   if (program?.state === 'gone' || program?.state === 'not-answering') {

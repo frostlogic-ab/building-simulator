@@ -3,7 +3,7 @@ import type { CaseNow, ElectricFlow, Equipment, FrostNow, PointId } from '../../
 import type { Point } from '../scene/geometry'
 import { DOORS } from './parts/casing'
 import type { Part, PartState, Status } from './parts/part'
-import { sensorPlace } from './sensors'
+import { hasLabel, type Measured, sensorPlace } from './sensors'
 import type { EquipmentType, Shape } from './type'
 
 /** The true state of the building, which the 3D view shows. */
@@ -26,6 +26,8 @@ export interface Readings {
   frost?(part: string): FrostNow | undefined
   /** The mist on a display case and what spills from it, such as `cabinet-1/case`. */
   case?(part: string): CaseNow | undefined
+  /** How much of a receiver is liquid, such as `chiller-1/receiver`, from 0 to 1. */
+  level?(part: string): number | undefined
 }
 
 /** Where a duct or a pipe joins, and which way it leaves. */
@@ -78,9 +80,13 @@ export interface Branch {
   beside: number
   /** The opening that all of them together leave for the flow, in m². It follows from `radius` without this. */
   area?: number
+  /** From the middle to the inside of a bend, where that is not the one of the whole way. */
+  bend?: number
+  /** Whether it is one pipe, along which the medium changes evenly. */
+  isPipe?: boolean
   /** Whether it falls through the air here, with no pipe around it. */
   falls?: boolean
-  /** The other flows that have joined it here, by their ids in the state of the core. */
+  /** The other flows that are in it here, by their ids in the state of the core. */
   mixedWith?: readonly string[]
 }
 
@@ -113,7 +119,10 @@ export interface EquipmentModel {
   readonly ports: Readonly<Partial<Record<string, Port>>>
   /** The ways through its parts, by part and path, such as `coil/water`. */
   readonly ways: Readonly<Record<string, Way>>
+  /** Those that have a label in the picture. */
   readonly sensors: readonly SensorPlace[]
+  /** Whether its labels stand beside all of it, and not beside what they point at. */
+  readonly labelsBeside: boolean
   /** The space that each part of its body takes in the building, by its id in equipment.json. */
   readonly parts: ReadonlyMap<string, Box3>
   /** What closes it, if it can be opened. Without that, its inside can be seen. */
@@ -140,8 +149,10 @@ export interface PlacedPart extends Shape {
   made: Part
 }
 
-/** What a gauge shows at the end of its scale, in Pa, and one for refrigerant, in bar. */
-const [GAUGE_END, REFRIGERANT_GAUGE_END] = [300, 25]
+/** What a gauge shows at the end of its scale, in Pa. */
+const GAUGE_END = 300
+/** One for refrigerant ends a little before its sensor does, in bar. */
+const OF_SENSOR = 5 / 6
 /** The wind in m/s that turns an anemometer at its full speed in the picture. */
 const STRONG_WIND = 10
 
@@ -159,8 +170,8 @@ function stateOf(
     return { position: (wind ?? 0) / STRONG_WIND, status }
   }
   if (part === undefined) return { position: 0, status }
-  const pressure = shape === 'gauge' ? refrigerantPressure(type, id, part, readings) : undefined
-  if (pressure !== undefined) return { position: pressure / REFRIGERANT_GAUGE_END, status }
+  const shown = shape === 'gauge' ? refrigerantGauge(type, id, part, readings) : undefined
+  if (shown !== undefined) return { position: shown, status }
   if (shape === 'gauge') {
     const sensor = type.sensors.find(
       ({ measures }) => typeof measures === 'object' && measures['pressure-drop']?.part === part,
@@ -175,6 +186,10 @@ function stateOf(
   if (shape === 'evaporator') {
     return { position: 0, status, frost: readings.frost?.(`${id}/${part}`)?.filled ?? 0 }
   }
+  if (shape === 'receiver') {
+    const level = readings.level?.(`${id}/${part}`)
+    return { position: 0, status, ...(level !== undefined && { level }) }
+  }
   const actuator = moverOf(type, part)
   if (!actuator) return { position: 0, status }
   const point = `${id}/${actuator.id}`
@@ -182,8 +197,11 @@ function stateOf(
   return { position: percent / 100, status }
 }
 
-/** The pressure of the refrigerant at one end of a part, in bar. `undefined` where nothing measures it. */
-function refrigerantPressure(
+/**
+ * How far a gauge turns for the pressure of the refrigerant at one end of a part, from 0 to 1. `undefined`
+ * where nothing measures it.
+ */
+function refrigerantGauge(
   { sensors, body }: EquipmentType,
   id: string,
   part: string,
@@ -197,7 +215,8 @@ function refrigerantPressure(
         typeof measures === 'object' && measures['refrigerant-pressure']?.place === place,
     )
   const sensor = at(path.from) ?? at(path.to)
-  return sensor && (readings.number(`${id}/${sensor.id}`) ?? 0)
+  const end = (sensor?.range?.max ?? 0) * OF_SENSOR
+  return sensor && end > 0 ? (readings.number(`${id}/${sensor.id}`) ?? 0) / end : undefined
 }
 
 const moverOf = ({ actuators }: EquipmentType, part: string) =>
@@ -229,6 +248,8 @@ export function standInPlace(
   parts: readonly PlacedPart[],
   local: Readonly<Record<string, Port>>,
   ways: Readonly<Record<string, Way>> = {},
+  measured: Measured = {},
+  labelsBeside = false,
 ): EquipmentModel {
   const { id, name, position, rotation_deg: turned } = equipment
   object.name = id
@@ -287,15 +308,18 @@ export function standInPlace(
     bounds,
     ports,
     ways: waysInPlace,
-    sensors: type.sensors.map((sensor) => {
-      const at = sensorPlace(sensor, type, parts, local, ways)
-      return {
-        id: sensor.id,
-        at: at
-          ? new Vector3(...at).applyMatrix4(object.matrixWorld)
-          : bounds.getCenter(new Vector3()),
-      }
-    }),
+    sensors: type.sensors
+      .filter((it) => hasLabel(it, type))
+      .map((sensor) => {
+        const at = sensorPlace(sensor, type, parts, local, ways, measured)
+        return {
+          id: sensor.id,
+          at: at
+            ? new Vector3(...at).applyMatrix4(object.matrixWorld)
+            : bounds.getCenter(new Vector3()),
+        }
+      }),
+    labelsBeside,
     parts: spacesOf(parts),
     doors: object.getObjectByName(DOORS),
     update: (readings, seconds) => {
@@ -317,7 +341,8 @@ export function standInPlace(
 function spacesOf(parts: readonly PlacedPart[]): ReadonlyMap<string, Box3> {
   const spaces = new Map<string, Box3>()
   for (const { part, shape, made } of parts) {
-    if (part === undefined || shape === 'gauge') continue
+    // A gauge or a lamp shows something of a part, but is not where that is.
+    if (part === undefined || shape === 'gauge' || shape === 'lamp') continue
     const space = new Box3().setFromObject(made.object)
     if (!space.isEmpty()) spaces.set(part, space.union(spaces.get(part) ?? space))
   }

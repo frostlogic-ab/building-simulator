@@ -26,6 +26,8 @@ export interface PartRequest {
   byHand: boolean
   /** Where one door ends and the next one begins, for a casing. */
   doors: readonly number[]
+  /** What a machine is painted in, when its equipment has more than one kind of it. */
+  paint?: 'blue' | 'navy'
 }
 
 /** What moves a part. */
@@ -35,6 +37,8 @@ export interface PartState {
   status: Status
   /** The share of the room between its fins that frost takes, from 0 to 1. */
   frost?: number
+  /** How high the liquid in a receiver stands, from 0 to 1. */
+  level?: number
 }
 
 /**

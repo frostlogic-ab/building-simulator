@@ -7,6 +7,7 @@ import type { Sample } from '../../state/history'
 import { formatNumber, formatPower } from '../format'
 import { cabinetFacts } from './cabinets'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
+import { refrigerationFacts } from './refrigeration'
 import { NO_POWER, NOT_CONNECTED, type Status, statusOf } from './status'
 import { codeOf, formatValue, words } from './words'
 
@@ -33,6 +34,8 @@ export interface EquipmentInWords {
   readonly name: string
   readonly place: string
   readonly status: Status
+  /** What says most about it, where no point has that alone. It comes before its points. */
+  readonly keys: readonly Fact[]
   readonly rows: readonly Row[]
   /** So many of the rows and of the facts come before what can be changed. */
   readonly main?: { readonly rows: number; readonly facts: number }
@@ -62,6 +65,7 @@ export function equipmentInWords(
     name: found.name,
     place: model.rooms.find(({ id }) => id === found.room)?.name ?? 'Plant space',
     status: statusOf(building, equipment),
+    keys: cold ? [] : refrigerationFacts(building, equipment),
     rows: cold ? valveSecond(rows) : rows,
     ...(cold && { main: { rows: 2, facts: cold.length } }),
     facts: [

@@ -18,7 +18,9 @@ import {
   isSockets,
 } from '../../equipment/electricity'
 import { litresIn, tapWaterOf } from '../../equipment/tap-water'
-import { type EquipmentType, typeIn, typeOf } from '../../equipment/type'
+import { type EquipmentType, isGasCooler, typeIn, typeOf } from '../../equipment/type'
+import { cyclesOf } from '../../flows/cycle'
+import { boilsAt } from '../../flows/saturation'
 import type { Building } from '../../state/building'
 import { cabinetControls } from './cabinets'
 import { moversOf, percentOf, sizeAtStart, sizeGroups } from './groups'
@@ -38,6 +40,7 @@ import {
   outdoorHint,
   peopleHint,
   radiationHint,
+  refrigerationHint,
   setpointHint,
   tapHint,
   ventilationHint,
@@ -47,7 +50,8 @@ import {
 } from './hints'
 import { type Point, pointsOf, setpointsBySensor } from './points'
 import { isSwitch, statusOf } from './status'
-import { formatPower } from '../format'
+import { formatPower, formatTemperature } from '../format'
+import { ATMOSPHERE, hasCabinets, isCoolingOthers, plantCooling } from './refrigeration'
 import { dayInWords, formatValue, shortList, words } from './words'
 
 interface Common<Asked> {
@@ -108,7 +112,7 @@ export type Control = Switch | Slider | HandOrAuto | Day | Action
 const HEAT_SOURCES = ['heat-source', 'district-heating']
 
 /** The outdoor temperatures to choose from, in °C. The points of the core allow more. */
-const OUTDOORS = { min: -25, max: 30 }
+const OUTDOORS = { min: -25, max: 35 }
 const OUTDOOR: PointId = 'outdoor/temperature'
 
 /** The m² for each person in a full meeting room. */
@@ -127,14 +131,26 @@ export function equipmentControls(building: Building, id: string): Control[] {
   if (!equipment) return []
   const cold = cabinetControls(building, id)
   if (cold) return cold
+  const type = typeOf(building.model, id)
+  const isPlant = type !== undefined && isCoolingOthers(type)
+  const isOfStore = isPlant && hasCabinets(building, id)
   const loads = loadsOf(points, equipment)
   return [
     ...acknowledge(points),
-    ...points
-      .filter(isSwitch)
-      .map((point) => onOff(point, points, hasRunning(points) ? 'Unit running' : 'Switched on')),
+    ...points.filter(isSwitch).map((point) => ({
+      ...onOff(
+        point,
+        points,
+        hasRunning(points) ? 'Unit running' : isOfStore ? 'Rack running' : 'Switched on',
+      ),
+      ...(isOfStore && { hint: refrigerationHint }),
+    })),
     ...fanControls(building, id),
-    ...setpointsOf(points),
+    ...(isPlant ? inDegrees(building, id, setpointsOf(points)) : setpointsOf(points)),
+    // What the weather does to it is what one wants to try out.
+    ...(type && isGasCooler(type)
+      ? conditions(building).filter(({ kind }) => kind === 'slider')
+      : []),
     ...loads,
     ...setpointOfRoom(building, equipment),
     ...radiationControls(building, equipment),
@@ -144,6 +160,33 @@ export function equipmentControls(building: Building, id: string): Control[] {
     ...wheels(building, id),
     ...handValves(building, equipment),
   ]
+}
+
+/**
+ * Pressures that a plant holds where its refrigerant boils, each with how cold that is. That is what the
+ * pressure is chosen for.
+ */
+function inDegrees(building: Building, id: string, sliders: readonly Slider[]): Slider[] {
+  const sensors = typeOf(building.model, id)?.sensors ?? []
+  const points = pointsOf(building, id)
+  const held = new Map([...setpointsBySensor(points)].map(([sensor, { id: to }]) => [to, sensor]))
+  return sliders.map((slider): Slider => {
+    const sensor = sensors.find((it) => `${id}/${it.id}` === held.get(slider.id))
+    const measures = typeof sensor?.measures === 'object' ? sensor.measures : {}
+    const place = measures['refrigerant-pressure']?.place
+    const cycle = cyclesOf(building, id).find((it) => it.id === `${id}/${place ?? ''}`)
+    if (place === undefined) return slider
+    const finer = { ...slider, step: Math.min(slider.step, 0.5) }
+    if (!cycle) return finer
+    return {
+      ...finer,
+      format: (bar) => {
+        const celsius = boilsAt(cycle.designation, bar * 100 + ATMOSPHERE)
+        const pressure = slider.format(bar)
+        return celsius === undefined ? pressure : `${pressure}, ${formatTemperature(celsius)}`
+      },
+    }
+  })
 }
 
 /** What can be changed in a room: the temperature that its devices are asked to hold, and people. */
@@ -241,6 +284,12 @@ export function buildingSwitches(building: Building): Switch[] {
     const air = flow?.values.true_value
     return points.filter(isSwitch).map((point) => {
       const control = onOff(point, points, name)
+      const type = typeOf(building.model, id)
+      if (type && isCoolingOthers(type) && hasCabinets(building, id)) {
+        const taken = `${formatPower(plantCooling(building, id))} taken out of the cabinets`
+        const note = control.isOn ? taken : statusOf(building, id).text
+        return { ...control, note, hint: refrigerationHint }
+      }
       const blows = control.isOn && typeof air === 'number' && air >= 1
       return {
         ...control,
@@ -677,6 +726,24 @@ export function whatIsBehind(building: Building, equipment: string, breaker: Bre
   }
 }
 
+/**
+ * Whether a hand valve belongs to something that can be connected to a plant, and is not, such as heat
+ * recovery. To open it does nothing then, and to shut the pipe past it would only stop the plant.
+ */
+function leadsNowhere(model: Model, equipment: string, type: EquipmentType, name: string): boolean {
+  const open = type.connections.filter(
+    ({ id, required }) =>
+      required === false &&
+      !model.connections.some(({ from, to }) =>
+        [from, to].some((end) => end.id === equipment && end.port === id),
+      ),
+  )
+  return open.some(({ id }) => {
+    const family = id.replace(/-(in|out)$/, '')
+    return family !== id && name.startsWith(`${family}-`)
+  })
+}
+
 /** The hand valves of a piece of equipment, and those in the pipes to it. */
 function handValves(building: Building, equipment: Equipment): Switch[] {
   const { model } = building
@@ -714,7 +781,11 @@ function handValves(building: Building, equipment: Equipment): Switch[] {
       const type = typeOf(model, it.id)
       const breakers = type ? breakersIn(type, it.id).map(({ point }) => point) : []
       const valves = pointsOf(building, it.id).filter(
-        ({ id, kind, range }) => kind === 'physical' && !range && !breakers.includes(id),
+        ({ id, name, kind, range }) =>
+          kind === 'physical' &&
+          !range &&
+          !breakers.includes(id) &&
+          !(isOwn && type && leadsNowhere(model, it.id, type, name)),
       )
       return valves.flatMap(({ id, name, values }): Switch[] => {
         const { isTap, isTapWater } = movedBy(it, name)

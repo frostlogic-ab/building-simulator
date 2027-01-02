@@ -115,6 +115,7 @@ export interface EquipmentType {
           Record<string, { part?: string; place?: string; id?: string; height_percent?: number }>
         >
     accuracy: { rounding: number }
+    range?: { unit: string; min: number; max: number }
   }[]
   actuators: {
     id: string
@@ -338,3 +339,21 @@ export const isDryCooler = ({ body, connections, look }: EquipmentType): boolean
 
 export const isMovedByHand = (type: EquipmentType, part: string | undefined): boolean =>
   type.actuators.some(({ moves, by }) => by.hand && moves.includes(part ?? ''))
+
+/**
+ * Whether it compresses refrigerant for evaporators elsewhere, in two steps, and gives the heat to a cooler
+ * that stands somewhere else too.
+ */
+export const isCo2Plant = ({ body }: Pick<EquipmentType, 'body'>): boolean =>
+  body.filter(({ type }) => type === 'compressor').length > 2 &&
+  body.filter(({ type }) => type === 'receiver').length === 1 &&
+  body.every(({ type }) => !/-(condenser|evaporator)$/.test(type))
+
+/** Whether it stands outdoors and gives the heat of refrigerant from elsewhere to the air. */
+export const isGasCooler = ({
+  body,
+  connections,
+}: Pick<EquipmentType, 'body' | 'connections'>): boolean =>
+  body.some(({ type }) => type === 'air-condenser') &&
+  body.every(({ type }) => type === 'air-condenser' || type === 'fan') &&
+  connections.filter(({ medium }) => medium === 'refrigerant').length === 2

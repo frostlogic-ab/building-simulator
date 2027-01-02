@@ -49,10 +49,11 @@ import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
 import type { Stream } from './streams'
 
 /**
- * The most streams that a building can have, and points of the line of each. A supermarket has about 3,500.
- * It is also as many rows as a texture has on every graphics card.
+ * The most streams that can be drawn at once. A supermarket has about 3,500. It is also as many rows as a
+ * texture has on every graphics card.
  */
-const MOST = 8192
+export const MOST = 8192
+/** The points of the line of each. */
 const POINTS = 96
 /**
  * Numbers of four parts that each stream has: its movement, the colour of its start and whether it
