@@ -616,7 +616,9 @@ function createSign(isLit: boolean): NodeMaterial {
     return material
   }
   const material = canFade(new MeshBasicNodeMaterial())
-  material.colorNode = words.mul(mix(0.55, 2.2, lightLevel))
+  // Letters without a board, in the warm light of the design.
+  material.maskNode = solidMask.and(luminance(words).greaterThan(0.3))
+  material.colorNode = vec3(1, 0.62, 0.42).mul(mix(0.75, 2.2, lightLevel))
   return material
 }
 

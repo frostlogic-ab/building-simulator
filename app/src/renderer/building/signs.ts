@@ -1,5 +1,5 @@
 import { type BufferGeometry, PlaneGeometry } from 'three/webgpu'
-import { box, cylinder, type Parts, type Point } from '../scene/geometry'
+import { box, cylinder, type Parts } from '../scene/geometry'
 import { cellFor } from '../scene/words'
 import type { Furniture } from './furniture'
 import type { SignPlan, ViewSide } from './plan'
@@ -41,14 +41,7 @@ export const hangingSign = (text: string, width: number, above: number): Furnitu
   },
 })
 
-/** A sign outside, which gives light in the dark. */
+/** A sign on a wall outside: letters by themselves, which give light in the dark. */
 export function addSign(parts: Parts, { text, at, faces, width }: SignPlan): void {
-  const turn = TOWARDS[faces]
-  const before = (away: number): Point => [
-    at[0] + Math.sin(turn) * away,
-    at[1],
-    at[2] + Math.cos(turn) * away,
-  ]
-  parts.add('dark', box(width, width * HEIGHT, 0.1), at, [0, turn, 0])
-  parts.add('litSign', wordsOn(text, width), before(0.054), [0, turn, 0])
+  parts.add('litSign', wordsOn(text, width), at, [0, TOWARDS[faces], 0])
 }
