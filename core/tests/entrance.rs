@@ -231,6 +231,17 @@ fn the_air_curtain_is_warm_only_while_the_room_needs_heat() {
     let warmer = air(&run) - run.room("room-1");
     println!("and {warmer:.1} K more than the room when that is too warm");
     assert!(warmer < 1.5, "{warmer} K");
+
+    // At night it asks for no warm air, so that the BMS does not miss any.
+    run.set("outdoor/temperature", 0.0);
+    run.write("entrance-1/room-setpoint", Value::Number(26.0));
+    run.write("entrance-1/on", Value::Switch(false));
+    run.run(10 * MINUTE);
+    let values = run.now().points().values(&point("entrance-1/air-setpoint"));
+    let Some(Value::Number(asked)) = values.and_then(|it| it.measured) else {
+        panic!("it says nothing: {values:?}");
+    };
+    assert!((asked - run.room("room-1")).abs() < 1.0, "{asked} °C");
 }
 
 #[test]

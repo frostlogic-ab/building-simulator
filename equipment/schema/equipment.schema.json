@@ -1690,7 +1690,7 @@
           "const": "air-demand"
         },
         {
-          "description": "Runs the air curtain over a door. Its fan goes at full speed while the door is open and for\n`run-on` after that, and else at `idle-speed`, because it cannot start as fast as someone\nwalks in. Its air is as warm as `warmest` while the room is no warmer than its setpoint,\nand then less and less warm, until it is not heated at all when the room is `band` warmer.\nReads: `on`, a switch without which it stands still; `door` in %, how far that is open; and\n`temperature` and `setpoint` in °C, those of the room. Writes: `fan`, and `air-setpoint`, a\nstatus in °C that a `supply-temperature` can follow. Values: `idle-speed` in %, `run-on` in\ns, `warmest` in °C, and `band` in K.",
+          "description": "Runs the air curtain over a door. Its fan goes at full speed while the door is open and for\n`run-on` after that, and else at `idle-speed`, because it cannot start as fast as someone\nwalks in. Its air is as warm as `warmest` while the room is no warmer than its setpoint,\nand then less and less warm, until it is not heated at all when the room is `band` warmer.\nWhile it stands still, it asks for air as warm as the room.\nReads: `on`, a switch without which it stands still; `door` in %, how far that is open; and\n`temperature` and `setpoint` in °C, those of the room. Writes: `fan`, and `air-setpoint`, a\nstatus in °C that a `supply-temperature` can follow. Values: `idle-speed` in %, `run-on` in\ns, `warmest` in °C, and `band` in K.",
           "type": "string",
           "const": "air-curtain"
         },

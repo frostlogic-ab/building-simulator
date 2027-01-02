@@ -51,7 +51,8 @@ impl Logic for AirCurtain {
         } else {
             (self.left - unit.interval).max(0.0)
         };
-        let speed = if !unit.is_on(&self.on) {
+        let is_on = unit.is_on(&self.on);
+        let speed = if !is_on {
             0.0
         } else if is_open || self.left > 0.0 {
             100.0
@@ -62,7 +63,12 @@ impl Logic for AirCurtain {
 
         let room = unit.number(&self.temperature);
         let too_warm = (room - unit.number(&self.setpoint)) / self.band;
-        let share = 1.0 - too_warm.clamp(0.0, 1.0);
+        // Nobody waits for warm air while it stands still.
+        let share = if is_on {
+            1.0 - too_warm.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let warmer = share * (self.warmest - room).max(0.0);
         unit.report_number(&self.air_setpoint, room + warmer);
     }

@@ -126,6 +126,7 @@ pub enum FunctionType {
     /// `run-on` after that, and else at `idle-speed`, because it cannot start as fast as someone
     /// walks in. Its air is as warm as `warmest` while the room is no warmer than its setpoint,
     /// and then less and less warm, until it is not heated at all when the room is `band` warmer.
+    /// While it stands still, it asks for air as warm as the room.
     /// Reads: `on`, a switch without which it stands still; `door` in %, how far that is open; and
     /// `temperature` and `setpoint` in °C, those of the room. Writes: `fan`, and `air-setpoint`, a
     /// status in °C that a `supply-temperature` can follow. Values: `idle-speed` in %, `run-on` in
