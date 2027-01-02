@@ -5,6 +5,7 @@ import { typeOf } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { formatNumber, formatPower } from '../format'
 import { type Point, pointsOf, reported, setpointsBySensor } from './points'
+import { refrigerationFacts } from './refrigeration'
 import { NO_POWER, NOT_CONNECTED, type Status, statusOf } from './status'
 import { codeOf, formatValue, words } from './words'
 
@@ -31,6 +32,8 @@ export interface EquipmentInWords {
   readonly name: string
   readonly place: string
   readonly status: Status
+  /** What says most about it, where no point has that alone. It comes before its points. */
+  readonly keys: readonly Fact[]
   readonly rows: readonly Row[]
   readonly facts: readonly Fact[]
 }
@@ -51,6 +54,7 @@ export function equipmentInWords(
     name: found.name,
     place: model.rooms.find(({ id }) => id === found.room)?.name ?? 'Plant space',
     status: statusOf(building, equipment),
+    keys: refrigerationFacts(building, equipment),
     rows: rowsOf(points),
     facts: [
       ...electricFacts(building, equipment),

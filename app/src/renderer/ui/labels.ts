@@ -86,6 +86,7 @@ const KEY_POINTS: Partial<Record<SystemId, readonly string[]>> = {
     'brine-out',
     'heat-to-room',
     'from-tank',
+    'cooled-gas',
   ],
   el: ['power'],
   water: ['hot-water'],
@@ -239,25 +240,34 @@ export interface PlacedSensor extends Box {
 
 /**
  * Puts the labels of sensors in a column on each side of the equipment, in the order in which their
- * lines do not cross. A sensor behind the camera, or one too many for the column, gets `null`.
+ * lines do not cross. They also stay beside what is at `around`, where there is room. A sensor behind the camera, or one too many for the column, gets `null`.
  */
-export function placeSensors(spots: readonly (Spot | null)[], area: Area): (PlacedSensor | null)[] {
+export function placeSensors(
+  spots: readonly (Spot | null)[],
+  area: Area,
+  around: readonly (Spot | null)[] = [],
+): (PlacedSensor | null)[] {
   const { width, height } = SENSOR_SIZE
   const placed = spots.map((): PlacedSensor | null => null)
   const seen = spots.flatMap((spot, index) => (spot ? [{ spot, index }] : []))
   if (seen.length === 0) return placed
 
   const across = seen.map(({ spot }) => spot.x)
+  const edges = around.flatMap((spot) => (spot ? [spot.x] : []))
   const middle = across.reduce((sum, x) => sum + x, 0) / across.length
   const [first, last] = [area.left + EDGE, area.right - EDGE - width]
   const left = clamp(
-    Math.min(...across) - AWAY - width,
+    Math.min(Math.min(...across) - AWAY, Math.min(...edges) - GAP) - width,
     first,
     Math.max(first, Math.min(middle - AWAY - width, last - width - GAP)),
   )
   const right = Math.max(
     left + width + GAP,
-    clamp(Math.max(...across) + AWAY, Math.min(last, middle + AWAY), last),
+    clamp(
+      Math.max(Math.max(...across) + AWAY, Math.max(...edges) + GAP),
+      Math.min(last, middle + AWAY),
+      last,
+    ),
   )
 
   const sorted = seen.toSorted((a, b) => a.spot.x - b.spot.x)
@@ -299,6 +309,8 @@ export interface Labelled {
   tagged(): readonly Tagged[]
   /** The sensors of a piece of equipment. */
   sensors(equipment: string): readonly SensorPlace[]
+  /** The corners of equipment whose labels stand beside all of it. It is empty for others. */
+  corners(equipment: string): readonly Vector3[]
   /** What the panels leave free. */
   area(): Area
   /** Where something else is written in the picture. No tag is put there. */
@@ -388,18 +400,21 @@ export class Labels {
     }
 
     const sensors = this.labelled.sensors(id)
-    if (sensors.length === 0) {
-      // All of them at once, for a tour that has the values in its text.
-      for (const element of this.sensorElements.values()) {
+    const withLabel = new Set(sensors.map((it) => it.id))
+    // A machine with many has no label for each of them, and a tour has the values in its text.
+    if (sensors.length < this.sensorElements.size) {
+      for (const [sensor, element] of this.sensorElements) {
+        if (withLabel.has(sensor)) continue
         for (const part of [element.item, element.line, element.dot])
           part.toggleAttribute('hidden', true)
         element.shown = null
       }
-      return []
     }
+    if (sensors.length === 0) return []
     const places = placeSensors(
       sensors.map(({ at }) => spotOf(at, this.camera, size)),
       this.labelled.area(),
+      this.labelled.corners(id).map((at) => spotOf(at, this.camera, size)),
     )
     // They glide when two of them change places.
     const share = this.motion.matches ? 1 : 1 - Math.exp(-seconds * 13)

@@ -1,5 +1,8 @@
-import { REFRIGERANT } from '../flows/refrigerant'
+import { hasRefrigerant, typeOf } from '../equipment/type'
+import { REFRIGERANT, type RefrigerantState } from '../flows/refrigerant'
+import { canPassCriticalPoint } from '../flows/saturation'
 import { cssGradient, type Scale, SCALES, type ScaleName } from '../flows/scales'
+import type { Store } from '../state/store'
 import { PROTOCOLS } from './details/network'
 import { html } from './dom'
 import { formatNumber } from './format'
@@ -19,19 +22,46 @@ const SHOWN: Partial<Record<SystemId, Pick<Scale, 'from' | 'to'>>> = {
   cool: { from: 5, to: 22 },
 }
 
-/** The four states of the refrigerant, each with its colour in the 3D view. */
-const refrigerant = (): HTMLElement[] =>
-  Object.values(REFRIGERANT).map(({ name, colour }) => {
-    const dot = html('i', { class: 'state-dot', 'aria-hidden': 'true' })
-    dot.style.background = `#${colour.getHexString()}`
-    return html('span', { class: 'state' }, dot, name)
-  })
+/**
+ * The states of the refrigerant, each with its colour in the 3D view. The one above the critical point is
+ * only there in a building with a refrigerant that gets there.
+ */
+const refrigerant = (canPass: boolean): HTMLElement[] =>
+  (Object.keys(REFRIGERANT) as RefrigerantState[])
+    .filter((state) => canPass || state !== 'supercritical')
+    .map((state) => {
+      const { name, colour } = REFRIGERANT[state]
+      const dot = html('i', { class: 'state-dot', 'aria-hidden': 'true' })
+      dot.style.background = `#${colour.getHexString()}`
+      return html('span', { class: 'state' }, dot, name)
+    })
 
 /** What the colours of the chosen system mean. */
-export function createLegend(view: View): HTMLElement {
+export function createLegend(store: Store, view: View): HTMLElement {
   const legend = html('div', { class: 'legend' })
+  let shown = ''
+
+  const canPass = () =>
+    (store.building?.refrigerant_circuits ?? []).some((it) => canPassCriticalPoint(it.designation))
+  /** Whether what the user looks at has refrigerant in it. Only that is then in colour. */
+  const isRefrigerated = () =>
+    view.selected?.kind === 'equipment' &&
+    store.building !== undefined &&
+    hasRefrigerant(typeOf(store.building.model, view.selected.id))
+
+  /** Only when it has changed: a new list each time would be read out again. */
+  function update(): void {
+    const key = [view.system, canPass(), isRefrigerated()].join()
+    if (key === shown) return
+    shown = key
+    show()
+  }
 
   function show(): void {
+    if (isRefrigerated()) {
+      legend.replaceChildren(...refrigerant(canPass()))
+      return
+    }
     const name = SCALE_OF[view.system]
     if (name) {
       const { from, to } = SHOWN[view.system] ?? SCALES[name]
@@ -44,7 +74,7 @@ export function createLegend(view: View): HTMLElement {
         html('span', { class: 'visually-hidden' }, ' to '),
         html('span', {}, `${formatNumber(to)} °C`),
       )
-      if (view.system === 'cool') legend.prepend(...refrigerant())
+      if (view.system === 'cool') legend.prepend(...refrigerant(canPass()))
     } else if (view.system === 'el') {
       const text = 'Each pulse is a symbol. Direction and strength follow the calculated power.'
       legend.replaceChildren(html('span', {}, text))
@@ -58,7 +88,8 @@ export function createLegend(view: View): HTMLElement {
     }
   }
 
-  view.subscribe(show)
-  show()
+  view.subscribe(update)
+  store.subscribe(update)
+  update()
   return legend
 }

@@ -4,6 +4,7 @@ import { makeCeilingPanel } from './ceiling-panel'
 import { makeChilledBeam } from './chilled-beam'
 import { makeCoil } from './coil'
 import { makeCompressor } from './compressor'
+import { makeControlCabinet } from './control-cabinet'
 import { makeController } from './controller'
 import { makeDamper } from './damper'
 import { makeDuctDamper } from './duct-damper'
@@ -15,7 +16,10 @@ import { makeFrame } from './frame'
 import { makeGauge } from './gauge'
 import { makeHeatMeter } from './heat-meter'
 import { makeHeatingRods } from './heating-rods'
+import { makeLamp } from './lamp'
+import { makeOilSeparator } from './oil-separator'
 import type { MakePart } from './part'
+import { makePistonCompressor } from './piston-compressor'
 import { makePlates } from './plates'
 import { makePump } from './pump'
 import { makeRadiator, makeRadiatorValve } from './radiator'
@@ -59,6 +63,10 @@ export const PARTS = {
   anemometer: makeAnemometer,
   'sun-sensor': makeSunSensor,
   compressor: makeCompressor,
+  'piston-compressor': makePistonCompressor,
+  'oil-separator': makeOilSeparator,
+  'control-cabinet': makeControlCabinet,
+  lamp: makeLamp,
   'expansion-valve': makeExpansionValve,
   receiver: makeReceiver,
   evaporator: makeEvaporator,

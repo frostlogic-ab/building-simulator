@@ -2518,135 +2518,318 @@
         }
       },
       {
-        "shape": "tank",
-        "part": "receiver",
-        "position": {
-          "x_m": -1.75,
-          "y_m": 0,
-          "z_m": 0.95
-        }
-      },
-      {
-        "shape": "tank",
+        "shape": "piston-compressor",
         "part": "chilled-1",
         "position": {
-          "x_m": -0.85,
-          "y_m": -0.42,
-          "z_m": 0.4
+          "x_m": -1.72,
+          "y_m": -0.02,
+          "z_m": 1.21
         }
       },
       {
-        "shape": "tank",
+        "shape": "piston-compressor",
         "part": "chilled-2",
         "position": {
-          "x_m": -0.25,
-          "y_m": -0.42,
-          "z_m": 0.4
+          "x_m": -1.34,
+          "y_m": -0.02,
+          "z_m": 1.21
         }
       },
       {
-        "shape": "tank",
+        "shape": "piston-compressor",
         "part": "chilled-3",
         "position": {
-          "x_m": 0.35,
-          "y_m": -0.42,
-          "z_m": 0.4
+          "x_m": -0.96,
+          "y_m": -0.02,
+          "z_m": 1.21
         }
       },
       {
-        "shape": "tank",
+        "shape": "piston-compressor",
         "part": "chilled-4",
         "position": {
-          "x_m": 0.95,
-          "y_m": -0.42,
-          "z_m": 0.4
+          "x_m": -0.58,
+          "y_m": -0.02,
+          "z_m": 1.21
         }
       },
       {
-        "shape": "tank",
+        "shape": "piston-compressor",
         "part": "frozen-1",
         "position": {
-          "x_m": -0.85,
-          "y_m": 0.42,
-          "z_m": 0.4
+          "x_m": -0.1,
+          "y_m": -0.02,
+          "z_m": 1.21
         }
       },
       {
-        "shape": "tank",
+        "shape": "piston-compressor",
         "part": "frozen-2",
         "position": {
-          "x_m": -0.25,
-          "y_m": 0.42,
-          "z_m": 0.4
+          "x_m": 0.28,
+          "y_m": -0.02,
+          "z_m": 1.21
         }
       },
       {
-        "shape": "tank",
+        "shape": "piston-compressor",
         "part": "frozen-3",
         "position": {
-          "x_m": 0.35,
-          "y_m": 0.42,
-          "z_m": 0.4
+          "x_m": 0.66,
+          "y_m": -0.02,
+          "z_m": 1.21
         }
       },
       {
-        "shape": "valve",
+        "shape": "receiver",
+        "part": "receiver",
+        "position": {
+          "x_m": -0.95,
+          "y_m": -0.05,
+          "z_m": 0.5
+        }
+      },
+      {
+        "shape": "oil-separator",
+        "part": "discharge-pipe",
+        "position": {
+          "x_m": 0.5,
+          "y_m": -0.05,
+          "z_m": 0.54
+        }
+      },
+      {
+        "shape": "expansion-valve",
         "part": "high-pressure-valve",
         "position": {
-          "x_m": -1.1,
-          "y_m": 0.35,
-          "z_m": 1.5
+          "x_m": 0.02,
+          "y_m": -0.34,
+          "z_m": 0.5
+        }
+      },
+      {
+        "shape": "expansion-valve",
+        "part": "flash-gas-valve",
+        "position": {
+          "x_m": -1.6,
+          "y_m": -0.4,
+          "z_m": 0.62
         }
       },
       {
         "shape": "valve",
-        "part": "flash-gas-valve",
+        "part": "heat-recovery-bypass",
         "position": {
-          "x_m": -0.6,
-          "y_m": 0.35,
-          "z_m": 1.5
+          "x_m": -0.42,
+          "y_m": 0,
+          "z_m": 1.82
         }
       },
       {
-        "shape": "controller-box",
+        "shape": "valve",
+        "part": "heat-recovery-valve-out",
         "position": {
-          "x_m": 1.15,
-          "y_m": 0.5,
-          "z_m": 1.45
+          "x_m": 0.42,
+          "y_m": 0,
+          "z_m": 1.82
+        }
+      },
+      {
+        "shape": "valve",
+        "part": "heat-recovery-valve-in",
+        "position": {
+          "x_m": 0.84,
+          "y_m": 0,
+          "z_m": 1.82
+        }
+      },
+      {
+        "shape": "valve",
+        "part": "extra-cooling-bypass",
+        "position": {
+          "x_m": 0,
+          "y_m": 0,
+          "z_m": 1.82
+        }
+      },
+      {
+        "shape": "valve",
+        "part": "extra-cooling-valve-out",
+        "position": {
+          "x_m": 1.26,
+          "y_m": 0,
+          "z_m": 1.9
+        }
+      },
+      {
+        "shape": "valve",
+        "part": "extra-cooling-valve-in",
+        "position": {
+          "x_m": 1.68,
+          "y_m": 0,
+          "z_m": 1.9
         }
       },
       {
         "shape": "gauge",
+        "part": "frozen-1",
         "position": {
-          "x_m": -0.6,
-          "y_m": 0.55,
-          "z_m": 1.6
+          "x_m": -1.9,
+          "y_m": -0.62,
+          "z_m": 1.68
         }
       },
       {
         "shape": "gauge",
+        "part": "chilled-1",
         "position": {
-          "x_m": -0.2,
-          "y_m": 0.55,
-          "z_m": 1.6
+          "x_m": -1.74,
+          "y_m": -0.62,
+          "z_m": 1.68
         }
       },
       {
         "shape": "gauge",
+        "part": "discharge-pipe",
         "position": {
-          "x_m": 0.2,
-          "y_m": 0.55,
-          "z_m": 1.6
+          "x_m": -1.58,
+          "y_m": -0.62,
+          "z_m": 1.68
         }
       },
       {
-        "shape": "gauge",
+        "shape": "control-cabinet",
         "position": {
-          "x_m": 0.6,
-          "y_m": 0.55,
-          "z_m": 1.6
+          "x_m": 1.43,
+          "y_m": -0.33,
+          "z_m": 1.045
+        }
+      },
+      {
+        "shape": "lamp",
+        "part": "chilled-1",
+        "position": {
+          "x_m": 1.31,
+          "y_m": -0.543,
+          "z_m": 1.224
+        }
+      },
+      {
+        "shape": "lamp",
+        "part": "chilled-2",
+        "position": {
+          "x_m": 1.3800000000000001,
+          "y_m": -0.543,
+          "z_m": 1.224
+        }
+      },
+      {
+        "shape": "lamp",
+        "part": "chilled-3",
+        "position": {
+          "x_m": 1.4500000000000002,
+          "y_m": -0.543,
+          "z_m": 1.224
+        }
+      },
+      {
+        "shape": "lamp",
+        "part": "chilled-4",
+        "position": {
+          "x_m": 1.52,
+          "y_m": -0.543,
+          "z_m": 1.224
+        }
+      },
+      {
+        "shape": "lamp",
+        "part": "frozen-1",
+        "position": {
+          "x_m": 1.59,
+          "y_m": -0.543,
+          "z_m": 1.224
+        }
+      },
+      {
+        "shape": "lamp",
+        "part": "frozen-2",
+        "position": {
+          "x_m": 1.6600000000000001,
+          "y_m": -0.543,
+          "z_m": 1.224
+        }
+      },
+      {
+        "shape": "lamp",
+        "part": "frozen-3",
+        "position": {
+          "x_m": 1.73,
+          "y_m": -0.543,
+          "z_m": 1.224
         }
       }
     ]
-  }
+  },
+  "tour": [
+    {
+      "title": "The small ones work for the freezers",
+      "text": "They lift the gas from {frozen-pressure} to {chilled-pressure} and hand it to the big ones. Two steps use less electricity than one. The first of them runs at {frozen-1}, and the others help when that is not enough.",
+      "duration_s": 13,
+      "parts": ["frozen-1", "frozen-2", "frozen-3"],
+      "from": {
+        "right": 0.1,
+        "up": 0.2,
+        "front": 1
+      },
+      "around_m": 0.25
+    },
+    {
+      "title": "The big ones work for everything else",
+      "text": "They squeeze all the gas to {high-pressure}. That makes it {hot-gas} hot. The first one turns as fast as it has to, now at {chilled-1}. The others start one after the other. The lamp on each is green while it runs, and the bar below it shows how fast.",
+      "duration_s": 15,
+      "parts": ["chilled-1", "chilled-2", "chilled-3", "chilled-4"],
+      "from": {
+        "right": -0.1,
+        "up": 0.2,
+        "front": 1
+      },
+      "around_m": 0.25
+    },
+    {
+      "title": "High pressure is the price of CO₂",
+      "text": "It is {high-pressure} here now. In cool weather the gas turns to liquid on the roof, which uses the least electricity. In warm weather it is above its critical point: it no longer turns to liquid, and only gets denser as it cools. The colour of the pipes shows which one it is.",
+      "duration_s": 16,
+      "parts": ["discharge-pipe", "chilled-4"],
+      "from": {
+        "right": 0.2,
+        "up": 0.3,
+        "front": 1
+      },
+      "around_m": 0.45
+    },
+    {
+      "title": "A valve lets the pressure drop",
+      "text": "What comes back from the roof is {cooled-gas}. This valve, open {high-pressure-valve} now, lets it down to {receiver-pressure}. It gets cold at once, and most of it is liquid.",
+      "duration_s": 12,
+      "parts": ["high-pressure-valve"],
+      "from": {
+        "right": 0.25,
+        "up": 0.15,
+        "front": 1
+      },
+      "around_m": 0.4
+    },
+    {
+      "title": "Liquid waits in the receiver",
+      "text": "Liquid at {liquid} is stored here, and flows out to the cabinets when their valves open. The glass pipe shows how high it stands. The gas above it goes straight back to the big compressors.",
+      "duration_s": 13,
+      "parts": ["receiver"],
+      "from": {
+        "right": -0.2,
+        "up": 0.15,
+        "front": 1
+      },
+      "around_m": 0.3
+    }
+  ]
 }

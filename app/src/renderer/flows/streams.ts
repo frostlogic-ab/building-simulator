@@ -176,17 +176,20 @@ const circle = (radius: number) => Math.PI * radius ** 2
 const PIECES = 10
 
 /** The pieces of a branch, each with the change that is done along it. */
-function inPieces(whole: Stream, { route, radius, done: [from, to] }: Branch): Stream[] {
-  const count = from === to ? 1 : PIECES
-  const line = count === 1 ? route : spacedEvenly(roundCorners(route, whole.bend), 4 * count + 1)
+function inPieces(whole: Stream, branch: Branch): Stream[] {
+  const { route, radius, bend = whole.bend, isPipe, mixedWith } = branch
+  const [from, to] = branch.done
+  const count = from === to || isPipe ? 1 : PIECES
+  const line = count === 1 ? route : spacedEvenly(roundCorners(route, bend), 4 * count + 1)
   return Array.from({ length: count }, (_, i): Stream => ({
     ...whole,
     radius,
     route: count === 1 ? line : line.slice(4 * i, 4 * i + 5),
     // The bends are made already.
-    bend: count === 1 ? whole.bend : 0,
+    bend: count === 1 ? bend : 0,
     done: [from + ((to - from) * i) / count, from + ((to - from) * (i + 1)) / count],
     area: circle(radius),
+    ...(mixedWith && { mixedWith }),
   }))
 }
 

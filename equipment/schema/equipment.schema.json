@@ -2393,6 +2393,26 @@
           "const": "compressor"
         },
         {
+          "description": "A compressor that is bolted together, with two heads in front and its motor behind them. A\nbar on it shows how fast it runs.",
+          "type": "string",
+          "const": "piston-compressor"
+        },
+        {
+          "description": "A steel bottle that takes the oil out of the hot gas.",
+          "type": "string",
+          "const": "oil-separator"
+        },
+        {
+          "description": "A cabinet on the floor with the controller of a large machine, and its screen.",
+          "type": "string",
+          "const": "control-cabinet"
+        },
+        {
+          "description": "A small green lamp that is lit while its part runs.",
+          "type": "string",
+          "const": "lamp"
+        },
+        {
           "description": "A small brass valve that drops the pressure of a refrigerant, with a motor on top.",
           "type": "string",
           "const": "expansion-valve"
