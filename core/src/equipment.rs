@@ -35,7 +35,8 @@ pub use own::{OwnEquipment, OwnTypes, folder_of_user};
 pub use parts::PartType;
 pub(crate) use plant::people_in;
 pub use plant::{
-    BeamState, CaseState, CoilState, CustomPartNow, DoorState, Plant, RoomState, air_parts,
+    BeamState, CaseState, CoilState, CustomPartNow, DoorState, EntranceState, OpeningState,
+    OutdoorExchange, Plant, RoomState, air_parts,
 };
 pub use refrigeration::RefrigerantName;
 
@@ -52,7 +53,7 @@ const FILE: &str = "equipment.json";
 pub type Library = BTreeMap<Id, Arc<EquipmentType>>;
 
 /// The folder and the `equipment.json` of each built-in type.
-const BUILT_IN: [(&str, &str); 39] = [
+const BUILT_IN: [(&str, &str); 41] = [
     ("ahu", include_str!("../../equipment/ahu/equipment.json")),
     (
         "buffer-tank",
@@ -73,6 +74,10 @@ const BUILT_IN: [(&str, &str); 39] = [
     (
         "chiller",
         include_str!("../../equipment/chiller/equipment.json"),
+    ),
+    (
+        "cloth-duct",
+        include_str!("../../equipment/cloth-duct/equipment.json"),
     ),
     (
         "co2-plant",
@@ -113,6 +118,10 @@ const BUILT_IN: [(&str, &str); 39] = [
     (
         "energy-meter",
         include_str!("../../equipment/energy-meter/equipment.json"),
+    ),
+    (
+        "entrance",
+        include_str!("../../equipment/entrance/equipment.json"),
     ),
     (
         "evaporator",

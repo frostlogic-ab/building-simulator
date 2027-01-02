@@ -296,6 +296,7 @@ impl WaterNetwork {
                 BranchId::Inside {
                     equipment, part, ..
                 } => format!("{equipment}/{part}"),
+                BranchId::Opening { .. } => unreachable!("only air passes an opening"),
             };
             match &branch.part {
                 Part::Pump(it) => Some(it.heat_report(name)),

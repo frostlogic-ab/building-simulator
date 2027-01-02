@@ -1466,6 +1466,7 @@ impl From<BranchId> for RefrigerantThrough {
             BranchId::Inside {
                 equipment, part, ..
             } => Self::Part { equipment, part },
+            BranchId::Opening { .. } => unreachable!("only air passes an opening"),
         }
     }
 }

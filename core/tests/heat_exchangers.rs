@@ -6,6 +6,7 @@ use std::fs;
 use std::time::Duration;
 
 use bsim_core::clock::{Clock, Mode, Moment, STEP, Simulated, steps_in};
+use bsim_core::physics::air_content::Content;
 use bsim_core::physics::balance::{Balanced, HeatReport, Side};
 use bsim_core::physics::coil::{Coil, CoilSize, ImpossibleCoil};
 use bsim_core::physics::heat_source::HeatSource;
@@ -572,4 +573,120 @@ fn heat_adds_up_in_the_wheel_and_the_coil_through_every_change() {
         clock.control().send(change);
         assert_balance(&mut clock, minutes(20));
     }
+}
+
+// Moisture.
+
+/// On a cold day the used air leaves water on the wheel, and the dry outdoor air takes it along
+/// again. Nothing is lost, and the supply air is more humid than without that.
+#[test]
+fn a_wheel_gives_back_moisture_on_a_cold_day() {
+    let mut wheel = Wheel::new(WHEEL, EXTRACT).expect("a possible wheel");
+    let (outdoor, extract) = (
+        Content::outdoors(OUTDOOR, 0.8),
+        Content::outdoors(EXTRACT, 0.5),
+    );
+    let air = |temperature| Air {
+        flow: WHEEL.air_flow,
+        temperature,
+    };
+    let seconds = STEP.as_secs_f64();
+    let mut missing = 0.0;
+    let mut last = (0.0, 0.0);
+    for _ in 0..steps_in(minutes(24 * 60)) {
+        let before = wheel.water() + wheel.drained();
+        let (supply_air, _) = wheel.step(1.0, air(OUTDOOR), air(EXTRACT));
+        let (supply, exhaust) = wheel.pass_water(1.0, outdoor.water, extract.water);
+        let taken = WHEEL.air_flow * (outdoor.water + extract.water - supply - exhaust);
+        missing += taken * seconds - (wheel.water() + wheel.drained() - before);
+        last = (supply, supply_air.temperature);
+    }
+    let (supply, temperature) = last;
+    let back = (supply - outdoor.water) / (extract.water - outdoor.water);
+    println!(
+        "{:.0}% of the moisture comes back at {temperature:.1} °C, {:.1} kg is on the wheel and {:.1} fell off",
+        back * 100.0,
+        wheel.water(),
+        wheel.drained()
+    );
+    assert!(missing.abs() < 1e-9, "{missing} kg");
+    assert!((0.2..0.8).contains(&back), "{back}");
+    // Frost grows at its cold end until the matrix holds no more: 0.2 mm on some 40 m².
+    assert!(
+        wheel.drained() > 0.0 && wheel.water() < 10.0,
+        "{} kg",
+        wheel.water()
+    );
+}
+
+/// Used air that is as dry as the outdoor air leaves nothing, and all stays as it was.
+#[test]
+fn a_wheel_stays_dry_where_the_air_is_dry() {
+    let mut wheel = Wheel::new(WHEEL, EXTRACT).expect("a possible wheel");
+    let dry = Content::outdoors(OUTDOOR, 0.5).water;
+    for _ in 0..steps_in(minutes(30)) {
+        let air = |temperature| Air {
+            flow: WHEEL.air_flow,
+            temperature,
+        };
+        wheel.step(1.0, air(OUTDOOR), air(EXTRACT));
+        assert_eq!(wheel.pass_water(1.0, dry, dry), (dry, dry));
+    }
+    assert_eq!(wheel.water(), 0.0);
+}
+
+/// A coil with water of 6 °C in air of 25 °C and 60%, which has its dew point at 16.7 °C.
+#[test]
+fn a_cold_coil_takes_water_from_humid_air_and_gets_its_heat() {
+    let size = CoilSize {
+        power: 4000.0,
+        air_flow: litres(300.0),
+        air_in: 25.0,
+        water_in: 6.0,
+        water_out: 12.0,
+        water_mass: 2.0,
+        metal_mass: 6.0,
+    };
+    let run = |humidity: f64| {
+        let mut coil = Coil::new(size.mirrored(), 20.0).expect("a possible coil");
+        let air = Air {
+            flow: size.air_flow,
+            temperature: size.air_in,
+        };
+        let water = Water {
+            flow: size.power / (4184.0 * 6.0),
+            temperature: size.water_in,
+        };
+        let enters = Content::outdoors(size.air_in, humidity).water;
+        let (mut leaves, mut out, mut lost) = (enters, (air, water), 0.0);
+        for _ in 0..steps_in(minutes(30)) {
+            out = coil.step(air, water);
+            leaves = coil.dry(enters);
+            lost += size.air_flow * (enters - leaves) * STEP.as_secs_f64();
+        }
+        assert!((lost - coil.drained()).abs() < 1e-9, "{lost} kg");
+        let carries = Content {
+            co2: 0.0,
+            water: leaves,
+        };
+        (
+            out,
+            enters - leaves,
+            carries.relative_humidity(out.0.temperature),
+        )
+    };
+    let (dry, lost, _) = run(0.2);
+    assert_eq!(lost, 0.0, "air of 20% is drier than the coil");
+    let (humid, lost, humidity) = run(0.6);
+    println!(
+        "{:.1} g of each kg settles. The air leaves with {:.0}%, and {:.1} K warmer than dry air",
+        lost * 1000.0,
+        humidity * 100.0,
+        humid.0.temperature - dry.0.temperature
+    );
+    assert!(lost > 0.001, "{lost}");
+    assert!((0.7..=1.0).contains(&humidity), "{humidity}");
+    // The heat of the water warms the coil.
+    assert!(humid.0.temperature > dry.0.temperature + 0.5);
+    assert!(humid.1.temperature > dry.1.temperature + 0.5);
 }

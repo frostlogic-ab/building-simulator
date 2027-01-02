@@ -19,7 +19,8 @@
 //! while the walls take days.
 //!
 //! A door between two rooms is a [`Doorway`]. While it is open, cold air flows out at the
-//! bottom and as much warm air flows in at the top, with its moisture and CO₂.
+//! bottom and as much warm air flows in at the top, with its moisture and CO₂. Where there is no
+//! wall at all, as between two parts of one hall, it is a doorway that is always open.
 //!
 //! It differs from VDI 6007 in two ways. Both bring it closer to the reference
 //! model in `validation/`:
@@ -53,10 +54,10 @@ use chrono::{NaiveDateTime, Timelike};
 use serde_json::{Map, Value as Json, json};
 
 use crate::clock::STEP;
-use crate::model::Building;
 use crate::model::moment::{Keep, Stored, field};
 use crate::model::occupancy::Week;
 use crate::model::room::{self, Faces};
+use crate::model::{Building, Id};
 
 use super::balance::{HeatReport, Side};
 use super::media::{AIR_DENSITY, AIR_HEAT_CAPACITY, Air};
@@ -118,6 +119,8 @@ pub struct Gains {
     /// What the air that comes in through doors brings, less what leaves with as much air
     /// from here. The next room reports the same heat.
     pub doors: f64,
+    /// The same through the doors to the outdoors: see [`super::entrance`].
+    pub entrances: f64,
 }
 
 impl Gains {
@@ -142,6 +145,7 @@ impl Gains {
             + self.sun
             + self.goods
             + self.doors
+            + self.entrances
     }
 
     fn radiant(&self) -> f64 {
@@ -460,7 +464,7 @@ const SHORT_OPENING: f64 = 0.8;
 /// open. Assumption: about 3 m³/h for a cold room.
 const SHUT: f64 = 0.002;
 
-/// A door between two rooms.
+/// A door between two rooms, or an opening without one.
 ///
 /// The air in the colder room is heavier, so it falls out at the bottom of the open door, and
 /// warm air takes its place at the top. The flow is that of Gosney and Olama (1975), as in
@@ -478,42 +482,79 @@ pub struct Doorway {
     height: f64,
     /// The share of the air that gets past the curtain.
     passes: f64,
-    /// It is opened this often, in s, and stays open for so long.
-    every: f64,
-    open: f64,
-    in_use: Option<Week>,
+    /// `None` for an opening without a door.
+    door: Option<Door>,
     // The last step.
     is_open: bool,
     flow: f64,
     water: f64,
 }
 
+/// When a door is open.
+#[derive(Clone, Copy, Debug)]
+struct Door {
+    /// It is opened this often, in s, and stays open for so long.
+    every: f64,
+    open: f64,
+    in_use: Option<Week>,
+}
+
+impl Door {
+    fn is_open(&self, time: NaiveDateTime) -> bool {
+        let is_in_use = self.in_use.is_some_and(|it| it.is_in_use(time));
+        let seconds =
+            f64::from(time.num_seconds_from_midnight()) + f64::from(time.nanosecond()) / 1e9;
+        // Without any openings, the time between two of them has no end.
+        is_in_use && self.every.is_finite() && seconds % self.every < self.open
+    }
+}
+
 impl Doorway {
     /// All of them in `building`.
     pub fn all(building: &Building) -> Vec<Self> {
+        let place_of = |id: &Id| {
+            let place = building.rooms().iter().position(|it| it.id == *id);
+            place.expect("the building is checked")
+        };
         let mut doorways = Vec::new();
         for (here, room) in building.rooms().iter().enumerate() {
             for (_, side, _, _) in room.sides.with_measures(room.size) {
                 let Faces::Room(next) = &side.faces else {
                     continue;
                 };
-                let there = building.rooms().iter().position(|it| it.id == *next);
-                let there = there.expect("the building is checked");
+                let there = place_of(next);
                 doorways.extend(side.doors.iter().map(|door| Self {
                     rooms: [here, there],
                     area: door.width_m * door.height_m,
                     height: door.height_m,
                     passes: 1.0 - door.held_back,
-                    every: 3600.0 / door.openings_per_h,
-                    open: door.open_s,
-                    in_use: room.in_use,
+                    door: Some(Door {
+                        every: 3600.0 / door.openings_per_h,
+                        open: door.open_s,
+                        in_use: room.in_use,
+                    }),
                     is_open: false,
                     flow: 0.0,
                     water: 0.0,
                 }));
             }
+            doorways.extend(room.openings.iter().map(|opening| Self {
+                rooms: [here, place_of(&opening.to)],
+                area: opening.width_m * opening.height_m,
+                height: opening.height_m,
+                passes: 1.0 - opening.held_back,
+                door: None,
+                is_open: true,
+                flow: 0.0,
+                water: 0.0,
+            }));
         }
         doorways
+    }
+
+    /// Whether there is a door in it. An opening in a hall has none.
+    pub fn has_door(&self) -> bool {
+        self.door.is_some()
     }
 
     /// Whether it was open in the last step.
@@ -539,14 +580,13 @@ impl Doorway {
     /// Finds the air that passes in each direction in a step, in kg/s. `time` is that on the
     /// clocks of the building, and `temperatures` are those of the two rooms in °C.
     pub fn step(&mut self, time: NaiveDateTime, temperatures: [f64; 2]) -> f64 {
-        let is_in_use = self.in_use.is_some_and(|it| it.is_in_use(time));
-        let seconds =
-            f64::from(time.num_seconds_from_midnight()) + f64::from(time.nanosecond()) / 1e9;
-        // Without any openings, the time between two of them has no end.
-        self.is_open = is_in_use && self.every.is_finite() && seconds % self.every < self.open;
-        let share = if self.is_open { 1.0 } else { SHUT };
         let full = flow_through_opening(self.area, self.height, temperatures);
-        self.flow = share * self.passes * SHORT_OPENING * full;
+        // Without a door, the flow never begins or ends.
+        let (share, begins) = self.door.map_or((1.0, 1.0), |door| {
+            self.is_open = door.is_open(time);
+            (if self.is_open { 1.0 } else { SHUT }, SHORT_OPENING)
+        });
+        self.flow = share * self.passes * begins * full;
         self.flow
     }
 
@@ -581,9 +621,11 @@ mod tests {
             area: 1.8,
             height: 2.0,
             passes: 1.0,
-            every: 900.0,
-            open: 30.0,
-            in_use: Some(serde_json::from_str(week).expect("a week")),
+            door: Some(Door {
+                every: 900.0,
+                open: 30.0,
+                in_use: Some(serde_json::from_str(week).expect("a week")),
+            }),
             is_open: false,
             flow: 0.0,
             water: 0.0,

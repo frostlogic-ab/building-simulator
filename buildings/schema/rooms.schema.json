@@ -86,6 +86,13 @@
               "type": "null"
             }
           ]
+        },
+        "openings": {
+          "description": "Where it is open to another room, as between two parts of one hall. Only one of the two\nrooms says that.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Opening"
+          }
         }
       },
       "additionalProperties": false,
@@ -615,6 +622,50 @@
         "water_percent",
         "conductance_w_k",
         "at_most_c"
+      ]
+    },
+    "Opening": {
+      "description": "A place without any wall between two rooms, as where one large hall is described as several\nrooms so that each can have its own temperature. It is always open.\n\nAir that enters one room and leaves from the other passes here. Besides that, cold air flows\nout below and as much warm air flows back above it, with the moisture that they carry.",
+      "type": "object",
+      "properties": {
+        "to": {
+          "description": "The id of the other room, which touches this one. Their sides there need not have the same\nsize, and do not have to name each other.",
+          "$ref": "#/$defs/Id"
+        },
+        "width_m": {
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 500
+        },
+        "height_m": {
+          "description": "How high the two layers of cold and warm air are together. Cold air that comes from\ncabinets lies no higher than those, also in a higher hall.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.1,
+          "maximum": 100
+        },
+        "held_back": {
+          "description": "The share of the two flows that shelves and other things in the way hold back.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0
+        },
+        "source": {
+          "description": "Where the values come from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "to",
+        "width_m",
+        "height_m"
       ]
     },
     "Stairs": {

@@ -6,7 +6,7 @@ use super::connection::{Connection, Direction, End, Port};
 use super::construction::Layer;
 use super::exterior::Facade;
 use super::file::{BUILDING, CONNECTIONS, CONSTRUCTIONS, EQUIPMENT, ROOMS};
-use super::room::{self, Door, Faces, Position, Room, Side, Window};
+use super::room::{self, Door, Faces, Opening, Position, Room, Side, Window};
 use super::values::{Quantity, Value, ValueKind, ValueSpec, Values};
 use super::{Building, Id, OUTDOOR, Problem};
 use crate::equipment::description::{ModbusServer, OwnServer};
@@ -192,7 +192,70 @@ fn check_rooms(building: &Building, problems: &mut Vec<Problem>) {
             check_windows(building, &path, &side.windows, (length, height), problems);
             check_doors(&path, name, side, (length, height), problems);
         }
+        for (number, opening) in room.openings.iter().enumerate() {
+            let message = problem_with_opening(building, index, number, opening);
+            problems.extend(message.map(|(field, text)| {
+                Problem::new(ROOMS, format!("{path}.openings[{number}].{field}"), text)
+            }));
+        }
     }
+}
+
+/// How far apart two rooms of one hall can be, for the thickness that a wall would have.
+const NEARLY_TOUCHING_M: f64 = 0.5;
+
+/// What is wrong with an opening, and in which field: it must lead to another room that stands
+/// beside this one, and may be there only once.
+fn problem_with_opening(
+    building: &Building,
+    index: usize,
+    number: usize,
+    opening: &Opening,
+) -> Option<(&'static str, String)> {
+    let room = &building.rooms[index];
+    let Opening {
+        to,
+        width_m,
+        height_m,
+        ..
+    } = opening;
+    if *to == room.id {
+        return Some(("to", "a room cannot be open to itself".to_owned()));
+    }
+    let Some(there) = building.rooms.iter().position(|it| it.id == *to) else {
+        return Some(("to", no_room(to)));
+    };
+    let other = &building.rooms[there];
+    let before = room.openings[..number].iter().any(|it| it.to == *to);
+    let is_there_too = there < index && other.openings.iter().any(|it| it.to == room.id);
+    if before || is_there_too {
+        let message = format!("the opening between this room and \"{to}\" is already described");
+        return Some(("to", message));
+    }
+
+    // How much they have in common along each axis. Below zero, it is a gap between them.
+    let shared = |from: [f64; 2], length: [f64; 2]| {
+        (from[0] + length[0]).min(from[1] + length[1]) - from[0].max(from[1])
+    };
+    let (here, its) = (room.position, other.position);
+    let (size, its_size) = (room.size, other.size);
+    let x = shared([here.x_m, its.x_m], [size.width_m, its_size.width_m]);
+    let y = shared([here.y_m, its.y_m], [size.depth_m, its_size.depth_m]);
+    let z = shared([here.z_m, its.z_m], [size.height_m, its_size.height_m]);
+    let (gap, width) = (x.min(y), x.max(y));
+    if gap < -NEARLY_TOUCHING_M || width <= 0.0 || z <= 0.0 {
+        let message = format!("\"{to}\" does not stand beside this room");
+        return Some(("to", message));
+    }
+    if *width_m > width + TOLERANCE_M {
+        let message = format!("the two rooms stand beside each other for only {width:.2} m");
+        return Some(("width_m", message));
+    }
+    if *height_m > z + TOLERANCE_M {
+        let message = format!("the two rooms have only {z:.2} m of height in common");
+        return Some(("height_m", message));
+    }
+    None
 }
 
 /// What is wrong with a side between two rooms. Both rooms describe it, and it must be

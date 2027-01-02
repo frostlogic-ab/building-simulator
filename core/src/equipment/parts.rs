@@ -16,13 +16,14 @@ use crate::model::equipment::Equipment;
 use crate::model::moment::Owner;
 use crate::model::values::{Value, ValueKind, ValueSpec};
 use crate::physics::air_network::{
-    Damper, Drive, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
+    ClothDuct, Damper, Drive, Fan, FanSize, Filter, LITRE_PER_SECOND, Part as AirPart, Resistance,
 };
 use crate::physics::chilled_beam::{ChilledBeam, ChilledBeamSize};
 use crate::physics::coil::{Coil, CoilSize};
 use crate::physics::custom::{CustomPart, CustomSize};
 use crate::physics::display_case::{Case, CaseSize, Front};
 use crate::physics::electric_network::{Breaker, Curve, Meter, Part as ElectricPart};
+use crate::physics::entrance::{Entrance, EntranceSize};
 use crate::physics::goods::{GoodsKind, GoodsSize};
 use crate::physics::heat_source::{HeatSource, SupplyCurve};
 use crate::physics::heater::ElectricHeater;
@@ -78,7 +79,23 @@ pub enum PartType {
     Damper,
     /// Path: `air`. Sizes: `air-flow` in l/s and the `pressure-drop` in Pa at it.
     Filter,
-    /// Turns between two air streams and moves heat from the warm to the cold one.
+    /// A duct of cloth that hangs in the room and lets the air out along its whole length. Path:
+    /// `air`, from where it begins to the place `room`. Sizes: `length` in m and `diameter` in mm;
+    /// and the `pressure` in Pa inside it that presses `air-flow` in l/s out through the cloth.
+    ClothDuct,
+    /// Doors to the outdoors that open by themselves for everyone who passes, and let outdoor air
+    /// in by wind and temperature. The people in the room use them, with those in all rooms that
+    /// are open to it. No paths. Sizes: `width` and `height` in m of the opening; `uses` in 1/h,
+    /// how often each of those people passes, for each hour that they are there; and `time` in s,
+    /// how long the doors are open for each of them. An actuator can hold them open.
+    EntranceDoors,
+    /// The nozzle over the `entrance-doors` in the same equipment that blows air down across them.
+    /// A fan must bring the air. Path: `air`, to the place `room`. Sizes: `air-flow` in l/s and
+    /// `air-pressure-drop` in Pa at it; and `holds-back` in %, how much of the air through the
+    /// doors it holds back with that flow. With less, it holds back as much less.
+    AirCurtain,
+    /// Turns between two air streams and moves heat from the warm to the cold one. Water from the
+    /// warm one that settles on it goes over to the other one too.
     /// Paths: `supply` and `extract`. Sizes: `air-flow` in l/s, and with that in
     /// both paths `heat-recovery` in % and `pressure-drop` in Pa.
     HeatRecoveryWheel,
@@ -88,8 +105,8 @@ pub enum PartType {
     /// `water-volume` in l and `metal-mass` in kg.
     HeatingCoil,
     /// Cools air with water. Paths and sizes as for `heating-coil`, with water that enters
-    /// colder than it leaves. Water from the air that settles on it is not included, so it is
-    /// for dry rooms.
+    /// colder than it leaves. Water from the air settles on it when it is colder than the dew
+    /// point, and runs off.
     CoolingCoil,
     /// Moves water. Path: `water`. Sizes: `water-flow` in l/s, and at that flow and
     /// full speed `pressure` in kPa and `efficiency` in % from electricity to
@@ -305,8 +322,8 @@ pub struct Built {
 /// What a part does that the networks of air, water and refrigerant do not know of.
 pub enum Works {
     Nothing,
-    Wheel(Wheel),
-    Coil(Coil),
+    Wheel(Box<Wheel>),
+    Coil(Box<Coil>),
     PlateExchanger(Box<PlateExchanger>),
     /// A heat source whose temperature follows the weather.
     DistrictHeating(SupplyCurve),
@@ -330,6 +347,14 @@ pub enum Works {
     /// The lighting of a case, with its power in W.
     CaseLighting(f64),
     NightBlind,
+    EntranceDoors(Entrance),
+    /// The nozzle before the doors in the same equipment.
+    AirCurtain {
+        /// What it is built for, in kg/s.
+        air_flow: f64,
+        /// The share of the air that it holds back then.
+        holds_back: f64,
+    },
     /// It warms an evaporator, and not the room.
     DefrostHeater(ElectricHeater),
     /// Electricity from the street, with its voltage in V.
@@ -343,7 +368,12 @@ impl PartType {
     /// [optional](Self::is_optional).
     pub fn paths(self) -> &'static [(&'static str, Medium)] {
         match self {
-            Self::Fan | Self::Damper | Self::Filter | Self::DisplayCase => &[("air", Medium::Air)],
+            Self::Fan
+            | Self::Damper
+            | Self::Filter
+            | Self::ClothDuct
+            | Self::AirCurtain
+            | Self::DisplayCase => &[("air", Medium::Air)],
             Self::HeatRecoveryWheel => &[("supply", Medium::Air), ("extract", Medium::Air)],
             Self::HeatingCoil | Self::CoolingCoil | Self::ChilledBeam => {
                 &[("air", Medium::Air), ("water", Medium::Water)]
@@ -363,6 +393,7 @@ impl PartType {
             Self::PlateHeatExchanger => &[("primary", Medium::Water), ("secondary", Medium::Water)],
             Self::ElectricHeater
             | Self::DefrostHeater
+            | Self::EntranceDoors
             | Self::Lighting
             | Self::CaseLighting
             | Self::NightBlind => &[],
@@ -422,6 +453,23 @@ impl PartType {
             ],
             Self::Damper => vec![air_flow(), ValueSpec::number("velocity", "m/s", 0.1, 30.0)],
             Self::Filter => vec![air_flow(), pressure_drop("pressure-drop")],
+            Self::ClothDuct => vec![
+                ValueSpec::number("length", "m", 0.1, 200.0),
+                ValueSpec::number("diameter", "mm", 50.0, 3000.0),
+                air_flow(),
+                ValueSpec::number("pressure", "Pa", 1.0, 5000.0),
+            ],
+            Self::EntranceDoors => vec![
+                ValueSpec::number("width", "m", 0.1, 20.0),
+                ValueSpec::number("height", "m", 0.1, 20.0),
+                ValueSpec::number("uses", "1/h", 0.0, 1000.0),
+                ValueSpec::number("time", "s", 0.5, 86400.0),
+            ],
+            Self::AirCurtain => vec![
+                air_flow(),
+                pressure_drop("air-pressure-drop"),
+                ValueSpec::number("holds-back", "%", 0.0, 100.0),
+            ],
             Self::HeatRecoveryWheel => vec![
                 air_flow(),
                 ValueSpec::number("heat-recovery", "%", 0.0, 95.0),
@@ -652,6 +700,9 @@ impl PartType {
                     | Self::Lighting
                     | Self::Sockets
                     | Self::DisplayCase
+                    | Self::ClothDuct
+                    | Self::EntranceDoors
+                    | Self::AirCurtain
             )
     }
 
@@ -673,8 +724,11 @@ impl PartType {
             | Self::DisplayCase
             | Self::CaseLighting
             | Self::NightBlind
+            | Self::EntranceDoors
             | Self::Breaker => true,
             Self::Filter
+            | Self::ClothDuct
+            | Self::AirCurtain
             | Self::HeatingCoil
             | Self::CoolingCoil
             | Self::ExpansionVessel
@@ -810,6 +864,28 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             air_flow(),
             size("pressure-drop"),
         ))),
+        PartType::ClothDuct => only_air(AirPart::ClothDuct(ClothDuct::new(
+            size("length"),
+            size("diameter") / 1000.0,
+            air_flow(),
+            size("pressure"),
+        ))),
+        PartType::EntranceDoors => only(Works::EntranceDoors(Entrance::new(EntranceSize {
+            width: size("width"),
+            height: size("height"),
+            uses_per_hour: size("uses"),
+            time: size("time"),
+        }))),
+        PartType::AirCurtain => {
+            let nozzle = Resistance::new(air_flow(), size("air-pressure-drop"));
+            Built {
+                air: vec![("air", AirPart::Resistance(nozzle))],
+                ..only(Works::AirCurtain {
+                    air_flow: air_flow(),
+                    holds_back: size("holds-back") / 100.0,
+                })
+            }
+        }
         PartType::HeatRecoveryWheel => {
             let wheel = WheelSize {
                 efficiency: size("heat-recovery") / 100.0,
@@ -819,7 +895,7 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             let matrix = AirPart::Resistance(Resistance::new(air_flow(), size("pressure-drop")));
             Built {
                 air: vec![("supply", matrix.clone()), ("extract", matrix)],
-                ..only(Works::Wheel(wheel))
+                ..only(Works::Wheel(Box::new(wheel)))
             }
         }
         PartType::HeatingCoil | PartType::CoolingCoil => {
@@ -845,7 +921,7 @@ pub fn build(part: &Part, equipment: &Equipment, temperature: f64) -> Result<Bui
             Built {
                 air: vec![("air", AirPart::Resistance(fins))],
                 water: vec![("water", WaterPart::Exchanger(tubes))],
-                ..only(Works::Coil(coil))
+                ..only(Works::Coil(Box::new(coil)))
             }
         }
         PartType::Pump => {

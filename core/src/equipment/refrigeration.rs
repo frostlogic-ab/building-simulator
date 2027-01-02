@@ -285,7 +285,7 @@ impl Refrigeration {
         let branches = parts.into_iter().chain(pipes.map(pipe)).collect();
         let circuits = joined(branches).into_iter().filter_map(|branches| {
             circuit(branches, temperature)
-                .map_err(|problem| problems.push(problem))
+                .map_err(|problem| problems.push(*problem))
                 .ok()
         });
         let circuits: Vec<Circuit> = circuits.collect();
@@ -516,10 +516,12 @@ fn joined(branches: Vec<Branch<Sized>>) -> Vec<Vec<Branch<Sized>>> {
 }
 
 /// Fills one circuit.
-fn circuit(branches: Vec<Branch<Sized>>, temperature: f64) -> Result<Circuit, Impossible> {
-    let problem = |part: &BranchId, message: String| Impossible {
-        part: part.clone(),
-        message,
+fn circuit(branches: Vec<Branch<Sized>>, temperature: f64) -> Result<Circuit, Box<Impossible>> {
+    let problem = |part: &BranchId, message: String| {
+        Box::new(Impossible {
+            part: part.clone(),
+            message,
+        })
     };
     let mut receivers = branches.iter().filter_map(|it| match it.part {
         Sized::Receiver(_, name) => Some((&it.id, name)),

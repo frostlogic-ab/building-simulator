@@ -45,6 +45,11 @@ pub struct Room {
     #[garde(dive)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub goods: Option<Goods>,
+    /// Where it is open to another room, as between two parts of one hall. Only one of the two
+    /// rooms says that.
+    #[garde(dive)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub openings: Vec<Opening>,
 }
 
 impl Room {
@@ -275,6 +280,33 @@ pub struct Door {
     #[garde(range(min = 0.0, max = 3600.0))]
     pub open_s: f64,
     /// The share of the air that a curtain of plastic strips holds back.
+    #[garde(range(min = 0.0, max = 1.0))]
+    #[serde(default)]
+    pub held_back: f64,
+    /// Where the values come from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// A place without any wall between two rooms, as where one large hall is described as several
+/// rooms so that each can have its own temperature. It is always open.
+///
+/// Air that enters one room and leaves from the other passes here. Besides that, cold air flows
+/// out below and as much warm air flows back above it, with the moisture that they carry.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, Validate)]
+#[garde(allow_unvalidated)]
+#[serde(deny_unknown_fields)]
+pub struct Opening {
+    /// The id of the other room, which touches this one. Their sides there need not have the same
+    /// size, and do not have to name each other.
+    pub to: Id,
+    #[garde(range(min = 0.1, max = 500.0))]
+    pub width_m: f64,
+    /// How high the two layers of cold and warm air are together. Cold air that comes from
+    /// cabinets lies no higher than those, also in a higher hall.
+    #[garde(range(min = 0.1, max = 100.0))]
+    pub height_m: f64,
+    /// The share of the two flows that shelves and other things in the way hold back.
     #[garde(range(min = 0.0, max = 1.0))]
     #[serde(default)]
     pub held_back: f64,
