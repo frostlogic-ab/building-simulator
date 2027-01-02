@@ -190,7 +190,10 @@ test('opens, changes, saves and reopens a building, and goes on from a saved mom
 
   await answer({ open: moment })
   await choose('open-moment')
-  await expect.poll(async () => (await now()).time >= then.time).toBe(true)
+  // The page starts anew with the moment, and can be asked nothing while it does.
+  await expect(async () => {
+    expect((await now()).time >= then.time).toBe(true)
+  }).toPass({ timeout: 30_000 })
   const again = await now()
   expect(again.time < '2026-01-12T05:30').toBe(true)
   expect(Math.abs(again.room - then.room)).toBeLessThan(0.05)

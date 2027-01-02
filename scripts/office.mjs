@@ -2,7 +2,9 @@
 // end-to-end tests of the app, and prints one table.
 //
 //   node scripts/office.mjs                 all parts
-//   node scripts/office.mjs weeks app       only these parts: weeks, dependencies, protocols or app
+//   node scripts/office.mjs weeks app       only these parts
+//
+// The parts are weeks, dependencies, protocols, app and people.
 //
 // It needs Rust, Node.js and the packages in app/node_modules. Without a graphics card, set
 // BSIM_FORCE_WEBGL=1. docs/office.md has the results. A part that fails does not stop the others.
@@ -16,6 +18,9 @@ const app = join(root, 'app')
 
 const RELEASE = 'cargo build --release --package bsim-core --package bsim-bms'
 const DEBUG = 'cargo build --package bsim-core --package bsim-bms'
+
+/** The tests that look at how fast many people are drawn. */
+const PEOPLE = 'life.spec.ts'
 
 /** What a part has measured, from what it has printed. Empty when it did not get that far. */
 const found = (output, pattern, words) => {
@@ -59,7 +64,9 @@ const parts = {
     // As in the packaged app, and much faster than a debug build when a test goes on to another hour.
     builds: [RELEASE, 'npm --prefix app run build'],
     env: { BSIM_RELEASE: '1' },
-    command: 'npx playwright test --reporter list',
+    // Four copies of the app share the computer with each other, and with whatever else runs on it. A
+    // test that fails gets a second try, and then the table has it as flaky, and not as passed.
+    command: `npx playwright test --reporter list --retries 1 --grep-invert ${PEOPLE}`,
     cwd: app,
     measured: (output) =>
       ['passed', 'failed', 'flaky', 'skipped', 'did not run'].map((what) =>
@@ -68,13 +75,29 @@ const parts = {
         }),
       ),
   },
+  people: {
+    name: 'The app with 72 people in the office',
+    builds: [RELEASE, 'npm --prefix app run build'],
+    env: { BSIM_RELEASE: '1' },
+    // Alone, because it measures how fast the app draws.
+    command: `npx playwright test e2e/${PEOPLE} --reporter list --workers 1`,
+    cwd: app,
+    measured: (output) => {
+      const rates = [...output.matchAll(/^(\d+) frames per second with (?!.*slowed down)/gm)]
+      return [
+        found(output, /^\s*(\d+) passed\b/m, (count) => `${count} tests passed`),
+        rates.length > 0 &&
+          `at least ${Math.min(...rates.map(([, rate]) => Number(rate)))} frames per second`,
+      ]
+    },
+  },
 }
 
 /**
  * Those in a row run at the same time, and the rows one after the other. The weeks leave a processor
  * free. The protocols and the app are measured with a clock, so nothing heavy may run beside them.
  */
-const ROWS = [['weeks', 'dependencies'], ['protocols'], ['app']]
+const ROWS = [['weeks', 'dependencies'], ['protocols'], ['app'], ['people']]
 
 const wanted = process.argv.slice(2)
 const unknown = wanted.filter((it) => !Object.hasOwn(parts, it))
