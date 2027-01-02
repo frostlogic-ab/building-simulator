@@ -879,6 +879,11 @@ export type FrostNow = {
    * twice the room.
    */
   filled: number
+  /**
+   * The water that runs off the coil, as dew or from frost that melts, in g/s. Frost that goes
+   * back to the air does not run off.
+   */
+  drains: number
 }
 
 /** The gas between two panes. */

@@ -1057,6 +1057,9 @@ pub struct FrostNow {
     /// The share of the room between the fins that it takes, from 0 to 1. Twice the mass takes
     /// twice the room.
     pub filled: f64,
+    /// The water that runs off the coil, as dew or from frost that melts, in g/s. Frost that goes
+    /// back to the air does not run off.
+    pub drains: f64,
 }
 
 impl FrostNow {
@@ -1065,6 +1068,7 @@ impl FrostNow {
         Self {
             mass: (coil.frost * 1000.0).round() / 1000.0,
             filled: (coil.filled * 10_000.0).round() / 10_000.0,
+            drains: (coil.draining * 100_000.0).round() / 100.0,
         }
     }
 }

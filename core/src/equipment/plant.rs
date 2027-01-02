@@ -166,6 +166,8 @@ pub struct CoilState<'a> {
     pub filled: f64,
     /// All water that has run off it so far, in kg.
     pub drained: f64,
+    /// The water that runs off it now, in kg/s.
+    pub draining: f64,
     /// The share of the way between its fins that is open, where it is narrowest.
     pub open: f64,
 }
@@ -1934,6 +1936,7 @@ impl Plant {
             frost: it.frost().mass(),
             filled: it.frost().filled(),
             drained: it.frost().drained(),
+            draining: it.frost().draining(),
             open: it.frost().open_share(),
         })
     }

@@ -52,8 +52,12 @@ const NEARS = 3
 const BLINKS = 1.2
 /** The drops under the coil, and how long one falls, in seconds. */
 const [DROPS, FALLS] = [26, 0.55]
-/** So long after the last frost has melted, water still runs, in seconds. */
+/** So long after the last water has left the coil, it still runs in the tray, in seconds. */
 const RUNS_ON = 2.5
+/** As much water as this, in g/s, runs off all of the coil. An electric defrost melts about so much. */
+const RUNS_ALL = 2
+/** Less than this, in g/s, is dew that nobody would see run. */
+const RUNS_LEAST = 0.02
 /** How much water runs while the coil drips, as a share of what runs while it melts. */
 const DRIPS = 0.35
 
@@ -278,7 +282,8 @@ class Cabinet {
     this.mark.visible = goods !== undefined && !!this.limits && over > 0
 
     const coil = type.body.find((part) => part.type === 'air-evaporator')
-    this.water.run(readings.frost?.(`${id}/${coil?.id ?? ''}`)?.mass ?? 0, defrost, seconds)
+    const drains = readings.frost?.(`${id}/${coil?.id ?? ''}`)?.drains ?? 0
+    this.water.run(drains, defrost, seconds, pace)
     this.seen = [
       `lamp ${LAMP_WORDS[state]}`,
       `lights ${light > 0.01 ? 'on' : 'off'}`,
@@ -437,7 +442,7 @@ function placeOf({ moves, at, wide, count: all }: Leaves, i: number, amount: num
   return place.setPosition(x + towards * wide * amount, y, z)
 }
 
-/** The water from the frost that melts: drops under the coil, a film in the tray, and what drains. */
+/** The water that runs off the coil: drops under the coil, a film in the tray, and what drains. */
 class Water {
   readonly object = new Group()
   /** How much runs, from 0 to 1. */
@@ -445,7 +450,6 @@ class Water {
   private readonly drops: InstancedMesh | undefined
   private readonly film: Group
   private time = 0
-  private mass: number | undefined
   private readonly starts: readonly (readonly [x: number, z: number, at: number])[]
   private readonly high: number
 
@@ -488,19 +492,16 @@ class Water {
   }
 
   /**
-   * Lets water run while the core has less and less frost on the coil, and a little while it says that the
-   * coil drips.
+   * Lets as much water run as the core says, in g/s, and a little while it says that the coil drips.
+   * `pace` is how long the last water has had to run away.
    */
-  run(mass: number, defrost: number, seconds: number): void {
-    const isMelting = this.mass !== undefined && mass < this.mass
-    this.mass = mass
-    if (isMelting) this.runs = 1
-    else {
-      const least = Math.round(defrost) === DEFROST.dripping ? DRIPS : 0
-      this.runs = Math.max(least, this.runs - seconds / RUNS_ON)
-    }
+  run(drains: number, defrost: number, seconds: number, pace: number): void {
+    const dripping = Math.round(defrost) === DEFROST.dripping ? DRIPS : 0
+    // The root, so that little water can be seen too.
+    const melted = drains < RUNS_LEAST ? 0 : Math.sqrt(Math.min(1, drains / RUNS_ALL))
+    this.runs = Math.max(dripping, melted, this.runs - pace / RUNS_ON)
     this.object.visible = this.runs > 0.01
-    if (!this.object.visible || seconds <= 0) return
+    if (!this.object.visible) return
     this.time += seconds
     const { drops, high, look } = this
     if (!drops) return

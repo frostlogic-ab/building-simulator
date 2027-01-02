@@ -859,6 +859,74 @@ fn a_client_gets_the_state_in_every_place_of_a_refrigerant_circuit() {
     assert!(flow.as_f64().expect("a number") > 0.0, "{flow}");
 }
 
+/// A small store with a cabinet of each kind.
+fn with_cabinets() -> Building {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../buildings/cabinets");
+    file::load(&folder, &library()).expect("the building should be valid")
+}
+
+/// What is told of every display case and of every evaporator in `state`.
+#[track_caller]
+fn assert_tells_of_cabinets(state: &Value) {
+    let cases = &state["cases"];
+    assert!(cases["tall-freezer-1/case"]["mist"].is_number(), "{cases}");
+    // The cold air of one without doors falls out all the time.
+    let spill = &cases["drinks-cabinet/case"]["spill"];
+    assert!(spill.as_f64() > Some(0.0), "{cases}");
+    assert_eq!(cases["drinks-cabinet/case"].get("mist"), None, "{cases}");
+    let coil = &state["frost"]["tall-freezer-1/coil"];
+    for value in ["mass", "filled", "drains"] {
+        assert!(coil[value].is_number(), "{value} in {coil}");
+    }
+}
+
+#[test]
+fn a_client_gets_the_mist_and_the_cold_air_of_every_display_case() {
+    let core = Core::serve(Simulation::start(with_cabinets()), Mode::Paused);
+    let mut client = core.client();
+    let first = client.state();
+    assert!(first["cases"].is_object(), "{}", first["cases"]);
+    // It is sent again only when something in it has changed.
+    assert!(client.state().get("cases").is_none());
+    assert_eq!(client.command(json!({ "type": "keep-moment" })), Ok(()));
+    core.control.set_mode(Mode::Batch);
+    client.state_where(|it| it["seconds"].as_f64() > Some(60.0));
+    core.control.set_mode(Mode::Paused);
+    let mut other = core.client();
+    let later = other.state();
+    assert_tells_of_cabinets(&later);
+    assert_ne!(later["cases"], first["cases"]);
+
+    // After the run went back, all of it is told anew.
+    let back = json!({ "type": "return-to-moment", "keep": false });
+    assert_eq!(client.command(back), Ok(()));
+    let state = client.state_where(|it| it["went_back"] == true);
+    assert_eq!(state["cases"], first["cases"]);
+    assert_eq!(state["frost"], first["frost"]);
+}
+
+#[test]
+fn a_recording_has_the_cabinets_in_every_sample() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let clock = Simulation::start(with_cabinets());
+    let core = Core::serve_in(recordings_in(folder.path()), clock, Mode::Paused);
+    let mut client = core.client();
+    let start = json!({ "type": "start-recording", "interval": 10 });
+    assert_eq!(client.command(start), Ok(()));
+    core.control.set_mode(Mode::Batch);
+    let state = client.state_where(|it| it["recording"]["seconds"].as_f64() > Some(60.0));
+    core.control.set_mode(Mode::Paused);
+    let stop = json!({ "type": "stop-recording" });
+    assert_eq!(client.command(stop), Ok(()));
+    let file = &state["recording"]["file"];
+    let read = json!({ "type": "read-recording", "file": file, "part": 0 });
+    let part = client.ask(read);
+    let samples = part["samples"].as_array().expect("a list");
+    assert!(samples.len() > 5);
+    // The first is from before the air has moved.
+    samples[1..].iter().for_each(assert_tells_of_cabinets);
+}
+
 #[test]
 fn a_client_gets_the_air_and_the_water_in_every_duct_pipe_and_part() {
     let mut clock = Simulation::start(building());
