@@ -2,7 +2,7 @@
   "format_version": 1,
   "name": "Supermarket",
   "description": "A supermarket of about 3,000 m², of which 2,100 m² is one open hall with checkouts, shop floor and a cold aisle. One CO₂ plant cools 26 chilled cabinets and counters, 11 freezers and three cold rooms, each with its own controller. Behind the hall are a bakery, storage and the goods reception, with the machines on the floor above",
-  "version": 1,
+  "version": 2,
   "picture": "picture.jpg",
   "options": [
     {
