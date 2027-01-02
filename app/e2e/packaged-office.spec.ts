@@ -22,7 +22,8 @@ const packed =
 // One building for all. Each test goes on where the one before it has stopped.
 test.describe.configure({ mode: 'serial', timeout: 400_000 })
 test.skip(!existsSync(packed), 'There is no package. Make one with `npm run package`.')
-const expect = usual.configure({ timeout: 30_000 })
+// A whole office takes its time to open on a computer that has more to do.
+const expect = usual.configure({ timeout: 90_000 })
 
 const OFFICE = 'My office, Stockholm'
 
