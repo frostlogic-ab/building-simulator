@@ -237,6 +237,7 @@ export class FlowsView {
     // A store has thousands of streams, and news only about 20 times a second.
     if (this.told !== building) this.follow(building)
     this.told = building
+    this.drawing.seenFrom(...this.stage.sight)
     const { lit } = this
     this.moving.forEach((it, row) => {
       const { stream, wanted } = it

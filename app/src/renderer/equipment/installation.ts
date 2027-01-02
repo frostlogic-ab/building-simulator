@@ -14,7 +14,7 @@ import { createChiller, isChiller } from './chiller'
 import { Crowd } from './crowd'
 import { createCo2Plant } from './co2-plant'
 import { createColdRoomEvaporator, isColdRoomEvaporator } from './cold-room-evaporator'
-import { isCabinet } from './cold-goods'
+import { isCabinet, limitsOf } from './cold-goods'
 import { carriedBy, type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
 import { createDryCooler } from './dry-cooler'
@@ -231,6 +231,9 @@ export class Installation {
     if (isCabinet(type)) {
       const isFromBelow = comesFromBelow(equipment, model)
       return createCabinet(equipment, asWideAs(type, equipment), this.materials, isFromBelow)
+    }
+    if (isColdRoomEvaporator(type)) {
+      return createColdRoomEvaporator(equipment, type, this.materials, limitsOf(model, equipment))
     }
     return createEquipment(equipment, type, this.materials, sideOfSource(equipment, model))
   }

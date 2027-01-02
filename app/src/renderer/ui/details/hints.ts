@@ -175,11 +175,12 @@ function whatStops(behind: Behind, hadPower: boolean): string {
   return stops.filter(Boolean).join(' ')
 }
 
-export const coolingHint = (isOn: boolean): Hint =>
+/** `where` is what gets warm: a cabinet, or the cold room of a cooler under its ceiling. */
+export const coolingHint = (isOn: boolean, where: 'cabinet' | 'room'): Hint =>
   isOn
     ? { text: 'Refrigeration is on again. The air gets cold first, and the goods over hours.' }
     : {
-        text: 'Refrigeration is off. The air in the cabinet warms at once, the goods over hours.',
+        text: `Refrigeration is off. The air in the ${where} warms at once, the goods over hours.`,
         watch: { speed: 600, system: 'cool' },
       }
 

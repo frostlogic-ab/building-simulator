@@ -13,7 +13,7 @@ import { Installation } from '../../src/renderer/equipment/installation'
 import type { EquipmentModel, Readings } from '../../src/renderer/equipment/model'
 import { isCo2Plant, isGasCooler, TYPES } from '../../src/renderer/equipment/type'
 import { cyclesOf, stateAfter } from '../../src/renderer/flows/cycle'
-import { MOST } from '../../src/renderer/flows/drawing'
+import { LARGEST, texturesFor } from '../../src/renderer/flows/drawing'
 import {
   colourAt,
   liquidLevels,
@@ -492,9 +492,15 @@ describe('the pipes to the cabinets', () => {
     expect(passingIn(all, 'gone', ['gone too'])).toBeUndefined()
   })
 
-  it('all fit into the drawing, with everything else that flows in the store', () => {
+  it('fit into the drawing on every graphics card, with everything else that flows in the store', () => {
     const streams = streamsOf(ways ?? new Map(), whole.waysThroughParts, store.rooms)
-    expect(streams.length).toBeLessThan(0.8 * MOST)
+    expect(streams.length).toBeGreaterThan(LARGEST)
+    // Also a store that is twice as large
+    for (const count of [streams.length, 2 * streams.length]) {
+      for (const { image } of Object.values(texturesFor(count))) {
+        expect(Math.max(image.width, image.height)).toBeLessThanOrEqual(LARGEST)
+      }
+    }
   })
 })
 

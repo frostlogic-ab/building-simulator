@@ -1,7 +1,10 @@
-/** A frame that takes longer than this many milliseconds is slow: just under 30 per second. */
-const SLOW = 34
+/**
+ * A frame that takes longer than this many milliseconds is slow. That is 36 per second, so that the picture
+ * stays above 30 also when something else needs the computer for a moment.
+ */
+const SLOW = 28
 /** A frame that takes less than this leaves room for more pixels. */
-const FAST = 21
+const FAST = 20
 const SMALLEST = 0.4
 /** Enough frames to judge. On a very slow computer a few must do, or it would take minutes. */
 const FRAMES = 30
@@ -30,8 +33,11 @@ export class Resolution {
       this.frames.length >= FRAMES || (this.frames.length >= FEWEST_FRAMES && total >= LONGEST_WAIT)
     if (!enough) return false
 
-    // The middle one, so that a single hitch does not count.
-    const typical = this.frames.toSorted((a, b) => a - b)[Math.floor(this.frames.length / 2)] ?? 0
+    // The mean of the middle half, so that a single hitch does not count. A screen shows a new picture at
+    // fixed times, so a frame of 25 ms looks like one of 17 and then one of 33.
+    const quarter = Math.floor(this.frames.length / 4)
+    const middle = this.frames.toSorted((a, b) => a - b).slice(quarter, -quarter)
+    const typical = middle.reduce((sum, frame) => sum + frame, 0) / middle.length
     this.frames = []
     this.smoothFor = typical < FAST ? this.smoothFor + total : 0
     const before = this.scale

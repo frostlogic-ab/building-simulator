@@ -23,7 +23,7 @@ import {
   uniform,
   vec4,
 } from 'three/tsl'
-import { detailsOf } from './details'
+import { clustersOf, detailsOf } from './details'
 import { SHADOW_ONLY, Together } from './together'
 
 export { SHADOW_ONLY } from './together'
@@ -151,11 +151,12 @@ interface Part {
   joinedAs: Settled
   /** The space around it in the building. It is found when it is first asked for. */
   around: Sphere | null
-  box: Box3 | null
-  /** Whether its details are too small in the picture to be seen. */
-  isPlain: boolean
-  /** Whether it is drawn without its details now. */
-  isDrawnPlain: boolean
+  /** The space around each cluster of its details in the building. They are found when first asked for. */
+  clusters: readonly Box3[] | null
+  /** Which of them are too small in the picture to be seen. */
+  lacks: boolean[]
+  /** Which of them it is drawn without now. */
+  drawnWithout: readonly boolean[]
 }
 
 /**
@@ -188,7 +189,7 @@ export class Fades {
         twin.matrixAutoUpdate = false
         solid.add(twin)
       }
-      this.parts.set(solid, { solid, twins, edges, ...SOLID })
+      this.parts.set(solid, { solid, twins, edges, lacks: [], ...SOLID })
     }
   }
 
@@ -268,21 +269,22 @@ export class Fades {
         return joinedAs !== null && joinedAs !== looks[i] && !(joinedAs === 'glass' && isTiny)
       })
       const canChange = atOnce || (!isBusy && joined.waited >= PAUSE && !parts.some(isFading))
-      const isSame = ({ joinedAs, isPlain, isDrawnPlain }: Part, i: number) =>
-        joinedAs === looks[i] && (joinedAs === null || isPlain === isDrawnPlain)
-      if (!mustChange && (!canChange || parts.every(isSame))) continue
+      const isAsDrawn = ({ joinedAs, lacks, drawnWithout }: Part, i: number) =>
+        joinedAs === looks[i] &&
+        (joinedAs === null || lacks.every((it, k) => it === (drawnWithout[k] ?? false)))
+      if (!mustChange && (!canChange || parts.every(isAsDrawn))) continue
       isBusy = true
       joined.waited = 0
       parts.forEach((part, i) => {
         const look = looks[i] ?? null
-        part.isDrawnPlain = part.isPlain
+        part.drawnWithout = [...part.lacks]
         if (part.joinedAs === look) return
         part.joinedAs = look
         // The renderer then passes by it, with the glass in it.
         part.solid.visible = look === null
       })
       const those = (look: Settled) => looks.flatMap((it, i) => (it === look ? [i] : []))
-      together.draw(those('solid'), those('glass'), (i) => parts[i]?.isDrawnPlain === true)
+      together.draw(those('solid'), those('glass'), (i, k) => parts[i]?.drawnWithout[k] === true)
     }
   }
 
@@ -296,10 +298,12 @@ export class Fades {
     for (const part of this.parts.values()) {
       if (part.joinedAs !== null) {
         const details = detailsOf(part.solid.geometry)
-        part.box ??= new Box3().setFromObject(part.solid)
-        const far = Math.max(0.01, part.box.distanceToPoint(camera.position))
-        const least = part.isPlain ? SOLID_SEEN_FROM : TINY_SOLID_BELOW
-        part.isPlain = !keepsSolid && !!details && (details.size * pixels) / far < least
+        part.clusters ??= clustersAround(part.solid)
+        part.clusters.forEach((around, k) => {
+          const far = Math.max(0.01, around.distanceToPoint(camera.position))
+          const least = part.lacks[k] === true ? SOLID_SEEN_FROM : TINY_SOLID_BELOW
+          part.lacks[k] = !keepsSolid && ((details?.size ?? 0) * pixels) / far < least
+        })
       }
       if (part.joinedAs === 'solid' || part.solid instanceof InstancedMesh) continue
       part.around ??= sphereAround(part.solid)
@@ -411,9 +415,8 @@ const SOLID = {
   isTiny: false,
   joinedAs: null,
   around: null,
-  box: null,
-  isPlain: false,
-  isDrawnPlain: false,
+  clusters: null,
+  drawnWithout: [],
 } as const
 
 const isFading = ({ amount, target, veil, veilTarget }: Part): boolean =>
@@ -448,6 +451,13 @@ function edgesOf(solid: Mesh): EdgesGeometry | null {
 export const [TINY_BELOW, SEEN_FROM] = [2.5, 3.5] as const
 /** The same for what is solid, which can be seen when it is smaller. */
 export const [TINY_SOLID_BELOW, SOLID_SEEN_FROM] = [1.5, 2] as const
+
+function clustersAround(solid: Mesh): Box3[] {
+  solid.updateWorldMatrix(true, false)
+  return clustersOf(solid.geometry).map(({ around }) =>
+    around.clone().applyMatrix4(solid.matrixWorld),
+  )
+}
 
 function sphereAround(solid: Mesh): Sphere {
   if (!solid.geometry.boundingSphere) solid.geometry.computeBoundingSphere()

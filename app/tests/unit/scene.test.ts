@@ -405,16 +405,23 @@ describe('the resolution', () => {
     const duration = (scale: number) => 70 * scale ** 2
     const resolution = new Resolution()
     const settled = run(resolution, duration, 20)
-    expect(duration(settled)).toBeLessThanOrEqual(34)
+    expect(duration(settled)).toBeLessThanOrEqual(28)
     expect(settled).toBeGreaterThan(0.6)
     let [slow, all] = [0, 0]
     while (all < 3_600_000) {
       const frame = duration(resolution.scale)
       resolution.add(frame)
       all += frame
-      if (frame > 34) slow += frame
+      if (frame > 28) slow += frame
     }
     expect(slow / all).toBeLessThan(0.01)
+  })
+
+  it('keeps its pixels when every other picture of the screen is missed, and not when it shows 30', () => {
+    const resolution = new Resolution()
+    for (let i = 0; i < 300; i++) resolution.add(i % 2 === 0 ? 1000 / 60 : 2000 / 60)
+    expect(resolution.scale).toBe(1)
+    expect(run(resolution, () => 2000 / 60, 3)).toBeLessThan(1)
   })
 
   it('goes down within a few seconds on a very slow computer', () => {

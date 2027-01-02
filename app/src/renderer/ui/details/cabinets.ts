@@ -224,7 +224,9 @@ export function cabinetControls(building: Building, id: string): Control[] | und
   const find = (name: string) => points.find((it) => it.name === name)
   const lids = areLids(type)
   return [
-    ...written(find('on'), 'Cooling on', coolingHint),
+    ...written(find('on'), 'Cooling on', (on) =>
+      coolingHint(on, isCabinet(type) ? 'cabinet' : 'room'),
+    ),
     ...doorsFitted(type, equipment, lids),
     ...(hasDoors(type, equipment) ? heldOpen(find('doors-held-open'), lids) : []),
     ...written(find('lights-on'), 'Lights on', (on) =>

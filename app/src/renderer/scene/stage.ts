@@ -1,4 +1,11 @@
-import { InstancedMesh, Mesh, type Object3D, Scene, WebGPURenderer } from 'three/webgpu'
+import {
+  InstancedMesh,
+  Mesh,
+  type Object3D,
+  Scene,
+  type Vector3,
+  WebGPURenderer,
+} from 'three/webgpu'
 import { CameraRig } from './camera'
 import { Daylight, type Lit } from './daylight'
 import { Fades } from './fade'
@@ -258,6 +265,16 @@ export class Stage {
   onFrame(listener: (seconds: number) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  /**
+   * Where the camera is, and how large a metre looks from a metre away, in pixels of the page. That is
+   * `null` in a film, where nothing is too small to be drawn.
+   */
+  get sight(): [eye: Vector3, pixels: number | null] {
+    const { camera } = this.rig
+    const pixels = this.canvas.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    return [camera.position, this.isFilmQuality ? null : pixels]
   }
 
   /**

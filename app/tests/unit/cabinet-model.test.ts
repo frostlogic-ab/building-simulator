@@ -273,6 +273,64 @@ describe('frost', () => {
   })
 })
 
+describe('the cooler under the ceiling of a cold room', () => {
+  const ID = 'chilled-cooler'
+  const WATER = 'water runs from the coil'
+  const coolerNow = (readings: Partial<Readings> = {}, seconds = 0.1): EquipmentModel => {
+    const cooler = built().all.find(({ id }) => id === ID)
+    if (!cooler) throw new Error('There is no cooler')
+    cooler.update({ ...readingsOf(at('running')), ...readings }, seconds)
+    return cooler
+  }
+  const lampOf = (cooler: EquipmentModel) =>
+    (one(cooler.object, 'lamp').userData['signal'] as Color).getHexString()
+
+  it('has a lamp that tells how it is', () => {
+    const points = at('running').points
+    const goods = (celsius: number) => ({
+      number: (point: string) =>
+        point === `${ID}/goods` ? celsius : (points.get(point)?.true_value as number | undefined),
+    })
+    for (const [readings, state] of [
+      [{}, 'cooling'],
+      [{ status: () => DEFROST.melting }, 'defrosting'],
+      [{ isOn: () => false }, 'off'],
+      [{ hasPower: () => false }, 'no-power'],
+      [goods(20), 'too-warm'],
+    ] as const) {
+      const cooler = coolerNow(readings)
+      expect(cooler.describe()).toContain(`lamp ${LAMP_WORDS[state]}`)
+      expect(lampOf(cooler)).toBe(new Color(LAMPS[state]).getHexString())
+    }
+  })
+
+  it('lets as much water run as the core says, while it melts', () => {
+    const before = readingsOf(at('running')).frost?.(`${ID}/coil`)
+    if (!before) throw new Error('There is no frost')
+    const melting = (drains: number) => ({
+      status: () => DEFROST.melting,
+      frost: () => ({ ...before, drains }),
+    })
+    const cooler = coolerNow(melting(1))
+    expect(cooler.describe()).toContain(WATER)
+    expect(isSeen(one(cooler.object, 'melted-frost'))).toBe(true)
+    for (const readings of [{}, melting(0)]) {
+      const dry = coolerNow(readings)
+      expect(dry.describe()).not.toContain(WATER)
+      expect(isSeen(one(dry.object, 'melted-frost'))).toBe(false)
+    }
+  })
+
+  it('is said to let the air of its room warm when it is off, and not that of a cabinet', () => {
+    const hint = (id: string) => {
+      const [first] = cabinetControls(at('running'), id) ?? []
+      return first?.kind === 'switch' ? first.hint?.(false).text : undefined
+    }
+    expect(hint(ID)).toContain('The air in the room warms at once')
+    expect(hint('dairy-cabinet')).toContain('The air in the cabinet warms at once')
+  })
+})
+
 describe('what the core tells of the cases', () => {
   it('stays as it was when a message does not tell of them', () => {
     const before = at('stopped')

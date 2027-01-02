@@ -66,7 +66,11 @@ export function spacedEvenly(line: readonly Point[], count: number): Point[] {
 const STEPS_PER_CORNER = 8
 
 /** Replaces every corner by a curve that starts at most `radius` metres before the corner. */
-export function roundCorners(route: readonly Point[], radius: number): Point[] {
+export function roundCorners(
+  route: readonly Point[],
+  radius: number,
+  steps = STEPS_PER_CORNER,
+): Point[] {
   const rounded = route.flatMap((corner, i) => {
     const before = route[i - 1]
     const after = route[i + 1]
@@ -76,8 +80,8 @@ export function roundCorners(route: readonly Point[], radius: number): Point[] {
     if (reach === 0) return [corner]
     const start = between(corner, before, reach / distance(before, corner))
     const end = between(corner, after, reach / distance(corner, after))
-    return Array.from({ length: STEPS_PER_CORNER + 1 }, (_, step) => {
-      const t = step / STEPS_PER_CORNER
+    return Array.from({ length: steps + 1 }, (_, step) => {
+      const t = step / steps
       return between(between(start, corner, t), between(corner, end, t), t)
     })
   })

@@ -4,6 +4,7 @@ import {
   InstancedBufferGeometry,
   Mesh,
   MeshStandardNodeMaterial,
+  Vector3,
 } from 'three/webgpu'
 import { float } from 'three/tsl'
 import { describe, expect, it } from 'vitest'
@@ -285,5 +286,22 @@ describe('what is drawn of the streams', () => {
     const still = drawn(() => ({ strength: 0, level: 1 }), 40)
     expect(still.skins).toEqual(rowsOf((it) => isPipe(it) && it.isFull))
     expect(still.streaks).toEqual([])
+  })
+
+  it('has fewer corners and no streaks in the pipes from afar, and everything in a film', () => {
+    const shown = () => ({ strength: 1, level: 1 })
+    const corners = () => skin?.drawRange.count ?? 0
+    /** Looks from so far above for long enough to notice it. */
+    const from = (metres: number, pixels: number | null) => {
+      for (let i = 0; i < 10; i++) drawing.seenFrom(new Vector3(0, metres, 0), pixels)
+      return drawn(shown, 40)
+    }
+    const [close, closeCorners] = [from(0, 1e6), corners()]
+    const far = from(200, 1000)
+    expect(new Set(far.skins)).toEqual(new Set(close.skins))
+    expect(corners()).toBeLessThan(0.7 * closeCorners)
+    expect(far.streaks).toEqual(close.streaks.filter((row) => !isPipe(all[row] as Stream)))
+    expect(from(200, null)).toEqual(close)
+    expect(corners()).toBe(closeCorners)
   })
 })

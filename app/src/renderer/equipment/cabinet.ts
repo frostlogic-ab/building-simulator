@@ -6,32 +6,24 @@ import {
   Matrix4,
   Mesh,
   type Object3D,
-  Quaternion,
   Vector3,
 } from 'three/webgpu'
 import type { Equipment } from '../../shared/api'
 import { Goods } from '../building/goods'
 import { randomFrom } from '../building/random'
 import { colourOfGoods } from '../flows/scales'
-import { box, cylinder, Parts, type Point, sphere } from '../scene/geometry'
+import { box, cylinder, Parts, type Point } from '../scene/geometry'
 import { type Materials, setLight, setMist, type Warmth } from '../scene/materials'
 import { keepApart } from '../scene/paint'
 import { formatNumber } from '../ui/format'
 import { Assembly } from './assembly'
 import { type CabinetLook, type Leaves, lookFor } from './cabinet-looks'
 import { addMachine, drainOf } from './cabinet-machine'
-import {
-  caseLimits,
-  caseOf,
-  DEFROST,
-  hasDoors,
-  LAMP_WORDS,
-  LAMPS,
-  limitNow,
-  stateOfCabinet,
-} from './cold-goods'
+import { caseLimits, caseOf, DEFROST, hasDoors, limitNow, stateOfCabinet } from './cold-goods'
+import { MeltWater } from './melt-water'
 import type { EquipmentModel, Readings } from './model'
 import { ALONG_Z, count } from './parts/shapes'
+import { StateLamp } from './state-lamp'
 import { type EquipmentType, sizesOf } from './type'
 
 /** How wide a door opens, in radians, and how long it takes, in seconds of the picture. */
@@ -50,19 +42,6 @@ const [LEAST_COLOUR, MOST_COLOUR] = [0.16, 0.86]
 const NEARS = 3
 /** How often what cannot be made out from afar follows the state there, in seconds. */
 const FAR_PACE = 0.1
-/** How often a second the lamp blinks when goods are too warm. */
-const BLINKS = 1.2
-/** The drops under the coil, and how long one falls, in seconds. */
-const [DROPS, FALLS] = [26, 0.55]
-/** So long after the last water has left the coil, it still runs in the tray, in seconds. */
-const RUNS_ON = 2.5
-/** As much water as this, in g/s, runs off all of the coil. An electric defrost melts about so much. */
-const RUNS_ALL = 2
-/** Less than this, in g/s, is dew that nobody would see run. */
-const RUNS_LEAST = 0.02
-/** How much water runs while the coil drips, as a share of what runs while it melts. */
-const DRIPS = 0.35
-
 /** The share of the goods' colour that comes from their temperature when they are so many K over their limit. */
 export function shareOfWarmth(over: number): number {
   const near = Math.min(1, Math.max(0, 1 + over / NEARS))
@@ -116,17 +95,15 @@ class Cabinet {
   private readonly limits
   private readonly leaves: MovingLeaves
   private readonly blind: Group | undefined
-  private readonly lamp: Mesh
-  private readonly lampColour = new Color()
+  private readonly lamp: StateLamp
   private readonly mark: Group
-  private readonly water: Water
+  private readonly water: MeltWater
   private readonly near: Object3D | undefined
   private readonly far: Object3D | undefined
   private readonly warmth: Warmth = { colour: new Color(), share: LEAST_COLOUR }
   private readonly lit: Mesh[] = []
   private readonly glass: Mesh[] = []
   private readonly kept: Record<string, number>
-  private time = 0
   /** For how many pictures time has stood still. */
   private stood = 0
   private seen = ''
@@ -162,17 +139,15 @@ class Cabinet {
     this.leaves = new MovingLeaves(look.leaves, width, materials)
     this.blind = look.blind && blindOf(look.blind, width, materials)
 
-    this.lamp = new Mesh(sphere(0.017, 12), materials.signal)
-    this.lamp.name = 'lamp'
-    this.lamp.position.set(...look.lamp)
-    this.lamp.userData['signal'] = this.lampColour
+    this.lamp = new StateLamp(look.lamp, materials)
     this.mark = markOf(look.mark, materials)
-    this.water = new Water(look, width, materials)
+    const { coil, tray } = look
+    this.water = new MeltWater(coil, { ...tray, drain: [drainOf(width), tray.z] }, materials)
     if (look.screen) {
       const screen = new Parts().add('screen', box(0.16, 0.07, 0.004), look.screen)
       object.add(...screen.build(materials).children)
     }
-    object.add(all, this.leaves.object, this.lamp, this.mark)
+    object.add(all, this.leaves.object, this.lamp.object, this.mark)
     if (this.blind) object.add(this.blind)
     base.inside?.add(this.water.object)
     object.updateMatrixWorld(true)
@@ -258,7 +233,6 @@ class Cabinet {
     const { base, type } = this
     const { id } = this.equipment
     base.update(readings, seconds)
-    this.time += seconds
     const numberAt = (name: string) => readings.number(`${id}/${name}`)
     const shareAt = (name: string) =>
       (numberAt(name) ?? (readings.isOn(`${id}/${name}`) ? 100 : 0)) / 100
@@ -293,11 +267,7 @@ class Cabinet {
       { hasPower, isOn: readings.isOn(`${id}/on`), defrost, goods },
       this.limits,
     )
-    const isTooWarm = state === 'too-warm' || state === 'off-too-warm'
-    this.lampColour.set(LAMPS[state])
-    // It blinks too, for those who cannot tell its colour. While time stands still, it does not.
-    if (isTooWarm && seconds > 0 && (this.time * BLINKS) % 1 > 0.6)
-      this.lampColour.multiplyScalar(0.15)
+    this.lamp.show(state, seconds)
     const over = goods !== undefined && this.limits ? goods - limitNow(this.limits, defrost) : -10
     colourOfGoods(over, this.warmth.colour)
     this.warmth.share = shareOfWarmth(over)
@@ -308,7 +278,7 @@ class Cabinet {
     const drains = readings.frost?.(`${id}/${coil?.id ?? ''}`)?.drains ?? 0
     this.water.run(drains, defrost, seconds, pace)
     this.seen = [
-      `lamp ${LAMP_WORDS[state]}`,
+      this.lamp.inWords,
       `lights ${light > 0.01 ? 'on' : 'off'}`,
       ...(goods === undefined
         ? []
@@ -474,78 +444,4 @@ function placeOf({ moves, at, wide, count: all }: Leaves, i: number, amount: num
   // It slides over the one to its right, and the last one over the one to its left.
   const towards = i + 1 < all ? 1 : all > 1 ? -1 : 0
   return place.setPosition(x + towards * wide * amount, y, z)
-}
-
-/** The water that runs off the coil: drops under the coil, a film in the tray, and what drains. */
-class Water {
-  readonly object = new Group()
-  /** How much runs, from 0 to 1. */
-  runs = 0
-  private readonly drops: InstancedMesh | undefined
-  private readonly film: Group
-  private time = 0
-  private readonly starts: readonly (readonly [x: number, z: number, at: number])[]
-  private readonly high: number
-
-  constructor(
-    private readonly look: CabinetLook,
-    width: number,
-    materials: Materials,
-  ) {
-    const { coil, tray } = look
-    const random = randomFrom(11)
-    this.high = coil.at[1] - coil.room.height / 2 - tray.y
-    this.starts = count(DROPS).map(() => [
-      coil.at[0] + random(-0.48, 0.48) * coil.room.length,
-      coil.at[2] + random(-0.45, 0.45) * coil.room.width,
-      random(),
-    ])
-    const drop = new Parts().add('water', sphere(0.007, 8))
-    const [drops] = drop.repeat(
-      materials,
-      this.starts.map(() => new Matrix4()),
-    )
-    this.drops = drops instanceof InstancedMesh ? drops : undefined
-    const film = new Parts()
-    film.add('water', box(coil.room.length, 0.005, tray.deep - 0.02), [
-      coil.at[0],
-      tray.y + 0.006,
-      tray.z,
-    ])
-    film.add('water', cylinder(0.009, tray.y, 8), [drainOf(width), tray.y / 2, tray.z])
-    this.film = film.build(materials)
-    this.object.name = 'melted-frost'
-    if (drops) this.object.add(drops)
-    this.object.add(this.film)
-    this.object.visible = false
-    this.object.traverse((child) => {
-      child.castShadow = false
-      child.frustumCulled = false
-    })
-    keepApart(this.object)
-  }
-
-  /**
-   * Lets as much water run as the core says, in g/s, and a little while it says that the coil drips.
-   * `pace` is how long the last water has had to run away.
-   */
-  run(drains: number, defrost: number, seconds: number, pace: number): void {
-    const dripping = Math.round(defrost) === DEFROST.dripping ? DRIPS : 0
-    // The root, so that little water can be seen too.
-    const melted = drains < RUNS_LEAST ? 0 : Math.sqrt(Math.min(1, drains / RUNS_ALL))
-    this.runs = Math.max(dripping, melted, this.runs - pace / RUNS_ON)
-    this.object.visible = this.runs > 0.01
-    if (!this.object.visible) return
-    this.time += seconds
-    const { drops, high, look } = this
-    if (!drops) return
-    const [at, turn, size, place] = [new Vector3(), new Quaternion(), new Vector3(), new Matrix4()]
-    this.starts.forEach(([x, z, start], i) => {
-      const share = (this.time / FALLS + start) % 1
-      const isThere = i < DROPS * this.runs
-      at.set(x, look.tray.y + high * (1 - share * share), z)
-      drops.setMatrixAt(i, place.compose(at, turn, size.setScalar(isThere ? 1 : 0)))
-    })
-    drops.instanceMatrix.needsUpdate = true
-  }
 }

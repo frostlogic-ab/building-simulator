@@ -17,8 +17,12 @@ const OUT = 0.15
 const INSULATED_FROM = 0.015
 /** The insulation is as thick as the pipe is wide, within these limits, as in the core. */
 const [THINNEST, THICKEST] = [0.02, 0.1]
-/** Around a pipe and around a duct, each as many sides as it has itself. */
-const [PIPE_SIDES, DUCT_SIDES] = [20, 40]
+/** Around a duct as many sides as it has itself. */
+const DUCT_SIDES = 40
+/** The fewest and the most sides of a pipe. A store has kilometres of thin ones, which look as round with few. */
+const [FEWEST_SIDES, MOST_SIDES] = [12, 20]
+/** A pipe is thin below this radius in metres, and then turns in fewer steps too. */
+const [THIN, THIN_STEPS] = [0.02, 5]
 /** What is left bare where a pipe joins equipment, and from one clip to the next. */
 const [BARE, CLIPS] = [0.06, 1.2]
 
@@ -274,6 +278,12 @@ function shortened(route: readonly Point[], by: number): Point[] {
   return cut(cut(route).toReversed()).toReversed()
 }
 
+/** How many sides a pipe has, and how many steps each of its bends. Without a number, that is the usual. */
+const sidesOf = (radius: number): number =>
+  Math.min(MOST_SIDES, Math.max(FEWEST_SIDES, 2 * Math.round(4 + 200 * radius)))
+
+const stepsOf = (radius: number): number | undefined => (radius < THIN ? THIN_STEPS : undefined)
+
 /**
  * A copper pipe along its route, cut open to show the water, with its insulation, its clips, and a
  * mark for which one it is. `insulated` is how thick that is, in metres. With `false` it is bare, however
@@ -289,11 +299,13 @@ export function addPipe(
   const insulation =
     typeof insulated === 'number' ? insulated : insulated ? insulationOf(radius) : 0
   const bend = typeof insulated === 'number' ? bendOf(radius, insulated) : bendOf(radius)
-  parts.add('cutCopper', pipe(roundCorners(route, bend), radius, 0, 16))
   const outside = radius + insulation
+  const sides = sidesOf(outside)
+  const line = roundCorners(route, bend, stepsOf(outside))
+  parts.add('cutCopper', pipe(line, radius, 0, sidesOf(radius)))
   const covered = shortened(route, BARE)
   if (insulation > 0 && lengthOf(route) > 4 * BARE) {
-    parts.add('cutInsulation', pipe(roundCorners(covered, bend), outside, 0, PIPE_SIDES))
+    parts.add('cutInsulation', pipe(roundCorners(covered, bend), outside, 0, sides))
   }
   covered.slice(1).forEach((to, i) => {
     const from = covered[i] ?? to
@@ -303,7 +315,7 @@ export function addPipe(
     const clips = Math.max(1, Math.round(free / CLIPS))
     for (let k = 0; k < clips; k++) {
       const at = add(from, towards, bend + (free * (k + 0.5)) / clips)
-      addRing(parts, 'galvanised', outside, 0.002, 0.018, at, towards, PIPE_SIDES)
+      addRing(parts, 'galvanised', outside, 0.002, 0.018, at, towards, sides)
     }
   })
   if (!mark) return
@@ -314,7 +326,7 @@ export function addPipe(
     const [towards, length] = direction(first, next)
     const at = add(first, towards, Math.min(0.12, length / 2))
     const inside = insulation > 0 ? outside : radius
-    addRing(parts, mark, inside, 0.0025, 0.04, at, towards, PIPE_SIDES)
+    addRing(parts, mark, inside, 0.0025, 0.04, at, towards, sides)
   }
 }
 
