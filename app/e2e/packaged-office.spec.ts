@@ -230,14 +230,15 @@ test('9: the BMS has its overview, schedule, setpoints, alarms and trends', asyn
   await page.getByRole('button', { name: /^BMS/ }).click()
   const bms = page.getByRole('region', { name: 'Building management system' })
   await expect(bms.locator('.room-tiles li').first()).toBeVisible()
-  const tabs = await bms.getByRole('tab').allTextContents()
-  for (const name of tabs) {
-    await bms.getByRole('tab', { name }).first().click()
+  // By place, because the name of the alarms has their number in it.
+  const tabs = bms.getByRole('tab')
+  const names = (await tabs.allTextContents()).map((name) => name.replace(/\W*\d+$/, ''))
+  for (const [i, name] of names.entries()) {
+    await tabs.nth(i).click()
+    await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true')
     await picture(`bms-${name.toLowerCase().replaceAll(/\W+/g, '-')}`)
   }
-  for (const name of [/Overview/, /Schedule/, /Alarms/, /Trends/]) {
-    expect(tabs.join('\n')).toMatch(name)
-  }
+  expect(names).toEqual(expect.arrayContaining(['Overview', 'Schedule', 'Alarms', 'Trends']))
   await page.getByRole('button', { name: 'Building', exact: true }).click()
 })
 
@@ -266,9 +267,9 @@ test('11: software of your own runs as equipment, and is on the network', async 
   await expect(panel().locator('.program-file').getByRole('status')).toHaveText('Runs in step')
   await picture('own-software')
   await panel().getByRole('tab', { name: 'Network' }).click()
-  await expect(panel().locator('.address')).toContainText('Answers')
+  await expect(panel().getByText('Answers', { exact: true })).toBeVisible()
   // The BMS takes it into its list.
-  await panel().getByRole('button', { name: /BMS/ }).first().click()
+  await panel().getByRole('button', { name: 'Add to the BMS' }).click()
 })
 
 test('12: another program reads a device over its protocol', async () => {

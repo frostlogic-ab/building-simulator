@@ -203,7 +203,9 @@ test('says who answers for a device: the simulator, or its own program', async (
   }
   await page.getByRole('button', { name: 'Add equipment' }).click()
   const library = page.getByRole('region', { name: 'Add equipment' })
-  await library.getByRole('button', { name: /^Smart heater \(Modbus\)/ }).click()
+  // The copy, which comes above the examples when the core has found it. Before that, the button of
+  // this name is the example, and it moves away under the pointer.
+  await library.getByRole('button', { name: 'Smart heater (Modbus) 2 kW', exact: true }).click()
   await expect(page.locator('#placing')).toBeVisible()
   await page.keyboard.press('Enter')
 
@@ -241,7 +243,7 @@ test('shows the traffic of the BMS, and no answer once the devices are gone', as
   ).toBeVisible()
   await expect(
     of('Room unit 1')
-      .filter({ hasText: /FC03 read 40001 → 22\.5 °C/ })
+      .filter({ hasText: /FC03 read 40001 to 40003 → 22\.5 °C/ })
       .first(),
   ).toBeVisible({ timeout: 15_000 })
   await expect(lines.filter({ hasText: 'no answer' })).toHaveCount(0)

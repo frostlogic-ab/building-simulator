@@ -63,6 +63,7 @@ test('an example is placed from the library, in a copy that the user can change'
   await page.getByRole('button', { name: 'Add equipment' }).click()
   await expect(software().getByRole('button')).toHaveText([
     /^Smart heater \(C\) Example, 2 kW$/,
+    /^Smart heater \(Modbus\) Example, 2 kW$/,
     /^Smart heater \(Python\) Example, 2 kW$/,
   ])
   await software().getByRole('button', { name: NAME }).click()
@@ -80,6 +81,7 @@ test('an example is placed from the library, in a copy that the user can change'
   await expect(software().getByRole('button')).toHaveText([
     /^Smart heater \(Python\) 2 kW$/,
     /^Smart heater \(C\) Example, 2 kW$/,
+    /^Smart heater \(Modbus\) Example, 2 kW$/,
   ])
   await page.keyboard.press('Escape')
 })
@@ -98,7 +100,7 @@ test('its tab shows the file, that it runs, and what is said both ways', async (
 
   // The other tabs are still there, and nothing else has this one.
   await tab('Network').click()
-  await expect(panel().locator('.address')).toContainText('Answers')
+  await expect(panel().getByText('Answers', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.locator('.look-at').getByRole('button', { name: 'Room unit' }).click()
   await expect(tab('Network')).toBeVisible()
@@ -143,14 +145,14 @@ test('it is stopped, the device goes silent, and it is started again', async () 
   await expect(listed('Stopped')).toBeVisible()
   await expect(button('Stop program')).toBeDisabled()
   await tab('Network').click()
-  await expect(panel().locator('.address')).toContainText('Silent')
+  await expect(panel().getByText('Silent', { exact: true })).toBeVisible()
   await expectTimeToRun()
 
   await tab('Program').click()
   await button('Start program').click()
   await expect(state()).toHaveText('Runs in step')
   await tab('Network').click()
-  await expect(panel().locator('.address')).toContainText('Answers')
+  await expect(panel().getByText('Answers', { exact: true })).toBeVisible()
   await tab('Program').click()
   await button('Start again').click()
   await expect(state()).toHaveText('Runs in step', { timeout: 10_000 })
