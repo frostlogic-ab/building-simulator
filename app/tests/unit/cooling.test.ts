@@ -87,9 +87,10 @@ describe('the state of the refrigerant', () => {
     gas_share,
   })
 
-  it('has the four names and colours of the design', () => {
+  it('has the names and colours of the design, and one for above the critical point', () => {
     expect(Object.values(REFRIGERANT).map(({ name, colour }) => [name, hex(colour)])).toEqual([
       ['Hot gas', '#ff5136'],
+      ['Above critical', '#e678b4'],
       ['Liquid', '#ffc247'],
       ['Mixture', '#58d2ff'],
       ['Cold gas', '#6f86ff'],
@@ -104,8 +105,8 @@ describe('the state of the refrigerant', () => {
     // A receiver has a little gas above its liquid.
     ['liquid', seen('mixture', 27, 0.04)],
     ['hot-gas', seen('mixture', 45, 0.999)],
-    ['hot-gas', seen('supercritical', 90, 1)],
-    ['liquid', seen('supercritical', 20, 0)],
+    ['supercritical', seen('supercritical', 90, 1)],
+    ['supercritical', seen('supercritical', 20, 0)],
   ] as const)('is %s for what the core has calculated', (state, place) => {
     expect(stateOf(place)).toBe(state)
     expect(hex(colourOfRefrigerant(place))).toBe(hex(REFRIGERANT[state].colour))

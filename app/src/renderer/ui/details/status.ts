@@ -1,7 +1,7 @@
 import type { ActivityEntry, PointId } from '../../../shared/api'
 import { breakersIn, breakerState } from '../../equipment/electricity'
 import { litresIn, tapsOf, tapWaterOf } from '../../equipment/tap-water'
-import { typeOf, waitsFor } from '../../equipment/type'
+import { isGasCooler, typeOf, waitsFor } from '../../equipment/type'
 import type { Building } from '../../state/building'
 import { type Point, pointsOf } from './points'
 
@@ -52,6 +52,13 @@ export function statusOf(building: Building, equipment: string): Status {
     return isOffBySchedule(building.activity, onOff.id)
       ? { light: 'idle', text: 'Off by schedule' }
       : { light: 'warn', text: 'Off' }
+  }
+  const type = typeOf(building.model, equipment)
+  if (type && isGasCooler(type) && !decidedBy('hand')) {
+    const fans = points.find((it) => it.kind === 'actuator')?.values.true_value
+    return typeof fans === 'number' && fans >= 1
+      ? { light: 'good', text: 'Running' }
+      : { light: 'idle', text: 'Resting' }
   }
   const program = building.programs.find((it) => it.equipment === equipment)
   if (program?.state === 'gone' || program?.state === 'not-answering') {

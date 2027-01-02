@@ -129,13 +129,16 @@ export function routeInGround(end: Point, plan: Plan, under: number): Point[] {
   return tidyRoute(route.map((at) => toStage(at, plan.turns)))
 }
 
+/** The foam around a pipe with cold refrigerant, in metres. Real foam for it is as thick, whatever the pipe. */
+export const FOAM = 0.019
+
 /** How thick the insulation of a pipe with this radius is, in metres. A thin pipe has none. */
 export const insulationOf = (radius: number): number =>
   2 * radius < INSULATED_FROM ? 0 : Math.min(THICKEST, Math.max(THINNEST, 2 * radius))
 
 /** From the corner to where the bend of a pipe begins, so that its insulation fits around it. */
-export const bendOf = (radius: number): number =>
-  Math.max(PIPE_BEND, 1.6 * (radius + insulationOf(radius)))
+export const bendOf = (radius: number, insulation = insulationOf(radius)): number =>
+  Math.max(PIPE_BEND, 1.6 * (radius + insulation))
 
 /** The route without so many metres at both ends, as far as its first and last pieces allow that. */
 function shortened(route: readonly Point[], by: number): Point[] {
@@ -150,18 +153,20 @@ function shortened(route: readonly Point[], by: number): Point[] {
 
 /**
  * A copper pipe along its route, cut open to show the water, with its insulation, its clips, and a
- * mark for which one it is. Without `isInsulated` it is bare, however thick it is.
+ * mark for which one it is. `insulated` is how thick that is, in metres. With `false` it is bare, however
+ * thick it is, and with `true` its insulation is that of a pipe with water.
  */
 export function addPipe(
   parts: Parts,
   route: readonly Point[],
   radius: number,
   mark: 'red' | 'blue' | null = null,
-  isInsulated = true,
+  insulated: boolean | number = true,
 ): void {
-  const bend = bendOf(radius)
+  const insulation =
+    typeof insulated === 'number' ? insulated : insulated ? insulationOf(radius) : 0
+  const bend = typeof insulated === 'number' ? bendOf(radius, insulated) : bendOf(radius)
   parts.add('cutCopper', pipe(roundCorners(route, bend), radius, 0, 16))
-  const insulation = isInsulated ? insulationOf(radius) : 0
   const outside = radius + insulation
   const covered = shortened(route, BARE)
   if (insulation > 0 && lengthOf(route) > 4 * BARE) {
@@ -246,4 +251,91 @@ function addRing(
         ? [0, Math.PI / 2, 0]
         : [0, 0, 0]
   parts.add(material, clip(radius, thickness, length, sides), at, turn)
+}
+
+/** A pipe that has a route of its own on the stage, but may lie in the same place as others. */
+export interface RoutedPipe {
+  readonly id: string
+  /** From where all of them begin. */
+  readonly route: readonly Point[]
+  readonly radius: number
+}
+
+/** A piece of pipe that one or more of them share. */
+export interface SharedPipe {
+  /** Those that are in it. The first one of them names it. */
+  readonly ids: readonly string[]
+  readonly route: readonly Point[]
+  /** It has as much room as all of them together. */
+  readonly radius: number
+  /** Where it begins and ends on the way of each of them, as shares of that, in the order of `ids`. */
+  readonly shares: readonly (readonly [from: number, to: number])[]
+}
+
+/**
+ * Makes one thick pipe of the pipes that begin in the same place, as far as they go the same way, and
+ * lets them branch off where they part. The building file has a route for each of them, all the way from
+ * the plant to its cabinet.
+ */
+export function shareOf(pipes: readonly RoutedPipe[]): SharedPipe[] {
+  const shared: SharedPipe[] = []
+  interface Going extends RoutedPipe {
+    /** What is left of its route. It begins where it is now. */
+    readonly left: readonly Point[]
+    readonly length: number
+    readonly done: number
+  }
+  const follow = (all: readonly Going[]): void => {
+    const [first] = all
+    const start = first?.left[0]
+    if (!first || !start) return
+    const begun = all.map(({ done, length }) => done / length)
+    const route: Point[] = [start]
+    let going = all
+    for (;;) {
+      const nexts = going.map(({ left: [at, next] }) => (at && next ? direction(at, next) : null))
+      const [lead] = nexts
+      const steps = nexts.flatMap((it) => (it ? [it[1]] : []))
+      const isTogether =
+        lead != null &&
+        nexts.every((it) => it?.[0].every((to, axis) => Math.abs(to - (lead[0][axis] ?? 0)) < 1e-3))
+      if (!isTogether) break
+      const step = Math.min(...steps)
+      const at = add(route.at(-1) ?? start, lead[0], step)
+      route.push(at)
+      going = going.map((it) => {
+        const [, next = at, ...others] = it.left
+        const isThere = direction(at, next)[1] < SAME
+        return {
+          ...it,
+          done: it.done + step,
+          left: isThere ? [at, ...others] : [at, next, ...others],
+        }
+      })
+    }
+    if (route.length > 1) {
+      shared.push({
+        ids: all.map(({ id }) => id),
+        route: tidyRoute(route),
+        radius: Math.hypot(...all.map(({ radius }) => radius)),
+        shares: going.map(({ done, length }, i) => [begun[i] ?? 0, Math.min(1, done / length)]),
+      })
+    }
+    const ways = new Map<string, Going[]>()
+    for (const it of going) {
+      const [at, next] = it.left
+      if (!at || !next) continue
+      const way = direction(at, next)[0].map(Math.round).join()
+      ways.set(way, [...(ways.get(way) ?? []), it])
+    }
+    for (const way of ways.values()) follow(way)
+  }
+  const starts = new Map<string, Going[]>()
+  for (const pipe of pipes) {
+    const key = (pipe.route[0] ?? []).map((it) => it.toFixed(2)).join()
+    const going = { ...pipe, left: pipe.route, length: lengthOf(pipe.route), done: 0 }
+    starts.set(key, [...(starts.get(key) ?? []), going])
+  }
+  for (const all of starts.values()) follow(all)
+  return shared
 }

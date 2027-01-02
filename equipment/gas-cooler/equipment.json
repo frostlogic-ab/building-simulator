@@ -417,38 +417,76 @@
         "shape": "coil",
         "part": "coil",
         "position": {
-          "x_m": -1.6,
+          "x_m": 0,
           "y_m": 0,
-          "z_m": 0.8
+          "z_m": 0.86
         }
       },
       {
-        "shape": "fan",
+        "shape": "axial-fan",
+        "part": "fans",
+        "position": {
+          "x_m": -1.6,
+          "y_m": 0,
+          "z_m": 1.32
+        }
+      },
+      {
+        "shape": "axial-fan",
         "part": "fans",
         "position": {
           "x_m": 0,
           "y_m": 0,
-          "z_m": 0.8
+          "z_m": 1.32
         }
       },
       {
-        "shape": "fan",
+        "shape": "axial-fan",
         "part": "fans",
         "position": {
-          "x_m": 1.2,
+          "x_m": 1.6,
           "y_m": 0,
-          "z_m": 0.8
-        }
-      },
-      {
-        "shape": "fan",
-        "part": "fans",
-        "position": {
-          "x_m": 2.4,
-          "y_m": 0,
-          "z_m": 0.8
+          "z_m": 1.32
         }
       }
     ]
-  }
+  },
+  "tour": [
+    {
+      "title": "The heat of the food leaves here",
+      "text": "The gas comes from the compressors at {hot-gas}, gives its heat to the outdoor air, and leaves at {cooled-gas}. In cool weather it is liquid then. In warm weather it is still above the pressure where it can turn to liquid. People then call this a gas cooler.",
+      "duration_s": 15,
+      "parts": ["coil"],
+      "from": {
+        "right": -0.25,
+        "up": 0.35,
+        "front": 1
+      },
+      "around_m": 0.3
+    },
+    {
+      "title": "The fans do as little as they can",
+      "text": "They turn at {fans} now and use {power}. They run faster when the gas would leave too warm, and slower when it is cold outdoors. The air that they blow up is warm.",
+      "duration_s": 12,
+      "parts": ["fans"],
+      "from": {
+        "right": 0.2,
+        "up": 0.6,
+        "front": 1
+      },
+      "around_m": 0.3
+    },
+    {
+      "title": "Hot days cost more",
+      "text": "It is {outdoor} outdoors. The warmer it is, the higher the pressure has to be, and the more electricity the compressors use for the same cold. Raise the outdoor temperature and watch them.",
+      "duration_s": 12,
+      "parts": ["coil", "fans"],
+      "from": {
+        "right": 0.3,
+        "up": 0.4,
+        "front": 1
+      },
+      "around_m": 0.8
+    }
+  ]
 }

@@ -19,6 +19,16 @@ export const BECOMES: Readonly<Record<Change, RefrigerantState>> = {
   evaporating: 'cold-gas',
 }
 
+/**
+ * What the refrigerant really is at the end of a side. Above its critical point a cooler makes no liquid
+ * of it, and it leaves a compressor as neither gas nor liquid.
+ */
+export const stateAfter = ({
+  change,
+  places,
+}: Pick<Side, 'change' | 'places'>): RefrigerantState =>
+  places.at(-1)?.phase === 'supercritical' ? 'supercritical' : BECOMES[change]
+
 /** One side of a cycle: from one corner to the next. */
 export interface Side {
   readonly change: Change
@@ -30,6 +40,8 @@ export interface Side {
   readonly flows: readonly string[]
   /** Where it starts, such as `chiller-1/suction-gas`. The side before it ends there. */
   readonly from: string
+  /** Other places with the same refrigerant as where it starts: only open valves are in between. */
+  readonly alike: readonly string[]
   /** The state of the refrigerant on the way, from one end to the other. */
   readonly places: readonly RefrigerantPlace[]
 }
@@ -183,7 +195,7 @@ function sidesOf(way: readonly Step[]): Side[] {
       pieces.push({ change, steps: [step] })
     }
   })
-  return pieces.map(({ change, steps }): Side => {
+  return pieces.map(({ change, steps }, i): Side => {
     const parts = steps.filter(({ type }) => type !== undefined)
     const main = parts.find((it) => isEvaporator(it) || isCondenser(it)) ?? parts.at(-1) ?? steps[0]
     return {
@@ -192,6 +204,7 @@ function sidesOf(way: readonly Step[]): Side[] {
       parts: parts.map(({ id }) => partOf(id)),
       flows: steps.map(({ id }) => id),
       from: steps[0]?.from ?? '',
+      alike: throughOpenValves(pieces.at(i - 1)?.steps ?? []),
       places: steps.flatMap(({ type, passing: { places } }) =>
         // In a receiver liquid and gas lie apart, and what leaves it is only one of them.
         (type === 'receiver'
@@ -201,6 +214,15 @@ function sidesOf(way: readonly Step[]): Side[] {
       ),
     }
   })
+}
+
+/** Where the valves begin that stand open at the end of some steps, the last one first. */
+function throughOpenValves(steps: readonly Step[]): string[] {
+  const first = steps.findLastIndex((it) => !isValve(it) || isDrop(it)) + 1
+  return steps
+    .slice(first)
+    .map(({ from }) => from)
+    .reverse()
 }
 
 /** `chiller-1/compressor/refrigerant` is the way through `chiller-1/compressor`. */

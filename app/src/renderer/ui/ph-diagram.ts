@@ -1,8 +1,13 @@
 import type { RefrigerantPlace } from '../../shared/api'
 import { typeOf } from '../equipment/type'
-import { BECOMES, type Change, type Cycle, cyclesOf, sideWith } from '../flows/cycle'
-import { REFRIGERANT } from '../flows/refrigerant'
-import { type SaturationCurve, saturationOf, type Spot } from '../flows/saturation'
+import { type Change, type Cycle, cyclesOf, sideWith, stateAfter } from '../flows/cycle'
+import { REFRIGERANT, type RefrigerantState } from '../flows/refrigerant'
+import {
+  canPassCriticalPoint,
+  type SaturationCurve,
+  saturationOf,
+  type Spot,
+} from '../flows/saturation'
 import type { Building } from '../state/building'
 import { createAccuracyNote } from './details/accuracy'
 import { howItWorks } from './details/how'
@@ -58,8 +63,23 @@ const CORNERS: Readonly<Record<Change, string>> = {
   evaporating: 'Behind the valve',
 }
 
+/**
+ * The same where the pressure drops twice, as in a plant with carbon dioxide: first before the receiver,
+ * and then at each cabinet.
+ */
+const TWO_DROPS = {
+  first: 'Before the first valve',
+  between: 'Behind the first valve',
+  last: 'Before the last valve',
+} as const
+
+/** `Carbon dioxide` is better known as CO₂. */
+const shortName = ({ refrigerant, designation }: Cycle): string =>
+  designation === 'R744' ? 'CO₂' : refrigerant
+
 /** `chilled-gas` is Chilled. */
-const nameOf = ({ id }: Cycle): string => words(id.slice(id.indexOf('/') + 1).replace(/-gas$/, ''))
+export const nameOf = ({ id }: Cycle): string =>
+  words(id.slice(id.indexOf('/') + 1).replace(/-gas$/, ''))
 
 /** What the label of a sensor in the 3D view says of a place. `undefined` where there is no sensor. */
 function reportedAt(
@@ -74,13 +94,24 @@ function reportedAt(
   return sensor && sensorLabels(building, equipment).find(({ id }) => id === sensor.id)?.value
 }
 
+/** The same in the first of these places that has such a sensor. */
+const reportedNear = (
+  building: Building,
+  places: readonly string[],
+  quantity: Parameters<typeof reportedAt>[2],
+): string | undefined =>
+  places.map((at) => reportedAt(building, at, quantity)).find((it) => it !== undefined)
+
 /** The corners of all cycles. One that two cycles share is there once. */
 export function cornersOf(building: Building, cycles: readonly Cycle[]): Corner[] {
   const found = new Map<string, Corner>()
   const isShared = (from: string) =>
     cycles.filter(({ sides }) => sides.some((side) => side.from === from)).length > 1
   for (const cycle of cycles) {
-    cycle.sides.forEach(({ from, change, places: [place] }, i) => {
+    const drops = cycle.sides.filter((it) => it.change === 'expanding')
+    cycle.sides.forEach((side, i) => {
+      const { from, alike, change } = side
+      const [place] = side.places
       if (!place) return
       const before = found.get(from)
       if (before) {
@@ -88,7 +119,14 @@ export function cornersOf(building: Building, cycles: readonly Cycle[]): Corner[
         return
       }
       const isBehindValve = change === 'condensing' && cycle.sides[i - 1]?.change === 'expanding'
-      const name = CORNERS[isBehindValve ? 'evaporating' : change]
+      const name =
+        drops.length < 2
+          ? CORNERS[isBehindValve ? 'evaporating' : change]
+          : isBehindValve
+            ? TWO_DROPS.between
+            : change === 'expanding'
+              ? TWO_DROPS[side === drops[0] ? 'first' : 'last']
+              : CORNERS[change]
       const whose = cycles.length > 1 && !isShared(from) ? `, ${nameOf(cycle).toLowerCase()}` : ''
       found.set(from, {
         number: found.size + 1,
@@ -97,10 +135,11 @@ export function cornersOf(building: Building, cycles: readonly Cycle[]): Corner[
         place,
         change,
         pressure:
-          reportedAt(building, from, 'refrigerant-pressure') ??
+          reportedNear(building, [from, ...alike], 'refrigerant-pressure') ??
           `${formatNumber((place.pressure - ATMOSPHERE) / 100, 2)} bar`,
         temperature:
-          reportedAt(building, from, 'temperature') ?? formatTemperature(place.temperature),
+          reportedNear(building, [from, ...alike], 'temperature') ??
+          formatTemperature(place.temperature),
         isResting: !cycle.isRunning,
       })
     })
@@ -118,10 +157,14 @@ export interface Picture {
   /** From cold liquid over the critical point to cold gas. It is empty without a table. */
   readonly curve: readonly At[]
   readonly zones: readonly { readonly text: string; readonly at: At }[]
+  /** Where the curve ends, for a refrigerant that gets there on a hot day. */
+  readonly critical: At | undefined
   /** The sides of the cycles that run. A circuit that rests has none. */
   readonly sides: readonly {
     readonly id: string
     readonly change: Change
+    /** What the refrigerant is at its end. It gives the line its colour. */
+    readonly state: RefrigerantState
     readonly part: string
     readonly parts: readonly string[]
     readonly line: readonly At[]
@@ -224,10 +267,15 @@ export function pictureOf(
       ? [...curve.liquid.filter(isShown), ...curve.gas.filter(isShown).toReversed()].map(at)
       : [],
     zones: zones(),
+    critical:
+      curve && cycles.some((it) => canPassCriticalPoint(it.designation))
+        ? at(curve.critical)
+        : undefined,
     sides: running.flatMap((cycle) =>
       cycle.sides.map(({ change, part, parts, places, from }) => ({
         id: `${cycle.id} ${from}`,
         change,
+        state: stateAfter({ change, places }),
         part,
         parts,
         line: places.map(at),
@@ -390,7 +438,7 @@ export function createPhDiagram(equipment: string, pointing: Pointing): Tab {
 
   /** The grid and the curve. They change only with the size and the refrigerant. */
   function drawAround(it: Picture, { width, height }: Size): void {
-    const key = JSON.stringify([width, height, it.pressures, it.enthalpies, it.zones])
+    const key = JSON.stringify([width, height, it.pressures, it.enthalpies, it.zones, it.critical])
     if (key === drawnAround) return
     drawnAround = key
     const text = (x: number, y: number, anchor: string, said: string) =>
@@ -415,22 +463,36 @@ export function createPhDiagram(equipment: string, pointing: Pointing): Tab {
     zones.replaceChildren(
       ...it.zones.map(({ at: [x, y], text: said }) => text(x, y, 'middle', said)),
     )
+    if (!it.critical) return
+    const [x, y] = it.critical
+    // Above this line there is no liquid and no gas.
+    zones.append(
+      svg('line', { x1: String(LEFT), x2: String(width - RIGHT), y1: String(y), y2: String(y) }),
+      svg('circle', { cx: String(x), cy: String(y), r: '3' }),
+      text(LEFT + 3, y - 5, 'start', 'critical point'),
+    )
   }
 
   function drawSides(it: Picture): void {
-    const key = JSON.stringify(it.sides.map(({ id, part }) => [id, part]))
+    const key = JSON.stringify(it.sides.map(({ id, part, state }) => [id, part, state]))
     if (key !== drawnSides) {
       drawnSides = key
-      sideElements = it.sides.map(({ part, change }) => {
+      sideElements = it.sides.map(({ part, change, state }) => {
         const line = svg('path', { class: 'side' })
-        line.style.stroke = REFRIGERANT[BECOMES[change]].colour.getStyle()
+        line.style.stroke = REFRIGERANT[state].colour.getStyle()
         // Wider than what is seen, so that it is easy to hit.
         const reach = svg('path', { class: 'reach' })
         const [owner = '', name = ''] = part.split('/')
         const label = `${words(owner === equipment ? name : part.replace('/', ' '))}: ${change}`
         const element = svg(
           'g',
-          { role: 'img', tabindex: '0', 'aria-label': label, 'data-part': part },
+          {
+            role: 'img',
+            tabindex: '0',
+            'aria-label': label,
+            'data-part': part,
+            'data-state': state,
+          },
           line,
           reach,
         )
@@ -528,10 +590,10 @@ export function createPhDiagram(equipment: string, pointing: Pointing): Tab {
       section.hidden = cycles.length === 0
       const [first] = cycles
       if (!first) return
-      setText(title, `${first.refrigerant} in the circuit`)
+      setText(title, `${shortName(first)} in the circuit`)
       drawing.setAttribute(
         'aria-label',
-        `${first.refrigerant}: pressure and enthalpy around the circuit`,
+        `${shortName(first)}: pressure and enthalpy around the circuit`,
       )
       const said = statesInWords(cycles)
       states.hidden = said.length === 0
