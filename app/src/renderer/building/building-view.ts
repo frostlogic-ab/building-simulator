@@ -155,6 +155,7 @@ export function createBuildingModel(
   const turned = new Group()
   turned.rotation.y = (plan.turns * Math.PI) / 2
   const surroundings = createSurroundings(plan, materials)
+  mergePaint(surroundings.object, materials)
   keepUncut(surroundings.object)
   turned.add(...storeys.flatMap(groupsOf), ...Object.values<Group>(plant), surroundings.object)
   return { object: new Group().add(turned), turned, storeys, plant, surroundings }
@@ -593,6 +594,10 @@ export class BuildingView {
       near.visible = isAll || isNear
       far.visible = isAll || !isNear
     }
+    // When no piece is near, the blocks of all of them are drawn in one go.
+    const isFar = !goods.pieces.some(({ near }) => near.visible)
+    goods.all.visible = isAll || isFar
+    if (isFar) for (const { far } of goods.pieces) far.visible = false
   }
 
   /** A place on the stage, as the plan has it. */

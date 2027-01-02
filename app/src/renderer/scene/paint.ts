@@ -15,6 +15,9 @@ import { type MaterialName, type Materials, paintOf } from './materials'
 /** The materials that several paints can share. */
 type Merged = Extract<MaterialName, 'painted' | 'paintedCut'>
 
+/** What `Fades` has to know of a mesh. Only those with the same flags are merged. */
+const FLAGS = ['edgeless', 'seenFromAfar'] as const
+
 /** Keeps a group whole in `mergePaint`, because it moves, fades or disappears by itself. */
 export function keepApart(group: Object3D): void {
   group.userData['apart'] = true
@@ -72,7 +75,8 @@ export function mergePaint(thing: Object3D, materials: Materials): void {
       const where = child instanceof InstancedMesh ? child.instanceMatrix : null
       if (!places.includes(where)) places.push(where)
       const { castShadow, receiveShadow } = child
-      const key = [paint.into, castShadow, receiveShadow, places.indexOf(where)].join(' ')
+      const flags = FLAGS.filter((flag) => child.userData[flag] === true)
+      const key = [paint.into, castShadow, receiveShadow, ...flags, places.indexOf(where)].join(' ')
       const found = alike.get(key) ?? { into: paint.into, meshes: [] }
       found.meshes.push(child as Mesh)
       alike.set(key, found)
@@ -109,6 +113,7 @@ function replace(
   mesh.name = into
   mesh.castShadow = first.castShadow
   mesh.receiveShadow = first.receiveShadow
+  for (const flag of FLAGS) if (first.userData[flag] === true) mesh.userData[flag] = true
   const parent = isRepeated ? first.parent : thing
   for (const it of meshes) {
     it.geometry.dispose()

@@ -157,7 +157,7 @@ class Cabinet {
       const mesh = child as Mesh
       if (mesh.name === 'strip' || mesh.name === 'goods') this.lit.push(mesh)
       if (mesh.name === 'caseGlass') this.glass.push(mesh)
-      if (['strip', 'screen', 'lamp'].includes(mesh.name)) this.small.push(mesh)
+      if (['strip', 'screen', 'lamp', 'acrylic'].includes(mesh.name)) this.small.push(mesh)
       if (mesh.name === 'goods') mesh.userData['warmth'] = this.warmth
     })
     this.seenFrom(Infinity)
@@ -371,6 +371,8 @@ function markOf(at: Point, materials: Materials): Group {
   mark.name = 'too-warm'
   mark.position.set(...at)
   mark.visible = false
+  // It is small, and has to be noticed.
+  for (const mesh of mark.children) mesh.userData['seenFromAfar'] = true
   keepApart(mark)
   return mark
 }

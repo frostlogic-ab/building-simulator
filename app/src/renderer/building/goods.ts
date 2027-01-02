@@ -212,7 +212,8 @@ export class Goods {
     this.pieces.set(key, items)
   }
 
-  build(materials: Materials): { object: Group; pieces: GoodsPiece[] } {
+  /** Gives the pieces, and `all`: the blocks of every piece together, for when none of them is near. */
+  build(materials: Materials): { object: Group; pieces: GoodsPiece[]; all: Group } {
     const object = new Group()
     const material = materials[this.kind]
     const pieces = [...this.pieces.values()].map((items): GoodsPiece => {
@@ -221,11 +222,7 @@ export class Goods {
         const those = items.filter((item) => item.shape === shape)
         add(near, NEAR[shape](), those, material, shape !== 'ball' && shape !== 'bag')
       }
-      const seen = items.filter(({ isInFront }) => isInFront)
-      const balls = seen.filter(({ shape }) => shape === 'ball')
-      add(far, FAR.ball(), balls, material, false)
-      const blocks = seen.filter(({ shape }) => shape !== 'ball')
-      add(far, FAR.block(), blocks, material, true)
+      addFar(far, items, material)
       const around = new Box3().setFromPoints(
         items.map(({ place }) => new Vector3().setFromMatrixPosition(place)),
       )
@@ -233,8 +230,26 @@ export class Goods {
       object.add(near, far)
       return { around, near, far }
     })
-    return { object, pieces }
+    const all = new Group()
+    if (this.kind === 'goods') addFar(all, [...this.pieces.values()].flat(), material)
+    all.visible = false
+    object.add(all)
+    return { object, pieces, all }
   }
+}
+
+/** The blocks that stand for these from far away. */
+function addFar(to: Group, items: readonly Item[], material: NodeMaterial): void {
+  const seen = items.filter(({ isInFront }) => isInFront)
+  const isBall = ({ shape }: Item) => shape === 'ball'
+  add(to, FAR.ball(), seen.filter(isBall), material, false)
+  add(
+    to,
+    FAR.block(),
+    seen.filter((item) => !isBall(item)),
+    material,
+    true,
+  )
 }
 
 function add(

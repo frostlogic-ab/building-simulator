@@ -108,7 +108,7 @@ export class Furnishing {
     furniture: Group
     details: Group
     lights: ReadonlyMap<string, Lights>
-    goods: { object: Group; pieces: readonly GoodsPiece[] }
+    goods: { object: Group; pieces: readonly GoodsPiece[]; all: Group }
   } {
     const lights = [...this.lights].map(([room, { lamps, screens }]): [string, Lights] => [
       room,

@@ -310,7 +310,11 @@ export class Fades {
       const { center, radius } = part.around
       const away = Math.max(0.01, center.distanceTo(camera.position) - radius)
       const [below, from] =
-        part.amount === 0 ? [TINY_SOLID_BELOW, SOLID_SEEN_FROM] : [TINY_BELOW, SEEN_FROM]
+        part.amount > 0
+          ? [TINY_BELOW, SEEN_FROM]
+          : part.solid.userData['seenFromAfar'] === true
+            ? [TINY_SOLID_BELOW, SOLID_SEEN_FROM]
+            : [TINY_ALONE_BELOW, ALONE_SEEN_FROM]
       const isKept = keepsSolid && part.amount === 0
       const isTiny = !isKept && (radius * pixels) / away < (part.isTiny ? from : below)
       if (isTiny === part.isTiny) continue
@@ -440,9 +444,12 @@ function glassOf(solid: Mesh): Mesh {
   return twin
 }
 
-/** Something round has no edges, and an empty shape cannot be drawn. Neither can lines many times. */
+/**
+ * Something round has no edges, and an empty shape cannot be drawn. Neither can lines many times. What is
+ * marked as `edgeless` has too many.
+ */
 function edgesOf(solid: Mesh): EdgesGeometry | null {
-  if (solid instanceof InstancedMesh) return null
+  if (solid instanceof InstancedMesh || solid.userData['edgeless'] === true) return null
   const sharp = new EdgesGeometry(solid.geometry, 30)
   return sharp.getAttribute('position').count > 0 ? sharp : null
 }
@@ -451,6 +458,11 @@ function edgesOf(solid: Mesh): EdgesGeometry | null {
 export const [TINY_BELOW, SEEN_FROM] = [2.5, 3.5] as const
 /** The same for what is solid, which can be seen when it is smaller. */
 export const [TINY_SOLID_BELOW, SOLID_SEEN_FROM] = [1.5, 2] as const
+/**
+ * The same for what is drawn by itself, mostly because it moves, such as a fan. Each of these costs as much time
+ * as a whole floor that is drawn together. What tells something from afar is marked as `seenFromAfar`.
+ */
+export const [TINY_ALONE_BELOW, ALONE_SEEN_FROM] = [5, 6] as const
 
 function clustersAround(solid: Mesh): Box3[] {
   solid.updateWorldMatrix(true, false)

@@ -24,7 +24,7 @@ export interface Furnished {
   /** The same for each room, by its id. */
   lightsIn: ReadonlyMap<string, Lights>
   /** The packages on the shelves, with more and with fewer details. */
-  goods: { object: Group; pieces: readonly GoodsPiece[] }
+  goods: { object: Group; pieces: readonly GoodsPiece[]; all: Group }
   /** Nobody is there until it is told how many. */
   crowd: Crowd
 }

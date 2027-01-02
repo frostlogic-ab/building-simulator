@@ -1,5 +1,7 @@
 import {
   Box3,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardNodeMaterial,
   type Object3D,
@@ -91,6 +93,23 @@ function find(object: Object3D, ...names: string[]): Object3D {
   }, object)
 }
 
+/** How far each blade of a damper is turned in the picture, in radians. */
+function bladesOf(unit: EquipmentModel, damper: string): number[] {
+  const meshes = find(unit.object, damper, 'blades').children
+  const turns = meshes.map((mesh) => {
+    if (!(mesh instanceof InstancedMesh)) throw new Error('The blades are not drawn in one go')
+    const place = new Matrix4()
+    return Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, place)
+      return Math.atan2(place.elements[1], place.elements[0])
+    })
+  })
+  const [first = []] = turns
+  if (first.length < 2) throw new Error('There are no blades')
+  for (const others of turns) expect(others).toEqual(first)
+  return first
+}
+
 /** How fast something turns, in radians a second, whichever way. */
 function turnRate(unit: EquipmentModel, readings: Readings, ...names: string[]): number {
   const object = find(unit.object, ...names)
@@ -133,7 +152,7 @@ describe('moving parts', () => {
     expect(turnRate(unit, stopped, 'fan extract-fan', 'fan-wheel')).toBe(0)
     expect(turnRate(unit, stopped, 'wheel wheel', 'heat-wheel')).toBe(0)
     for (const damper of ['damper outdoor-damper', 'damper exhaust-damper']) {
-      expect(find(unit.object, damper, 'blade-1').rotation.z).toBeCloseTo(0)
+      for (const turn of bladesOf(unit, damper)) expect(turn).toBeCloseTo(0)
     }
     expect(unit.describe()).toContain('supply fan standing still')
     expect(unit.describe()).toContain('outdoor damper closed')
@@ -149,11 +168,14 @@ describe('moving parts', () => {
 
   it('opens the dampers and the valve as far as they truly are', () => {
     const { unit } = build()
-    const blade = find(unit.object, 'damper outdoor-damper', 'blade-1')
     const mark = find(unit.object, 'valve heating-valve', 'valve-mark')
     const heights = [0, 50, 100].map((percent) => {
       unit.update(reading({ ...RUNNING, dampers: percent, 'heating-valve': percent }), 0.1)
-      expect(Math.abs(blade.rotation.z)).toBeCloseTo(((percent / 100) * Math.PI) / 2)
+      const turned = ((percent / 100) * Math.PI) / 2
+      // Each one turns the other way than the one next to it.
+      bladesOf(unit, 'damper outdoor-damper').forEach((turn, i) => {
+        expect(turn).toBeCloseTo(i % 2 === 0 ? turned : -turned)
+      })
       return mark.position.y
     })
     expect(heights).toEqual([...heights].sort((a, b) => a - b))

@@ -12,11 +12,18 @@ const FEWEST_FRAMES = 4
 const LONGEST_WAIT = 1500
 /** Smooth for this many milliseconds before a sharper picture is tried again. */
 const FIRST_PATIENCE = 10_000
+/** Fewer pixels should make a frame at least this much shorter, as a share of what it took. */
+const WORTHWHILE = 0.95
+/** When a frame takes so many times as long as when fewer pixels did not help, they may help now. */
+const WORSE = 1.2
 
 /**
  * Finds the resolution that this computer can draw smoothly, as a share of the full one. It goes
  * down when frames are slow. After a while it tries one step up again, because something else may
  * have kept the computer busy. It waits twice as long each time that was too much.
+ *
+ * When fewer pixels do not make the frames shorter, something else limits them, such as a screen that
+ * shows 30 pictures per second, or a slow processor. The picture then gets its pixels back.
  */
 export class Resolution {
   scale = 1
@@ -24,6 +31,11 @@ export class Resolution {
   private smoothFor = 0
   private patience = FIRST_PATIENCE
   private isTrying = false
+  /** The step down that was made last, until it is known whether it helped. */
+  private step: { scale: number; typical: number } | null = null
+  /** How long a frame took when fewer pixels did not help, and how long that counts. */
+  private useless = { typical: 0, left: 0 }
+  private patienceToLower = FIRST_PATIENCE
 
   /** Takes the duration of one frame in milliseconds. Gives true when `scale` has changed. */
   add(duration: number): boolean {
@@ -40,8 +52,21 @@ export class Resolution {
     const typical = middle.reduce((sum, frame) => sum + frame, 0) / middle.length
     this.frames = []
     this.smoothFor = typical < FAST ? this.smoothFor + total : 0
+    this.useless.left -= total
     const before = this.scale
-    if (typical > SLOW) {
+    const { step: last } = this
+    this.step = null
+    if (last && typical > SLOW && typical > WORTHWHILE * last.typical) {
+      this.scale = last.scale
+      this.useless = { typical, left: this.patienceToLower }
+      this.patienceToLower *= 2
+      return true
+    }
+    if (last) this.patienceToLower = FIRST_PATIENCE
+    const isUseless = this.useless.left > 0 && typical < WORSE * this.useless.typical
+    if (typical > SLOW && isUseless) return false
+    if (typical > SLOW && this.scale > SMALLEST) {
+      this.step = { scale: this.scale, typical }
       if (this.isTrying) this.patience *= 2
       this.isTrying = false
       // The time follows the number of pixels, so its root follows the scale.
