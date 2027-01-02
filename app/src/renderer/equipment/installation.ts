@@ -9,13 +9,15 @@ import { canAssemble, createAssembled } from './assembled'
 import { createBufferTank, isBufferTank } from './buffer-tank'
 import { createCeilingPanel, isCeilingPanel } from './ceiling-panel'
 import { createChiller, isChiller } from './chiller'
+import { createCo2Plant } from './co2-plant'
 import { createColdRoomEvaporator, isColdRoomEvaporator } from './cold-room-evaporator'
-import { type Connections, createConnections } from './connections'
+import { carriedBy, type Connections, createConnections } from './connections'
 import { createDistrictHeating, type InGround, isDistrictHeating } from './district-heating'
 import { createDryCooler } from './dry-cooler'
 import { createDuctDamper, isDuctDamper } from './duct-damper'
 import { createElectric, isElectric } from './electric'
 import { createElectricHeater, isElectricHeater } from './electric-heater'
+import { createGasCooler } from './gas-cooler'
 import type { EquipmentModel, Readings, Way } from './model'
 import { turnBack } from './parts/part'
 import { createPiped, isPiped } from './piped'
@@ -25,7 +27,15 @@ import { createRoomCooler, isRoomCooler } from './room-cooler'
 import { createPlainBox, createShutOffValve } from './small'
 import { createSwitchboard, isSwitchboard } from './switchboard'
 import { createTaps, isTaps } from './taps'
-import { asWideAs, type EquipmentType, isDryCooler, isMovedByHand, typeIn } from './type'
+import {
+  asWideAs,
+  type EquipmentType,
+  isCo2Plant,
+  isDryCooler,
+  isGasCooler,
+  isMovedByHand,
+  typeIn,
+} from './type'
 import { createWaterMain, isWaterMain } from './water-main'
 
 type Built = Pick<Model, 'equipment' | 'connections' | 'rooms' | 'own_equipment_types'> &
@@ -142,11 +152,12 @@ export class Installation {
     const joined = (this.built?.connections ?? []).filter(
       ({ from, to }) => from.id === id || to.id === id,
     )
+    const lines = new Set(joined.map((connection) => connection.id))
     const equipment = new Set([id, ...joined.flatMap(({ from, to }) => [from.id, to.id])])
     const drawn = this.object.getObjectByName('connections')?.children ?? []
     return [
       ...[...equipment].flatMap((it) => this.models.get(it)?.object ?? []),
-      ...drawn.filter(({ name }) => joined.some((connection) => connection.id === name)),
+      ...drawn.filter((it) => carriedBy(it).some((line) => lines.has(line))),
     ]
   }
 
@@ -214,6 +225,8 @@ export function createEquipment(
   if (isCeilingPanel(type)) return createCeilingPanel(equipment, type, materials)
   if (isChiller(type)) return createChiller(equipment, type, materials)
   if (isRefrigerationPlant(type)) return createRefrigerationPlant(equipment, type, materials)
+  if (isCo2Plant(type)) return createCo2Plant(equipment, type, materials)
+  if (isGasCooler(type)) return createGasCooler(equipment, type, materials)
   if (isColdRoomEvaporator(type)) return createColdRoomEvaporator(equipment, type, materials)
   if (isDryCooler(type)) return createDryCooler(equipment, type, materials)
   if (isRoomCooler(type)) return createRoomCooler(equipment, type, materials)

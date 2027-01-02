@@ -142,7 +142,7 @@ Your equipment runs as if it always had power, unless it says what it needs:
 - `position` is the middle of the shape, counted from the middle of the underside of the box: `x_m` to the right, `y_m` to the back and `z_m` up.
 - A shape is as large as it can be without leaving the box.
 - With `part`, it moves as that part does: a fan turns, and a damper opens.
-- The shapes are `anemometer`, `axial-fan`, `casing`, `ceiling-panel`, `check-valve`, `chilled-beam`, `coil`, `compressor`, `controller-box`, `damper`, `duct-damper`, `evaporator`, `expansion-valve`, `expansion-vessel`, `fan`, `filter`, `frame`, `gauge`, `heat-meter`, `heating-rods`, `mast`, `plate-heat-exchanger`, `pump`, `radiator`, `radiator-valve`, `receiver`, `server-rack`, `sun-sensor`, `tank`, `valve`, `wall-unit`, `water-meter`, `weather-screen` and `wheel`.
+- The shapes are `anemometer`, `axial-fan`, `casing`, `ceiling-panel`, `check-valve`, `chilled-beam`, `coil`, `compressor`, `control-cabinet`, `controller-box`, `damper`, `duct-damper`, `evaporator`, `expansion-valve`, `expansion-vessel`, `fan`, `filter`, `frame`, `gauge`, `heat-meter`, `heating-rods`, `lamp`, `mast`, `oil-separator`, `piston-compressor`, `plate-heat-exchanger`, `pump`, `radiator`, `radiator-valve`, `receiver`, `server-rack`, `sun-sensor`, `tank`, `valve`, `wall-unit`, `water-meter`, `weather-screen` and `wheel`.
 - With a `frame`, the app draws the pipes between the parts too. Parts are joined where `body` gives their paths the same place. There, `position` is the middle of the pipe through a part.
 - With a `radiator`, the equipment is a radiator on a wall, and the app decides where its parts are.
 - With a `ceiling-panel`, it is a plate under the ceiling, and the app decides where its parts are.

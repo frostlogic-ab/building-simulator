@@ -293,6 +293,7 @@ function createLiveTab(
   )
   const rows = new Rows(lines, createRow)
   const controls = createControls(changer)
+  const keys = createValues()
   const facts = createValues()
   const breakers = createControls(changer, 'Breakers')
   const nothing = html('p', { class: 'muted' }, 'It measures nothing, and has no controls.')
@@ -305,6 +306,7 @@ function createLiveTab(
   return {
     elements: [
       ...diagram.elements,
+      keys.element,
       chart.element,
       use.element,
       controls.element,
@@ -320,6 +322,7 @@ function createLiveTab(
       diagram.update(building)
       const words = equipmentInWords(building, id)
       if (!words) return
+      keys.update(words.keys)
       chart.update(building, trendOf(building, id), words.name)
       use.update(building, id, words.name)
       rows.update(words.rows, (row, it) => {

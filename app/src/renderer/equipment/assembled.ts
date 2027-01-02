@@ -23,6 +23,7 @@ export const canAssemble = (type: EquipmentType): boolean => drawable(type).leng
 const STANDS_ALONE: ReadonlySet<string> = new Set([
   'casing',
   'ceiling-panel',
+  'control-cabinet',
   'frame',
   'mast',
   'radiator',

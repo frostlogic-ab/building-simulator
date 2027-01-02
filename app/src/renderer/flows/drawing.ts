@@ -48,8 +48,9 @@ import { belowCut } from '../scene/fade'
 import { lengthOf, pipe, roundCorners, spacedEvenly } from '../scene/geometry'
 import type { Stream } from './streams'
 
-/** The most streams that can be drawn at once, and points of the line of each. */
-const MOST = 2048
+/** The most streams that can be drawn at once. A supermarket has about 2,300. */
+export const MOST = 4096
+/** The points of the line of each. */
 const POINTS = 96
 /**
  * Numbers of four parts that each stream has: its movement, the colour of its start and whether it

@@ -236,6 +236,7 @@ describe('equipment of a type that the app does not know', () => {
       name: 'Fog machine',
       place: 'Open office',
       status: { light: 'good', text: 'Running' },
+      keys: [],
       rows: [
         {
           id: 'fog-1/fog-density',

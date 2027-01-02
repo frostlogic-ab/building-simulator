@@ -163,6 +163,10 @@ async function fill(
     // At a stop of a tour, the text beside the picture has the values.
     sensors: (id) =>
       view.isFilming || view.tourStop !== null ? [] : (equipment.get(id)?.sensors ?? []),
+    corners: (id) => {
+      const model = equipment.get(id)
+      return model?.labelsBeside ? cornersOf(model.bounds) : []
+    },
     area: () => stage.rig.free,
     covered: () => filmView.covered(),
     choose: (selection) => {
@@ -299,6 +303,11 @@ async function fill(
 }
 
 /** Where the tag of a piece of equipment is. */
+const cornersOf = ({ min, max }: Box3): Vector3[] =>
+  [min.x, max.x].flatMap((x) =>
+    [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z))),
+  )
+
 const above = ({ min, max }: Box3): Vector3 =>
   new Vector3((min.x + max.x) / 2, max.y + 0.15, (min.z + max.z) / 2)
 

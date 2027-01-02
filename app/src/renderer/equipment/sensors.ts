@@ -11,6 +11,31 @@ const OUTDOORS: Partial<Record<string, string>> = {
 }
 
 /**
+ * Whether a sensor has a label in the picture. What a person sets, such as the oil in a compressor, is
+ * measured nowhere, and with many compressors the power of each would hide the machine. A machine in
+ * a room also does not show where outdoors its sensor is. The panel has the values of all of them.
+ */
+export function hasLabel({ measures }: EquipmentType['sensors'][number], type: EquipmentType) {
+  if (typeof measures === 'string') {
+    const isMachine = type.body.some((part) => part.type === 'compressor')
+    return !(isMachine && measures in OUTDOORS)
+  }
+  if (measures['setting']) return false
+  const compressors = type.body.filter((part) => part.type === 'compressor').map(({ id }) => id)
+  const [power] = [measures['power']?.part]
+  return !(
+    power !== undefined &&
+    compressors.length > MOST_COMPRESSORS &&
+    compressors.includes(power)
+  )
+}
+/** With more of them than this, their power is only in the panel. */
+const MOST_COMPRESSORS = 2
+
+/** The pipes on which a piece of equipment says itself that a place is measured, by the place. */
+export type Measured = Readonly<Partial<Record<string, readonly Point[]>>>
+
+/**
  * Where a sensor is in its equipment, in the coordinates of `parts`, `ports` and `ways`. It follows from
  * what the sensor measures. `null` for one that measures the room.
  */
@@ -20,14 +45,17 @@ export function sensorPlace(
   parts: readonly PlacedPart[],
   ports: Readonly<Partial<Record<string, Port>>>,
   ways: Readonly<Partial<Record<string, Way>>> = {},
+  measured: Measured = {},
 ): Point | null {
   if (typeof measures === 'string') {
+    const there = measured[measures]?.[0]
+    if (there) return there
     const instrument = parts.find(({ shape }) => shape === OUTDOORS[measures])
     return instrument?.made.object.position.toArray() ?? null
   }
-  const [measured] = Object.entries(measures)
-  if (!measured?.[1]) return null
-  const [quantity, { part, place, height_percent: percent }] = measured
+  const [first] = Object.entries(measures)
+  if (!first?.[1]) return null
+  const [quantity, { part, place, height_percent: percent }] = first
   const middleOf = (id: string | undefined, isGauge = false): Point | undefined => {
     // The casing shows no part of the body, so it must not be found for no part.
     const shown = parts.filter((it) => id !== undefined && it.part === id)
@@ -52,7 +80,7 @@ export function sensorPlace(
   const port = ports[place ?? '']?.at
   // A pipe is too thin for a place inside it, and it is joined to more than one part.
   if (port && connections.some(({ id, medium }) => id === place && medium === 'water')) return port
-  const onPipe = refrigerantPipe(place, body, ways)
+  const onPipe = measured[place ?? ''] ?? refrigerantPipe(place, body, ways)
   // A pressure and a temperature in the same place are beside each other on the pipe.
   if (onPipe) return pointAlong(onPipe, BESIDE[quantity] ?? BESIDE.temperature)
   const next = (end: 'from' | 'to') =>

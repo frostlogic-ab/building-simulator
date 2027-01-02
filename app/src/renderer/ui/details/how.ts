@@ -4,6 +4,7 @@ import { litresIn, tapWaterOf } from '../../equipment/tap-water'
 import {
   type BodyPart,
   type EquipmentType,
+  isCo2Plant,
   isDryCooler,
   isServerRack,
   typeOf,
@@ -102,6 +103,32 @@ const ROOM_DAMPERS = {
 /** The parts that cool with water, and what the valve before them does. */
 const COOLS: ReadonlySet<string> = new Set(['chilled-beam', 'cooling-coil'])
 const COLD_VALVE = 'A motor opens it for more cold water, and closes it for less.'
+
+/** What a cooler does while the refrigerant in it is above its critical point. */
+const DENSE_GAS =
+  'The gas gives its heat to the outdoor air here. It is above its critical point now, so it does not turn to liquid. It only gets colder and denser. In cooler weather it turns to liquid.'
+
+/** What some parts of a plant with carbon dioxide do that no other machine has, by their ids. */
+const IN_CO2_PLANT: Partial<Record<string, string>> = {
+  'discharge-pipe':
+    'The hot gas turns round in a steel bottle. The oil that it took along from the compressors runs down, and goes back to them.',
+  'high-pressure-valve':
+    'Holds the pressure on the hot side where the plant needs the least electricity. Behind it the pressure drops, and a part of the gas turns to liquid.',
+  'flash-gas-valve':
+    'Lets the gas above the liquid go straight back to the larger compressors. That holds the pressure in the receiver.',
+  'heat-recovery-bypass':
+    'Lets all of the hot gas go to the roof while no heat is taken out of it.',
+  'extra-cooling-bypass': 'Lets the gas pass while nothing else cools it further.',
+}
+const TO_HEAT_RECOVERY = 'Is open when the hot gas warms water for the building first.'
+const TO_EXTRA_COOLING = 'Is open when something colder than the outdoor air cools the gas further.'
+/** The compressors of the first of two steps, and of the second one. */
+const STEPS = {
+  first:
+    'Squeezes the gas from the freezers to the pressure of the other cabinets, and hands it to the larger compressors. Two steps use less electricity than one.',
+  second:
+    'Squeezes the gas to the pressure of the hot side. That makes it hot, and takes most of the electricity.',
+} as const
 
 /** What is not a heater, but does the same with electricity. */
 const SERVERS =
@@ -228,6 +255,7 @@ export function howItWorks(building: Building, equipment: string): Step[] {
       title: words(part.id),
       text:
         (ofTaps.has(`${equipment}/${part.id}`) ? TAP_WATER[part.type] : undefined) ??
+        (isAboveCritical(building, equipment, part) ? DENSE_GAS : undefined) ??
         textOf(part, type),
       live: [
         ...live(
@@ -251,8 +279,31 @@ export function howItWorks(building: Building, equipment: string): Step[] {
 const getsRid = ({ type: kind }: Pick<BodyPart, 'type'>, type: EquipmentType): boolean =>
   kind === 'heating-coil' && isDryCooler(type)
 
-function textOf({ id, type: kind }: BodyPart, type: EquipmentType): string {
+/** Whether the refrigerant leaves a cooler without having turned to liquid. */
+function isAboveCritical(building: Building, equipment: string, { id, type }: BodyPart): boolean {
+  if (type !== 'air-condenser') return false
+  const passing = refrigerantIn(building).get(`${equipment}/${id}/refrigerant`)
+  return passing !== undefined && placeAt(passing, 1).phase === 'supercritical'
+}
+
+/** What a part does in a plant with two steps. */
+function inCo2Plant({ id, type: kind, paths }: BodyPart, { body }: EquipmentType) {
+  if (kind === 'compressor') {
+    const isFirst = body.some(
+      (it) => it.type === kind && it.paths['refrigerant']?.from === paths['refrigerant']?.to,
+    )
+    return STEPS[isFirst ? 'first' : 'second']
+  }
+  if (id.startsWith('heat-recovery-valve')) return TO_HEAT_RECOVERY
+  if (id.startsWith('extra-cooling-valve')) return TO_EXTRA_COOLING
+  return IN_CO2_PLANT[id]
+}
+
+function textOf(part: BodyPart, type: EquipmentType): string {
+  const { id, type: kind } = part
   const { sensors, actuators, body } = type
+  const own = isCo2Plant(type) ? inCo2Plant(part, type) : undefined
+  if (own !== undefined) return own
   if (kind === 'electric-heater' && isServerRack(type)) return SERVERS
   if (getsRid({ type: kind }, type)) return GETS_RID
   if (kind === 'control-valve' && body.some((it) => COOLS.has(it.type))) return COLD_VALVE
