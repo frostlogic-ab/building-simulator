@@ -34,8 +34,8 @@ export interface EquipmentInWords {
   readonly place: string
   readonly status: Status
   readonly rows: readonly Row[]
-  /** So many of the rows come before what can be changed, and all facts with them. */
-  readonly main?: number
+  /** So many of the rows and of the facts come before what can be changed. */
+  readonly main?: { readonly rows: number; readonly facts: number }
   readonly facts: readonly Fact[]
 }
 
@@ -63,10 +63,11 @@ export function equipmentInWords(
     place: model.rooms.find(({ id }) => id === found.room)?.name ?? 'Plant space',
     status: statusOf(building, equipment),
     rows: cold ? valveSecond(rows) : rows,
-    ...(cold && { main: 2 }),
+    ...(cold && { main: { rows: 2, facts: cold.length } }),
     facts: [
+      ...(cold ?? []),
       ...electricFacts(building, equipment),
-      ...(cold ?? coolingFacts(building, equipment)),
+      ...(cold ? [] : coolingFacts(building, equipment)),
       ...points.filter(isFact).map((point) => ({
         id: point.id,
         name: words(point.name),

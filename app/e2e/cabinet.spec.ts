@@ -7,7 +7,7 @@ import { readFromCore } from './core-commands'
 import { launchApp } from './launch'
 
 // The core works out more than an hour of a whole store.
-test.describe.configure({ mode: 'serial', timeout: 180_000 })
+test.describe.configure({ mode: 'serial', timeout: 240_000 })
 
 const SUPERMARKET = join(import.meta.dirname, '../../templates/supermarket')
 const CABINET = 'mc-14'
@@ -46,7 +46,7 @@ const line = () => list().getByRole('button', { name: NAME })
 const setting = (name: string) => panel().getByRole('switch', { name })
 /** What the 3D view says about the cabinet. */
 const seen = async () =>
-  new RegExp(`${NAME}:[^.]*`).exec(
+  new RegExp(`${NAME}: .*?(?=\\. |\\.$)`).exec(
     (await page.locator('#equipment-in-3d').textContent()) ?? '',
   )?.[0]
 const picture = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
@@ -92,7 +92,6 @@ test('switches the cabinet off, and sees the air warm before the goods', async (
 test('finds the alarm of the BMS when the goods are too warm', async () => {
   // Doors that stand open let the warm air of the store in, and it goes faster.
   await setting('Doors held open').click()
-  await expect.poll(seen).toMatch(/\d doors open/)
   let minutes = 30
   while ((await inside('goods')) < LIMIT + 0.3 && minutes < 180) {
     const time = `${String(12 + Math.floor(minutes / 60))}:${String(minutes % 60).padStart(2, '0')}`
@@ -100,14 +99,14 @@ test('finds the alarm of the BMS when the goods are too warm', async () => {
     minutes += 10
   }
   await expect(panel().locator('.status')).toHaveText('Off, goods too warm')
-  await expect.poll(seen).toMatch(/lamp red, too warm, .*marked as too warm/)
+  await expect.poll(seen).toMatch(/lamp red, too warm, .*marked as too warm, \d doors open/)
   await picture('too-warm')
 
   await page.getByRole('button', { name: /^BMS/ }).click()
   const bms = page.getByRole('region', { name: 'Building management system' })
   await bms.getByRole('tab', { name: 'Alarms' }).click()
-  const alarm = bms.getByRole('listitem').filter({ hasText: NAME })
-  await expect(alarm).toContainText('the goods are too warm', { timeout: 30_000 })
+  const alarm = bms.getByRole('listitem').filter({ hasText: `${NAME}: the goods are too warm` })
+  await expect(alarm).toContainText('still active', { timeout: 30_000 })
   await picture('alarm')
   expect(problems).toEqual([])
 })

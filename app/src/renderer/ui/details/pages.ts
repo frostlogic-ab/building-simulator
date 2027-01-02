@@ -322,9 +322,9 @@ function createLiveTab(
       chart.update(building, trend, words.name)
       use.update(building, id, words.name)
       // How a cabinet keeps its goods cold comes before what can be changed on it.
-      const first = words.main ?? 0
-      main.update(words.rows.slice(0, first))
-      table.update(words.rows.slice(first))
+      const first = words.main ?? { rows: 0, facts: 0 }
+      main.update(words.rows.slice(0, first.rows))
+      table.update(words.rows.slice(first.rows))
       const changeable = equipmentControls(building, id)
       controls.update(building, changeable)
       const switches = breakerSwitches(building, id)
@@ -333,9 +333,8 @@ function createLiveTab(
       const shown = new Set<string>(
         [...changeable, ...switches].flatMap(({ points = [] }) => points),
       )
-      const others = words.facts.filter((it) => !shown.has(it.id))
-      about.update(first > 0 ? others : [])
-      facts.update(first > 0 ? [] : others)
+      about.update(words.facts.slice(0, first.facts))
+      facts.update(words.facts.slice(first.facts).filter((it) => !shown.has(it.id)))
       nothing.hidden = words.rows.length + words.facts.length + changeable.length > 0
       room = building.model.equipment.find((it) => it.id === id)?.room
       const inRoom = room === undefined ? undefined : roomInWords(building, room)
