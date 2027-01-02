@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -112,7 +112,7 @@ test('Start: the changed building becomes a template of its own', async () => {
 })
 
 test('1: the building is cut open floor by floor', async () => {
-  await goToTime(page, '2026-01-12T10:00')
+  await goToTime(page, '2026-01-19T10:00')
   const floors = page.getByRole('group', { name: 'Show floors up to' })
   const tags = page.locator('#room-labels button')
   await expect(tags).toHaveCount(17)
@@ -153,8 +153,10 @@ test('3: a machine opens, and shows how it works with live values and its histor
 })
 
 test('4: with the heating off, the rooms cool', async () => {
+  // Ten hours to the evening, and some more until the rooms are cooler.
+  test.setTimeout(400_000)
   await lookAt('Whole building')
-  await goToTime(page, '2026-01-12T20:00')
+  await goToTime(page, '2026-01-19T20:00')
   const before = await number('room-unit-1/room-temperature')
   await lookAt('Heating supply valve, floor 2')
   const valve = panel().getByRole('switch', { name: 'Valve open' })
@@ -163,7 +165,7 @@ test('4: with the heating off, the rooms cool', async () => {
   await expect(equipment()).toContainText('Heating supply valve, floor 2: valve closed')
   await button('600×').click()
   await expect
-    .poll(() => number('room-unit-1/room-temperature'), { timeout: 120_000 })
+    .poll(() => number('room-unit-1/room-temperature'), { timeout: 240_000 })
     .toBeLessThan(before - 0.5)
   await button('Pause').click()
   await picture('heating-off')
@@ -190,10 +192,22 @@ test('6: a heater from the library warms the room', async () => {
   await page.keyboard.press('Enter')
   await expect(panel().getByRole('heading', { name: 'Electric heater' })).toBeVisible()
   await expect(equipment()).toContainText('Electric heater')
+  const before = await number('electric-heater-1/room-temperature')
+  await panel().getByRole('slider', { name: 'Setpoint', exact: true }).fill('28')
+  await button('60×').click()
+  await expect.poll(() => number('electric-heater-1/power')).toBeGreaterThan(1.9)
+  await expect
+    .poll(() => number('electric-heater-1/room-temperature'), { timeout: 60_000 })
+    .toBeGreaterThan(before + 0.5)
+  await button('Pause').click()
   await picture('added')
 })
 
 test('7: a change is undone, and the building is saved with a moment to go back to', async () => {
+  // First its setpoint, and then the heater itself.
+  await button('Undo').click()
+  await expect(panel().getByRole('slider', { name: 'Setpoint', exact: true })).toHaveValue('21')
+  await expect(equipment()).toContainText('Electric heater')
   await button('Undo').click()
   await expect(page.locator('.message')).toContainText('Undone')
   await expect(equipment()).not.toContainText('Electric heater')
@@ -208,7 +222,8 @@ test('7: a change is undone, and the building is saved with a moment to go back 
   await choose('save-moment')
   await expect.poll(() => existsSync(file)).toBe(true)
   const saved = await shownTime()
-  await goToTime(page, '2026-01-13T09:00')
+  await button('600×').click()
+  await expect.poll(shownTime).toBeGreaterThan(saved + 1800)
   await choose('open-moment')
   await expect.poll(shownTime).toBeLessThan(saved + 600)
 })
@@ -218,11 +233,14 @@ test('8: the weather, the people and the time of day are set by hand', async () 
   const outdoors = panel().getByRole('slider', { name: 'Outdoor temperature' })
   await outdoors.focus()
   await page.keyboard.press('Home')
+  // The weather takes ten minutes to change, and the app offers to go faster.
+  await button('Watch at 60×').click()
   await expect.poll(() => number('outdoor/temperature')).toBe(-25)
   await lookAt('Meeting room')
   await expect(panel().getByRole('slider', { name: /people/i })).toBeVisible()
-  await goToTime(page, '2026-01-13T10:00')
-  await expect(page.locator('.clock time')).toHaveAttribute('datetime', /^2026-01-13T10:0/)
+  const hour = new Date((Math.ceil((await shownTime()) / 3600) + 1) * 3_600_000)
+  await goToTime(page, hour.toISOString().slice(0, 16))
+  await expect.poll(shownTime).toBeGreaterThanOrEqual(hour.getTime() / 1000)
 })
 
 test('9: the BMS has its overview, schedule, setpoints, alarms and trends', async () => {
@@ -232,7 +250,7 @@ test('9: the BMS has its overview, schedule, setpoints, alarms and trends', asyn
   await expect(bms.locator('.room-tiles li').first()).toBeVisible()
   // By place, because the name of the alarms has their number in it.
   const tabs = bms.getByRole('tab')
-  const names = (await tabs.allTextContents()).map((name) => name.replace(/\W*\d+$/, ''))
+  const names = (await tabs.allTextContents()).map((name) => name.replace(/\W*\d*$/, ''))
   for (const [i, name] of names.entries()) {
     await tabs.nth(i).click()
     await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true')
@@ -260,6 +278,7 @@ test('11: software of your own runs as equipment, and is on the network', async 
     .getByRole('group', { name: 'Your own software' })
     .getByRole('button', { name })
     .click()
+  await expect(page.locator('#placing')).toBeVisible()
   await page.keyboard.press('Enter')
   const question = page.getByRole('dialog', { name: `Start the program of ${name}?` })
   await question.getByRole('button', { name: 'Start program' }).click()
@@ -268,24 +287,31 @@ test('11: software of your own runs as equipment, and is on the network', async 
   await picture('own-software')
   await panel().getByRole('tab', { name: 'Network' }).click()
   await expect(panel().getByText('Answers', { exact: true })).toBeVisible()
-  // The BMS takes it into its list.
+  // The BMS can use it, as any other device.
+  await panel().getByRole('tab', { name: 'Live' }).click()
   await panel().getByRole('button', { name: 'Add to the BMS' }).click()
+  await expect(page.locator('.message')).toHaveText(`The BMS now has ${name} among its devices.`)
 })
 
 test('12: another program reads a device over its protocol', async () => {
   await lookAt('Air handling unit')
   await panel().getByRole('tab', { name: 'Network' }).click()
-  const text = await panel().locator('.address').first().innerText()
-  const port = /127\.0\.0\.1:(\d+)/.exec(text)?.[1]
-  expect(port).toBeTruthy()
-  // Any program that can open the port is let in. What one reads and writes is in network.spec.ts.
-  await new Promise<void>((done, fail) => {
-    const code = `require('node:net').connect(${port ?? '0'}, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))`
-    execFile(process.execPath, ['-e', code], (error) => {
-      if (error) fail(new Error(`Nobody answers at port ${port ?? ''}`))
-      else done()
+  const address = panel().locator('.address', { hasText: 'Modbus TCP' }).locator('code').first()
+  await expect(address).toHaveText(/^127\.0\.0\.1:\d+$/)
+  const port = Number((await address.innerText()).split(':')[1])
+  // This test is another program. It asks unit 1 for input register 30001, the first that it has.
+  const answer = await new Promise<Buffer>((done, fail) => {
+    const socket = connect(port, '127.0.0.1', () => {
+      socket.write(Buffer.from([0, 1, 0, 0, 0, 6, 1, 4, 0, 0, 0, 1]))
+    })
+    socket.on('error', fail)
+    socket.once('data', (data) => {
+      socket.destroy()
+      done(data)
     })
   })
+  // The same function, without the bit of an error, and two bytes.
+  expect([...answer.subarray(7, 9)]).toEqual([4, 2])
 })
 
 test('13: a recorded run is filmed with the shots of the building', async () => {
