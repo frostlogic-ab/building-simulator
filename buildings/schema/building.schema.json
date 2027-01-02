@@ -282,11 +282,12 @@
           ]
         },
         "signs": {
-          "description": "Signs that hang from a ceiling, and those on the outside, which give light.",
+          "description": "Signs that hang from a ceiling, and those on the outside, which give light.\nThe app has room for the words of these and of the sign pillar.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Sign"
-          }
+          },
+          "maxItems": 60
         }
       },
       "additionalProperties": false
@@ -534,7 +535,7 @@
           "default": []
         },
         "car_park": {
-          "description": "On the side of the building that it says. The path to the entrance goes across it.",
+          "description": "On the side of the building that it says. The path to the entrance goes across it.\nIt is not drawn on the side that the app opens to look into the building: the one from\nwhich the most rooms can be seen, and of those the one with the least glass.",
           "anyOf": [
             {
               "$ref": "#/$defs/CarPark"
@@ -545,7 +546,7 @@
           ]
         },
         "lorry": {
-          "description": "Whether a lorry stands at the goods door, in a yard of asphalt.",
+          "description": "Whether a lorry stands at the goods door, in a yard of asphalt. It is not drawn on the\nside that the app opens, either.",
           "type": "boolean"
         }
       },

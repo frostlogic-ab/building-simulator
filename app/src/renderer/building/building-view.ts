@@ -15,6 +15,7 @@ import { keepStill, mergePaint } from '../scene/paint'
 import type { Target } from '../scene/pick'
 import { Precipitation } from '../scene/precipitation'
 import { daytime, lampsOutsideAt } from '../scene/sky'
+import { forgetWords } from '../scene/words'
 import type { Stage } from '../scene/stage'
 import { standsStill } from '../equipment/equipment-view'
 import type { Building } from '../state/building'
@@ -128,8 +129,8 @@ const insideStorey = ({ furnished }: FurnishedStorey): Group[] =>
     : []
 
 const groupsOf = (storey: FurnishedStorey): Group[] => {
-  const { front, shell, lid, roofSnow, frontSnow } = storey
-  return [front, shell, lid, roofSnow, frontSnow, ...insideStorey(storey)]
+  const { front, shell, lid, frontLid, roofSnow, frontSnow } = storey
+  return [front, shell, lid, frontLid, roofSnow, frontSnow, ...insideStorey(storey)]
 }
 
 /**
@@ -141,6 +142,7 @@ export function createBuildingModel(
   materials: Materials,
   equipment: readonly Block[] = [],
 ): BuildingModel {
+  forgetWords()
   const { storeys: empty, ...plant } = createShell(plan, materials)
   const storeys = empty.map((storey): FurnishedStorey => {
     const { rooms } = storey
@@ -446,12 +448,15 @@ export class BuildingView {
     const front: Look = !this.isFrontClosed || open === 'room' ? 'gone' : isOne ? glass : 'solid'
     const inside: Look = isThrough || this.isCleared ? glass : 'solid'
     for (const storey of storeys) {
-      for (const group of [storey.front, storey.frontSnow]) fades.fade(group, front)
+      fades.fade(storey.front, front)
       fades.fade(storey.shell, isThrough ? glass : 'solid')
       // The roof of a hall is higher than the floor beside it, so it is no part of any cut.
       const isOpen = storey.isHall && this.topFloor !== null
       const lid: Look = isOpen ? 'gone' : isThrough ? glass : 'solid'
       for (const group of [storey.lid, storey.roofSnow]) fades.fade(group, lid)
+      for (const group of [storey.frontLid, storey.frontSnow]) {
+        fades.fade(group, isOpen ? 'gone' : front)
+      }
       for (const group of insideStorey(storey)) {
         // So many packages of glass would only be a mist.
         const isGoods = group === storey.furnished?.goods.object
@@ -464,10 +469,11 @@ export class BuildingView {
     for (const group of [plant.plant, plant.plantLamps]) fades.fade(group, isOne ? glass : 'solid')
     // On the way back to solid it stays as it was, or it would flash.
     if (!isThrough) return
-    const shells = storeys.flatMap(({ front, shell, lid, roofSnow, frontSnow }) => [
+    const shells = storeys.flatMap(({ front, shell, lid, frontLid, roofSnow, frontSnow }) => [
       front,
       shell,
       lid,
+      frontLid,
       roofSnow,
       frontSnow,
     ])
@@ -498,7 +504,7 @@ export class BuildingView {
         fades.setHidden(group, isAbove)
       }
       const isOpen = storey.floorCut >= height
-      for (const group of [storey.lid, storey.roofSnow, storey.frontSnow]) {
+      for (const group of [storey.lid, storey.frontLid, storey.roofSnow, storey.frontSnow]) {
         fades.setHidden(group, isOpen)
       }
     }

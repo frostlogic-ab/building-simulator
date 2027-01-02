@@ -5,6 +5,7 @@ import {
   type Block,
   type Door,
   GROUND,
+  hasLorry,
   isOnGround,
   type Opening,
   type Plan,
@@ -41,9 +42,11 @@ export interface Storey {
   shell: Group
   /** The ceilings, and the roof where nothing is above them. */
   lid: Group
+  /** The part of it that is taken away with the front, too, to look down into a hall. */
+  frontLid: Group
   /** The snow that lies on that roof. */
   roofSnow: Group
-  /** The same on the part of the roof that is taken away with the front. */
+  /** The same on the part that is taken away with the front. */
   frontSnow: Group
 }
 
@@ -83,7 +86,12 @@ export function createShell(plan: Plan, materials: Materials): Shell {
   const ground = groups.find((it) => isAboveGround(baseOf(it)))
   const storeys = groups.map((here, i): Omit<Storey, 'floorCut'> => {
     const base = baseOf(here)
-    const parts = { front: new Parts(), shell: new Parts(), lid: new Parts() }
+    const parts = {
+      front: new Parts(),
+      shell: new Parts(),
+      lid: new Parts(),
+      frontLid: new Parts(),
+    }
     const [roofSnow, frontSnow] = [new Parts(), new Parts()]
     const top = highest(here)
     const cut = cutOf(here, groups)
@@ -107,7 +115,7 @@ export function createShell(plan: Plan, materials: Materials): Shell {
         if (isGlass) continue
         addWall(isFront ? parts.front : parts.shell, space, side, wall, {
           cut: isHall ? cut : null,
-          isDocked: exterior.surroundings.lorry ?? false,
+          isDocked: hasLorry(exterior),
         })
         addSkins(isFront ? [parts.front, parts.front] : [parts.shell, parts.lid], space, side, wall)
       }
@@ -155,7 +163,7 @@ export function createShell(plan: Plan, materials: Materials): Shell {
         continue
       }
       for (const [piece, isInFront] of splitAt(openFrom, aroundPlant(roof, plan))) {
-        if (isAbove) addCover(isInFront ? parts.front : parts.lid, cover, [piece])
+        if (isAbove) addCover(isInFront ? parts.frontLid : parts.lid, cover, [piece])
         const snow = isInFront ? frontSnow : roofSnow
         snow.add('snow', snowBlanket(piece, roof.from[1], ROOF_SNOW))
       }
@@ -177,6 +185,7 @@ export function createShell(plan: Plan, materials: Materials): Shell {
       front: parts.front.build(materials),
       shell: parts.shell.build(materials),
       lid: parts.lid.build(materials),
+      frontLid: parts.frontLid.build(materials),
       roofSnow: roofSnow.build(materials),
       frontSnow: frontSnow.build(materials),
     }
@@ -323,7 +332,7 @@ const topOf = ({ inside, ceiling, below }: SpacePlan): number =>
 
 /** The ceiling with what is above it. What is in front of `openFrom` goes away with the front. */
 function addLid(
-  { front, lid }: Record<'front' | 'lid', Parts>,
+  { frontLid, lid }: Record<'frontLid' | 'lid', Parts>,
   space: SpacePlan,
   openFrom: number,
 ): void {
@@ -336,7 +345,7 @@ function addLid(
   for (const [{ from, to }, isInFront] of splitAt(openFrom, [
     { from: [x0, high, z0], to: [x1, top, z1] },
   ])) {
-    const parts = isInFront ? front : lid
+    const parts = isInFront ? frontLid : lid
     fill(parts, ceiling.surface, {
       from: [seen.x0, high, Math.max(from[2], seen.z0)],
       to: [seen.x1, high + COVER, Math.min(to[2], seen.z1)],

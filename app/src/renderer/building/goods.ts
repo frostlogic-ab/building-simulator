@@ -236,6 +236,8 @@ interface ShelfOptions {
   gaps?: number
   /** The most of one product side by side. */
   run?: number
+  /** Whether nothing is above it, so that one also sees what stands at the back. */
+  isTop?: boolean
 }
 
 /**
@@ -248,7 +250,7 @@ export function fillShelf(
   [width, height, depth]: Point,
   products: readonly Product[],
   random: () => number,
-  { rows = 2, gaps = 0.05, run = 6 }: ShelfOptions = {},
+  { rows = 2, gaps = 0.05, run = 6, isTop = false }: ShelfOptions = {},
 ): void {
   const between = (a: number, b: number) => a + random() * (b - a)
   const pick = <T>(all: readonly T[]): T | undefined => all[Math.floor(random() * all.length)]
@@ -277,8 +279,8 @@ export function fillShelf(
             high,
             deep,
           ])
-          // What lies on top of the others is seen from above, also in the second row.
-          goods.put(shape, own.premultiply(shelf), colour, row === 0)
+          // The board above hides the second row, except on the highest one.
+          goods.put(shape, own.premultiply(shelf), colour, row === 0 || isTop)
         }
       }
     }

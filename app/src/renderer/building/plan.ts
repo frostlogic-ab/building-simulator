@@ -144,6 +144,10 @@ export interface ExteriorPlan {
   surroundings: Surroundings
 }
 
+/** Whether a lorry stands at the goods door. Nothing can stand in front of the side that is cut open. */
+export const hasLorry = ({ goodsDoor, surroundings }: ExteriorPlan): boolean =>
+  surroundings.lorry === true && goodsDoor !== null && goodsDoor.side !== 'front'
+
 /** One floor of the building, with all rooms on it. */
 export interface FloorPlan {
   name: string

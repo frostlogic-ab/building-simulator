@@ -529,6 +529,21 @@ fn a_shop_and_its_car_park_are_kept() {
 }
 
 #[test]
+fn more_signs_than_there_is_room_for() {
+    let sign = json!({
+        "text": "BRÖD",
+        "position": { "x_m": 2, "y_m": 2, "z_m": 2 },
+        "faces": "south",
+        "width_m": 2,
+    });
+    let with =
+        |count| move |json: &mut Value| json["shell"] = json!({ "signs": vec![sign; count] });
+    let most = changed("building.json", with.clone()(60));
+    assert!(load(most.path(), &library()).is_ok());
+    assert_problem("building.json", with(61), "shell.signs", "60");
+}
+
+#[test]
 fn a_goods_door_that_does_not_fit() {
     let door = json!({ "side": "south", "offset_m": 1, "width_m": 40 });
     assert_problem(

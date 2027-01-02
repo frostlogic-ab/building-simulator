@@ -18,16 +18,18 @@ import {
   createBuildingModel,
   litRoomsOf,
 } from '../../src/renderer/building/building-view'
-import { Goods, placeAt } from '../../src/renderer/building/goods'
+import { fillShelf, Goods, placeAt, PRODUCTS } from '../../src/renderer/building/goods'
 import { footprintsOf, type Plan, planOf, type RoomPlan } from '../../src/renderer/building/plan'
 import { FURNITURE_SETS } from '../../src/renderer/building/rooms'
 import { HALL_HEIGHT } from '../../src/renderer/building/shell'
 import { canSee, obstaclesIn } from '../../src/renderer/building/sight'
 import { distanceToFit } from '../../src/renderer/scene/camera'
-import { Fades } from '../../src/renderer/scene/fade'
+import { Fades, type Look } from '../../src/renderer/scene/fade'
 import { type Materials, paintNameAt } from '../../src/renderer/scene/materials'
 import type { Point } from '../../src/renderer/scene/geometry'
-import type { Content, Stage } from '../../src/renderer/scene/stage'
+import type { Stage } from '../../src/renderer/scene/stage'
+import { cellFor, forgetWords } from '../../src/renderer/scene/words'
+import type { Building } from '../../src/renderer/state/building'
 import { Store } from '../../src/renderer/state/store'
 import type { Model, Room, ServerMessage } from '../../src/shared/api'
 // As text, because the part of the page that is tested here has no Node to read files with.
@@ -140,7 +142,8 @@ describe('the hall', () => {
       return names.map(({ name }) => name).filter((name) => name !== 'glulam')
     }
     expect(under(hall?.lid, inside.to[2] - open + 1.5)).toEqual([])
-    expect(under(hall?.front, inside.to[2] - open + 1.5)).not.toEqual([])
+    expect(under(hall?.frontLid, inside.to[2] - open + 1.5)).not.toEqual([])
+    expect(under(hall?.front, inside.to[2] - open + 1.5)).toEqual([])
     expect(under(hall?.lid, inside.to[2] - open - 1.5)).not.toEqual([])
   })
 
@@ -255,6 +258,36 @@ describe('packages', () => {
     const inFront = meshesIn(first.far).map(countOf)
     expect(inFront).toEqual([1])
   })
+
+  it('on the highest board are all seen from far away, and only the first row on the others', () => {
+    const countOn = (isTop: boolean) => {
+      const shelf = new Goods()
+      // Nothing is left out, so both rows are full.
+      const random = () => 0.5
+      fillShelf(shelf, placeAt([1, 0, 1]), [2, 0.3, 0.38], PRODUCTS.drink, random, { isTop })
+      const [piece] = shelf.build(materials).pieces
+      const far = meshesIn(piece?.far).reduce((sum, mesh) => sum + countOf(mesh), 0)
+      return { far, all: shelf.count }
+    }
+    const top = countOn(true)
+    expect(top.far).toBe(top.all)
+    const lower = countOn(false)
+    expect(lower.all).toBe(top.all)
+    expect(lower.far).toBe(lower.all / 2)
+  })
+})
+
+describe('the words of the signs', () => {
+  it('each have a place of their own, as many as the core allows', () => {
+    forgetWords()
+    const places = Array.from({ length: 62 }, (_, i) =>
+      JSON.stringify(cellFor(`SIGN ${String(i)}`)),
+    )
+    expect(new Set(places).size).toBe(62)
+    // The next building has all of the room again.
+    forgetWords()
+    expect(JSON.stringify(cellFor('OTHER'))).toBe(places[0])
+  })
 })
 
 describe('outside', () => {
@@ -270,6 +303,21 @@ describe('outside', () => {
     const it = planOf({ ...supermarket, surroundings: { ...others, lorry: false } })
     const names = namesIn(createBuildingModel(it, materials).surroundings.object)
     for (const name of ['carGlass', 'tyre', 'litSign']) expect(names).not.toContain(name)
+  })
+
+  it('has no lorry in front of the side that is cut open', () => {
+    const { car_park: _, ...others } = surroundings
+    const tyres = (side: 'east' | 'south') => {
+      const goods_door = { side, offset_m: 5, width_m: 3 }
+      const it = planOf({
+        ...supermarket,
+        shell: { ...shell, goods_door },
+        surroundings: { ...others, lorry: true },
+      })
+      return namesIn(createBuildingModel(it, materials).surroundings.object).has('tyre')
+    }
+    expect(tyres('east')).toBe(true)
+    expect(tyres('south')).toBe(false)
   })
 
   it('has the cars in front of the entrance, beside the building', () => {
@@ -305,32 +353,78 @@ describe('the tag of a room', () => {
   })
 })
 
+/** The store on a stage that only remembers what it is told. */
+function onStage() {
+  const fades = new Fades(() => true)
+  const looks = new Map<Object3D, Look>()
+  const fade = fades.fade.bind(fades)
+  vi.spyOn(fades, 'fade').mockImplementation((group, look) => {
+    looks.set(group, look)
+    fade(group, look)
+  })
+  const views: { box: Box3; direction: Point }[] = []
+  const stage = {
+    fades,
+    show: vi.fn(),
+    rig: {
+      flyTo: (box: Box3, direction: Point) => views.push({ box, direction }),
+    },
+    onFrame: vi.fn(),
+    onCut: vi.fn(),
+    setSky: vi.fn(),
+    setSkyDim: vi.fn(),
+    setLamps: vi.fn(),
+    refreshLight: vi.fn(),
+    refreshShadow: vi.fn(),
+  } as unknown as Stage
+  const view = new BuildingView(stage, materials)
+  view.update({ ...recorded, model: supermarket } as Building)
+  return { view, views, looks }
+}
+
+describe('a floor that is looked into', () => {
+  const { view, looks } = onStage()
+  const { inside } = roomIn(plan, 'shop-floor')
+  const open = shell.roof.beams?.open_m ?? 0
+  /** Over how many of ten places side by side the roof is, above the beams. */
+  const over = (z: number) => {
+    const shown = [...looks].filter(([, look]) => look === 'solid')
+    const meshes = shown.flatMap(([group]) => meshesIn(group))
+    return Array.from({ length: 10 }, (_, i) => {
+      const from = new Vector3(inside.from[0] + 18 + i * 0.77, 20, z)
+      const ray = new Raycaster(from, new Vector3(0, -1, 0))
+      // What was gone is on another layer until it has faded in.
+      ray.layers.enableAll()
+      const hits = ray.intersectObjects(meshes, false)
+      return hits.some(({ point }) => point.y > inside.to[1] + 0.05)
+    }).filter(Boolean).length
+  }
+  const [front, rear] = [inside.to[2] - open + 1.5, inside.to[2] - open - 1.5]
+
+  it.each([false, true])('has no roof over the hall when the front is closed: %s', (isClosed) => {
+    view.setTopFloor(null)
+    view.setFrontClosed(isClosed)
+    // Between the beams one looks down into the hall while the front is open.
+    expect(over(front)).toBe(isClosed ? 10 : 0)
+    expect(over(rear)).toBe(10)
+
+    view.setTopFloor(1)
+    expect(over(front)).toBe(0)
+    expect(over(rear)).toBe(0)
+    // The glass in front of the hall stays.
+    const solid = [...looks].filter(([, look]) => look === 'solid').flatMap(([it]) => meshesIn(it))
+    const glass = boundsOf(solid.filter(({ name }) => name === 'glass'))
+    expect(glass.max.z > inside.to[2]).toBe(isClosed)
+  })
+})
+
 describe('the first look at the store', () => {
   /** What the bars and the panels leave free, at the width of each window. */
   it.each([
     ['wide', { width: 1440, height: 900 }, { left: 212, right: 336, top: 48, bottom: 80 }],
     ['narrow', { width: 860, height: 700 }, { left: 212, right: 0, top: 48, bottom: 80 }],
   ])('has all of it in a %s window', (_, size, insets) => {
-    const fades = new Fades(() => true)
-    const shown: Content[] = []
-    const views: { box: Box3; direction: Point }[] = []
-    const stage = {
-      fades,
-      show: (content: Content) => shown.push(content),
-      rig: {
-        flyTo: (box: Box3, direction: Point) => views.push({ box, direction }),
-      },
-      onFrame: vi.fn(),
-      onCut: vi.fn(),
-      setSky: vi.fn(),
-      setSkyDim: vi.fn(),
-      setLamps: vi.fn(),
-      refreshLight: vi.fn(),
-      refreshShadow: vi.fn(),
-    } as unknown as Stage
-    const view = new BuildingView(stage, materials)
-    view.update({ ...recorded, model: supermarket })
-    const [first] = views
+    const [first] = onStage().views
     if (!first) throw new Error('The camera did not go anywhere')
     const { outline } = plan
     expect(first.box.containsPoint(new Vector3(...outline.from))).toBe(true)

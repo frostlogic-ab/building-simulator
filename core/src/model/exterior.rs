@@ -29,7 +29,8 @@ pub struct Shell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goods_door: Option<Entrance>,
     /// Signs that hang from a ceiling, and those on the outside, which give light.
-    #[garde(dive)]
+    /// The app has room for the words of these and of the sign pillar.
+    #[garde(length(max = 60), dive)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub signs: Vec<Sign>,
 }
@@ -180,10 +181,13 @@ pub struct Surroundings {
     #[serde(default)]
     pub services: Vec<Service>,
     /// On the side of the building that it says. The path to the entrance goes across it.
+    /// It is not drawn on the side that the app opens to look into the building: the one from
+    /// which the most rooms can be seen, and of those the one with the least glass.
     #[garde(dive)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub car_park: Option<CarPark>,
-    /// Whether a lorry stands at the goods door, in a yard of asphalt.
+    /// Whether a lorry stands at the goods door, in a yard of asphalt. It is not drawn on the
+    /// side that the app opens, either.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lorry: bool,
 }

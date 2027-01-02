@@ -54,7 +54,9 @@ export function putGondola(
         [side * (0.02 + depth / 2), GONDOLA.lowest + i * GONDOLA.step + 0.012, 0],
         side * HALF,
       )
-      fillShelf(goodsOf(space), shelf, [length - 0.12, 0.3, depth], products, space.random)
+      fillShelf(goodsOf(space), shelf, [length - 0.12, 0.3, depth], products, space.random, {
+        isTop: i === GONDOLA.shelves - 1,
+      })
     }
   }
   const end: Spot = [x, z + length / 2 + 0.28]
@@ -63,7 +65,11 @@ export function putGondola(
   const offer = pick(space, [...left, ...right])
   for (let i = 0; i < END.shelves; i++) {
     const shelf = atEnd([0, END.lowest + i * END.step + 0.01, 0])
-    fillShelf(goodsOf(space), shelf, [0.92, 0.36, 0.4], offer, space.random, { gaps: 0.02, run: 9 })
+    fillShelf(goodsOf(space), shelf, [0.92, 0.36, 0.4], offer, space.random, {
+      gaps: 0.02,
+      run: 9,
+      isTop: i === END.shelves - 1,
+    })
   }
 }
 

@@ -6,6 +6,7 @@ import {
   type Block,
   type EntrancePlan,
   GROUND,
+  hasLorry,
   isOnGround,
   outlineOf,
   type Plan,
@@ -67,7 +68,7 @@ export function createSurroundings(plan: Plan, materials: Materials): Surroundin
   if (surroundings.services.length > 0) addServices(ground, land, surroundings.services)
   if (land.path) addPath(ground, land, land.path)
   const { goodsDoor, carParkSide, entrance } = plan.exterior
-  const { car_park: carPark, lorry, street_lamps: hasLamps } = surroundings
+  const { car_park: carPark, street_lamps: hasLamps } = surroundings
   const way = land.path && entrance?.side === carParkSide ? land.path : null
   const lamps = !hasLamps
     ? []
@@ -81,7 +82,7 @@ export function createSurroundings(plan: Plan, materials: Materials): Surroundin
   if (carPark && land.parking) {
     addCarPark(ground, vehicles, land.building, land.parking, carPark, way)
   }
-  if (lorry && goodsDoor) addLorry(vehicles, land.building, goodsDoor)
+  if (goodsDoor && hasLorry(plan.exterior)) addLorry(vehicles, land.building, goodsDoor)
   const trees = new Pieces()
   addTrees(trees, land, surroundings.trees, lamps)
   const object = new Group()
@@ -151,9 +152,7 @@ function landOf({ rooms, hollows, plant, outline, exterior }: Plan): Land {
   const width = surroundings.car_park?.width_m ?? 0
   const lots = [
     ...(parking ? [carParkLot(building, parking, width)] : []),
-    ...(surroundings.lorry && goodsDoor && goodsDoor.side !== 'front'
-      ? [yardLot(building, goodsDoor, BESIDE)]
-      : []),
+    ...(goodsDoor && hasLorry(exterior) ? [yardLot(building, goodsDoor, BESIDE)] : []),
   ]
   const beside = (side: ViewSide, usual: number) =>
     parking === side ? Math.max(usual, width) : usual

@@ -1638,7 +1638,10 @@ export type Shell = {
   entrance?: Entrance
   /** Where lorries bring the goods: a door that rolls up. */
   goods_door?: Entrance
-  /** Signs that hang from a ceiling, and those on the outside, which give light. */
+  /**
+   * Signs that hang from a ceiling, and those on the outside, which give light.
+   * The app has room for the words of these and of the sign pillar.
+   */
   signs?: Sign[]
 }
 
@@ -1917,9 +1920,16 @@ export type Surroundings = {
   backdrop: Backdrop
   /** What comes into the building through the ground. */
   services: Service[]
-  /** On the side of the building that it says. The path to the entrance goes across it. */
+  /**
+   * On the side of the building that it says. The path to the entrance goes across it.
+   * It is not drawn on the side that the app opens to look into the building: the one from
+   * which the most rooms can be seen, and of those the one with the least glass.
+   */
   car_park?: CarPark
-  /** Whether a lorry stands at the goods door, in a yard of asphalt. */
+  /**
+   * Whether a lorry stands at the goods door, in a yard of asphalt. It is not drawn on the
+   * side that the app opens, either.
+   */
   lorry?: boolean
 }
 

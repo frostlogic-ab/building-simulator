@@ -19,9 +19,18 @@ export interface Cell {
 
 /** The words that are drawn, in the order of their places. */
 const words: string[] = []
-/** The next place to use. When all are taken, it begins again at the first one. */
+/**
+ * The next place to use. When all are taken, it begins again at the first one. The core allows no
+ * more signs than there is room for.
+ */
 let next = 0
 let drawing: { context: CanvasRenderingContext2D; texture: CanvasTexture } | null = null
+
+/** Makes room for the words of another building. The signs of the one before must be gone. */
+export function forgetWords(): void {
+  words.length = 0
+  next = 0
+}
 
 /**
  * The place of these words in the picture that all signs share. They are drawn there when nobody has

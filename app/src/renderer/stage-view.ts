@@ -1,4 +1,4 @@
-import { type Box3, Vector3 } from 'three/webgpu'
+import { type Box3, Matrix4, Vector3 } from 'three/webgpu'
 import { BuildingView } from './building/building-view'
 import { EquipmentView } from './equipment/equipment-view'
 import { typeOf } from './equipment/type'
@@ -26,8 +26,8 @@ import './stage-view.css'
  * thing and to cut the building open. What the user selects there or in the picture is in `view`. The building
  * keeps out of the padding of `host`, where the bars of the app are. `place` puts equipment where the
  * user has chosen, and `film` is what the film view and the tours need. The canvas says which renderer
- * draws in `data-renderer` as soon as the building can be seen. When 3D does not work on this
- * computer, a message says so.
+ * draws in `data-renderer` as soon as the building can be seen, and in `data-projection` how the camera
+ * sees it: a matrix, column by column. When 3D does not work on this computer, a message says so.
  */
 export async function showStage(
   host: HTMLElement,
@@ -280,10 +280,16 @@ async function fill(
   store.subscribe(() => {
     if (store.building) show(store.building)
   })
+  const projection = new Matrix4()
+  let shownProjection = ''
   // After the camera has moved
   stage.onFrame((seconds) => {
     picker.tick(seconds)
     labels.tick(seconds)
+    const { projectionMatrix, matrixWorldInverse } = stage.rig.camera
+    projection.multiplyMatrices(projectionMatrix, matrixWorldInverse)
+    const now = projection.elements.join(' ')
+    if (now !== shownProjection) canvas.dataset['projection'] = shownProjection = now
   })
   stage.start()
   await frames(stage, 3)

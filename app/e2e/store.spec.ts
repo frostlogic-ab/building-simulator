@@ -73,6 +73,46 @@ const free = () =>
     }
   })()`)
 
+/** Around all corners of the store in the picture, with its walls and the edge of its roof. */
+async function corners(): Promise<Edges> {
+  interface Box {
+    position: { x_m: number; y_m: number; z_m: number }
+    size: { width_m: number; depth_m: number; height_m: number }
+  }
+  const { rooms } = JSON.parse(await readFile(join(folder, 'rooms.json'), 'utf8')) as {
+    rooms: Box[]
+  }
+  const { projection, width, height } = await page.evaluate<{
+    projection: string
+    width: number
+    height: number
+  }>(`(() => {
+    const { dataset, clientWidth, clientHeight } = document.querySelector('#stage')
+    return { projection: dataset.projection, width: clientWidth, height: clientHeight }
+  })()`)
+  const matrix = projection.split(' ').map(Number)
+  const [WALL, ROOF] = [0.4, 0.8]
+  const spots = rooms.flatMap(({ position, size }) =>
+    [position.x_m - WALL, position.x_m + size.width_m + WALL].flatMap((x) =>
+      [position.y_m - WALL, position.y_m + size.depth_m + WALL].flatMap((north) =>
+        [position.z_m, position.z_m + size.height_m + ROOF].map((up) => {
+          const [a = 0, b = 0, , w = 1] = [0, 1, 2, 3].map((row) =>
+            [x, up, -north, 1].reduce((sum, it, i) => sum + it * (matrix[i * 4 + row] ?? 0), 0),
+          )
+          return [((a / w + 1) / 2) * width, ((1 - b / w) / 2) * height] as const
+        }),
+      ),
+    ),
+  )
+  const [across, down] = [spots.map(([x]) => x), spots.map(([, y]) => y)]
+  return {
+    left: Math.min(...across),
+    right: Math.max(...across),
+    top: Math.min(...down),
+    bottom: Math.max(...down),
+  }
+}
+
 /** Around all that differs between two pictures of the window. */
 function aroundChanges(before: Buffer, after: Buffer): Promise<Edges> {
   return app.evaluate(
@@ -142,6 +182,15 @@ for (const [name, width, height] of windows) {
     expect(store.right).toBeLessThan(across - 2)
     expect(store.top).toBeGreaterThan(2)
     expect(store.bottom).toBeLessThan(high - 2)
+    // The floor above the back rooms is the highest part, and does not change with the front.
+    const all = await corners()
+    expect(all.left).toBeGreaterThan(left)
+    expect(all.right).toBeLessThan(right)
+    expect(all.top).toBeGreaterThan(top)
+    expect(all.bottom).toBeLessThan(bottom)
+    // The corners are where the store is drawn.
+    expect(Math.abs(all.left - left - store.left)).toBeLessThan(0.05 * across)
+    expect(Math.abs(all.right - left - store.right)).toBeLessThan(0.05 * across)
     // It is also no small thing in the middle.
     expect(store.right - store.left).toBeGreaterThan(0.7 * across)
     await page.screenshot({ path: test.info().outputPath(`store-${name}.png`) })
